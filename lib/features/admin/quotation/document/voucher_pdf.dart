@@ -73,9 +73,11 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
                 DocMeta(L.preparedFor, doc.customer),
               ], L),
               pw.SizedBox(height: 10),
-              pw.Text(_paxLine(doc, L),
-                  textAlign: blockAlign(L),
-                  style: L.h(8.5, DocPdfColors.muted)),
+              pw.Text(
+                _paxLine(doc, L),
+                textAlign: blockAlign(L),
+                style: L.h(8.5, DocPdfColors.muted),
+              ),
               pw.SizedBox(height: 12),
             ],
             for (final s in sections) _voucherSectionBlock(s, L),
@@ -83,38 +85,46 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
         ),
       );
 
-  pdf.addPage(pw.Page(
-    pageFormat: PdfPageFormat.a4,
-    margin: pw.EdgeInsets.zero,
-    build: (_) => pw.Column(
-      crossAxisAlignment: cross,
-      children: [
-        _voucherBand(doc, L),
-        premiumHeaderBand(
-            doc.company, L.voucherTitle(doc.scope), L.voucherWord, L),
-        goldHairline(),
-        body(first, isFirst: true),
-        pw.Spacer(),
-        _voucherFooter(doc, L),
-      ],
-    ),
-  ));
-
-  if (rest.isNotEmpty) {
-    pdf.addPage(pw.Page(
+  pdf.addPage(
+    pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: pw.EdgeInsets.zero,
       build: (_) => pw.Column(
         crossAxisAlignment: cross,
         children: [
           _voucherBand(doc, L),
+          premiumHeaderBand(
+            doc.company,
+            L.voucherTitle(doc.scope),
+            L.voucherWord,
+            L,
+          ),
           goldHairline(),
-          body(rest),
+          body(first, isFirst: true),
           pw.Spacer(),
           _voucherFooter(doc, L),
         ],
       ),
-    ));
+    ),
+  );
+
+  if (rest.isNotEmpty) {
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => pw.Column(
+          crossAxisAlignment: cross,
+          children: [
+            _voucherBand(doc, L),
+            goldHairline(),
+            body(rest),
+            pw.Spacer(),
+            _voucherFooter(doc, L),
+          ],
+        ),
+      ),
+    );
   }
 
   return pdf;
@@ -122,8 +132,9 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
 
 pw.Widget _voucherSectionBlock(DocumentSection s, DocStrings l) {
   return pw.Column(
-    crossAxisAlignment:
-        l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
     children: [
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -135,12 +146,16 @@ pw.Widget _voucherSectionBlock(DocumentSection s, DocStrings l) {
                 ? pw.CrossAxisAlignment.end
                 : pw.CrossAxisAlignment.start,
             children: [
-              pw.Text(l.kicker(s.kicker),
-                  textAlign: blockAlign(l),
-                  style: l.h(7, DocPdfColors.muted, bold: true, ls: 2.2)),
-              pw.Text(l.rsAuto(s.title),
-                  textAlign: blockAlign(l),
-                  style: l.t(15, DocPdfColors.navy, bold: true)),
+              pw.Text(
+                l.kicker(s.kicker),
+                textAlign: blockAlign(l),
+                style: l.h(7, DocPdfColors.muted, bold: true, ls: 2.2),
+              ),
+              pw.Text(
+                l.rsAuto(s.title),
+                textAlign: blockAlign(l),
+                style: l.t(15, DocPdfColors.navy, bold: true),
+              ),
             ],
           ),
         ], l),
@@ -164,29 +179,31 @@ pw.Widget _voucherFooter(VoucherDocument doc, DocStrings l) {
   final c = doc.company;
   return pw.Container(
     width: double.infinity,
-    decoration: pw.BoxDecoration(
-      gradient: DocPdfColors.navyGradientPremium(),
-    ),
+    decoration: pw.BoxDecoration(gradient: DocPdfColors.navyGradientPremium()),
     padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     child: pw.Column(
-      crossAxisAlignment:
-          l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start,
+      crossAxisAlignment: l.rtl
+          ? pw.CrossAxisAlignment.end
+          : pw.CrossAxisAlignment.start,
       children: [
-        pw.Text('${c.name} · ${c.address}',
-            textAlign: blockAlign(l),
-            style: l.h(7.5, PdfColors.white, bold: true)),
+        pw.Text(
+          '${c.name} · ${c.address}',
+          textAlign: blockAlign(l),
+          style: l.h(7.5, PdfColors.white, bold: true),
+        ),
         pw.SizedBox(height: 2),
         pw.Text(
-            l.urdu
-                ? l.seq([
-                    l.voucherPriceFreeNote,
-                    l.voucherNo,
-                    // The number, then the full stop at its left.
-                    l.seq([doc.voucherNo, '۔'], gap: ''),
-                  ])
-                : '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
-            textAlign: blockAlign(l),
-            style: l.h(7, DocPdfColors.onNavyMuted)),
+          l.urdu
+              ? l.seq([
+                  l.voucherPriceFreeNote,
+                  l.voucherNo,
+                  // The number, then the full stop at its left.
+                  l.seq([doc.voucherNo, '۔'], gap: ''),
+                ])
+              : '${l.voucherPriceFreeNote} Voucher ${doc.voucherNo}.',
+          textAlign: blockAlign(l),
+          style: l.h(7, DocPdfColors.onNavyMuted),
+        ),
       ],
     ),
   );
@@ -205,104 +222,129 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
   );
 
   pw.Widget metaCell(String label, String value) => pw.Column(
+    crossAxisAlignment: cross,
+    children: [
+      pw.Text(
+        L.urdu ? label : label.toUpperCase(),
+        textAlign: blockAlign(L),
+        style: L.s(6, DocPdfColors.muted, bold: true, ls: 0.8),
+      ),
+      // The preparer's name may be typed in Urdu and run over two
+      // lines in its 120 pt cell: para keeps the first words first.
+      L.para(
+        value,
+        textAlign: blockAlign(L),
+        style: L.s(7.5, DocPdfColors.navy, bold: true),
+      ),
+    ],
+  );
+
+  pdf.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(18),
+      build: (_) => pw.Column(
         crossAxisAlignment: cross,
         children: [
-          pw.Text(L.urdu ? label : label.toUpperCase(),
-              textAlign: blockAlign(L),
-              style: L.s(6, DocPdfColors.muted, bold: true, ls: 0.8)),
-          // The preparer's name may be typed in Urdu and run over two
-          // lines in its 120 pt cell: para keeps the first words first.
-          L.para(value,
-              textAlign: blockAlign(L),
-              style: L.s(7.5, DocPdfColors.navy, bold: true)),
-        ],
-      );
-
-  pdf.addPage(pw.Page(
-    pageFormat: PdfPageFormat.a4,
-    margin: const pw.EdgeInsets.all(18),
-    build: (_) => pw.Column(
-      crossAxisAlignment: cross,
-      children: [
-        _voucherBand(doc, L),
-        pw.SizedBox(height: 6),
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: rtl([
-            // REAL navy logo image (extracted from the 0287 sample PDF).
-            logoNavy(96),
-            pw.SizedBox(width: 10),
-            pw.Expanded(
-              child: pw.Container(
-                decoration: pw.BoxDecoration(
-                  gradient: DocPdfColors.navyGradientSimple(),
-                ),
-                padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 8, vertical: 10),
-                child: pw.Center(
-                  child: pw.Text(L.voucherTitle(doc.scope),
+          _voucherBand(doc, L),
+          pw.SizedBox(height: 6),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: rtl([
+              // REAL navy logo image (extracted from the 0287 sample PDF).
+              logoNavy(132),
+              pw.SizedBox(width: 10),
+              pw.Expanded(
+                child: pw.Container(
+                  decoration: pw.BoxDecoration(
+                    gradient: DocPdfColors.navyGradientSimple(),
+                  ),
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  child: pw.Center(
+                    child: pw.Text(
+                      L.voucherTitle(doc.scope),
                       textAlign: pw.TextAlign.center,
-                      style: L.barT(9.5, PdfColors.white)),
+                      style: L.barT(9.5, PdfColors.white),
+                    ),
+                  ),
                 ),
               ),
+              pw.SizedBox(width: 10),
+              pw.Column(
+                crossAxisAlignment: cross,
+                children: [
+                  pw.Row(
+                    children: rtl([
+                      pw.SizedBox(
+                        width: 96,
+                        child: metaCell(
+                          L.scope,
+                          L.voucherScopeLabel(doc.scope),
+                        ),
+                      ),
+                      pw.SizedBox(
+                        width: 120,
+                        child: metaCell(L.voucherNo, doc.voucherNo),
+                      ),
+                    ], L),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Row(
+                    children: rtl([
+                      pw.SizedBox(
+                        width: 96,
+                        child: metaCell(L.date, L.dateFmt(doc.generatedDate)),
+                      ),
+                      pw.SizedBox(
+                        width: 120,
+                        child: metaCell(L.preparedBy, doc.preparedBy),
+                      ),
+                    ], L),
+                  ),
+                ],
+              ),
+            ], L),
+          ),
+          pw.SizedBox(height: 7),
+          navyBar(L.customerTripDetails, L),
+          pw.Container(
+            width: double.infinity,
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: DocPdfColors.hairline, width: 0.5),
             ),
-            pw.SizedBox(width: 10),
-            pw.Column(
+            padding: const pw.EdgeInsets.all(6),
+            child: pw.Column(
               crossAxisAlignment: cross,
               children: [
-                pw.Row(children: rtl([
-                  pw.SizedBox(
-                      width: 96,
-                      child: metaCell(L.scope, L.voucherScopeLabel(doc.scope))),
-                  pw.SizedBox(
-                      width: 120,
-                      child: metaCell(L.voucherNo, doc.voucherNo)),
-                ], L)),
-                pw.SizedBox(height: 4),
-                pw.Row(children: rtl([
-                  pw.SizedBox(
-                      width: 96,
-                      child: metaCell(L.date, L.dateFmt(doc.generatedDate))),
-                  pw.SizedBox(
-                      width: 120,
-                      child: metaCell(L.preparedBy, doc.preparedBy)),
-                ], L)),
+                pw.Text(
+                  L.pick('Customer: ${doc.customer}', 'کسٹمر: ${doc.customer}'),
+                  textAlign: blockAlign(L),
+                  style: L.s(7.5, DocPdfColors.ink, bold: true),
+                ),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  _paxLine(doc, L),
+                  textAlign: blockAlign(L),
+                  style: L.s(7.2, DocPdfColors.muted),
+                ),
               ],
             ),
-          ], L),
-        ),
-        pw.SizedBox(height: 7),
-        navyBar(L.customerTripDetails, L),
-        pw.Container(
-          width: double.infinity,
-          decoration: pw.BoxDecoration(
-              border:
-                  pw.Border.all(color: DocPdfColors.hairline, width: 0.5)),
-          padding: const pw.EdgeInsets.all(6),
-          child: pw.Column(
-            crossAxisAlignment: cross,
-            children: [
-              pw.Text(L.pick('Customer: ${doc.customer}', 'کسٹمر: ${doc.customer}'),
-                  textAlign: blockAlign(L),
-                  style: L.s(7.5, DocPdfColors.ink, bold: true)),
-              pw.SizedBox(height: 2),
-              pw.Text(_paxLine(doc, L),
-                  textAlign: blockAlign(L),
-                  style: L.s(7.2, DocPdfColors.muted)),
-            ],
           ),
-        ),
-        pw.SizedBox(height: 7),
-        for (final s in doc.sections) ...[
-          navyBar(L.rsAuto(s.title), L),
-          serviceTable(s, L, dense: true, priceFree: true),
-          pw.SizedBox(height: 6),
+          pw.SizedBox(height: 7),
+          for (final s in doc.sections) ...[
+            navyBar(L.rsAuto(s.title), L),
+            serviceTable(s, L, dense: true, priceFree: true),
+            pw.SizedBox(height: 6),
+          ],
+          pw.Spacer(),
+          _voucherFooter(doc, L),
         ],
-        pw.Spacer(),
-        _voucherFooter(doc, L),
-      ],
+      ),
     ),
-  ));
+  );
 
   return pdf;
 }

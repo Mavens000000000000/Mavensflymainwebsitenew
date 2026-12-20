@@ -65,7 +65,7 @@ function openDocument({ docType, number = "", status = "",
   // Empty/absent falls back to the built-in default.
   const footerAddress = safe((branding || {}).footerAddressLine) ||
     "MavensFly Travel & Tours (Pvt) Ltd  -  3rd Floor, City Star " +
-    "Centre, 51-B Main Maulana Shaukat Ali Road, Township, Lahore";
+    "Centre, 51-B, Main Maulana Shaukat Ali Road, Lahore";
   const footerContact = safe((branding || {}).footerContactLine) ||
     "ticketing@mavensflytravel.com  -  wa.me/923257359610  -  " +
     "mavensflytravel.com";
@@ -77,11 +77,11 @@ function openDocument({ docType, number = "", status = "",
     // which recurses. Zero the margin while the chrome is drawn.
     const savedBottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
-    // Header band: navy, typographic wordmark (no asset dependency —
-    // the wordmark IS the brand's type treatment).
+    // Header (owner, 20 Dec): WHITE, the actual transparent logo,
+    // navy type, thin navy rule — the same on every print.
     doc.save();
-    doc.rect(0, 0, width, HEADER_H).fill(NAVY);
-    doc.rect(0, HEADER_H, width, 3).fill(BLUE);
+    doc.rect(0, 0, width, HEADER_H).fill("#ffffff");
+    doc.rect(0, HEADER_H, width, 2.2).fill(NAVY);
     // The REAL logo (embedded base64 — the API ships no asset files),
     // with the typographic wordmark as the fallback if decoding ever
     // fails. The audit was explicit: never plain text where the brand
@@ -102,21 +102,21 @@ function openDocument({ docType, number = "", status = "",
       // .height, so pdfkit skips openImage) and `embed()` is a no-op
       // once `.obj` is set — so page 2 onward costs a reference, not a
       // decode.
-      doc.image(logoImage(doc), MARGIN, 16, { height: 46 });
+      doc.image(logoImage(doc), MARGIN, 12, { height: 60 });
       logoDrawn = true;
     } catch { /* wordmark fallback below */ }
     if (!logoDrawn) {
-      doc.font("Helvetica-Bold").fontSize(21).fill("#ffffff")
+      doc.font("Helvetica-Bold").fontSize(21).fill(NAVY)
         .text("MAVENS", MARGIN, 28, { continued: true })
-        .fill("#9fc3e8").text(" FLY");
-      doc.font("Helvetica").fontSize(8.5).fill("#b8c4d6")
+        .fill(BLUE).text(" FLY");
+      doc.font("Helvetica").fontSize(8.5) .fill(MUTED)
         .text("TRAVEL & TOURS  -  WHERE DEVOTION MEETS DESTINATION",
           MARGIN, 56, { characterSpacing: 0.8 });
     }
-    doc.font("Helvetica-Bold").fontSize(13).fill("#ffffff")
+    doc.font("Helvetica-Bold").fontSize(13).fill(NAVY)
       .text(safe(docType).toUpperCase(), MARGIN, 30,
         { width: W, align: "right" });
-    doc.font("Helvetica").fontSize(9).fill("#b8c4d6")
+    doc.font("Helvetica").fontSize(9).fill(MUTED)
       .text(safe(number), MARGIN, 48, { width: W, align: "right" });
     if (status) {
       const label = safe(status).toUpperCase();
@@ -124,7 +124,7 @@ function openDocument({ docType, number = "", status = "",
       doc.font("Helvetica-Bold").fontSize(7.5);
       const w = doc.widthOfString(label) + 40;
       const x = width - MARGIN - w;
-      doc.roundedRect(x, 63, w, 16, 8).fill("#ffffff");
+      doc.roundedRect(x, 63, w, 16, 8).fill(PANEL).stroke(color);
       doc.font("Helvetica-Bold").fontSize(7.5).fill(color)
         .text(label, x, 68, { width: w, align: "center",
           characterSpacing: 1 });

@@ -20,15 +20,12 @@ const mfInk = PdfColor.fromInt(0xFF1C2733);
 const mfMuted = PdfColor.fromInt(0xFF5D6570);
 const mfLine = PdfColor.fromInt(0xFFD9DEE5);
 
-/// Light blue used for meta text inside the navy header band.
-const _headerMeta = PdfColor.fromInt(0xFF9FC3E8);
-
 /// Company logo for PDF headers, loaded once from the bundled asset.
 ///
-/// The WHITE silhouette on purpose: every mfDocHeader draws the logo
-/// on the navy band, where the site's navy logo was invisible. The
-/// navy original stays at assets/images/logo.png for white
-/// backgrounds (the website header) — see [mfLogoImageNavy].
+/// The ACTUAL transparent navy logo (owner, 20 Dec): every print
+/// header is WHITE now, so the real artwork sits on white exactly
+/// as on the website. The white silhouette (logo_white.png) is no
+/// longer used on paper.
 Uint8List? _logoBytes;
 bool _logoTried = false;
 
@@ -36,7 +33,7 @@ Future<pw.MemoryImage?> mfLogoImage() async {
   if (!_logoTried) {
     _logoTried = true;
     try {
-      final data = await rootBundle.load('assets/images/logo_white.png');
+      final data = await rootBundle.load('assets/images/logo.png');
       _logoBytes = data.buffer.asUint8List();
     } catch (_) {
       _logoBytes = null;
@@ -88,9 +85,10 @@ void _warnDocThemeFallback() {
   if (_docThemeWarned) return;
   _docThemeWarned = true;
   showRootSnack(
-      'Brand fonts could not be loaded, so PDFs are using fallback '
-      'fonts. Some characters may not print correctly.',
-      error: true);
+    'Brand fonts could not be loaded, so PDFs are using fallback '
+    'fonts. Some characters may not print correctly.',
+    error: true,
+  );
 }
 
 /// The one theme load, remembered as a future so a caller arriving
@@ -124,8 +122,7 @@ Future<pw.ThemeData?> _loadDocTheme() async {
       }
     }
 
-    final regular =
-        await face('assets/google_fonts/Nunito-Regular.ttf');
+    final regular = await face('assets/google_fonts/Nunito-Regular.ttf');
     if (regular == null) {
       _docTheme = null;
       _warnDocThemeFallback();
@@ -133,15 +130,15 @@ Future<pw.ThemeData?> _loadDocTheme() async {
       final bold = await face('assets/google_fonts/Nunito-Bold.ttf');
       // Nunito has no U+2192 (the route arrow); Montserrat does, so it
       // rides along as the per-glyph fallback.
-      final fallback =
-          await face('assets/google_fonts/Montserrat-Regular.ttf');
+      final fallback = await face('assets/google_fonts/Montserrat-Regular.ttf');
       if (bold == null || fallback == null) _warnDocThemeFallback();
       _docTheme = pw.ThemeData.withFont(
-          base: regular,
-          bold: bold ?? regular,
-          italic: regular,
-          boldItalic: bold ?? regular,
-          fontFallback: fallback == null ? const [] : [fallback]);
+        base: regular,
+        bold: bold ?? regular,
+        italic: regular,
+        boldItalic: bold ?? regular,
+        fontFallback: fallback == null ? const [] : [fallback],
+      );
     }
   }
   return _docTheme;
@@ -166,8 +163,11 @@ const Map<String, PdfColor> _statusColors = {
   'VOID': PdfColor.fromInt(0xFFB3261E),
 };
 
-/// Shared premium document header: a full-width navy band with the
-/// company identity at left and the document type + reference at right.
+/// Shared premium document header (owner, 20 Dec): WHITE header,
+/// the actual transparent logo at left, document type + reference
+/// at right in navy, closed by a thin navy/blue rule. Every print
+/// (invoice, vendor bill, statement, ledger, report, voucher,
+/// receipt, quotation) reads the same.
 ///
 /// BRANDING IS NEVER DUPLICATED: the logo artwork already reads
 /// "Mavens Fly — Travel and Tours", so when it is present it stands
@@ -187,78 +187,108 @@ pw.Widget mfDocHeader({
   String status = '',
   pw.ImageProvider? logo,
 }) {
-  final meta =
-      [number, date].where((s) => s.isNotEmpty).join('  ·  ');
+  final meta = [number, date].where((s) => s.isNotEmpty).join('  ·  ');
   final statusLabel = status.trim().toUpperCase();
   return pw.Container(
     width: double.infinity,
-    padding:
-        const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-    color: mfNavy,
+    padding: const pw.EdgeInsets.fromLTRB(18, 14, 18, 12),
+    decoration: const pw.BoxDecoration(
+      color: PdfColors.white,
+      border: pw.Border(bottom: pw.BorderSide(color: mfNavy, width: 2.2)),
+    ),
     child: pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
         if (logo != null)
           // The logo IS the identity — nothing repeated beside it.
-          pw.Image(logo, height: 40)
+          pw.Image(
+            logo,
+            height: 58,
+          ) // owner 20 Dec: logo thoda wadda, har print
         else
           pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              pw.Text('MAVENS FLY',
-                  style: pw.TextStyle(
-                      color: PdfColors.white,
-                      fontSize: 14,
-                      fontWeight: pw.FontWeight.bold,
-                      letterSpacing: 2)),
+              pw.Text(
+                'MAVENS FLY',
+                style: pw.TextStyle(
+                  color: mfNavy,
+                  fontSize: 14,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: 2,
+                ),
+              ),
               pw.SizedBox(height: 1),
-              pw.Text('TRAVEL & TOURS',
-                  style: const pw.TextStyle(
-                      color: _headerMeta,
-                      fontSize: 6.5,
-                      letterSpacing: 3)),
+              pw.Text(
+                'TRAVEL & TOURS',
+                style: const pw.TextStyle(
+                  color: mfBlue,
+                  fontSize: 6.5,
+                  letterSpacing: 3,
+                ),
+              ),
             ],
           ),
         pw.Spacer(),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
-            pw.Text(docType.toUpperCase(),
-                style: pw.TextStyle(
-                    color: PdfColors.white,
-                    fontSize: 14,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 2)),
+            pw.Text(
+              docType.toUpperCase(),
+              style: pw.TextStyle(
+                color: mfNavy,
+                fontSize: 14,
+                fontWeight: pw.FontWeight.bold,
+                letterSpacing: 2,
+              ),
+            ),
             if (meta.isNotEmpty) ...[
               pw.SizedBox(height: 2),
-              pw.Text(meta,
-                  style: const pw.TextStyle(
-                      color: _headerMeta, fontSize: 8.5)),
+              pw.Text(
+                meta,
+                style: const pw.TextStyle(color: mfMuted, fontSize: 8.5),
+              ),
             ],
             if (statusLabel.isNotEmpty) ...[
               pw.SizedBox(height: 4),
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 8, vertical: 2.5),
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
                 decoration: pw.BoxDecoration(
-                    color: PdfColors.white,
-                    borderRadius: pw.BorderRadius.circular(8)),
-                child: pw.Text(statusLabel,
-                    style: pw.TextStyle(
-                        color: _statusColors[statusLabel] ??
-                            const PdfColor.fromInt(0xFF7A8290),
-                        fontSize: 7,
-                        fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 1.2)),
+                  color: mfPaper,
+                  border: pw.Border.all(
+                    color:
+                        _statusColors[statusLabel] ??
+                        const PdfColor.fromInt(0xFF7A8290),
+                    width: 0.7,
+                  ),
+                  borderRadius: pw.BorderRadius.circular(8),
+                ),
+                child: pw.Text(
+                  statusLabel,
+                  style: pw.TextStyle(
+                    color:
+                        _statusColors[statusLabel] ??
+                        const PdfColor.fromInt(0xFF7A8290),
+                    fontSize: 7,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
               ),
             ],
             if (tag.isNotEmpty) ...[
               pw.SizedBox(height: 2),
-              pw.Text(tag,
-                  style: const pw.TextStyle(
-                      color: mfAccentSoft,
-                      fontSize: 7,
-                      letterSpacing: 1.5)),
+              pw.Text(
+                tag,
+                style: const pw.TextStyle(
+                  color: mfBlue,
+                  fontSize: 7,
+                  letterSpacing: 1.5,
+                ),
+              ),
             ],
           ],
         ),
@@ -284,31 +314,37 @@ pw.Widget mfDocFooter({String? note, Map<String, dynamic>? docSettings}) {
     width: double.infinity,
     padding: const pw.EdgeInsets.only(top: 6),
     decoration: const pw.BoxDecoration(
-        border: pw.Border(
-            top: pw.BorderSide(color: mfLine, width: 0.6))),
+      border: pw.Border(top: pw.BorderSide(color: mfLine, width: 0.6)),
+    ),
     child: pw.Column(
       children: [
         pw.Text(
-            line(
-                'footerAddressLine',
-                'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City '
-                    'Star Centre, 51-B Main Maulana Shaukat Ali Road, '
-                    'Township, Lahore'),
-            textAlign: pw.TextAlign.center,
-            style: const pw.TextStyle(fontSize: 7.5, color: mfMuted)),
+          line(
+            'footerAddressLine',
+            'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City '
+                'Star Centre, 51-B, Main Maulana Shaukat Ali Road, '
+                'Lahore',
+          ),
+          textAlign: pw.TextAlign.center,
+          style: const pw.TextStyle(fontSize: 7.5, color: mfMuted),
+        ),
         pw.SizedBox(height: 1.5),
         pw.Text(
-            line(
-                'footerContactLine',
-                'ticketing@mavensflytravel.com · wa.me/923257359610 · '
-                    'mavensflytravel.com'),
-            textAlign: pw.TextAlign.center,
-            style: const pw.TextStyle(fontSize: 7.5, color: mfMuted)),
+          line(
+            'footerContactLine',
+            'ticketing@mavensflytravel.com · wa.me/923257359610 · '
+                'mavensflytravel.com',
+          ),
+          textAlign: pw.TextAlign.center,
+          style: const pw.TextStyle(fontSize: 7.5, color: mfMuted),
+        ),
         if (note != null && note.isNotEmpty) ...[
           pw.SizedBox(height: 3),
-          pw.Text(note,
-              textAlign: pw.TextAlign.center,
-              style: const pw.TextStyle(fontSize: 7.5, color: mfInk)),
+          pw.Text(
+            note,
+            textAlign: pw.TextAlign.center,
+            style: const pw.TextStyle(fontSize: 7.5, color: mfInk),
+          ),
         ],
       ],
     ),
@@ -334,10 +370,11 @@ Future<Map<String, dynamic>?> mfDocSettings() async {
   try {
     if (FirebaseBootstrap.initialized) {
       _docSettingsCache =
-          (await FirebaseFirestore.instance.doc('settings/docs').get())
-              .data();
+          (await FirebaseFirestore.instance.doc('settings/docs').get()).data();
     }
-  } catch (_) {/* keep the previous cache (or null -> defaults) */}
+  } catch (_) {
+    /* keep the previous cache (or null -> defaults) */
+  }
   return _docSettingsCache;
 }
 

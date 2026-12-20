@@ -162,69 +162,85 @@ String _accountName(String name) {
 }
 
 pw.Widget _metaLabel(String label, double width) => pw.SizedBox(
-      width: width,
-      child: pw.Text(label,
-          style: pw.TextStyle(
-              fontSize: 11,
-              color: _dark,
-              fontWeight: pw.FontWeight.bold)),
-    );
-
-pw.Widget _metaValue(String value, {bool bold = false}) => pw.Text(value,
+  width: width,
+  child: pw.Text(
+    label,
     style: pw.TextStyle(
-        fontSize: 11,
-        color: _dark,
-        fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal));
+      fontSize: 11,
+      color: _dark,
+      fontWeight: pw.FontWeight.bold,
+    ),
+  ),
+);
+
+pw.Widget _metaValue(String value, {bool bold = false}) => pw.Text(
+  value,
+  style: pw.TextStyle(
+    fontSize: 11,
+    color: _dark,
+    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+  ),
+);
 
 pw.Widget _metaRow(String label, String value) => pw.Padding(
-      padding: const pw.EdgeInsets.only(bottom: 8),
-      child: pw.Row(children: [
-        _metaLabel(label, 85),
-        pw.Expanded(child: _metaValue(value)),
-      ]),
-    );
+  padding: const pw.EdgeInsets.only(bottom: 8),
+  child: pw.Row(
+    children: [
+      _metaLabel(label, 85),
+      pw.Expanded(child: _metaValue(value)),
+    ],
+  ),
+);
 
 pw.Widget _dcHead(String label) => pw.Expanded(
-      child: pw.Container(
-        color: _navy,
-        padding:
-            const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: pw.Text(label,
-            style: pw.TextStyle(
-                fontSize: 11,
-                color: _white,
-                fontWeight: pw.FontWeight.bold)),
+  child: pw.Container(
+    color: _navy,
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    child: pw.Text(
+      label,
+      style: pw.TextStyle(
+        fontSize: 11,
+        color: _white,
+        fontWeight: pw.FontWeight.bold,
       ),
-    );
+    ),
+  ),
+);
 
 pw.Widget _dcCell(String value) => pw.Expanded(
-      child: pw.Container(
-        padding:
-            const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: pw.Text(value,
-            style: const pw.TextStyle(fontSize: 11, color: _dark)),
-      ),
-    );
+  child: pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    child: pw.Text(
+      value,
+      style: const pw.TextStyle(fontSize: 11, color: _dark),
+    ),
+  ),
+);
 
 pw.Widget _dcAmount(String value) => pw.Expanded(
-      child: pw.Container(
-        padding:
-            const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: pw.Text(value,
-            style: const pw.TextStyle(fontSize: 10, color: _grey)),
-      ),
-    );
+  child: pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    child: pw.Text(
+      value,
+      style: const pw.TextStyle(fontSize: 10, color: _grey),
+    ),
+  ),
+);
 
 pw.Widget _signature(String label) => pw.Expanded(
-      child: pw.Column(children: [
-        pw.Container(height: 0.7, color: _dark),
-        pw.SizedBox(height: 4),
-        pw.Center(
-          child: pw.Text(label,
-              style: const pw.TextStyle(fontSize: 11, color: _dark)),
+  child: pw.Column(
+    children: [
+      pw.Container(height: 0.7, color: _dark),
+      pw.SizedBox(height: 4),
+      pw.Center(
+        child: pw.Text(
+          label,
+          style: const pw.TextStyle(fontSize: 11, color: _dark),
         ),
-      ]),
-    );
+      ),
+    ],
+  ),
+);
 
 /// Builds the voucher PDF bytes in the approved proforma. Pure apart
 /// from the shared branding loaders ([mfLogoImageNavy]/[mfDocTheme]),
@@ -254,52 +270,64 @@ Future<Uint8List> buildVoucherPdfBytes({
   final doc = pw.Document(theme: await mfDocTheme(), compress: compress);
   doc.addPage(
     pw.MultiPage(
-      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
+      maxPages:
+          10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
       // 15 mm margins, like the proforma.
       margin: const pw.EdgeInsets.all(42.52),
       footer: (context) => pw.Center(
-        child: pw.Text('MavensFLY Admin  -  Accounting  -  Vouchers',
-            style: const pw.TextStyle(fontSize: 8, color: _grey)),
+        child: pw.Text(
+          'MavensFLY Admin  -  Accounting  -  Vouchers',
+          style: const pw.TextStyle(fontSize: 8, color: _grey),
+        ),
       ),
       build: (context) => [
         // ── Header: official logo on white, gold rule, VOUCHER ──
         if (resolvedLogo != null)
-          pw.Center(child: pw.Image(resolvedLogo, height: 84))
+          pw.Center(child: pw.Image(resolvedLogo, height: 74))
         else
           pw.Center(
-            child: pw.Text('MavensFLY Travel & Tours',
-                style: pw.TextStyle(
-                    fontSize: 20,
-                    color: _navy,
-                    fontWeight: pw.FontWeight.bold)),
+            child: pw.Text(
+              'MavensFLY Travel & Tours',
+              style: pw.TextStyle(
+                fontSize: 20,
+                color: _navy,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
           ),
         pw.SizedBox(height: 10),
         pw.Center(
-          child: pw.Text('V O U C H E R',
-              style: pw.TextStyle(
-                  fontSize: 14,
-                  color: _navy,
-                  fontWeight: pw.FontWeight.bold)),
+          child: pw.Text(
+            'V O U C H E R',
+            style: pw.TextStyle(
+              fontSize: 14,
+              color: _navy,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
         ),
         pw.SizedBox(height: 8),
         pw.Container(height: 2.8, color: _gold),
         pw.SizedBox(height: 12),
         // ── Meta rows ──
-        pw.Row(children: [
-          _metaLabel('Voucher No:', 85),
-          pw.Expanded(child: _metaValue(txn.refNo)),
-          _metaLabel('Date:', 40),
-          _metaValue(dateLabel),
-        ]),
+        pw.Row(
+          children: [
+            _metaLabel('Voucher No:', 85),
+            pw.Expanded(child: _metaValue(txn.refNo)),
+            _metaLabel('Date:', 40),
+            _metaValue(dateLabel),
+          ],
+        ),
         pw.SizedBox(height: 8),
-        pw.Row(children: [
-          _metaLabel('Type:', 85),
-          pw.Expanded(
-              child: _metaValue(txn.voucher.label.toUpperCase())),
-          _metaLabel('Amount:', 48),
-          _metaValue('Rs $amount', bold: true),
-        ]),
+        pw.Row(
+          children: [
+            _metaLabel('Type:', 85),
+            pw.Expanded(child: _metaValue(txn.voucher.label.toUpperCase())),
+            _metaLabel('Amount:', 48),
+            _metaValue('Rs $amount', bold: true),
+          ],
+        ),
         if (partyName != null && partyName.isNotEmpty) ...[
           pw.SizedBox(height: 8),
           _metaRow('Party:', partyName),
@@ -310,50 +338,59 @@ Future<Uint8List> buildVoucherPdfBytes({
         ],
         if (txn.isForeign) ...[
           pw.SizedBox(height: 8),
-          _metaRow('Foreign:',
-              '${txn.currency} ${_money.format(txn.amountFx)}'
-              ' @ ${_rate.format(txn.fxRate)}'),
+          _metaRow(
+            'Foreign:',
+            '${txn.currency} ${_money.format(txn.amountFx)}'
+                ' @ ${_rate.format(txn.fxRate)}',
+          ),
         ],
         if (txn.voided) ...[
           pw.SizedBox(height: 8),
           pw.Text(
-              'VOID - this voucher is excluded from all balances and '
-              'kept for the audit trail.',
-              style: pw.TextStyle(
-                  fontSize: 11,
-                  color: const PdfColor.fromInt(0xFFB3261E),
-                  fontWeight: pw.FontWeight.bold)),
+            'VOID - this voucher is excluded from all balances and '
+            'kept for the audit trail.',
+            style: pw.TextStyle(
+              fontSize: 11,
+              color: const PdfColor.fromInt(0xFFB3261E),
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
         ],
         if (!txn.voided && !txn.approved) ...[
           pw.SizedBox(height: 8),
           pw.Text(
-              'PENDING - Pending approval. This entry does not count '
-              'until an approver confirms it.',
-              style: pw.TextStyle(
-                  fontSize: 11,
-                  color: const PdfColor.fromInt(0xFFB07D2B),
-                  fontWeight: pw.FontWeight.bold)),
+            'PENDING - Pending approval. This entry does not count '
+            'until an approver confirms it.',
+            style: pw.TextStyle(
+              fontSize: 11,
+              color: const PdfColor.fromInt(0xFFB07D2B),
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
         ],
         pw.SizedBox(height: 10),
         // ── Particulars ──
         pw.Container(
           width: double.infinity,
           color: _navy,
-          padding:
-              const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: pw.Text('Particulars',
-              style: pw.TextStyle(
-                  fontSize: 11,
-                  color: _white,
-                  fontWeight: pw.FontWeight.bold)),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: pw.Text(
+            'Particulars',
+            style: pw.TextStyle(
+              fontSize: 11,
+              color: _white,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
         ),
         pw.Container(
           width: double.infinity,
           color: _light,
           padding: const pw.EdgeInsets.all(10),
           child: pw.Text(
-              txn.description.isNotEmpty ? txn.description : '-',
-              style: const pw.TextStyle(fontSize: 11, color: _dark)),
+            txn.description.isNotEmpty ? txn.description : '-',
+            style: const pw.TextStyle(fontSize: 11, color: _dark),
+          ),
         ),
         // ── What it is for: every service of the invoice it names,
         // who entered it and when. Only what the records carry. ──
@@ -362,35 +399,40 @@ Future<Uint8List> buildVoucherPdfBytes({
           pw.Container(
             width: double.infinity,
             color: _navy,
-            padding:
-                const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: pw.Text('Details',
-                style: pw.TextStyle(
-                    fontSize: 11,
-                    color: _white,
-                    fontWeight: pw.FontWeight.bold)),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: pw.Text(
+              'Details',
+              style: pw.TextStyle(
+                fontSize: 11,
+                color: _white,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
           ),
           for (final (i, d) in details.indexed)
             pw.Container(
               width: double.infinity,
               color: i.isEven ? _light : _white,
-              padding:
-                  const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: pw.Text(d,
-                  style: const pw.TextStyle(fontSize: 9.5, color: _dark)),
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5,
+              ),
+              child: pw.Text(
+                d,
+                style: const pw.TextStyle(fontSize: 9.5, color: _dark),
+              ),
             ),
         ],
         pw.SizedBox(height: 10),
         // ── Debit / Credit ──
         pw.Row(children: [_dcHead('Debit (Dr)'), _dcHead('Credit (Cr)')]),
-        pw.Row(children: [
-          _dcCell(_accountName(debitAccount)),
-          _dcCell(_accountName(creditAccount)),
-        ]),
-        pw.Row(children: [
-          _dcAmount('Rs $amount'),
-          _dcAmount('Rs $amount'),
-        ]),
+        pw.Row(
+          children: [
+            _dcCell(_accountName(debitAccount)),
+            _dcCell(_accountName(creditAccount)),
+          ],
+        ),
+        pw.Row(children: [_dcAmount('Rs $amount'), _dcAmount('Rs $amount')]),
         pw.SizedBox(height: 10),
         // ── Amount in words ──
         pw.Row(
@@ -398,26 +440,32 @@ Future<Uint8List> buildVoucherPdfBytes({
           children: [
             pw.SizedBox(
               width: 110,
-              child: pw.Text('Amount in words:',
-                  style: pw.TextStyle(
-                      fontSize: 11,
-                      color: _dark,
-                      fontWeight: pw.FontWeight.bold)),
+              child: pw.Text(
+                'Amount in words:',
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  color: _dark,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
             ),
             pw.Expanded(
-              child: pw.Text(voucherAmountInWords(txn.amountPkr),
-                  style:
-                      const pw.TextStyle(fontSize: 11, color: _dark)),
+              child: pw.Text(
+                voucherAmountInWords(txn.amountPkr),
+                style: const pw.TextStyle(fontSize: 11, color: _dark),
+              ),
             ),
           ],
         ),
         // ── Signature lines ──
         pw.SizedBox(height: 28),
-        pw.Row(children: [
-          _signature('Received By'),
-          pw.SizedBox(width: 40),
-          _signature('Authorised By'),
-        ]),
+        pw.Row(
+          children: [
+            _signature('Received By'),
+            pw.SizedBox(width: 40),
+            _signature('Authorised By'),
+          ],
+        ),
       ],
     ),
   );
@@ -440,10 +488,11 @@ Future<void> printVoucherPdf({
   List<String> details = const [],
 }) async {
   final bytes = await buildVoucherPdfBytes(
-      txn: txn,
-      debitAccount: debitAccount,
-      creditAccount: creditAccount,
-      partyName: partyName,
-      details: details);
+    txn: txn,
+    debitAccount: debitAccount,
+    creditAccount: creditAccount,
+    partyName: partyName,
+    details: details,
+  );
   await deliverPdf(bytes, voucherPdfTitle(txn));
 }

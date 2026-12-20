@@ -102,9 +102,8 @@ Future<Uint8List> buildInvoicePdfBytes(
   // item) prints as 0 in that currency. Decided as the editor decides
   // it (review RV-INV-4). Lines kept in rupees (an invoice made from a
   // quotation: no line has a foreign price) print in rupees as before.
-  final inFx = !isReceipt &&
-      doc.isForeign &&
-      doc.items.any((i) => i.unitFx > 0);
+  final inFx =
+      !isReceipt && doc.isForeign && doc.items.any((i) => i.unitFx > 0);
   final cur = inFx ? doc.currency : 'PKR';
   num lineFx(InvoiceItem i) => money2(i.qty * i.unitFx);
   final subtotalFx = inFx
@@ -179,11 +178,14 @@ Future<Uint8List> buildInvoicePdfBytes(
       // total, labelled as such.
       if (!isReceipt)
         ItemDetail(
-            isTransportLine(item) ? 'Per vehicle' : 'Per person',
-            perPersonCalculation(item,
-                currency: cur,
-                total: inFx ? lineFx(item) : item.totalPkr,
-                unit: inFx ? item.unitFx : item.unitPkr)),
+          isTransportLine(item) ? 'Per vehicle' : 'Per person',
+          perPersonCalculation(
+            item,
+            currency: cur,
+            total: inFx ? lineFx(item) : item.totalPkr,
+            unit: inFx ? item.unitFx : item.unitPkr,
+          ),
+        ),
       // Always: however many facts the line carries, the entered
       // hotel / airline / visa wording prints (owner, 19 Dec).
       if (rest.isNotEmpty) ItemDetail('Details', rest.join(' · ')),
@@ -264,7 +266,8 @@ Future<Uint8List> buildInvoicePdfBytes(
   final pdf = pw.Document(theme: await mfDocTheme());
   pdf.addPage(
     pw.MultiPage(
-      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
+      maxPages:
+          10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(36),
       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -273,11 +276,13 @@ Future<Uint8List> buildInvoicePdfBytes(
           : pw.Padding(
               padding: const pw.EdgeInsets.only(bottom: 10),
               child: pw.Text(
-                  '$heading ${doc.number}  ·  ${doc.customerName}  ·  continued',
-                  style: pw.TextStyle(
-                      fontSize: 8.5,
-                      color: mfNavy,
-                      fontWeight: pw.FontWeight.bold)),
+                '$heading ${doc.number}  ·  ${doc.customerName}  ·  continued',
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  color: mfNavy,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
             ),
       footer: (context) => pw.Column(
         mainAxisSize: pw.MainAxisSize.min,
@@ -427,20 +432,26 @@ Future<Uint8List> buildInvoicePdfBytes(
                   // the vehicle rate it is: qty is its vehicles,
                   // price the route rate, total unchanged.
                   cell(
-                      pw.Text(
-                          '${isLegacyPerPersonTransport(item) ? vehiclesOnInvoiceLine(item) : item.qty}',
-                          style: body),
-                      2),
+                    pw.Text(
+                      '${isLegacyPerPersonTransport(item) ? vehiclesOnInvoiceLine(item) : item.qty}',
+                      style: body,
+                    ),
+                    2,
+                  ),
                   cell(
-                      pw.Text(
-                          _money.format(isLegacyPerPersonTransport(item)
-                              ? (inFx ? lineFx(item) : item.totalPkr) /
+                    pw.Text(
+                      _money.format(
+                        isLegacyPerPersonTransport(item)
+                            ? (inFx ? lineFx(item) : item.totalPkr) /
                                   vehiclesOnInvoiceLine(item)
-                              : inFx
-                                  ? item.unitFx
-                                  : item.unitPkr),
-                          style: body),
-                      3),
+                            : inFx
+                            ? item.unitFx
+                            : item.unitPkr,
+                      ),
+                      style: body,
+                    ),
+                    3,
+                  ),
                   cell(
                     pw.Text(
                       _money.format(inFx ? lineFx(item) : item.totalPkr),
@@ -456,35 +467,45 @@ Future<Uint8List> buildInvoicePdfBytes(
           pw.SizedBox(height: 12),
           // The whole working at the end, per service (per person,
           // per vehicle for transport), then the grand total.
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(
-                horizontal: 14, vertical: 10),
-            decoration: pw.BoxDecoration(
-              color: mfPaper,
-              borderRadius: pw.BorderRadius.circular(6),
-              border: pw.Border.all(color: mfAccentSoft, width: 0.8),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text('CALCULATION — PER SERVICE',
+          // Inseparable: the box must move whole to the next page
+          // instead of leaving an empty shell overlapping the footer
+          // (owner sample, 20 Dec).
+          pw.Inseparable(
+            child: pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              decoration: pw.BoxDecoration(
+                color: mfPaper,
+                borderRadius: pw.BorderRadius.circular(6),
+                border: pw.Border.all(color: mfAccentSoft, width: 0.8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'CALCULATION — PER SERVICE',
                     style: pw.TextStyle(
-                        color: mfNavy,
-                        fontSize: 8.5,
-                        fontWeight: pw.FontWeight.bold,
-                        letterSpacing: 1.2)),
-                pw.SizedBox(height: 4),
-                for (final (i, item) in doc.items.indexed)
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.only(bottom: 2),
-                    child: pw.Text(
+                      color: mfNavy,
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  for (final (i, item) in doc.items.indexed)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.only(bottom: 2),
+                      child: pw.Text(
                         '${i + 1}. ${withCityNames(item.calculationLabel)}: '
                         '${perPersonCalculation(item, currency: cur, total: inFx ? lineFx(item) : item.totalPkr, unit: inFx ? item.unitFx : item.unitPkr)}',
-                        style: const pw.TextStyle(fontSize: 8.5)),
-                  ),
-                pw.Divider(color: mfAccentSoft, thickness: .6),
-                pw.Text(
+                        style: const pw.TextStyle(fontSize: 8.5),
+                      ),
+                    ),
+                  pw.Divider(color: mfAccentSoft, thickness: .6),
+                  pw.Text(
                     'Grand total: $cur '
                     '${_money.format(inFx ? subtotalFx : doc.subtotalPkr)}'
                     '${(inFx ? doc.discountFx : doc.discountTotalPkr) > 0 ? ' less discount $cur ${_money.format(inFx ? doc.discountFx : doc.discountTotalPkr)}' : ''}'
@@ -492,10 +513,13 @@ Future<Uint8List> buildInvoicePdfBytes(
                     '${!inFx && doc.taxPkr > 0 ? ' plus tax & fees $cur ${_money.format(doc.taxPkr)}' : ''}'
                     '${(inFx ? doc.discountFx : doc.discountTotalPkr) > 0 || (!inFx && (doc.marginPkr > 0 || doc.taxPkr > 0)) ? ' = $cur ${_money.format(inFx ? doc.totalFx : doc.totalPkr)}' : ''}',
                     style: pw.TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: pw.FontWeight.bold,
-                        color: mfNavy)),
-              ],
+                      fontSize: 9.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: mfNavy,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -528,72 +552,89 @@ Future<Uint8List> buildInvoicePdfBytes(
                   border: pw.Border.all(color: mfAccentSoft, width: 0.8),
                 ),
                 child: pw.Column(
-                  children: inFx ? [
-                    totalLine('Subtotal', subtotalFx, currency: cur),
-                    if (doc.discountFx > 0)
-                      totalLine('Discount', -doc.discountFx, currency: cur),
-                    pw.Divider(color: mfAccentSoft, thickness: .6),
-                    totalLine('Total', doc.totalFx, bold: true, currency: cur),
-                    pw.SizedBox(height: 3),
-                    pw.Align(
-                      alignment: pw.Alignment.centerRight,
-                      child: pw.Text(
-                        'Rate of exchange: 1 ${doc.currency} = PKR ${doc.fxRate}',
-                        style: const pw.TextStyle(fontSize: 8.5, color: mfMuted),
-                      ),
-                    ),
-                    totalLine('Total in PKR', doc.totalPkr),
-                    if (doc.paidPkr > 0) ...[
-                      totalLine('Received', doc.paidPkr),
-                      totalLine(
-                        'Balance due',
-                        doc.balanceFx,
-                        bold: true,
-                        currency: cur,
-                        color: doc.balancePkr > 0
-                            ? const PdfColor.fromInt(0xFFC62828)
-                            : const PdfColor.fromInt(0xFF1E8E5A),
-                      ),
-                    ],
-                  ] : [
-                    totalLine('Subtotal', doc.subtotalPkr),
-                    if (doc.discountTotalPkr > 0)
-                      totalLine(
-                        'Discount'
-                        '${doc.discountPct > 0 ? ' (${doc.discountPct.toStringAsFixed(doc.discountPct.truncateToDouble() == doc.discountPct ? 0 : 1)}%)' : ''}',
-                        -doc.discountTotalPkr,
-                      ),
-                    if (doc.marginPkr > 0)
-                      totalLine('Service charges', doc.marginPkr),
-                    if (doc.taxPkr > 0) totalLine('Tax & fees', doc.taxPkr),
-                    pw.Divider(color: mfAccentSoft, thickness: .6),
-                    totalLine(
-                      isReceipt ? 'Amount received' : 'Total',
-                      doc.totalPkr,
-                      bold: true,
-                    ),
-                    if (doc.isForeign)
-                      pw.Align(
-                        alignment: pw.Alignment.centerRight,
-                        child: pw.Text(
-                          '${doc.currency} ${_money.format(doc.totalFx)} '
-                          'at 1 ${doc.currency} = PKR ${doc.fxRate}',
-                          style: const pw.TextStyle(
-                              fontSize: 8.5, color: mfMuted),
-                        ),
-                      ),
-                    if (!isReceipt && doc.paidPkr > 0) ...[
-                      totalLine('Paid', doc.paidPkr),
-                      totalLine(
-                        'Balance due',
-                        doc.balancePkr,
-                        bold: true,
-                        color: doc.balancePkr > 0
-                            ? const PdfColor.fromInt(0xFFC62828)
-                            : const PdfColor.fromInt(0xFF1E8E5A),
-                      ),
-                    ],
-                  ],
+                  children: inFx
+                      ? [
+                          totalLine('Subtotal', subtotalFx, currency: cur),
+                          if (doc.discountFx > 0)
+                            totalLine(
+                              'Discount',
+                              -doc.discountFx,
+                              currency: cur,
+                            ),
+                          pw.Divider(color: mfAccentSoft, thickness: .6),
+                          totalLine(
+                            'Total',
+                            doc.totalFx,
+                            bold: true,
+                            currency: cur,
+                          ),
+                          pw.SizedBox(height: 3),
+                          pw.Align(
+                            alignment: pw.Alignment.centerRight,
+                            child: pw.Text(
+                              'Rate of exchange: 1 ${doc.currency} = PKR ${doc.fxRate}',
+                              style: const pw.TextStyle(
+                                fontSize: 8.5,
+                                color: mfMuted,
+                              ),
+                            ),
+                          ),
+                          totalLine('Total in PKR', doc.totalPkr),
+                          if (doc.paidPkr > 0) ...[
+                            totalLine('Received', doc.paidPkr),
+                            totalLine(
+                              'Balance due',
+                              doc.balanceFx,
+                              bold: true,
+                              currency: cur,
+                              color: doc.balancePkr > 0
+                                  ? const PdfColor.fromInt(0xFFC62828)
+                                  : const PdfColor.fromInt(0xFF1E8E5A),
+                            ),
+                          ],
+                        ]
+                      : [
+                          totalLine('Subtotal', doc.subtotalPkr),
+                          if (doc.discountTotalPkr > 0)
+                            totalLine(
+                              'Discount'
+                              '${doc.discountPct > 0 ? ' (${doc.discountPct.toStringAsFixed(doc.discountPct.truncateToDouble() == doc.discountPct ? 0 : 1)}%)' : ''}',
+                              -doc.discountTotalPkr,
+                            ),
+                          if (doc.marginPkr > 0)
+                            totalLine('Service charges', doc.marginPkr),
+                          if (doc.taxPkr > 0)
+                            totalLine('Tax & fees', doc.taxPkr),
+                          pw.Divider(color: mfAccentSoft, thickness: .6),
+                          totalLine(
+                            isReceipt ? 'Amount received' : 'Total',
+                            doc.totalPkr,
+                            bold: true,
+                          ),
+                          if (doc.isForeign)
+                            pw.Align(
+                              alignment: pw.Alignment.centerRight,
+                              child: pw.Text(
+                                '${doc.currency} ${_money.format(doc.totalFx)} '
+                                'at 1 ${doc.currency} = PKR ${doc.fxRate}',
+                                style: const pw.TextStyle(
+                                  fontSize: 8.5,
+                                  color: mfMuted,
+                                ),
+                              ),
+                            ),
+                          if (!isReceipt && doc.paidPkr > 0) ...[
+                            totalLine('Paid', doc.paidPkr),
+                            totalLine(
+                              'Balance due',
+                              doc.balancePkr,
+                              bold: true,
+                              color: doc.balancePkr > 0
+                                  ? const PdfColor.fromInt(0xFFC62828)
+                                  : const PdfColor.fromInt(0xFF1E8E5A),
+                            ),
+                          ],
+                        ],
                 ),
               ),
             ],

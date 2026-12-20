@@ -170,7 +170,7 @@ pw.Widget _topMetaRow(QuotationDocument doc, DocStrings l) {
     crossAxisAlignment: pw.CrossAxisAlignment.center,
     children: rtl([
       // REAL navy logo image (extracted from the 0287 sample PDF).
-      logoNavy(96),
+      logoNavy(132),
       pw.SizedBox(width: 10),
       pw.Expanded(
         child: pw.Container(
