@@ -242,9 +242,9 @@ List<String> _detailChunks(String details) {
     }
     rows.add(line);
   }
-  if (rows.length <= 6) return [details];
+  if (rows.length <= 4) return [details];
   return [
-    for (var i = 0; i < rows.length; i += 24) rows.skip(i).take(24).join('\n'),
+    for (var i = 0; i < rows.length; i += 4) rows.skip(i).take(4).join('\n'),
   ];
 }
 
@@ -428,6 +428,98 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     );
   }
 
+  // Rows first, then small tables of 10 rows each. One giant table
+  // spanning many pages made the pdf layout re-measure every row on
+  // every page: 200 detailed entries took a minute of frozen screen
+  // on the owner's laptop and phone (20 Dec evening, "Page
+  // Unresponsive") even though no limit was hit. Small tables lay
+  // out once each, so the whole statement is linear in its size.
+  final tableRows = <List<dynamic>>[
+    [
+      '',
+      _d(from),
+      'Opening',
+      '',
+      'Balance brought forward',
+      '',
+      '',
+      _rs(opening),
+      if (fx != null) '',
+      if (fx != null) _rs(fx.opening),
+    ],
+    // A table row cannot split across pages: long detail continues
+    // on following rows; amounts stay on the first.
+    for (final (i, l) in lines.indexed)
+      for (final (chunk, part) in _detailChunks(l.details).indexed)
+        [
+          chunk == 0 ? '${i + 1}' : '',
+          chunk == 0 ? _d(l.date) : '',
+          chunk == 0 ? l.voucherLabel : '',
+          chunk == 0 ? l.ref : '',
+          detailsCell(part),
+          chunk == 0 && l.debit != 0 ? _rs(l.debit) : '',
+          chunk == 0 && l.credit != 0 ? _rs(l.credit) : '',
+          chunk == 0 ? _rs(l.balance) : '',
+          if (fx != null)
+            chunk == 0 ? (l.fx == null ? 'Rs only' : _rs(l.fx!)) : '',
+          if (fx != null)
+            chunk == 0 ? (l.fxBalance == null ? '' : _rs(l.fxBalance!)) : '',
+        ],
+  ];
+  pw.Widget linesTable(List<List<dynamic>> rows) =>
+      pw.TableHelper.fromTextArray(
+        headers: [
+          '#',
+          'Date',
+          'Voucher',
+          'Ref',
+          'Details',
+          'Debit ($cur)',
+          'Credit ($cur)',
+          'Balance ($cur)',
+          if (fx != null) fx.currency,
+          if (fx != null) 'Balance (${fx.currency})',
+        ],
+        data: rows,
+        headerStyle: pw.TextStyle(
+          color: mfNavy,
+          fontSize: 8,
+          fontWeight: pw.FontWeight.bold,
+        ),
+        headerDecoration: const pw.BoxDecoration(
+          color: _band,
+          border: pw.Border(
+            bottom: pw.BorderSide(color: mfAccent, width: 0.8),
+          ),
+        ),
+        cellStyle: pw.TextStyle(fontSize: 8.5, color: mfInk),
+        oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
+        border: null,
+        cellPadding: const pw.EdgeInsets.symmetric(
+          horizontal: 5,
+          vertical: 4,
+        ),
+        columnWidths: {
+          0: const pw.FixedColumnWidth(16),
+          1: pw.FixedColumnWidth(fx == null ? 62 : 48),
+          2: const pw.FixedColumnWidth(44),
+          3: pw.FixedColumnWidth(fx == null ? 72 : 56),
+          4: const pw.FlexColumnWidth(),
+          5: const pw.FixedColumnWidth(52),
+          6: const pw.FixedColumnWidth(52),
+          7: const pw.FixedColumnWidth(56),
+          if (fx != null) 8: const pw.FixedColumnWidth(44),
+          if (fx != null) 9: const pw.FixedColumnWidth(50),
+        },
+        cellAlignments: {
+          5: pw.Alignment.centerRight,
+          6: pw.Alignment.centerRight,
+          7: pw.Alignment.centerRight,
+          8: pw.Alignment.centerRight,
+          9: pw.Alignment.centerRight,
+        },
+      );
+
   doc.addPage(
     pw.MultiPage(
       maxPages:
@@ -595,96 +687,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ],
         ],
         pw.SizedBox(height: 14),
-        // Lines table.
-        pw.TableHelper.fromTextArray(
-          headers: [
-            '#',
-            'Date',
-            'Voucher',
-            'Ref',
-            'Details',
-            'Debit ($cur)',
-            'Credit ($cur)',
-            'Balance ($cur)',
-            if (fx != null) fx.currency,
-            if (fx != null) 'Balance (${fx.currency})',
-          ],
-          data: [
-            [
-              '',
-              _d(from),
-              'Opening',
-              '',
-              'Balance brought forward',
-              '',
-              '',
-              _rs(opening),
-              if (fx != null) '',
-              if (fx != null) _rs(fx.opening),
-            ],
-            // A table row cannot split across pages: one invoice with
-            // many services/travellers made a row taller than the page,
-            // MultiPage then spun to its page cap and the statement PDF
-            // died (owner, 20 Dec — travel-agent statement would not
-            // download or open). Long detail continues on following
-            // rows; amounts stay on the first.
-            for (final (i, l) in lines.indexed)
-              for (final (chunk, part) in _detailChunks(l.details).indexed)
-                [
-                  chunk == 0 ? '${i + 1}' : '',
-                  chunk == 0 ? _d(l.date) : '',
-                  chunk == 0 ? l.voucherLabel : '',
-                  chunk == 0 ? l.ref : '',
-                  detailsCell(part),
-                  chunk == 0 && l.debit != 0 ? _rs(l.debit) : '',
-                  chunk == 0 && l.credit != 0 ? _rs(l.credit) : '',
-                  chunk == 0 ? _rs(l.balance) : '',
-                  if (fx != null)
-                    chunk == 0 ? (l.fx == null ? 'Rs only' : _rs(l.fx!)) : '',
-                  if (fx != null)
-                    chunk == 0
-                        ? (l.fxBalance == null ? '' : _rs(l.fxBalance!))
-                        : '',
-                ],
-          ],
-          headerStyle: pw.TextStyle(
-            color: mfNavy,
-            fontSize: 8,
-            fontWeight: pw.FontWeight.bold,
-          ),
-          headerDecoration: const pw.BoxDecoration(
-            color: _band,
-            border: pw.Border(
-              bottom: pw.BorderSide(color: mfAccent, width: 0.8),
-            ),
-          ),
-          cellStyle: pw.TextStyle(fontSize: 8.5, color: mfInk),
-          oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
-          border: null,
-          cellPadding: const pw.EdgeInsets.symmetric(
-            horizontal: 5,
-            vertical: 4,
-          ),
-          columnWidths: {
-            0: const pw.FixedColumnWidth(16),
-            1: pw.FixedColumnWidth(fx == null ? 62 : 48),
-            2: const pw.FixedColumnWidth(44),
-            3: pw.FixedColumnWidth(fx == null ? 72 : 56),
-            4: const pw.FlexColumnWidth(),
-            5: const pw.FixedColumnWidth(52),
-            6: const pw.FixedColumnWidth(52),
-            7: const pw.FixedColumnWidth(56),
-            if (fx != null) 8: const pw.FixedColumnWidth(44),
-            if (fx != null) 9: const pw.FixedColumnWidth(50),
-          },
-          cellAlignments: {
-            5: pw.Alignment.centerRight,
-            6: pw.Alignment.centerRight,
-            7: pw.Alignment.centerRight,
-            8: pw.Alignment.centerRight,
-            9: pw.Alignment.centerRight,
-          },
-        ),
+        // Lines tables, 10 rows at a time (see tableRows above).
+        for (var g = 0; g < tableRows.length; g += 10)
+          linesTable(tableRows.skip(g).take(10).toList()),
         // Totals strip.
         pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 6),
