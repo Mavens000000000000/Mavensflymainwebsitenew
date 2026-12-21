@@ -192,7 +192,23 @@ class _VendorFieldState extends ConsumerState<VendorField> {
   /// The big popup card (owner, 22 Dec): every vendor in clean rows
   /// under a search bar — code or name typed brings the vendor up.
   /// This service's vendors come first.
-  Future<void> _browse(List<VendorName> all, bool mayAdd) async {
+  Future<void> _browse(bool mayAdd) async {
+    final List<VendorName> all;
+    try {
+      all = await ref.read(vendorNamesProvider.future);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'The vendor list could not be loaded. '
+            'Tap the box to try again.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _error = null);
+    // What is typed and not yet a vendor goes on in the search.
+    final typed = widget.controller.text.trim();
+    final linked = all.any((v) => v.name.trim().toLowerCase() ==
+        typed.toLowerCase());
     final sorted = [...all]..sort((a, b) {
         final sa = _serves(a) ? 0 : 1, sb = _serves(b) ? 0 : 1;
         return sa != sb ? sa - sb : a.name.compareTo(b.name);
@@ -201,6 +217,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         title: widget.label,
         icon: Icons.storefront_outlined,
         searchHint: 'Type a vendor name, code or city',
+        initialQuery: linked ? '' : typed,
         addLabel: mayAdd ? 'Add new vendor…' : null,
         options: [
           for (final v in sorted)
@@ -235,6 +252,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         TextField(
           key: const ValueKey('vendor-field'),
           controller: widget.controller,
+          onTap: _adding ? null : () => _browse(mayAdd),
           onChanged: (t) {
             // A name typed out in full is that vendor, tapped or not:
             // left unlinked, the booking saved with a name and no
@@ -254,7 +272,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
                 key: const ValueKey('vendor-browse'),
                 tooltip: 'Choose a vendor',
                 icon: const Icon(Icons.search, size: 18),
-                onPressed: _adding ? null : () => _browse(all, mayAdd),
+                onPressed: _adding ? null : () => _browse(mayAdd),
               )),
         ),
         if (_error != null)
