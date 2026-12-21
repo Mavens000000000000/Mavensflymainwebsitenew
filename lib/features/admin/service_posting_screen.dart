@@ -28,6 +28,7 @@ import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
   'unposted': 'Unposted entries',
@@ -994,20 +995,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 onChanged: (v) => setState(() => _query = v),
               ),
             ),
-            DropdownMenu<String>(
-              key: const ValueKey('posting-agent-filter'),
-              width: 200,
-              label: const Text('Show account'),
-              initialSelection: _agentFilter,
-              onSelected: (v) => setState(() => _agentFilter = v ?? ''),
-              dropdownMenuEntries: [
-                const DropdownMenuEntry(value: '', label: 'All accounts'),
-                for (final a in b.agents)
-                  DropdownMenuEntry(value: a.id, label: a.name),
-                for (final a in b.customers)
-                  DropdownMenuEntry(
-                      value: a.id, label: '${a.name} (customer)'),
-              ],
+            SizedBox(
+              width: 240,
+              child: SearchPickerField(
+                key: const ValueKey('posting-agent-filter'),
+                label: 'Show account',
+                hint: 'All accounts',
+                icon: Icons.business_outlined,
+                value: _agentFilter,
+                noneLabel: 'All accounts',
+                options: [
+                  for (final a in b.agents)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Travel agent'),
+                  for (final a in b.customers)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Customer'),
+                ],
+                onChanged: (v) => setState(() => _agentFilter = v),
+              ),
             ),
             Tooltip(
               message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
@@ -1099,21 +1105,30 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       icon: Icons.upload_file_outlined,
                       label: 'Import Excel or CSV',
                     ),
-                    DropdownMenu<String>(
-                      key: const ValueKey('posting-agent'),
-                      controller: _agent,
-                      width: 240,
-                      enableFilter: true,
-                      requestFocusOnTap: true,
-                      label: const Text('Agent or customer'),
-                      onSelected: (v) => setState(() => _agentId = v ?? ''),
-                      dropdownMenuEntries: [
-                        for (final a in b.agents)
-                          DropdownMenuEntry(value: a.id, label: a.name),
-                        for (final a in b.customers)
-                          DropdownMenuEntry(
-                              value: a.id, label: '${a.name} (customer)'),
-                      ],
+                    SizedBox(
+                      width: 260,
+                      child: SearchPickerField(
+                        key: const ValueKey('posting-agent'),
+                        label: 'Agent or customer',
+                        hint: 'Choose an account',
+                        icon: Icons.business_outlined,
+                        value: _agentId,
+                        options: [
+                          for (final a in b.agents)
+                            PickOption(a.id, a.name,
+                                subtitle: a.code, tag: 'Travel agent'),
+                          for (final a in b.customers)
+                            PickOption(a.id, a.name,
+                                subtitle: a.code, tag: 'Customer'),
+                        ],
+                        onChanged: (v) => setState(() {
+                          _agentId = v;
+                          _agent.text = [
+                            for (final a in [...b.agents, ...b.customers])
+                              if (a.id == v) a.name,
+                          ].firstOrNull ?? '';
+                        }),
+                      ),
                     ),
                     _stepButton(
                       key: const ValueKey('posting-allocate'),
@@ -1785,18 +1800,20 @@ class _EntryDialogState extends State<_EntryDialog> {
               'history.',
               style: AppType.bodySmall(color: cc.textSecondary)),
         ),
-      DropdownButtonFormField<String>(
+      SearchPickerField(
         key: const ValueKey('posting-entry-agent'),
-        initialValue: accounts.any((a) => a.id == _agentId) ? _agentId : '',
-        isDense: true,
-        decoration: const InputDecoration(
-            isDense: true, labelText: 'Agent / customer account'),
-        items: [
-          const DropdownMenuItem(value: '', child: Text('Choose account')),
-          for (final a in accounts)
-            DropdownMenuItem(value: a.id, child: Text(a.label)),
+        label: 'Agent / customer account',
+        hint: 'Choose account',
+        icon: Icons.business_outlined,
+        value: accounts.any((a) => a.id == _agentId) ? _agentId : '',
+        noneLabel: 'Choose account',
+        options: [
+          for (final a in b.agents)
+            PickOption(a.id, a.name, subtitle: a.code, tag: 'Travel agent'),
+          for (final a in b.customers)
+            PickOption(a.id, a.name, subtitle: a.code, tag: 'Customer'),
         ],
-        onChanged: (v) => setState(() => _agentId = v ?? ''),
+        onChanged: (v) => setState(() => _agentId = v),
       ),
       const SizedBox(height: 8),
       if (b.service == 'visa') ...[
@@ -1852,19 +1869,18 @@ class _EntryDialogState extends State<_EntryDialog> {
             ),
           ),
       if (r.posted && b.vendors.isNotEmpty) ...[
-        DropdownButtonFormField<String>(
+        SearchPickerField(
           key: const ValueKey('posting-entry-vendor'),
-          initialValue:
-              b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
-          isDense: true,
-          decoration: const InputDecoration(
-              isDense: true, labelText: 'Vendor (cost)'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('No vendor cost')),
+          label: 'Vendor (cost)',
+          hint: 'No vendor cost',
+          icon: Icons.storefront_outlined,
+          value: b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
+          noneLabel: 'No vendor cost',
+          options: [
             for (final v in b.vendors)
-              DropdownMenuItem(value: v.id, child: Text(v.label)),
+              PickOption(v.id, v.name, subtitle: v.code, tag: 'Vendor'),
           ],
-          onChanged: (v) => setState(() => _vendorId = v ?? ''),
+          onChanged: (v) => setState(() => _vendorId = v),
         ),
         const SizedBox(height: 8),
         TextField(

@@ -12,6 +12,7 @@ import '../../../core/design/typography.dart';
 import '../../../data/finance_providers.dart';
 import '../../../data/models/finance_models.dart';
 import '../admin_providers.dart';
+import 'search_picker.dart';
 
 /// How money moves; the words printed on receipts and vouchers.
 const kPaymentMethods = [
@@ -212,43 +213,23 @@ class CashAccountField extends ConsumerWidget {
           const <FinAccount>[])
         if (a.isCash && a.enabled) a,
     ];
-    final known = accounts.any((a) => a.id == value);
-    return LayoutBuilder(
-      builder: (context, box) => DropdownMenu<String>(
-        key: ValueKey('cash-account-$value-${accounts.length}'),
-        width: box.maxWidth,
-        menuHeight: 280,
-        label: Text(label),
-        initialSelection: known ? value : null,
-        leadingIcon: Icon(
-            known &&
-                    _looksLikeCash(accounts.firstWhere((a) => a.id == value))
-                ? Icons.payments_outlined
-                : Icons.account_balance_outlined,
-            size: 18),
-        onSelected: (v) async {
-          if (v == null) return;
-          if (v != '+') return onChanged(v);
-          final made = await showAddCashAccount(context, ref);
-          if (made != null) onChanged(made);
-        },
-        dropdownMenuEntries: [
-          for (final a in accounts)
-            DropdownMenuEntry(
-              value: a.id,
-              label: a.name,
-              leadingIcon: Icon(
-                  _looksLikeCash(a)
-                      ? Icons.payments_outlined
-                      : Icons.account_balance_outlined,
-                  size: 18),
-            ),
-          const DropdownMenuEntry(
-              value: '+',
-              label: 'Add a bank or cash account…',
-              leadingIcon: Icon(Icons.add, size: 18)),
-        ],
-      ),
+    return SearchPickerField(
+      key: ValueKey('cash-account-$value-${accounts.length}'),
+      label: label,
+      hint: 'Choose an account',
+      icon: Icons.account_balance_outlined,
+      value: value,
+      addLabel: 'Add a bank or cash account…',
+      options: [
+        for (final a in accounts)
+          PickOption(a.id, a.name,
+              subtitle: a.id, tag: _looksLikeCash(a) ? 'Cash' : 'Bank'),
+      ],
+      onChanged: (v) async {
+        if (v != kPickerAddNew) return onChanged(v);
+        final made = await showAddCashAccount(context, ref);
+        if (made != null) onChanged(made);
+      },
     );
   }
 }

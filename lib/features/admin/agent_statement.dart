@@ -23,6 +23,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
 import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
 import 'widgets/send_email_dialog.dart';
+import 'widgets/search_picker.dart';
 
 Future<void> showAgentStatements(BuildContext context) => showDialog<void>(
       context: context,
@@ -232,23 +233,30 @@ class _State extends ConsumerState<AgentStatementView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (accounts != null && accounts.isNotEmpty)
-              DropdownMenu<StatementAccount>(
-                key: const ValueKey('statement-account'),
-                width: 320,
-                label: const Text('Agent or customer'),
-                enableFilter: true,
-                requestFocusOnTap: true,
-                dropdownMenuEntries: [
-                  for (final a in accounts)
-                    DropdownMenuEntry(value: a, label: a.label),
-                ],
-                onSelected: (a) {
-                  if (a == null) return;
-                  _account = a;
-                  _service = '';
-                  _services = const [];
-                  _load();
-                },
+              SizedBox(
+                width: 340,
+                child: SearchPickerField(
+                  key: const ValueKey('statement-account'),
+                  label: 'Agent or customer',
+                  hint: 'Choose an account',
+                  icon: Icons.business_outlined,
+                  value: _account?.id ?? '',
+                  options: [
+                    for (final a in accounts)
+                      PickOption(a.id, a.label,
+                          subtitle: a.phone,
+                          tag: a.type == 'agent' ? 'Travel agent' : 'Customer',
+                          search: '${a.name} ${a.email}'),
+                  ],
+                  onChanged: (id) {
+                    final a = accounts.where((x) => x.id == id).firstOrNull;
+                    if (a == null) return;
+                    _account = a;
+                    _service = '';
+                    _services = const [];
+                    _load();
+                  },
+                ),
               ),
             if (_account != null)
               OutlinedButton.icon(
