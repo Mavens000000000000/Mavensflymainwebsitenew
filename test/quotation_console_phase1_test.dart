@@ -750,14 +750,21 @@ void main() {
       await tester.tap(find.text('Print PDF').last);
       await tester.pumpAndSettle();
       // One plain sentence from the guarded runner (b4968db2), in
-      // place of the builder's own message.
+      // place of the builder's own message. Since the owner's "show the
+      // real reason" (20 Dec) it ends with the printer's own short
+      // words in brackets (plan step 4, 21 Dec) — never the raw
+      // PlatformException with its code, nulls or a stack line.
       expect(
-        find.text('Could not build the PDF. Please try again.'),
+        find.text('Could not build the PDF. Please try again. '
+            '(RAW-FAIL-MARKER)'),
         findsOneWidget,
       );
       expect(calls, ['printPdf']);
-      expect(find.textContaining('RAW-FAIL-MARKER'), findsNothing);
       expect(find.textContaining('PlatformException'), findsNothing);
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(find.textContaining('no-printer'), findsNothing);
+      expect(find.textContaining('null'), findsNothing);
+      expect(find.textContaining('#0'), findsNothing);
     });
   });
 

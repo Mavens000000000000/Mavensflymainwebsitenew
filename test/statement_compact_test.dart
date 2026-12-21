@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 
+import 'support/test_output.dart';
+
 String _invoice(int i) => [
       'Invoice MF-INV-2612${10 + i % 20}-${1000 + i} — Gill Travel',
       for (var s = 0; s < 10; s++)
@@ -86,8 +88,7 @@ void main() {
       lines: lines,
     );
     sw.stop();
-    final dir = Directory('../statement-minimal-luxury-2026-12-21/samples')
-      ..createSync(recursive: true);
+    final dir = testOutputDir('statement-minimal-luxury-2026-12-21/samples');
     await File('${dir.path}/sample-agent-statement.pdf')
         .writeAsBytes(b);
     // ignore: avoid_print

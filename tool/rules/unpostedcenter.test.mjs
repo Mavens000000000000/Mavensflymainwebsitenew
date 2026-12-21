@@ -28,7 +28,9 @@ await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enab
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
 console.log('\n1. templates carry only what identifies the record');
-check('visa: the owner\'s format: name, passport, visa type, gender', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male']]), JSON.stringify(sp.template('visa')));
+// Travel and return dates joined the owner's format with the visa
+// travelling dates (owner, 21 Dec, 7af12b1c).
+check('visa: the owner\'s format: name, passport, visa type, gender, travel and return dates', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender', 'Travel date', 'Return date'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male', '2027-01-15', '2027-01-15']]), JSON.stringify(sp.template('visa')));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
   const own = t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v));
@@ -140,7 +142,10 @@ for (const [service, c] of Object.entries(cases)) {
   const priced = hotelInv.items[0].details.find((d) => d.l === 'Priced at');
   const hb = db.store.get(`finTxns/${hotelInv.number}-COST-1`);
   check('a rate typed in SAR with its ROE is kept on the invoice line', !!priced && priced.v === 'SAR 1000 at ROE 100', JSON.stringify(hotelInv.items[0].details));
-  check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && /SAR 800 at ROE 100/.test(hb.description), JSON.stringify(hb));
+  // The bill's words carry the per-person working since one costing
+  // mechanism (6112c634, owner 20 Dec): "SAR 800 per person × 1 person
+  // = SAR 800 at 100 = PKR 80000" — the rate is the ROE.
+  check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && /SAR 800 per person × 1 person = SAR 800 at 100 = PKR 80000/.test(hb.description), JSON.stringify(hb));
   const tb = db.store.get(`finTxns/${docs('invoices').find((i) => i.dept === 'tours').number}-COST-1`);
   check('a typed ROE that does not come to the rupees posted is dropped, never guessed', tb.currency === 'PKR' && tb.fxRate === 1 && tb.amountFx === 0 && !/ROE/.test(tb.description), JSON.stringify(tb));
 }

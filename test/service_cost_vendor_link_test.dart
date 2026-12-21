@@ -22,6 +22,8 @@ import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
 import 'package:mavensfly/features/admin/invoice_service_form.dart';
 import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 
+import 'support/test_output.dart';
+
 const _invoice = InvoiceDoc(
   id: 'inv-gill',
   number: 'MF-INV-261219-112439',
@@ -208,7 +210,7 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('svc-from')), 'LHE Lahore');
     await t.enterText(find.byKey(const ValueKey('svc-to')), 'JED Jeddah');
     await t.enterText(
-        find.byKey(const ValueKey('svc-passenger-0')), 'Adeeba Shahzad');
+        find.byKey(const ValueKey('svc-passenger-0')), 'Test Traveller One');
     await t.enterText(
         find.descendant(
             of: find.byKey(const ValueKey('svc-fare-0')),
@@ -221,8 +223,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final dir = Directory('../vendor-cost-fix-2026-12-19')
-        ..createSync(recursive: true);
+      final dir = testOutputDir('vendor-cost-fix-2026-12-19');
       File('${dir.path}/add-air-ticket-after.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });

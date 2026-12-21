@@ -249,9 +249,16 @@ console.log('\n2. import, allocate, post, pay');
 }
 
 console.log('\nvisa files carry what tracking needs');
-check('a visa row without nationality, passport expiry, country and gender is reminded of them',
+// The travel date joined the reminders with the visa travelling dates
+// (owner, 21 Dec, 7af12b1c): a visa without one is reminded, never held.
+check('a visa row without nationality, passport expiry, country, gender and travel date is reminded of them',
   sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah' }).join()
-    === 'Nationality,Passport expiry,Visa country,Gender');
+    === 'Nationality,Passport expiry,Visa country,Gender,Travel date',
+  sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah' }).join());
+check('a visa that carries its travel date is not reminded of it',
+  sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah', travelDate: '2027-01-15' }).join()
+    === 'Nationality,Passport expiry,Visa country,Gender',
+  sp.missingOf('visa', { name: 'A', passportNumber: 'AB1', visaType: 'Umrah', travelDate: '2027-01-15' }).join());
 
 console.log('\ngender in the visa import (owner format, 19 Dec)');
 {

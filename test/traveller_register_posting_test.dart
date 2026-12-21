@@ -11,10 +11,12 @@ import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/traveller_lists.dart';
 
-const _adeeba = ListedTraveller(
-  id: 'P:SP5168311',
-  name: 'Adeeba Shahzad',
-  passportNumber: 'SP5168311',
+import 'support/test_output.dart';
+
+const _one = ListedTraveller(
+  id: 'P:ZZ0000001',
+  name: 'Test Traveller One',
+  passportNumber: 'ZZ0000001',
   passportExpiry: '2031-04-18',
   dateOfBirth: '1998-02-09',
   nationality: 'Pakistani',
@@ -24,13 +26,13 @@ const _adeeba = ListedTraveller(
 
 void main() {
   test('the register record prints whole: name, passport, gender', () {
-    expect(_adeeba.detailLine,
-        'Adeeba Shahzad · Passport SP5168311 · Female · '
+    expect(_one.detailLine,
+        'Test Traveller One · Passport ZZ0000001 · Female · '
         'DOB 1998-02-09 · Pakistani · Passport expiry 2031-04-18');
     final reg = RegisterTraveller.fromMap(const {
-      'key': 'P:SP5168311',
-      'name': 'Adeeba Shahzad',
-      'passportNumber': 'SP5168311',
+      'key': 'P:ZZ0000001',
+      'name': 'Test Traveller One',
+      'passportNumber': 'ZZ0000001',
       'gender': 'Female',
       'dateOfBirth': '1998-02-09',
       'account': 'Gill Travel',
@@ -46,8 +48,8 @@ void main() {
   test('a sheet with a Gender column keeps it', () {
     final s = parseTravellerSheet(const [
       ['Name', 'Passport number', 'Gender', 'Nationality'],
-      ['Adeeba Shahzad', 'SP5168311', 'Female', 'Pakistani'],
-      ['Shahzad Ahmad', 'JW1185071', 'M', 'Pakistani'],
+      ['Test Traveller One', 'ZZ0000001', 'Female', 'Pakistani'],
+      ['Test Traveller Three', 'ZZ0000003', 'M', 'Pakistani'],
     ]);
     expect(s.problems, isEmpty);
     expect(s.rows.map((r) => r.gender), ['Female', 'Male']);
@@ -56,21 +58,21 @@ void main() {
   test('an air ticket line carries gender, passport and birth date',
       () {
     final line = airTicketLine(
-      passenger: _adeeba.name,
+      passenger: _one.name,
       airline: 'Airblue (PA)',
       from: 'LHE Lahore',
       to: 'JED Jeddah',
       depart: DateTime(2026, 12, 6),
-      passport: _adeeba.passportNumber,
-      gender: _adeeba.gender,
-      dateOfBirth: _adeeba.dateOfBirth,
-      nationality: _adeeba.nationality,
-      passportExpiry: _adeeba.passportExpiry,
+      passport: _one.passportNumber,
+      gender: _one.gender,
+      dateOfBirth: _one.dateOfBirth,
+      nationality: _one.nationality,
+      passportExpiry: _one.passportExpiry,
       farePkr: 115115,
     );
     final facts = {for (final d in line.details) d.label: d.value};
-    expect(facts['Passenger'], 'Adeeba Shahzad');
-    expect(facts['Passport no.'], 'SP5168311');
+    expect(facts['Passenger'], 'Test Traveller One');
+    expect(facts['Passport no.'], 'ZZ0000001');
     expect(facts['Gender'], 'Female');
     expect(facts['Date of birth'], '1998-02-09');
     expect(facts['Nationality'], 'Pakistani');
@@ -97,13 +99,13 @@ void main() {
               ItemDetail('Country', 'Saudia'),
               ItemDetail('Travellers', '3'),
               ItemDetail('Traveller 1',
-                  'Adeeba Shahzad · Passport SP5168311 · Female · '
+                  'Test Traveller One · Passport ZZ0000001 · Female · '
                       'DOB 1998-02-09 · Pakistani'),
               ItemDetail('Traveller 2',
-                  'Rameen Shahzad · Passport VJ5169181 · Female · '
+                  'Test Traveller Two · Passport ZZ0000002 · Female · '
                       'Pakistani'),
               ItemDetail('Traveller 3',
-                  'Shahzad Ahmad · Passport JW1185071 · Male · '
+                  'Test Traveller Three · Passport ZZ0000003 · Male · '
                       'Pakistani'),
               ItemDetail('Duration', '15 Days'),
             ]),
@@ -136,12 +138,12 @@ void main() {
                   'PKR 26,180 × 1 room × 5 nights = PKR 130,900'),
             ]),
         InvoiceItem(
-            title: 'Air ticket · Adeeba Shahzad · Airblue (PA) · '
+            title: 'Air ticket · Test Traveller One · Airblue (PA) · '
                 'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026',
             unitPkr: 115115,
             details: [
-              ItemDetail('Passenger', 'Adeeba Shahzad'),
-              ItemDetail('Passport no.', 'SP5168311'),
+              ItemDetail('Passenger', 'Test Traveller One'),
+              ItemDetail('Passport no.', 'ZZ0000001'),
               ItemDetail('Gender', 'Female'),
               ItemDetail('Airline', 'Airblue (PA)'),
               ItemDetail('Sector', 'LHE Lahore › JED Jeddah'),
@@ -150,12 +152,12 @@ void main() {
               ItemDetail('Baggage', '20 kg + 7 kg cabin'),
             ]),
         InvoiceItem(
-            title: 'Air ticket · Rameen Shahzad · Airblue (PA) · '
+            title: 'Air ticket · Test Traveller Two · Airblue (PA) · '
                 'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026',
             unitPkr: 115115,
             details: [
-              ItemDetail('Passenger', 'Rameen Shahzad'),
-              ItemDetail('Passport no.', 'VJ5169181'),
+              ItemDetail('Passenger', 'Test Traveller Two'),
+              ItemDetail('Passport no.', 'ZZ0000002'),
               ItemDetail('Gender', 'Female'),
               ItemDetail('Airline', 'Airblue (PA)'),
               ItemDetail('Sector', 'LHE Lahore › JED Jeddah'),
@@ -164,12 +166,12 @@ void main() {
               ItemDetail('Baggage', '20 kg + 7 kg cabin'),
             ]),
         InvoiceItem(
-            title: 'Air ticket · Shahzad Ahmad · Airblue (PA) · '
+            title: 'Air ticket · Test Traveller Three · Airblue (PA) · '
                 'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026',
             unitPkr: 115115,
             details: [
-              ItemDetail('Passenger', 'Shahzad Ahmad'),
-              ItemDetail('Passport no.', 'JW1185071'),
+              ItemDetail('Passenger', 'Test Traveller Three'),
+              ItemDetail('Passport no.', 'ZZ0000003'),
               ItemDetail('Gender', 'Male'),
               ItemDetail('Airline', 'Airblue (PA)'),
               ItemDetail('Sector', 'LHE Lahore › JED Jeddah'),
@@ -190,11 +192,10 @@ void main() {
               ItemDetail('Vehicles', '1'),
             ]),
       ],
-      createdBy: 'mavensflytravelandtours@gmail.com',
+      createdBy: 'ceo@example.test',
     );
     final bytes = await buildInvoicePdfBytes(doc);
-    final dir = Directory('../vendor-cost-fix-2026-12-19')
-      ..createSync(recursive: true);
+    final dir = testOutputDir('vendor-cost-fix-2026-12-19');
     File('${dir.path}/sample-invoice-gill-travel.pdf')
         .writeAsBytesSync(bytes);
     expect(bytes.length, greaterThan(1000));

@@ -17,13 +17,15 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 
+import 'support/test_output.dart';
+
 PostingRow _row(int i, {bool returned = false, bool dated = false}) =>
     PostingRow(
       id: '$i',
       line: i,
       fields: {
         'name': 'Traveller $i',
-        'passportNumber': 'AB${1000000 + i}',
+        'passportNumber': 'ZZ${1000000 + i}',
         'visaType': 'Umrah',
         'gender': 'Male',
         'travelDate': dated ? '2026-12-24' : '',
@@ -150,12 +152,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File('${Platform.environment['HOME']}/flutter-sdk/flutter/'
-            'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -164,9 +161,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../../missing-dates-popup-2026-12-22/screenshots')
-        .createSync(recursive: true);
-    File('../../missing-dates-popup-2026-12-22/screenshots/$name')
+    testOutputFile('missing-dates-popup/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }

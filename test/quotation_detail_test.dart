@@ -666,8 +666,28 @@ void main() {
       await t.ensureVisible(find.text('Vendor costs'));
       await t.tap(find.text('Vendor costs'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const ValueKey('quotation-cost-line-h1')));
-      await t.tap(find.byKey(const ValueKey('quotation-cost-line-h1')));
+      // One costing mechanism (6112c634, owner 20 Dec): the hotel
+      // already carries its cost, so its button says so and is off —
+      // a second cost for the same service is never entered.
+      final hotel = find.byKey(const ValueKey('quotation-cost-line-h1'));
+      await t.ensureVisible(hotel);
+      expect(find.descendant(of: hotel, matching: find.text('Costing added')),
+          findsOneWidget);
+      expect(t.widget<OutlinedButton>(hotel).onPressed, isNull);
+      // The visa has no cost yet: its own button opens the one form,
+      // and the cost goes in per person, in riyals.
+      final visa = find.byKey(const ValueKey('quotation-cost-line-v1'));
+      await t.scrollUntilVisible(visa, 120,
+          scrollable: find
+              .ancestor(of: hotel, matching: find.byType(Scrollable))
+              .first);
+      expect(find.descendant(of: visa, matching: find.text('Enter cost')),
+          findsOneWidget);
+      await t.tap(visa);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('cost-vendor')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Visa Desk').last);
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('cost-currency')));
       await t.pumpAndSettle();
@@ -678,6 +698,19 @@ void main() {
       expect(t.getTopLeft(find.byKey(const ValueKey('cost-rate'))).dy,
           greaterThan(t.getBottomLeft(find.byKey(const ValueKey('cost-amount'))).dy));
       expect(t.getSize(find.byKey(const ValueKey('cost-rate'))).width, greaterThan(250));
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '500');
+      await t.enterText(find.byKey(const ValueKey('cost-rate')), '75');
+      await t.ensureVisible(find.byKey(const ValueKey('cost-persons')));
+      await t.enterText(find.byKey(const ValueKey('cost-persons')), '4');
+      await t.tap(find.byKey(const ValueKey('cost-save')));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      // SAR 500 per person x 4 persons = SAR 2,000 at 75.
+      expect(api.saved.single, {
+        'quotation': 'Q-1', 'lineKey': 'v1', 'vendorId': 'V3', //
+        'service': 'visas', 'currency': 'SAR', 'amount': 2000, 'rate': 75.0,
+      });
+      expect(find.byKey(const ValueKey('cost-save')), findsNothing); // closed
     });
 
     testWidgets('phone ${size.width.toInt()}: the work list and the profit list stack their rows', (t) async {

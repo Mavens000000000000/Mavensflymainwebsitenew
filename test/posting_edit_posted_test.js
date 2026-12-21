@@ -71,18 +71,18 @@ assert.strictEqual(pub.invoiceTotalPkr, 40000);
 // Old posted row linked through an invoice (owner screenshot 21 Dec):
 // no agentName, no salePkr, no posting ref on the row — account, rate
 // and reference resolve from the invoice, nothing invented.
-const old = sp.publicRow("row-rayyan", {
+const old = sp.publicRow("row-old", {
   service: "visa", state: "imported",
-  fields: { name: "Muhammad Rayyan", passportNumber: "CA9109191",
+  fields: { name: "Test Traveller Four", passportNumber: "ZZ0000004",
     visaType: "Umrah Visa", gender: "Male" },
   posting: { invoice: "MF-INV-20261221-0018", via: "invoice",
-    account: "agent", by: "areebatariq080@gmail.com",
+    account: "agent", by: "accounts@example.test",
     at: "2026-12-21T16:33:00Z" },
 }, { number: "MF-INV-20261221-0018", customerName: "Gill Travel",
   agentId: "AG9", paidPkr: 0,
-  items: [{ title: "Umrah visa — Muhammad Rayyan", qty: 1,
+  items: [{ title: "Umrah visa — Test Traveller Four", qty: 1,
     unitPkr: 35420,
-    details: [{ l: "Passport number", v: "CA9109191" }] }] }, 0);
+    details: [{ l: "Passport number", v: "ZZ0000004" }] }] }, 0);
 assert.strictEqual(old.agentName, "Gill Travel");
 assert.strictEqual(old.agentId, "AG9");
 assert.strictEqual(old.fields.salePkr, 35420);
@@ -95,13 +95,13 @@ assert.strictEqual(old.fields.nationality, undefined);
 // passport, not a neighbour's; an unidentifiable line stays blank.
 const shared = sp.publicRow("row-b", {
   service: "visa", state: "imported",
-  fields: { name: "Bibi Tuba", passportNumber: "AE7091991" },
+  fields: { name: "Test Traveller Five", passportNumber: "ZZ0000005" },
   posting: { invoice: "MF-INV-2", via: "invoice", by: "x", at: "" },
 }, { customerName: "Al Noor Travels", paidPkr: 0, items: [
   { title: "Umrah visa", qty: 1, unitPkr: 45000,
-    details: [{ l: "Passport number", v: "CA9109191" }] },
+    details: [{ l: "Passport number", v: "ZZ0000004" }] },
   { title: "Umrah visa", qty: 1, unitPkr: 38000,
-    details: [{ l: "Passport number", v: "AE7091991" }] }] }, 0);
+    details: [{ l: "Passport number", v: "ZZ0000005" }] }] }, 0);
 assert.strictEqual(shared.fields.salePkr, 38000);
 assert.strictEqual(shared.agentName, "Al Noor Travels");
 

@@ -204,7 +204,11 @@ void main() {
     await t.pump(const Duration(seconds: 2));
     expect(await first, isFalse);
     await t.pump();
-    expect(find.textContaining('taking too long'), findsOneWidget);
+    // The plain PDF failure sentence (plan step 4, 21 Dec).
+    expect(
+        find.text('Could not build the PDF. It took too long: press the '
+            'button again.'),
+        findsOneWidget);
     // The next press is not told "already being prepared".
     var ran = false;
     final second = await runPdfGuarded(() async => ran = true);

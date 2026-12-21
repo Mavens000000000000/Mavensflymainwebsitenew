@@ -6,7 +6,6 @@
 // Hotel: per person (sharing) option wapas, per room per night aur
 // total bhi — sharing per person × persons × nights, room rate ×
 // rooms × nights.
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -21,6 +20,8 @@ import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
     show InvoiceCostWriter, postServiceCostLinks;
 import 'package:mavensfly/features/admin/invoice_service_form.dart';
 import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
+
+import 'support/test_output.dart';
 
 const _invoice = InvoiceDoc(
   id: 'inv-gill',
@@ -37,7 +38,7 @@ const _invoice = InvoiceDoc(
       unitPkr: 37730,
       details: [
         ItemDetail('Travellers', '3'),
-        ItemDetail('Traveller 1', 'Adeeba Shahzad · Passport AB123'),
+        ItemDetail('Traveller 1', 'Test Traveller One · Passport AB123'),
         ItemDetail('Traveller 2', 'Bilal Ahmed · Passport CD456'),
         ItemDetail('Traveller 3', 'Chen Wei · Passport EF789'),
       ],
@@ -129,7 +130,7 @@ void main() {
     final w = await _costed();
     final lines = costStatementDetails(w.posted.single, [_invoice]);
     final all = lines.join('\n');
-    expect(all, contains('Adeeba Shahzad'));
+    expect(all, contains('Test Traveller One'));
     expect(all, contains('Bilal Ahmed'));
     expect(all, contains('Chen Wei'));
     expect(
@@ -219,7 +220,7 @@ void main() {
       await t.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 1);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('../vendor-cost-fix-2026-12-19/hotel-per-person-modes-after.png')
+        testOutputFile('vendor-cost-fix-2026-12-19/hotel-per-person-modes-after.png')
             .writeAsBytesSync(bytes!.buffer.asUint8List());
       });
     });

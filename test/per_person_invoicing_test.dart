@@ -67,7 +67,7 @@ void main() {
           vehicle: 'HiAce',
           vehicles: 1,
           persons: persons,
-          passengers: 'Adeeba, Rameen, Shahzad',
+          passengers: 'Traveller One, Traveller Two, Traveller Three',
           ratePkr: 20000);
       expect([t.qty, t.totalPkr], [1, 20000]);
       expect(perPersonCalculation(t),
@@ -119,7 +119,7 @@ void main() {
 
   test('ticket fare is one person at their own fare', () {
     final t = airTicketLine(
-        passenger: 'Adeeba Shahzad',
+        passenger: 'Test Traveller One',
         airline: 'Airblue (PA)',
         from: 'LHE Lahore',
         to: 'JED Jeddah',
@@ -181,7 +181,7 @@ void main() {
           checkOut: DateTime(2026, 12, 11),
           guests: 3,
           ratePerNightPkr: 26180),
-      for (final name in ['Adeeba', 'Rameen', 'Shahzad'])
+      for (final name in ['Traveller One', 'Traveller Two', 'Traveller Three'])
         airTicketLine(
             passenger: name,
             airline: 'Airblue (PA)',

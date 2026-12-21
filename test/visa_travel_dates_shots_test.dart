@@ -13,6 +13,8 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/posting_dialog.dart';
 
+import 'support/test_output.dart';
+
 PostingRow _row(String id, String name, String pp,
         {String travel = '', String ret = ''}) =>
     PostingRow(
@@ -58,11 +60,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File('${Platform.environment['HOME']}/flutter-sdk/flutter/'
-            'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes().then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 void main() {
@@ -107,9 +105,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      Directory('../../visa-travel-dates-2026-12-21/screenshots')
-          .createSync(recursive: true);
-      File('../../visa-travel-dates-2026-12-21/screenshots/'
+      testOutputFile('visa-travel-dates-2026-12-21/screenshots/'
               '01-posting-travelling-dates.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });

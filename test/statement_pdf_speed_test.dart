@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 
+import 'support/test_output.dart';
+
 String _detail(int i) => [
       'Invoice MF-INV-$i',
       for (var s = 0; s < 10; s++)
@@ -62,9 +64,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('sample statement file for the owner', () async {
-    final dir = Directory(
-        '../statement-download-fix-2026-12-20/samples')
-      ..createSync(recursive: true);
+    final dir = testOutputDir('statement-download-fix-2026-12-20/samples');
     final (ms, bytes) =
         await _build(30, saveTo: '${dir.path}/sample-agent-statement.pdf');
     // ignore: avoid_print

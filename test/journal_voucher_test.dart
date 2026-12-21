@@ -22,6 +22,8 @@ import 'package:mavensfly/features/admin/admin_journal.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart'
     show AdminRepo, adminRepoProvider, finPermsProvider;
 
+import 'support/test_output.dart';
+
 FinAccount _a(String id) {
   final base = kDefaultAccounts[id]!;
   return FinAccount(
@@ -83,7 +85,7 @@ const _gill = Party(
     openingPkr: -50000);
 const _customer = Party(
     id: 'party-customer',
-    name: 'Adeeba Shahzad',
+    name: 'Test Traveller One',
     type: 'customer',
     code: 'CU-0012',
     openingPkr: 25000);
@@ -127,12 +129,7 @@ Future<void> _loadFonts() async {
 
   await load('Inter', 'Inter-Regular.ttf');
   await load('Roboto', 'Inter-Regular.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
   await load('Inter_w400', 'Inter-Regular.ttf');
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
@@ -146,7 +143,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('../costing-single-mechanism-2026-12-20/screenshots/$name')
+    testOutputFile('costing-single-mechanism-2026-12-20/screenshots/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
@@ -206,7 +203,7 @@ void main() {
     test('one list: parties + chart, control accounts not offered', () {
       final options = journalAccountOptions(_accounts, _parties);
       final names = options.map((o) => o.name);
-      expect(names, containsAll(['Gill Travel', 'Adeeba Shahzad',
+      expect(names, containsAll(['Gill Travel', 'Test Traveller One',
         'kashif MTTL', 'UBL Bank', 'Cash in Hand', 'Loss on Adjustment']));
       // No receivable/payable concept on the form.
       expect(options.map((o) => o.accountId),
@@ -375,7 +372,7 @@ void main() {
         find.widgetWithText(TextField, 'Narration / description *'),
         'Balance written off as loss on adjustment');
     await _pickAccountByName(t, 0, 'Loss on Adjustment');
-    await _pickAccountByName(t, 1, 'Adeeba Shahzad');
+    await _pickAccountByName(t, 1, 'Test Traveller One');
     await t.enterText(
         find.descendant(
             of: find.byKey(const ValueKey('journal-amount-0')),
