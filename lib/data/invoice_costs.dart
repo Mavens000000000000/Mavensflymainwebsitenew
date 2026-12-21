@@ -9,6 +9,7 @@ import '../core/utils/format.dart';
 import 'finance_providers.dart';
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
+import 'vendor_paper.dart' show vendorScreenLine;
 
 /// The services a cost can belong to, and their cost-of-sales account.
 const kCostServices = <String, String>{
@@ -122,11 +123,12 @@ List<int> costLineIndexesOf(String description) => [
         if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
     ];
 
-/// The service detail a vendor's ledger / statement line carries for
-/// a cost bill (or its reversal): ONLY the costed service line(s),
-/// whole — hotel name, airline, visa type, travellers — never the
-/// invoice's other services and never a selling price. Empty for
-/// anything that is not a cost entry.
+/// The service detail a vendor's ledger / statement line carries ON OUR
+/// SCREEN for a cost bill (or its reversal): ONLY the costed service
+/// line(s), whole — hotel name, airline, visa type, travellers — never
+/// the invoice's other services and never a selling price. Empty for
+/// anything that is not a cost entry. What goes OUT to the vendor is
+/// written by `vendorPaperDetails` (vendor_paper.dart).
 List<String> costStatementDetails(
     FinTxn txn, Iterable<InvoiceDoc> invoices) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
@@ -150,7 +152,7 @@ List<String> costStatementDetails(
         '${invoice.customerName.isEmpty ? '' : ' · ${invoice.customerName}'}'
         '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
     for (final i in costLineIndexesOf(txn.description))
-      if (i < invoice.items.length) invoice.items[i].statementLine,
+      if (i < invoice.items.length) vendorScreenLine(invoice.items[i]),
     // The vendor ledger never shows a bare total: the per-pax (or
     // per-vehicle / hotel-mode) working stands with the amount.
     if (costWorkingWords(txn) case final String w when w.isNotEmpty)

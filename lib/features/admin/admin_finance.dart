@@ -31,6 +31,7 @@ import '../../data/invoice_costs.dart'
         kCostServices,
         perPersonCostWords,
         perVehicleCostWords;
+import '../../data/vendor_paper.dart' show costNarration, vendorVoucherRows;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -3922,7 +3923,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               // was an unlabelled icon and Statements
                               // offered no Vendors tab, so a vendor
                               // statement/ledger could not be found.
-                              if (_type == 'vendor' && !bookOnly)
+                              // On a phone the labelled button left
+                              // the vendor's name two letters wide, so
+                              // there it is in the row's menu.
+                              if (_type == 'vendor' &&
+                                  !bookOnly &&
+                                  MediaQuery.sizeOf(context).width >= 1000)
                                 Padding(
                                   padding: const EdgeInsets.only(
                                       left: AppSpace.sm),
@@ -3945,7 +3951,11 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 VoidCallback,
                                 bool
                               )>[
-                                if (!bookOnly && !accountOnly)
+                                if (!bookOnly &&
+                                    !accountOnly &&
+                                    !(_type == 'vendor' &&
+                                        MediaQuery.sizeOf(context).width >=
+                                            1000))
                                   (
                                     null,
                                     Icons.description_outlined,
@@ -7313,7 +7323,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       'Against invoice ${invoice.number}',
     if (costWords.isNotEmpty &&
         !txn.description.contains(costWords))
-      costWords,
+      costNarration(reversedBill!),
     if (invoice != null) ...[
       'Customer: ${invoice.customerName}',
       if (invoice.agencyName.isNotEmpty)
@@ -7337,12 +7347,13 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
                     costLineIndexOf(txn.description) != null
                 ? txn.description
                 : costWords))
-          if (i < invoice.items.length) ...[
-            '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
-                '${invoice.items[i].title}',
-            for (final row in invoice.items[i].detailRows)
-              if (!row.startsWith('Calculation:')) '   $row',
-          ],
+          if (i < invoice.items.length)
+            for (final (n, row) in vendorVoucherRows(invoice.items[i]).indexed)
+              n == 0 &&
+                      invoice.items[i].qty > 1 &&
+                      !isLegacyPerPersonTransport(invoice.items[i])
+                  ? '${invoice.items[i].qty} × $row'
+                  : row,
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine
       else

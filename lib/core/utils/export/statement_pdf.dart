@@ -29,7 +29,15 @@ class StatementLine {
     this.passenger = '',
     this.service = '',
     this.payRef = '',
+    this.paperOf,
   });
+
+  /// Writes the words for a paper that leaves the office, when they are
+  /// not the ones on our screen: a vendor's entry (`vendorPaperDetails`).
+  /// Null on a customer's or an agent's entry, which prints [details].
+  /// A function, so that a long account opens without writing them.
+  final String Function()? paperOf;
+  String? get paper => paperOf?.call();
 
   /// The invoice the entry belongs to; '' when it has none.
   final String invoiceNo;
@@ -443,12 +451,28 @@ _ServiceGroup _parseService(String line) {
   num amount = 0,
   String currency = 'Rs',
   String partyName = '',
+  bool toVendor = false,
 }) {
   final (rawTitle, groups) = _compactGroups(details);
   if (groups.isEmpty) {
     // A payment / receipt / journal line: one flowing sentence.
     final text = rawTitle.trim();
     final lower = voucherLabel.toLowerCase();
+    // On a vendor's paper we are the one who pays. The entry's own words
+    // say which bill it settles, at what rate and what is still open, so
+    // they stay; only the heading is ours to choose.
+    if (toVendor) {
+      if (text.isEmpty) return (voucherLabel, '');
+      final body = text.endsWith('.') ? text : '$text.';
+      return (
+        amount < 0 && lower.contains('payment')
+            ? 'Payment made'
+            : voucherLabel.isEmpty
+                ? _entryTitle(text, groups)
+                : voucherLabel,
+        body == '$voucherLabel.' ? '' : body,
+      );
+    }
     if (amount != 0 &&
         (lower.contains('receipt') ||
             lower.contains('payment') ||
@@ -551,9 +575,13 @@ String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
   final labels = <String>[];
   for (final g in groups) {
     final h = g.heading.split(' — ').first.trim();
+    // The lines under a vendor bill that name no service.
+    if (RegExp(r'^(Against invoice|Reversal of|Cost:|Bill) ').hasMatch(h)) {
+      continue;
+    }
     if (!labels.contains(h)) labels.add(h);
   }
-  return labels.join(' · ');
+  return labels.isEmpty ? rawTitle : labels.join(' · ');
 }
 
 Map<String, String> _factMap(_ServiceGroup g) {
@@ -614,9 +642,19 @@ String _groupSentence(_ServiceGroup g) {
         '${extra.isEmpty ? '' : ', $extra'}.';
   }
   if (kind.contains('hotel')) {
+    // The hotel stands in the heading, as a fact of its own ("Hotel:
+    // Badar Al Maasa", "City: Makkah") or in the entered wording. Until
+    // 22 December the second form was not read, and the paper said "at
+    // the hotel" without naming it.
+    final named = fact(['hotel', 'hotel name']);
+    final city = fact(['city']);
     final name = heading.contains(' — ')
         ? heading.split(' — ').skip(1).join(' — ').trim()
-        : (bare.isNotEmpty ? bare.split(' · ').first : '');
+        : named.isNotEmpty
+            ? city.isEmpty || named.toLowerCase().contains(city.toLowerCase())
+                ? named
+                : '$named in $city'
+            : (bare.isNotEmpty ? bare.split(' · ').first : '');
     final room = fact(['room']);
     final checkIn = fact(['in']);
     final checkOut = fact(['out']);
@@ -712,6 +750,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           voucherLabel: l.voucherLabel,
           ref: l.ref,
           details: l.details,
+          paperOf: l.paperOf,
           debit: c(l.debit),
           credit: c(l.credit),
           balance: c(l.balance),
@@ -735,6 +774,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   final totalCredit = lines.fold<num>(0, (acc, l) => acc + l.credit);
   final closing = lines.isEmpty ? opening : lines.last.balance;
   final isAgent = party.isAgent;
+  final isVendor = party.type == 'vendor';
   final stmtNo =
       'MF-STM-${DateFormat('yyMMdd').format(DateTime.now())}-'
       '${DateTime.now().millisecondsSinceEpoch % 10000}';
@@ -787,11 +827,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   pw.Widget entryTable(StatementLine l) {
     final amount = l.credit != 0 ? -l.credit : l.debit;
     final (title, body) = statementEntryNarrative(
-      l.details,
+      // A vendor's paper never prints the words of our own screen: an
+      // entry without words for the paper says its kind and no more.
+      isVendor ? l.paper ?? l.voucherLabel : l.paper ?? l.details,
       voucherLabel: l.voucherLabel,
       amount: amount,
       currency: cur,
       partyName: party.name,
+      toVendor: isVendor,
     );
     final sentences = body.isEmpty
         ? const <String>[]
@@ -935,7 +978,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                     if (logo != null) pw.Image(logo, height: 30),
                     pw.Spacer(),
                     pw.Text(
-                      '${isAgent ? 'AGENT' : 'CUSTOMER'} STATEMENT · ${party.name}',
+                      '${isVendor ? 'VENDOR' : isAgent ? 'AGENT' : 'CUSTOMER'} STATEMENT · ${party.name}',
                       style: pw.TextStyle(
                         fontSize: 9,
                         color: mfNavy,

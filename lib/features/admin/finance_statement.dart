@@ -20,6 +20,7 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart' show costStatementDetails;
+import '../../data/vendor_paper.dart' show vendorPaperDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
@@ -576,6 +577,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 inv,
             ]),
           ].join('\n'),
+          // What may leave the office is written on its own: the
+          // screen's words hold our price, the customer and passports.
+          paperOf: party.type == 'vendor'
+              ? () => vendorPaperDetails(t,
+                  voucherLabel: statementVoucherLabel(party, t),
+                  invoice: invoiceByNumber[t.refNo.split('-COST-').first])
+              : null,
           invoiceNo: statementInvoiceNo(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
@@ -716,7 +724,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         _d.format(l.date),
                         l.voucherLabel,
                         l.ref,
-                        l.details,
+                        statementSheetWords(party, l),
                         '${l.debit}',
                         '${l.credit}',
                         '${l.balance}',
@@ -761,6 +769,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   periodText:
                       '${_d.format(range.start)} to ${_d.format(range.end)}',
                   dueText: closing > 0 ? formatPkr(closing) : '',
+                  dueLabel: party.type == 'vendor'
+                      ? 'Balance we owe you'
+                      : 'Balance due',
                   fileTitle: 'statement-${party.name}',
                   buildPdf: () => buildPartyStatementPdfBytes(
                     party: party,
@@ -790,7 +801,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   message: 'Assalam o Alaikum ${party.name},\n'
                       'Your statement from ${_d.format(range.start)} to '
                       '${_d.format(range.end)} is attached.'
-                      '${closing > 0 ? ' Balance due: ${formatPkr(closing)}.' : ''}'
+                      '${closing > 0 ? ' ${party.type == 'vendor' ? 'Balance we owe you' : 'Balance due'}: ${formatPkr(closing)}.' : ''}'
                       '\nThank you, MavensFLY.',
                   filename: 'statement-${party.name}.pdf',
                   buildPdf: () => buildPartyStatementPdfBytes(
@@ -1494,7 +1505,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               runSpacing: AppSpace.sm,
               children: [
                 _totalStat('Opening', 'Rs ${_rs(opening)}'),
-                _totalStat('Invoiced', 'Rs ${_rs(totalDebit)}'),
+                _totalStat(
+                    party.type == 'vendor' ? 'Billed' : 'Invoiced',
+                    'Rs ${_rs(totalDebit)}'),
                 _totalStat(
                     party.isReceivable ? 'Received' : 'Paid',
                     'Rs ${_rs(totalCredit)}'),
@@ -1935,6 +1948,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
     }
   }
   if (party == null) return false;
+  final owner = party;
   final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
   final byNumber = {
     for (final doc in docs)
@@ -1944,7 +1958,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   var balance = party.openingPkr;
   final mine = [
     for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-      if (t.partyId == party.id && !t.voided) t,
+      if (t.partyId == party.id && isLiveTxn(t)) t,
   ]..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
     balance += partySignedAmount(party, t);
@@ -1975,6 +1989,11 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
             inv,
         ]),
       ].join('\n'),
+      paperOf: party.type == 'vendor'
+          ? () => vendorPaperDetails(txn,
+              voucherLabel: statementVoucherLabel(owner, txn),
+              invoice: byNumber[txn.refNo.split('-COST-').first])
+          : null,
       invoiceNo: statementInvoiceNo(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
@@ -1989,6 +2008,12 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   );
   return true;
 }
+
+/// The "Details" cell of the Excel file. A vendor's file goes to the
+/// vendor, so it says what their PDF says; a customer's and an agent's
+/// say what stands on the screen.
+String statementSheetWords(Party party, StatementLine l) =>
+    party.type == 'vendor' ? l.paper ?? l.voucherLabel : l.details;
 
 class _StatementEntryDialog extends ConsumerWidget {
   const _StatementEntryDialog({
@@ -2037,6 +2062,14 @@ class _StatementEntryDialog extends ConsumerWidget {
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
+    // A voucher taken from a vendor's account goes to the vendor: it
+    // carries the words for the paper, not the ones on this screen.
+    final toVendor = party.type == 'vendor';
+    final paperLines = (line.paper ?? line.voucherLabel)
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
     // Every leg of a multi-leg journal (same voucher number), so the
     // popup shows the whole voucher, not only this account's leg.
     final allTxns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
@@ -2063,7 +2096,7 @@ class _StatementEntryDialog extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                  doc != null
+                  doc != null && !toVendor
                       ? (doc.kind == 'receipt'
                           ? 'Receipt ${doc.number}'
                           : 'Invoice ${doc.number}')
@@ -2280,28 +2313,69 @@ class _StatementEntryDialog extends ConsumerWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
         ),
-        if (doc != null) ...[
+        if (doc != null && toVendor && MediaQuery.sizeOf(context).width < 600)
+          // Six buttons under each other left three lines of the entry
+          // to read on a phone: the two for the customer's paper share
+          // one.
+          PopupMenuButton<bool>(
+            key: const ValueKey('statement-entry-customer-menu'),
+            tooltip: 'Customer invoice',
+            onSelected: (download) => runPdfGuarded(
+                () => download
+                    ? printInvoicePdf(doc!,
+                        bankDetails: bank, docSettings: settings)
+                    : previewInvoicePdf(doc!,
+                        bankDetails: bank, docSettings: settings),
+                label: 'PDF for ${doc!.number}'),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: false, child: Text('View customer invoice')),
+              PopupMenuItem(
+                  value: true, child: Text('Download customer invoice')),
+            ],
+            child: IgnorePointer(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.arrow_drop_down, size: 18),
+                label: const Text('Customer invoice'),
+                onPressed: () {},
+              ),
+            ),
+          )
+        else if (doc != null) ...[
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-preview'),
             icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: const Text('View PDF'),
+            // Beside a vendor's bill the document is the CUSTOMER's
+            // invoice, with our price: the button says whose it is.
+            label: Text(toVendor ? 'View customer invoice' : 'View PDF'),
             onPressed: () => runPdfGuarded(
                 () => previewInvoicePdf(doc!,
                     bankDetails: bank, docSettings: settings),
                 label: 'PDF for ${doc!.number}'),
           ),
-          FilledButton.icon(
-            key: const ValueKey('statement-entry-download'),
-            icon: const Icon(Icons.download_outlined, size: 16),
-            label: Text(doc.kind == 'receipt'
-                ? 'Download receipt'
-                : 'Download invoice'),
-            onPressed: () => runPdfGuarded(
-                () => printInvoicePdf(doc!,
-                    bankDetails: bank, docSettings: settings),
-                label: 'PDF for ${doc!.number}'),
-          ),
-        ] else
+          if (toVendor)
+            OutlinedButton.icon(
+              key: const ValueKey('statement-entry-customer-invoice'),
+              icon: const Icon(Icons.download_outlined, size: 16),
+              label: const Text('Download customer invoice'),
+              onPressed: () => runPdfGuarded(
+                  () => printInvoicePdf(doc!,
+                      bankDetails: bank, docSettings: settings),
+                  label: 'PDF for ${doc!.number}'),
+            )
+          else
+            FilledButton.icon(
+              key: const ValueKey('statement-entry-download'),
+              icon: const Icon(Icons.download_outlined, size: 16),
+              label: Text(doc.kind == 'receipt'
+                  ? 'Download receipt'
+                  : 'Download invoice'),
+              onPressed: () => runPdfGuarded(
+                  () => printInvoicePdf(doc!,
+                      bankDetails: bank, docSettings: settings),
+                  label: 'PDF for ${doc!.number}'),
+            ),
+        ],
+        if (doc == null || toVendor)
           FilledButton.icon(
             key: const ValueKey('statement-entry-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
@@ -2314,7 +2388,10 @@ class _StatementEntryDialog extends ConsumerWidget {
                     creditAccount: accounts[txn.creditAccountId] ??
                         txn.creditAccountId,
                     partyName: party.name,
-                    details: detailLines),
+                    narration: toVendor ? paperLines.first : null,
+                    details: toVendor
+                        ? paperLines.skip(1).toList()
+                        : detailLines),
                 label: 'voucher PDF'),
           ),
         if (canEdit && doc != null && doc.kind != 'receipt')

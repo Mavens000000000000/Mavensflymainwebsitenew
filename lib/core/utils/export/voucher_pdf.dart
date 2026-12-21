@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/models/cms_models.dart' show Department;
 import '../../../data/models/finance_models.dart';
+import '../../../data/vendor_paper.dart' show costNarration;
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
@@ -257,9 +258,13 @@ Future<Uint8List> buildVoucherPdfBytes({
   required String creditAccount,
   String? partyName,
   List<String> details = const [],
+  String? narration,
   bool compress = true,
   pw.ImageProvider? logo,
 }) async {
+  // [narration] is given when the voucher goes to somebody who may not
+  // read our own note (a vendor); else the note, less our own price.
+  final said = narration ?? costNarration(txn);
   // The NAVY logo: the proforma header is white, and the navy logo is
   // the admin's own brand logo (BrandLogo, assets/images/logo.png).
   // The white variant (logo_white.png) is only for navy bands — it
@@ -388,7 +393,7 @@ Future<Uint8List> buildVoucherPdfBytes({
           color: _light,
           padding: const pw.EdgeInsets.all(10),
           child: pw.Text(
-            txn.description.isNotEmpty ? txn.description : '-',
+            said.isNotEmpty ? said : '-',
             style: const pw.TextStyle(fontSize: 11, color: _dark),
           ),
         ),
@@ -486,6 +491,7 @@ Future<void> printVoucherPdf({
   required String creditAccount,
   String? partyName,
   List<String> details = const [],
+  String? narration,
 }) async {
   final bytes = await buildVoucherPdfBytes(
     txn: txn,
@@ -493,6 +499,7 @@ Future<void> printVoucherPdf({
     creditAccount: creditAccount,
     partyName: partyName,
     details: details,
+    narration: narration,
   );
   await deliverPdf(bytes, voucherPdfTitle(txn));
 }

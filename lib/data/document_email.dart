@@ -72,6 +72,7 @@ String defaultDocEmailMessage(
   String customerName = '',
   String amountText = '',
   String dueText = '',
+  String dueLabel = 'Balance due',
   String periodText = '',
 }) {
   final name = customerName.trim();
@@ -88,7 +89,7 @@ String defaultDocEmailMessage(
           'Invoice total: $amountText.',
         _ => 'Amount: $amountText.',
       },
-    if (dueText.isNotEmpty) 'Balance due: $dueText.',
+    if (dueText.isNotEmpty) '$dueLabel: $dueText.',
     if (kind == DocEmailKind.paymentReminder) ...[
       '',
       'If you have already paid, please disregard this reminder, with our '

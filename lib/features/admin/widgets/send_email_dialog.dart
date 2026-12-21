@@ -24,6 +24,7 @@ Future<bool> showSendDocumentEmail(
   String customerName = '',
   String amountText = '',
   String dueText = '',
+  String dueLabel = 'Balance due',
   String periodText = '',
   String? fileTitle,
 }) async {
@@ -37,6 +38,7 @@ Future<bool> showSendDocumentEmail(
       customerName: customerName,
       amountText: amountText,
       dueText: dueText,
+      dueLabel: dueLabel,
       periodText: periodText,
       fileTitle: fileTitle,
     ),
@@ -104,6 +106,7 @@ class SendDocumentEmailDialog extends ConsumerStatefulWidget {
     this.customerName = '',
     this.amountText = '',
     this.dueText = '',
+    this.dueLabel = 'Balance due',
     this.periodText = '',
     this.fileTitle,
   });
@@ -115,6 +118,7 @@ class SendDocumentEmailDialog extends ConsumerStatefulWidget {
   final String customerName;
   final String amountText;
   final String dueText;
+  final String dueLabel;
   final String periodText;
   final String? fileTitle;
 
@@ -134,6 +138,7 @@ class _SendDocumentEmailDialogState
           customerName: widget.customerName,
           amountText: widget.amountText,
           dueText: widget.dueText,
+          dueLabel: widget.dueLabel,
           periodText: widget.periodText));
   DocMailbox _mailbox = DocMailbox.company;
   MailboxStatus? _status;

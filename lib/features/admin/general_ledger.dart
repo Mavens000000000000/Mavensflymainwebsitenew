@@ -1162,10 +1162,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               ),
             ]
           : [
-        if (single != null) ('OPENING', moneyPkr(r.opening), null),
+        if (hasSingle) ('OPENING', moneyPkr(r.opening), null),
         ('TOTAL DEBITS', moneyPkr(r.debit), null),
         ('TOTAL CREDITS', moneyPkr(r.credit), null),
-        if (single != null)
+        if (hasSingle)
           (
             'CLOSING BALANCE',
             moneyPkr(r.closing),
@@ -1501,8 +1501,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     dense: true,
                                     onTap: () => _detail(t, accounts, parties),
                                     title: Text(
-                                      accounts[l.accountId]?.name ??
-                                          l.accountId,
+                                      acctName(l.accountId),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -1565,7 +1564,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     // the whole invoice/voucher/receipt/journal, as from a
     // statement. Only an entry with no party account keeps this
     // plain detail.
-    if (showLedgerEntry(context, ref, t)) return;
+    if (!t.voided && t.approved && showLedgerEntry(context, ref, t)) return;
     showDialog<void>(
     context: context,
     builder: (context) {
