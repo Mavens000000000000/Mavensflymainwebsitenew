@@ -1547,6 +1547,11 @@ class _EntryDialogState extends State<_EntryDialog> {
   bool _editing = false;
   bool _saving = false;
   String _error = '';
+
+  /// The boxes this window has sent, 'agent' for the account. They go
+  /// along again with every later save here: from then on the list this
+  /// window was opened from no longer says what is stored.
+  final _sent = <String>{};
   late String _agentId = widget.row.agentId;
   late String _vendorId = widget.row.costVendorId;
   late final _c = {
@@ -1671,13 +1676,17 @@ class _EntryDialogState extends State<_EntryDialog> {
                         ? r.travelReturn
                         : r.text('returnDate')));
         fields.removeWhere((key, v) =>
-            visa && (key == 'travelDate' || key == 'returnDate')
+            !_sent.contains(key) &&
+            (visa && (key == 'travelDate' || key == 'returnDate')
                 ? !dated
                 : v.trim() ==
                     (key == 'salePkr' && r.salePkr == 0 ? '' : r.text(key))
-                        .trim());
+                        .trim()));
+        _sent.addAll(fields.keys);
         final errors = await widget.api.update(r.id, fields);
         if (errors.isNotEmpty) {
+          // The server takes the account off a row that fails its checks.
+          _sent.add('agent');
           if (mounted) {
             setState(() {
               _error = errors.join(' ');
@@ -1688,7 +1697,8 @@ class _EntryDialogState extends State<_EntryDialog> {
         }
         // The account goes on the entry first: it is kept when the
         // posting does not go through, and can be taken off again.
-        if (_agentId != r.agentId) {
+        if (_agentId != r.agentId || _sent.contains('agent')) {
+          _sent.add('agent');
           await widget.api.allocate([r.id], _agentId);
         }
         if (_agentId.isEmpty) {
