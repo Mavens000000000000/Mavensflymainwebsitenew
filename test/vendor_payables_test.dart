@@ -145,6 +145,62 @@ void main() {
     expect(open[1].earlier, 200);
   });
 
+  FinTxn paid(String id, String billId, num pkr) => FinTxn(
+      id: id,
+      voucher: VoucherType.payment,
+      date: DateTime(2026, 12, 5),
+      debitAccountId: 'ap_vendors',
+      creditAccountId: kBankId,
+      amountPkr: pkr,
+      partyId: 'V1',
+      billId: billId,
+      refNo: 'MF-VPV-$id');
+
+  test('a payment the server has filed under "Payable - Vendors" pays its '
+      'bill; money for a bill that is gone pays no other bill', () {
+    final open =
+        vendorPayables([a, b, paid('1', 'A', 75000), paid('2', 'gone', 37500)], 'V1');
+    expect([for (final x in open) x.outstanding], [0, 500]);
+  });
+
+  testWidgets('when the bills come to more than we owe, the window says so',
+      (t) async {
+    t.view.physicalSize = const Size(1300, 1100);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    Future<String> line(List<FinTxn> book) async {
+      await t.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          partiesProvider.overrideWith((ref) => Stream.value(const [
+                Party(id: 'V1', name: 'Hotel Co', type: 'vendor', code: 'VN-0001'),
+              ])),
+          finTxnsProvider.overrideWith((ref) => Stream.value(book)),
+          finAccountsProvider.overrideWith((ref) => Stream.value(const <FinAccount>[])),
+          finPermsProvider.overrideWith((ref) => const FinanceUser(email: 'acc@x.test', admin: true)),
+        ],
+        child: MaterialApp(
+            theme: consoleTheme(cc, AppTheme.console),
+            home: const Scaffold(body: VendorPaymentDialog(vendorId: 'V1'))),
+      ));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final f = find.byKey(const ValueKey('vpay-owe-less'));
+      return f.evaluate().isEmpty ? '' : t.widget<Text>(f).data!;
+    }
+
+    expect(await line([a, b]), '');
+    expect(await line([a, b, paid('1', 'A', 75000)]), '');
+    expect(
+        await line([a, b, paid('2', 'gone', 37500)]),
+        'We owe Hotel Co PKR 75,000 in all. The bills below come to more. '
+        'Look at its statement before paying.');
+    expect(await line([b, paid('2', 'gone', 37500)]),
+        startsWith('We owe Hotel Co nothing, although bills are listed below.'));
+    expect(await line([b, paid('2', 'gone', 40000)]),
+        startsWith('Hotel Co is paid ahead by PKR 2,500, although bills'));
+  });
+
   testWidgets('the screen: search the vendor, tick two bills, one payment is '
       'shared and posted once', (t) async {
     t.view.physicalSize = const Size(1300, 1100);

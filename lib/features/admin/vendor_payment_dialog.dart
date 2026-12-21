@@ -347,6 +347,24 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       for (final b in open)
         if (_picked.contains(b.bill.id)) b,
     ];
+    // Money paid for a bill that was voided or replaced later stands on
+    // the vendor's account and on no bill, so the bills can come to more
+    // than we owe. Say so before it is paid a second time.
+    final owe = vendor == null ? 0 : partyBalance(vendor, txns);
+    final listed = money2(open
+        .where((b) => b.bill.approved)
+        .fold<num>(0, (s, b) => s + b.outstandingPkr));
+    final overList = vendor == null || listed <= owe + 1
+        ? ''
+        : owe > 0
+            ? 'We owe ${vendor.name} ${moneyPkr(owe)} in all. The bills below '
+                'come to more. Look at its statement before paying.'
+            : owe < 0
+                ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)}, although '
+                    'bills are listed below. Look at its statement before '
+                    'paying.'
+                : 'We owe ${vendor.name} nothing, although bills are listed '
+                    'below. Look at its statement before paying.';
     // One payment is in one currency: the first ticked bill sets it.
     final cur = ticked.isEmpty ? '' : ticked.first.currency;
     final foreign = ticked.isNotEmpty && ticked.first.foreign;
@@ -389,6 +407,17 @@ class _State extends ConsumerState<VendorPaymentDialog> {
         );
 
     final bills = Column(mainAxisSize: MainAxisSize.min, children: [
+      if (overList.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(overList,
+                key: const ValueKey('vpay-owe-less'),
+                style: AppType.body(color: cc.warning)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: DefaultTextStyle.merge(
