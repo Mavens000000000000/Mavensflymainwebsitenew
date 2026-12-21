@@ -14,9 +14,11 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/file_ready_sheet.dart';
+import '../../core/utils/format.dart' show count;
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/document_vault.dart' show docSize;
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
@@ -32,6 +34,39 @@ void _say(BuildContext context, String text, {bool error = false}) {
 String _when(Object? iso) {
   final d = DateTime.tryParse('${iso ?? ''}');
   return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d.toLocal());
+}
+
+/// What the CEO reads about the automatic backup: where the last copy is,
+/// or why there is none.
+List<({String text, bool bad})> backupLines(Map<String, dynamic> b) {
+  final d = b['drive'] is Map ? b['drive'] as Map : const {};
+  final onDrive = d['connected'] == true;
+  final onServer = b['configured'] == true;
+  final last = _when(d['at']);
+  final error = '${d['error'] ?? ''}';
+  return [
+    if (onDrive)
+      (
+        text: 'Every night a full copy goes to the company Google Drive, in '
+            'the folder “${d['folder']}”. '
+            '${last.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: $last, ${count(d['records'] as num?)} records, ${docSize((d['bytes'] as num? ?? 0).toInt())}.'}',
+        bad: false
+      ),
+    if (onDrive && error.isNotEmpty)
+      (text: 'The last try made no copy. $error', bad: true),
+    if (onServer)
+      (
+        text: '${b['error'] ?? 'Every night at 2:10 am. The last 30 are kept on the server.'}',
+        bad: b['error'] != null
+      ),
+    if (!onDrive && !onServer)
+      (
+        text: 'Not set up: the company Google Drive is not connected. '
+            'Connect it in Documents and a copy is made every night. Until '
+            'then, use Download full backup in Settings.',
+        bad: false
+      ),
+  ];
 }
 
 /// A dialog that loads a list once and shows it, or the reason it
@@ -601,21 +636,20 @@ class _BooksDialogState extends State<_BooksDialog> {
                           style: AppType.bodyDense()),
                       if (_backups != null) ...[
                         _head('Automatic daily backup'),
-                        Text(
-                            _backups!['configured'] != true
-                                ? 'Not set up: the server has no backup '
-                                    'folder yet. Until it has, use Download '
-                                    'backup in Settings.'
-                                : '${_backups!['error'] ?? 'Every night at 2:10 am. The last 30 are kept on the server.'}',
-                            key: const ValueKey('books-backup'),
-                            style: AppType.bodyDense()),
+                        for (final (i, l) in backupLines(_backups!).indexed)
+                          Text(l.text,
+                              key: ValueKey(
+                                  i == 0 ? 'books-backup' : 'books-backup-$i'),
+                              style: AppType.bodyDense(
+                                  color: l.bad ? cc.error : null)),
                         for (final f
                             in ((_backups!['files'] as List?) ?? const []).take(5))
                           if (f is Map)
                             Text(
                                 '${f['name']} · ${((f['bytes'] as num) / 1024).round()} KB',
                                 style: AppType.bodyDense()),
-                        if (_backups!['configured'] == true)
+                        if (_backups!['configured'] == true ||
+                            (_backups!['drive'] as Map?)?['connected'] == true)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpace.sm),
                             child: OutlinedButton(
@@ -623,7 +657,7 @@ class _BooksDialogState extends State<_BooksDialog> {
                                 onPressed: _busy
                                     ? null
                                     : () => _do(runBackupNow,
-                                        'Backup written on the server.'),
+                                        'Backup made.'),
                                 child: const Text('Back up now')),
                           ),
                       ],

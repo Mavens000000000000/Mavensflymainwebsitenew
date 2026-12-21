@@ -77,7 +77,8 @@ class SafeguardRefused implements Exception {
 }
 
 Future<Map<String, dynamic>> _call(String path,
-    {Map<String, dynamic>? body}) async {
+    {Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 60)}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw const SafeguardRefused('You are signed out.');
   final headers = {
@@ -90,7 +91,7 @@ Future<Map<String, dynamic>> _call(String path,
     r = await (body == null
             ? http.get(uri, headers: headers)
             : http.post(uri, headers: headers, body: json.encode(body)))
-        .timeout(const Duration(seconds: 60));
+        .timeout(timeout);
   } catch (_) {
     throw const SafeguardRefused('The server could not be reached.');
   }
@@ -211,8 +212,9 @@ Future<Map<String, dynamic>> fetchOverdue() => _call('overdue');
 
 Future<Map<String, dynamic>> fetchBackups() => _call('backups');
 
-Future<Map<String, dynamic>> runBackupNow() =>
-    _call('backups/run', body: const {});
+/// Makes a copy of every record: minutes, not seconds.
+Future<Map<String, dynamic>> runBackupNow() => _call('backups/run',
+    body: const {}, timeout: const Duration(minutes: 10));
 
 /// Sends from the company number. Throws [SafeguardRefused]; status
 /// 503 means the number is not set up.

@@ -44,6 +44,38 @@ final backupSaveProvider =
     Provider<Future<void> Function(String, Uint8List)>((ref) =>
         (name, bytes) => downloadBytesFile(name, bytes, 'application/json'));
 
+/// The counts a backup file ends with, once they agree with what is in it.
+/// Throws a [FormatException] for anything that is not a whole backup.
+///
+/// The counts are written last and every record has a line of its own
+/// (functions/backup-file.js), so counting lines is enough. The file is not
+/// taken apart: with every attachment in it, that is more than a phone can
+/// hold.
+Map<String, int> readBackupCounts(List<int> bytes) {
+  const tail = 64 * 1024;
+  final end = utf8.decode(
+      bytes.sublist(bytes.length > tail ? bytes.length - tail : 0),
+      allowMalformed: true);
+  final at = end.lastIndexOf('},"counts":');
+  if (at < 0) throw const FormatException('cut short');
+  final counts = {
+    for (final e in ((json.decode('{${end.substring(at + 2)}')
+            as Map)['counts'] as Map)
+        .entries)
+      '${e.key}': (e.value as num).toInt(),
+  };
+  var lines = 0;
+  for (final b in bytes) {
+    if (b == 0x0a) lines++;
+  }
+  // Two for each collection, its first line and its last; one for the start.
+  final records = counts.values.fold<int>(0, (a, b) => a + b);
+  if (lines != records + 2 * counts.length + 1) {
+    throw const FormatException('counts disagree');
+  }
+  return counts;
+}
+
 class BackupCard extends ConsumerStatefulWidget {
   const BackupCard({super.key});
 
@@ -64,19 +96,9 @@ class _State extends ConsumerState<BackupCard> {
     });
     try {
       final bytes = await ref.read(backupFetchProvider)();
-      // Read it back before saving: a file that does not parse, or
-      // whose counts disagree with its contents, is not a backup.
-      final m = json.decode(utf8.decode(bytes)) as Map;
-      final data = Map<String, dynamic>.from(m['data'] as Map);
-      final counts = {
-        for (final e in Map<String, dynamic>.from(m['counts'] as Map).entries)
-          e.key: (e.value as num).toInt(),
-      };
-      for (final e in counts.entries) {
-        if ((data[e.key] as Map?)?.length != e.value) {
-          throw const FormatException('counts disagree');
-        }
-      }
+      // Read it back before saving: a file that was cut short, or whose
+      // counts disagree with its contents, is not a backup.
+      final counts = readBackupCounts(bytes);
       final name =
           'mavensfly-backup-${DateTime.now().toIso8601String().substring(0, 16).replaceAll(':', '')}.json';
       await ref.read(backupSaveProvider)(
@@ -123,8 +145,9 @@ class _State extends ConsumerState<BackupCard> {
           Text(
               'Downloads one file with every record: staff, agents and '
               'vendors, quotations, invoices, ledger entries, bookings, '
-              'travellers and imports. Take one before any large change '
-              'and keep it somewhere safe. Nothing is changed by it.',
+              'travellers and imports, with their notes and attachments. '
+              'Take one before any large change and keep it somewhere safe. '
+              'Nothing is changed by it. Passwords and keys are left out.',
               style: AppType.bodySmall(color: cc.textSecondary)),
           const SizedBox(height: AppSpace.md),
           FilledButton.icon(

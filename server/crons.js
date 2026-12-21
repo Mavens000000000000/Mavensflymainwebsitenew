@@ -153,7 +153,7 @@ function isQuotaExhausted(e) {
   return s.includes("RESOURCE_EXHAUSTED") || s.includes("Quota exceeded");
 }
 
-function startCrons(db, { log, messaging = null }) {
+function startCrons(db, { log, messaging = null, driveBackup = null }) {
   let lastPull = 0;
   let fastReminderGate = 0;
   let quoteFallbackGate = 0;
@@ -518,6 +518,20 @@ function startCrons(db, { log, messaging = null }) {
         log.info("nightly backup", out);
       } catch (e) {
         log.error("nightly backup failed", { error: String(e) });
+      }
+    }, { timezone: "Asia/Karachi" }),
+    // The copy in the company Google Drive (functions/offsite-backup.js):
+    // one good copy a night. A try that failed, or a restart at the
+    // wrong moment, is made up for an hour later, before the office
+    // opens.
+    cron.schedule("20 2-6 * * *", async () => {
+      if (!driveBackup || Date.now() < quotaHoldUntil) return;
+      try {
+        const out = await driveBackup();
+        if (out.skipped !== "done") log.info("drive backup", out);
+      } catch (e) {
+        if (isQuotaExhausted(e)) quotaHold("drive backup", e);
+        else log.error("drive backup failed", { error: String(e).slice(0, 400) });
       }
     }, { timezone: "Asia/Karachi" }),
   ];

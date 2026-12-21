@@ -737,7 +737,7 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
     }
   };
 
-  return { flushSpool, audit, caller, driveState };
+  return { flushSpool, audit, caller, drive, driveState };
 }
 
 module.exports = { mountDocuments };

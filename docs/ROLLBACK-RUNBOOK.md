@@ -172,3 +172,22 @@ curl -sI https://mavensfly.web.app/this-page-does-not-exist | head -1  # 404
 - Escalate to the owner with: bad SHA, good SHA, which step failed,
   and the exact error. Do not improvise a third deploy path during
   an incident.
+
+## If the records are lost
+
+A rollback puts code back, never records. Records come back from a
+backup file: the CEO's "Download full backup" (Settings), or the nightly
+copy in the company Google Drive, folder "MavensFLY backups (private)".
+
+1. Look at the file first. This reads the file and nothing else:
+   `node tool/backup/restore.mjs <file>`. It says when the copy was
+   made, whether it is whole, and how many records of each kind it has.
+2. One record, or a few: open the file, find the record by its number
+   and put it right in the console. Each record is on a line of its own.
+3. Everything: make a new, empty Firebase project, set
+   `GOOGLE_APPLICATION_CREDENTIALS` to its key file, and run
+   `node tool/backup/restore.mjs <file> --into <project id>`. The tool
+   refuses a database that holds anything, so it cannot write over live
+   records. Then point the server and the console at the new project.
+4. Passwords and keys (e-mail, WhatsApp, AI, the Drive connection) are
+   not in the file. Type them in again on their setup screens.

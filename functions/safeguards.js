@@ -6,7 +6,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-const zlib = require("zlib");
+const { packBackup } = require("./backup-file.js");
 const { totals } = require("./invoice-ledger.js");
 
 const text = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
@@ -259,13 +259,6 @@ async function overdue(db, { days = 7, now = new Date() } = {}) {
 const backupDir = () => text(process.env.BACKUP_DIR, 500);
 const BACKUP_NAME = /^mavensfly-backup-\d{4}-\d{2}-\d{2}T\d{4}\.json\.gz$/;
 
-async function collectionNames(db) {
-  return typeof db.listCollections === "function"
-    ? (await db.listCollections()).map((c) => c.id).sort()
-    : ["staff", "parties", "invoices", "finTxns", "finAccounts", "settings",
-      "activity", "counters", "recordHistory", "approvals"];
-}
-
 async function listBackups() {
   const dir = backupDir();
   if (!dir) return { configured: false, files: [] };
@@ -286,35 +279,14 @@ async function listBackups() {
 async function runBackup(db, { by = "nightly", keep = 30, now = new Date() } = {}) {
   const dir = backupDir();
   if (!dir) return { ok: false, error: "No backup folder is set on the server." };
-  await fs.promises.mkdir(dir, { recursive: true });
-  const at = now.toISOString();
-  const name = `mavensfly-backup-${at.slice(0, 10)}T${at.slice(11, 16).replace(":", "")}.json.gz`;
-  const tmp = path.join(dir, `${name}.part`);
-  const gz = zlib.createGzip();
-  const out = fs.createWriteStream(tmp);
-  gz.pipe(out);
-  const write = (s) => new Promise((r) => (gz.write(s) ? r() : gz.once("drain", r)));
-  let records = 0;
-  const names = await collectionNames(db);
-  await write(`{"meta":${JSON.stringify({ at, by, format: "mavensfly-backup-1" })},"data":{`);
-  for (const [i, n] of names.entries()) {
-    // eslint-disable-next-line no-await-in-loop
-    const snap = await db.collection(n).get();
-    records += snap.docs.length;
-    // eslint-disable-next-line no-await-in-loop
-    await write(`${i ? "," : ""}${JSON.stringify(n)}:{${snap.docs.map((d) =>
-      `${JSON.stringify(d.id)}:${JSON.stringify(d.data() || {})}`).join(",")}}`);
-  }
-  await write("}}");
-  await new Promise((res, rej) => { out.on("finish", res); out.on("error", rej); gz.end(); });
-  // Complete files only: the name appears when the write has finished.
-  await fs.promises.rename(tmp, path.join(dir, name));
+  const made = await packBackup(db, dir, { by, now });
   const all = (await listBackups()).files;
   for (const f of all.slice(keep)) {
     // eslint-disable-next-line no-await-in-loop
     await fs.promises.unlink(path.join(dir, f.name)).catch(() => {});
   }
-  return { ok: true, name, records, collections: names.length };
+  return { ok: true, name: made.name, records: made.records,
+    collections: Object.keys(made.counts).length };
 }
 
 const backupPath = (name) => (BACKUP_NAME.test(name) && backupDir()

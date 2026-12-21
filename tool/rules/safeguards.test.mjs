@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { fakeDrive } from './fake-drive.mjs';
 import { memDb } from './mem-db.mjs';
 
 const require = createRequire(import.meta.url);
@@ -152,6 +153,7 @@ check('paid, cancelled and recent invoices are not listed',
 console.log('\n6. the nightly backup');
 r = await call(CEO, '/admin/backups');
 check('with no folder set it says so', r.status === 200 && r.body.configured === false);
+check('and that Google Drive is not connected', r.body.drive && r.body.drive.connected === false && r.body.drive.at === '', JSON.stringify(r.body));
 r = await call(CEO, '/admin/backups/run', {});
 check('and a run is refused in words', r.status === 503 && /No backup folder/.test(r.body.error));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfbk-'));
@@ -175,6 +177,23 @@ for (let i = 1; i <= 4; i++) await sg.runBackup(db, { keep: 3, now: new Date(Dat
 check('old backups are pruned to the number kept', fs.readdirSync(dir).length === 3);
 fs.rmSync(dir, { recursive: true });
 delete process.env.BACKUP_DIR;
+{
+  // The same buttons once the company Drive is connected.
+  const g = fakeDrive();
+  await db.doc('secrets/driveOauth').set({ refreshToken: 'rt', folders: {} });
+  const app2 = createApp(db, { log: { info() {}, warn() {}, error() {} }, driveFetch: g.fetch,
+    auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) },
+    docEnv: { DRIVE_OAUTH_CLIENT_ID: 'c', DRIVE_OAUTH_CLIENT_SECRET: 's' } });
+  const s2 = await new Promise((ok) => { const s = app2.listen(0, '127.0.0.1', () => ok(s)); });
+  const at = async (as, p, body) => { who = as; const x = await fetch(`http://127.0.0.1:${s2.address().port}${p}`, { headers: { Authorization: 'Bearer x', 'Content-Type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) }); return { status: x.status, body: await x.json() }; };
+  r = await at(ACC, '/admin/backups/run', {});
+  check('with Drive connected, still only the CEO', r.status === 403 && g.files.size === 0);
+  r = await at(CEO, '/admin/backups/run', {});
+  check('Back up now puts a copy in the company Drive', r.status === 200 && r.body.ok === true && g.files.size === 1, JSON.stringify(r.body));
+  r = await at(CEO, '/admin/backups');
+  check('and the CEO sees when, how many and where', r.body.drive.connected === true && r.body.drive.records > 5 && !!r.body.drive.at && r.body.drive.error === '' && /private/.test(r.body.drive.folder), JSON.stringify(r.body.drive));
+  s2.close();
+}
 
 console.log('\n7. WhatsApp from the company number');
 check('local numbers get the country code', sg.waNumber('0300-1234567') === '923001234567'

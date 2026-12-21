@@ -3,9 +3,11 @@
  * Mounted by createApp. Every route names who may call it.
  */
 const fs = require("fs");
+const { driveBackupState } = require("../functions/offsite-backup.js");
 const sg = require("../functions/safeguards.js");
 
-module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log }) {
+module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log,
+  driveState = null, driveBackup = null }) {
   // Any login that works with invoices, quotations or the ledger.
   const STAFF = ["accounts.view", "invoices.view", "invoices.create",
     "quotations.manage"];
@@ -74,11 +76,19 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
   });
 
   route("get", "/admin/backups", async (who) => (who.super
-    ? { status: 200, body: { ok: true, ...(await sg.listBackups()) } }
+    ? { status: 200, body: { ok: true, ...(await sg.listBackups()),
+      drive: driveState ? await driveBackupState(db, driveState) : null } }
     : no("Only the CEO sees the backups.")));
   route("post", "/admin/backups/run", async (who) => {
     if (!who.super) return no("Only the CEO runs a backup.");
-    const out = await sg.runBackup(db, { by: who.email });
+    // On the server's own disk when it has a folder, and in the company
+    // Drive when that is connected.
+    const here = sg.backupDir() ? await sg.runBackup(db, { by: who.email }) : null;
+    const s = driveBackup && driveState ? await driveState() : null;
+    const there = s && s.connected
+      ? await driveBackup({ by: who.email, force: true }) : null;
+    const out = there || here || { ok: false, error: "No backup folder is set " +
+      "on the server and Google Drive is not connected." };
     return { status: out.ok ? 200 : 503, body: out };
   });
   route("get", "/admin/backups/file", async (who, req, res) => {
