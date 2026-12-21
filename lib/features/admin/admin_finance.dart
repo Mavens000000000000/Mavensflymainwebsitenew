@@ -1,6 +1,7 @@
 import '../../core/debug/mobile_before.dart';
 import 'uncosted_report.dart';
 import 'widgets/profit_gate.dart';
+import 'widgets/search_picker.dart';
 import 'dashboard/accounts_queue.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -2679,6 +2680,29 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
+                  IconButton(
+                    key: const ValueKey('voucher-party-browse'),
+                    tooltip: 'Choose an account',
+                    icon: const Icon(Icons.manage_search_outlined),
+                    onPressed: () async {
+                      final picked = await showSearchPicker(context,
+                          title: _needsCustomer ? 'Customer' : 'Vendor',
+                          icon: Icons.business_outlined,
+                          selected: _partyId ?? '',
+                          options: [
+                            for (final p in partyList)
+                              PickOption(p.id, p.name,
+                                  subtitle: [
+                                    if (p.code.isNotEmpty) p.code,
+                                    if (p.phone.isNotEmpty) p.phone,
+                                  ].join(' · '),
+                                  tag: Party.labelFor(p.type)),
+                          ]);
+                      if (picked != null && picked.isNotEmpty) {
+                        setState(() => _partyId = picked);
+                      }
+                    },
+                  ),
                   IconButton(
                     tooltip: _needsCustomer
                         ? 'New customer'

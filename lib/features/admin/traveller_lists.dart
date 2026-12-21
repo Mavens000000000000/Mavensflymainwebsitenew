@@ -21,6 +21,7 @@ import 'booking_repo.dart' show BookingSaveRefused;
 import 'pilgrims_panel.dart' show pilgrimWriterProvider;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/search_picker.dart';
 
 typedef PickedTravellerFile = ({String name, Uint8List bytes});
 
@@ -291,20 +292,24 @@ class _State extends ConsumerState<TravellerListDialog> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (accounts != null)
-                  DropdownMenu<TravellerAccount>(
-                    key: const ValueKey('traveller-account'),
-                    width: 300,
-                    label: const Text('Account'),
-                    enableFilter: true,
-                    requestFocusOnTap: true,
-                    initialSelection: _account,
-                    dropdownMenuEntries: [
-                      for (final a in accounts)
-                        DropdownMenuEntry(value: a, label: a.label),
-                    ],
-                    onSelected: (a) {
-                      if (a != null && a.id != _account?.id) _open(a);
-                    },
+                  SizedBox(
+                    width: 320,
+                    child: SearchPickerField(
+                      key: const ValueKey('traveller-account'),
+                      label: 'Account',
+                      hint: 'Choose an account',
+                      icon: Icons.business_outlined,
+                      value: _account?.id ?? '',
+                      options: [
+                        for (final a in accounts)
+                          PickOption(a.id, a.label, tag: a.kindLabel),
+                      ],
+                      onChanged: (id) {
+                        final a =
+                            accounts.where((x) => x.id == id).firstOrNull;
+                        if (a != null && a.id != _account?.id) _open(a);
+                      },
+                    ),
                   ),
                 if (widget.canManage && _account != null)
                   OutlinedButton.icon(

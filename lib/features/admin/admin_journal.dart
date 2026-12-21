@@ -21,6 +21,7 @@ import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Journal Voucher — the general adjustment entry (owner, 20 Dec 05:10):
@@ -795,6 +796,31 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               ),
             ),
           ),
+        ),
+        IconButton(
+          key: ValueKey('journal-browse-$i'),
+          tooltip: 'Choose an account',
+          icon: const Icon(Icons.manage_search_outlined),
+          onPressed: () async {
+            final picked = await showSearchPicker(context,
+                title: 'Account',
+                icon: Icons.account_tree_outlined,
+                options: [
+                  for (final (n, o) in options.indexed)
+                    PickOption('$n', o.name,
+                        subtitle: o.detail, search: o.search),
+                ]);
+            final o = picked == null
+                ? null
+                : options[int.tryParse(picked) ?? -1];
+            if (o == null) return;
+            setState(() {
+              l.accountId = o.accountId;
+              l.partyId = o.partyId;
+              l.label = o.name;
+              l.detail = o.detail;
+            });
+          },
         ),
         PopupMenuButton<String>(
           key: ValueKey('journal-new-$i'),
