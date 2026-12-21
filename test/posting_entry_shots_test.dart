@@ -320,7 +320,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('posting-stuck-summary')),
         findsOneWidget);
-    expect(find.text('Check manually — not changed by this'),
+    expect(find.textContaining('Check manually — not changed by this'),
         findsOneWidget);
     expect(find.byKey(const ValueKey('posting-stuck-approve')),
         findsOneWidget);

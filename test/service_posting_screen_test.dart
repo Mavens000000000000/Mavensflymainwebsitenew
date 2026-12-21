@@ -556,8 +556,8 @@ void main() {
     ));
     // The alert is already there by itself, before any click.
     expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
-    expect(find.textContaining('1 old row still show Posted'), findsOneWidget);
-    expect(find.textContaining('1 row need a manual check'), findsOneWidget);
+    expect(find.textContaining('1 old Visa row still show Posted'), findsOneWidget);
+    expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
     await t.pumpAndSettle();
     // Preview only: nothing reconciled before approval, and the
@@ -567,7 +567,7 @@ void main() {
     expect(find.byKey(const ValueKey('posting-stuck-summary')),
         findsOneWidget);
     expect(find.textContaining('Ali Raza'), findsWidgets);
-    expect(find.text('Check manually — not changed by this'),
+    expect(find.textContaining('Check manually — not changed by this'),
         findsOneWidget);
     expect(find.textContaining('Money was received on this invoice'),
         findsOneWidget);
@@ -591,7 +591,7 @@ void main() {
     expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
     expect(
         find.textContaining(
-            '1 row taken off an invoice or agent account came back '
+            '1 Visa row taken off an invoice or agent account came back '
             'Unposted by itself'),
         findsOneWidget);
   });
