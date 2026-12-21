@@ -2,15 +2,22 @@
 
 **`main` is the live system.** The hosting server rebuilds the staff
 console and the API within minutes of every push to `main`. Staff and
-money are on it. The owner agreed these rules on 21 December 2026.
+money are on it. The owner agreed these rules on 21 December 2026, and
+asked on 22 December that the other tools keep working beside the release
+session.
 
 ## Where to save your work
 
-1. **Never push to `main`.** Save to your own branch, named after you or
-   your tool, for example `yourtool/short-task`, and push only that.
+1. **Save to your own branch**, named after you or your tool, for example
+   `yourtool/short-task`, and push only that. Do not push to `main` of
+   your own accord.
 2. Tell the owner the branch name, what it does and what you tested. The
    release session checks it and puts it live.
-3. Never force-push, and never delete or rewrite a branch that is not
+3. When the owner tells you to put a change live at once, you may. First
+   bring your work up to date with the newest `main`, so nothing that is
+   live gets lost, run the checks below, then push without a force and
+   tell the owner what you tested.
+4. Never force-push, and never delete or rewrite a branch that is not
    yours.
 
 ## How a change goes live

@@ -13,8 +13,9 @@
 ///   * item 6 — the voucher gateway wait outlasts the server's 180s;
 ///   * item 17 — a numberless voucher is a preview and carries the
 ///     PREVIEW band;
-///   * item 18 — error voice: no raw exception text reaches the
-///     operator.
+///   * item 18 — error voice: a plain sentence first; a printer's own
+///     short words may follow in brackets (owner, 20 Dec: "show the
+///     real reason"), never an exception's type, code or stack line.
 ///
 /// No network, no Firestore: fake transports/adapters throughout.
 library;
@@ -734,8 +735,9 @@ void main() {
       expect(PrintLanguagePreference.last, DocumentLanguage.urdu);
     });
 
-    testWidgets('item 18 — a failed print speaks plainly, no raw error',
-        (tester) async {
+    testWidgets(
+        'item 18 — a failed print speaks plainly: the printer message, '
+        'short, in brackets; no type, code or stack', (tester) async {
       final calls = <String>[];
       _mockPrinting(calls, fail: true);
       final fake = _Phase1FakeAdapter();

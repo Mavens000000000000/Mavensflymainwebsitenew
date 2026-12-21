@@ -233,10 +233,10 @@ class HttpVisaTravelApi implements VisaTravelApi {
   Future<Map<String, dynamic>> _call([Map<String, Object?>? body]) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw const VisaTravelFailure('Sign in again.');
-    final token = await user.getIdToken() ?? '';
     final uri = Uri.parse('$kApiBase/admin/visa-travel');
     http.Response r;
     try {
+      final token = await user.getIdToken() ?? '';
       r = await (body == null
               ? http.get(uri, headers: {'Authorization': 'Bearer $token'})
               : http.post(uri,

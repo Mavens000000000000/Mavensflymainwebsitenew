@@ -52,10 +52,11 @@ class _Shots {
 
   Finder key(String k) => find.byKey(ValueKey(k));
 
+  /// In the window on top: the list behind may have a box of that name.
   Future<void> tap(String k) async {
-    await t.ensureVisible(key(k).first);
+    await t.ensureVisible(key(k).last);
     await t.pumpAndSettle();
-    await t.tap(key(k).first);
+    await t.tap(key(k).last);
     await t.pumpAndSettle();
   }
 
@@ -217,20 +218,34 @@ void main() {
   }, before: (s) => s.canPost = false);
 
   _both('the popup of visas without travel dates', () => [
-        for (var i = 1; i <= 5; i++)
+        // Four of one agent on an invoice, one on another; two of the next.
+        for (var i = 1; i <= 7; i++)
           visaRow('$i', 'Test Traveller $i',
-              invoice: 'MF-INV-20261220-000$i',
+              agent: i > 5 ? 'AG2' : 'AG1',
+              invoice: 'MF-INV-20261220-000${i <= 4 ? 1 : i <= 5 ? 2 : 3}',
               dates: i == 3 ? (_d, '') : ('', '')),
       ], (s) async {
     await s.t.tap(find.text('See Posted'));
     await s.t.pumpAndSettle();
     await s.shot('07-missing-dates');
+    await s.row('missing-dates-agent-Test Agent One');
+    await s.shot('22-missing-dates-invoices');
+    await s.row('missing-dates-invoice-MF-INV-20261220-0001');
+    await s.shot('23-missing-dates-travellers');
     await s.row('missing-dates-row-1');
     await s.tap('posting-entry-edit');
     await s.pick('travel-departure', 26);
     await s.pick('travel-return', 31);
     await s.tap('posting-entry-save');
     await s.shot('08-missing-dates-after-a-save');
+    s.server.refuseDates['4'] = 'This visa is not posted any more.';
+    await s.pick('travel-departure', 26);
+    await s.pick('travel-return', 31);
+    await s.tap('missing-dates-apply-all');
+    await s.shot('24-missing-dates-one-refused');
+    s.server.refuseDates.clear();
+    await s.tap('missing-dates-apply-all');
+    await s.shot('25-missing-dates-applied-to-all');
   });
 
   _both('the popup of rows back to Unposted', () => [

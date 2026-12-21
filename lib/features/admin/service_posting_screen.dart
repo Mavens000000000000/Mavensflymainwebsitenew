@@ -711,6 +711,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (saved == true) await _load(quiet: true);
   }
 
+  /// [row] as a save left it, shown until the list is read again.
+  void _keep(PostingRow row) {
+    if (mounted) setState(() => _board = _board?.withRow(row));
+  }
+
   /// The list again, for a popup that is open over it; null when it
   /// could not be read.
   Future<PostingBoard?> _refresh() async =>
@@ -727,6 +732,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
+              changed: _keep,
               refresh: _refresh,
             ));
     if (mounted) await _load(quiet: true);
@@ -743,6 +749,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
+              changed: _keep,
               refresh: _refresh,
             ));
     if (mounted) await _load(quiet: true);
@@ -760,7 +767,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
             api: _api,
             travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
-    setState(() => _board = _board?.withRow(done.row));
+    _keep(done.row);
     if (done.message.isNotEmpty) _say(done.message, good: true);
     await _load(quiet: true);
   }
@@ -1754,6 +1761,11 @@ class _EntryDialogState extends State<_EntryDialog> {
     } on VisaTravelFailure catch (e) {
       _error = e.message;
       _behind = true;
+    } catch (e, trace) {
+      // Nothing the server said. The window must not stay locked.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      _error = 'That did not work. Try again.';
+      _behind = true;
     }
     if (!mounted) return;
     if (done != null) return Navigator.pop(context, done);
@@ -2314,10 +2326,15 @@ abstract class _EntriesPopup extends StatefulWidget {
       {required this.board,
       required this.api,
       required this.travelApi,
+      required this.changed,
       required this.refresh});
   final PostingBoard board;
   final ServicePostingApi api;
   final VisaTravelApi travelApi;
+
+  /// Hands the screen behind an entry as a save left it, so its alerts
+  /// drop with this list.
+  final void Function(PostingRow row) changed;
 
   /// Reads the list again and hands it back; null when it could not be.
   final Future<PostingBoard?> Function() refresh;
@@ -2340,10 +2357,8 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
             api: widget.api,
             travelApi: widget.travelApi));
     if (done == null || !mounted) return;
-    setState(() {
-      _board = _board.withRow(done.row);
-      _saved = done.message;
-    });
+    _saved = done.message;
+    _keep(done.row);
     // A list read before this save knows nothing of it, and one that
     // cannot be read changes nothing here. Dates alone need no reading:
     // the screen behind reads the list when this popup is closed.
@@ -2351,8 +2366,16 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
     if (done.datesOnly) return;
     final fresh = await widget.refresh();
     if (fresh == null || !mounted || save != _saves) return;
-    setState(() => _board = fresh);
+    setState(() => _show(fresh));
   }
+
+  /// [row] as a save left it, in this list and on the screen behind.
+  void _keep(PostingRow row) {
+    widget.changed(row);
+    if (mounted) setState(() => _show(_board.withRow(row)));
+  }
+
+  void _show(PostingBoard board) => _board = board;
 
   /// The green line, with [left]: how many are still in this list.
   Widget _savedLine(String key, String left) => Container(
@@ -2386,6 +2409,7 @@ class _MissingDatesDialog extends _EntriesPopup {
       {required super.board,
       required super.api,
       required super.travelApi,
+      required super.changed,
       required super.refresh});
 
   @override
@@ -2396,11 +2420,29 @@ class _MissingDatesDialogState
     extends _EntriesPopupState<_MissingDatesDialog> {
   final _search = TextEditingController();
   String _query = '';
+  String? _agentKey;
+  String? _invoice;
+  String _dep = '';
+  String _ret = '';
+  bool _applying = false;
+  String _error = '';
 
   List<PostingRow> get _missing => [
         for (final r in _board.rows)
           if (r.posted && r.missingTravelDates) r,
       ];
+
+  String _agentOf(PostingRow r) =>
+      r.agentName.trim().isEmpty ? 'No agent name' : r.agentName.trim();
+
+  bool get _maySetDates => _board.canPost || _board.canSetDates;
+
+  bool _matches(PostingRow r, String q) =>
+      q.isEmpty ||
+      [r.text('name'), r.text('passportNumber'), r.agentName, r.invoice]
+          .join(' ')
+          .toLowerCase()
+          .contains(q);
 
   @override
   void dispose() {
@@ -2408,20 +2450,178 @@ class _MissingDatesDialogState
     super.dispose();
   }
 
+  /// An invoice or an agent with nobody left steps back out by itself.
+  @override
+  void _show(PostingBoard board) {
+    super._show(board);
+    if (!_missing.any(
+        (r) => _agentOf(r) == _agentKey && r.invoice == _invoice)) {
+      _invoice = null;
+    }
+    if (!_missing.any((r) => _agentOf(r) == _agentKey)) _agentKey = null;
+  }
+
+  /// One pair of dates for every traveller listed on the open invoice.
+  /// Each leaves the list as soon as their save is answered.
+  Future<void> _applyToAll(List<PostingRow> rows) async {
+    final wrong = _dep.isEmpty || _ret.isEmpty
+        ? 'Select both the departure and return dates, then Apply to all.'
+        : TravelDatesEditor.problem(_dep, _ret);
+    setState(() {
+      _error = wrong ?? '';
+      _applying = wrong == null;
+      if (wrong == null) _saved = '';
+    });
+    if (wrong != null) return;
+    final invoice = _invoice;
+    final dates = (departure: _dep, returnDate: _ret);
+    var ok = 0;
+    final refused = <String>[];
+    for (final r in rows) {
+      try {
+        final now = await widget.travelApi.setDates(r.id,
+            departure: dates.departure,
+            returnDate: dates.returnDate,
+            seen: (
+              departure: r.shown('travelDate'),
+              returnDate: r.shown('returnDate')
+            ));
+        ok++;
+        _keep(r.saved(
+            dates: (departure: now.departure, returnDate: now.returnDate)));
+      } catch (e) {
+        refused.add(e is VisaTravelFailure
+            ? e.message
+            : 'That did not work. Try again.');
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _applying = false;
+      if (ok > 0) {
+        _saved = 'Saved — travel dates applied to $ok traveller'
+            '${ok == 1 ? '' : 's'} on invoice $invoice: '
+            '${travelDate(dates.departure)} to '
+            '${travelDate(dates.returnDate)}.';
+      }
+      if (refused.isNotEmpty) {
+        _error = 'The dates of ${refused.length} traveller'
+            '${refused.length == 1 ? ' were' : 's were'} not saved: '
+            '${refused.toSet().join(' ')} They are still in the list below.';
+      }
+    });
+  }
+
+  /// The two dates for the whole invoice, and the button that puts them
+  /// on every traveller of it; under the dates where there is no room
+  /// beside them.
+  Widget _applyPanel(List<PostingRow> rows) {
+    final dates = TravelDatesEditor(
+      departure: _dep,
+      returnDate: _ret,
+      onChanged: (d, x) => setState(() {
+        _dep = d;
+        _ret = x;
+        _error = '';
+      }),
+    );
+    final apply = FilledButton.icon(
+      key: const ValueKey('missing-dates-apply-all'),
+      onPressed: _applying || rows.isEmpty ? null : () => _applyToAll(rows),
+      icon: const Icon(Icons.done_all, size: 17),
+      label: Text(_applying ? 'Applying…' : 'Apply to all ${rows.length}'),
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+      ),
+      child: LayoutBuilder(
+          builder: (context, box) => box.maxWidth < 560
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [dates, const SizedBox(height: 10), apply])
+              : Row(children: [
+                  Expanded(child: dates),
+                  const SizedBox(width: AppSpace.md),
+                  apply,
+                ])),
+    );
+  }
+
+  Widget _groupRow({
+    required Key key,
+    required String title,
+    required String sub,
+    required String trailing,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.error, width: 1.4),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: AppType.body(color: cc.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(sub,
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  ]),
+            ),
+            Text(trailing,
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, color: cc.textTertiary),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final missing = _missing;
     final q = _query.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? missing
-        : missing
-            .where((r) => [
-                  r.text('name'),
-                  r.text('passportNumber'),
-                  r.agentName,
-                  r.invoice,
-                ].join(' ').toLowerCase().contains(q))
-            .toList();
+    final shown = missing.where((r) => _matches(r, q)).toList();
+
+    // Group: agent -> invoice -> travellers (owner, 22 Dec: the flat
+    // list was messy, the same agent and invoice again and again).
+    final byAgent = <String, List<PostingRow>>{};
+    for (final r in shown) {
+      byAgent.putIfAbsent(_agentOf(r), () => []).add(r);
+    }
+    final agents = byAgent.keys.toList()
+      ..sort((a, b) => byAgent[b]!.length.compareTo(byAgent[a]!.length));
+
+    final agentRows =
+        _agentKey == null ? const <PostingRow>[] : (byAgent[_agentKey] ?? []);
+    final byInvoice = <String, List<PostingRow>>{};
+    for (final r in agentRows) {
+      byInvoice.putIfAbsent(r.invoice, () => []).add(r);
+    }
+    final invoices = byInvoice.keys.toList()
+      ..sort((a, b) => byInvoice[b]!.length.compareTo(byInvoice[a]!.length));
+    final invoiceRows =
+        _invoice == null ? const <PostingRow>[] : (byInvoice[_invoice] ?? []);
+
     final size = MediaQuery.sizeOf(context);
     return Dialog(
       key: const ValueKey('missing-dates-dialog'),
@@ -2455,12 +2655,19 @@ class _MissingDatesDialogState
                             key: const ValueKey('missing-dates-count'),
                             style: AppType.h2(color: cc.textPrimary)),
                         Text(
-                            'Click a traveller, press Edit, select the '
-                            'departure and return dates and save. The '
-                            'red alert clears and Visa Travel Tracking '
-                            'counts the visa by its dates.',
-                            style: AppType.bodySmall(
-                                color: cc.textSecondary)),
+                            _invoice != null
+                                ? '$_agentKey · Invoice $_invoice'
+                                    '${_maySetDates ? ' — choose the dates '
+                                        'once and Apply to all, or click one '
+                                        'traveller to set only theirs.' : ''}'
+                                : _agentKey != null
+                                    ? '$_agentKey — open an invoice to add '
+                                        'dates for all its travellers at once.'
+                                    : 'Open a travel agent, then an invoice, '
+                                        'and add the travelling dates once '
+                                        'for every traveller on it.',
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
                       ]),
                 ),
                 IconButton(
@@ -2476,7 +2683,35 @@ class _MissingDatesDialogState
                         : '${missing.length} posted visa'
                             '${missing.length == 1 ? ' is' : 's are'} '
                             'still without travel dates.'),
+              if (_error.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(_error,
+                    key: const ValueKey('missing-dates-error'),
+                    style: AppType.bodySmall(color: cc.error)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ],
               const SizedBox(height: AppSpace.md),
+              if (_agentKey != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: TextButton.icon(
+                    key: const ValueKey('missing-dates-back'),
+                    onPressed: _applying
+                        ? null
+                        : () => setState(() {
+                              if (_invoice != null) {
+                                _invoice = null;
+                              } else {
+                                _agentKey = null;
+                              }
+                              _error = '';
+                            }),
+                    icon: const Icon(Icons.arrow_back, size: 17),
+                    label: Text(_invoice != null
+                        ? 'Back to $_agentKey invoices'
+                        : 'Back to all travel agents'),
+                  ),
+                ),
               TextField(
                 key: const ValueKey('missing-dates-search'),
                 controller: _search,
@@ -2488,134 +2723,113 @@ class _MissingDatesDialogState
                 ),
               ),
               const SizedBox(height: AppSpace.md),
+              if (_invoice != null && _maySetDates) ...[
+                _applyPanel(invoiceRows),
+                const SizedBox(height: AppSpace.md),
+              ],
               Expanded(
                 child: missing.isEmpty
                     ? Center(
-                        child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.check_circle_outline,
-                                  size: 44, color: cc.success),
-                              const SizedBox(height: 10),
-                              Text(
-                                  'All posted visas have travel dates.',
-                                  key: const ValueKey('missing-dates-done'),
-                                  style: AppType.body(
-                                          color: cc.textPrimary)
-                                      .copyWith(
-                                          fontWeight: FontWeight.w700)),
-                            ]))
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.check_circle_outline,
+                              size: 44, color: cc.success),
+                          const SizedBox(height: 10),
+                          Text('All posted visas have travel dates.',
+                              key: const ValueKey('missing-dates-done'),
+                              style: AppType.body(color: cc.textPrimary)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                        ]))
                     : shown.isEmpty
                         ? Center(
                             child: Text('No traveller matches "$_query".',
-                                style: AppType.body(
-                                    color: cc.textSecondary)))
-                        : ListView.separated(
-                            key: const ValueKey('missing-dates-list'),
-                            itemCount: shown.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (context, i) {
-                              final r = shown[i];
-                              return Material(
-                                color: cc.surface,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                                child: InkWell(
-                                  key: ValueKey('missing-dates-row-${r.id}'),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                  onTap: () => _open(r),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 16, vertical: 14),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                          AppRadius.md),
-                                      border: Border.all(
-                                          color: cc.error, width: 1.4),
-                                    ),
-                                    child: Row(children: [
-                                      Expanded(
-                                        flex: 3,
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(r.text('name'),
-                                                  style: AppType.body(
-                                                          color:
-                                                              cc.textPrimary)
-                                                      .copyWith(
-                                                          fontWeight:
-                                                              FontWeight
-                                                                  .w700)),
-                                              const SizedBox(height: 3),
-                                              Text(
-                                                  [
-                                                    r.text('passportNumber'),
-                                                    r.text('visaType'),
-                                                  ]
-                                                      .where(
-                                                          (v) => v.isNotEmpty)
-                                                      .join(' · '),
-                                                  style: AppType.bodySmall(
-                                                      color:
-                                                          cc.textSecondary)),
-                                            ]),
-                                      ),
-                                      Expanded(
-                                        flex: 2,
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(r.agentName,
-                                                  style: AppType.bodySmall(
-                                                          color:
-                                                              cc.textPrimary)
-                                                      .copyWith(
-                                                          fontWeight:
-                                                              FontWeight
-                                                                  .w600)),
-                                              const SizedBox(height: 3),
-                                              Text(r.invoice,
-                                                  style: AppType.bodySmall(
-                                                      color:
-                                                          cc.textSecondary)),
-                                            ]),
-                                      ),
-                                      SizedBox(
-                                        width: 130,
-                                        child: Text(
-                                            r.salePkr > 0
-                                                ? moneyPkr(r.salePkr)
-                                                : '',
-                                            textAlign: TextAlign.right,
-                                            style: AppType.bodySmall(
-                                                    color: cc.textPrimary)
-                                                .copyWith(
-                                                    fontWeight:
-                                                        FontWeight.w700)),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      MissingTravelDatesBadge(
-                                          incomplete:
-                                              r.travelDatesIncomplete),
-                                      const SizedBox(width: 6),
-                                      Icon(Icons.chevron_right,
-                                          color: cc.textTertiary),
-                                    ]),
+                                style:
+                                    AppType.body(color: cc.textSecondary)))
+                        : _invoice != null
+                            ? ListView.separated(
+                                key: const ValueKey('missing-dates-list'),
+                                itemCount: invoiceRows.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, i) {
+                                  final r = invoiceRows[i];
+                                  return _groupRow(
+                                    key: ValueKey('missing-dates-row-${r.id}'),
+                                    title: r.text('name'),
+                                    sub: [
+                                      r.text('passportNumber'),
+                                      r.text('visaType'),
+                                      if (r.salePkr > 0) moneyPkr(r.salePkr),
+                                    ].where((v) => v.isNotEmpty).join(' · '),
+                                    trailing:
+                                        r.travelDatesIncomplete
+                                            ? 'DATES INCOMPLETE'
+                                            : 'NO TRAVEL DATES',
+                                    onTap: () => _open(r),
+                                  );
+                                },
+                              )
+                            : _agentKey != null
+                                ? ListView.separated(
+                                    key: const ValueKey(
+                                        'missing-dates-invoices'),
+                                    itemCount: invoices.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 10),
+                                    itemBuilder: (context, i) {
+                                      final inv = invoices[i];
+                                      final rows = byInvoice[inv]!;
+                                      return _groupRow(
+                                        key: ValueKey(
+                                            'missing-dates-invoice-$inv'),
+                                        title: 'Invoice $inv',
+                                        sub: '${rows.length} traveller'
+                                            '${rows.length == 1 ? '' : 's'} '
+                                            'with no travel dates',
+                                        trailing: '${rows.length}',
+                                        onTap: () => setState(() {
+                                          _invoice = inv;
+                                          _dep = '';
+                                          _ret = '';
+                                          _error = '';
+                                        }),
+                                      );
+                                    },
+                                  )
+                                : ListView.separated(
+                                    key:
+                                        const ValueKey('missing-dates-agents'),
+                                    itemCount: agents.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 10),
+                                    itemBuilder: (context, i) {
+                                      final agent = agents[i];
+                                      final rows = byAgent[agent]!;
+                                      final invCount = rows
+                                          .map((r) => r.invoice)
+                                          .toSet()
+                                          .length;
+                                      return _groupRow(
+                                        key: ValueKey(
+                                            'missing-dates-agent-$agent'),
+                                        title: agent,
+                                        sub: '$invCount invoice'
+                                            '${invCount == 1 ? '' : 's'} · '
+                                            '${rows.length} visa'
+                                            '${rows.length == 1 ? '' : 's'} '
+                                            'with no travel dates',
+                                        trailing: '${rows.length}',
+                                        onTap: () => setState(() {
+                                          _agentKey = agent;
+                                          _invoice = null;
+                                          _error = '';
+                                        }),
+                                      );
+                                    },
                                   ),
-                                ),
-                              );
-                            },
-                          ),
               ),
               const SizedBox(height: AppSpace.sm),
               Row(children: [
-                Text(
-                    'Showing ${shown.length} of ${missing.length}',
+                Text('Showing ${shown.length} of ${missing.length}',
                     style: AppType.bodySmall(color: cc.textSecondary)),
                 const Spacer(),
                 FilledButton(
@@ -2631,6 +2845,7 @@ class _MissingDatesDialogState
 }
 
 
+
 /// The rows automatic sync already brought back Unposted, in one
 /// popup (owner, 22 Dec: See Unposted showed nothing up front).
 /// Each row says which invoice it came off and why; a click opens
@@ -2644,6 +2859,7 @@ class _ReturnedDialog extends _EntriesPopup {
       required super.board,
       required super.api,
       required super.travelApi,
+      required super.changed,
       required super.refresh});
   final String serviceLabel;
 

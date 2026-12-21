@@ -27,9 +27,12 @@ flutter build web --release --no-web-resources-cdn
 node tool/build/precompress.mjs
 node tool/build/check_bundle_size.mjs
 
-# The rigs drive a real Firestore emulator, a Java program.
-if command -v firebase >/dev/null 2>&1 && command -v java >/dev/null 2>&1; then
+# The rigs drive a real Firestore emulator, a Java program. tool/ci holds
+# its exact version, the one GitHub uses.
+if command -v java >/dev/null 2>&1; then
   say "Rigs in tool/rules, against the Firestore emulator"
+  (cd tool/ci && npm ci --no-audit --no-fund --silent)
+  PATH="$PWD/tool/ci/node_modules/.bin:$PATH"; export PATH
   (cd tool/rules && npm ci --no-audit --no-fund --silent)
   (cd server && npm ci --no-audit --no-fund --silent)
   NODE_PATH="$PWD/server/node_modules" firebase emulators:exec \
@@ -38,5 +41,5 @@ if command -v firebase >/dev/null 2>&1 && command -v java >/dev/null 2>&1; then
   say "All checks passed"
 else
   say "All checks passed, except the rigs in tool/rules: NOT RUN"
-  echo "They need the Firebase CLI and Java 21. GitHub runs them on your branch."
+  echo "They need Java 21. GitHub runs them on your branch."
 fi

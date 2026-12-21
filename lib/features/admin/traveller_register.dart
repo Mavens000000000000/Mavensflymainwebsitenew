@@ -455,7 +455,7 @@ Future<({String name, String passport})?> typeNewTraveller(
                           for (final a in accounts)
                             PickOption(a.id, a.name, tag: a.kindLabel),
                         ],
-                        onChanged: (v) => accountId = v,
+                        onChanged: (v) => setD(() => accountId = v),
                       ),
                       if (error != null)
                         Padding(

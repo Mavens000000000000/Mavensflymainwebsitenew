@@ -147,7 +147,9 @@ for (const [service, c] of Object.entries(cases)) {
   // = SAR 800 at 100 = PKR 80000" — the rate is the ROE.
   check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && /SAR 800 per person × 1 person = SAR 800 at 100 = PKR 80000/.test(hb.description), JSON.stringify(hb));
   const tb = db.store.get(`finTxns/${docs('invoices').find((i) => i.dept === 'tours').number}-COST-1`);
-  check('a typed ROE that does not come to the rupees posted is dropped, never guessed', tb.currency === 'PKR' && tb.fxRate === 1 && tb.amountFx === 0 && !/ROE/.test(tb.description), JSON.stringify(tb));
+  // The server stopped writing "ROE" on vendor bills on 20 Dec: a dropped
+  // rate leaves no riyal working on the bill at all.
+  check('a typed ROE that does not come to the rupees posted is dropped, never guessed', tb.currency === 'PKR' && tb.fxRate === 1 && tb.amountFx === 0 && !/SAR/.test(tb.description), JSON.stringify(tb));
 }
 sum = (await call('/admin/posting/summary')).body;
 check('Accounts sees every service counted', Object.keys(sum.services).sort().join() === 'hotel,ticket,tour,transport,umrah,visa' && sum.services.hotel.posted === 1);

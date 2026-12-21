@@ -96,8 +96,13 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   /// The posting is done, and its answer never comes.
   bool loseAnswer = false;
 
-  /// What the next save of an entry's details waits for.
+  /// What the next save of an entry's details waits for, or breaks with.
   Completer<void>? holdSave;
+  Object? breakSave;
+
+  /// What the travelling dates of a row wait for, or are refused with.
+  Map<String, Completer<void>> holdDates = {};
+  Map<String, String> refuseDates = {};
 
   /// The rows of the other service, when a test opens one.
   List<PostingRow> hotels = const [];
@@ -262,6 +267,7 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
           }}'}'
         '${description == null ? '' : ' description="$description"'}');
     await holdSave?.future;
+    if (breakSave case final broken?) throw broken;
     // Checked again, so one that was set aside is taken back in.
     rows[id] = rows[id]!.saved(
         fields: _stored(fields),
@@ -362,6 +368,8 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       String reason = ''}) async {
     calls.add('dates $id $departure/$returnDate'
         '${reason.isEmpty ? '' : ' reason=$reason'}${_seen(seen)}');
+    await holdDates[id]?.future;
+    if (refuseDates[id] case final why?) throw VisaTravelFailure(why);
     _dates(id, departure, returnDate, seen);
     return VisaTraveller.fromMap({
       'id': id,

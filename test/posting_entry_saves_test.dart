@@ -772,29 +772,55 @@ void main() {
     expect(ratio, greaterThan(4.5));
   });
 
+  testWidgets('a save that breaks does not lock the window', (t) async {
+    final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)]);
+    await _editRow(t, '1', view: 'unposted');
+    await t.enterText(_key('posting-entry-salePkr'), '52000');
+    s.breakSave = StateError('nobody expected this');
+    await _tap(t, 'posting-entry-save');
+    expect(t.takeException(), isStateError);
+    expect(find.text('Saving…'), findsNothing);
+    expect(_error(t), 'That did not work. Try again.');
+    await t.tap(find.text('Close'));
+    await t.pumpAndSettle();
+    expect(_key('posting-entry-title'), findsNothing);
+  });
+
   group('the popup of visas without travel dates', () {
-    Future<FakePostingServer> popup(WidgetTester t) async {
+    /// See Posted, then down to the travellers of the first invoice:
+    /// three on it, and one more on the agent's second.
+    Future<FakePostingServer> popup(WidgetTester t,
+        {bool canPost = true, bool canSetDates = true}) async {
       final s = await _open(t, [
         for (var i = 1; i <= 3; i++) visaRow('$i', 'Test Traveller $i'),
-      ]);
+        visaRow('4', 'Test Traveller 4', invoice: 'MF-INV-2'),
+      ], canPost: canPost, canSetDates: canSetDates);
       await t.tap(find.text('See Posted'));
       await t.pumpAndSettle();
+      await _tap(t, 'missing-dates-agent-Test Agent One');
+      await _tap(t, 'missing-dates-invoice-MF-INV-1');
       return s;
+    }
+
+    /// Takes the day the calendar opens on, in the window on top.
+    Future<void> today(WidgetTester t, String key) async {
+      await t.tap(_key(key).last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
     }
 
     Future<void> dates(WidgetTester t, String id, {bool both = true}) async {
       await _tap(t, 'missing-dates-row-$id');
       await _tap(t, 'posting-entry-edit');
-      await _tap(t, 'travel-departure');
-      await t.tap(find.text('OK'));
-      await t.pumpAndSettle();
-      if (both) {
-        await _tap(t, 'travel-return');
-        await t.tap(find.text('OK'));
-        await t.pumpAndSettle();
-      }
+      await today(t, 'travel-departure');
+      if (both) await today(t, 'travel-return');
       await _tap(t, 'posting-entry-save');
     }
+
+    /// The number on the red alert of the screen behind the popup.
+    Finder behind(String n) => find.descendant(
+        of: _key('posting-missing-dates-alert'), matching: find.text(n));
 
     testWidgets('the row leaves as soon as the save is answered, and the '
         'popup says what was saved and how many are left', (t) async {
@@ -804,16 +830,22 @@ void main() {
       s.holdBoard = Completer<void>();
       await dates(t, '1');
       expect(_key('missing-dates-row-1'), findsNothing);
-      expect(find.text('2 posted visas with no travel dates'), findsOneWidget);
+      expect(find.text('3 posted visas with no travel dates'), findsOneWidget);
       expect(find.descendant(of: _key('missing-dates-saved'),
           matching: find.textContaining('Travel dates saved for Test Traveller 1: ')),
           findsOneWidget);
-      expect(find.textContaining('2 posted visas are still without travel dates.'),
+      expect(find.textContaining('3 posted visas are still without travel dates.'),
           findsOneWidget);
       expect(find.textContaining('The red alert is clear'), findsNothing);
+      expect(behind('3'), findsOneWidget, reason: 'the alert drops with it');
       expect(s.boards, boards, reason: 'one date is no reason to read it all');
       await dates(t, '2');
       await dates(t, '3');
+      // Nobody left on that invoice: back to the agent's others.
+      expect(_key('missing-dates-invoices'), findsOneWidget);
+      expect(_key('missing-dates-invoice-MF-INV-1'), findsNothing);
+      await _tap(t, 'missing-dates-invoice-MF-INV-2');
+      await dates(t, '4');
       expect(find.textContaining('Every posted visa has its travel dates now.'),
           findsOneWidget);
       expect(_key('missing-dates-done'), findsOneWidget);
@@ -833,8 +865,100 @@ void main() {
       expect(find.descendant(of: _key('missing-dates-row-1'),
           matching: find.text('DATES INCOMPLETE')), findsOneWidget);
       expect(find.textContaining('the return date is still missing'), findsOneWidget);
-      expect(find.textContaining('3 posted visas are still without travel dates.'),
+      expect(find.textContaining('4 posted visas are still without travel dates.'),
           findsOneWidget);
+    });
+
+    testWidgets('Apply to all: each traveller leaves as their save is '
+        'answered, and the words say the dates and how many are left',
+        (t) async {
+      final s = await popup(t);
+      final boards = s.boards;
+      s.holdDates['2'] = Completer<void>();
+      await today(t, 'travel-departure');
+      await today(t, 'travel-return');
+      await t.tap(_key('missing-dates-apply-all'));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Applying…'), findsOneWidget);
+      expect(_key('missing-dates-row-1'), findsNothing);
+      expect(_key('missing-dates-row-2'), findsOneWidget);
+      expect(behind('3'), findsOneWidget);
+      s.holdDates['2']!.complete();
+      await t.pumpAndSettle();
+      expect(s.calls.where((c) => c.startsWith('dates ')), hasLength(3));
+      expect(s.calls.first, endsWith(' seen=/'));
+      final day = travelDate(ymdOf(DateTime.now()));
+      expect(
+          find.text('Saved — travel dates applied to 3 travellers on invoice '
+              'MF-INV-1: $day to $day. 1 posted visa is still without travel '
+              'dates.'),
+          findsOneWidget);
+      expect(_key('missing-dates-invoice-MF-INV-2'), findsOneWidget);
+      expect(behind('1'), findsOneWidget);
+      expect(s.boards, boards, reason: 'the answers say what was saved');
+    });
+
+    testWidgets('Apply to all: one that is refused stays, with the reason',
+        (t) async {
+      final s = await popup(t);
+      s.refuseDates['2'] = 'This visa is not posted any more.';
+      await today(t, 'travel-departure');
+      await today(t, 'travel-return');
+      await _tap(t, 'missing-dates-apply-all');
+      expect(_key('missing-dates-row-1'), findsNothing);
+      expect(_key('missing-dates-row-2'), findsOneWidget);
+      expect(_key('missing-dates-row-3'), findsNothing);
+      expect(find.textContaining('applied to 2 travellers'), findsOneWidget);
+      expect(find.textContaining('2 posted visas are still without'),
+          findsOneWidget);
+      expect(
+          find.text('The dates of 1 traveller were not saved: This visa is '
+              'not posted any more. They are still in the list below.'),
+          findsOneWidget);
+      // The dates picked are still there, to be tried again.
+      s.refuseDates.clear();
+      await _tap(t, 'missing-dates-apply-all');
+      expect(_key('missing-dates-error'), findsNothing);
+      expect(find.textContaining('applied to 1 traveller '), findsOneWidget);
+    });
+
+    testWidgets('Apply to all asks for both dates and sends nothing without',
+        (t) async {
+      final s = await popup(t);
+      await today(t, 'travel-departure');
+      await _tap(t, 'missing-dates-apply-all');
+      expect(find.textContaining('Select both the departure and return dates'),
+          findsOneWidget);
+      expect(s.calls, isEmpty);
+    });
+
+    testWidgets('Apply to all goes on when the popup is closed, and the '
+        'alert behind follows', (t) async {
+      final s = await popup(t);
+      s.holdDates['1'] = Completer<void>();
+      await today(t, 'travel-departure');
+      await today(t, 'travel-return');
+      await t.tap(_key('missing-dates-apply-all'));
+      await t.pump();
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      expect(behind('4'), findsOneWidget);
+      s.holdDates['1']!.complete();
+      await t.pumpAndSettle();
+      expect(s.calls.where((c) => c.startsWith('dates ')), hasLength(3));
+      expect(behind('1'), findsOneWidget);
+    });
+
+    testWidgets('a desk that may set dates has Apply to all, a login that '
+        'may not has none', (t) async {
+      await popup(t, canPost: false);
+      expect(_key('missing-dates-apply-all'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await popup(t, canPost: false, canSetDates: false);
+      expect(_key('missing-dates-row-1'), findsOneWidget);
+      expect(_key('missing-dates-apply-all'), findsNothing);
+      expect(find.textContaining('Apply to all'), findsNothing);
     });
 
     testWidgets('a list that cannot be read again does not bring it back',
@@ -842,12 +966,8 @@ void main() {
       final s = await popup(t);
       await _tap(t, 'missing-dates-row-1');
       await _tap(t, 'posting-entry-edit');
-      await _tap(t, 'travel-departure');
-      await t.tap(find.text('OK'));
-      await t.pumpAndSettle();
-      await _tap(t, 'travel-return');
-      await t.tap(find.text('OK'));
-      await t.pumpAndSettle();
+      await today(t, 'travel-departure');
+      await today(t, 'travel-return');
       // The rate too: this save changes the invoice, so the list is
       // read again, and that fails.
       await t.enterText(_key('posting-entry-salePkr'), '52000');
@@ -855,7 +975,7 @@ void main() {
       await _tap(t, 'posting-entry-save');
       expect(s.calls.single, startsWith('editPosted 1 '));
       expect(_key('missing-dates-row-1'), findsNothing);
-      expect(find.text('2 posted visas with no travel dates'), findsOneWidget);
+      expect(find.text('3 posted visas with no travel dates'), findsOneWidget);
     });
 
     testWidgets('a visa whose passenger is back is not counted', (t) async {
