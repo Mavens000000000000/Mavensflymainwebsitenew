@@ -994,3 +994,122 @@ List<ConfirmedBooking> sampleHotelDay(DateTime now) {
         }),
   ];
 }
+
+// ── Stays an invoice put on the board (D17) ─────────────────────────────
+
+/// 14:10 in Lahore on Sunday 10 January 2027.
+final kInvoiceNow = DateTime.utc(2027, 1, 10, 9, 10);
+
+String _lahoreMidnight(String day) =>
+    OpsDay.tryParse(day)!.startUtc(5).toIso8601String();
+
+/// A booking made from an invoice, as the server stores it
+/// (functions/invoice-stays.js): one hotel service, still a draft because
+/// nobody was asked yet, and beside it what the invoice said last.
+///
+/// [kept] is what else the server keeps beside the stay: `says`, `gone`,
+/// `by`, `kept`, `twin`. The invoice's number is the booking's own, with
+/// MF-INV for MF-BKG.
+ConfirmedBooking invoiceBooking(
+  String number, {
+  String customer = 'Sample Agency',
+  bool agent = true,
+  String phone = '+92 300 0000000',
+  String email = 'desk.sample@example.test',
+  String id = 'inv1',
+  required String checkIn,
+  String checkOut = '',
+  String hotel = 'Sample Towers',
+  String city = 'Makkah',
+  String country = '',
+  String names = 'Adeel Sample\nSana Sample',
+  String roomType = 'Quad',
+  String rooms = '2',
+  String adults = '4',
+  String children = '1',
+  String infants = '0',
+  String meal = 'Breakfast',
+  String ref = 'HCN-7781',
+  String supplier = '',
+  int pax = 0,
+  String notes = '',
+  ComponentStatus status = ComponentStatus.draft,
+  BookingStage stage = BookingStage.confirmed,
+  Map<String, dynamic> fields = const {},
+  Map<String, dynamic> kept = const {},
+  Map<String, dynamic>? ops,
+}) {
+  final invoice = number.replaceFirst('MF-BKG', 'MF-INV');
+  final party = {
+    'customerName': customer,
+    'partyType': agent ? 'b2b' : 'b2c',
+    'agentId': agent ? 'agent-sample' : '',
+    'phone': phone,
+    'email': email,
+  };
+  return ConfirmedBooking.fromMap(number, {
+    ...party,
+    'number': number,
+    'stage': stage.id,
+    'dept': 'sales',
+    'assignedTo': opsEditor.email,
+    'createdBy': opsEditor.email,
+    'createdAt': '2026-12-22T06:00:00.000Z',
+    'updatedAt': '2026-12-22T06:00:00.000Z',
+    'confirmedAt': '2026-12-22T06:00:00.000Z',
+    'fromInvoice': true,
+    'invoiceNumber': invoice,
+    'notes': notes.isEmpty ? 'Created from invoice $invoice.' : notes,
+    'travelStartAt': _lahoreMidnight(checkIn),
+    'travelEndAt': _lahoreMidnight(checkOut.isEmpty ? checkIn : checkOut),
+    'components': [
+      {
+        'id': id,
+        'kind': 'hotel',
+        'status': status.id,
+        'supplierId': '',
+        'supplierName': supplier,
+        'supplierRef': ref,
+        'tzLabel': 'PKT',
+        'pax': pax,
+        'sellPkr': 300000,
+        'deadlines': const <Object>[],
+        'startAt': _lahoreMidnight(checkIn),
+        if (checkOut.isNotEmpty) 'endAt': _lahoreMidnight(checkOut),
+        'fields': {
+          'title': 'Hotel · $hotel, $city · $roomType',
+          'hotelName': hotel,
+          'city': city,
+          if (country.isNotEmpty) 'country': country,
+          'roomType': roomType,
+          'rooms': rooms,
+          'adults': adults,
+          'children': children,
+          'infants': infants,
+          'mealPlan': meal,
+          'travellers': names,
+          ...fields,
+        },
+      },
+    ],
+    'invoiceStays': {
+      'header': party,
+      id: {
+        'invoice': invoice,
+        'doc': 'doc-$invoice',
+        'from': 'line',
+        'at': 0,
+        'sell': 300000,
+        'seen': {'hotelName': hotel, 'checkIn': checkIn, 'checkOut': checkOut},
+        ...kept,
+      },
+    },
+    'ops': ?(ops == null ? null : {id: ops}),
+  });
+}
+
+/// Board marks of a stay the desk checked in at [at], for [day].
+Map<String, dynamic> checkedInOps(String day, DateTime at) => _ops(
+        day, status: 'checkedIn', more: {'checkedInAt': _iso(at)}, [
+      _entry('checkIn', 'reserved', 'checkedIn', at),
+    ]);

@@ -10,9 +10,74 @@ library;
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../../../data/models/booking_crm.dart';
+import '../booking_line_changes.dart';
 import 'ops_model.dart';
 import 'ops_time.dart';
 import 'trip_logic.dart' show OpsFigure;
+
+/// What the server keeps beside a stay an invoice lists
+/// (functions/invoice-stays.js). The console reads it, never writes it.
+@immutable
+class StayLink {
+  const StayLink({
+    this.invoice = '',
+    this.doc = '',
+    this.gone = '',
+    this.by = '',
+    this.kept = '',
+    this.twin = '',
+    this.says = const {},
+  });
+
+  /// The invoice's number, and its document.
+  final String invoice, doc;
+
+  /// Why the invoice no longer has this stay: `removed`, `cancelled`,
+  /// `deleted` or `moved`; '' while it has it.
+  final String gone;
+
+  /// `sync` when the server cancelled the stay itself.
+  final String by;
+
+  /// `desk` or `bill`: why the server left the stay standing.
+  final String kept;
+
+  /// The service this one is a second record of.
+  final String twin;
+
+  /// What the invoice says and the booking does not, by the field names
+  /// of booking_line_changes.dart.
+  final Map<String, String> says;
+
+  /// Never throws: anything that is not the server's map is nothing.
+  static StayLink? of(ConfirmedBooking b, String lineId) {
+    final m = b.invoiceStays[lineId];
+    if (m is! Map) return null;
+    String text(String key) =>
+        switch (m[key]) { final String s => s.trim(), _ => '' };
+    final says = m['says'];
+    return StayLink(
+      invoice: text('invoice'),
+      doc: text('doc'),
+      gone: text('gone'),
+      by: text('by'),
+      kept: text('kept'),
+      twin: text('twin'),
+      says: {
+        if (says is Map)
+          for (final e in says.entries) '${e.key}': '${e.value ?? ''}'.trim(),
+      },
+    );
+  }
+
+  /// `Taken off invoice MF-INV-…`: which way the stay left its invoice.
+  String get goneWords => switch (gone) {
+        'cancelled' => 'Invoice $invoice was cancelled',
+        'deleted' => 'Invoice $invoice was deleted',
+        'moved' => 'This sale is on another booking',
+        _ => 'Taken off invoice $invoice',
+      };
+}
 
 /// One stay (a hotel line with a check-in day) as the board shows it.
 @immutable
@@ -38,6 +103,15 @@ class StayView {
     this.reasonTitle = '',
     this.reasonText = '',
     this.rescheduledFrom,
+    this.link,
+    this.guestNames = const [],
+    this.partyName = '',
+    this.partyLine = '',
+    this.isAgent = false,
+    this.country = '',
+    this.occupancy = '',
+    this.invoice = '',
+    this.mismatch = '',
   });
 
   final ConfirmedBooking booking;
@@ -48,8 +122,11 @@ class StayView {
   final OpsDay? checkOut;
   final int? nights, guests;
 
+  /// The first guest's name, else the customer's.
+  final String guest;
+
   /// `Triple × 1`, `Room × 2`, `Triple`, or '' when neither is recorded.
-  final String guest, hotel, city, room, mealPlan, confirmation, supplier;
+  final String hotel, city, room, mealPlan, confirmation, supplier;
 
   /// `SUPPLIER: DRAFT` or `SUPPLIER: WAITLISTED` only (S22), else ''.
   final String supplierPill;
@@ -64,6 +141,30 @@ class StayView {
   /// A stored step ignored because it was marked for another check-in
   /// day (C14).
   final ({StayStep step, OpsDay day})? rescheduledFrom;
+
+  /// What the server keeps beside a stay that is on an invoice, or null.
+  final StayLink? link;
+
+  /// Everybody staying, names only: never a passport number.
+  final List<String> guestNames;
+
+  /// The agency or the customer the stay is sold to, and the line under
+  /// the guest: `Agent: …`, `Customer: …`, or '' when it is the guest.
+  final String partyName, partyLine;
+  final bool isAgent;
+
+  final String country;
+
+  /// `4 adults, 1 child`, `5 guests` when nobody was counted by age, or
+  /// ''.
+  final String occupancy;
+
+  /// The invoice's number, '' while there is none.
+  final String invoice;
+
+  /// How the stay and its invoice disagree, in words; '' when they do
+  /// not. Only a stay that stands (not cancelled, not declined) can.
+  final String mismatch;
 
   String get key => '${booking.number}#${line.id}';
 }
@@ -89,6 +190,60 @@ int _count(Object? v) {
   return n != null && n > 0 ? n : 0;
 }
 
+/// The services an invoice itself made (functions/invoice-stays.js).
+final _madeByInvoice = RegExp(r'^(inv|trvH)\d+$');
+
+/// `4 adults, 1 child`; [pax] speaks only when nobody is counted by age.
+String _occupancy(Map<String, dynamic> f, int pax) {
+  final byAge = [
+    for (final (key, one, many) in const [
+      ('adults', 'adult', 'adults'),
+      ('children', 'child', 'children'),
+      ('infants', 'infant', 'infants'),
+    ])
+      if (_count(f[key]) case final n when n > 0) '$n ${n == 1 ? one : many}',
+  ];
+  if (byAge.isNotEmpty) return byAge.join(', ');
+  return pax <= 0 ? '' : (pax == 1 ? '1 guest' : '$pax guests');
+}
+
+/// The same person, however he is typed.
+bool _sameName(String a, String b) {
+  String plain(String v) => v.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return plain(a) == plain(b);
+}
+
+/// Whether [line] already says what the invoice says about [field].
+bool _agrees(BookingComponent line, String field, String said) {
+  if (field == 'travellers') {
+    String names(Object? v) => guestNamesIn(v).join('\n').toLowerCase();
+    return names(line.fields[field]) == names(said);
+  }
+  return sameStayFact(
+      field, stayFact(line, field).toLowerCase(), said.toLowerCase());
+}
+
+/// The words of the flag, '' when the stay and its invoice agree.
+String _mismatchOf(BookingComponent line, StayStep step, StayLink? link) {
+  if (link == null ||
+      step == StayStep.cancelled ||
+      step == StayStep.declined) {
+    return '';
+  }
+  if (link.gone.isNotEmpty) return link.goneWords;
+  final said = <String>[];
+  for (final MapEntry(key: field, value: word) in kStayFactWords.entries) {
+    final value = link.says[field] ?? '';
+    if (value.isEmpty || _agrees(line, field, value)) continue;
+    final names = field == 'travellers' ? guestNamesIn(value) : const <String>[];
+    said.add('${word.toLowerCase()} '
+        '${names.length > 2 ? '${names.first} +${names.length - 1} more' : stayFactValue(field, value)}');
+  }
+  return said.isEmpty
+      ? ''
+      : 'Invoice ${link.invoice} now says: ${said.join(' · ')}';
+}
+
 /// The stay [line] of [b], or null when it has no check-in day.
 StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
   final days = stayDays(line);
@@ -106,6 +261,14 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
       : (rooms > 0 ? 'Room × $rooms' : '');
   final hotelName = _text(f['hotelName']);
 
+  final typed = guestNamesIn(f['travellers']);
+  final names = typed.isNotEmpty
+      ? typed
+      : [for (final p in b.pilgrims) ...guestNamesIn(p.name)];
+  final party = b.customerName.trim();
+  final guest = names.isEmpty ? party : names.first;
+  final link = StayLink.of(b, line.id);
+
   ({StayStep step, OpsDay day})? rescheduled;
   final storedDay = ops.day;
   if (kStayOpsStatuses.contains(ops.status) &&
@@ -120,7 +283,16 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
   final (reasonTitle, reasonText) = switch (step) {
     StayStep.cancelled when b.stage == BookingStage.cancelled =>
       ('Booking cancelled', b.cancellation.reason.trim()),
-    StayStep.cancelled => ('Cancelled', lastIsCancel ? ops.reason.trim() : ''),
+    StayStep.cancelled => (
+        'Cancelled',
+        lastIsCancel
+            ? ops.reason.trim()
+            : link?.by != 'sync'
+                ? ''
+                : link!.twin.isNotEmpty
+                    ? 'A second record of the same stay'
+                    : link.goneWords,
+      ),
     StayStep.noShow => ('No-show', ops.reason.trim()),
     StayStep.leftEarly => ('Left early', ops.reason.trim()),
     StayStep.declined => ('Declined', ''),
@@ -136,7 +308,7 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
     checkOut: checkOut,
     nights: checkOut == null ? null : checkIn.daysUntil(checkOut),
     guests: people > 0 ? people : (line.pax > 0 ? line.pax : null),
-    guest: b.customerName.trim(),
+    guest: guest,
     hotel: hotelName.isNotEmpty ? hotelName : line.supplierName.trim(),
     city: _text(f['city']),
     room: room,
@@ -144,7 +316,10 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
     confirmation: line.supplierRef.trim(),
     supplier: line.supplierName.trim(),
     supplierPill: switch (line.status) {
-      ComponentStatus.draft => 'SUPPLIER: DRAFT',
+      // An invoice's stay starts as a draft: nobody was asked yet, and
+      // the pill would sit on every one of them.
+      ComponentStatus.draft when !_madeByInvoice.hasMatch(line.id) =>
+        'SUPPLIER: DRAFT',
       ComponentStatus.waitlisted => 'SUPPLIER: WAITLISTED',
       _ => '',
     },
@@ -157,14 +332,52 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
     reasonTitle: reasonTitle,
     reasonText: reasonText,
     rescheduledFrom: rescheduled,
+    link: link,
+    guestNames: names,
+    partyName: party,
+    partyLine: party.isEmpty
+        ? ''
+        : b.isB2b
+            ? 'Agent: $party'
+            : _sameName(party, guest)
+                ? ''
+                : 'Customer: $party',
+    isAgent: b.isB2b,
+    country: _text(f['country']),
+    occupancy: _occupancy(f, line.pax),
+    invoice: switch (link?.invoice ?? '') {
+      '' => b.invoiceNumber.trim(),
+      final number => number,
+    },
+    mismatch: _mismatchOf(line, step, link),
   );
 }
 
-/// Every hotel line of [bookings] that has a check-in day.
+/// Whether [c] only repeats a stay that is on the board itself: the
+/// server knows it for a second record of that one, both check in on the
+/// same day, and nobody marked this one. When in doubt both rows show.
+bool _repeats(ConfirmedBooking b, BookingComponent c) {
+  final twin = StayLink.of(b, c.id)?.twin ?? '';
+  if (twin.isEmpty ||
+      c.status == ComponentStatus.cancelled ||
+      LineOps.of(b, c.id).statusText.isNotEmpty) {
+    return false;
+  }
+  final day = stayDays(c).checkIn;
+  return day != null &&
+      b.components.any((x) =>
+          x.id == twin &&
+          x.kind == 'hotel' &&
+          x.status != ComponentStatus.cancelled &&
+          x.status != ComponentStatus.declined &&
+          stayDays(x).checkIn == day);
+}
+
+/// Every hotel line of [bookings] that has a check-in day, once.
 List<StayView> allStays(Iterable<ConfirmedBooking> bookings) => [
       for (final b in bookings)
         for (final c in b.components)
-          if (c.kind == 'hotel') ?_stayViewOf(b, c),
+          if (c.kind == 'hotel' && !_repeats(b, c)) ?_stayViewOf(b, c),
     ];
 
 /// Hotel lines on live bookings that have no check-in date, so no day
@@ -179,6 +392,8 @@ int undatedStayCount(Iterable<ConfirmedBooking> bookings) {
           c.status == ComponentStatus.declined) {
         continue;
       }
+      // A second record of another stay is no stay without a date.
+      if (StayLink.of(b, c.id)?.twin.isNotEmpty ?? false) continue;
       if (stayDays(c).checkIn == null) n++;
     }
   }
@@ -317,6 +532,34 @@ int _byLeaving(StayView a, StayView b) {
   return ra != rb ? ra.compareTo(rb) : _byPlace(a, b);
 }
 
+/// Whether the band counts [s] on its check-in day, and on its check-out
+/// day.
+bool countsArriving(StayView s) =>
+    s.step != StayStep.cancelled && s.step != StayStep.declined;
+bool countsLeaving(StayView s) =>
+    countsArriving(s) && s.step != StayStep.noShow;
+
+/// The stays the band's `Arriving`, `In house` and `Leaving` figures
+/// count for a day, in the board's order. The List's groups are these
+/// same stays, so a figure and its list can never disagree.
+List<StayView> arrivingOn(List<StayView> stays, OpsDay day) => [
+      for (final s in stays)
+        if (s.checkIn == day && countsArriving(s)) s,
+    ]..sort(_byArriving);
+
+List<StayView> inHouseOn(List<StayView> stays,
+        {required OpsDay day, required OpsDay todayPk}) =>
+    [
+      for (final g
+          in stayGroups(stays, StayTab.inHouse, day: day, todayPk: todayPk))
+        ...g.stays,
+    ];
+
+List<StayView> leavingOn(List<StayView> stays, OpsDay day) => [
+      for (final s in stays)
+        if (s.checkOut == day && countsLeaving(s)) s,
+    ]..sort(_byLeaving);
+
 /// The groups of one list for day [day] (3.6.4), each in its order;
 /// empty groups are left out.
 List<StayGroup> stayGroups(List<StayView> stays, StayTab tab,
@@ -447,13 +690,7 @@ List<OpsFigure> stayFigures(List<StayView> stays,
     {required OpsDay day, required OpsDay todayPk}) {
   final words = dayWords(day, todayPk);
 
-  final arriving = [
-    for (final s in stays)
-      if (s.checkIn == day &&
-          s.step != StayStep.cancelled &&
-          s.step != StayStep.declined)
-        s,
-  ];
+  final arriving = arrivingOn(stays, day);
   final toArrive = arriving.where((s) => s.step.notMarked).length;
   final arrived = arriving
       .where((s) =>
@@ -468,20 +705,10 @@ List<OpsFigure> stayFigures(List<StayView> stays,
     if (noShow > 0) '$noShow no-show',
   ].join(', ');
 
-  final inHouse = [
-    for (final g in stayGroups(stays, StayTab.inHouse, day: day, todayPk: todayPk))
-      ...g.stays,
-  ];
+  final inHouse = inHouseOn(stays, day: day, todayPk: todayPk);
   final leaveThatDay = inHouse.where((s) => s.checkOut == day).length;
 
-  final leaving = [
-    for (final s in stays)
-      if (s.checkOut == day &&
-          s.step != StayStep.cancelled &&
-          s.step != StayStep.declined &&
-          s.step != StayStep.noShow)
-        s,
-  ];
+  final leaving = leavingOn(stays, day);
   final left = leaving
       .where((s) => s.step == StayStep.checkedOut || s.step == StayStep.leftEarly)
       .length;
