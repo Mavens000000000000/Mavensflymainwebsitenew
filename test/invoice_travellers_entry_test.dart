@@ -49,13 +49,16 @@ void main() {
     expect(lines.first.unitPkr, 90000);
     expect(lines.first.title, contains('10 Jan 2027 to 15 Jan 2027'));
     expect(lines.first.title, contains('2 travellers'));
-    // The whole service is on the paper, not only the names.
+    // The whole service is on the paper, not only the names: a hotel shows
+    // its guests, each by name, and what the price is for.
     expect({for (final d in lines.first.details) d.label: d.value}, {
       'Check-in': '10 Jan 2027',
       'Check-out': '15 Jan 2027',
       'Nights': '5',
-      'Travellers': '2',
-      'Names': 'Ali Raza, Sara Raza',
+      'Guests': '2',
+      'Traveller 1': 'Ali Raza',
+      'Traveller 2': 'Sara Raza',
+      'Calculation': 'PKR 90,000 for the whole stay: 5 nights',
     });
   });
 }
