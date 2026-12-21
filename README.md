@@ -14,7 +14,7 @@ Tagline: "Where Devotion Meets Destination."
 | Flutter web app (this repo's `lib/`) | Coolify container → **https://mavensflytravel.com** (canonical site) and Firebase Hosting → https://mavensfly.web.app | The storefront + admin console |
 | `server/` (Node/Express) | Coolify, same server as the site | Triggers, crons, PDF vouchers, staff API. **This is the production backend.** |
 | Firestore | Firebase project `mavensfly` | The database. The app reads packages, settings and content from here. |
-| `functions/` | **Nowhere — superseded, do not deploy** | Old Cloud Functions shell, kept for reference. Deploying it alongside `server/` double-fires every trigger (double WhatsApp, double vendor rows). Guards: `deploy.sh`, `.github/workflows/deploy.yml`, and `firebase.json` (no functions source). See the banner at the top of `functions/index.js`. |
+| `functions/` | **Nowhere — superseded, do not deploy** | Old Cloud Functions shell, kept for reference. Deploying it alongside `server/` double-fires every trigger (double WhatsApp, double vendor rows). Guards: `deploy.sh` and `firebase.json` (no functions source); GitHub deploys nothing. See the banner at the top of `functions/index.js`. |
 | Prerendered SEO HTML | Built into the site image / Hosting deploy | `tool/seo/prerender.mjs` writes crawlable HTML, canonicals, JSON-LD and the sitemap for ~125 routes after every Flutter build. |
 
 The canonical public site is **mavensflytravel.com (no www)**.
@@ -45,7 +45,7 @@ for g in tool/build/check_*.mjs; do node "$g"; done
 sh tool/build/smoke_server.sh
 ```
 
-The same checks run in `.github/workflows/deploy.yml`, plus
+The same checks run in `.github/workflows/checks.yml`, plus
 `check_links` (every internal link points at a real route) and
 `check_cache_policy` (the Cache-Control nginx actually emits).
 The Dockerfile runs the prerender + `check_meta` + `check_schema`
@@ -65,9 +65,10 @@ which could ship a shell with no SEO HTML while Coolify kept serving
 the older, correct pages.
 
 `./deploy.sh --all` (functions) is **refused by default** — see the
-`functions/` row above. The Coolify site redeploys via the webhook
-step in `deploy.yml` (needs the `COOLIFY_WEBHOOK` secret; without it
-the workflow warns that the custom domain was NOT redeployed).
+`functions/` row above. The staff console and the API are rebuilt by
+Coolify after every push to `main`, so `main` is the live system: read
+`AGENTS.md` before you push anything. GitHub only runs the checks
+(`.github/workflows/checks.yml`); it deploys nothing.
 
 ## Staging, rollback, proposals
 

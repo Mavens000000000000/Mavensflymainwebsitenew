@@ -1,14 +1,19 @@
-# Uptime watch for the API (live outage, 14 Aug 2026): the Coolify
-# proxy answered "no available server" for 30+ minutes and nobody was
-# paged — the outage was discovered mid-task. Every 10 minutes this
-# probes /healthz; three consecutive failures open (or keep open) a
-# labelled issue, which GitHub emails to the owner. Recovery closes the
-# issue automatically, so the issue's open/closed state IS the pager.
+# Uptime watch for the API and the staff console (live outage, 14 Aug
+# 2026): the Coolify proxy answered "no available server" for 30+
+# minutes and nobody was paged — the outage was discovered mid-task.
+# Each run probes both addresses; three consecutive failures open (or
+# keep open) a labelled issue, which GitHub emails to the owner.
+# Recovery closes that issue by itself, so the issue's open/closed state
+# IS the pager.
+#
+# GitHub starts scheduled runs late when it is busy, most of all at the
+# full hour, so the minutes below avoid :00. Treat this as a safety net
+# that runs every few hours, not as a five-minute monitor.
 name: uptime
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -19,18 +24,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  healthz:
+  probe:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: api
+            url: https://api.mavensflytravel.com/healthz
+            expect: '"ok":true'
+            title: "🔴 API DOWN — api.mavensflytravel.com/healthz is failing"
+          - key: console
+            url: https://admin.mavensflytravel.com/healthz
+            expect: "ok"
+            title: "🔴 STAFF CONSOLE DOWN — admin.mavensflytravel.com is not answering"
     steps:
-      - name: Probe API /healthz (3 tries)
+      - name: Probe ${{ matrix.key }} (3 tries)
         id: probe
+        env:
+          URL: ${{ matrix.url }}
+          EXPECT: ${{ matrix.expect }}
         run: |
           ok=false
           code=000
           for i in 1 2 3; do
             code=$(curl -sS -m 10 -o /tmp/body -w '%{http_code}' \
-              https://api.mavensflytravel.com/healthz || echo 000)
-            if [ "$code" = "200" ] && grep -q '"ok":true' /tmp/body; then
+              "$URL" || echo 000)
+            if [ "$code" = "200" ] && grep -qF -- "$EXPECT" /tmp/body; then
               ok=true
               break
             fi
@@ -42,31 +62,44 @@ jobs:
       - name: Open the alert issue when down
         if: steps.probe.outputs.ok != 'true'
         uses: actions/github-script@v7
+        env:
+          KEY: ${{ matrix.key }}
+          URL: ${{ matrix.url }}
+          TITLE: ${{ matrix.title }}
+          CODE: ${{ steps.probe.outputs.code }}
         with:
           script: |
-            const title = '🔴 API DOWN — api.mavensflytravel.com/healthz is failing';
+            const { KEY, URL, TITLE, CODE } = process.env;
             const { data: open } = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: 'uptime',
             });
-            if (open.length > 0) return; // already paged — no spam
-            await github.rest.issues.create({
-              owner: context.repo.owner, repo: context.repo.repo,
-              title,
-              labels: ['uptime'],
-              body: [
-                '`GET /healthz` failed 3 consecutive probes at ' +
-                  new Date().toISOString() +
-                  ' (last HTTP ${{ steps.probe.outputs.code }}).',
-                '',
-                'Email, AI extraction, vendor fan-out and admin ' +
+            // Already paged for this address — no spam.
+            if (open.some((i) => i.title === TITLE)) return;
+            const down = KEY === 'api'
+              ? ['Email, AI extraction, vendor fan-out and admin ' +
                   'Diagnostics are all down while this persists.',
                 '',
                 'Check the Coolify panel → mavensfly-api application → ' +
                   'Deployments and container logs. If the log shows ' +
                   '`RESOURCE_EXHAUSTED: Quota exceeded`, the Firestore ' +
                   'free daily quota is spent — it resets at midnight ' +
-                  'Pacific (~noon PKT).',
+                  'Pacific (~noon PKT).']
+              : ['Staff cannot open the console while this persists.',
+                '',
+                'Check the Coolify panel → the staff console application ' +
+                  '→ Deployments. A failed build keeps the old version ' +
+                  'running, so a console that does not answer usually ' +
+                  'means the server or its proxy is down.'];
+            await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: TITLE,
+              labels: ['uptime'],
+              body: [
+                '`GET ' + URL + '` failed 3 consecutive probes at ' +
+                  new Date().toISOString() + ' (last HTTP ' + CODE + ').',
+                '',
+                ...down,
                 '',
                 'This issue closes itself on the first healthy probe.',
               ].join('\n'),
@@ -75,17 +108,21 @@ jobs:
       - name: Close the alert issue on recovery
         if: steps.probe.outputs.ok == 'true'
         uses: actions/github-script@v7
+        env:
+          URL: ${{ matrix.url }}
+          TITLE: ${{ matrix.title }}
         with:
           script: |
+            const { URL, TITLE } = process.env;
             const { data: open } = await github.rest.issues.listForRepo({
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', labels: 'uptime',
             });
-            for (const issue of open) {
+            for (const issue of open.filter((i) => i.title === TITLE)) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner, repo: context.repo.repo,
                 issue_number: issue.number,
-                body: '✅ `/healthz` is answering again as of ' +
+                body: '✅ `' + URL + '` is answering again as of ' +
                   new Date().toISOString() + ' — closing.',
               });
               await github.rest.issues.update({

@@ -386,7 +386,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         //
         // The right fix is `.where('dept', …)` in the query, but that is
         // the first composite index this codebase would need, indexes
-        // are deployed BY HAND here (deploy.yml says so, deliberately),
+        // are deployed BY HAND here (checks.yml says so, deliberately),
         // and until one exists the query throws FAILED_PRECONDITION for
         // every department user. Trading silence for an error page is
         // not an improvement.

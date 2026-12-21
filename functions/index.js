@@ -10,8 +10,8 @@
  *
  *   • deploy.sh --all REFUSES to deploy functions/ unless
  *     MF_ALLOW_FUNCTIONS_DEPLOY=1 is set deliberately;
- *   • .github/workflows/deploy.yml FAILS if a functions deploy step
- *     ever re-enters it;
+ *   • GitHub deploys nothing: .github/workflows/checks.yml only runs
+ *     the checks;
  *   • firebase.json no longer declares a functions source, so even a
  *     bare `firebase deploy` cannot ship this shell by accident.
  *

@@ -114,8 +114,8 @@ when the vault is empty. `TWILIO_WHATSAPP_FROM` looks like
 `whatsapp:+14155238886` — the Twilio sandbox number for testing, your
 approved WhatsApp Business sender for production.
 
-There is nothing to deploy for this. `.github/workflows/deploy.yml` runs
-no `firebase deploy --only functions` (the whole point of the Coolify
+There is nothing to deploy for this. GitHub deploys nothing, so there is
+no `firebase deploy --only functions` either (the whole point of the Coolify
 service is to avoid the Blaze plan), and `functions/index.js` is the
 never-deployed Cloud Functions shell kept so the shared modules have a
 second host if the project ever does move. A change to the dispatcher

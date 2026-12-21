@@ -96,11 +96,12 @@ fallback.
 
 ## CI (Phase 6)
 
-`.github/workflows/deploy.yml` no longer tries to deploy functions (the
-step that needed Blaze). Hosting and Firestore rules deploys stay —
-both work on Spark. `functions/` remains in the repo as the shared
-logic home and as a re-deployable shell if the project ever does move
-to Blaze.
+GitHub deploys nothing. `.github/workflows/checks.yml` runs every check
+and stops there; the old `deploy.yml`, which could also publish Hosting
+and the Firestore rules, was removed on 22 December 2026. The rules are
+published by hand only, after a comparison with the rules that are live.
+`functions/` remains in the repo as the shared logic home and as a
+re-deployable shell if the project ever does move to Blaze.
 
 ## End-to-end check (after the owner steps)
 

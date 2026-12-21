@@ -244,6 +244,22 @@ function main() {
   setTimeout(scheduledReports, 60 * 1000).unref();
   setInterval(scheduledReports, 30 * 60 * 1000).unref();
   setInterval(flushDocuments, 2 * 60 * 1000).unref();
+  // Once after a start, for the log only: is the document Drive usable,
+  // is a backup folder set, how many records there are. Counts, no data
+  // (functions/live-facts.js).
+  const logLiveFacts = () => {
+    // eslint-disable-next-line global-require
+    const { liveFacts } = require("../functions/live-facts.js");
+    // eslint-disable-next-line global-require
+    const { driveStorageFromEnv } = require("../functions/drive-storage.js");
+    let quotationDrive = false;
+    try { quotationDrive = !!driveStorageFromEnv(process.env); } catch { /* no */ }
+    return liveFacts(db, { driveState: app.locals.documentDriveState,
+      quotationDrive, backupFolder: !!process.env.BACKUP_DIR })
+      .then((f) => log.info("live facts", f))
+      .catch((e) => log.error("live facts failed", { error: String(e) }));
+  };
+  setTimeout(logLiveFacts, 90 * 1000).unref();
   const server = app.listen(port, () => {
     log.info("mavensfly-api up", {
       port,

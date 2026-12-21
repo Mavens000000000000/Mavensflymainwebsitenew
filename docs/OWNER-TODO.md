@@ -11,8 +11,8 @@ Quick links to the detail docs: [SEO plan](SEO-PLAN.md) · [Backlinks kit](BACKL
 > **No longer applies as of the Coolify migration.** The backend stopped
 > being Cloud Functions and became a plain Node service on the Coolify
 > box (`server/`), precisely because deploying functions needs the Blaze
-> plan. `deploy.yml` now ships Hosting and Firestore rules only — both
-> work on Spark — and it deploys no functions at all, so the five IAM
+> plan. GitHub now only runs the checks (`checks.yml`): it publishes no
+> website, no rules and no functions at all, so the five IAM
 > roles below fix nothing. Granting a deploy account Cloud Functions
 > Admin and Artifact Registry Administrator for a pipeline that never
 > touches either is permission it does not need.

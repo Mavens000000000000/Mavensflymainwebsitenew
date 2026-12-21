@@ -99,7 +99,7 @@ once per request).
 ## Tests
 
 `node tool/rules/gateway.test.mjs` runs the brief's acceptance tests
-(the rig prints its own pass/fail count; `.github/workflows/deploy.yml`
+(the rig prints its own pass/fail count; `.github/workflows/checks.yml`
 runs it with every other rig under `tool/rules`, against the Firestore
 emulator) against a mirror of the Gateway that shares
 `functions/sheet-model.js` with production — services × real values,

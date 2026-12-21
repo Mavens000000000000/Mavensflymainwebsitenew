@@ -1,71 +1,46 @@
-# Automatic Firebase deployment.
+# Every check this repository has, and nothing else.
 #
-# ONE-TIME SETUP (project owner, ~5 minutes):
-#   Option A (simplest):
-#     1. On your computer: `npm i -g firebase-tools && firebase login:ci`
-#        (sign in with the Google account that owns the mavensfly
-#        project; it prints a token).
-#     2. GitHub repo → Settings → Secrets and variables → Actions →
-#        New repository secret:  name FIREBASE_TOKEN, value = the token.
-#   Option B (Google-recommended):
-#     1. Firebase console → Project settings → Service accounts →
-#        Generate new private key (JSON).
-#     2. Add it as repository secret GCP_SA_KEY (paste the whole JSON).
+# This file replaces `deploy.yml` ("Deploy to Firebase"). That workflow
+# could publish the Firestore rules and the old Hosting copy, and because
+# it stood on the default branch, anybody could start it by hand from any
+# old branch that still carried its deploy steps (Actions, "Run
+# workflow"). GitHub offers that button only for workflows on the default
+# branch, so removing the file here closes that door for every branch.
 #
-# After that, every push to the branches below builds the Flutter web
-# app and deploys hosting + Firestore rules automatically. The backend
-# (former Cloud Functions) deploys separately as a Node service on the
-# Coolify server — see docs/COOLIFY_MIGRATION.md — so nothing here needs
-# the Blaze plan.
-
-name: Deploy to Firebase
+# Nothing below reads a secret, deploys, or calls the hosting panel. The
+# console and the API are built by Coolify from `main`; the Firestore
+# rules are published by hand only, after a comparison with the rules
+# that are live (docs/ROLLBACK-RUNBOOK.md).
+#
+# It also runs on release branches (`claude/**`, `release/**`), so a
+# change can be proven green BEFORE it reaches `main`, which is the live
+# system. See AGENTS.md.
+name: Checks
 
 on:
   push:
     branches:
       - main
-      - master
-      # Two finished feature branches used to be listed here as well —
-      # a push to either replaced the LIVE Firestore rules and hosting
-      # bundle with whatever that branch held, with no review. Only the
-      # default branch deploys production now.
-  # Every check below runs on a pull request too, and the job stops
-  # before the deploy steps (each carries `if: github.event_name ==
-  # 'push'`). Until this existed a red test was discovered only after
-  # the merge, when it failed the deploy — and every unrelated merge
-  # behind it was undeployable until somebody fixed it.
+      - 'claude/**'
+      - 'release/**'
   pull_request:
     branches:
       - main
-      - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: firebase-deploy
-  cancel-in-progress: false
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  deploy:
+  checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-
-      - name: Check deploy credentials exist
-        if: false
-        id: creds
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-        run: |
-          if [ -z "$FIREBASE_TOKEN" ] && [ -z "$GCP_SA_KEY" ]; then
-            echo "::error::No FIREBASE_TOKEN or GCP_SA_KEY secret set. \
-          Add one (see comments at the top of this workflow) and re-run."
-            exit 1
-          fi
-          if [ -n "$GCP_SA_KEY" ]; then
-            echo "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp-sa.json"
-            echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
-          fi
 
       - uses: subosito/flutter-action@v2
         with:
@@ -154,10 +129,9 @@ jobs:
       # artifact grows past its budget, so a heavy import can never
       # slip in silently again. It reads the .br files, so
       # precompress.mjs runs first — the workflow never produced .br
-      # files before this step (only the Dockerfile did). The .br/.gz
-      # siblings are harmless here: the Firebase deploy step is already
-      # broken at auth, and the Coolify trigger builds its own image
-      # from the repo. Budgets live in the script itself.
+      # files before this step (only the Dockerfile did). Nothing built
+      # here is deployed: Coolify builds its own image from the repo.
+      # Budgets live in the script itself.
       - name: Bundle size is under budget
         run: |
           node tool/build/precompress.mjs
@@ -171,6 +145,13 @@ jobs:
       # email died while healthz claimed it was armed.)
       - name: API smoke test (production-pruned require graph)
         run: sh tool/build/smoke_server.sh
+
+      # Three server tests live beside the Dart ones (test/*.js) and no
+      # workflow ever ran them, so a red one was found only by hand.
+      - name: Server tests kept beside the Dart suite
+        run: |
+          set -e
+          for f in test/*.js; do echo "== $f"; node "$f"; done
 
       # The status vocabulary lives in JS (written into vendor sheets and
       # customer trackers) and is DEFINED in Dart (read by staff). Two
@@ -319,175 +300,3 @@ jobs:
           firebase emulators:exec --only firestore \
             --project mavensfly-rules-test \
             "cd tool/rules && node --test --test-concurrency=1 *.test.mjs"
-
-      # Hosting first so the site goes live even if the rules step is
-      # still blocked by IAM propagation.
-      - name: Deploy hosting (website)
-        if: false
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          firebase deploy \
-            --only hosting \
-            --project mavensfly \
-            --non-interactive \
-            ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
-
-      # Which identity is deploying — shown in the logs so IAM issues
-      # can be diagnosed without opening the key file.
-      - name: Show deploy identity
-        if: false
-        env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-        run: |
-          if [ -n "$GCP_SA_KEY" ]; then
-            echo "Service account: $(echo "$GCP_SA_KEY" | jq -r .client_email)"
-          fi
-
-      # Deploy rules straight through the Firebase Rules API — avoids
-      # both the CLI's serviceusage precheck and the (disabled)
-      # iamcredentials API: the OAuth token is self-minted from the
-      # service-account key with openssl. CLI fallback for token auth.
-      - name: Deploy Firestore rules
-        if: false
-        env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          TOKEN=""
-          if [ -n "$GCP_SA_KEY" ]; then
-            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/sa.json"
-            jq -r .private_key "$RUNNER_TEMP/sa.json" \
-              > "$RUNNER_TEMP/sa-key.pem"
-            email=$(jq -r .client_email "$RUNNER_TEMP/sa.json")
-            b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-            header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-            now=$(date +%s)
-            claims=$(printf \
-              '{"iss":"%s","scope":"https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/firebase","aud":"https://oauth2.googleapis.com/token","iat":%s,"exp":%s}' \
-              "$email" "$now" $((now + 3600)) | b64url)
-            sig=$(printf '%s.%s' "$header" "$claims" \
-              | openssl dgst -sha256 -sign "$RUNNER_TEMP/sa-key.pem" \
-              | b64url)
-            TOKEN=$(curl -s https://oauth2.googleapis.com/token \
-              -d "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=$header.$claims.$sig" \
-              | jq -r '.access_token // empty')
-            rm -f "$RUNNER_TEMP/sa-key.pem"
-            if [ -z "$TOKEN" ]; then
-              echo "Could not mint an access token from GCP_SA_KEY"
-              exit 1
-            fi
-          fi
-          if [ -n "$TOKEN" ]; then
-            payload=$(jq -Rs \
-              '{source:{files:[{name:"firestore.rules",content:.}]}}' \
-              firestore.rules)
-            resp=$(curl -s -X POST \
-              -H "Authorization: Bearer $TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "$payload" \
-              "https://firebaserules.googleapis.com/v1/projects/mavensfly/rulesets")
-            ruleset=$(echo "$resp" | jq -r '.name // empty')
-            if [ -z "$ruleset" ]; then
-              echo "Ruleset creation failed:"; echo "$resp"; exit 1
-            fi
-            echo "Created ruleset: $ruleset"
-            rel=$(curl -s -X PATCH \
-              -H "Authorization: Bearer $TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "{\"release\":{\"name\":\"projects/mavensfly/releases/cloud.firestore\",\"rulesetName\":\"$ruleset\"}}" \
-              "https://firebaserules.googleapis.com/v1/projects/mavensfly/releases/cloud.firestore")
-            if [ "$(echo "$rel" | jq -r '.rulesetName // empty')" = "$ruleset" ]; then
-              echo "✔ Firestore rules released: $ruleset"
-            else
-              echo "Release update failed:"; echo "$rel"; exit 1
-            fi
-          else
-            firebase deploy \
-              --only firestore:rules \
-              --project mavensfly \
-              --non-interactive \
-              ${FIREBASE_TOKEN:+--token "$FIREBASE_TOKEN"}
-          fi
-
-      # Kicks the Coolify deployment of mavensflytravel.com after each
-      # push. Activates automatically once the COOLIFY_WEBHOOK secret
-      # is set (Coolify app → Webhooks → copy URL → GitHub repo →
-      # Settings → Secrets → Actions → COOLIFY_WEBHOOK). No-op until
-      # then.
-      - name: Trigger Coolify deploy (custom domain)
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
-        run: |
-          if [ -n "$COOLIFY_WEBHOOK" ]; then
-            curl -fsS -X GET "$COOLIFY_WEBHOOK" \
-              || curl -fsS -X POST "$COOLIFY_WEBHOOK"
-            echo "Coolify deploy triggered."
-          else
-            # A quiet "skipping" here reads as "nothing to do". It is not:
-            # mavensflytravel.com is served by Coolify, so with no webhook
-            # this workflow can deploy Hosting and rules perfectly while
-            # the PUBLIC SITE keeps serving an older container. That is
-            # exactly what happened on 14 Aug 2026 — six merges landed on
-            # Firebase Hosting and the custom domain stayed on a build
-            # from 25 minutes earlier, with nothing anywhere saying so.
-            echo "::warning title=Coolify not triggered::COOLIFY_WEBHOOK \
-          is not set, so mavensflytravel.com was NOT redeployed. Firebase \
-          Hosting has the new build; the custom domain does not."
-          fi
-
-      # Did the PUBLIC site actually take the build?
-      #
-      # Hosting succeeding says nothing about the domain customers use:
-      # on 14 Aug 2026 six merges landed on Firebase Hosting while
-      # mavensflytravel.com served a container from 25 minutes earlier,
-      # with nothing anywhere saying so. That is why this step exists.
-      #
-      # It used to answer the question with main.dart.js's Last-Modified
-      # header, which is the file's mtime inside a Docker layer, not the
-      # moment the site went live. On 21 Aug it reported the site STALE
-      # for a deploy the site had in fact taken — confirmed by diffing
-      # the served bundle against the build. A check that is wrong every
-      # time is one nobody reads, which loses the protection the 14 Aug
-      # incident bought.
-      #
-      # The image now states its own commit (Dockerfile writes
-      # version.txt from the SOURCE_COMMIT build arg), so this compares
-      # SHAs and can tell the three cases apart: took it, has not taken
-      # it yet, and the stamp is not wired at all. Never fails the run —
-      # a slow Coolify build is normal — but it no longer cries wolf.
-      - name: Verify the public site took the new build
-        if: github.event_name != 'pull_request'
-        continue-on-error: true
-        run: |
-          url="https://mavensflytravel.com/version.txt"
-          for i in $(seq 1 10); do
-            sleep 30
-            live=$(curl -sS -m 15 "$url" 2>/dev/null | tr -d "\r\n" | head -c 64)
-            case "$live" in
-              "$GITHUB_SHA")
-                echo "Public site is serving $GITHUB_SHA."
-                exit 0 ;;
-              unknown)
-                echo "::warning title=Version stamp not wired::The image \
-          serves version.txt=unknown, so Coolify is not passing the \
-          SOURCE_COMMIT build argument. This step cannot tell whether \
-          mavensflytravel.com took the build. Set SOURCE_COMMIT in the \
-          Coolify application's build arguments."
-                exit 0 ;;
-            esac
-          done
-          echo "::warning title=Public site is STALE::mavensflytravel.com \
-          is serving ${live:-<no version.txt>} five minutes after \
-          $GITHUB_SHA deployed. Firebase Hosting has the new code; the \
-          custom domain does not. Check the website application's \
-          deployments in Coolify."
-
-      # Cloud Functions no longer deploy from here. The backend runs as a
-      # plain Node service on the Coolify box (server/ — see
-      # docs/COOLIFY_MIGRATION.md and server/Dockerfile), because deploying
-      # functions requires the Blaze plan and the whole point of that
-      # service is to avoid it. Firestore rules and Hosting above are the
-      # only Firebase deploys left, and both work on Spark.

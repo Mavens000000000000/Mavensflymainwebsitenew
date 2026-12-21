@@ -148,6 +148,8 @@ const receipt = (key, id = 'pay1') => ({ key, fileName: 'receipt.pdf', category:
   check('before connecting, the console is told Drive is not connected', r.status === 200 && r.body.connected === false && r.body.configured === true && r.body.account === undefined);
   r = await post('/admin/documents/drive', { op: 'connect' });
   check('only the CEO connects Drive', r.status === 403);
+  const s0 = await app.locals.documentDriveState();
+  check('the server log is told the same, without an account', s0.configured && !s0.connected && s0.state === 'notConnected' && !JSON.stringify(s0).includes('@'), JSON.stringify(s0));
 
   // The connect flow itself, on a server of its own.
   {
@@ -346,6 +348,21 @@ console.log('\n5. when Drive fails');
   check('the audit trail is closed to a desk', r.status === 403);
   check('no route changes or deletes an audit line', !/auditTrail"\)[\s\S]{0,40}\.(delete|update|set)\(/.test(fs.readFileSync(new URL('../../server/documents.js', import.meta.url), 'utf8')));
   check('no Drive token or file id is sent to a client', !/driveFileId:|session:|refreshToken/.test(dv.publicDoc.toString()));
+}
+{
+  // What the server log is told, in every state Drive can be in.
+  const state = async (mode, usage) => {
+    const d = fakeDrive(); d.mode = mode; d.usage = usage;
+    const dbs = memDb();
+    await dbs.doc('secrets/driveOauth').set({ refreshToken: 'rt', account: 'docs@mavensfly.test', folders: {} });
+    const a = createApp(dbs, { log: { info() {}, warn() {}, error() {} }, FieldValue: { delete: () => ({ __delete: true }) },
+      auth: { verifyIdToken: async () => ({ email, email_verified: true }) }, driveFetch: d.fetch, docEnv: env });
+    return a.locals.documentDriveState();
+  };
+  const all = [await state('ok'), await state('ok', 1000), await state('auth'), await state('down')];
+  check('the server log says connected, full, expired or unreachable', all.map((s) => s.state).join() === 'connected,full,expired,unreachable'
+    && all.every((s) => s.connected), JSON.stringify(all));
+  check('and never which account', !JSON.stringify(all).includes('@'));
 }
 srv2.close();
 fs.rmSync(spool, { recursive: true, force: true });

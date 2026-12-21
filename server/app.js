@@ -3221,6 +3221,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     express, db, log, requireStaffAny, SUPER_ADMINS, driveFetch,
     env: docEnv });
   app.locals.flushDocumentSpool = documents.flushSpool;
+  app.locals.documentDriveState = documents.driveState;
   // Service Rate Management: Admin's rate catalogue, the only source
   // of quotation rates (server/service-rates.js).
   // eslint-disable-next-line global-require

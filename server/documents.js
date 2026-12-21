@@ -717,7 +717,27 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
         ? (snap.docs[snap.docs.length - 1].data() || {}).at : "" });
   }));
 
-  return { flushSpool, audit, caller };
+  /**
+   * For the server log (functions/live-facts.js): can the company Drive
+   * be used. Yes or no, never whose account it is.
+   */
+  const driveState = async () => {
+    const c = await loadCreds();
+    const configured = !!(c.clientId && c.clientSecret);
+    if (!configured || !c.refreshToken) {
+      return { configured, connected: false, state: "notConnected" };
+    }
+    try {
+      const a = await drive.about();
+      return { configured, connected: true,
+        state: a.limit && a.usage >= a.limit ? "full" : "connected" };
+    } catch (e) {
+      return { configured, connected: true,
+        state: e.kind === "auth" ? "expired" : "unreachable" };
+    }
+  };
+
+  return { flushSpool, audit, caller, driveState };
 }
 
 module.exports = { mountDocuments };

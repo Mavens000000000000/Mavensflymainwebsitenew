@@ -21,7 +21,7 @@ The public site has **two** serving surfaces that can disagree:
 | Surface | Serves | Rolled back by |
 | --- | --- | --- |
 | Coolify container → **mavensflytravel.com** (canonical) | The Docker image built from `Dockerfile` | Redeploying a previous image in Coolify (step 2) |
-| Firebase Hosting → mavensfly.web.app | `build/web` from `deploy.sh` / `deploy.yml` | Firebase release rollback (step 3) |
+| Firebase Hosting → mavensfly.web.app | `build/web` from `deploy.sh`, by hand | Firebase release rollback (step 3) |
 
 Rolling back one and not the other leaves the two surfaces on
 different builds — the exact failure mode the deploy guards were
@@ -47,8 +47,8 @@ What rollback does **not** do:
    curl -s https://mavensflytravel.com/healthz 2>/dev/null || true   # nginx probe, expect "ok"
    ```
    (`version.txt` holds the image's `SOURCE_COMMIT`; `unknown`
-   means the stamp is not wired — see `deploy.yml`'s "Version stamp
-   not wired" warning.)
+   means the stamp is not wired: Coolify is not passing the
+   `SOURCE_COMMIT` build argument.)
 2. Note the bad commit SHA (from `version.txt` or the deploy log)
    and the last-known-good SHA (the previous Coolify deployment /
    previous Hosting release).
