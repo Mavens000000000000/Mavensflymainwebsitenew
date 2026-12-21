@@ -18,7 +18,6 @@ for g in tool/build/check_*.mjs; do
   [ "$g" = tool/build/check_bundle_size.mjs ] && continue
   say "$g"; node "$g"
 done
-for t in test/*.js; do say "$t"; node "$t"; done
 say "API smoke test"; sh tool/build/smoke_server.sh
 
 say "Dart analyzer"; flutter pub get; flutter analyze

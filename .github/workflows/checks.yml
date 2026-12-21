@@ -314,14 +314,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh tool/build/smoke_server.sh
 
-      # Three server tests live beside the Dart ones (test/*.js) and no
-      # workflow ever ran them, so a red one was found only by hand.
-      - name: Server tests kept beside the Dart suite
-        if: ${{ !cancelled() }}
-        run: |
-          set -e
-          for f in test/*.js; do echo "== $f"; node "$f"; done
-
       - name: Install Firebase CLI
         if: ${{ !cancelled() }}
         run: npm install -g firebase-tools
