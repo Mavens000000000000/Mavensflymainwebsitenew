@@ -31,11 +31,16 @@ class MemStore {
   /// Answers true for a document whose write must fail.
   bool Function(String path)? writeFails;
 
+  /// Called before a read is answered, with what is read: how a test lets
+  /// somebody else change the database between two steps of a save.
+  void Function(String path)? onRead;
+
   void clear() {
     docs.clear();
     writes.clear();
     readFails = null;
     writeFails = null;
+    onRead = null;
   }
 
   String autoId() => 'auto${(++_n).toString().padLeft(4, '0')}';
@@ -49,6 +54,7 @@ class MemStore {
       ];
 
   void _read(String path) {
+    onRead?.call(path);
     if (readFails?.call(path) ?? false) {
       throw FirebaseException(
           plugin: 'fake', code: 'unavailable', message: 'no answer for $path');
@@ -113,7 +119,17 @@ class _Fs extends FirebaseFirestorePlatform {
     await before;
     try {
       final tx = _Txn(this);
-      final out = await transactionHandler(tx);
+      final T? out;
+      try {
+        out = await transactionHandler(tx);
+      } catch (_) {
+        // As on the web, where the console runs: whatever the body throws
+        // comes back as an anonymous JavaScript error, its type and its
+        // words gone.
+        throw Exception('Dart exception thrown from converted Future. Use '
+            "the properties 'error' to fetch the boxed error and 'stack' to "
+            'recover the stack trace.');
+      }
       await tx.batch.commit();
       return out;
     } finally {

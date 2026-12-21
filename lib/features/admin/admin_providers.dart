@@ -3002,6 +3002,28 @@ class AdminRepo {
     return receipts;
   }
 
+  /// A transaction whose body may refuse in words. An error thrown in the
+  /// body undoes the transaction, but on the web it comes back without its
+  /// type and its words ("Dart exception thrown from converted Future"),
+  /// so it is thrown again here as it was.
+  Future<T> _inTransaction<T>(Future<T> Function(Transaction tx) body) async {
+    (Object, StackTrace)? thrown;
+    try {
+      return await _db.runTransaction((tx) async {
+        thrown = null;
+        try {
+          return await body(tx);
+        } catch (e, at) {
+          thrown = (e, at);
+          rethrow;
+        }
+      });
+    } catch (_) {
+      if (thrown case (final e, final at)) Error.throwWithStackTrace(e, at);
+      rethrow;
+    }
+  }
+
   /// Allocate excess (unallocated) money already received on [txn]
   /// to [invoice]: the voucher records the link and the invoice paid
   /// figure/status catch up, in one transaction re-reading both, so
@@ -3013,7 +3035,7 @@ class AdminRepo {
     required num amountPkr,
   }) async {
     final amount = money2(amountPkr);
-    await _db.runTransaction((tx) async {
+    await _inTransaction((tx) async {
       final txnRef = _db.collection('finTxns').doc(txn.id);
       final invRef = _db.collection('invoices').doc(invoice.id);
       final txnSnap = await tx.get(txnRef);
@@ -3103,7 +3125,7 @@ class AdminRepo {
       for (final a in applied.lines)
         if (a.txn.id != txn.id) a,
     ]);
-    final done = await _db.runTransaction((tx) async {
+    final done = await _inTransaction((tx) async {
       final txnRef = _db.collection('finTxns').doc(txn.id);
       final invRef = _db.collection('invoices').doc(invoice.id);
       final txnSnap = await tx.get(txnRef);
