@@ -2295,7 +2295,7 @@ class _StatementEntryDialog extends ConsumerWidget {
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-preview'),
             icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: const Text('Print / view PDF'),
+            label: const Text('View PDF'),
             onPressed: () => runPdfGuarded(
                 () => previewInvoicePdf(doc!,
                     bankDetails: bank, docSettings: settings),
@@ -2305,8 +2305,8 @@ class _StatementEntryDialog extends ConsumerWidget {
             key: const ValueKey('statement-entry-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
             label: Text(doc.kind == 'receipt'
-                ? 'Print receipt'
-                : 'Print invoice'),
+                ? 'Download receipt'
+                : 'Download invoice'),
             onPressed: () => runPdfGuarded(
                 () => printInvoicePdf(doc!,
                     bankDetails: bank, docSettings: settings),
@@ -2316,7 +2316,7 @@ class _StatementEntryDialog extends ConsumerWidget {
           FilledButton.icon(
             key: const ValueKey('statement-entry-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Print voucher'),
+            label: const Text('Download voucher'),
             onPressed: () => runPdfGuarded(
                 () => printVoucherPdf(
                     txn: txn,
