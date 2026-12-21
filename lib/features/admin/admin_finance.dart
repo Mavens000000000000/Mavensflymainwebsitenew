@@ -41,7 +41,8 @@ import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
-import 'admin_invoices.dart' show invoiceCategoryLabel;
+import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
+import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
@@ -54,6 +55,7 @@ import 'widgets/entry_shell.dart';
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
+import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
@@ -1463,6 +1465,17 @@ class _VoucherTile extends ConsumerWidget {
         !table &&
         MediaQuery.sizeOf(context).width < 600;
     final actions = <Widget>[
+          // Owner, 21 Dec: every voucher opens — the (i) button and a
+          // click anywhere on the row/card open the full entry popup
+          // (debit account, credit account, proper entry, edit, and
+          // un-void for a voided entry).
+          IconButton(
+            key: ValueKey('voucher-info-${txn.id}'),
+            iconSize: 17,
+            tooltip: 'View voucher details',
+            onPressed: () => showVoucherDetail(context, txn),
+            icon: Icon(Icons.info_outline, color: cc.ink600),
+          ),
           if (!table && !txn.approved && !txn.voided)
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -1616,6 +1629,7 @@ class _VoucherTile extends ConsumerWidget {
       return LedgerRow(
         cols: compact ? kVoucherColsCompact : kVoucherCols,
         faded: txn.voided,
+        onTap: () => showVoucherDetail(context, txn),
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
           Text(txn.refNo,
@@ -1673,7 +1687,9 @@ class _VoucherTile extends ConsumerWidget {
           border: Border.all(color: cc.line),
           boxShadow: AppShadows.e1,
         ),
-        child: Column(
+        child: InkWell(
+          onTap: () => showVoucherDetail(context, txn),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1725,6 +1741,7 @@ class _VoucherTile extends ConsumerWidget {
                   children: actions),
             ),
           ],
+          ),
         ),
       );
     }
@@ -1740,6 +1757,7 @@ class _VoucherTile extends ConsumerWidget {
                     color: Colors.transparent,
                     child: ListTile(
         dense: true,
+        onTap: () => showVoucherDetail(context, txn),
         leading: Container(
           padding:
               const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1779,6 +1797,524 @@ class _VoucherTile extends ConsumerWidget {
   }
 }
 
+
+/// Owner, 21 Dec: click / (i) on any voucher opens the whole entry —
+/// debit account, credit account, the proper double entry, every
+/// entered detail, Edit, and Un-void when the entry was voided.
+void showVoucherDetail(BuildContext context, FinTxn txn) {
+  showDialog<void>(
+    context: context,
+    builder: (_) => _VoucherDetailDialog(txn: txn),
+  );
+}
+
+class _VoucherDetailDialog extends ConsumerWidget {
+  const _VoucherDetailDialog({required this.txn});
+  final FinTxn txn;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Live copy, so void / un-void / edit reflect at once.
+    final all = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    final t = all.where((x) => x.id == txn.id).firstOrNull ?? txn;
+    final accounts = {
+      for (final a in ref.watch(finAccountsProvider).value ??
+          const <FinAccount>[])
+        a.id: a,
+    };
+    final parties = {
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        p.id: p,
+    };
+    final party = t.partyId == null ? null : parties[t.partyId];
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    InvoiceDoc? doc;
+    for (final x in docs) {
+      if ((t.invoiceId != null && x.id == t.invoiceId) ||
+          x.number == t.refNo) {
+        doc = x;
+        break;
+      }
+    }
+    final perms = ref.watch(finPermsProvider);
+    final me = ref.watch(staffSelfProvider).value;
+    final canEdit = canEditStatementEntries(
+      isCeo: me?.department == Department.superAdmin,
+      worksAccounts: me?.worksAccounts ?? false,
+      staffRole: me?.role ?? '',
+      finance: perms,
+    );
+    final legs = [
+      for (final x in all)
+        if (x.refNo == t.refNo && x.refNo.isNotEmpty) x,
+    ];
+    final multiLeg = t.voucher == VoucherType.journal && legs.length > 1;
+    final d = DateFormat('d MMM yyyy');
+    String accName(String id) => accounts[id]?.name ?? id;
+    final color = _voucherColor(t.voucher);
+
+    Widget section(String title) => Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 6),
+          child: Text(title,
+              style: AppType.eyebrow(color: cc.ink600)
+                  .copyWith(fontSize: 11, letterSpacing: 1.1)),
+        );
+
+    // The proper double entry: one debit line, one credit line,
+    // amounts in their own columns, totals equal.
+    Widget entryTable() {
+      Widget line(String side, String account, String? sub,
+              {required bool debit}) =>
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(children: [
+              Container(
+                width: 34,
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: (debit ? cc.ink800 : cc.success)
+                      .withValues(alpha: .1),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                child: Text(side,
+                    style: AppType.bodySmall(
+                            color: debit ? cc.ink800 : cc.success)
+                        .copyWith(
+                            fontWeight: FontWeight.w800, fontSize: 11)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(account,
+                          style: AppType.body().copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: cc.textPrimary)),
+                      if (sub != null && sub.isNotEmpty)
+                        Text(sub,
+                            style: AppType.bodySmall(
+                                    color: cc.textSecondary)
+                                .copyWith(fontSize: 12)),
+                    ]),
+              ),
+              SizedBox(
+                width: 130,
+                child: Text(debit ? _n.format(t.amountPkr) : '—',
+                    textAlign: TextAlign.right,
+                    style: moneyStyle(
+                        color: cc.textPrimary, weight: FontWeight.w700)),
+              ),
+              SizedBox(
+                width: 130,
+                child: Text(debit ? '—' : _n.format(t.amountPkr),
+                    textAlign: TextAlign.right,
+                    style: moneyStyle(
+                        color: cc.textPrimary, weight: FontWeight.w700)),
+              ),
+            ]),
+          );
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: cc.mist.withValues(alpha: .5),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.line),
+        ),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            child: Row(children: [
+              const SizedBox(width: 44),
+              Expanded(
+                  child: Text('ACCOUNT',
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10.5))),
+              SizedBox(
+                  width: 130,
+                  child: Text('DEBIT (PKR)',
+                      textAlign: TextAlign.right,
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10.5))),
+              SizedBox(
+                  width: 130,
+                  child: Text('CREDIT (PKR)',
+                      textAlign: TextAlign.right,
+                      style: AppType.eyebrow(color: cc.textTertiary)
+                          .copyWith(fontSize: 10.5))),
+            ]),
+          ),
+          const Divider(height: 1),
+          line('Dr', accName(t.debitAccountId),
+              party == null ? null : 'Party: ${party.name}',
+              debit: true),
+          const Divider(height: 1),
+          line('Cr', accName(t.creditAccountId),
+              party == null ? null : 'Party: ${party.name}',
+              debit: false),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              const SizedBox(width: 44),
+              Expanded(
+                  child: Text('Total — entry balances',
+                      style: AppType.bodySmall(color: cc.textSecondary)
+                          .copyWith(fontWeight: FontWeight.w700))),
+              SizedBox(
+                  width: 130,
+                  child: Text(_n.format(t.amountPkr),
+                      textAlign: TextAlign.right,
+                      style: moneyStyle(
+                          color: cc.ink800, weight: FontWeight.w800))),
+              SizedBox(
+                  width: 130,
+                  child: Text(_n.format(t.amountPkr),
+                      textAlign: TextAlign.right,
+                      style: moneyStyle(
+                          color: cc.ink800, weight: FontWeight.w800))),
+            ]),
+          ),
+        ]),
+      );
+    }
+
+    return AlertDialog(
+      key: const ValueKey('voucher-detail-dialog'),
+      title: Row(children: [
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${t.voucher.label} · ${t.refNo}',
+                    style: AppType.h2Page()),
+                Text(
+                    '${d.format(t.date)}'
+                    '${party == null ? '' : '  ·  ${party.name}'}'
+                    '${canEdit ? '' : '  ·  View only'}',
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+              ]),
+        ),
+        TypeTag(t.voucher.label, color),
+        const SizedBox(width: 8),
+        t.voided
+            ? const StatusChip.cancelled('VOID')
+            : t.approved
+                ? const StatusChip.confirmed('POSTED')
+                : const StatusChip.followUp('PENDING'),
+        IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ]),
+      content: SizedBox(
+        width: dialogWidth(context, 760),
+        child: SingleChildScrollView(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (t.voided)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: .07),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(
+                          color: cc.error.withValues(alpha: .35)),
+                    ),
+                    child: Text(
+                        'This entry is VOID — it counts in no balance, '
+                        'statement or report. Un-void below brings it '
+                        'back exactly as posted.',
+                        style: AppType.bodySmall(color: cc.error)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                section('THE ENTRY — DEBIT / CREDIT'),
+                entryTable(),
+                if (t.isForeign)
+                  DetailRow('In ${t.currency}',
+                      '${t.currency} ${_n.format(t.amountFx)} at '
+                      '${t.fxRate} = ${_rs(t.amountPkr)}'),
+                section('DETAILS'),
+                DetailRow('Voucher number', t.refNo),
+                DetailRow('Type', t.voucher.label),
+                DetailRow('Date', d.format(t.date)),
+                if (party != null)
+                  DetailRow('Party',
+                      '${party.name}'
+                      '${party.code.isEmpty ? '' : ' · ${party.code}'}'
+                      ' · ${party.type}'
+                      '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
+                DetailRow('Narration', t.description),
+                if (t.serviceLabel.isNotEmpty)
+                  DetailRow('Service', t.serviceLabel),
+                if (t.dept != null && t.dept!.isNotEmpty)
+                  DetailRow(
+                      'Department', serviceCategoryLabel(t.dept)),
+                DetailRow(
+                    'Status',
+                    t.voided
+                        ? 'Voided'
+                        : t.approved
+                            ? 'Posted${t.reconciled ? ' · Reconciled' : ''}'
+                            : 'Pending approval'),
+                if (t.billId.isNotEmpty)
+                  DetailRow('Bill settled', t.billId),
+                if (t.payGroup.isNotEmpty)
+                  DetailRow('Payment group', t.payGroup),
+                if (t.invoiceAllocations.isNotEmpty)
+                  DetailRow(
+                      'Allocated to invoices',
+                      [
+                        for (final a in t.invoiceAllocations)
+                          '${a.invoiceNumber}: ${_rs(a.amountPkr)}',
+                      ].join('\n')),
+                if (t.attachmentName.isNotEmpty)
+                  DetailRow('Attachment', t.attachmentName),
+                if (t.createdBy.isNotEmpty)
+                  DetailRow('Entered by', t.createdBy),
+                if (t.createdAt != null)
+                  DetailRow('Entered on', d.format(t.createdAt!)),
+                if (t.details.isNotEmpty) ...[
+                  section('SERVICE DETAILS'),
+                  for (final f in t.details) DetailRow(f.l, f.v),
+                ],
+                if (multiLeg) ...[
+                  section('ALL LEGS OF THIS VOUCHER'),
+                  for (final leg in legs)
+                    DetailRow(
+                        leg.id == t.id ? 'This leg' : 'Leg',
+                        'Dr ${accName(leg.debitAccountId)}  ·  '
+                        'Cr ${accName(leg.creditAccountId)}  ·  '
+                        '${_rs(leg.amountPkr)}'
+                        '${leg.voided ? '  ·  VOID' : ''}'
+                        '${leg.description.isEmpty ? '' : '\n${leg.description}'}'),
+                ],
+                if (doc != null) ...[
+                  section(doc.kind == 'receipt'
+                      ? 'LINKED RECEIPT'
+                      : 'LINKED INVOICE'),
+                  DetailRow('Number', doc.number),
+                  DetailRow('Customer / agent', doc.customerName),
+                  if (doc.bookingNumber.isNotEmpty)
+                    DetailRow('Booking', doc.bookingNumber),
+                  for (final item in doc.items)
+                    DetailRow(item.title,
+                        '${item.qty} × ${_rs(item.unitPkr)} = '
+                        '${_rs(item.totalPkr)}'),
+                  DetailRow('Grand total', _rs(doc.totalPkr)),
+                  DetailRow('Paid', _rs(doc.paidPkr)),
+                  DetailRow('Balance', _rs(doc.balancePkr)),
+                  DetailRow('Status', doc.status),
+                ],
+              ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        if (perms.can('export'))
+          FilledButton.icon(
+            key: const ValueKey('voucher-detail-download'),
+            icon: const Icon(Icons.download_outlined, size: 16),
+            label: const Text('Download voucher'),
+            onPressed: () => runPdfGuarded(
+                () => printVoucherPdf(
+                    txn: t,
+                    debitAccount: accName(t.debitAccountId),
+                    creditAccount: accName(t.creditAccountId),
+                    partyName: party?.name ?? '',
+                    details: voucherDetailLines(t, docs, txns: all)),
+                label: 'voucher PDF'),
+          ),
+        if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
+          OutlinedButton.icon(
+            key: const ValueKey('voucher-detail-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit invoice'),
+            onPressed: () {
+              final container = ProviderScope.containerOf(context);
+              Navigator.pop(context);
+              showInvoiceEditor(context, container,
+                  existing: doc, partyType: doc!.partyType);
+            },
+          ),
+        if (canEdit && !t.voided && doc != null && doc.kind == 'receipt')
+          OutlinedButton.icon(
+            key: const ValueKey('voucher-detail-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit receipt'),
+            onPressed: () => showReceiptEditor(context, ref, doc!),
+          ),
+        if (canEdit && !t.voided && doc == null)
+          OutlinedButton.icon(
+            key: const ValueKey('voucher-detail-edit'),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit entry'),
+            onPressed: () => _editVoucherEntry(context, ref, t),
+          ),
+        if (!t.voided && (canEdit || perms.can('void')))
+          TextButton.icon(
+            key: const ValueKey('voucher-detail-void'),
+            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+            label: Text('Void entry',
+                style: TextStyle(color: cc.error)),
+            onPressed: () => _setVoucherVoided(context, ref, t, true),
+          ),
+        if (t.voided && canEdit)
+          FilledButton.icon(
+            key: const ValueKey('voucher-detail-unvoid'),
+            icon: const Icon(Icons.restore_outlined, size: 16),
+            label: const Text('Un-void entry'),
+            onPressed: () => _setVoucherVoided(context, ref, t, false),
+          ),
+      ],
+    );
+  }
+}
+
+/// Void / un-void with a clear confirm either way. Un-void is the
+/// CEO / Finance Manager's correction (owner, 21 Dec): the entry
+/// comes back exactly as posted and counts everywhere again.
+Future<void> _setVoucherVoided(
+    BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+  final ok = await confirmDialog(context,
+      title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
+      message: voided
+          ? '${_rs(t.amountPkr)} will be excluded from every balance, '
+              'statement and report, but stays visible for the audit '
+              'trail. Entries are voided, never deleted.'
+          : '${_rs(t.amountPkr)} will count again in every balance, '
+              'statement and report, exactly as originally posted.',
+      confirmLabel: voided ? 'Void entry' : 'Un-void entry',
+      destructive: voided);
+  if (!ok || !context.mounted) return;
+  await runGuarded(
+      context,
+      () => ref.read(adminRepoProvider).saveDoc(
+          'finTxns', t.id, {'voided': voided},
+          logAs: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}'),
+      success:
+          'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
+}
+
+/// CEO / Finance Manager correction of a hand-posted entry: date,
+/// narration, amount. A sale/receipt is edited on its document.
+Future<void> _editVoucherEntry(
+    BuildContext context, WidgetRef ref, FinTxn t) async {
+  final narration = TextEditingController(text: t.description);
+  final amount = TextEditingController(text: '${t.amountPkr.round()}');
+  var date = t.date;
+  String? error;
+  var saving = false;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text('Edit ${t.refNo}'),
+        content: SizedBox(
+          width: dialogWidth(context, 460),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (error != null) ...[
+                  Text(error!,
+                      style: AppType.bodySmall(color: cc.error)),
+                  const SizedBox(height: AppSpace.sm),
+                ],
+                InkWell(
+                  key: const ValueKey('voucher-edit-date'),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                        context: context,
+                        initialDate: date,
+                        firstDate: DateTime(2015),
+                        lastDate:
+                            DateTime.now().add(const Duration(days: 1)));
+                    if (picked != null) setState(() => date = picked);
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                        labelText: 'Date',
+                        isDense: true,
+                        suffixIcon:
+                            Icon(Icons.event_outlined, size: 18)),
+                    child: Text(DateFormat('d MMM yyyy').format(date)),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.smd),
+                TextField(
+                  key: const ValueKey('voucher-edit-narration'),
+                  controller: narration,
+                  decoration:
+                      const InputDecoration(labelText: 'Narration'),
+                ),
+                const SizedBox(height: AppSpace.smd),
+                TextField(
+                  key: const ValueKey('voucher-edit-amount'),
+                  controller: amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true),
+                  decoration: const InputDecoration(
+                      labelText: 'Amount (PKR)'),
+                ),
+              ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: saving ? null : () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('voucher-edit-save'),
+            onPressed: saving
+                ? null
+                : () async {
+                    final value = double.tryParse(
+                        amount.text.replaceAll(',', '').trim());
+                    if (value == null || value <= 0) {
+                      setState(() =>
+                          error = 'Enter an amount above zero.');
+                      return;
+                    }
+                    setState(() {
+                      saving = true;
+                      error = null;
+                    });
+                    try {
+                      await ref.read(adminRepoProvider).saveDoc(
+                          'finTxns', t.id, {
+                        'date': date.toIso8601String(),
+                        'description': narration.text.trim(),
+                        'amountPkr': value,
+                      }, logAs: 'Voucher ${t.refNo} edited');
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) {
+                        setState(() {
+                          saving = false;
+                          error = 'Could not save: $e';
+                        });
+                      }
+                    }
+                  },
+            child: Text(saving ? 'Saving…' : 'Save entry'),
+          ),
+        ],
+      ),
+    ),
+  );
+  narration.dispose();
+  amount.dispose();
+}
 
 /// Opens the posting dialog for [type], optionally preset to a
 /// department (ticketing/visa/umrah… postings) and a party type
