@@ -376,10 +376,50 @@ class FakeRepo implements AdminRepo {
       DateTime? date,
       String currency = 'PKR',
       double fxRate = 0,
-      num amountFx = 0}) async {
+      num amountFx = 0,
+      bool onlyNew = false}) async {
     if (postRefuses != null) throw postRefuses!;
     _ask('post $refNo');
     return AutoPostResult.posted;
+  }
+
+  /// The combined receipt number of every press of Post, in order.
+  final groups = <String>[];
+
+  @override
+  Future<InvoiceDoc> recordInvoicePayment(InvoiceDoc invoice,
+      {required num amountPkr,
+      required String method,
+      required DateTime paidAt,
+      String reference = '',
+      String? accountId,
+      String payerName = '',
+      String remarks = '',
+      String currency = 'PKR',
+      double fxRate = 0,
+      num amountFx = 0}) async {
+    _ask('receive $amountPkr on ${invoice.number}');
+    return receiptDoc;
+  }
+
+  @override
+  Future<List<InvoiceDoc>> recordCombinedPayment(
+      List<({InvoiceDoc invoice, num amountPkr})> shares,
+      {required String group,
+      required String method,
+      required DateTime paidAt,
+      String reference = '',
+      String? accountId,
+      String payerName = '',
+      String remarks = '',
+      String currency = 'PKR',
+      double fxRate = 0}) async {
+    groups.add(group);
+    _ask([
+      'share',
+      for (final s in shares) '${s.amountPkr} on ${s.invoice.number}',
+    ].join(' '));
+    return [for (final _ in shares) receiptDoc];
   }
 
   @override

@@ -23,6 +23,7 @@ import '../../data/invoice_costs.dart' show costStatementDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_allocation.dart' show amountLockText;
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/models/cms_models.dart'
     show
         Department,
@@ -2450,11 +2451,8 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   for (final d in invoiceByNumber.values) {
     if (viaId.isNotEmpty && d.id == viaId) return d.number;
   }
-  final m = RegExp(r'^(.*)RCP(.*?)(-P[\d.]+)?$').firstMatch(t.refNo);
-  if (m != null) {
-    final guess = '${m[1]}INV${m[2]}';
-    if (invoiceByNumber.containsKey(guess)) return guess;
-  }
+  final settled = invoiceNumberFromReceipt(t.refNo);
+  if (invoiceByNumber.containsKey(settled)) return settled;
   return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
 }
 

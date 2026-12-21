@@ -36,6 +36,7 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -303,11 +304,7 @@ class _AdminInvoicesSectionState
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt') continue;
-          final inv = (d.relatedNumber ?? '').isNotEmpty
-              ? d.relatedNumber!
-              : d.number
-                  .replaceFirst('RCP', 'INV')
-                  .replaceAll(RegExp(r'-P[\d.]+$'), '');
+          final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
@@ -1044,9 +1041,7 @@ String categoryOfService(InvoiceService s) => switch (s) {
 String invoiceNumberOfReceipt(InvoiceDoc d) =>
     (d.relatedNumber ?? '').isNotEmpty
         ? d.relatedNumber!
-        : d.number
-            .replaceFirst('RCP', 'INV')
-            .replaceAll(RegExp(r'-P[\d.]+$'), '');
+        : invoiceNumberFromReceipt(d.number);
 
 /// Receipts by the number of their invoice, oldest first.
 Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
@@ -1771,6 +1766,9 @@ class _InvoiceDetailDialogState
                         );
                       } catch (e) {
                         messenger.showSnackBar(SnackBar(
+                            // A refusal says what to do next: time to read it.
+                            duration:
+                                Duration(seconds: e is StateError ? 10 : 4),
                             content: Text('${doc.number}: payment not '
                                 'recorded — '
                                 '${e is StateError ? e.message : e}'),
@@ -2035,6 +2033,8 @@ Future<void> receivePaymentOn(
             '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
   } catch (e) {
     messenger.showSnackBar(SnackBar(
+        // A refusal says what to do next: time to read it.
+        duration: Duration(seconds: e is StateError ? 10 : 4),
         content: Text('${doc.number}: payment not recorded — '
             '${e is StateError ? e.message : e}'),
         backgroundColor: cc.error));

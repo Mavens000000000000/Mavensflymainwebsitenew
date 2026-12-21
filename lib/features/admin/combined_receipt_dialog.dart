@@ -113,6 +113,11 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   String _error = '';
   bool _busy = false;
 
+  /// The number of the receipt being posted, and whose it is. Post pressed
+  /// again after a failure carries on with the same receipt: a new number
+  /// each time would post the shares that are in the ledger once more.
+  ({String account, String number})? _receipt;
+
   @override
   void initState() {
     super.initState();
@@ -233,8 +238,15 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     });
     final now = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
-    final group = 'MF-CRV-${two(now.year % 100)}${two(now.month)}'
-        '${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    if (_receipt?.account != _account) {
+      _receipt = (
+        account: _account,
+        number: 'MF-CRV-${two(now.year % 100)}${two(now.month)}'
+            '${two(now.day)}-${two(now.hour)}${two(now.minute)}'
+            '${two(now.second)}',
+      );
+    }
+    final group = _receipt!.number;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final receipts = await ref.read(adminRepoProvider).recordCombinedPayment(
