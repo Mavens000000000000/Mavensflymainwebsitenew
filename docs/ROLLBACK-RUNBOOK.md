@@ -221,8 +221,9 @@ step 1 says so, and records saved during the copy may be in it in part.
    empty project is a different case, because it has no rules yet that
    could be lost. Read the project id twice before you press Enter. It is
    never `mavensfly`, the live project.
-5. Set `GOOGLE_APPLICATION_CREDENTIALS` to the key file of the new
-   project and run
+5. Run `npm ci` in the folder `server` once: the tool uses the server's
+   packages. Set `GOOGLE_APPLICATION_CREDENTIALS` to the key file of the
+   new project and run
    `node tool/backup/restore.mjs <file> --into <NEW project id>`. The tool
    refuses a database that holds anything, so it cannot write over live
    records. It counts every kind of record afterwards and says where they

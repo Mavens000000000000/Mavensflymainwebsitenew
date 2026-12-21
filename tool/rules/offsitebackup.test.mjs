@@ -168,9 +168,13 @@ console.log('\n5. what a night costs');
   check('“Back up now” respects the same limit', r.ok === false && r.error === n.out[0].error && c.g.files.size === 3);
   delete process.env.BACKUP_MAX_RECORDS;
   const holding = (size) => ({ ...c.db, collection: (name) => (name === 'finTxns' ? { count: () => ({ get: async () => ({ data: () => ({ count: size }) }) }) } : c.db.collection(name)) });
-  r = await ob.runDriveBackup(holding(25001), { drive: c.drive, driveState: async () => c.state, now: lahore(8, 2, 20) });
+  r = await ob.runDriveBackup(holding(25001), { drive: c.drive, driveState: async () => c.state, now: lahore(8, 2, 20) }).catch((e) => ({ error: `read on: ${e.message}` }));
   check('the limit is 25,000 records', ob.MAX_RECORDS === 25000 && /more than the 25,000 an automatic copy may read/.test(r.error), r.error);
   check('and the description of the server settings says the same', /`BACKUP_MAX_RECORDS`[^\n]*25,000/.test(read('docs/COOLIFY_MIGRATION.md')));
+  const before = (await c.saved()).readAt;
+  const silent = { ...c.db, collectionGroup: (name) => (name === 'files' ? { count: () => ({ get: async () => { throw new Error('8 RESOURCE_EXHAUSTED'); } }) } : c.db.collectionGroup(name)) };
+  r = await ob.runDriveBackup(silent, { drive: c.drive, driveState: async () => c.state, now: lahore(9, 2, 20) }).catch((e) => ({ error: String(e) }));
+  check('a kind that cannot be counted is not taken for none: nothing is read', /RESOURCE_EXHAUSTED/.test(r.error) && (await c.saved()).readAt === before, r.error);
 }
 
 console.log('\n6. a copy made by hand never takes the next night\'s');
@@ -306,6 +310,8 @@ console.log('\n11. what the CEO is told');
   await says('connected for days, and never a copy', /^Press “Back up now”/, ok, {});
   check('connected today: the first copy comes tonight', (await told({ ...ok, since: T0.toISOString() }, {})).drive.error === '');
   check('Google out of reach while the CEO looks is no fault of the copy', (await told({ connected: true, state: 'unreachable' }, { at })).drive.error === '');
+  const slow = await Promise.race([ob.backupState(c.db, () => new Promise(() => {}), T0, 50), new Promise((late) => { setTimeout(late, 3000, null); })]);
+  check('and a Google that never answers does not hold up the screen', !!slow && slow.drive.at === at && slow.drive.connected === true && slow.drive.error === '', JSON.stringify(slow));
   const dir = path.join(os.tmpdir(), 'ceo');
   fs.mkdirSync(dir);
   process.env.BACKUP_DIR = dir;

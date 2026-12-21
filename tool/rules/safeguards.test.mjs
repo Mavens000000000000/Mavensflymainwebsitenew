@@ -175,6 +175,11 @@ r = await call(CEO, '/admin/backups/file?name=../../etc/passwd');
 check('no other file can be asked for', r.status === 404);
 for (let i = 1; i <= 4; i++) fs.writeFileSync(path.join(dir, `mavensfly-backup-2026-01-0${i}T2110.json.gz`), 'x');
 fs.writeFileSync(path.join(dir, 'accounts.xlsx'), 'x');
+const gone = path.join(dir, 'mavensfly-backup-2026-01-05T2110.json.gz');
+fs.symlinkSync(path.join(dir, 'nowhere'), gone); // listed, and not there when it is looked at
+r = await call(CEO, '/admin/backups');
+check('a file that goes while the folder is read does not spoil the list', r.status === 200 && r.body.files.length === 5, JSON.stringify(r.body).slice(0, 200));
+fs.unlinkSync(gone);
 await sg.pruneBackups(3);
 check('old backups are pruned to the number kept, and nothing else is touched', fs.readdirSync(dir).sort().join() === ['accounts.xlsx', 'mavensfly-backup-2026-01-03T2110.json.gz', 'mavensfly-backup-2026-01-04T2110.json.gz', path.basename(file)].join(), fs.readdirSync(dir).join());
 fs.rmSync(dir, { recursive: true });

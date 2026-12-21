@@ -213,11 +213,10 @@ const tempFolder = () =>
   fs.promises.mkdtemp(path.join(os.tmpdir(), "mfly-backup-"));
 
 /**
- * The same file, packed, in folder `dir`. It carries its name only once
- * it is whole; until then it ends in .part.
+ * The same file, packed, in the folder `dir`, which is there already. It
+ * carries its name only once it is whole; until then it ends in .part.
  */
 async function packBackup(db, dir, { by = "nightly", now = new Date() } = {}) {
-  await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
   const at = now.toISOString();
   const name = `mavensfly-backup-${at.slice(0, 10)}T${
     at.slice(11, 16).replace(":", "")}.json.gz`;

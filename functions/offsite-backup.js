@@ -40,6 +40,8 @@ const BUSY_MS = 30 * 60 * 1000;
 const LATE_MS = 48 * 60 * 60 * 1000;
 /** A new copy is a little larger than the last one. */
 const SPARE = 1.2;
+/** The month-end window shows this too, and does not wait for Google. */
+const LOOK_MS = 10 * 1000;
 
 /**
  * The most records an automatic copy reads, the ones kept inside other
@@ -302,10 +304,11 @@ async function runDriveBackup(db, { drive, driveState, by = "nightly",
  * its last good copy was made, and in `error` why there is none since,
  * with the next step. A place that was never set up has no error.
  */
-async function backupState(db, driveState, now = new Date()) {
+async function backupState(db, driveState, now = new Date(), wait = LOOK_MS) {
   const d = (await db.doc(STATE).get()).data() || {};
   const here = await listBackups();
-  const s = await driveState();
+  const s = await Promise.race([driveState(),
+    sleep(wait, { connected: true, state: "unreachable" })]);
   // Not a number, and so never larger, when there is no such time.
   const age = (t) => now - Date.parse(t || "");
   // The server went down in the middle: nobody wrote how that try ended.

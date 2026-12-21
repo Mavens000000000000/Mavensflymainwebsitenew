@@ -272,7 +272,8 @@ async function listBackups() {
   const files = [];
   for (const name of names.filter((n) => BACKUP_NAME.test(n)).sort().reverse()) {
     // eslint-disable-next-line no-await-in-loop
-    const st = await fs.promises.stat(path.join(dir, name));
+    const st = await fs.promises.stat(path.join(dir, name)).catch(() => null);
+    if (!st) continue; // it went while the folder was being read
     const [day, time] = name.slice("mavensfly-backup-".length).split(/[T.]/);
     files.push({ name, bytes: st.size,
       at: `${day}T${time.slice(0, 2)}:${time.slice(2)}:00.000Z` });
