@@ -113,4 +113,19 @@ d = sp.syncDecisions(rows.slice(0, 1), { status: "unpaid", paidPkr: 0,
   items: [{ ...line("Ali Raza", "AB1111111", 45000, "row-ali"), qty: 2 }] });
 assert.strictEqual(d[0].action, "manual");
 
+
+// Mixed invoice (visa + hotel lines): deciding with every service's
+// rows, the hotel row claims the hotel line, so a visa taken off is
+// certainly unpost — not "manual" because a hotel line was left
+// unclaimed. The stuck-rows preview now decides this way too.
+const hotel = { id: "row-hotel", row: { service: "hotel",
+  fields: { name: "Badar Al Maasa", salePkr: 90000 },
+  posting: { invoice: "MF-INV-1", amountPkr: 90000 } } };
+d = sp.syncDecisions([rows[0], hotel], { status: "unpaid", paidPkr: 0,
+  items: [{ title: "Hotel — Badar Al Maasa, Makkah",
+    details: [{ l: "Hotel", v: "Badar Al Maasa" }], qty: 1,
+    unitPkr: 90000, postingRowId: "row-hotel" }] });
+assert.deepStrictEqual(d.map((x) => [x.id, x.action]),
+  [["row-ali", "unpost"], ["row-hotel", "keep"]]);
+
 console.log("posting sync: all checks passed");
