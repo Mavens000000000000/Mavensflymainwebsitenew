@@ -9,12 +9,19 @@
  *   node tool/backup/restore.mjs <file> --into <project id>
  *       Writes every record into an EMPTY database.
  *
+ *   ... --into <project id> --emulator
+ *       The same into the test database on this computer, the one
+ *       FIRESTORE_EMULATOR_HOST names. Without --emulator the tool stops
+ *       when that variable is set: left over from a test, it would send
+ *       everything there while the new project stays empty.
+ *
  * The second form is for the day the database is lost: into a new Firebase
  * project, with GOOGLE_APPLICATION_CREDENTIALS set to its key. It refuses
  * a database that holds anything at all, so it can never write over live
  * records. Keys and passwords are not in the file and are typed in again
  * on their setup screens. The free Firebase plan takes 20,000 writes a
  * day; a larger file needs the paid plan while it is being put back.
+ * docs/ROLLBACK-RUNBOOK.md, "If the records are lost", has every step.
  *
  * tool/rules/backuprestore.test.mjs makes a copy of a database, puts it
  * back into an empty one and compares every record.
@@ -25,6 +32,10 @@ import { createGunzip } from 'node:zlib';
 
 const FORMAT = 'mavensfly-backup-1';
 const OPEN = ',"data":{';
+const FOREIGN = 'This is not a MavensFLY backup file.';
+/** Google refuses a request over 10 MB; the writer puts 20 records in one. */
+const MOST = 8e6;
+const AGAIN = 'Start again with another new, empty project.';
 const fail = (text) => { console.error(text); process.exit(1); };
 
 /**
@@ -50,14 +61,19 @@ async function* lines(file) {
   yield held.join('') + utf8.decode();
 }
 
-/** A file from before one record went to a line: read in one piece. */
+/**
+ * A file from before one record went to a line: read in one piece. It only
+ * parses when its end is there, so it is whole even without counts; the
+ * nightly files of that time have none.
+ */
 function* whole(text) {
   const f = JSON.parse(text);
+  if (f?.meta?.format !== FORMAT) throw new Error(FOREIGN);
   yield { meta: f.meta };
   for (const [section, records] of Object.entries(f.data)) {
     for (const [key, data] of Object.entries(records)) yield { section, key, data };
   }
-  yield { counts: f.counts };
+  yield f.counts ? { counts: f.counts } : { uncounted: true };
 }
 
 /** {meta}, then {section, key, data} for each record, then {counts}. */
@@ -70,7 +86,7 @@ async function* read(file) {
       if (!line.endsWith(OPEN)) { yield* whole(line); return; }
       yield { meta: JSON.parse(`${line.slice(0, -OPEN.length)}}`).meta };
     } else if (line.startsWith('},"counts":')) {
-      yield { counts: JSON.parse(`{${line.slice(2)}`).counts };
+      yield JSON.parse(`{${line.slice(2)}`);
     } else if (line === '}' || line === '},') {
       section = null;
     } else if (section === null) {
@@ -84,47 +100,63 @@ async function* read(file) {
 }
 
 const args = process.argv.slice(2);
-const file = args.find((a) => !a.startsWith('--'));
-const into = args.includes('--into') ? args[args.indexOf('--into') + 1] : '';
-if (!file || (args.includes('--into') && !into)) {
-  fail('usage: restore.mjs <backup file> [--into <project id of an EMPTY database>]');
+const at = args.indexOf('--into');
+const into = at < 0 ? '' : args[at + 1];
+const file = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
+const emulator = args.includes('--emulator');
+const host = process.env.FIRESTORE_EMULATOR_HOST || '';
+if (!file || (at >= 0 && (!into || into.startsWith('--')))) {
+  fail('usage: restore.mjs <backup file> [--into <project id of an EMPTY database> [--emulator]]');
+}
+if (into && host && !emulator) {
+  fail(`STOPPED: FIRESTORE_EMULATOR_HOST is set, so every record would go into the test database at ${host} and none to ${into}. Unset it, or add --emulator if a test is what you want.`);
+}
+if (into && emulator && !host) {
+  fail('STOPPED: --emulator needs FIRESTORE_EMULATOR_HOST, the address of the test database. Without it the records would go to Google.');
+}
+if (into && !emulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  fail('Set GOOGLE_APPLICATION_CREDENTIALS to the key file of the new project.');
 }
 
 /** Goes through the whole file and checks it against its own counts. */
 async function check(each = async () => {}) {
   const seen = {};
+  let end = null;
   let meta = null;
-  let counts = null;
   for await (const r of read(file)) {
     if (r.meta) meta = r.meta;
-    else if (r.counts) counts = r.counts;
+    else if (r.section === undefined) end = r;
     else { seen[r.section] = (seen[r.section] || 0) + 1; await each(r); }
   }
-  if (!meta || meta.format !== FORMAT) throw new Error('This is not a MavensFLY backup file.');
-  if (!counts) throw new Error('The file is cut short: its end is missing.');
+  if (!meta || meta.format !== FORMAT) throw new Error(FOREIGN);
+  if (!end) throw new Error('The file is cut short: its end is missing.');
+  const counts = end.counts || seen;
   for (const [name, n] of Object.entries(counts)) {
     if ((seen[name] || 0) !== n) throw new Error(`The file says ${n} records in ${name} and holds ${seen[name] || 0}.`);
   }
-  return { meta, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+  return { meta, end, counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
 }
 
 let seen;
-try { seen = await check(); } catch (e) { fail(`NOT a good backup. ${e.message}`); }
+try { seen = await check(); } catch (e) { fail(`NOT a good backup. ${e.message}\nTake the copy of another day.`); }
 console.log(`Backup of ${seen.meta.at}: whole, ${seen.total} records.`);
+if (seen.end.uncounted) console.log('It is an older file. It has no counts of its own to check them against.');
+if (seen.end.oneMoment === false) console.log('It is not of one moment: records saved while it was being made may be in it in part.');
 for (const [name, n] of Object.entries(seen.counts)) if (n) console.log(`  ${String(n).padStart(8)}  ${name}`);
+if (seen.meta.leftOut) console.log(`Left out, type these in again: ${seen.meta.leftOut.join(', ')}.`);
 if (!into) process.exit(0);
 
 const require = createRequire(new URL('../../server/package.json', import.meta.url));
 const admin = require('firebase-admin');
-if (!process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  fail('Set GOOGLE_APPLICATION_CREDENTIALS to the key file of the new project.');
-}
 admin.initializeApp({ projectId: into });
 const db = admin.firestore();
 const { Timestamp, GeoPoint } = admin.firestore;
-if ((await db.listCollections()).length) {
-  fail(`STOPPED: the database of ${into} is not empty. A backup is only put back into an empty one.`);
+const place = emulator ? `the test database at ${host}, project ${into}` : `the Firebase project ${into}`;
+let there;
+try { there = await db.listCollections(); } catch (e) {
+  fail(`STOPPED: ${place} does not open. ${e.message}\nCheck the project id and its key file.`);
 }
+if (there.length) fail(`STOPPED: ${place} is not empty, and a backup is only put back into an empty database. ${AGAIN}`);
 
 /** The values JSON has no word for, as backup-file.js wrote them. */
 function revive(v) {
@@ -140,21 +172,47 @@ function revive(v) {
   return Object.fromEntries(Object.entries(v).map(([n, x]) => [n, revive(x)]));
 }
 
+/** What a value takes in a request to Google, a little over rather than under. */
+function weigh(v) {
+  if (typeof v === 'string') return 16 + Buffer.byteLength(v);
+  if (!v || typeof v !== 'object') return 16;
+  return Object.entries(v).reduce((n, [k, x]) => n + 16 + Buffer.byteLength(k) + weigh(x), 16);
+}
+
 const writer = db.bulkWriter();
 const lost = [];
-let sent = 0;
-await check(async ({ section, key, data }) => {
+const sent = {}; // name of the collection: [records at the top, records inside others]
+let waiting = 0;
+let held = 0;
+const put = async ({ section, key, data }) => {
   // A nested record is filed under its full path, a plain one by its id.
   const ref = key.includes('/') ? db.doc(key) : db.collection(section).doc(key);
+  // Everything that waits could end up in one request: send it before the
+  // next record would make that too large.
+  const size = 200 + Buffer.byteLength(ref.path) + weigh(data);
+  if (held + size > MOST || waiting === 1000) {
+    await writer.flush();
+    held = 0;
+    waiting = 0;
+  }
+  held += size;
+  waiting += 1;
   writer.create(ref, revive(data)).catch((e) => lost.push(`${ref.path}: ${e.message}`));
-  sent += 1;
-  if (sent % 1000 === 0) await writer.flush();
-});
+  const path = ref.path.split('/');
+  const kind = (sent[path[path.length - 2]] ||= [0, 0]);
+  kind[path.length === 2 ? 0 : 1] += 1;
+};
+try { await check(put); } catch (e) { fail(`STOPPED half-way. ${e.message}\n${AGAIN}`); }
 await writer.close();
-if (lost.length) fail(`${lost.length} records were NOT written, the first: ${lost[0]}`);
-for (const [name, n] of Object.entries(seen.counts)) {
-  if (name.includes('.')) continue; // nested, counted by the test
-  const got = (await db.collection(name).count().get()).data().count;
-  if (got !== n) fail(`${name}: ${n} records in the file, ${got} in the database.`);
+if (lost.length) fail(`${lost.length} records were NOT written, the first: ${lost[0]}\n${AGAIN}`);
+
+// Counted where they are now, the ones inside other records too.
+const count = async (query) => (await query.count().get()).data().count;
+for (const [name, [top, inside]] of Object.entries(sent)) {
+  const here = await count(db.collection(name));
+  const nested = inside ? await count(db.collectionGroup(name)) - here : 0;
+  for (const [what, n, got] of [[name, top, here], [`${name} inside other records`, inside, nested]]) {
+    if (got !== n) fail(`${what}: ${n} records in the file, ${got} in the database.\n${AGAIN}`);
+  }
 }
-console.log(`Put back into ${into}: ${seen.total} records.`);
+console.log(`Put back and counted: ${seen.total} records. They are in ${place}.`);

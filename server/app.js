@@ -5107,7 +5107,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (req.query.counts === "1") {
         // eslint-disable-next-line global-require
         const { countCollections } = require("../functions/live-facts.js");
-        const { counts, total } = await countCollections(db);
+        // eslint-disable-next-line global-require
+        const { NESTED } = require("../functions/backup-file.js");
+        const { counts, total } = await countCollections(db, { nested: NESTED });
         res.status(200).json({ ok: true, at, counts, total });
         return;
       }
@@ -5128,16 +5130,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.on("close", () => closed.abort());
       // eslint-disable-next-line global-require
       const { writeBackup } = require("../functions/backup-file.js");
-      const { records, counts } = await writeBackup(db, async (text) => {
+      const { records, counts, oneMoment } = await writeBackup(db, async (text) => {
         closed.signal.throwIfAborted();
         if (!out.write(text)) {
           await once(out, "drain", { signal: closed.signal });
         }
       }, { at, by: gate.email });
       out.end();
+      log.info("full backup downloaded", { records, oneMoment });
       await db.collection("activity").doc().set({ user: gate.email,
         action: "Full backup downloaded",
-        detail: `${records} documents in ${Object.keys(counts).length} collections`,
+        detail: `${records} documents in ${Object.keys(counts).filter((n) =>
+          counts[n] && !n.startsWith("nested.")).length} collections`,
         at, module: "settings" });
     } catch (e) {
       // A file cut short does not parse, so the console refuses it.

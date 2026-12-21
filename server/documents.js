@@ -718,8 +718,12 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
   }));
 
   /**
-   * For the server log (functions/live-facts.js): can the company Drive
-   * be used. Yes or no, never whose account it is.
+   * For the server log (functions/live-facts.js) and the nightly copy
+   * (functions/offsite-backup.js): can the company Drive be used, how
+   * many bytes are free (null when Google sets no limit), and since when
+   * it is connected. Google is asked whose Drive it is every time: when
+   * it did not answer while the CEO was connecting, nobody has checked.
+   * Never the address itself.
    */
   const driveState = async () => {
     const c = await loadCreds();
@@ -729,8 +733,11 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
     }
     try {
       const a = await drive.about();
-      return { configured, connected: true,
-        state: a.limit && a.usage >= a.limit ? "full" : "connected" };
+      const free = a.limit ? a.limit - a.usage : null;
+      const state = !a.email ? "unknownAccount"
+        : a.email.toLowerCase() !== companyAccountOf() ? "otherAccount"
+          : free !== null && free <= 0 ? "full" : "connected";
+      return { configured, connected: true, state, free, since: c.connectedAt };
     } catch (e) {
       return { configured, connected: true,
         state: e.kind === "auth" ? "expired" : "unreachable" };

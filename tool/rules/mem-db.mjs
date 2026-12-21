@@ -180,3 +180,24 @@ export function memDb() {
     },
   };
 }
+
+/**
+ * The same database with a meter on it: what Firestore would charge. One
+ * read for every record a query answers and at least one a query, one for
+ * each thousand records counted, one for a record fetched by its name.
+ */
+export function metered(db) {
+  const m = { reads: 0 };
+  const query = (q) => new Proxy(q, { get(t, k) {
+    if (k === 'get') return async () => { const s = await t.get(); m.reads += Math.max(1, s.docs.length); return s; };
+    if (k === 'count') return () => ({ get: async () => { const s = await t.count().get(); m.reads += Math.max(1, Math.ceil(s.data().count / 1000)); return s; } });
+    if (['where', 'orderBy', 'limit', 'startAfter'].includes(k)) return (...a) => query(t[k](...a));
+    return t[k];
+  } });
+  return Object.assign(m, db, {
+    doc: (path) => { const r = db.doc(path); return { ...r, get: async () => { m.reads += 1; return r.get(); } }; },
+    collection: (name) => query(db.collection(name)),
+    collectionGroup: (name) => query(db.collectionGroup(name)),
+    listCollections: async () => { m.reads += 1; return db.listCollections(); },
+  });
+}

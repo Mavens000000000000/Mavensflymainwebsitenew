@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fakeDrive } from './fake-drive.mjs';
-import { memDb } from './mem-db.mjs';
+import { memDb, metered } from './mem-db.mjs';
 
 const require = createRequire(import.meta.url);
 const { createApp } = require('../../server/app.js');
@@ -155,7 +155,7 @@ r = await call(CEO, '/admin/backups');
 check('with no folder set it says so', r.status === 200 && r.body.configured === false);
 check('and that Google Drive is not connected', r.body.drive && r.body.drive.connected === false && r.body.drive.at === '', JSON.stringify(r.body));
 r = await call(CEO, '/admin/backups/run', {});
-check('and a run is refused in words', r.status === 503 && /No backup folder/.test(r.body.error));
+check('and a run is refused in words, with the next step', r.status === 503 && /Connect it in Documents/.test(r.body.error), JSON.stringify(r.body));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mfbk-'));
 process.env.BACKUP_DIR = dir;
 r = await call(ACC, '/admin/backups/run', {});
@@ -173,18 +173,29 @@ const dl = await fetch(`http://127.0.0.1:${srv.address().port}/admin/backups/fil
 check('and downloads', dl.status === 200 && (await dl.arrayBuffer()).byteLength === fs.statSync(file).size);
 r = await call(CEO, '/admin/backups/file?name=../../etc/passwd');
 check('no other file can be asked for', r.status === 404);
-for (let i = 1; i <= 4; i++) await sg.runBackup(db, { keep: 3, now: new Date(Date.UTC(2026, 0, i, 21, 10)) });
-check('old backups are pruned to the number kept', fs.readdirSync(dir).length === 3);
+for (let i = 1; i <= 4; i++) fs.writeFileSync(path.join(dir, `mavensfly-backup-2026-01-0${i}T2110.json.gz`), 'x');
+fs.writeFileSync(path.join(dir, 'accounts.xlsx'), 'x');
+await sg.pruneBackups(3);
+check('old backups are pruned to the number kept, and nothing else is touched', fs.readdirSync(dir).sort().join() === ['accounts.xlsx', 'mavensfly-backup-2026-01-03T2110.json.gz', 'mavensfly-backup-2026-01-04T2110.json.gz', path.basename(file)].join(), fs.readdirSync(dir).join());
 fs.rmSync(dir, { recursive: true });
 delete process.env.BACKUP_DIR;
 {
   // The same buttons once the company Drive is connected.
   const g = fakeDrive();
   await db.doc('secrets/driveOauth').set({ refreshToken: 'rt', folders: {} });
-  const app2 = createApp(db, { log: { info() {}, warn() {}, error() {} }, driveFetch: g.fetch,
-    auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) },
-    docEnv: { DRIVE_OAUTH_CLIENT_ID: 'c', DRIVE_OAUTH_CLIENT_SECRET: 's' } });
-  const s2 = await new Promise((ok) => { const s = app2.listen(0, '127.0.0.1', () => ok(s)); });
+  for (let i = 0; i < 300; i++) await db.doc(`inquiries/Z${i}`).set({ i });
+  const meter = metered(db);
+  let expired = false;
+  const google = (url, init) => (expired && String(url).includes('/token')
+    ? Promise.resolve(new Response('{"error":"invalid_grant"}', { status: 400 })) : g.fetch(url, init));
+  // A server that has just started: it has no sign-in of Google's in hand.
+  const start = () => {
+    const app2 = createApp(meter, { log: { info() {}, warn() {}, error() {} }, driveFetch: google,
+      auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) },
+      docEnv: { DRIVE_OAUTH_CLIENT_ID: 'c', DRIVE_OAUTH_CLIENT_SECRET: 's', DRIVE_COMPANY_ACCOUNT: 'company@example.test' } });
+    return new Promise((ok) => { const s = app2.listen(0, '127.0.0.1', () => ok(s)); });
+  };
+  let s2 = await start();
   const at = async (as, p, body) => { who = as; const x = await fetch(`http://127.0.0.1:${s2.address().port}${p}`, { headers: { Authorization: 'Bearer x', 'Content-Type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) }); return { status: x.status, body: await x.json() }; };
   r = await at(ACC, '/admin/backups/run', {});
   check('with Drive connected, still only the CEO', r.status === 403 && g.files.size === 0);
@@ -192,6 +203,33 @@ delete process.env.BACKUP_DIR;
   check('Back up now puts a copy in the company Drive', r.status === 200 && r.body.ok === true && g.files.size === 1, JSON.stringify(r.body));
   r = await at(CEO, '/admin/backups');
   check('and the CEO sees when, how many and where', r.body.drive.connected === true && r.body.drive.records > 5 && !!r.body.drive.at && r.body.drive.error === '' && /private/.test(r.body.drive.folder), JSON.stringify(r.body.drive));
+  const good = r.body.drive.at;
+
+  const both = fs.mkdtempSync(path.join(os.tmpdir(), 'mfbk-'));
+  process.env.BACKUP_DIR = both;
+  meter.reads = 0;
+  r = await at(CEO, '/admin/backups/run', {});
+  const packed = [...g.files.values()].at(-1).bytes;
+  check('with a folder on the server too: one press, one reading, the same file in both places', r.status === 200 && g.files.size === 2 && fs.readdirSync(both).join() === r.body.name
+    && fs.readFileSync(path.join(both, r.body.name)).equals(packed) && meter.reads < r.body.records * 1.5, `${meter.reads} reads for ${r.body.records} records ${JSON.stringify(r.body)}`);
+  process.env.BACKUP_MAX_RECORDS = '100';
+  meter.reads = 0;
+  r = await at(CEO, '/admin/backups/run', {});
+  check('above the limit it is refused before the reading, with the way that always works', r.status === 503 && /There are 3\d\d records, more than the 100/.test(r.body.error) && /Download full backup/.test(r.body.error) && meter.reads < 100, `${meter.reads} ${JSON.stringify(r.body)}`);
+  delete process.env.BACKUP_MAX_RECORDS;
+  delete process.env.BACKUP_DIR;
+  fs.rmSync(both, { recursive: true });
+
+  g.account = 'somebody@example.test';
+  r = await at(CEO, '/admin/backups/run', {});
+  check('nothing goes to the Drive of another account, and its address is not shown', r.status === 503 && /not the company's/.test(r.body.error) && g.files.size === 2 && !JSON.stringify(r.body).includes('@'), JSON.stringify(r.body));
+  g.account = 'company@example.test';
+
+  s2.close();
+  expired = true;
+  s2 = await start();
+  r = await at(CEO, '/admin/backups');
+  check('an expired Google sign-in is said, with the date of the last good copy', r.body.drive.connected === false && r.body.drive.at >= good && /sign-in has expired. Connect it again in Documents/.test(r.body.drive.error), JSON.stringify(r.body.drive));
   s2.close();
 }
 

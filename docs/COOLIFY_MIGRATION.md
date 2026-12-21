@@ -11,7 +11,7 @@ Firebase Auth stay on the free Spark plan; only compute moved.
 |---|---|---|
 | HTTPS `trackRequest` | Cloud Function | `GET/POST https://api.mavensflytravel.com/trackRequest` |
 | Firestore triggers (fan-out, resend, outbox, vendor messages, customer email) | 9 Cloud Functions | Admin SDK `onSnapshot` listeners in `server/triggers.js` |
-| Schedules (vendor pull on the admin-set interval — 2/5/15/30/60 min, default 5; reminders hourly; outbox sweep every 3 min) | Cloud Scheduler | node-cron in `server/crons.js` |
+| Schedules (vendor pull on the admin-set interval — 2/5/15/30/60 min, default 5; reminders hourly; outbox sweep every 3 min; the backup every night from 2:20 am in Pakistan) | Cloud Scheduler | node-cron in `server/crons.js` |
 | Health | platform | `GET /healthz` (Docker HEALTHCHECK + Traefik) |
 
 All trigger BODIES are unchanged — they live in `functions/*.js` as
@@ -55,6 +55,9 @@ Environment variables the service itself needs:
 | `PORT` | no | defaults to 8080 |
 | `FIREBASE_PROJECT_ID` | no | defaults to `mavensfly` |
 | `TWILIO_*` | no | fallback if `secrets/twilio` is empty |
+| `BACKUP_DIR` | no | a folder on the server for the nightly copy of the database, as well as the copy in the company Google Drive. It must be on a persistent volume (Coolify, Storages): a folder inside the container is gone with the next release. The last 30 copies stay. Not set: no copy on the server |
+| `BACKUP_MAX_RECORDS` | no | the most records an automatic copy may read; 25,000 when it is not set. Every record is one read, and the free Firebase plan answers 50,000 reads a day before it stops the whole business. Above the limit no copy is made and the CEO is told; "Download full backup" has no limit. On a paid plan, set it well above the number of records |
+| `DRIVE_COMPANY_ACCOUNT` | no | the address of the company's Google account; defaults to the one in `server/documents.js`. Only this account can be connected in Documents, and the nightly copy goes to no other Drive |
 
 The service-account key is a SECRET: it exists only in Coolify's env
 (marked as secret) and in GitHub's `GCP_SA_KEY`. `.gitignore` blocks

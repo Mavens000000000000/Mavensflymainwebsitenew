@@ -507,31 +507,19 @@ function startCrons(db, { log, messaging = null, driveBackup = null }) {
         quotationIntegrityRunning = false;
       }
     }),
-    // The nightly backup, 02:10 Pakistan time, on the server's own
-    // disk (BACKUP_DIR). Silent when no folder is set.
-    cron.schedule("10 2 * * *", async () => {
-      try {
-        // eslint-disable-next-line global-require
-        const { backupDir, runBackup } = require("../functions/safeguards.js");
-        if (!backupDir()) return;
-        const out = await runBackup(db);
-        log.info("nightly backup", out);
-      } catch (e) {
-        log.error("nightly backup failed", { error: String(e) });
-      }
-    }, { timezone: "Asia/Karachi" }),
-    // The copy in the company Google Drive (functions/offsite-backup.js):
-    // one good copy a night. A try that failed, or a restart at the
-    // wrong moment, is made up for an hour later, before the office
-    // opens.
+    // The nightly copy (functions/offsite-backup.js), for the company
+    // Google Drive and for the server's own folder (BACKUP_DIR). It
+    // reads the database once a night: the later tries are for a night
+    // that could not start, because Drive did not answer or the server
+    // was restarting, and end before the office opens.
     cron.schedule("20 2-6 * * *", async () => {
       if (!driveBackup || Date.now() < quotaHoldUntil) return;
       try {
         const out = await driveBackup();
-        if (out.skipped !== "done") log.info("drive backup", out);
+        if (out.skipped !== "done") log.info("nightly backup", out);
       } catch (e) {
-        if (isQuotaExhausted(e)) quotaHold("drive backup", e);
-        else log.error("drive backup failed", { error: String(e).slice(0, 400) });
+        if (isQuotaExhausted(e)) quotaHold("nightly backup", e);
+        else log.error("nightly backup failed", { error: String(e).slice(0, 400) });
       }
     }, { timezone: "Asia/Karachi" }),
   ];

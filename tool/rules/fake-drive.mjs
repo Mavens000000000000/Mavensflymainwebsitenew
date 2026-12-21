@@ -1,18 +1,20 @@
 /**
  * A Google Drive for the backup rigs: it keeps what it is sent, answers
  * what it holds, and can be told to fail. `fetch` stands in for the
- * server's own.
+ * server's own. A file in a shared folder is shared, as in the real one;
+ * `deaf` is a Drive that takes a part and says it has nothing.
  */
 import crypto from 'node:crypto';
 
 export function fakeDrive() {
-  const f = { files: new Map(), folders: new Map(), sessions: new Map(), n: 0, full: false, dropAfter: Infinity, spoil: false, deleted: 0 };
+  const f = { files: new Map(), folders: new Map(), sessions: new Map(), n: 0, account: 'company@example.test', limit: 1000000000, usage: 10,
+    full: false, deaf: false, dropAfter: Infinity, spoil: false, deleted: 0 };
   const json = (status, body, headers = {}) => new Response(body == null ? null : JSON.stringify(body), { status, headers });
   f.fetch = async (url, init = {}) => {
     const u = String(url);
     if ((init.method || 'GET') === 'DELETE') f.deleted++;
     if (u.includes('/token')) return json(200, { access_token: 'at', expires_in: 3600 });
-    if (u.includes('/about')) return json(200, { user: { emailAddress: 'docs@mavensfly.test' }, storageQuota: { limit: '1000000000', usage: '10' } });
+    if (u.includes('/about')) return json(200, { user: { emailAddress: f.account }, storageQuota: { limit: String(f.limit), usage: String(f.usage) } });
     if (u.includes('uploadType=resumable')) {
       if (f.full) return json(403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } });
       const id = `s${++f.n}`;
@@ -22,6 +24,7 @@ export function fakeDrive() {
     if (u.startsWith('https://upload.test/')) {
       const s = f.sessions.get(u.split('/').pop());
       const m = /bytes (\d+)-(\d+)\/(\d+)/.exec(init.headers['Content-Range']);
+      if (f.deaf) return new Response(null, { status: 308 });
       if (m) {
         if (f.dropAfter-- <= 0) { f.dropAfter = Infinity; throw new Error('the line went dead'); }
         if (Number(m[1]) !== s.buf.length) return json(400, { error: { errors: [{ reason: 'badRange' }] } });
@@ -42,8 +45,9 @@ export function fakeDrive() {
     const id = decodeURIComponent((u.split('/files/')[1] || '').split('?')[0]);
     if (f.folders.has(id)) return json(200, { id, shared: f.folders.get(id).shared, trashed: f.folders.get(id).trashed });
     if (f.files.has(id)) {
-      const b = f.files.get(id).bytes;
-      return json(200, { id, size: String(b.length), shared: false, trashed: false, md5Checksum: f.spoil ? 'something-else' : crypto.createHash('md5').update(b).digest('hex') });
+      const { bytes: b, parents } = f.files.get(id);
+      const { shared } = f.folders.get(parents[0]);
+      return json(200, { id, size: String(b.length), shared, trashed: false, md5Checksum: f.spoil ? 'something-else' : crypto.createHash('md5').update(b).digest('hex') });
     }
     return json(404, { error: { errors: [{ reason: 'notFound' }] } });
   };

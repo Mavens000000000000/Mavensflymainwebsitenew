@@ -34,7 +34,7 @@ function fakeDrive() {
     }
     if (f.mode === 'quota') return err(403, 'storageQuotaExceeded');
     if (f.mode === 'busy') return err(503, 'backendError');
-    if (u.includes('/about')) return json(200, { user: { emailAddress: 'docs@mavensfly.test' }, storageQuota: { limit: '1000', usage: String(f.usage ?? 10) } });
+    if (u.includes('/about')) return json(200, { user: { emailAddress: f.account ?? 'docs@mavensfly.test' }, storageQuota: { ...(f.endless ? {} : { limit: '1000' }), usage: String(f.usage ?? 10) } });
     if (u.includes('uploadType=resumable')) {
       f.opens++;
       const meta = JSON.parse(init.body);
@@ -351,10 +351,10 @@ console.log('\n5. when Drive fails');
 }
 {
   // What the server log is told, in every state Drive can be in.
-  const state = async (mode, usage) => {
-    const d = fakeDrive(); d.mode = mode; d.usage = usage;
+  const state = async (mode, usage, more = {}) => {
+    const d = fakeDrive(); d.mode = mode; d.usage = usage; Object.assign(d, more);
     const dbs = memDb();
-    await dbs.doc('secrets/driveOauth').set({ refreshToken: 'rt', account: 'docs@mavensfly.test', folders: {} });
+    await dbs.doc('secrets/driveOauth').set({ refreshToken: 'rt', account: 'docs@mavensfly.test', connectedAt: '2026-12-01T09:00:00.000Z', folders: {} });
     const a = createApp(dbs, { log: { info() {}, warn() {}, error() {} }, FieldValue: { delete: () => ({ __delete: true }) },
       auth: { verifyIdToken: async () => ({ email, email_verified: true }) }, driveFetch: d.fetch, docEnv: env });
     return a.locals.documentDriveState();
@@ -362,6 +362,11 @@ console.log('\n5. when Drive fails');
   const all = [await state('ok'), await state('ok', 1000), await state('auth'), await state('down')];
   check('the server log says connected, full, expired or unreachable', all.map((s) => s.state).join() === 'connected,full,expired,unreachable'
     && all.every((s) => s.connected), JSON.stringify(all));
+  // The nightly copy goes by these (functions/offsite-backup.js).
+  all.push(await state('ok', 10, { account: 'somebody@example.test' }), await state('ok', 10, { account: '' }), await state('ok', 10, { endless: true }));
+  check('a Drive that is not the company\'s, or that Google puts no name to, is called that', all[4].state === 'otherAccount' && all[5].state === 'unknownAccount', JSON.stringify(all));
+  check('how much room is left is known, and no limit is not no room', all[0].free === 990 && all[1].free === 0 && all[6].free === null && all[6].state === 'connected');
+  check('and since when it is connected', all[0].since === '2026-12-01T09:00:00.000Z');
   check('and never which account', !JSON.stringify(all).includes('@'));
 }
 srv2.close();
