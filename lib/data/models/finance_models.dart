@@ -286,7 +286,7 @@ enum VoucherType {
   payment('Vendor Payment', 'Money paid to a supplier'),
   expense('Expense', 'Office or operating expense paid'),
   transfer('Transfer', 'Cash/bank to cash/bank movement'),
-  journal('Journal', 'Manual double entry');
+  journal('Journal', 'General entry — any account: client, agent, vendor, bank, cash, expense');
 
   const VoucherType(this.label, this.hint);
   final String label;
