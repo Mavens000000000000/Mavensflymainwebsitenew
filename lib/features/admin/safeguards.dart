@@ -289,7 +289,11 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
       '${p['docId']}', Map<String, dynamic>.from(p['doc'] as Map));
   switch ('${a['type']}') {
     case 'discount':
-      await repo.saveInvoice(doc, existingId: p['existingId'] as String?);
+      // The copy is from the day the discount was asked for: Paid may
+      // have changed since (none is named on an older request).
+      await repo.saveInvoice(doc,
+          existingId: p['existingId'] as String?,
+          paidWhenOpened: p['paidWhenOpened'] as num?);
     case 'refund':
       await repo.cancelInvoiceDoc(doc,
           refund: true, refundPkr: (p['refundPkr'] as num));

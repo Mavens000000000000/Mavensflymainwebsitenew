@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../data/booking_costs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../data/admin_api.dart'
     show postInvoiceSaleOnServer, syncPartyAccounts, syncPostingInvoice;
@@ -688,8 +689,23 @@ class InvoiceSaveResult {
   final String id;
   final bool ledgerPosted;
 
-  /// Plain-words explanation when [ledgerPosted] is false.
+  /// Plain-words explanation when [ledgerPosted] is false. When it is
+  /// true and this is not empty, the invoice posted and there is
+  /// something about its advance the operator must be told
+  /// ([AdvanceNotChanged]).
   final String reason;
+}
+
+/// The sale and its tax posted, and the advance entry was deliberately
+/// left as it is: a note on a posted save, not a failure of it.
+class AdvanceNotChanged implements Exception {
+  const AdvanceNotChanged(this.message);
+  final String message;
+
+  /// The sentence alone: the tax-split migration lists what it could
+  /// not do as `'$e'`.
+  @override
+  String toString() => message;
 }
 
 /// What `autoPost` actually did — because "it returned" was not an
@@ -728,7 +744,17 @@ enum AutoPostResult {
 }
 
 class AdminRepo {
-  AdminRepo(this._me, {this.canApprovePostings = true});
+  AdminRepo(this._me,
+      {this.canApprovePostings = true,
+      List<FinTxn>? Function() loadedLedger = _noLedger})
+      : _loaded = loadedLedger;
+
+  static List<FinTxn>? _noLedger() => null;
+
+  /// The ledger as the open screens have it, or null when none has
+  /// loaded it. Only a hint of where to look ([excessAppliedTo]): what
+  /// is acted on is read from the database.
+  final List<FinTxn>? Function() _loaded;
 
   /// Whether the signed-in member may create an APPROVED ledger entry —
   /// finPermsProvider's `approve`. FinTxn defaults `approved: true`, and
@@ -886,10 +912,74 @@ class AdminRepo {
     if (id == null || id.isEmpty) {
       await col.add(data);
     } else {
+      if (collection == 'finTxns') await _refuseWhileApplied(id, data);
       await col.doc(id).set(data, SetOptions(merge: true));
     }
     // Commit point passed — the log leg must not un-report it.
     await _logBestEffort('save', logAs ?? '$collection updated');
+  }
+
+  /// Refuses a void, or another amount, on a voucher whose money an
+  /// invoice still shows as paid (Excess Amount): the invoice would go
+  /// on showing money that is no longer in the books. The money comes
+  /// off the invoice first, with Take off.
+  ///
+  /// The screens refuse it before they ask ([refuseIfApplied]). This is
+  /// the check behind them all, and it reads the database: the invoice
+  /// may be older than the ones a screen has loaded. A whole voucher
+  /// (the booking import writes one) carries its `voucher` type and is
+  /// not an edit of this kind.
+  Future<void> _refuseWhileApplied(
+      String id, Map<String, dynamic> data) async {
+    final voids = data['voided'] == true;
+    final amount =
+        data.containsKey('voucher') ? null : data['amountPkr'] as num?;
+    if (!voids && amount == null) return;
+    final FinTxn txn;
+    try {
+      final now = await _db.collection('finTxns').doc(id).get();
+      if (!now.exists) return;
+      txn = FinTxn.fromMap(id, now.data()!);
+    } catch (_) {
+      throw StateError('Not changed: this entry could not be read just now, '
+          'so it is not known whether an invoice counts its money. Try again '
+          'in a minute.');
+    }
+    if (txn.voided || txn.invoiceAllocations.isEmpty) return;
+    if (!voids && money2(amount!) == money2(txn.amountPkr)) return;
+    final invoices = await invoicesNamedBy([txn]);
+    if (invoices == null) throw StateError(allocationsUnreadText(txn));
+    final open = openAllocations(txn, invoices);
+    if (open.isEmpty) return;
+    throw StateError(
+        voids ? voidLockText(txn, open) : amountLockText(txn, open));
+  }
+
+  /// The invoices whose numbers the Excess Amount allocations of [lines]
+  /// name, read from the database: a screen has only the newest ones.
+  /// Null when one of them could not be read. Lines without allocations
+  /// cost no read.
+  ///
+  /// The one reader behind the refusal of a void and of another amount
+  /// ([openAllocations]).
+  Future<List<InvoiceDoc>?> invoicesNamedBy(Iterable<FinTxn> lines) async {
+    final numbers = {
+      for (final t in lines)
+        for (final a in t.invoiceAllocations)
+          if (a.invoiceNumber.isNotEmpty) a.invoiceNumber,
+    };
+    try {
+      final found = await Future.wait([
+        for (final n in numbers)
+          _db.collection('invoices').where('number', isEqualTo: n).get(),
+      ]);
+      return [
+        for (final s in found)
+          for (final d in s.docs) InvoiceDoc.fromMap(d.id, d.data()),
+      ];
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Creates a document and returns its id (used by importers that
@@ -1603,6 +1693,22 @@ class AdminRepo {
       final iso = at.toUtc().toIso8601String();
       if ('${existing['date'] ?? ''}' != iso) updates['date'] = iso;
       if (updates.isEmpty) return AutoPostResult.unchanged;
+      // Money of this voucher that an invoice counts as paid (Excess
+      // Amount) must stay the money it was. A note typed with the number
+      // of an applied credit note arrives here: another amount, another
+      // party, or a debit note's accounts (which turn the credit into a
+      // charge) would leave the invoice showing money it never got.
+      final applied = FinTxn.fromMap(d.id, existing).invoiceAllocations;
+      if (applied.isNotEmpty &&
+          const ['amountPkr', 'partyId', 'debitAccountId', 'creditAccountId']
+              .any(updates.containsKey)) {
+        final to = {for (final a in applied) a.invoiceNumber}.toList();
+        throw StateError('$refNo is applied to '
+            'invoice${to.length == 1 ? '' : 's'} ${to.join(' and ')} with '
+            'Excess Amount, so its amount, account and party cannot change. '
+            'Give this note a new number, or take $refNo off '
+            '${to.length == 1 ? 'that invoice' : 'those invoices'} first.');
+      }
       await d.reference.update(updates);
       await _log(
           'finance',
@@ -1692,10 +1798,19 @@ class AdminRepo {
   /// has been given must not vanish. Instead the ledger outcome is
   /// REPORTED, and a failure is stamped on the document so it can be
   /// found and posted later.
+  ///
+  /// [paidWhenOpened] is the Paid this copy of the invoice was opened
+  /// with. When Paid has changed in the database since (money applied,
+  /// taken off or received), a save that would write another Paid is
+  /// refused and nothing is written: an editor left open across a Take
+  /// off would otherwise put the money just taken off back into Paid,
+  /// and into the bank as an advance.
   Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
-      {String? existingId}) async {
+      {String? existingId, num? paidWhenOpened}) async {
     final result = await timed(
-        'Save invoice', () => _saveInvoice(doc, existingId: existingId));
+        'Save invoice',
+        () => _saveInvoice(doc,
+            existingId: existingId, paidWhenOpened: paidWhenOpened));
     // The Posting Center follows the invoice as saved (owner,
     // 21 Dec): a traveller taken off here goes back to Unposted
     // there, account cleared, amount retained. Best effort — the
@@ -1709,16 +1824,19 @@ class AdminRepo {
       _log('slow', summary).catchError((_) {});
 
   Future<InvoiceSaveResult> _saveInvoice(InvoiceDoc doc,
-      {String? existingId}) async {
+      {String? existingId, num? paidWhenOpened}) async {
     final col = _db.collection('invoices');
+    final isNew = existingId == null || existingId.isEmpty;
+    // What it was, for the record's history, the two checks on its Paid
+    // and the account its applied money came from.
+    InvoiceDoc? before;
     final String id;
-    if (existingId != null && existingId.isNotEmpty) {
-      // What it was, for the record's history.
-      InvoiceDoc? before;
+    if (!isNew) {
       try {
         final old = await col.doc(existingId).get();
         if (old.exists) before = InvoiceDoc.fromMap(old.id, old.data()!);
       } catch (_) {}
+      if (before != null) await _checkPaid(before, doc, paidWhenOpened);
       await col.doc(existingId).set(doc.toMap());
       id = existingId;
       if (before != null) {
@@ -1756,7 +1874,17 @@ class AdminRepo {
       return InvoiceSaveResult(id: id, ledgerPosted: false, reason: why);
     }
     try {
-      await _postInvoiceLedger(doc, invoiceId: id);
+      await _postInvoiceLedger(doc, invoiceId: id, was: before, isNew: isNew);
+    } on AdvanceNotChanged catch (e) {
+      // The sale and the tax are in the ledger; the advance entry was
+      // left alone, and why is said on the screen and kept on the
+      // invoice.
+      await col.doc(id).set({
+        'ledgerPending': true,
+        'ledgerError': e.message,
+      }, SetOptions(merge: true)).catchError((_) {});
+      await _announceInvoice(doc).catchError((_) {});
+      return InvoiceSaveResult(id: id, ledgerPosted: true, reason: e.message);
     } catch (e) {
       // A Sales login cannot write vouchers itself: the server posts
       // the sale for it, so a confirmed invoice is in the customer
@@ -1791,6 +1919,27 @@ class AdminRepo {
       _announceInvoice(doc).catchError((_) {}),
     ]);
     return InvoiceSaveResult(id: id, ledgerPosted: true);
+  }
+
+  /// Refuses a copy of an invoice whose Paid may not be written: read
+  /// before Paid changed, or below the money applied to the invoice with
+  /// Excess Amount. Nothing has been written when this throws.
+  Future<void> _checkPaid(
+      InvoiceDoc before, InvoiceDoc doc, num? paidWhenOpened) async {
+    final stands = money2(before.paidPkr);
+    final next = money2(doc.paidPkr);
+    if (paidWhenOpened != null &&
+        money2(paidWhenOpened) != stands &&
+        next != stands) {
+      throw StateError(paidChangedText(doc.number, paidWhenOpened, stands));
+    }
+    if (doc.kind != 'invoice' || next >= stands) return;
+    // Null when this login cannot read the ledger: saved as before, and
+    // the check above still stops a copy read before Paid changed.
+    final applied = await excessAppliedTo(before);
+    if (applied != null && next < applied.totalPkr) {
+      throw StateError(paidFloorText(applied.lines));
+    }
   }
 
   /// Plain words for a ledger write the rules refused, so the operator
@@ -1941,8 +2090,102 @@ class AdminRepo {
     }
   }
 
+  /// The ledger accounts money applied to these copies of an invoice can
+  /// have come from: every account the invoice may belong to, by its
+  /// agent account, its phone and its names. The Excess Amount window
+  /// picks one of them by one rule ([partyForInvoice]), the sale is
+  /// posted to one by another ([_invoicePartyId]); both are in here.
+  ///
+  /// Reads only: unlike [partyIdFor] it never creates an account. And no
+  /// limit: a common name can belong to many accounts, and the one left
+  /// out would be the one the money came from. A key that comes to
+  /// nothing is not asked for; it would match every account without one.
+  Future<Set<String>> _accountsOf(Iterable<InvoiceDoc> copies,
+      {String? resolved}) async {
+    final ids = <String>{
+      if (resolved != null && resolved.isNotEmpty) resolved,
+      for (final d in copies)
+        if (d.agentId.isNotEmpty) d.agentId,
+    };
+    final phones = {for (final d in copies) Party.normalisePhone(d.phone)};
+    final names = {
+      for (final d in copies) ...[
+        Party.normaliseName(d.customerName),
+        Party.normaliseName(d.agencyName),
+      ],
+    };
+    final parties = _db.collection('parties');
+    final found = await Future.wait([
+      for (final k in phones)
+        if (k.isNotEmpty) parties.where('phoneKey', isEqualTo: k).get(),
+      for (final k in names)
+        if (k.isNotEmpty) parties.where('nameKey', isEqualTo: k).get(),
+    ]);
+    for (final s in found) {
+      ids.addAll(s.docs.map((d) => d.id));
+    }
+    return ids;
+  }
+
+  /// The money applied to [doc] with Excess Amount, read from the
+  /// ledger, not from the invoice; null when it could not be read.
+  ///
+  /// The vouchers are asked for account by account, because an
+  /// allocation carries the invoice's number and no query can look
+  /// inside it. [was] is the invoice as it stood before this save, whose
+  /// account may be another one; and where a screen has the whole ledger
+  /// loaded, a voucher it shows applied to this invoice is read again by
+  /// its id, whatever account it is on.
+  Future<({num totalPkr, List<AppliedMoney> lines})?> excessAppliedTo(
+      InvoiceDoc doc,
+      {String? partyId,
+      InvoiceDoc? was}) async {
+    try {
+      final col = _db.collection('finTxns');
+      final accounts = await _accountsOf([doc, ?was], resolved: partyId);
+      final byAccount = await Future.wait([
+        for (final id in accounts) col.where('partyId', isEqualTo: id).get(),
+      ]);
+      final vouchers = <String, FinTxn>{
+        for (final s in byAccount)
+          for (final d in s.docs)
+            if (((d.data()['invoiceAllocations'] as List?) ?? const [])
+                .isNotEmpty)
+              d.id: FinTxn.fromMap(d.id, d.data()),
+      };
+      for (final a in appliedToInvoice(doc.number, _loaded() ?? const [])) {
+        if (vouchers.containsKey(a.txn.id)) continue;
+        final d = await col.doc(a.txn.id).get();
+        if (d.exists) vouchers[d.id] = FinTxn.fromMap(d.id, d.data()!);
+      }
+      final lines = appliedToInvoice(doc.number, vouchers.values);
+      return (totalPkr: appliedTotalPkr(lines), lines: lines);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// What the invoice's live advance entry stands at; 0 when there is
+  /// none, null when it could not be read.
+  Future<num?> _liveAdvancePkr(String invoiceNumber) async {
+    try {
+      final found = await _db
+          .collection('finTxns')
+          .where('refNo', isEqualTo: '$invoiceNumber-ADV')
+          .where('voucher', isEqualTo: VoucherType.receipt.name)
+          .get();
+      return money2(found.docs
+          .where((d) => d.data()['voided'] != true)
+          .fold<num>(0, (s, d) => s + (d.data()['amountPkr'] as num? ?? 0)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [was] is the invoice as it stood before this save, and [isNew] says
+  /// this save made it.
   Future<void> _postInvoiceLedger(InvoiceDoc doc,
-      {String? invoiceId}) async {
+      {String? invoiceId, InvoiceDoc? was, bool isNew = false}) async {
     // Auto-post the sale: receivable up, service revenue up — against
     // the SEEDED chart ids ('ar', 'sales_<dept>') and the resolved
     // party, so the statement, balance and aging engines (which match
@@ -2049,8 +2292,60 @@ class AdminRepo {
       // advance-then-marked-paid (total − balance = the real advance),
       // and unpaid-then-marked-paid (total − total = 0, so the else
       // branch retracts instead of posting).
+      //
+      // Money applied with Excess Amount raises paidPkr as well and has a
+      // voucher of its own, in the ledger since the day it came in. Read
+      // as an advance, it went into the bank a second time on the next
+      // save (LINK-01), so it is subtracted too (advanceStep).
       final settledPkr = await _settledByReceipt(doc.number);
-      final advancePkr = doc.advanceGiven(settledPkr);
+      num liveAdvancePkr = 0, appliedPkr = 0;
+      // Not on a new invoice: nothing in the ledger can name a number
+      // that was given out a moment ago.
+      if (!isNew) {
+        final live = await _liveAdvancePkr(doc.number);
+        // With nothing received beyond the receipts and no advance entry
+        // there is no advance to work out, and the account's vouchers are
+        // not read.
+        final look = live != null && (doc.paidPkr > settledPkr || live > 0);
+        final applied = look
+            ? await excessAppliedTo(doc, partyId: partyId, was: was)
+            : null;
+        if (live == null || (look && applied == null)) {
+          throw AdvanceNotChanged('The money applied to ${doc.number} with '
+              'Excess Amount could not be read, so its advance entry was not '
+              'posted or changed. Save it again in a minute.');
+        }
+        liveAdvancePkr = live;
+        appliedPkr = applied?.totalPkr ?? 0;
+      }
+      final step = advanceStep(
+          paidPkr: doc.paidPkr,
+          receiptsPkr: settledPkr,
+          appliedPkr: appliedPkr,
+          liveAdvancePkr: liveAdvancePkr);
+      if (step.keep) {
+        final why = 'Its advance entry ${doc.number}-ADV '
+            '(Rs ${money(liveAdvancePkr)}) was left as it is: it may count '
+            'money applied with Excess Amount (Rs ${money(appliedPkr)}) a '
+            'second time. Do not void it; report ${doc.number} to the CEO, '
+            'who decides the correction.';
+        // No screen reads the flag the save leaves on the invoice, so the
+        // note goes where the CEO looks: History and the activity log.
+        await _logBestEffort(
+            'finance',
+            'Advance ${doc.number}-ADV left at Rs ${money(liveAdvancePkr)}: '
+                'money applied with Excess Amount (Rs ${money(appliedPkr)})');
+        if (invoiceId != null && invoiceId.isNotEmpty) {
+          unawaited(addRecordHistory(
+              recordId: invoiceId,
+              number: doc.number,
+              kind: 'invoice',
+              action: 'advance kept',
+              note: why));
+        }
+        throw AdvanceNotChanged(why);
+      }
+      final advancePkr = step.advancePkr;
       if (advancePkr > 0) {
         await autoPost(
           invoiceId: invoiceId,
@@ -2112,7 +2407,23 @@ class AdminRepo {
   /// A PAID invoice has a separate receipt DOCUMENT (INV to RCP number):
   /// that is its own row with its own delete — this one names it in the
   /// returned note so the operator knows it exists.
+  ///
+  /// Refused while money is applied to the invoice with Excess Amount:
+  /// the vouchers would go on naming an invoice that is not there, and
+  /// with no invoice to open, no screen could release their money. A
+  /// cancelled invoice can be deleted: its money was refunded when it
+  /// was cancelled and cannot be taken off it any more.
   Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+    if (doc.kind == 'invoice' && doc.status != 'cancelled') {
+      final applied = await excessAppliedTo(doc);
+      if (applied == null) {
+        throw StateError('Not deleted: the money applied with Excess Amount '
+            'could not be checked. Try again.');
+      }
+      if (applied.lines.isNotEmpty) {
+        throw StateError(deleteLockText(doc.number, applied.lines));
+      }
+    }
     final txns = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
@@ -2712,6 +3023,11 @@ class AdminRepo {
       }
       final liveTxn = FinTxn.fromMap(txn.id, txnSnap.data()!);
       final liveInv = InvoiceDoc.fromMap(invoice.id, invSnap.data()!);
+      // Voided on another screen while this window was open: its money
+      // is not in the books any more.
+      if (liveTxn.voided) {
+        throw StateError('Not applied: ${voucherName(liveTxn)} was voided.');
+      }
       final source = ExcessSource(
           liveTxn, money2(liveTxn.amountPkr),
           money2(liveTxn.allocatedToInvoicesPkr));
@@ -2733,17 +3049,103 @@ class AdminRepo {
           'paidAt': DateTime.now().toUtc().toIso8601String(),
       });
     });
+    final ref = txn.refNo.isEmpty ? txn.id : txn.refNo;
+    // A credit note, a journal or a transfer is not a payment, and the
+    // history does not call it one.
+    final credited = txn.voucher != VoucherType.receipt;
     unawaited(addRecordHistory(
         recordId: invoice.id,
         number: invoice.number,
         kind: 'invoice',
-        action: 'payment',
+        action: credited ? 'credited' : 'payment',
         changes: [
-          (field: 'Paid', from: 'Rs ${invoice.paidPkr}',
-              to: 'Rs ${money2(invoice.paidPkr + amount)}'),
+          (field: 'Paid', from: 'Rs ${money(invoice.paidPkr)}',
+              to: 'Rs ${money(invoice.paidPkr + amount)}'),
         ],
-        note: 'Rs $amount allocated from excess payment '
-            '${txn.refNo.isEmpty ? txn.id : txn.refNo}'));
+        note: credited
+            ? 'Rs ${money(amount)} credited from ${excessLabel(txn)} $ref '
+                '(Excess Amount)'
+            : 'Rs ${money(amount)} allocated from excess payment $ref'));
+  }
+
+  /// Takes the money [txn] applied to [invoice] off it again: the whole
+  /// amount, whether it was applied once or more often. The voucher loses
+  /// its link to the invoice, so its money is waiting on the account once
+  /// more, and the invoice's Paid goes down by the same amount. Nothing
+  /// is posted: the money itself never moved.
+  ///
+  /// Refused on a cancelled invoice, whose money was refunded when it was
+  /// cancelled, and for a voucher of a closed month ([books], fetched by
+  /// the caller; the database refuses it too). It works on a voucher that
+  /// is void already, which could happen before voiding was refused.
+  Future<void> takeOffExcessAllocation({
+    required FinTxn txn,
+    required InvoiceDoc invoice,
+    Books? books,
+  }) async {
+    final name = voucherName(txn);
+    if (books?.isClosed(txn.date) ?? false) {
+      final month = monthName(monthKey(txn.date));
+      throw StateError('$name is dated '
+          '${DateFormat('d MMM yyyy').format(txn.date)} and $month is '
+          'closed, so its money cannot be taken off. Ask the CEO to reopen '
+          '${month.split(' ').first}.');
+    }
+    // What the other vouchers keep on the invoice: Paid never goes below
+    // it (paidAfterTakeOff).
+    final applied = await excessAppliedTo(invoice);
+    if (applied == null) {
+      throw StateError('Not taken off: the money applied to '
+          '${invoice.number} with Excess Amount could not be read just now. '
+          'Try again in a minute.');
+    }
+    final stays = appliedTotalPkr([
+      for (final a in applied.lines)
+        if (a.txn.id != txn.id) a,
+    ]);
+    final done = await _db.runTransaction((tx) async {
+      final txnRef = _db.collection('finTxns').doc(txn.id);
+      final invRef = _db.collection('invoices').doc(invoice.id);
+      final txnSnap = await tx.get(txnRef);
+      final invSnap = await tx.get(invRef);
+      if (!txnSnap.exists) throw StateError('The voucher no longer exists.');
+      if (!invSnap.exists) throw StateError('The invoice no longer exists.');
+      final liveTxn = FinTxn.fromMap(txn.id, txnSnap.data()!);
+      final liveInv = InvoiceDoc.fromMap(invoice.id, invSnap.data()!);
+      if (liveInv.status == 'cancelled') {
+        throw StateError(takeOffCancelledText(liveInv.number));
+      }
+      final off = appliedTotalPkr(appliedToInvoice(liveInv.number, [liveTxn]));
+      if (off == 0) {
+        throw StateError('Nothing from $name is applied to '
+            '${liveInv.number} any more.');
+      }
+      final left = paidAfterTakeOff(liveInv, off, stillAppliedPkr: stays);
+      tx.update(txnRef, {
+        'invoiceAllocations': [
+          for (final a in liveTxn.invoiceAllocations)
+            if (a.invoiceNumber != liveInv.number)
+              {
+                'invoiceNumber': a.invoiceNumber,
+                'amountPkr': money2(a.amountPkr),
+              },
+        ],
+      });
+      tx.update(invRef, {'paidPkr': left.paidPkr, 'status': left.status});
+      return (off: off, from: liveInv.paidPkr, to: left.paidPkr);
+    });
+    unawaited(addRecordHistory(
+        recordId: invoice.id,
+        number: invoice.number,
+        kind: 'invoice',
+        action: 'taken off',
+        changes: [
+          (field: 'Paid', from: 'Rs ${money(done.from)}',
+              to: 'Rs ${money(done.to)}'),
+        ],
+        note: 'Rs ${money(done.off)} from '
+            '${txn.refNo.isEmpty ? txn.id : txn.refNo} taken off '
+            '(Excess Amount)'));
   }
 
   void _paymentHistory(
@@ -2980,5 +3382,10 @@ class AdminRepo {
 final adminRepoProvider = Provider<AdminRepo>((ref) {
   final me = ref.watch(staffSelfProvider).value;
   return AdminRepo(me,
-      canApprovePostings: ref.watch(finPermsProvider).can('approve'));
+      canApprovePostings: ref.watch(finPermsProvider).can('approve'),
+      // Looked at, never asked for: reading a provider nobody uses would
+      // start downloading the whole ledger, for a Sales login too.
+      loadedLedger: () => ref.mounted && ref.exists(finTxnsProvider)
+          ? ref.read(finTxnsProvider).value
+          : null);
 });
