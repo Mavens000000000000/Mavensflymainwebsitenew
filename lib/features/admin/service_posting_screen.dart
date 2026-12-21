@@ -1601,6 +1601,23 @@ class _EntryDialogState extends State<_EntryDialog> {
                 : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
                     '${moneyPkr(done.amountPkr)}.');
       } else {
+        // Only what was changed here: the rest may have been corrected
+        // elsewhere since this list was read.
+        final dated = visa &&
+            (_departure !=
+                    (r.travelDeparture.isNotEmpty
+                        ? r.travelDeparture
+                        : r.text('travelDate')) ||
+                _return !=
+                    (r.travelReturn.isNotEmpty
+                        ? r.travelReturn
+                        : r.text('returnDate')));
+        fields.removeWhere((key, v) =>
+            visa && (key == 'travelDate' || key == 'returnDate')
+                ? !dated
+                : v.trim() ==
+                    (key == 'salePkr' && r.salePkr == 0 ? '' : r.text(key))
+                        .trim());
         final errors = await widget.api.update(r.id, fields);
         if (errors.isNotEmpty) {
           if (mounted) {
@@ -1610,6 +1627,11 @@ class _EntryDialogState extends State<_EntryDialog> {
             });
           }
           return;
+        }
+        // The account goes on the entry first: it is kept when the
+        // posting does not go through, and can be taken off again.
+        if (_agentId != r.agentId) {
+          await widget.api.allocate([r.id], _agentId);
         }
         if (_agentId.isEmpty) {
           if (!mounted) return;
@@ -1622,27 +1644,14 @@ class _EntryDialogState extends State<_EntryDialog> {
         // account at once (owner, 22 Dec). Before, save only
         // allocated the agent, so the row stayed stuck in Unposted
         // with no confirmation and nothing seemed to move.
-        final sale = num.tryParse(
-                (fields['salePkr'] ?? '').replaceAll(',', '')) ??
-            r.salePkr;
-        if (sale <= 0) {
-          if (mounted) {
-            setState(() {
-              _error = 'Saved, but not posted: add the selling rate '
-                  'first, then save again to post it into the '
-                  'account.';
-              _saving = false;
-            });
-          }
-          return;
-        }
         final PostingOutcome outcome;
         try {
+          // At the rate just saved, as the server read it: this window
+          // must not send its own reading of the box.
           outcome = await widget.api.post([r.id],
               agentId: _agentId,
-              rates: {r.id: sale},
-              departure: visa ? _departure : '',
-              returnDate: visa ? _return : '');
+              departure: dated ? _departure : '',
+              returnDate: dated ? _return : '');
         } on PostingFailure catch (e) {
           if (mounted) {
             setState(() {
