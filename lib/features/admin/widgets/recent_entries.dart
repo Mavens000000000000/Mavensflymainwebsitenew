@@ -7,8 +7,20 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/format.dart';
 import '../../../data/finance_providers.dart';
+import '../../../data/invoice_costs.dart'
+    show costStatementDetails, linkedInvoiceOf;
+import '../../../data/models/cms_models.dart' show Department, InvoiceDoc;
 import '../../../data/models/finance_models.dart';
-import '../admin_finance.dart' show showVoucherDetail;
+import '../admin_finance.dart'
+    show
+        editVoucherEntry,
+        printVoucherEntry,
+        showVoucherDetail,
+        voidVoucherEntry;
+import '../admin_providers.dart'
+    show finPermsProvider, invoicesProvider, staffSelfProvider;
+import '../invoice_costs_dialog.dart'
+    show canAllocateCosts, showInvoiceCosts;
 
 /// One recent posting, grouped: a compound journal's legs are one
 /// entry, a vendor bill is one entry, whatever was posted last.
@@ -96,6 +108,18 @@ class RecentEntriesCard extends ConsumerWidget {
     };
     final recent = recentEntries(txns,
         accountNames: accounts, partyNames: parties);
+    // Same actions as inside the entry popup, on the row itself
+    // (owner, 22 Dec): view, edit, print, void — and Costs on a
+    // vendor bill. Role rules identical to the popup.
+    final perms = ref.watch(finPermsProvider);
+    final me = ref.watch(staffSelfProvider).value;
+    final canEdit = canEditStatementEntries(
+      isCeo: me?.department == Department.superAdmin,
+      worksAccounts: me?.worksAccounts ?? false,
+      staffRole: me?.role ?? '',
+      finance: perms,
+    );
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final d = DateFormat('d MMM, h:mm a');
     return Container(
       key: const ValueKey('posting-recent-entries'),
@@ -114,7 +138,7 @@ class RecentEntriesCard extends ConsumerWidget {
               style: AppType.body().copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
           Expanded(
-            child: Text('whatever was posted last — click to open / edit',
+            child: Text('whatever was posted last — click to open — view, edit, print, void on the row',
                 style: AppType.bodySmall(color: cc.textTertiary)),
           ),
         ]),
@@ -138,10 +162,16 @@ class RecentEntriesCard extends ConsumerWidget {
                   ),
                   Expanded(
                     child: Text(
-                      [
-                        if (e.ref.isNotEmpty) e.ref,
-                        if (e.detail.isNotEmpty) e.detail,
-                      ].join(' · '),
+                      // A vendor bill reads clean here too: bill,
+                      // invoice, passengers, per-pax costing — not
+                      // the raw posted description.
+                      costStatementDetails(e.first, docs).isNotEmpty
+                          ? costStatementDetails(e.first, docs)
+                              .join(' · ')
+                          : [
+                              if (e.ref.isNotEmpty) e.ref,
+                              if (e.detail.isNotEmpty) e.detail,
+                            ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppType.bodySmall(),
@@ -159,6 +189,56 @@ class RecentEntriesCard extends ConsumerWidget {
                         style: AppType.bodySmall(color: cc.textPrimary)
                             .copyWith(fontWeight: FontWeight.w700)),
                   ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    key: ValueKey('posting-recent-view-$i'),
+                    tooltip: 'View entry',
+                    iconSize: 17,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.visibility_outlined, color: cc.ink600),
+                    onPressed: () => showVoucherDetail(context, e.first),
+                  ),
+                  if (canEdit)
+                    IconButton(
+                      key: ValueKey('posting-recent-edit-$i'),
+                      tooltip: 'Edit entry',
+                      iconSize: 17,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.edit_outlined, color: cc.ink600),
+                      onPressed: () =>
+                          editVoucherEntry(context, ref, e.first),
+                    ),
+                  if (linkedInvoiceOf(e.first, docs) case final doc?
+                      when canAllocateCosts(me))
+                    IconButton(
+                      key: ValueKey('posting-recent-costs-$i'),
+                      tooltip: 'Costs and vendors',
+                      iconSize: 17,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.price_change_outlined,
+                          color: cc.ink600),
+                      onPressed: () => showInvoiceCosts(context, doc),
+                    ),
+                  if (perms.can('export'))
+                    IconButton(
+                      key: ValueKey('posting-recent-print-$i'),
+                      tooltip: 'Print voucher',
+                      iconSize: 17,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.print_outlined, color: cc.ink600),
+                      onPressed: () =>
+                          printVoucherEntry(context, ref, e.first),
+                    ),
+                  if (canEdit || perms.can('void'))
+                    IconButton(
+                      key: ValueKey('posting-recent-void-$i'),
+                      tooltip: 'Void entry (kept for audit)',
+                      iconSize: 17,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.block_outlined, color: cc.error),
+                      onPressed: () =>
+                          voidVoucherEntry(context, ref, e.first),
+                    ),
                 ]),
               ),
             ),
