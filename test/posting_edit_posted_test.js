@@ -68,4 +68,41 @@ assert.strictEqual(pub.edits[0].fromAgent, "Al Noor Travels");
 assert.strictEqual(pub.edits[0].toAmountPkr, 40000);
 assert.strictEqual(pub.invoiceTotalPkr, 40000);
 
+// Old posted row linked through an invoice (owner screenshot 21 Dec):
+// no agentName, no salePkr, no posting ref on the row — account, rate
+// and reference resolve from the invoice, nothing invented.
+const old = sp.publicRow("row-rayyan", {
+  service: "visa", state: "imported",
+  fields: { name: "Muhammad Rayyan", passportNumber: "CA9109191",
+    visaType: "Umrah Visa", gender: "Male" },
+  posting: { invoice: "MF-INV-20261221-0018", via: "invoice",
+    account: "agent", by: "areebatariq080@gmail.com",
+    at: "2026-12-21T16:33:00Z" },
+}, { number: "MF-INV-20261221-0018", customerName: "Gill Travel",
+  agentId: "AG9", paidPkr: 0,
+  items: [{ title: "Umrah visa — Muhammad Rayyan", qty: 1,
+    unitPkr: 35420,
+    details: [{ l: "Passport number", v: "CA9109191" }] }] }, 0);
+assert.strictEqual(old.agentName, "Gill Travel");
+assert.strictEqual(old.agentId, "AG9");
+assert.strictEqual(old.fields.salePkr, 35420);
+assert.strictEqual(old.posting.amountPkr, 35420);
+assert.strictEqual(old.posting.ref, "Posted via invoice");
+assert.strictEqual(old.invoiceTotalPkr, 35420);
+assert.strictEqual(old.fields.nationality, undefined);
+
+// A shared invoice: the rate is this traveller's own line, found by
+// passport, not a neighbour's; an unidentifiable line stays blank.
+const shared = sp.publicRow("row-b", {
+  service: "visa", state: "imported",
+  fields: { name: "Bibi Tuba", passportNumber: "AE7091991" },
+  posting: { invoice: "MF-INV-2", via: "invoice", by: "x", at: "" },
+}, { customerName: "Al Noor Travels", paidPkr: 0, items: [
+  { title: "Umrah visa", qty: 1, unitPkr: 45000,
+    details: [{ l: "Passport number", v: "CA9109191" }] },
+  { title: "Umrah visa", qty: 1, unitPkr: 38000,
+    details: [{ l: "Passport number", v: "AE7091991" }] }] }, 0);
+assert.strictEqual(shared.fields.salePkr, 38000);
+assert.strictEqual(shared.agentName, "Al Noor Travels");
+
 console.log("posting edit-posted: all checks passed");

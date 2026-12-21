@@ -599,21 +599,65 @@ function invoiceItem(service, row, rowId) {
     details, ...(rowId ? { postingRowId: rowId } : {}) };
 }
 
+/**
+ * The invoice line that carries this row, for rows posted before the
+ * line was stamped with the row id: the stamped line, else the line
+ * naming this traveller (title or a detail), else the invoice's only
+ * line. Null when nothing identifies it — never a guess.
+ */
+function lineForRow(id, r, invoice) {
+  const items = invoice && Array.isArray(invoice.items) ? invoice.items : [];
+  const stamped = items.find((i) => i &&
+    (i.postingRowId === id || i.rowId === id || i.rowId === `row:${id}`));
+  if (stamped) return stamped;
+  const f = r.fields || {};
+  const name = String(f.name || "").trim().toLowerCase();
+  const passport = String(f.passportNumber || f.passport || "")
+    .trim().toLowerCase();
+  const named = items.filter((i) => {
+    if (!i) return false;
+    const hay = [i.title || "",
+      ...(Array.isArray(i.details) ? i.details.map((x) => x && x.v) : [])]
+      .join(" ").toLowerCase();
+    return (passport && hay.includes(passport)) ||
+      (name && hay.includes(name));
+  });
+  if (named.length === 1) return named[0];
+  return items.length === 1 ? items[0] : null;
+}
+
 /** What the console is shown of one stored row. */
 function publicRow(id, d, invoice, submittedPkr) {
   const r = d || {};
+  const inv = invoice || {};
+  // Rows linked through an invoice (picked into it, or posted by the
+  // traveller register) never had the account, rate or reference
+  // stamped on the row — those live on the invoice. Resolve them
+  // here so a posted entry never shows blank account/rate/reference
+  // while its invoice carries them. Fields truly empty stay empty.
+  const line = r.posting && r.posting.invoice ? lineForRow(id, r, inv) : null;
+  const rate = Number((r.fields || {}).salePkr) ||
+    Number((r.posting || {}).amountPkr) ||
+    (line ? Number(line.unitPkr) || 0 : 0);
+  const fields = rate > 0 && !(Number((r.fields || {}).salePkr) > 0)
+    ? { ...(r.fields || {}), salePkr: rate } : (r.fields || {});
+  const account = r.agentName ||
+    (r.customer ? `${r.customer} (customer)` : "") ||
+    String(inv.customerName || inv.agencyName || "").trim();
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
-    fields: r.fields || {}, errors: Array.isArray(r.errors) ? r.errors : [],
+    fields, errors: Array.isArray(r.errors) ? r.errors : [],
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
-    agentId: r.agentId || "",
-    agentName: r.agentName || (r.customer ? `${r.customer} (customer)` : ""),
+    agentId: r.agentId || inv.agentId || "",
+    agentName: account,
     allocatedBy: r.allocatedBy || "", allocatedAt: r.allocatedAt || "",
     importedBy: r.importedBy || "", importedAt: r.importedAt || "",
     source: r.source || "",
     posting: r.posting ? {
-      ref: r.posting.ref || "", invoice: r.posting.invoice || "",
-      amountPkr: r.posting.amountPkr || 0,
+      ref: r.posting.ref || inv.postingRef ||
+        (r.posting.via === "invoice" ? "Posted via invoice" : ""),
+      invoice: r.posting.invoice || "",
+      amountPkr: r.posting.amountPkr || rate || 0,
       by: r.posting.byName || r.posting.by || "",
       at: r.posting.at || "" } : null,
     reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({

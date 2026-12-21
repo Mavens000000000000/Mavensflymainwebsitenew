@@ -225,6 +225,11 @@ void main() {
     await t.tap(find.byKey(const ValueKey('posting-view-1')));
     await t.pumpAndSettle();
     expect(find.text('ACCOUNT & AMOUNT'), findsOneWidget);
+    // Account, selling rate and posting reference are never blank on
+    // a posted row (owner screenshot 21 Dec: all three showed —).
+    expect(find.text('Al Noor Travels'), findsWidgets);
+    expect(find.textContaining('45,000'), findsWidgets);
+    expect(find.text('MF-PST-20261220-0004'), findsOneWidget);
     expect(find.byKey(const ValueKey('posting-entry-edit')), findsOneWidget);
     await _shot(t, '02-view-popup-full-detail.png');
     await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
