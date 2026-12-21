@@ -1595,6 +1595,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
             VendorField(
                 controller: _supplier,
                 service: _kind,
+                vendorId: _supplierId,
                 onPicked: (id) => _supplierId = id),
             _dateRow(spec.startLabel, _start,
                 (d) => setState(() => _start = d)),

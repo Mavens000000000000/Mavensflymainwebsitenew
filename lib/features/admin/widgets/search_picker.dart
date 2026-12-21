@@ -100,36 +100,64 @@ class SearchPickerField extends StatelessWidget {
       if (picked != null) onChanged?.call(picked);
     }
 
-    return InkWell(
+    return PickerBox(
       onTap: onChanged == null ? null : open,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          isDense: true,
-          contentPadding: around.copyWith(top: 7, bottom: 7),
-          enabled: onChanged != null,
-          errorText: errorText,
-          floatingLabelBehavior: FloatingLabelBehavior.always,
-          suffixIcon: const Icon(Icons.search, size: 18),
-        ),
-        child: Text.rich(
-            TextSpan(children: [
-              if (chosen != null && chosen.code.isNotEmpty)
-                TextSpan(
-                    text: '${chosen.code} · ',
-                    style: TextStyle(color: cc.textSecondary)),
-              TextSpan(text: chosen?.title ?? hint),
-            ]),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.body(
-                    color: chosen == null ? cc.textTertiary : cc.textPrimary)
-                .copyWith(
-                    fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w600)),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding: around.copyWith(top: 7, bottom: 7),
+        enabled: onChanged != null,
+        errorText: errorText,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        suffixIcon: const Icon(Icons.search, size: 18),
       ),
+      child: Text.rich(
+          TextSpan(children: [
+            if (chosen != null && chosen.code.isNotEmpty)
+              TextSpan(
+                  text: '${chosen.code} · ',
+                  style: TextStyle(color: cc.textSecondary)),
+            TextSpan(text: chosen?.title ?? hint),
+          ]),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.body(
+                  color: chosen == null ? cc.textTertiary : cc.textPrimary)
+              .copyWith(
+                  fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w600)),
     );
   }
+}
+
+/// The closed box of a chooser. A tap, Enter or Space opens it, and it
+/// is drawn like any other box in use when the Tab key has reached it.
+class PickerBox extends StatefulWidget {
+  const PickerBox(
+      {super.key,
+      required this.decoration,
+      required this.onTap,
+      required this.child});
+  final InputDecoration decoration;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<PickerBox> createState() => _PickerBoxState();
+}
+
+class _PickerBoxState extends State<PickerBox> {
+  bool _reached = false;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: widget.onTap,
+        onFocusChange: (on) => setState(() => _reached = on),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        child: InputDecorator(
+            isFocused: _reached,
+            decoration: widget.decoration,
+            child: widget.child),
+      );
 }
 
 /// Opens the big account popup card. Returns the chosen id, '' for the
@@ -263,6 +291,9 @@ class _SearchState extends State<_Search> {
   late final _hay = [for (final o in widget.options) o.haystack];
   late final _digits = [for (final o in widget.options) o.digits];
   late final _codes = [for (final o in widget.options) _bare(o.code)];
+  late final _names = [
+    for (final o in widget.options) o.title.trim().toLowerCase(),
+  ];
   static final _number = RegExp(r'^[0-9+().\s-]+$');
 
   static String _bare(String code) =>
@@ -306,13 +337,14 @@ class _SearchState extends State<_Search> {
           final d = number(w);
           return d.length >= 4 && _digits[i].contains(d);
         });
-    // The account whose code was typed stands first, however it was
-    // written (cu-0001, CU 0001), then those whose code has the number.
+    // The account whose code or name was typed in full stands first,
+    // however the code was written (cu-0001, CU 0001), then those whose
+    // code has the number.
     final code = _bare(typed);
     final hits = <PickOption>[], named = <PickOption>[], same = <PickOption>[];
     for (var i = 0; i < widget.options.length; i++) {
       final c = _codes[i];
-      if (c.isNotEmpty && c == code) {
+      if (c.isNotEmpty && c == code || _names[i] == typed) {
         named.add(widget.options[i]);
       } else if (hit(i)) {
         (c.isNotEmpty && c.replaceFirst(RegExp('^[a-z]+'), '') == code

@@ -11,6 +11,7 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../data/models/finance_models.dart';
 import 'posting_ui.dart';
+import 'search_picker.dart' show PickerBox;
 
 Color accountTypeColor(AccountType t) => switch (t) {
       AccountType.asset => cc.info,
@@ -62,37 +63,34 @@ class AccountPickerField extends StatelessWidget {
       if (picked != null) onChanged(picked);
     }
 
-    return InkWell(
+    return PickerBox(
       onTap: open,
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          isDense: true,
-          floatingLabelBehavior: FloatingLabelBehavior.always,
-          suffixIcon: const Icon(Icons.search, size: 18),
-        ),
-        child: Row(children: [
-          Expanded(
-            child: Text(
-                chosen?.name ??
-                    ((value ?? '').isEmpty && allLabel != null
-                        ? allLabel!
-                        : hint),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.body(
-                        color: chosen == null && allLabel == null
-                            ? cc.textTertiary
-                            : cc.textPrimary)
-                    .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
-          ),
-          if (chosen != null) ...[
-            const SizedBox(width: 8),
-            TypeTag(chosen.type.label, accountTypeColor(chosen.type)),
-          ],
-        ]),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        suffixIcon: const Icon(Icons.search, size: 18),
       ),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+              chosen?.name ??
+                  ((value ?? '').isEmpty && allLabel != null
+                      ? allLabel!
+                      : hint),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.body(
+                      color: chosen == null && allLabel == null
+                          ? cc.textTertiary
+                          : cc.textPrimary)
+                  .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        ),
+        if (chosen != null) ...[
+          const SizedBox(width: 8),
+          TypeTag(chosen.type.label, accountTypeColor(chosen.type)),
+        ],
+      ]),
     );
   }
 }
@@ -121,15 +119,86 @@ class _AccountSearch extends StatefulWidget {
 
 class _AccountSearchState extends State<_AccountSearch> {
   final _query = TextEditingController();
+  final _focus = FocusNode();
   final _scroll = ScrollController();
   AccountType? _type;
-  int _at = 0;
+  late int _at = _first();
+
+  /// How high the rows and the headings between them are, so that the
+  /// marked row can be brought in sight.
+  double _row = 48, _heading = 32;
+
+  bool get _nothingTyped => _query.text.trim().isEmpty;
+
+  /// The row marked when the card opens and after every letter: the
+  /// account whose name was typed in full, else the first match, or with
+  /// nothing typed the account already chosen. No account chosen, no
+  /// row: Enter never takes one nobody asked for.
+  int _first() {
+    if (_nothingTyped) {
+      return _shown.indexWhere((a) => (a?.id ?? '') == widget.selected);
+    }
+    final typed = _query.text.trim().toLowerCase();
+    final named =
+        _shown.indexWhere((a) => a?.name.trim().toLowerCase() == typed);
+    return named < 0 ? 0 : named;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _showSoon();
+  }
 
   @override
   void dispose() {
     _query.dispose();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// The list changed: another row is marked, and it is in sight.
+  void _searched() {
+    setState(() => _at = _first());
+    _showSoon();
+  }
+
+  void _showSoon() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+
+  /// Brings the marked row to the middle of the list.
+  void _show({bool glide = false}) {
+    if (!mounted || !_scroll.hasClients) return;
+    var top = _at * _row;
+    AccountType? last;
+    for (final a in _shown.take(_at + 1)) {
+      if (a != null && a.type != last) top += _heading;
+      last = a?.type;
+    }
+    final room = _scroll.position.viewportDimension - _row;
+    final to = (top - room / 2).clamp(0.0, _scroll.position.maxScrollExtent);
+    if (glide) {
+      _scroll.animateTo(to,
+          duration: const Duration(milliseconds: 90), curve: Curves.easeOut);
+    } else {
+      _scroll.jumpTo(to);
+    }
+  }
+
+  /// Enter, or Done on a phone, takes the marked row.
+  void _done(List<FinAccount?> shown) {
+    if (_at < 0 || _at >= shown.length) {
+      // No row, no choice. On a computer the cursor stays in the search;
+      // on a phone Done has put the keyboard away.
+      if (MediaQuery.viewInsetsOf(context).bottom == 0) _focus.requestFocus();
+      return;
+    }
+    // Nothing typed, nothing moved: nothing was chosen anew.
+    if (_nothingTyped && (shown[_at]?.id ?? '') == widget.selected) {
+      return Navigator.pop(context);
+    }
+    _pick(shown[_at]);
   }
 
   late final _tree = accountTree(widget.accounts);
@@ -158,13 +227,7 @@ class _AccountSearchState extends State<_AccountSearch> {
   void _move(int by, int count) {
     if (count == 0) return;
     setState(() => _at = (_at + by).clamp(0, count - 1));
-    // Rows are 44 tall; headers add a little, so aim for the middle.
-    if (_scroll.hasClients) {
-      final target = (_at * 46.0 - 160)
-          .clamp(0.0, _scroll.position.maxScrollExtent);
-      _scroll.animateTo(target,
-          duration: const Duration(milliseconds: 90), curve: Curves.easeOut);
-    }
+    _show(glide: true);
   }
 
   void _pick(FinAccount? a) => Navigator.pop(context, a?.id ?? '');
@@ -190,20 +253,25 @@ class _AccountSearchState extends State<_AccountSearch> {
         selectedColor: cc.ink800,
         backgroundColor: cc.surface,
         side: BorderSide(color: on ? cc.ink800 : cc.line),
-        onSelected: (_) => setState(() {
+        onSelected: (_) {
           _type = t;
-          _at = 0;
-        }),
+          _searched();
+        },
       );
     }
 
+    final scale = MediaQuery.textScalerOf(context);
+    _row = 12 + scale.scale(36);
+    _heading = 16 + scale.scale(16);
     final rows = <Widget>[];
     AccountType? last;
     for (final (i, a) in shown.indexed) {
       if (a != null && a.type != last) {
         last = a.type;
-        rows.add(Padding(
+        rows.add(Container(
+          height: _heading,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          alignment: Alignment.bottomLeft,
           child: Text(_plural[a.type]!.toUpperCase(),
               style: AppType.eyebrow(color: cc.textTertiary)
                   .copyWith(fontSize: 10.5)),
@@ -213,15 +281,18 @@ class _AccountSearchState extends State<_AccountSearch> {
       final current = (a?.id ?? '') == widget.selected;
       rows.add(Material(
         color: active ? cc.gold100 : Colors.transparent,
-        child: InkWell(
+        // A row is marked by a mouse that moves, not by one that lies
+        // where the list happens to change.
+        child: MouseRegion(
+          onHover: (e) {
+            if (e.delta != Offset.zero && _at != i) setState(() => _at = i);
+          },
+          child: InkWell(
           key: ValueKey('account-option-${a?.id ?? 'all'}'),
           onTap: () => _pick(a),
-          onHover: (h) {
-            if (h && _at != i) setState(() => _at = i);
-          },
           child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            height: _row,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(children: [
               if (a != null && _node[a.id]!.depth > 0)
                 const SizedBox(width: 22),
@@ -257,7 +328,14 @@ class _AccountSearchState extends State<_AccountSearch> {
                       // Two accounts with one name are told apart by
                       // their code.
                       if (a != null && (names[a.name] ?? 0) > 1)
-                        Text('Code ${a.id}',
+                        Text(
+                            // A bank account's id is the database's own:
+                            // its number says more.
+                            a.isCash && a.notes.isNotEmpty
+                                ? a.notes
+                                : 'Code ${a.id}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppType.bodySmall(color: cc.textTertiary)
                                 .copyWith(fontSize: 11))
                       else if (a != null &&
@@ -279,7 +357,7 @@ class _AccountSearchState extends State<_AccountSearch> {
               ],
             ]),
           ),
-        ),
+        )),
       ));
     }
 
@@ -342,12 +420,11 @@ class _AccountSearchState extends State<_AccountSearch> {
               child: TextField(
                 key: const ValueKey('account-search'),
                 controller: _query,
+                focusNode: _focus,
                 autofocus: true,
                 textInputAction: TextInputAction.done,
-                onChanged: (_) => setState(() => _at = 0),
-                onSubmitted: (_) {
-                  if (shown.isNotEmpty) _pick(shown[_at]);
-                },
+                onChanged: (_) => _searched(),
+                onSubmitted: (_) => _done(shown),
                 decoration: InputDecoration(
                   hintText: 'Type an account name or code',
                   prefixIcon: const Icon(Icons.search, size: 20),
@@ -356,10 +433,10 @@ class _AccountSearchState extends State<_AccountSearch> {
                       : IconButton(
                           tooltip: 'Clear',
                           icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setState(() {
-                                _query.clear();
-                                _at = 0;
-                              })),
+                          onPressed: () {
+                            _query.clear();
+                            _searched();
+                          }),
                 ),
               ),
             ),

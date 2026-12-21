@@ -189,8 +189,23 @@ class EntrySection extends StatelessWidget {
       );
 }
 
-bool _looksLikeCash(FinAccount a) =>
-    a.id == kCashId || a.name.toLowerCase().contains('cash');
+/// Cash, Bank or Wallet: what the account was opened as (its notes begin
+/// with that word), else what its name says.
+String cashKind(FinAccount a) {
+  final opened = a.notes.split('·').first.trim();
+  if (const ['Cash', 'Bank', 'Wallet'].contains(opened)) return opened;
+  final name = a.name.toLowerCase();
+  if (RegExp('jazzcash|easypaisa|wallet').hasMatch(name)) return 'Wallet';
+  return a.id == kCashId || name.contains('cash') ? 'Cash' : 'Bank';
+}
+
+/// The popup row of a cash or bank account. It has no code: its id is
+/// the database's own and says nothing to a person. The account number
+/// kept in its notes finds it too.
+PickOption cashOption(FinAccount a) => PickOption(a.id, a.name,
+    subtitle: a.currency == 'PKR' ? '' : a.currency,
+    tag: cashKind(a),
+    search: a.notes);
 
 /// Which till or bank the money is in: every cash and bank account of
 /// the chart, and a door to add another (Meezan, UBL, JS, a wallet).
@@ -220,11 +235,7 @@ class CashAccountField extends ConsumerWidget {
       icon: Icons.account_balance_outlined,
       value: value,
       addLabel: 'Add a bank or cash account…',
-      options: [
-        for (final a in accounts)
-          PickOption(a.id, a.name,
-              subtitle: a.id, tag: _looksLikeCash(a) ? 'Cash' : 'Bank'),
-      ],
+      options: [for (final a in accounts) cashOption(a)],
       onChanged: (v) async {
         if (v != kPickerAddNew) return onChanged(v);
         final made = await showAddCashAccount(context, ref);

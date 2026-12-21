@@ -808,6 +808,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             final picked = await showSearchPicker(context,
                 title: 'Account',
                 icon: Icons.account_tree_outlined,
+                selected: '${options.indexWhere((o) =>
+                    o.accountId == l.accountId && o.partyId == l.partyId)}',
                 options: [
                   for (final (n, o) in options.indexed)
                     PickOption('$n', o.name,

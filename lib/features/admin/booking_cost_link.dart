@@ -352,6 +352,7 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
                 controller: _vendor,
                 service: widget.c.kind,
                 label: 'Vendor (name or code)',
+                vendorId: _vendorId,
                 onPicked: (id) {
                   if (id == _vendorId) return;
                   _vendorId = id;

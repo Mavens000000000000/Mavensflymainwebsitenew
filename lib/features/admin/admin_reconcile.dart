@@ -10,6 +10,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/entry_shell.dart' show cashOption;
 import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -145,10 +146,7 @@ class _BankReconcileScreenState
                 hint: 'Choose an account',
                 icon: Icons.account_balance_outlined,
                 value: _accountId ?? '',
-                options: [
-                  for (final a in accounts)
-                    PickOption(a.id, a.name, subtitle: a.id, tag: 'Bank'),
-                ],
+                options: [for (final a in accounts) cashOption(a)],
                 onChanged: (v) => setState(() => _accountId = v),
               ),
             ),

@@ -753,6 +753,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               controller: _vendorName,
               service: _vendorService,
               label: 'Vendor (bill posts to their account)',
+              vendorId: _vendorId,
               onPicked: (id) => setState(() => _vendorId = id),
             ),
             Padding(

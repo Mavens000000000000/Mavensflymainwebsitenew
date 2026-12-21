@@ -450,6 +450,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                           child: VendorField(
                               controller: _supplier,
                               service: _kind,
+                              vendorId: _supplierId,
                               onPicked: (id) => _supplierId = id)),
                       const SizedBox(width: AppSpace.sm),
                       Expanded(

@@ -92,6 +92,7 @@ class VendorField extends ConsumerStatefulWidget {
       {super.key,
       required this.controller,
       required this.onPicked,
+      this.vendorId = '',
       this.service = '',
       this.label = 'Supplier / vendor',
       this.canAdd = true});
@@ -101,6 +102,9 @@ class VendorField extends ConsumerStatefulWidget {
 
   /// The vendor's id; '' while what is typed is not in the master.
   final ValueChanged<String> onPicked;
+
+  /// The id the form holds: which vendor it is, where two have one name.
+  final String vendorId;
 
   /// hotel, flight, visa, transport…: its vendors are listed first.
   final String service;
@@ -118,6 +122,29 @@ class _VendorFieldState extends ConsumerState<VendorField> {
   /// The box was tapped and the vendors have not come yet.
   bool _waiting = false;
   String? _error;
+
+  /// The id the form was handed last, or came with.
+  late String _id = widget.vendorId;
+
+  void _hand(String id) {
+    _id = id;
+    widget.onPicked(id);
+  }
+
+  bool _inBox(VendorName v) =>
+      v.name.trim().toLowerCase() ==
+      widget.controller.text.trim().toLowerCase();
+
+  /// The vendor account behind the name in the box; null while there is
+  /// a name only.
+  VendorName? _chosen(List<VendorName> all) =>
+      all.where((v) => v.id == _id && _inBox(v)).firstOrNull;
+
+  @override
+  void didUpdateWidget(VendorField old) {
+    super.didUpdateWidget(old);
+    if (widget.vendorId != old.vendorId) _id = widget.vendorId;
+  }
 
   @override
   void dispose() {
@@ -188,7 +215,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
           name.text.trim(), widget.service,
           city: city.text.trim(), phone: phone.text.trim());
       widget.controller.text = v.name;
-      widget.onPicked(v.id);
+      _hand(v.id);
       ref.invalidate(vendorNamesProvider);
     } catch (e) {
       if (mounted) {
@@ -246,11 +273,10 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     }
     if (!mounted) return;
     setState(() => _waiting = false);
-    // What is typed and not yet a vendor goes on in the search.
-    var typed = widget.controller.text.trim();
-    if (all.any((v) => v.name.trim().toLowerCase() == typed.toLowerCase())) {
-      typed = '';
-    }
+    // The vendor in the box is marked. A name with no vendor account
+    // behind it yet goes on in the search.
+    final chosen = _chosen(all);
+    var typed = chosen == null ? widget.controller.text.trim() : '';
     final sorted = [...all]..sort((a, b) {
         final sa = _serves(a) ? 0 : 1, sb = _serves(b) ? 0 : 1;
         return sa != sb ? sa - sb : a.name.compareTo(b.name);
@@ -260,6 +286,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         icon: Icons.storefront_outlined,
         searchHint: 'Type a vendor name, code or city',
         initialQuery: typed,
+        selected: chosen?.id ?? '',
         onTyped: (t) => typed = t.trim(),
         addLabel: mayAdd ? 'Add new vendor…' : null,
         missing: mayAdd
@@ -282,7 +309,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     // On a phone the keyboard must not come back over the form.
     if (View.of(context).viewInsets.bottom > 0) _focus.unfocus();
     widget.controller.text = v.name;
-    widget.onPicked(v.id);
+    _hand(v.id);
     setState(() {});
   }
 
@@ -291,6 +318,9 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     final all = ref.watch(vendorNamesProvider).value ?? const <VendorName>[];
     // Asked for with the list, so both are there when the box is tapped.
     ref.watch(vendorCanAddProvider);
+    // Two vendors of one name: the code says which one this is.
+    final code =
+        all.where(_inBox).length > 1 ? _chosen(all)?.code ?? '' : '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -304,17 +334,15 @@ class _VendorFieldState extends ConsumerState<VendorField> {
             // A name typed out in full is that vendor, tapped or not:
             // left unlinked, the booking saved with a name and no
             // vendor account behind it.
-            final typed = all
-                .where((v) =>
-                    v.name.trim().toLowerCase() == t.trim().toLowerCase())
-                .toList();
-            widget.onPicked(typed.length == 1 ? typed.single.id : '');
+            final typed = all.where(_inBox).toList();
+            _hand(typed.length == 1 ? typed.single.id : '');
             setState(() {});
           },
           decoration: InputDecoration(
               labelText: widget.label,
               isDense: true,
               hintText: 'Search by vendor name or code',
+              helperText: code.isEmpty ? null : code,
               suffixIcon: _waiting
                   ? const Padding(
                       key: ValueKey('vendor-loading'),
