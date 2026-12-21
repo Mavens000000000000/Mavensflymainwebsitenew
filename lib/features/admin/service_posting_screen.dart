@@ -28,6 +28,7 @@ import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/recent_entries.dart';
 import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
@@ -880,6 +881,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
               }),
           const SizedBox(height: AppSpace.sm),
         ],
+        const RecentEntriesCard(),
+        const SizedBox(height: AppSpace.sm),
         // The work, in the order it is done. A step is a view of the
         // rows plus the one thing to do with them.
         LayoutBuilder(builder: (context, box) {
