@@ -3790,7 +3790,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     if (!bookOnly && !accountOnly)
                                       subHeadNames[subHeadIdOf(p)] ?? '',
                                     if (!bookOnly && !accountOnly)
-                                      'tap for ledger & aging',
+                                      _type == 'vendor'
+                                          ? 'tap for statement & ledger'
+                                          : 'tap for ledger & aging',
                                   ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -3836,6 +3838,27 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           .copyWith(fontSize: 10)),
                                 ],
                               ),
+                              // A labelled Statement button on every
+                              // vendor row (owner, 22 Dec): the door
+                              // was an unlabelled icon and Statements
+                              // offered no Vendors tab, so a vendor
+                              // statement/ledger could not be found.
+                              if (_type == 'vendor' && !bookOnly)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                      left: AppSpace.sm),
+                                  child: OutlinedButton.icon(
+                                    key: ValueKey(
+                                        'vendor-statement-${p.id}'),
+                                    onPressed: () =>
+                                        showPartyStatementDialog(
+                                            context, p),
+                                    icon: const Icon(
+                                        Icons.description_outlined,
+                                        size: 16),
+                                    label: const Text('Statement'),
+                                  ),
+                                ),
                               for (final a in <(
                                 String?,
                                 IconData,
