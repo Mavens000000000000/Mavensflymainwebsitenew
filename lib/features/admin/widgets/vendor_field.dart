@@ -112,15 +112,26 @@ class VendorField extends ConsumerStatefulWidget {
 }
 
 class _VendorFieldState extends ConsumerState<VendorField> {
+  final _focus = FocusNode();
   bool _adding = false;
+
+  /// The box was tapped and the vendors have not come yet.
+  bool _waiting = false;
   String? _error;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   String get _want => vendorServiceOf(widget.service);
 
   bool _serves(VendorName v) => _want.isNotEmpty && v.services.contains(_want);
 
-  Future<void> _add() async {
-    final name = TextEditingController(text: widget.controller.text.trim());
+  /// Adds a vendor; [typed] was searched for and is its name so far.
+  Future<void> _add(String typed) async {
+    final name = TextEditingController(text: typed);
     final city = TextEditingController();
     final phone = TextEditingController();
     final go = await showDialog<bool>(
@@ -189,26 +200,57 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     if (mounted) setState(() => _adding = false);
   }
 
+  /// The vendors, and whether this login may add one. Asked again after
+  /// a failure. A list that does not come is a failure after a while: it
+  /// goes on trying by itself, and the next tap may find it there.
+  Future<(List<VendorName>, bool)> _vendors() async {
+    if (ref.read(vendorNamesProvider).hasError) {
+      ref.invalidate(vendorNamesProvider);
+      ref.invalidate(vendorCanAddProvider);
+    }
+    final all = await ref
+        .read(vendorNamesProvider.future)
+        .timeout(const Duration(seconds: 10));
+    if (!mounted || !widget.canAdd) return (all, false);
+    // Both are asked for together, so this one is there by now too.
+    final mayAdd = await ref
+        .read(vendorCanAddProvider.future)
+        .timeout(const Duration(seconds: 2))
+        .catchError((_) => false);
+    return (all, mayAdd);
+  }
+
   /// The big popup card (owner, 22 Dec): every vendor in clean rows
   /// under a search bar — code or name typed brings the vendor up.
   /// This service's vendors come first.
-  Future<void> _browse(bool mayAdd) async {
+  Future<void> _browse() async {
+    // One popup, however often the box is tapped.
+    if (_adding || _waiting) return;
+    setState(() {
+      _waiting = true;
+      _error = null;
+    });
     final List<VendorName> all;
+    final bool mayAdd;
     try {
-      all = await ref.read(vendorNamesProvider.future);
+      (all, mayAdd) = await _vendors();
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'The vendor list could not be loaded. '
-            'Tap the box to try again.');
+        setState(() {
+          _waiting = false;
+          _error = 'The vendor list could not be loaded. '
+              'Tap the box to try again.';
+        });
       }
       return;
     }
     if (!mounted) return;
-    setState(() => _error = null);
+    setState(() => _waiting = false);
     // What is typed and not yet a vendor goes on in the search.
-    final typed = widget.controller.text.trim();
-    final linked = all.any((v) => v.name.trim().toLowerCase() ==
-        typed.toLowerCase());
+    var typed = widget.controller.text.trim();
+    if (all.any((v) => v.name.trim().toLowerCase() == typed.toLowerCase())) {
+      typed = '';
+    }
     final sorted = [...all]..sort((a, b) {
         final sa = _serves(a) ? 0 : 1, sb = _serves(b) ? 0 : 1;
         return sa != sb ? sa - sb : a.name.compareTo(b.name);
@@ -217,8 +259,12 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         title: widget.label,
         icon: Icons.storefront_outlined,
         searchHint: 'Type a vendor name, code or city',
-        initialQuery: linked ? '' : typed,
+        initialQuery: typed,
+        onTyped: (t) => typed = t.trim(),
         addLabel: mayAdd ? 'Add new vendor…' : null,
+        missing: mayAdd
+            ? ''
+            : 'Ask Accounts or your manager to add this vendor.',
         options: [
           for (final v in sorted)
             PickOption(v.id, v.name,
@@ -232,9 +278,11 @@ class _VendorFieldState extends ConsumerState<VendorField> {
                 search: v.services.join(' ')),
         ]);
     if (picked == null || !mounted) return;
-    if (picked == kPickerAddNew) return _add();
+    if (picked == kPickerAddNew) return _add(typed);
     final v = all.where((x) => x.id == picked).firstOrNull;
     if (v == null) return;
+    // On a phone the keyboard must not come back over the form.
+    if (View.of(context).viewInsets.bottom > 0) _focus.unfocus();
     widget.controller.text = v.name;
     widget.onPicked(v.id);
     setState(() {});
@@ -243,8 +291,8 @@ class _VendorFieldState extends ConsumerState<VendorField> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(vendorNamesProvider).value ?? const <VendorName>[];
-    final mayAdd =
-        widget.canAdd && (ref.watch(vendorCanAddProvider).value ?? false);
+    // Asked for with the list, so both are there when the box is tapped.
+    ref.watch(vendorCanAddProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -252,7 +300,8 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         TextField(
           key: const ValueKey('vendor-field'),
           controller: widget.controller,
-          onTap: _adding ? null : () => _browse(mayAdd),
+          focusNode: _focus,
+          onTap: _browse,
           onChanged: (t) {
             // A name typed out in full is that vendor, tapped or not:
             // left unlinked, the booking saved with a name and no
@@ -268,12 +317,22 @@ class _VendorFieldState extends ConsumerState<VendorField> {
               labelText: widget.label,
               isDense: true,
               hintText: 'Search by vendor name or code',
-              suffixIcon: IconButton(
-                key: const ValueKey('vendor-browse'),
-                tooltip: 'Choose a vendor',
-                icon: const Icon(Icons.search, size: 18),
-                onPressed: _adding ? null : () => _browse(mayAdd),
-              )),
+              suffixIcon: _waiting
+                  ? const Padding(
+                      key: ValueKey('vendor-loading'),
+                      padding: EdgeInsets.all(15),
+                      child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              semanticsLabel: 'Loading the vendors')))
+                  : IconButton(
+                      key: const ValueKey('vendor-browse'),
+                      tooltip: 'Choose a vendor',
+                      icon: const Icon(Icons.search, size: 18),
+                      onPressed: _adding ? null : _browse,
+                    )),
         ),
         if (_error != null)
           Padding(

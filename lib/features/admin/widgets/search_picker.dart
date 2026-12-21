@@ -103,6 +103,9 @@ class SearchPickerField extends StatelessWidget {
 /// Opens the big account popup card. Returns the chosen id, '' for the
 /// none choice, [kPickerAddNew] for add-new, or null when closed
 /// without choosing.
+///
+/// [initialQuery] is searched for at once, [onTyped] hears every change
+/// of the search, and [missing] is said when nothing matches.
 Future<String?> showSearchPicker(BuildContext context,
         {required List<PickOption> options,
         String selected = '',
@@ -111,6 +114,8 @@ Future<String?> showSearchPicker(BuildContext context,
         String? noneLabel,
         String? addLabel,
         String initialQuery = '',
+        ValueChanged<String>? onTyped,
+        String missing = '',
         IconData icon = Icons.person_outline}) =>
     showDialog<String>(
         context: context,
@@ -122,6 +127,8 @@ Future<String?> showSearchPicker(BuildContext context,
             addLabel: addLabel,
             searchHint: searchHint,
             initialQuery: initialQuery,
+            onTyped: onTyped,
+            missing: missing,
             icon: icon));
 
 class _Search extends StatefulWidget {
@@ -132,10 +139,13 @@ class _Search extends StatefulWidget {
       required this.searchHint,
       required this.icon,
       this.initialQuery = '',
+      this.onTyped,
+      this.missing = '',
       this.noneLabel,
       this.addLabel});
   final List<PickOption> options;
-  final String selected, title, searchHint, initialQuery;
+  final String selected, title, searchHint, initialQuery, missing;
+  final ValueChanged<String>? onTyped;
   final String? noneLabel, addLabel;
   final IconData icon;
 
@@ -145,17 +155,75 @@ class _Search extends StatefulWidget {
 
 class _SearchState extends State<_Search> {
   late final _query = TextEditingController(text: widget.initialQuery);
+  final _focus = FocusNode();
   final _scroll = ScrollController();
-  late int _at = widget.initialQuery.trim().isEmpty ? _start() : 0;
+  late int _at = _first();
 
-  /// The row marked when the card opens: the account already chosen, or
-  /// none, so Enter with nothing typed never changes the account.
-  int _start() {
+  /// Every row is this high, so the marked one can be brought in sight
+  /// in a list of thousands.
+  double _rowHeight = 60;
+
+  /// How much of the screen the phone's keyboard took at the last look.
+  double _keyboard = 0;
+
+  bool get _nothingTyped => _query.text.trim().isEmpty;
+
+  /// The row marked when the card opens and after every letter: the
+  /// first match, or with nothing typed the account already chosen. No
+  /// account chosen, no row: Enter never takes one nobody asked for.
+  int _first() {
+    if (!_nothingTyped) return 0;
     if (widget.selected.isEmpty) return -1;
     final n = widget.options.indexWhere((o) => o.id == widget.selected);
-    return n < 0
-        ? -1
-        : n + (widget.addLabel != null ? 1 : 0) + (widget.noneLabel != null ? 1 : 0);
+    if (n < 0) return -1;
+    return n +
+        (widget.addLabel != null ? 1 : 0) +
+        (widget.noneLabel != null ? 1 : 0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _showSoon();
+  }
+
+  /// The search changed: another row is marked, and it is in sight.
+  void _searched() {
+    widget.onTyped?.call(_query.text);
+    setState(() => _at = _first());
+    _showSoon();
+  }
+
+  void _showSoon() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+
+  /// Brings the marked row to the middle of the list.
+  void _show({bool glide = false}) {
+    if (!mounted || !_scroll.hasClients) return;
+    final room = _scroll.position.viewportDimension - _rowHeight;
+    final to = (_at * _rowHeight - room / 2)
+        .clamp(0.0, _scroll.position.maxScrollExtent);
+    if (glide) {
+      _scroll.animateTo(to,
+          duration: const Duration(milliseconds: 90), curve: Curves.easeOut);
+    } else {
+      _scroll.jumpTo(to);
+    }
+  }
+
+  /// Enter, or Done on a phone, takes the marked row.
+  void _done(List<PickOption> shown) {
+    if (_at < 0 || _at >= shown.length) {
+      // No row, no choice. On a computer the cursor stays in the search;
+      // on a phone Done has put the keyboard away.
+      if (MediaQuery.viewInsetsOf(context).bottom == 0) _focus.requestFocus();
+      return;
+    }
+    final id = shown[_at].id;
+    // Nothing typed, nothing moved: nothing was chosen anew, and a form
+    // that fills itself from its account must not do so again.
+    Navigator.pop(
+        context, _nothingTyped && id == widget.selected ? null : id);
   }
 
   /// Search text of every option, worked out once: a list of
@@ -169,6 +237,7 @@ class _SearchState extends State<_Search> {
   @override
   void dispose() {
     _query.dispose();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -204,12 +273,7 @@ class _SearchState extends State<_Search> {
   void _move(int by, int count) {
     if (count == 0) return;
     setState(() => _at = (_at + by).clamp(0, count - 1));
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-          (_at * 62.0 - 220).clamp(0.0, _scroll.position.maxScrollExtent),
-          duration: const Duration(milliseconds: 90),
-          curve: Curves.easeOut);
-    }
+    _show(glide: true);
   }
 
   String _initials(String title) {
@@ -228,6 +292,11 @@ class _SearchState extends State<_Search> {
     final shown = _shown;
     if (_at >= shown.length) _at = shown.isEmpty ? 0 : shown.length - 1;
     final screen = MediaQuery.sizeOf(context);
+    _rowHeight = 16 + MediaQuery.textScalerOf(context).scale(44);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // The keyboard came up and the list is lower now.
+    if (keyboard > _keyboard) _showSoon();
+    _keyboard = keyboard;
     final found = shown.where((o) => o.id.isNotEmpty && o.id != kPickerAddNew).length;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -290,15 +359,11 @@ class _SearchState extends State<_Search> {
               child: TextField(
                 key: const ValueKey('picker-search'),
                 controller: _query,
+                focusNode: _focus,
                 autofocus: true,
                 textInputAction: TextInputAction.done,
-                onChanged: (t) =>
-                    setState(() => _at = t.trim().isEmpty ? _start() : 0),
-                onSubmitted: (_) {
-                  if (_at >= 0 && _at < shown.length) {
-                    Navigator.pop(context, shown[_at].id);
-                  }
-                },
+                onChanged: (_) => _searched(),
+                onSubmitted: (_) => _done(shown),
                 decoration: InputDecoration(
                     hintText: widget.searchHint,
                     prefixIcon: const Icon(Icons.search, size: 20),
@@ -307,10 +372,10 @@ class _SearchState extends State<_Search> {
                         : IconButton(
                             tooltip: 'Clear',
                             icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() {
-                                  _query.clear();
-                                  _at = 0;
-                                }))),
+                            onPressed: () {
+                              _query.clear();
+                              _searched();
+                            })),
               ),
             ),
             Divider(height: 1, color: cc.line),
@@ -318,13 +383,18 @@ class _SearchState extends State<_Search> {
               child: shown.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(AppSpace.md),
-                      child: Text('Nothing matches "${_query.text}".',
+                      child: Text(
+                          _nothingTyped
+                              ? 'The list is empty.'
+                              : 'Nothing matches "${_query.text.trim()}".'
+                                  '${widget.missing.isEmpty ? '' : ' ${widget.missing}'}',
                           key: const ValueKey('picker-none'),
                           style: AppType.bodySmall(color: cc.textSecondary)),
                     )
                   : ListView.builder(
                       controller: _scroll,
                       shrinkWrap: true,
+                      itemExtent: _rowHeight,
                       itemCount: shown.length,
                       itemBuilder: (context, i) {
                         final o = shown[i];
@@ -342,8 +412,6 @@ class _SearchState extends State<_Search> {
                             key: ValueKey('picker-option-${o.id}'),
                             onTap: () => Navigator.pop(context, o.id),
                             child: Container(
-                              constraints:
-                                  const BoxConstraints(minHeight: 60),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 8),
                               decoration: BoxDecoration(
