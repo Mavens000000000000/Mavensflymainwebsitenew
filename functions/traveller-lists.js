@@ -143,6 +143,8 @@ function validatePostUse(body) {
       nationality: clip(t.nationality, 40),
       gender: genderOf(t.gender),
       account: clip(t.account, 120),
+      travelDate: isoDate(t.travelDate || t.departure || t.flightDate),
+      returnDate: isoDate(t.returnDate),
     });
   }
   if (!travellers.length) {

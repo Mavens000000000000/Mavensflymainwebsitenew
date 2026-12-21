@@ -189,6 +189,9 @@ class PostingRow {
     this.costVendor = '',
     this.costPkr = 0,
     this.importedBy = '',
+    this.travelDeparture = '',
+    this.travelReturn = '',
+    this.description = '',
   });
 
   /// Every reason it is not posted yet, as the badges word them.
@@ -204,6 +207,22 @@ class PostingRow {
   final String costVendor;
   final num costPkr;
   final String importedBy;
+
+  /// Travelling dates as Visa Travel Tracking reads them.
+  final String travelDeparture;
+  final String travelReturn;
+
+  /// Extra information written at posting, shown on the invoice.
+  final String description;
+  bool get hasTravelDeparture =>
+      travelDeparture.isNotEmpty || text('travelDate').isNotEmpty;
+  bool get hasTravelReturn =>
+      travelReturn.isNotEmpty || text('returnDate').isNotEmpty;
+
+  /// Either date missing: tracking cannot count the visa whole, so
+  /// the row carries the big red alert (owner, 21 Dec).
+  bool get missingTravelDates => !hasTravelDeparture || !hasTravelReturn;
+  bool get travelDatesIncomplete => hasTravelDeparture != hasTravelReturn;
 
   final String id;
   final int line;
@@ -260,6 +279,7 @@ class PostingRow {
       importedAt: '${m['importedAt'] ?? ''}',
       source: '${m['source'] ?? ''}',
       postingRef: '${p['ref'] ?? ''}',
+      description: '${p['description'] ?? ''}',
       invoice: '${p['invoice'] ?? ''}',
       postedBy: '${p['by'] ?? ''}',
       postedAt: '${p['at'] ?? ''}',
@@ -278,6 +298,11 @@ class PostingRow {
           ? (m['cost']['costPkr'] as num?) ?? 0
           : 0,
       importedBy: '${m['importedBy'] ?? ''}',
+      travelDeparture: m['travel'] is Map
+          ? '${m['travel']['departure'] ?? ''}'
+          : '',
+      travelReturn:
+          m['travel'] is Map ? '${m['travel']['return'] ?? ''}' : '',
       reversals: [
         for (final x in (m['reversals'] as List? ?? const []))
           PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
@@ -552,7 +577,8 @@ abstract class ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''});
+      String returnDate = '',
+      String description = ''});
 
   /// The Unposted Entries Center's counters.
   Future<PostingSummary> summary();
@@ -729,7 +755,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''}) async {
+      String returnDate = '',
+      String description = ''}) async {
     Map<String, Object> fx(Map<String, PostingFx> m) => {
           for (final e in m.entries)
             e.key: {
@@ -744,6 +771,8 @@ class HttpServicePostingApi implements ServicePostingApi {
         'fx': {'rates': fx(rateFx), 'costs': fx(costFx)},
       if (departure.isNotEmpty || returnDate.isNotEmpty)
         'travel': {'departure': departure, 'return': returnDate},
+      if (description.trim().isNotEmpty)
+        'description': description.trim(),
       if (agentId.isNotEmpty) 'agentId': agentId,
       if (rates.isNotEmpty) 'rates': rates,
       if (costs.isNotEmpty)

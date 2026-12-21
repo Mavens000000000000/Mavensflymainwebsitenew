@@ -3022,8 +3022,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
               acc === v.accountName.trim().toLowerCase());
           });
           if (!hit) continue;
+          const mine = v.travellers.find((t) => {
+            const pp = String(f.passportNumber || f.passport || "")
+              .toUpperCase().replace(/[^A-Z0-9]/g, "");
+            return pp && t.passportNumber.replace(/[^A-Z0-9]/g, "") === pp;
+          }) || v.travellers[0];
           // eslint-disable-next-line no-await-in-loop
-          await d.ref.update({ posting: { invoice: v.invoice,
+          await d.ref.update({
+            ...(mine && (mine.travelDate || mine.returnDate)
+              ? { fields: { ...f,
+                    travelDate: f.travelDate || mine.travelDate || "",
+                    returnDate: f.returnDate || mine.returnDate || "" },
+                  travel: { ...(r.travel || {}),
+                    departure: (r.travel || {}).departure ||
+                      mine.travelDate || "",
+                    return: (r.travel || {}).return ||
+                      mine.returnDate || "" } }
+              : {}),
+            posting: { invoice: v.invoice,
             via: "invoice", reserved: false,
             account: v.accountType === "agent" ? "agent" : "customer",
             by: gate.email, at,
@@ -3634,6 +3650,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return;
         }
       }
+      // Optional description for the whole posting (owner, 21 Dec):
+      // extra information about the invoice, shown on the invoice,
+      // its lines and the statement. Empty changes nothing.
+      const description = sp.clip(body.description, 500);
       const vendors = new Map((await postingVendors()).map((v) => [v.id, v]));
       const rates = body.rates && typeof body.rates === "object" ? body.rates : {};
       const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
@@ -3739,7 +3759,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 + "again to take the next number.");
             }
             const items = fresh.map(({ id, row }) =>
-              sp.invoiceItem(service, row, id));
+              sp.invoiceItem(service, row, id, description));
             const total = items.reduce((a, i) => a + i.unitPkr, 0);
             tx.create(invRef, {
               number, kind: "invoice", partyType: agent.b2c ? "b2c" : "b2b",
@@ -3749,7 +3769,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
               serviceCategory: s.category, items, discountPkr: 0,
               discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
               status: "unpaid",
-              notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.`,
+              notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.${description ? ` ${description}` : ""}`,
               // Counts for the sales agent the CEO linked to this agent.
               terms: "", createdBy: String((agent || {}).salesAgent || "")
                 || who.email, createdAt: at, paidAt: null,
@@ -3762,7 +3782,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
               voucher: "sale", date: at, debitAccountId: "ar",
               creditAccountId: `sales_${s.dept}`, amountPkr: total,
               partyId: agentId, dept: s.dept, invoiceId: number,
-              description: `Invoice ${number} — ${agent.name} (${ref})`,
+              description: `Invoice ${number} — ${agent.name} (${ref})${description ? ` — ${description}` : ""}`,
               refNo: number, createdBy: who.email, createdAt: at,
               voided: false, approved: true, reconciled: false,
               attachmentData: "", attachmentName: "" });
@@ -3805,6 +3825,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   return t.ok && t.next ? { travel: t.next } : {};
                 })() : {}),
                 posting: { ref, invoice: number, txn: `sale_${number}`,
+                  ...(description ? { description } : {}),
                   amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
                   by: who.email, byName: who.name, at } });
             }
@@ -4352,6 +4373,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
           to: { agentId: agent.id, agentName: agent.name, invoice,
             amountPkr: line.unitPkr } };
         tx.update(rowRef, { fields, key: key || fresh.key || "",
+          // Travelling dates edited here are the tracking dates.
+          ...(service === "visa" ? { travel: {
+            ...(fresh.travel || {}),
+            departure: fields.travelDate || "",
+            return: fields.returnDate || "" } } : {}),
           saleFx: edited.saleFx || null,
           agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,

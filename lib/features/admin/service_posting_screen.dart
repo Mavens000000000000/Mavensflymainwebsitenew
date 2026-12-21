@@ -25,6 +25,7 @@ import 'posting_dialog.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/missing_travel_dates_alert.dart';
 
 const _views = <String, String>{
   'unposted': 'Unposted entries',
@@ -437,7 +438,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
         rateFx: ask.rateFx,
         costFx: ask.costFx,
         departure: ask.departure,
-        returnDate: ask.returnDate));
+        returnDate: ask.returnDate,
+        description: ask.description));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
     _say([
@@ -788,7 +790,27 @@ class _State extends ConsumerState<ServicePostingScreen> {
             !r.posted &&
             r.reversals.any((x) => x.reason.contains('back to Unposted')))
         .length;
+    // Posted visas with no travelling dates: tracking cannot count
+    // them, so they are named here at once, not left to be found.
+    final missingDates = _service == 'visa'
+        ? b.rows.where((r) => r.posted && r.missingTravelDates).length
+        : 0;
     final head = <Widget>[
+        // Big red alert with the count (owner, 21 Dec): a posted visa
+        // without travelling dates cannot be tracked, so it shouts.
+        if (missingDates > 0) ...[
+          MissingTravelDatesBanner(
+            key: const ValueKey('posting-missing-dates-alert'),
+            count: missingDates,
+            message: 'posted visa${missingDates == 1 ? '' : 's'} '
+                '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
+                'add the travelling dates in Visa Travel & Return '
+                'Tracking (Missing Travel Dates) or by opening the row.',
+            actionLabel: 'See Posted',
+            onAction: () => setState(() => _view = 'posted'),
+          ),
+          const SizedBox(height: AppSpace.sm),
+        ],
         if (returned > 0 || _stuckCount > 0 || _manualCount > 0) ...[
           Container(
             key: const ValueKey('posting-sync-alert'),
@@ -1200,7 +1222,8 @@ class _Table extends StatelessWidget {
     final cols = keyFields(board).take(5).toList();
     // Wide enough for "Passenger name" and "Passport number" in full.
     const wField = 150.0;
-    final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 144;
+    final width =
+        44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 144 + 5;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -1256,14 +1279,19 @@ class _Table extends StatelessWidget {
                 itemBuilder: (context, i) {
                   final r = rows[i];
                   final on = picked.contains(r.id);
+                  final noDates =
+                      board.service == 'visa' && r.missingTravelDates;
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
                     onTap: r.posted ? () => onView(r) : () => onTick(r),
                     child: Container(
                       decoration: BoxDecoration(
                           color: on ? cc.ink50 : null,
-                          border:
-                              Border(bottom: BorderSide(color: cc.line))),
+                          border: Border(
+                              left: BorderSide(
+                                  color: noDates ? cc.error : Colors.transparent,
+                                  width: 5),
+                              bottom: BorderSide(color: cc.line))),
                       child: Row(children: [
                         SizedBox(
                           width: 44,
@@ -1335,6 +1363,14 @@ class _Table extends StatelessWidget {
                                         const SizedBox(width: 6),
                                       ],
                                       postingBadge(r.posting),
+                                      if (noDates) ...[
+                                        const SizedBox(width: 6),
+                                        MissingTravelDatesBadge(
+                                            key: ValueKey(
+                                                'posting-no-dates-${r.id}'),
+                                            incomplete:
+                                                r.travelDatesIncomplete),
+                                      ],
                                       if (!r.posted &&
                                           r.reversals.isNotEmpty) ...[
                                         const SizedBox(width: 6),
@@ -1538,6 +1574,8 @@ class _EntryDialogState extends State<_EntryDialog> {
     return [
       Wrap(spacing: 6, runSpacing: 6, children: [
         postingBadge(r.posting),
+        if (b.service == 'visa' && r.missingTravelDates)
+          MissingTravelDatesBadge(incomplete: r.travelDatesIncomplete),
         if (r.payment.isNotEmpty) postingBadge(r.payment),
         if (!r.posted && r.allocation.isNotEmpty)
           postingBadge(r.allocation),
@@ -1555,6 +1593,8 @@ class _EntryDialogState extends State<_EntryDialog> {
       if (r.posted) ...[
         _section('POSTING'),
         _detail('Invoice', r.invoice),
+        if (r.description.isNotEmpty)
+          _detail('Description', r.description),
         _detail('Posting reference', r.postingRef),
         _detail('Posted by', '${r.postedBy} · ${_when(r.postedAt)}'),
         _detail('Invoice total', moneyPkr(r.invoiceTotalPkr)),

@@ -18,6 +18,7 @@ import '../../data/visa_travel.dart';
 import 'documents/document_widgets.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/missing_travel_dates_alert.dart';
 
 Color travelStatusColor(String status) => switch (status) {
       'upcoming' => StatusTone.waiting.color,
@@ -326,6 +327,18 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                 label: const Text('PDF / Print')),
           ],
         ),
+        if (count('missing') > 0) ...[
+          const SizedBox(height: AppSpace.smd),
+          MissingTravelDatesBanner(
+            key: const ValueKey('travel-missing-dates-alert'),
+            count: count('missing'),
+            message: 'posted visa${count('missing') == 1 ? '' : 's'} '
+                '${count('missing') == 1 ? 'has' : 'have'} NO TRAVEL '
+                'DATES — open the row and add the travelling dates.',
+            actionLabel: 'See Missing Travel Dates',
+            onAction: () => setState(() => _bucket = 'missing'),
+          ),
+        ],
         const SizedBox(height: AppSpace.smd),
         Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
           card('total', 'Total visa travellers'),
@@ -426,12 +439,12 @@ class _Table extends StatelessWidget {
   final void Function(VisaTraveller) onOpen;
 
   static const _w = <double>[
-    44, 118, 170, 180, 112, 100, 104, 104, 86, 136, 140, 104, 120
+    44, 118, 170, 180, 112, 100, 104, 104, 86, 136, 196, 104, 120
   ];
 
   @override
   Widget build(BuildContext context) {
-    final width = _w.fold<double>(0, (a, b) => a + b) + 24;
+    final width = _w.fold<double>(0, (a, b) => a + b) + 24 + 5;
     Widget cell(int i, Widget child) => SizedBox(
         width: _w[i],
         child: Padding(
@@ -486,6 +499,11 @@ class _Table extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                           border: Border(
+                              left: BorderSide(
+                                  color: inTravelBucket(r, 'missing')
+                                      ? cc.error
+                                      : Colors.transparent,
+                                  width: 5),
                               bottom: BorderSide(
                                   color: cc.line.withValues(alpha: .6)))),
                       child: Row(children: [
@@ -507,8 +525,14 @@ class _Table extends StatelessWidget {
                             10,
                             Align(
                                 alignment: Alignment.centerLeft,
-                                child: StatusPill(r.statusLabel,
-                                    travelStatusColor(r.status)))),
+                                child: inTravelBucket(r, 'missing')
+                                    ? MissingTravelDatesBadge(
+                                        key: ValueKey(
+                                            'travel-no-dates-${r.id}'),
+                                        incomplete:
+                                            r.status == 'incomplete')
+                                    : StatusPill(r.statusLabel,
+                                        travelStatusColor(r.status)))),
                         text(11, r.postedDay),
                         text(12, r.postedBy),
                       ]),

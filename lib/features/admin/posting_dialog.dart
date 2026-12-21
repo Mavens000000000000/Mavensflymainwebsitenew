@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../data/service_posting.dart';
 import '../../core/utils/format.dart';
 import 'travel_dates_editor.dart';
+import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/fx_convert.dart';
 
 /// What the dialog hands back to be posted.
@@ -20,6 +21,7 @@ class PostingRequest {
   const PostingRequest(this.ids, this.agentId, this.rates, this.costs,
       {this.departure = '',
       this.returnDate = '',
+      this.description = '',
       this.rateFx = const {},
       this.costFx = const {}});
 
@@ -30,6 +32,11 @@ class PostingRequest {
   /// Optional travel dates for the ticked visas, `YYYY-MM-DD` or ''.
   final String departure;
   final String returnDate;
+
+  /// Optional extra information about this invoice (owner, 21 Dec):
+  /// written once for the whole posting, shown on the invoice, its
+  /// lines and the statement. Empty changes nothing.
+  final String description;
   final List<String> ids;
   final String agentId;
   final Map<String, num> rates;
@@ -73,10 +80,17 @@ class _State extends State<PostToAccountDialog> {
   late final Map<String, String> _vendor = {
     for (final r in widget.rows) r.id: r.costVendorId,
   };
-  // Optional, visas only: posting never waits on them.
-  bool _travelOpen = false;
-  String _departure = '';
-  String _return = '';
+  // Visas only, always shown: posting never waits on them, but the
+  // dates are how Visa Travel Tracking knows who goes and returns.
+  // Prefilled when every ticked row already carries the same dates.
+  late String _departure = _sharedDate('travelDate');
+  late String _return = _sharedDate('returnDate');
+
+  String _sharedDate(String key) {
+    final values = {for (final r in widget.rows) r.text(key)};
+    return values.length == 1 ? values.first : '';
+  }
+  final _description = TextEditingController();
   final _allRate = TextEditingController();
   final _allCost = TextEditingController();
   String _agentId = '';
@@ -209,7 +223,7 @@ class _State extends State<PostToAccountDialog> {
 
   @override
   void dispose() {
-    for (final c in [..._rate.values, ..._cost.values, _allRate, _allCost]) {
+    for (final c in [..._rate.values, ..._cost.values, _allRate, _allCost, _description]) {
       c.dispose();
     }
     super.dispose();
@@ -270,6 +284,7 @@ class _State extends State<PostToAccountDialog> {
           },
           departure: _departure,
           returnDate: _return,
+          description: _description.text.trim(),
           // Kept only where the rupees were not changed afterwards.
           rateFx: {
             for (final r in ok)
@@ -323,9 +338,10 @@ class _State extends State<PostToAccountDialog> {
               ]),
         );
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding:
+          const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 760),
+        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 880),
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
@@ -476,31 +492,55 @@ class _State extends State<PostToAccountDialog> {
               ),
               if (widget.board.service == 'visa') ...[
                 const SizedBox(height: AppSpace.sm),
-                if (!_travelOpen)
-                  TextButton.icon(
-                    key: const ValueKey('post-add-travel'),
-                    onPressed: () => setState(() => _travelOpen = true),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add Travel Dates'),
-                  )
-                else ...[
-                  Text('TRAVEL INFORMATION (OPTIONAL)',
-                      style: AppType.bodySmall(color: cc.textSecondary)
-                          .copyWith(fontSize: 10.5, letterSpacing: 0.6)),
-                  const SizedBox(height: AppSpace.xs),
-                  TravelDatesEditor(
-                    departure: _departure,
-                    returnDate: _return,
-                    onChanged: (d, r) => setState(() {
-                      _departure = d;
-                      _return = r;
-                    }),
+                Container(
+                  key: const ValueKey('post-travel-dates'),
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  decoration: BoxDecoration(
+                    color: cc.mist,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: cc.line),
                   ),
-                  Text(
-                      'Saved on each visa posted here. They can be added '
-                      'or changed later in Visa Travel & Return Tracking.',
-                      style: AppType.bodySmall(color: cc.textTertiary)),
-                ],
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Text('TRAVELLING DATES',
+                              style: AppType.bodySmall(
+                                      color: cc.textSecondary)
+                                  .copyWith(
+                                      fontSize: 10.5, letterSpacing: 0.6)),
+                          if (_departure.isEmpty || _return.isEmpty) ...[
+                            const SizedBox(width: 10),
+                            MissingTravelDatesBadge(
+                                key: const ValueKey('post-no-dates-alert'),
+                                incomplete:
+                                    _departure.isEmpty != _return.isEmpty),
+                          ],
+                        ]),
+                        const SizedBox(height: AppSpace.xs),
+                        TravelDatesEditor(
+                          departure: _departure,
+                          returnDate: _return,
+                          onChanged: (d, r) => setState(() {
+                            _departure = d;
+                            _return = r;
+                          }),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                            _departure.isEmpty && _return.isEmpty
+                                ? 'These visas will show under Missing '
+                                    'Travel Dates until dates are added.'
+                                : 'Saved on each visa posted here and shown '
+                                    'in Visa Travel & Return Tracking. They '
+                                    'can be changed later there.',
+                            key: const ValueKey('post-travel-note'),
+                            style: AppType.bodySmall(
+                                color: _departure.isEmpty && _return.isEmpty
+                                    ? cc.warning
+                                    : cc.textTertiary)),
+                      ]),
+                ),
               ],
               const SizedBox(height: AppSpace.md),
               Expanded(
@@ -509,6 +549,7 @@ class _State extends State<PostToAccountDialog> {
                       border: Border.all(color: cc.line),
                       borderRadius: BorderRadius.circular(AppRadius.sm)),
                   child: ListView.separated(
+                    cacheExtent: 1200,
                     itemCount: rows.length,
                     separatorBuilder: (_, _) =>
                         Divider(height: 1, color: cc.line),
@@ -623,7 +664,30 @@ class _State extends State<PostToAccountDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.sm),
+              // One long row, the whole width of the popup (owner,
+              // 21 Dec): extra information about this invoice, so it
+              // is not only the names that go. Optional.
+              SizedBox(
+                width: double.infinity,
+                child: TextField(
+                  key: const ValueKey('post-description'),
+                  controller: _description,
+                  minLines: 1,
+                  maxLines: 1,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    labelText: 'Description (optional)',
+                    hintText: 'Extra information about this invoice — '
+                        'shown on the invoice and statement',
+                    counterText: '',
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
               Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,

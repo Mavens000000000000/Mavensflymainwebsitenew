@@ -1,0 +1,104 @@
+/// Big red alert for a visa with no travelling dates (owner, 21 Dec:
+/// "jinki travel dates add na hon un par BIG RED ALERT sign hona
+/// chahiye"). Red is only for this alert; the rest of the console
+/// stays navy premium.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+
+/// The sign on the row itself: a solid red badge with a warning
+/// triangle, impossible to miss while scanning the list.
+class MissingTravelDatesBadge extends StatelessWidget {
+  const MissingTravelDatesBadge({super.key, this.incomplete = false});
+
+  /// One date is there and the other is not.
+  final bool incomplete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: cc.error,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: cc.error, width: 1.5),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.warning_amber_rounded, size: 17, color: Colors.white),
+        const SizedBox(width: 5),
+        Text(
+          incomplete ? 'DATES INCOMPLETE' : 'NO TRAVEL DATES',
+          maxLines: 1,
+          style: AppType.bodySmall(color: Colors.white).copyWith(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The count banner at the top of the screen: how many posted visas
+/// have no travelling dates, in the same big red, with the way to
+/// reach them.
+class MissingTravelDatesBanner extends StatelessWidget {
+  const MissingTravelDatesBanner({
+    super.key,
+    required this.count,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final int count;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: cc.dark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.error, width: 2),
+      ),
+      child: Row(children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
+          child: const Icon(Icons.warning_amber_rounded,
+              size: 27, color: Colors.white),
+        ),
+        const SizedBox(width: 12),
+        Text('$count',
+            style: AppType.h2(color: cc.error).copyWith(
+                fontSize: 28,
+                height: 1,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()])),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            message,
+            style: AppType.body(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (actionLabel != null && onAction != null)
+          FilledButton(
+            onPressed: onAction,
+            style: FilledButton.styleFrom(backgroundColor: cc.error),
+            child: Text(actionLabel!),
+          ),
+      ]),
+    );
+  }
+}

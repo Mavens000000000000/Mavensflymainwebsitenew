@@ -122,6 +122,12 @@ void main() {
   testWidgets('the report lists posted visas with live cards and filters',
       (t) async {
     await _pump(t);
+    // Big red alert banner + sign on the undated visa.
+    expect(find.byKey(const ValueKey('travel-missing-dates-alert')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('travel-no-dates-r3')),
+        findsOneWidget);
+    expect(find.text('NO TRAVEL DATES'), findsWidgets);
     expect(find.text('Ahmed Travelling'), findsOneWidget);
     expect(find.text('10 Days Remaining'), findsOneWidget);
     expect(find.text('3 Days Overdue'), findsOneWidget);

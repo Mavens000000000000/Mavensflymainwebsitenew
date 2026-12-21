@@ -16,7 +16,9 @@ import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show travellerFilePickerProvider;
 
-PostingRow _posted(String id, String name, String passport) => PostingRow(
+PostingRow _posted(String id, String name, String passport,
+        {bool dates = true}) =>
+    PostingRow(
       id: id,
       line: int.parse(id),
       fields: {
@@ -26,8 +28,8 @@ PostingRow _posted(String id, String name, String passport) => PostingRow(
         'country': 'Saudi Arabia',
         'visaType': 'Umrah',
         'gender': 'Male',
-        'travelDate': '2026-12-24',
-        'returnDate': '2027-01-08',
+        'travelDate': dates ? '2026-12-24' : '',
+        'returnDate': dates ? '2027-01-08' : '',
         'salePkr': 45000,
       },
       errors: const [],
@@ -71,7 +73,7 @@ PostingRow _posted(String id, String name, String passport) => PostingRow(
 class _Api implements ServicePostingApi {
   final rows = [
     _posted('1', 'Ali Raza', 'AB1234567'),
-    _posted('2', 'Sara Raza', 'CD7654321'),
+    _posted('2', 'Sara Raza', 'CD7654321', dates: false),
     _posted('3', 'Bilal Khan', 'EF9876543'),
   ];
 
@@ -153,7 +155,8 @@ class _Api implements ServicePostingApi {
           Map<String, PostingFx> rateFx = const {},
           Map<String, PostingFx> costFx = const {},
           String departure = '',
-          String returnDate = ''}) async =>
+          String returnDate = '',
+          String description = ''}) async =>
       const PostingOutcome(postings: [], already: 0);
 
   @override
@@ -257,8 +260,14 @@ void main() {
       ),
     ));
     await t.pumpAndSettle();
+    // Big red alert banner + sign on the undated posted visa.
+    expect(find.byKey(const ValueKey('posting-missing-dates-alert')),
+        findsOneWidget);
+    expect(find.textContaining('NO TRAVEL DATES'), findsWidgets);
     await t.tap(find.byKey(const ValueKey('posting-view-posted')));
     await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-no-dates-2')),
+        findsOneWidget);
     expect(find.byKey(const ValueKey('posting-view-1')), findsOneWidget);
     await t.ensureVisible(find.byKey(const ValueKey('posting-view-1')));
     await t.pumpAndSettle();

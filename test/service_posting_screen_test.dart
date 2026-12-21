@@ -222,7 +222,8 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> rateFx = const {},
       Map<String, PostingFx> costFx = const {},
       String departure = '',
-      String returnDate = ''}) async {
+      String returnDate = '',
+          String description = ''}) async {
     travel = (departure, returnDate);
     fx = (rateFx, costFx);
     calls.add('post ${ids.join(',')}'

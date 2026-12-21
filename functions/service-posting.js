@@ -100,8 +100,10 @@ const SERVICES = {
     // The owner's import format (19 Dec): who, which passport, which
     // visa, male or female. Nationality, expiry and country are still
     // read when a sheet carries them, and otherwise filled in later.
-    template: ["name", "passportNumber", "visaType", "gender"],
-    need: ["nationality", "passportExpiry", "country", "gender"],
+    template: ["name", "passportNumber", "visaType", "gender",
+      "travelDate", "returnDate"],
+    need: ["nationality", "passportExpiry", "country", "gender",
+      "travelDate"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
     // "Umrah Visa" is not "Umrah Visa visa".
     title: (f) => `${/visa\s*$/i.test(String(f.visaType)) ? f.visaType : `${f.visaType} visa`} — ${f.name}`,
@@ -585,7 +587,7 @@ function lineIndexForRow(items, rowId, title, amountPkr) {
 }
 
 /** The invoice line of one row: title, amount and every fact as a detail. */
-function invoiceItem(service, row, rowId) {
+function invoiceItem(service, row, rowId, description) {
   const s = serviceOf(service);
   const f = row.fields || {};
   const details = s.fields
@@ -594,6 +596,11 @@ function invoiceItem(service, row, rowId) {
     .filter((d) => d.v && d.v !== "0");
   const priced = fxNote(row.saleFx);
   if (priced) details.push({ l: "Priced at", v: priced });
+  // Extra information written at posting (owner, 21 Dec): on the
+  // invoice line itself, so the invoice and the statement carry it,
+  // not only the traveller's name.
+  const desc = clip(description, 500);
+  if (desc) details.push({ l: "Description", v: desc });
   return { title: s.title(f).slice(0, 200), qty: 1,
     unitPkr: Math.round((Number(f.salePkr) || 0) * 100) / 100,
     details, ...(rowId ? { postingRowId: rowId } : {}) };
@@ -748,8 +755,15 @@ function publicRow(id, d, invoice, submittedPkr) {
   const account = r.agentName ||
     (r.customer ? `${r.customer} (customer)` : "") ||
     String(inv.customerName || inv.agencyName || "").trim();
+  const typedTravel = r.travel || {};
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
+    // Travelling dates as tracking reads them: typed at posting wins,
+    // the row's own travel/return dates stand in.
+    travel: {
+      departure: typedTravel.departure || (r.fields || {}).travelDate || "",
+      return: typedTravel.return || (r.fields || {}).returnDate || "",
+    },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
     agentId: r.agentId || inv.agentId || "",
@@ -763,6 +777,7 @@ function publicRow(id, d, invoice, submittedPkr) {
       invoice: r.posting.invoice || "",
       amountPkr: r.posting.amountPkr || rate || 0,
       by: r.posting.byName || r.posting.by || "",
+      description: r.posting.description || "",
       at: r.posting.at || "" } : null,
     reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({
       invoice: x.invoice || "", by: x.byName || x.by || "", at: x.at || "",
