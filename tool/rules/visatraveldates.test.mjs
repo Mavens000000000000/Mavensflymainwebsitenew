@@ -4,11 +4,16 @@
  * shown the dates tracking reads, and the report counts dated visas and
  * names the ones without.
  *
+ * And how a date changes: only when somebody changed it in the window
+ * that saves, whichever window that is, and always in both places a
+ * visa keeps it (the tracking record and the row's own fields).
+ *
  *   NODE_PATH=$PWD/server/node_modules node tool/rules/visatraveldates.test.mjs
  *
  * Every name, passport and address here is made up.
  */
 import { createRequire } from 'node:module';
+import { ACCOUNTS, SALES, VIEWER, VISA_DESK, postingWorld } from './posting-world.mjs';
 
 const require = createRequire(import.meta.url);
 const sp = require('../../functions/service-posting.js');
@@ -72,6 +77,174 @@ console.log('\n1. the dates of a visa, from the sheet to the report');
   check('and the console is shown it',
     sp.publicRow('1', { ...dated, posting: { ...dated.posting, description: note } }, {}, 0)
       .posting.description === note);
+}
+
+const who = { email: ACCOUNTS, name: 'Test Accounts' };
+const ctx = { at: '2026-12-22T05:00:00.000Z', today: '2026-12-22' };
+const D = '2027-01-10', R = '2027-01-25';
+/** Typed at posting: only the tracking record has them. */
+const TYPED = { fields: { travelDate: '', returnDate: '' }, travel: { departure: D, return: R, history: [{ text: 'Travel dates entered' }] } };
+/** From the imported sheet: only the row's own fields have them. */
+const SHEET = { fields: { travelDate: D, returnDate: R } };
+
+console.log('\n2. a date changes only when somebody changed it (the audit\'s nine cases)');
+{
+  const same = { departure: D, return: R }, none = { departure: '', return: '' };
+  const later = { ...TYPED, travel: { ...TYPED.travel, departure: '2027-01-15' } };
+  for (const [name, row, sent, seen, want, changed] of [
+    ['typed dates, rate only, from the new window', TYPED, same, same, [D, R], 0],
+    ['typed dates, rate only, from a tab of the 15th change (empty dates)', TYPED, none, null, [D, R], 0],
+    ['typed dates, rate only, from a tab of the 16th change', TYPED, same, null, [D, R], 0],
+    ['typed dates, both cleared on purpose', TYPED, none, same, ['', ''], 2],
+    ['sheet dates, both cleared on purpose', SHEET, none, same, ['', ''], 2],
+    ['departure moved to 12 January', TYPED, { departure: '2027-01-12', return: R }, same, ['2027-01-12', R], 1],
+    ['a card opened before the dates were saved, rate only', TYPED, none, none, [D, R], 0],
+    ['a card opened with older dates, changed since, rate only', later, same, same, ['2027-01-15', R], 0],
+    ['a save that says nothing about dates', TYPED, {}, null, [D, R], 0],
+  ]) {
+    const d = vt.saveDates ? vt.saveDates(row, sent, seen, who, ctx) : { changed: ['saveDates is missing'] };
+    const after = { fields: { ...row.fields, ...(d.fields || {}) }, travel: d.travel || row.travel };
+    const shown = sp.publicRow('x', { service: 'visa', ...after }, null, 0).travel;
+    check(name, !d.error && d.changed.length === changed && shown.departure === want[0] && shown.return === want[1]
+      && !!d.travel === changed > 0, JSON.stringify([d, shown]));
+    if (changed) {
+      check('  in both places, with one line in the travel history',
+        after.fields.travelDate === want[0] && after.fields.returnDate === want[1]
+        && after.travel.departure === want[0] && after.travel.return === want[1]
+        && after.travel.history.length === ((row.travel || {}).history || []).length + 1, JSON.stringify(after));
+    } else {
+      check('  and nothing at all is written', d.travel === null && after.fields.travelDate === row.fields.travelDate
+        && after.fields.returnDate === row.fields.returnDate, JSON.stringify(d));
+    }
+  }
+  const wrong = vt.saveDates ? vt.saveDates(TYPED, { departure: '2027-02-10', return: R }, same, who, ctx) : {};
+  check('a return before the departure is refused in words',
+    wrong.error === 'The return date cannot be before the departure date.', JSON.stringify(wrong));
+}
+
+console.log('\n3. the three saves on the real routes');
+const V = { service: 'visa', state: 'imported', key: 'ZZ0000001|umrah', agentId: 'AG1', agentName: 'Test Agent One',
+  fields: { name: 'Test Traveller One', passportNumber: 'ZZ0000001', visaType: 'Umrah', gender: 'Male', salePkr: 45000 } };
+const POSTED = { ref: 'MF-PST-1', invoice: 'MF-INV-1', amountPkr: 45000, by: ACCOUNTS, at: '2026-12-10T05:00:00.000Z' };
+/** What a visa's row holds, in both places, and what every screen shows. */
+const dates = (w, id) => {
+  const r = w.get(`postingRows/${id}`);
+  const t = r.travel || {};
+  return { own: [r.fields.travelDate || '', r.fields.returnDate || ''], tracking: [t.departure || '', t.return || ''],
+    shown: Object.values(sp.publicRow(id, r, null, 0).travel).slice(0, 2), history: (t.history || []).length };
+};
+const is = (d, pair) => [d.own, d.tracking, d.shown].every((x) => x[0] === pair[0] && x[1] === pair[1]);
+{
+  // Visa Travel Tracking, and the entry window when only dates changed.
+  const w = await postingWorld();
+  const save = (id, departure, ret, extra = {}) => w.call(VISA_DESK, '/admin/visa-travel',
+    { id, op: 'dates', departure, return: ret, ...extra });
+  w.put('postingRows/a', { ...V, posting: POSTED, fields: { ...V.fields, travelDate: D, returnDate: R } });
+  let r = await save('a', D, '');
+  check('clearing the return date that came from the sheet clears it', r.status === 200 && is(dates(w, 'a'), [D, ''])
+    && r.body.row.status === 'incomplete', JSON.stringify([r.body.row && r.body.row.status, dates(w, 'a')]));
+  r = await save('a', '', '');
+  check('and so does clearing both', r.status === 200 && is(dates(w, 'a'), ['', '']) && r.body.row.status === 'none',
+    JSON.stringify(dates(w, 'a')));
+  w.put('postingRows/b', { ...V, ...TYPED, fields: { ...V.fields, travelDate: '', returnDate: '' }, posting: POSTED });
+  w.updates.length = 0;
+  r = await save('b', D, R);
+  check('the same dates again write nothing', r.status === 200 && w.updates.length === 0 && dates(w, 'b').history === 1);
+  // The window was opened at 10 to 25 January; a colleague moved the
+  // return to 30 January; now only the departure is changed.
+  await save('b', D, '2027-01-30');
+  r = await save('b', '2027-01-12', R, { travelSeen: { departure: D, return: R } });
+  check('a window opened earlier does not put its old return date back',
+    r.status === 200 && is(dates(w, 'b'), ['2027-01-12', '2027-01-30']), JSON.stringify(dates(w, 'b')));
+  r = await save('b', '2027-02-12', '2027-02-10');
+  check('dates the wrong way round are refused and nothing is written',
+    r.status === 400 && is(dates(w, 'b'), ['2027-01-12', '2027-01-30']), JSON.stringify(r.body));
+  r = await save('b', '2027-01-14', '2027-01-30', { reason: 'ticket changed' });
+  check('a reason typed with the dates is kept in the travel history',
+    r.status === 200 && / — ticket changed$/.test((w.get('postingRows/b').travel.history.at(-1) || {}).text),
+    JSON.stringify(w.get('postingRows/b').travel.history.at(-1)));
+  w.put('postingRows/c', { ...V, posting: POSTED, fields: { ...V.fields, travelDate: '2026-11-10', returnDate: '2026-11-25' } });
+  await w.call(VISA_DESK, '/admin/visa-travel', { id: 'c', op: 'returned', actual: '2026-11-26' });
+  const returned = w.get('postingRows/c').travel.returned;
+  r = await save('c', '2026-11-11', '2026-11-25');
+  check('a visa that has returned keeps its confirmation when its dates change', r.status === 200
+    && !!returned && JSON.stringify(w.get('postingRows/c').travel.returned) === JSON.stringify(returned)
+    && is(dates(w, 'c'), ['2026-11-11', '2026-11-25']) && r.body.row.status === 'returned', JSON.stringify(r.body));
+  check('the posting, the account and the amount were never written here',
+    w.updates.every((u) => Object.keys(u.patch).every((k) => k === 'travel' || k.startsWith('fields.travelDate')
+      || k.startsWith('fields.returnDate'))), JSON.stringify(w.updates.map((u) => Object.keys(u.patch))));
+  w.close();
+}
+{
+  // A visa that came back Unposted keeps its tracking dates.
+  const w = await postingWorld();
+  const back = () => w.put('postingRows/e', { ...V, ...TYPED, fields: { ...V.fields, travelDate: '', returnDate: '' },
+    posting: null, agentId: '', agentName: '', reversals: [{ invoice: 'MF-INV-1', reason: 'back to Unposted' }] });
+  const save = (fields, extra = {}) => w.call(ACCOUNTS, '/admin/posting/update', { id: 'e', fields, ...extra });
+  const seen = { travelSeen: { departure: D, return: R } };
+  back();
+  let r = await save({ travelDate: '2027-02-01', returnDate: '2027-02-15' }, seen);
+  check('a new date on a visa that came back is kept', r.status === 200 && r.body.errors.length === 0
+    && is(dates(w, 'e'), ['2027-02-01', '2027-02-15']) && dates(w, 'e').history === 2, JSON.stringify(dates(w, 'e')));
+  back();
+  r = await save({ travelDate: '01/02/2027', returnDate: '15-Feb-2027' });
+  check('also from an older tab, in any spelling a sheet may use', is(dates(w, 'e'), ['2027-02-01', '2027-02-15']),
+    JSON.stringify(dates(w, 'e')));
+  back();
+  await save({ salePkr: '52000', travelDate: D, returnDate: R }, seen);
+  await save({ salePkr: '52000', travelDate: '', returnDate: '' });
+  await save({ salePkr: '52000' });
+  check('a rate alone, from the new window, an older tab or with no dates at all, leaves them alone',
+    w.get('postingRows/e').fields.salePkr === 52000 && JSON.stringify(dates(w, 'e'))
+      === JSON.stringify({ own: ['', ''], tracking: [D, R], shown: [D, R], history: 1 }), JSON.stringify(dates(w, 'e')));
+  back();
+  await save({ travelDate: '', returnDate: '' }, seen);
+  check('dates cleared on purpose stay cleared', is(dates(w, 'e'), ['', '']), JSON.stringify(dates(w, 'e')));
+
+  back();
+  r = await save({ travelDate: '30/02/2027', returnDate: R }, seen);
+  check('a text that is not a date fails the row, in words, and is what the screen shows',
+    r.body.errors.join() === 'Travel date "30/02/2027" is not a date.' && w.get('postingRows/e').state === 'failed'
+    && dates(w, 'e').shown[0] === '30/02/2027', JSON.stringify([r.body, dates(w, 'e')]));
+  r = await save({ travelDate: '2027-01-05', returnDate: R }, { travelSeen: { departure: '30/02/2027', return: R } });
+  check('and the right date after it is kept in both places', r.body.errors.length === 0 && w.get('postingRows/e').state === 'imported'
+    && is(dates(w, 'e'), ['2027-01-05', R]), JSON.stringify([r.body, dates(w, 'e')]));
+  back();
+  r = await save({ travelDate: '2027-02-10', returnDate: '2027-02-01' }, seen);
+  check('dates the wrong way round fail the row as before, and are what the screen shows',
+    r.body.errors.join() === 'Return date is before the travel date.'
+    && dates(w, 'e').shown.join() === '2027-02-10,2027-02-01', JSON.stringify([r.body, dates(w, 'e')]));
+
+  w.put('postingRows/t', { service: 'ticket', state: 'imported', key: 'x', agentId: '', agentName: '', posting: null,
+    fields: { name: 'Test Traveller Two', sector: 'LHE-JED', pnr: 'TEST01', travelDate: D, salePkr: 1 } });
+  await w.call(ACCOUNTS, '/admin/posting/update', { id: 't', fields: { travelDate: '2027-02-01' } });
+  check('a ticket\'s travel date is its own field, and it gets no tracking record',
+    w.get('postingRows/t').fields.travelDate === '2027-02-01' && !('travel' in w.get('postingRows/t')),
+    JSON.stringify(w.get('postingRows/t')));
+  w.close();
+}
+
+console.log('\n4. what the list tells the console');
+{
+  const w = await postingWorld();
+  w.put('postingRows/a', { ...V, posting: POSTED, cost: { vendorId: 'V1', vendorName: 'Test Vendor One',
+    costPkr: 30000, bill: 'MF-INV-1-COST-1' } });
+  const list = async (email) => (await w.call(email, '/admin/posting/rows?service=visa')).body;
+  const [acc, desk, sales, viewer] = [await list(ACCOUNTS), await list(VISA_DESK), await list(SALES), await list(VIEWER)];
+  check('Accounts, the visa desk and Sales may set a visa\'s travelling dates; a login that only reads may not',
+    acc.canSetDates === true && desk.canSetDates === true && sales.canSetDates === true && viewer.canSetDates === false,
+    JSON.stringify([acc, desk, sales, viewer].map((b) => [b.canPost, b.canSetDates])));
+  check('and that opens no posting and no cost to a desk', desk.canPost === false && desk.rows[0].cost === null
+    && acc.rows[0].cost.costPkr === 30000, JSON.stringify(desk.rows));
+  w.close();
+}
+{
+  const r = sp.publicRow('x', { service: 'visa', fields: {}, posting: POSTED,
+    travel: { returned: { actual: '2026-12-15', at: 'x', by: 'x' } } }, null, 0);
+  check('a visa already Returned says so, so its missing dates raise no alarm', r.travel.returned === '2026-12-15',
+    JSON.stringify(r.travel));
+  check('and one that has not says nothing',
+    sp.publicRow('x', { service: 'visa', fields: {}, travel: { returned: null } }, null, 0).travel.returned === '');
 }
 
 console.log(`\nvisatraveldates: ${pass} passed, ${fail} failed`);

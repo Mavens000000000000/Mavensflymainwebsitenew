@@ -3087,7 +3087,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         ? ["visa", "ticket", "hotel", "transport", "umrah", "tour"]
         : [desk],
       canImport: post.ok || update.ok,
-      canPost: finance && post.ok };
+      canPost: finance && post.ok,
+      // Travelling dates of a visa: the desks that may update bookings,
+      // and whoever may post (they set them when they post it).
+      canSetDates: update.ok || (finance && post.ok) };
   };
   const postingService = (who, res, id) => {
     // eslint-disable-next-line global-require
@@ -3208,7 +3211,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
-        canPost: who.canPost });
+        canPost: who.canPost, canSetDates: who.canSetDates });
     } catch (e) {
       next(e);
     }
@@ -3248,9 +3251,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /**
    * Visa Travel & Return Tracking: every visa that was posted to an
    * agent's account, with its travel dates and where the traveller
-   * stands today. Read by whoever may open the visa service; the dates
-   * and the return are changed by the desks and managers that may
-   * update bookings, not by an Accounts-only login.
+   * stands today. Read by whoever may open the visa service. The dates
+   * are changed by the desks and managers that may update bookings and
+   * by whoever may post (owner, 22 Dec); a return is confirmed, and
+   * taken back, by those desks and managers alone.
    */
   const visaTravelCaller = async (req, res) => {
     const who = await postingCaller(req, res);
@@ -3279,7 +3283,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, today, timezone: vt.COMPANY_TZ,
         generatedAt: new Date().toISOString(), rows,
         summary: vt.summarise(rows), canEdit: who.canEdit,
-        canSeePosting: who.finance });
+        canSetDates: who.canSetDates, canSeePosting: who.finance });
     } catch (e) {
       next(e);
     }
@@ -3288,16 +3292,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
     try {
       const who = await visaTravelCaller(req, res);
       if (!who) return;
-      if (!who.canEdit) {
-        res.status(403).json({ error:
-          "Your login can read travel tracking but not change it." });
+      const body = req.body || {};
+      const datesOnly = body.op === "dates";
+      if (!who.canEdit && !(datesOnly && who.canSetDates)) {
+        res.status(403).json({ error: who.canSetDates
+          ? "Your login can change the travel dates but not confirm or " +
+            "correct a return."
+          : "Your login can read travel tracking but not change it." });
         return;
       }
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const body = req.body || {};
       const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       const at = new Date().toISOString();
       const today = vt.companyToday();
@@ -3307,24 +3314,50 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (!row || row.service !== "visa") {
           return { status: 404, error: "visa entry not found" };
         }
-        if (body.op !== "dates" && !(row.posting && row.posting.invoice)) {
+        if (!datesOnly && !(row.posting && row.posting.invoice)) {
           return { status: 400, error:
             "This visa's posting was reversed. Post it again first." };
         }
-        const r = vt.applyTravelOp(row.travel, body, who, { at, today });
-        if (!r.ok) return { status: 400, error: r.error };
-        if (r.next) {
-          // Only `travel`: the posting, the agent and the amounts on the
-          // row are not written here.
-          tx.update(ref, { travel: r.next });
-          const h = r.next.history[r.next.history.length - 1];
+        let next;
+        const patch = {};
+        if (datesOnly) {
+          // The dates alone, through the rule every date save uses. This
+          // window sends both dates and an empty one is taken out, so an
+          // older one is read as having shown what is stored now.
+          const typed = (v) => vt.cleanDate(v) || sp.clip(v, 200);
+          const s = vt.saveDates(row,
+            { departure: typed(body.departure), return: typed(body.return) },
+            vt.seenOf(body, typed) || vt.datesOf(row),
+            who, { at, today }, body.reason);
+          if (s.error) return { status: 400, error: s.error };
+          if (s.changed.length) {
+            next = s.travel;
+            if (next) patch.travel = next;
+            patch["fields.travelDate"] = s.fields.travelDate;
+            patch["fields.returnDate"] = s.fields.returnDate;
+          }
+        } else {
+          const r = vt.applyTravelOp(row.travel, body, who, { at, today });
+          if (!r.ok) return { status: 400, error: r.error };
+          next = r.next;
+          if (next) patch.travel = next;
+        }
+        // Only the dates and the return: the posting, the agent and the
+        // amounts on the row are not written here.
+        if (Object.keys(patch).length) tx.update(ref, patch);
+        if (next) {
+          const h = next.history[next.history.length - 1];
           tx.set(db.collection("activity").doc(), { user: who.email,
             action: "Visa travel tracking", module: "visaTravel", at,
             detail: `${(row.fields || {}).name || ref.id} ` +
               `(${(row.fields || {}).passportNumber || ""}): ${h.text}` });
         }
-        return { status: 200,
-          row: vt.reportRow(ref.id, { ...row, travel: r.next || row.travel }, today) };
+        return { status: 200, row: vt.reportRow(ref.id, { ...row,
+          travel: next || row.travel,
+          fields: { ...(row.fields || {}),
+            ...("fields.travelDate" in patch
+              ? { travelDate: patch["fields.travelDate"],
+                returnDate: patch["fields.returnDate"] } : {}) } }, today) };
       });
       if (out.status !== 200) {
         res.status(out.status).json({ error: out.error });
@@ -3440,6 +3473,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
       const body = req.body || {};
       const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       const snap = await ref.get();
@@ -3453,8 +3488,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
           `This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.` });
         return;
       }
+      const typed = body.fields || {};
+      const at = new Date().toISOString();
+      // A visa's dates change only when somebody changed them here, in
+      // both places that keep them: one that came back Unposted still has
+      // its tracking dates, which would hide a new one.
+      const dates = row.service === "visa" ? vt.saveDates(row,
+        { departure: sp.typedDate(typed.travelDate),
+          return: sp.typedDate(typed.returnDate) },
+        vt.seenOf(body, sp.typedDate), who,
+        { at, today: vt.companyToday() }) : null;
       const { fields, errors } = sp.cleanRow(row.service,
-        { ...(row.fields || {}), ...(body.fields || {}) });
+        { ...(row.fields || {}), ...typed, ...(dates ? dates.fields : {}) });
       const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
       if (key && key !== row.key) {
         const twin = await db.collection("postingRows")
@@ -3468,7 +3513,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       await ref.update({ fields, errors, key: key || row.key || "",
         state: errors.length ? "failed" : "imported",
         ...(errors.length ? { agentId: "", agentName: "" } : {}),
-        editedBy: who.email, editedAt: new Date().toISOString() });
+        ...(dates && dates.travel ? { travel: dates.travel } : {}),
+        editedBy: who.email, editedAt: at });
       res.status(200).json({ ok: true, errors });
     } catch (e) {
       next(e);

@@ -12,6 +12,7 @@
  */
 const crypto = require("crypto");
 const { isClosed, monthOf, monthLabel } = require("./safeguards.js");
+const { datesOf } = require("./visa-travel.js");
 
 const MAX_ROWS = 2000;
 const MAX_POST = 200;
@@ -48,6 +49,14 @@ function sheetDate(raw) {
   }
   return null;
 }
+
+/**
+ * A date typed in a window, read the way a sheet's is; left as typed
+ * when it is not one, so the row's check can say so. A date that was
+ * not sent stays undefined.
+ */
+const typedDate = (v) => (v === undefined ? undefined
+  : sheetDate(v) ?? clip(v, 200));
 
 /** Whole rupees from "45,000", "Rs 45000.00"; null when not a number. */
 function money(raw) {
@@ -821,15 +830,12 @@ function publicRow(id, d, invoice, submittedPkr) {
   const account = r.agentName ||
     (r.customer ? `${r.customer} (customer)` : "") ||
     String(inv.customerName || inv.agencyName || "").trim();
-  const typedTravel = r.travel || {};
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
-    // Travelling dates as tracking reads them: typed at posting wins,
-    // the row's own travel/return dates stand in.
-    travel: {
-      departure: typedTravel.departure || (r.fields || {}).travelDate || "",
-      return: typedTravel.return || (r.fields || {}).returnDate || "",
-    },
+    // Travelling dates as tracking reads them, and the day a return was
+    // confirmed: a visa that is back needs no reminder of its dates.
+    travel: { ...datesOf(r),
+      returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
     agentId: r.agentId || inv.agentId || "",
@@ -873,7 +879,7 @@ function publicRow(id, d, invoice, submittedPkr) {
 }
 
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
-  sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
+  sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
   withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,

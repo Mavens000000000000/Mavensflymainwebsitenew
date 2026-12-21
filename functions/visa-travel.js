@@ -68,6 +68,31 @@ function checkDates(body) {
 }
 
 /**
+ * The two dates of a visa as every screen shows them. A visa keeps them
+ * in two places: typed at posting or in tracking (`travel`), and the
+ * row's own travel and return date (`fields`), which come from the
+ * sheet and stand in until somebody types them.
+ */
+function datesOf(row) {
+  const t = (row || {}).travel || {};
+  const f = (row || {}).fields || {};
+  return { departure: t.departure || f.travelDate || "",
+    return: t.return || f.returnDate || "" };
+}
+
+const given = (v) => String(v == null ? "" : v).trim();
+
+/**
+ * The dates a window showed when it was opened (`travelSeen`), or null
+ * from a console from before it said so. [read] reads one typed date.
+ */
+function seenOf(body, read = given) {
+  const s = (body || {}).travelSeen;
+  return s && typeof s === "object"
+    ? { departure: read(s.departure), return: read(s.return) } : null;
+}
+
+/**
  * Where a traveller stands on [today]. A return date that has passed is
  * Return Overdue until somebody confirms the return; it never becomes
  * Returned by itself.
@@ -119,11 +144,13 @@ function applyTravelOp(travel, body, who, { at, today }) {
     const was = `${showDate(cleanDate(cur.departure)) || "—"} to ${showDate(cleanDate(cur.return)) || "—"}`;
     const now = `${showDate(c.departure) || "—"} to ${showDate(c.return) || "—"}`;
     if (was === now) return { ok: true, next: null };
+    const why = String(b.reason || "").trim().slice(0, 300);
     return { ok: true, next: { ...cur, departure: c.departure, return: c.return,
       ...stamp, history: keep(entry("dates",
-        history.length || cur.departure || cur.return
+        (history.length || cur.departure || cur.return
           ? `Travel dates changed from ${was} to ${now}`
-          : `Travel dates entered: ${now}`, who, at)) } };
+          : `Travel dates entered: ${now}`) + (why ? ` — ${why}` : ""),
+        who, at)) } };
   }
   if (b.op === "returned") {
     if (cur.returned && cur.returned.actual) {
@@ -157,6 +184,49 @@ function applyTravelOp(travel, body, who, { at, today }) {
 }
 
 /**
+ * What a save does to the two dates of [row]. A window sends both dates
+ * with whatever it saves, so a date counts only when somebody CHANGED it
+ * in that window: one sent back as the window showed it ([seen], see
+ * [seenOf]) leaves what is stored now, whatever that has become since.
+ * Without [seen], an older window: a date equal to the row's own field
+ * is no change. A date that was not sent ([sent] has it undefined) is
+ * none either.
+ *
+ * Returns `changed` (which of "departure" and "return"), the row's own
+ * two `fields` as they must be saved, and the new tracking record in
+ * `travel` (null: leave it). Both places are always written together:
+ * written to one alone, a cleared date came back from the other, and a
+ * new one was hidden by it. `error` says why the dates cannot be; then
+ * `travel` holds none, so the wrong ones in `fields` are what is seen.
+ */
+function saveDates(row, sent, seen, who, ctx, reason = "") {
+  const r = row || {};
+  const own = { departure: (r.fields || {}).travelDate || "",
+    return: (r.fields || {}).returnDate || "" };
+  const now = datesOf(r);
+  const want = {};
+  for (const k of ["departure", "return"]) {
+    const v = (sent || {})[k];
+    const untouched = v === undefined ||
+      v === (seen ? seen[k] || "" : own[k]);
+    want[k] = untouched ? now[k] : v;
+  }
+  const changed = ["departure", "return"].filter((k) => want[k] !== now[k]);
+  if (!changed.length) {
+    return { changed, error: "", travel: null,
+      fields: { travelDate: own.departure, returnDate: own.return } };
+  }
+  const fields = { travelDate: want.departure, returnDate: want.return };
+  const from = { ...(r.travel || {}), ...now };
+  const done = applyTravelOp(from, { op: "dates", ...want, reason }, who, ctx);
+  if (done.ok) return { changed, error: "", travel: done.next, fields };
+  const t = r.travel || {};
+  return { changed, error: done.error, fields,
+    travel: t.departure || t.return
+      ? applyTravelOp(from, { op: "dates" }, who, ctx).next : null };
+}
+
+/**
  * One line of the report, or null for a row that was never posted. A
  * reversed posting is shown as reversed, with the posting it had.
  */
@@ -168,12 +238,7 @@ function reportRow(id, row, today) {
   const last = revs[revs.length - 1] || null;
   if (!live && !last) return null;
   const f = r.fields || {};
-  // The dates typed at posting win; the row's own travel and return
-  // dates stand in until somebody types them.
-  const typed = r.travel || {};
-  const t = { ...typed,
-    departure: typed.departure || f.travelDate || "",
-    return: typed.return || f.returnDate || "" };
+  const t = { ...(r.travel || {}), ...datesOf(r) };
   return {
     id, posted: !!live,
     nationality: f.nationality || "", country: f.country || "",
@@ -219,4 +284,5 @@ function summarise(rows) {
 }
 
 module.exports = { COMPANY_TZ, STATUS, companyToday, cleanDate, daysBetween,
-  showDate, checkDates, travelStatus, applyTravelOp, reportRow, summarise };
+  showDate, checkDates, datesOf, seenOf, travelStatus, applyTravelOp,
+  saveDates, reportRow, summarise };
