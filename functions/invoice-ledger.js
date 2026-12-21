@@ -94,6 +94,49 @@ async function partyIdFor(db, inv) {
 }
 
 /**
+ * Money applied to this invoice with Excess Amount: what the vouchers on
+ * its account name it for in `invoiceAllocations`. It raised the invoice's
+ * Paid and is in the ledger since the day it came in, so it is not an
+ * advance. It counts until it is taken off, also when the voucher was
+ * voided since. The console counts it the same way
+ * (AdminRepo.excessAppliedTo; tool/rules/excessmoney.fixtures.json).
+ *
+ * The vouchers are read account by account, because no query can look
+ * inside an allocation: every account the invoice may belong to, by its
+ * agent, its phone and its names. No limit: a common name can belong to
+ * many accounts, and the one left out would be the one the money came
+ * from. An empty key is not asked for; it would match every account
+ * without one. Reads only: no account is ever made here.
+ */
+async function appliedByExcess(db, inv, resolvedPartyId) {
+  const number = String(inv.number || "");
+  if (!number) return 0;
+  const parties = db.collection("parties");
+  const pk = phoneKeyOf(inv.phone);
+  const names = new Set([nameKeyOf(inv.customerName),
+    nameKeyOf(inv.agencyName)]);
+  names.delete("");
+  const matches = await Promise.all([
+    ...(pk ? [parties.where("phoneKey", "==", pk).get()] : []),
+    ...[...names].map((k) => parties.where("nameKey", "==", k).get()),
+  ]);
+  const ids = new Set([inv.agentId, resolvedPartyId].filter(Boolean)
+    .map(String));
+  matches.forEach((s) => s.docs.forEach((d) => ids.add(d.id)));
+  const accounts = await Promise.all([...ids].map((id) =>
+    db.collection("finTxns").where("partyId", "==", id).get()));
+  const vouchers = new Map();
+  accounts.forEach((s) => s.docs.forEach((d) =>
+    vouchers.set(d.id, d.data() || {})));
+  const sum = [...vouchers.values()]
+    .flatMap((v) => (Array.isArray(v.invoiceAllocations)
+      ? v.invoiceAllocations : []))
+    .filter((a) => a && String(a.invoiceNumber || "") === number)
+    .reduce((total, a) => total + (Number(a.amountPkr) || 0), 0);
+  return Math.round(sum * 100) / 100;
+}
+
+/**
  * @param who { email, all } `all` for Accounts, Admin and the CEO;
  *   anyone else posts only an invoice they raised.
  * @return { status, body }
@@ -234,7 +277,13 @@ async function postInvoiceSale(db, id, who) {
     .filter((x) => x.voucher === "receipt" && x.voided !== true &&
       String(x.refNo || "") !== `${number}-ADV`)
     .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
-  const advance = Math.max(0, Math.round((t.paid - settled) * 100) / 100);
+  // Money applied with Excess Amount is not an advance either. When it
+  // cannot be read the invoice is flagged as before: only a flag, no
+  // money is posted here.
+  const applied = t.paid - settled > 0
+    ? await appliedByExcess(db, inv, partyId).catch(() => 0) : 0;
+  const advance = Math.max(0,
+    Math.round((t.paid - settled - applied) * 100) / 100);
   const advancePending = advance > 0 && !out.advance;
   await ref.set({ ledgerPending: advancePending,
     ledgerError: advancePending
@@ -245,4 +294,5 @@ async function postInvoiceSale(db, id, who) {
     revenuePkr: t.revenue, taxPkr: t.tax } };
 }
 
-module.exports = { salesAccountOf, postInvoiceSale, totals, partyIdFor };
+module.exports = { salesAccountOf, postInvoiceSale, totals, partyIdFor,
+  appliedByExcess };
