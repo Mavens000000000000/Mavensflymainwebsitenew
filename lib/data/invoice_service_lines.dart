@@ -631,6 +631,56 @@ int vehiclesOnInvoiceLine(InvoiceItem item) {
 int costUnitsOnInvoiceLine(InvoiceItem item) =>
     isTransportLine(item) ? vehiclesOnInvoiceLine(item) : personsOnInvoiceLine(item);
 
+/// True for a hotel service line.
+bool isHotelLine(InvoiceItem item) =>
+    item.heading.toLowerCase().contains('hotel');
+
+/// The travellers named on a line, in order: the Traveller N facts
+/// a service form stored, or the one Passenger of a ticket line.
+/// Empty when the line was typed by hand with no names.
+List<String> travellerNamesOnInvoiceLine(InvoiceItem item) {
+  final named = <(int, String)>[];
+  for (final d in item.details) {
+    final m = RegExp(r'^Traveller (\d+)$').firstMatch(d.label.trim());
+    if (m != null && d.value.trim().isNotEmpty) {
+      named.add((int.parse(m.group(1)!), d.value.trim()));
+    }
+  }
+  if (named.isNotEmpty) {
+    named.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final n in named) n.$2];
+  }
+  for (final d in item.details) {
+    if (d.label == 'Passenger' && d.value.trim().isNotEmpty) {
+      return [d.value.trim()];
+    }
+  }
+  return const [];
+}
+
+/// One whole-number fact of a line (Rooms, Nights), 0 when absent.
+int _factCount(InvoiceItem item, String label) {
+  for (final d in item.details) {
+    if (d.label == label) {
+      final n = int.tryParse(d.value.trim());
+      if (n != null && n > 0) return n;
+    }
+  }
+  return 0;
+}
+
+/// Rooms a hotel line is for (1 when not stated).
+int roomsOnInvoiceLine(InvoiceItem item) {
+  final n = _factCount(item, 'Rooms');
+  return n < 1 ? 1 : n;
+}
+
+/// Nights a hotel line is for (1 when not stated).
+int nightsOnInvoiceLine(InvoiceItem item) {
+  final n = _factCount(item, 'Nights');
+  return n < 1 ? 1 : n;
+}
+
 /// The vehicle working of a transport line:
 /// `PKR 20,000 per vehicle × 1 vehicle = PKR 20,000`. A legacy
 /// per-person line shows its total as the vehicle rate, unchanged.

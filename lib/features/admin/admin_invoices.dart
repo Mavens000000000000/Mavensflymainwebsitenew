@@ -13,7 +13,6 @@ import 'fx_payment_dialog.dart';
 import '../../data/traveller_lists.dart'
     show ListedTraveller, travellerListApiProvider;
 import 'traveller_register.dart';
-import 'widgets/search_picker.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
 import '../../data/document_vault.dart';
@@ -2950,35 +2949,28 @@ Future<void> showInvoiceEditor(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                        SearchPickerField(
+                        DropdownMenu<QuotationAgent>(
                           key: const ValueKey('invoice-agent-search'),
-                          label: 'Registered travel agent',
-                          hint: 'Choose a travel agent',
-                          icon: Icons.business_outlined,
-                          value: agentId,
-                          options: [
+                          expandedInsets: EdgeInsets.zero,
+                          enableFilter: true,
+                          requestFocusOnTap: true,
+                          label: const Text(
+                              'Type to find a registered travel agent'),
+                          dropdownMenuEntries: [
                             for (final a in agents)
-                              PickOption(a.id, a.name,
-                                  subtitle: [
-                                    if (a.code.isNotEmpty) a.code,
-                                    if (a.phone.isNotEmpty) a.phone,
-                                    if (a.city.isNotEmpty) a.city,
-                                  ].join(' · '),
-                                  tag: 'Travel agent',
-                                  search: '${a.company} ${a.email}'),
+                              DropdownMenuEntry(
+                                  value: a,
+                                  label: a.phone.isEmpty
+                                      ? a.name
+                                      : '${a.name} · ${a.phone}'),
                           ],
-                          onChanged: (id) {
-                            final a = agents
-                                .where((x) => x.id == id)
-                                .firstOrNull;
+                          onSelected: (a) {
                             if (a == null) return;
                             setLocal(() {
                               agentId = a.id;
                               agentLinkedName = a.name;
                               name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) {
-                                dealtBy = a.salesAgent;
-                              }
+                              if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
                               if (agency.text.trim().isEmpty) {
                                 agency.text = a.name;
                               }
@@ -3027,26 +3019,23 @@ Future<void> showInvoiceEditor(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (saved.isNotEmpty)
-                                SearchPickerField(
+                                DropdownMenu<QuotationAgent>(
                                   key: const ValueKey(
                                       'invoice-customer-search'),
-                                  label: 'Saved customer',
-                                  hint: 'Choose a saved customer',
-                                  value: '',
-                                  options: [
+                                  expandedInsets: EdgeInsets.zero,
+                                  enableFilter: true,
+                                  requestFocusOnTap: true,
+                                  label: const Text(
+                                      'Type to find a saved customer'),
+                                  dropdownMenuEntries: [
                                     for (final a in saved)
-                                      PickOption(a.id, a.name,
-                                          subtitle: [
-                                            if (a.code.isNotEmpty) a.code,
-                                            if (a.phone.isNotEmpty) a.phone,
-                                          ].join(' · '),
-                                          tag: 'Customer',
-                                          search: a.email),
+                                      DropdownMenuEntry(
+                                          value: a,
+                                          label: a.phone.isEmpty
+                                              ? a.name
+                                              : '${a.name} · ${a.phone}'),
                                   ],
-                                  onChanged: (id) {
-                                    final a = saved
-                                        .where((x) => x.id == id)
-                                        .firstOrNull;
+                                  onSelected: (a) {
                                     if (a != null) pick(a);
                                   },
                                 ),
@@ -3665,6 +3654,17 @@ Future<void> showInvoiceEditor(
               onPressed:
                   saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
+          // Owner, 22 Dec: opened from a ledger or statement, the
+          // editor alone showed the old plain rows; the current
+          // per-traveller costing layout is one tap from here too.
+          if (existing != null && canAllocateCosts(me))
+            OutlinedButton.icon(
+              key: const ValueKey('invoice-editor-costs'),
+              icon: const Icon(Icons.price_change_outlined, size: 16),
+              label: const Text('Costs and vendors'),
+              onPressed:
+                  saving ? null : () => showInvoiceCosts(context, existing),
+            ),
           FilledButton(
             key: const ValueKey('invoice-save'),
             onPressed: saveNow = saving ? null : () async {

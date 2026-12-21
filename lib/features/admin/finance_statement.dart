@@ -32,6 +32,7 @@ import '../../data/models/cms_models.dart'
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_invoices.dart' show showInvoiceEditor;
+import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
 import 'invoice_posting_queue.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
@@ -2316,6 +2317,18 @@ class _StatementEntryDialog extends ConsumerWidget {
                     partyName: party.name,
                     details: detailLines),
                 label: 'voucher PDF'),
+          ),
+        // Owner, 22 Dec: from a vendor ledger the costing must open
+        // in the same current layout as everywhere else, not only
+        // through the invoice editor's plain rows.
+        if (doc != null &&
+            doc.kind != 'receipt' &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc!),
           ),
         if (canEdit && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(
