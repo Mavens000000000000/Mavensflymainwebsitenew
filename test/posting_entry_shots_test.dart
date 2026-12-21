@@ -128,7 +128,8 @@ class _Api implements ServicePostingApi {
               required Map<String, String> fields,
               ({String vendorId, num costPkr})? cost,
               bool clearCost = false,
-              String reason = ''}) async =>
+              String reason = '',
+              TravelSeen? travelSeen}) async =>
           (invoice: 'MF-INV-20261220-0007',
               agentName: 'Al Noor Travels',
               amountPkr: 45000,
@@ -141,7 +142,10 @@ class _Api implements ServicePostingApi {
       const ImportResult(0, 0, 0, 0, []);
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async =>
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async =>
       const [];
 
   @override

@@ -19,17 +19,33 @@ const _months = [
   'Dec'
 ];
 
-/// `2026-12-05` → `05 Dec 2026`; '' stays ''.
-String travelDate(String ymd) => ymd.length < 10
-    ? ''
-    : '${ymd.substring(8, 10)} ${_months[int.parse(ymd.substring(5, 7)) - 1]} '
-        '${ymd.substring(0, 4)}';
+/// `2026-12-05` as `05 Dec 2026`; '' stays ''. A text that is not a real
+/// date (`30/02/2027` in a sheet) is shown as it stands.
+String travelDate(String ymd) {
+  final d = ymdDate(ymd);
+  return d == null
+      ? ymd
+      : '${ymd.substring(8, 10)} ${_months[d.month - 1]} ${ymd.substring(0, 4)}';
+}
 
 /// A picked date as the calendar day it names, `YYYY-MM-DD`.
 String ymdOf(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-DateTime? ymdDate(String ymd) => ymd.length < 10 ? null : DateTime.tryParse(ymd);
+/// The calendar day `YYYY-MM-DD` names; null for '' and for a text that
+/// is not a real one (30 February).
+DateTime? ymdDate(String ymd) {
+  final d = ymd.length == 10 ? DateTime.tryParse(ymd) : null;
+  return d != null && ymdOf(d) == ymd ? d : null;
+}
+
+/// The two travel dates a window showed when it was opened. Sent with
+/// what it saves, so a date that comes back as it was shown is not
+/// taken for a change: somebody may have saved a newer one meanwhile.
+typedef TravelSeen = ({String departure, String returnDate});
+
+Map<String, String> travelSeenJson(TravelSeen seen) =>
+    {'departure': seen.departure, 'return': seen.returnDate};
 
 /// Planned stay between two calendar dates, or null when either is
 /// missing or the return is before the departure.
@@ -136,11 +152,18 @@ class VisaTravelReport {
       required this.today,
       required this.generatedAt,
       required this.canEdit,
-      required this.canSeePosting});
+      bool canSetDates = false,
+      required this.canSeePosting})
+      : canSetDates = canSetDates || canEdit;
   final List<VisaTraveller> rows;
   final String today;
   final String generatedAt;
+
+  /// May change the travel dates, and confirm or correct a return.
   final bool canEdit;
+
+  /// May change the travel dates: whoever may post, too.
+  final bool canSetDates;
   final bool canSeePosting;
 }
 
@@ -192,8 +215,14 @@ class VisaTravelFailure implements Exception {
 
 abstract class VisaTravelApi {
   Future<VisaTravelReport> report();
+
+  /// [seen] the dates the window showed when it was opened; [reason] is
+  /// kept in the travel history.
   Future<VisaTraveller> setDates(String id,
-      {required String departure, required String returnDate});
+      {required String departure,
+      required String returnDate,
+      TravelSeen? seen,
+      String reason = ''});
   Future<VisaTraveller> confirmReturned(String id, String actual);
   Future<VisaTraveller> undoReturned(String id, String reason);
 }
@@ -252,6 +281,7 @@ class HttpVisaTravelApi implements VisaTravelApi {
       today: '${m['today'] ?? ''}',
       generatedAt: '${m['generatedAt'] ?? ''}',
       canEdit: m['canEdit'] == true,
+      canSetDates: m['canSetDates'] == true,
       canSeePosting: m['canSeePosting'] == true,
     );
   }
@@ -262,9 +292,18 @@ class HttpVisaTravelApi implements VisaTravelApi {
 
   @override
   Future<VisaTraveller> setDates(String id,
-          {required String departure, required String returnDate}) =>
-      _change(
-          {'id': id, 'op': 'dates', 'departure': departure, 'return': returnDate});
+          {required String departure,
+          required String returnDate,
+          TravelSeen? seen,
+          String reason = ''}) =>
+      _change({
+        'id': id,
+        'op': 'dates',
+        'departure': departure,
+        'return': returnDate,
+        if (seen != null) 'travelSeen': travelSeenJson(seen),
+        if (reason.isNotEmpty) 'reason': reason,
+      });
 
   @override
   Future<VisaTraveller> confirmReturned(String id, String actual) =>

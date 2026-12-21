@@ -647,6 +647,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
   Widget build(BuildContext context) {
     final r = _row;
     final canEdit = widget.report.canEdit;
+    final canSetDates = widget.report.canSetDates;
     final wrong = TravelDatesEditor.problem(_departure, _return);
     String when(String iso) => iso.length < 16
         ? ''
@@ -716,7 +717,12 @@ class _TravellerDialogState extends State<_TravellerDialog> {
                         ? null
                         : () => _run(
                             () => widget.api.setDates(r.id,
-                                departure: _departure, returnDate: _return),
+                                departure: _departure,
+                                returnDate: _return,
+                                seen: (
+                                  departure: r.departure,
+                                  returnDate: r.returnDate,
+                                )),
                             'Travel dates saved.'),
                     child: Text(_busy ? 'Saving…' : 'Save travel dates'),
                   ),
@@ -753,7 +759,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
               ],
               const SizedBox(height: AppSpace.sm),
               Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-                if (canEdit && !_editing)
+                if (canSetDates && !_editing)
                   OutlinedButton.icon(
                     key: const ValueKey('travel-edit'),
                     icon: const Icon(Icons.edit_calendar_outlined, size: 16),

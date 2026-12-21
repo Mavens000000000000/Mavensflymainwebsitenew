@@ -1,0 +1,1009 @@
+// What the Posting Center's windows save, and what they show of it
+// (Release 4, part A): only what somebody changed is sent, so an old
+// rate or an old date cannot come back; a visa's row leaves its popup as
+// soon as its save is answered; the words say what was saved and how
+// many are left; nothing of one service stays on screen under another.
+//
+// Every name, passport and account here is made up.
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/visa_travel.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/travel_dates_editor.dart';
+
+import 'support/fake_posting_server.dart';
+
+const _d = '2027-01-10', _r = '2027-01-25';
+
+Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
+    {bool canPost = true,
+    bool canImport = true,
+    bool canSetDates = true,
+    ConsolePalette theme = ConsolePalette.light,
+    void Function(FakePostingServer)? before}) async {
+  t.view.physicalSize = const Size(1900, 1100);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final server = FakePostingServer({for (final r in rows) r.id: r})
+    ..canPost = canPost
+    ..canImport = canImport
+    ..canSetDates = canSetDates;
+  before?.call(server);
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      servicePostingApiProvider.overrideWithValue(server),
+      visaTravelApiProvider.overrideWithValue(server),
+      fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+    ],
+    child: MaterialApp(
+        theme: consoleTheme(theme, AppTheme.console),
+        home: const Scaffold(body: ServicePostingScreen())),
+  ));
+  await t.pumpAndSettle();
+  server.calls.clear();
+  return server;
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+/// [text] in the window on top, not in the list behind it.
+Finder _inCard(String text) =>
+    find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
+Future<void> _tap(WidgetTester t, String k) async {
+  await t.ensureVisible(_key(k));
+  await t.pumpAndSettle();
+  await t.tap(_key(k));
+  await t.pumpAndSettle();
+}
+
+/// Opens the card of row [id] from the table, in its Edit.
+Future<void> _editRow(WidgetTester t, String id, {String view = 'posted'}) async {
+  await _tap(t, 'posting-view-$view');
+  await _tap(t, 'posting-view-$id');
+  await _tap(t, 'posting-entry-edit');
+}
+
+/// Taps the day [day] in the calendar of the date box [key].
+Future<void> _pickDay(WidgetTester t, String key, int day) async {
+  await _tap(t, key);
+  await t.tap(find.text('$day').last);
+  await t.pump();
+  await t.tap(find.text('OK'));
+  await t.pumpAndSettle();
+}
+
+Future<void> _clear(WidgetTester t, String key) async {
+  await t.tap(find.descendant(of: _key(key), matching: find.byTooltip('Clear')));
+  await t.pumpAndSettle();
+}
+
+Future<void> _account(WidgetTester t, String name) async {
+  await _tap(t, 'posting-entry-agent');
+  await t.tap(find.text(name).last);
+  await t.pumpAndSettle();
+}
+
+String _said(WidgetTester t) => [
+      for (final w in t.widgetList<Text>(find.descendant(
+          of: find.byType(SnackBar), matching: find.byType(Text))))
+        w.data ?? '',
+    ].join(' ');
+
+String _error(WidgetTester t) =>
+    t.widget<Text>(_key('posting-entry-error')).data ?? '';
+
+void main() {
+  group('a text that is not a date', () {
+    test('is shown as it stands and is never taken for another day', () {
+      expect(travelDate('2027-01-10'), '10 Jan 2027');
+      expect(travelDate(''), '');
+      expect(travelDate('30/02/2027'), '30/02/2027');
+      expect(travelDate('2027-02-30'), '2027-02-30');
+      expect(travelDate('2027-13-45'), '2027-13-45');
+      expect(ymdDate('2027-02-30'), isNull);
+      expect(ymdDate('after Eid, maybe'), isNull);
+      expect(TravelDatesEditor.problem('30/02/2027', _r),
+          contains('"30/02/2027" is not a date'));
+      expect(TravelDatesEditor.problem(_d, _r), isNull);
+    });
+
+    testWidgets('does not break the card, and can be cleared or replaced',
+        (t) async {
+      final s = await _open(
+          t, [visaRow('1', 'Test Traveller One', sheet: ('30/02/2027', _r))]);
+      await _editRow(t, '1');
+      expect(t.takeException(), isNull);
+      expect(_inCard('30/02/2027'), findsOneWidget);
+      expect(find.textContaining('"30/02/2027" is not a date'), findsOneWidget);
+      // Picked in its place: the calendar opens on the other date's month.
+      await _pickDay(t, 'travel-departure', 12);
+      expect(_inCard('12 Jan 2027'), findsOneWidget);
+      expect(find.textContaining('is not a date'), findsNothing);
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, 'dates 1 2027-01-12/$_r seen=30/02/2027/$_r');
+    });
+  });
+
+  group('the posted entry sends only what was changed', () {
+    testWidgets('a rate alone: no account, no cost, and the dates as shown',
+        (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', dates: (_d, _r), cost: 30000),
+      ]);
+      await _editRow(t, '1');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single,
+          'editPosted 1 agent= {salePkr: 52000, travelDate: $_d, returnDate: $_r} seen=$_d/$_r');
+      expect(_said(t), 'Saved: Test Agent One, invoice MF-INV-1, PKR 52,000.');
+    });
+
+    testWidgets('another account and a cost', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', cost: 30000)]);
+      await _editRow(t, '1');
+      expect(find.textContaining('A vendor bill that is paid, or dated in a '
+          'closed month, is never changed here.'), findsOneWidget);
+      await _account(t, 'Test Agent Two');
+      await t.ensureVisible(_key('posting-entry-cost'));
+      await t.enterText(_key('posting-entry-cost'), '31000');
+      await t.enterText(_key('posting-entry-reason'), 'wrong agent');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single,
+          'editPosted 1 agent=AG2 {travelDate: , returnDate: } cost=V1/31000 '
+          'reason=wrong agent seen=/');
+      expect(_said(t), startsWith('Moved to Test Agent Two: invoice MF-INV-9'));
+    });
+
+    testWidgets('a cost typed without a vendor is not dropped in silence',
+        (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One')]);
+      await _editRow(t, '1');
+      await t.ensureVisible(_key('posting-entry-cost'));
+      await t.enterText(_key('posting-entry-cost'), '30000');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t),
+          'Choose the vendor for this cost, or clear the cost.');
+      expect(s.calls, isEmpty);
+    });
+
+    testWidgets('nothing changed: nothing is sent', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', cost: 30000)]);
+      await _editRow(t, '1');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Nothing was changed, so nothing was saved.');
+      expect(s.calls, isEmpty);
+    });
+
+    testWidgets('dates alone go to travel tracking, with the reason, and an '
+        'empty rate is no change', (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', dates: (_d, _r), sale: 0),
+      ]);
+      await _editRow(t, '1');
+      await _pickDay(t, 'travel-departure', 12);
+      await t.ensureVisible(_key('posting-entry-reason'));
+      await t.enterText(_key('posting-entry-reason'), 'ticket changed');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single,
+          'dates 1 2027-01-12/$_r reason=ticket changed seen=$_d/$_r');
+      expect(_said(t), 'Travel dates saved for Test Traveller One: '
+          '12 Jan 2027 to 25 Jan 2027.');
+    });
+
+    testWidgets('dates cleared on purpose are sent as cleared', (t) async {
+      final s = await _open(
+          t, [visaRow('1', 'Test Traveller One', sheet: (_d, _r))]);
+      await _editRow(t, '1');
+      await _clear(t, 'travel-departure');
+      await _clear(t, 'travel-return');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, 'dates 1 / seen=$_d/$_r');
+      expect(_said(t), 'Travel dates taken off Test Traveller One.');
+      expect(_key('posting-missing-dates-alert'), findsOneWidget);
+    });
+
+    testWidgets('picked but not saved is not shown as saved', (t) async {
+      await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))]);
+      await _editRow(t, '1');
+      await _pickDay(t, 'travel-departure', 12);
+      await _tap(t, 'posting-entry-back');
+      expect(_inCard(_d), findsOneWidget);
+      expect(find.text('2027-01-12'), findsNothing);
+      // The view names each date once.
+      expect(_inCard(_r), findsOneWidget);
+      expect(_inCard('Travel date'), findsNothing);
+    });
+
+    testWidgets('a ticket has its own travel date box, as before', (t) async {
+      final s = await _open(t, [], before: (s) {
+        s.hotels = [
+          visaRow('5', 'Test Traveller Five', sheet: (_d, '')),
+        ];
+      });
+      await _tap(t, 'posting-service-hotel');
+      await _editRow(t, '5');
+      expect(_key('posting-entry-travel-dates'), findsNothing);
+      await t.enterText(_key('posting-entry-travelDate'), '2027-02-01');
+      s.rows['5'] = s.hotels.single;
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, 'editPosted 5 agent= {travelDate: 2027-02-01}');
+    });
+  });
+
+  group('who may change what on a posted visa', () {
+    testWidgets('a desk that may set the dates gets those, and nothing else',
+        (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One')],
+          canPost: false);
+      await _editRow(t, '1');
+      expect(_key('posting-entry-travel-dates'), findsOneWidget);
+      expect(_key('posting-entry-dates-only'), findsOneWidget);
+      for (final k in ['agent', 'salePkr', 'name', 'vendor', 'cost']) {
+        expect(_key('posting-entry-$k'), findsNothing, reason: k);
+      }
+      await t.tap(_key('travel-departure'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, startsWith('dates 1 '));
+      expect(_said(t), contains('the return date is still missing'));
+    });
+
+    testWidgets('a login that may not, sees it only', (t) async {
+      await _open(t, [visaRow('1', 'Test Traveller One')],
+          canPost: false, canSetDates: false);
+      await _tap(t, 'posting-view-posted');
+      await _tap(t, 'posting-view-1');
+      expect(_key('posting-entry-view-only'), findsOneWidget);
+      expect(_key('posting-entry-edit'), findsNothing);
+    });
+  });
+
+  group('an entry that is not posted yet', () {
+    testWidgets('is posted when it is saved with an account; the unchanged '
+        'rate and dates are not sent', (t) async {
+      final s = await _open(
+          t, [visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r))]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      expect(find.text('Save & post to account'), findsOneWidget);
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['allocate 1 AG2', 'post 1 AG2 rates={}']);
+      expect(find.textContaining('Saved — Test Traveller One posted into '
+          'Test Agent Two account (invoice MF-INV-7, PKR 45,000).'),
+          findsOneWidget);
+      expect(find.textContaining('Nothing is left in this list.'), findsOneWidget);
+      expect(find.text('0 Visa rows back to Unposted'), findsOneWidget);
+    });
+
+    testWidgets('that could not be posted keeps the account and the new rate, '
+        'also when the window is closed with Close', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)],
+          before: (s) => s.blockPost = 'Rate required');
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Saved, but not posted: Rate required.');
+      expect(s.calls,
+          ['update 1 {salePkr: 52000}', 'allocate 1 AG2', 'post 1 AG2 rates={}']);
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      // The list behind shows the new rate, and so does the card.
+      expect(find.text('PKR 52,000'), findsOneWidget);
+      s.calls.clear();
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      expect(find.widgetWithText(TextField, '52000'), findsOneWidget);
+      expect(find.text('Test Agent Two'), findsWidgets);
+      await t.enterText(_key('posting-entry-name'), 'Test Traveller Uno');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.first, 'update 1 {name: Test Traveller Uno}');
+      expect(s.rows['1']!.salePkr, 52000);
+    });
+
+    testWidgets('closed by a tap beside the window: the list hears of it too',
+        (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)],
+          before: (s) => s.blockPost = 'Rate required');
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      await _tap(t, 'posting-entry-save');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(_key('posting-entry-title'), findsNothing);
+      expect(find.text('PKR 52,000'), findsOneWidget);
+      expect(s.rows['1']!.agentId, 'AG2');
+    });
+
+    testWidgets('no account chosen: saved, and the popup shows the new rate',
+        (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      expect(find.text('Save changes'), findsOneWidget);
+      // The list cannot be read again: the row shows the new rate anyway.
+      s.failBoard = 'Could not reach the server.';
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['update 1 {salePkr: 52000}']);
+      expect(find.text('PKR 52,000'), findsOneWidget);
+      expect(find.textContaining('Entry saved. Choose an agent account'),
+          findsOneWidget);
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent One');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.skip(1), ['allocate 1 AG1', 'post 1 AG1 rates={}']);
+      expect(s.rows['1']!.salePkr, 52000);
+    });
+
+    testWidgets('a login that may not post chooses the account, and is told '
+        'who posts it', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)],
+          canPost: false);
+      await _editRow(t, '1', view: 'unallocated');
+      await _account(t, 'Test Agent Two');
+      expect(find.text('Save changes'), findsOneWidget);
+      expect(find.text('Save & post to account'), findsNothing);
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['allocate 1 AG2']);
+      expect(_said(t), 'Saved. Test Agent Two is chosen; Accounts posts it.');
+    });
+
+    testWidgets('a rate typed "PKR 52,000" is posted at 52,000, and an emptied '
+        'one at no rate', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await t.enterText(_key('posting-entry-salePkr'), '');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), startsWith('Saved, but not posted: add the selling '
+          'rate first'));
+      expect(s.calls, ['update 1 {salePkr: }', 'allocate 1 AG2']);
+      expect(s.rows['1']!.salePkr, 0);
+      s.calls.clear();
+      await t.enterText(_key('posting-entry-salePkr'), 'PKR 52,000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['update 1 {salePkr: PKR 52,000}', 'post 1 AG2 rates={}']);
+      expect(find.textContaining('PKR 52,000).'), findsOneWidget);
+    });
+
+    testWidgets('the rate a colleague corrected meanwhile is the one that is '
+        'posted', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)]);
+      s.rows['1'] = s.rows['1']!.saved(fields: {'salePkr': 52000});
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      // This list is older: it still shows the old rate.
+      expect(find.widgetWithText(TextField, '45000'), findsOneWidget);
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['allocate 1 AG2', 'post 1 AG2 rates={}']);
+      expect(find.textContaining('(invoice MF-INV-7, PKR 52,000)'), findsOneWidget);
+    });
+
+    testWidgets('its account can be taken off again', (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true)
+            .saved(agentId: 'AG1', agentName: 'Test Agent One'),
+      ]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      expect(find.text('Save & post to account'), findsOneWidget);
+      await _account(t, 'Choose account');
+      expect(find.text('Save changes'), findsOneWidget);
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['allocate 1 ']);
+      expect(s.rows['1']!.agentId, '');
+    });
+
+    testWidgets('Save only keeps the correction and the account, and posts '
+        'nothing', (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true)
+            .saved(agentId: 'AG1', agentName: 'Test Agent One'),
+      ]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _tap(t, 'posting-entry-save-only');
+      expect(_error(t), 'Nothing was changed, so nothing was saved.');
+      expect(s.calls, isEmpty);
+      await t.enterText(_key('posting-entry-name'), 'Test Traveller Uno');
+      await _tap(t, 'posting-entry-save-only');
+      expect(s.calls, ['update 1 {name: Test Traveller Uno}']);
+      expect(s.rows['1']!.posted, isFalse);
+      expect(find.textContaining('Saved, not posted. The account chosen is '
+          'Test Agent One. 1 left in this list.'), findsOneWidget);
+      // Another account, and still nothing posted.
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save-only');
+      expect(s.calls.last, 'allocate 1 AG2');
+      expect(find.textContaining('The account chosen is Test Agent Two.'),
+          findsOneWidget);
+    });
+
+    testWidgets('Save only stands beside Save & post, and nowhere else',
+        (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true),
+        visaRow('2', 'Test Traveller Two', back: true, aside: true),
+        visaRow('3', 'Test Traveller Three'),
+      ]);
+      await _editRow(t, '1', view: 'unallocated');
+      // No account yet: Save changes posts nothing either.
+      expect(_key('posting-entry-save-only'), findsNothing);
+      await _account(t, 'Test Agent Two');
+      expect(_key('posting-entry-save-only'), findsOneWidget);
+      expect(find.text('Save & post to account'), findsOneWidget);
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      await _editRow(t, '2', view: 'failed');
+      await _account(t, 'Test Agent Two');
+      expect(_key('posting-entry-save-only'), findsNothing);
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      await _editRow(t, '3');
+      expect(_key('posting-entry-save-only'), findsNothing);
+      expect(s.calls, isEmpty);
+    });
+
+    testWidgets('its vendor bill is raised with it, and the message says so',
+        (t) async {
+      await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true, cost: 30000),
+      ]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save');
+      expect(find.textContaining('PKR 45,000). Vendor bill of PKR 30,000 raised '
+          'for Test Vendor One.'), findsOneWidget);
+    });
+
+    testWidgets('no answer to the posting: it says so, and the list is read '
+        'again when the window is closed', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)],
+          before: (s) => s.loseAnswer = true);
+      // The account is chosen already, so nothing but the posting is sent.
+      s.rows['1'] = s.rows['1']!.saved(agentId: 'AG1', agentName: 'Test Agent One');
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent One');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Saved. No answer came for the posting. Close this '
+          'window: the list shows whether it went through.');
+      // Pressed again: it is never posted twice.
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'This entry is posted already. Close this window: the '
+          'list shows its invoice.');
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      expect(find.text('0 Visa rows back to Unposted'), findsOneWidget);
+    });
+
+    testWidgets('a save that is refused: the list is read again when the '
+        'window is closed', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One')],
+          before: (s) => s.refuseEdit = 'Somebody changed this entry.');
+      await _editRow(t, '1');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Somebody changed this entry.');
+      final boards = s.boards;
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      expect(s.boards, boards + 1);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('the window stays while a save is under way', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', back: true)]);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      final slow = s.holdSave = Completer<void>();
+      await _tap(t, 'posting-entry-save');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
+      expect(_key('posting-entry-title'), findsOneWidget);
+      slow.complete();
+      await t.pumpAndSettle();
+      expect(_key('posting-entry-title'), findsNothing);
+      expect(find.textContaining('Saved — Test Traveller One posted into'),
+          findsOneWidget);
+    });
+
+    testWidgets('the pencil sends only what was changed', (t) async {
+      final s = await _open(
+          t, [visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r))]);
+      await _tap(t, 'posting-view-unallocated');
+      await _tap(t, 'posting-edit-1');
+      // It shows the dates tracking has, which the row's own fields lack.
+      expect(find.widgetWithText(TextField, _d), findsOneWidget);
+      await t.enterText(_key('posting-edit-name'), 'Test Traveller Uno');
+      await _tap(t, 'posting-edit-save');
+      expect(s.calls.single, 'update 1 {name: Test Traveller Uno}');
+      await _tap(t, 'posting-edit-1');
+      await t.enterText(_key('posting-edit-returnDate'), '2027-01-30');
+      await _tap(t, 'posting-edit-save');
+      expect(s.calls.last,
+          'update 1 {returnDate: 2027-01-30, travelDate: $_d} seen=$_d/$_r');
+    });
+  });
+
+  group('the price in riyals and the Description of the old invoice', () {
+    const sar = (currency: 'SAR', amount: '600', rate: '75');
+    const words = 'Group of twelve, December';
+    String box(WidgetTester t, String k) =>
+        t.widget<TextField>(_key(k)).controller!.text;
+    Future<FakePostingServer> card(WidgetTester t,
+        {bool canPost = true, PostingFx? price = sar}) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One',
+            back: true, pricedAt: price, description: words),
+      ], canPost: canPost);
+      await _tap(t, 'posting-sync-alert-view');
+      await _tap(t, 'returned-row-1');
+      expect(_inCard('SAR 600 at ROE 75'),
+          price == null ? findsNothing : findsOneWidget);
+      expect(_inCard(words), findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      return s;
+    }
+
+    testWidgets('are in their boxes, and go on the new invoice untouched',
+        (t) async {
+      final s = await card(t);
+      expect(box(t, 'fx-convert-Rate-amount'), '600');
+      expect(box(t, 'fx-convert-Rate-roe'), '75');
+      expect(box(t, 'posting-entry-description'), words);
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, [
+        'allocate 1 AG2',
+        'post 1 AG2 rates={} description="$words"',
+      ]);
+      expect(s.rows['1']!.pricedAt, sar);
+    });
+
+    testWidgets('another price in riyals fills the rupees and is kept with '
+        'them', (t) async {
+      final s = await card(t);
+      await _account(t, 'Test Agent Two');
+      await t.ensureVisible(_key('fx-convert-Rate-amount'));
+      await t.enterText(_key('fx-convert-Rate-amount'), '610');
+      await t.pump();
+      expect(box(t, 'posting-entry-salePkr'), '45,750');
+      await t.enterText(_key('posting-entry-description'), '');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, [
+        'update 1 {salePkr: 45,750} price=SAR 610 at 75 description=""',
+        'allocate 1 AG2',
+        'post 1 AG2 rates={}',
+      ]);
+      expect(s.rows['1']!.salePkr, 45750);
+    });
+
+    testWidgets('rupees typed by hand are no longer that price', (t) async {
+      final s = await card(t, canPost: false);
+      await t.ensureVisible(_key('posting-entry-salePkr'));
+      await t.enterText(_key('posting-entry-salePkr'), '46000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['update 1 {salePkr: 46000} price=none']);
+    });
+
+    testWidgets('a Description is kept for the posting that comes later',
+        (t) async {
+      final s = await card(t, price: null);
+      await _account(t, 'Test Agent Two');
+      await t.ensureVisible(_key('posting-entry-description'));
+      await t.enterText(_key('posting-entry-description'), 'Group of nine');
+      await _tap(t, 'posting-entry-save-only');
+      expect(s.calls,
+          ['update 1 {} description="Group of nine"', 'allocate 1 AG2']);
+      await _tap(t, 'returned-row-1');
+      expect(_inCard('Group of nine'), findsOneWidget);
+    });
+
+    testWidgets('riyals without a rate are not dropped in silence', (t) async {
+      final s = await card(t);
+      await t.ensureVisible(_key('fx-convert-Rate-roe'));
+      await t.enterText(_key('fx-convert-Rate-roe'), '');
+      await t.pump();
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), contains('Rate is typed in SAR but has no ROE'));
+      expect(s.calls, isEmpty);
+      // Left as it was: nothing of it stands in the way any more.
+      await _tap(t, 'posting-entry-back');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.last, startsWith('post 1 AG2'));
+    });
+
+    testWidgets('a posted entry says its price, and has no box for it here',
+        (t) async {
+      await _open(t, [visaRow('1', 'Test Traveller One', pricedAt: sar)]);
+      await _tap(t, 'posting-view-posted');
+      await _tap(t, 'posting-view-1');
+      expect(_inCard('SAR 600 at ROE 75'), findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      expect(_key('posting-entry-fx'), findsNothing);
+      expect(_key('posting-entry-description'), findsNothing);
+    });
+
+    testWidgets('several for one agent: the popup says where, and the Post '
+        'window has the Description they share', (t) async {
+      final s = await _open(t, [
+        for (final i in ['1', '2'])
+          visaRow(i, 'Test Traveller $i',
+              back: true, pricedAt: sar, description: words),
+      ]);
+      await _tap(t, 'posting-sync-alert-view');
+      expect(find.textContaining('Several for one agent? Tick them in the '
+          'list and press Post to account.'), findsOneWidget);
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-view-unallocated');
+      await t.tap(find.byType(Checkbox).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Post to account').last);
+      await t.pumpAndSettle();
+      expect(box(t, 'post-description'), words);
+      expect(s.calls, isEmpty);
+    });
+  });
+
+  group('an entry that was set aside', () {
+    testWidgets('is not counted or listed among those that came back', (t) async {
+      await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true),
+        visaRow('2', 'Test Traveller Two', back: true, aside: true),
+      ]);
+      expect(find.textContaining('1 Visa row taken off an invoice or agent '
+          'account came back Unposted'), findsOneWidget);
+      await _tap(t, 'posting-sync-alert-view');
+      expect(find.text('1 Visa row back to Unposted'), findsOneWidget);
+      expect(_key('returned-row-2'), findsNothing);
+    });
+
+    testWidgets('is taken back in when it is saved, and never posted by that',
+        (t) async {
+      final s = await _open(t,
+          [visaRow('2', 'Test Traveller Two', back: true, aside: true)]);
+      await _tap(t, 'posting-view-failed');
+      await _tap(t, 'posting-view-2');
+      expect(find.textContaining('Set aside: it is not posted.'), findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      expect(find.textContaining('Set aside: it is not posted. Saving takes it '
+          'back into the Unposted list and does not post it.'), findsOneWidget);
+      expect(find.text('Save changes'), findsOneWidget);
+      expect(find.text('Save & post to account'), findsNothing);
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['update 2 {}', 'allocate 2 AG2']);
+      expect(_said(t), 'Saved. Test Traveller Two is back in the Unposted list; '
+          'it was not posted.');
+      expect(s.rows['2']!.posted, isFalse);
+    });
+  });
+
+  group('the reason a save was refused', () {
+    const why = 'Vendor bill MF-INV-1-COST-1 is paid (MF-PV-261225-0001, '
+        'PKR 30,000), so its cost cannot be changed here. Nothing was saved. '
+        'To save your other changes, leave the vendor and the cost as they are.';
+
+    for (final keyboard in [0.0, 336.0]) {
+      testWidgets('is in sight on a phone wherever the form is scrolled to'
+          '${keyboard > 0 ? ', with the keyboard open' : ''}', (t) async {
+        await _open(t, [visaRow('1', 'Test Traveller One', cost: 30000)],
+            before: (s) => s.refuseEdit = why);
+        // The list itself is for a wide window here; the card is what is
+        // looked at.
+        await _tap(t, 'posting-view-posted');
+        await _tap(t, 'posting-view-1');
+        await _tap(t, 'posting-entry-edit');
+        t.view.physicalSize = const Size(390, 844);
+        t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await t.pumpAndSettle();
+        await t.ensureVisible(_key('posting-entry-cost'));
+        await t.enterText(_key('posting-entry-cost'), '31000');
+        await t.pumpAndSettle();
+        await t.tap(_key('posting-entry-save'));
+        await t.pumpAndSettle();
+        final line = t.getRect(_key('posting-entry-error'));
+        final save = t.getRect(_key('posting-entry-save'));
+        expect(line.top, greaterThan(0));
+        expect(line.bottom, lessThanOrEqualTo(save.top));
+        // Really there to be read, not clipped off by the form.
+        expect(_key('posting-entry-error').hitTestable(), findsOneWidget);
+      });
+    }
+  });
+
+  testWidgets('the green message can be read at night', (t) async {
+    consoleBrightness.value = true;
+    addTearDown(() => consoleBrightness.value = false);
+    await _open(t, [visaRow('1', 'Test Traveller One')],
+        theme: ConsolePalette.night);
+    await _editRow(t, '1');
+    await t.enterText(_key('posting-entry-salePkr'), '52000');
+    await _tap(t, 'posting-entry-save');
+    final bar = t.widget<SnackBar>(find.byType(SnackBar));
+    final text = find.descendant(
+        of: find.byType(SnackBar), matching: find.textContaining('Saved: '));
+    final ink = t.renderObject<RenderParagraph>(find.descendant(
+        of: text, matching: find.byType(RichText))).text.style!.color!;
+    final a = ink.computeLuminance(), b = bar.backgroundColor!.computeLuminance();
+    final ratio = (math.max(a, b) + .05) / (math.min(a, b) + .05);
+    expect(ratio, greaterThan(4.5));
+  });
+
+  group('the popup of visas without travel dates', () {
+    Future<FakePostingServer> popup(WidgetTester t) async {
+      final s = await _open(t, [
+        for (var i = 1; i <= 3; i++) visaRow('$i', 'Test Traveller $i'),
+      ]);
+      await t.tap(find.text('See Posted'));
+      await t.pumpAndSettle();
+      return s;
+    }
+
+    Future<void> dates(WidgetTester t, String id, {bool both = true}) async {
+      await _tap(t, 'missing-dates-row-$id');
+      await _tap(t, 'posting-entry-edit');
+      await _tap(t, 'travel-departure');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      if (both) {
+        await _tap(t, 'travel-return');
+        await t.tap(find.text('OK'));
+        await t.pumpAndSettle();
+      }
+      await _tap(t, 'posting-entry-save');
+    }
+
+    testWidgets('the row leaves as soon as the save is answered, and the '
+        'popup says what was saved and how many are left', (t) async {
+      final s = await popup(t);
+      final boards = s.boards;
+      // No list would come any more, however long one waits for it.
+      s.holdBoard = Completer<void>();
+      await dates(t, '1');
+      expect(_key('missing-dates-row-1'), findsNothing);
+      expect(find.text('2 posted visas with no travel dates'), findsOneWidget);
+      expect(find.descendant(of: _key('missing-dates-saved'),
+          matching: find.textContaining('Travel dates saved for Test Traveller 1: ')),
+          findsOneWidget);
+      expect(find.textContaining('2 posted visas are still without travel dates.'),
+          findsOneWidget);
+      expect(find.textContaining('The red alert is clear'), findsNothing);
+      expect(s.boards, boards, reason: 'one date is no reason to read it all');
+      await dates(t, '2');
+      await dates(t, '3');
+      expect(find.textContaining('Every posted visa has its travel dates now.'),
+          findsOneWidget);
+      expect(_key('missing-dates-done'), findsOneWidget);
+      s.holdBoard!.complete();
+      s.holdBoard = null;
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      expect(_key('posting-missing-dates-alert'), findsNothing);
+      expect(s.boards, boards + 1);
+    });
+
+    testWidgets('one date is not both: the visa stays, marked incomplete',
+        (t) async {
+      await popup(t);
+      await dates(t, '1', both: false);
+      expect(_key('missing-dates-row-1'), findsOneWidget);
+      expect(find.descendant(of: _key('missing-dates-row-1'),
+          matching: find.text('DATES INCOMPLETE')), findsOneWidget);
+      expect(find.textContaining('the return date is still missing'), findsOneWidget);
+      expect(find.textContaining('3 posted visas are still without travel dates.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a list that cannot be read again does not bring it back',
+        (t) async {
+      final s = await popup(t);
+      await _tap(t, 'missing-dates-row-1');
+      await _tap(t, 'posting-entry-edit');
+      await _tap(t, 'travel-departure');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      await _tap(t, 'travel-return');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      // The rate too: this save changes the invoice, so the list is
+      // read again, and that fails.
+      await t.enterText(_key('posting-entry-salePkr'), '52000');
+      s.failBoard = 'Could not reach the server.';
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, startsWith('editPosted 1 '));
+      expect(_key('missing-dates-row-1'), findsNothing);
+      expect(find.text('2 posted visas with no travel dates'), findsOneWidget);
+    });
+
+    testWidgets('a visa whose passenger is back is not counted', (t) async {
+      await _open(t, [
+        visaRow('1', 'Test Traveller One', returned: '2026-12-01'),
+        visaRow('2', 'Test Traveller Two', dates: (_d, _r)),
+      ]);
+      expect(_key('posting-missing-dates-alert'), findsNothing);
+      await _tap(t, 'posting-view-posted');
+      expect(_key('posting-no-dates-1'), findsNothing);
+      // The list shows the date typed at posting, not an empty box.
+      expect(find.text(_d), findsOneWidget);
+    });
+  });
+
+  group('the popup of rows back to Unposted', () {
+    testWidgets('an answer from before the last save is not shown', (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true),
+        visaRow('2', 'Test Traveller Two', back: true),
+      ]);
+      await _tap(t, 'posting-sync-alert-view');
+      Future<void> rate(String id, String to) async {
+        await _tap(t, 'returned-row-$id');
+        await _tap(t, 'posting-entry-edit');
+        await t.enterText(_key('posting-entry-salePkr'), to);
+        await _tap(t, 'posting-entry-save');
+      }
+
+      final slow = s.holdBoard = Completer<void>();
+      await rate('1', '51000');
+      expect(find.text('PKR 51,000'), findsOneWidget);
+      s.holdBoard = null;
+      await rate('2', '52000');
+      expect(find.text('PKR 52,000'), findsOneWidget);
+      // Only now does the first list arrive, read before the second save.
+      slow.complete();
+      await t.pumpAndSettle();
+      expect(find.text('PKR 51,000'), findsOneWidget);
+      expect(find.text('PKR 52,000'), findsOneWidget);
+    });
+  });
+
+  group('another service', () {
+    testWidgets('starts with its own counts and its own list', (t) async {
+      const visaStuck = StuckRow(id: '1', name: 'Test Traveller One',
+          passport: '', agentName: 'Test Agent One', amountPkr: 1,
+          invoice: 'MF-INV-1', paidPkr: 0, reason: 'Taken off the invoice');
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
+          before: (s) => s.stuck['visa'] = [visaStuck]);
+      expect(find.textContaining('1 old Visa row still show Posted'), findsOneWidget);
+      // The other service's counts never come: the visa's do not stand in.
+      s.holdStuck['hotel'] = Completer<void>();
+      await _tap(t, 'posting-service-hotel');
+      expect(find.textContaining('row still show Posted'), findsNothing);
+      expect(_key('posting-sync-alert'), findsNothing);
+    });
+
+    testWidgets('a slow list of the service just left is dropped', (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
+          before: (s) => s.hotels = [visaRow('9', 'Test Guest Nine')]);
+      await _tap(t, 'posting-service-hotel');
+      expect(find.text('Test Guest Nine'), findsOneWidget);
+      final slow = s.holdBoard = Completer<void>();
+      await t.tap(_key('posting-service-visa'));
+      await t.pump();
+      s.holdBoard = null;
+      await t.tap(_key('posting-service-hotel'));
+      await t.pumpAndSettle();
+      slow.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Test Guest Nine'), findsOneWidget);
+      expect(find.text('Test Traveller One'), findsNothing);
+    });
+
+    testWidgets('one that cannot be read says so, and shows no other rows',
+        (t) async {
+      final s = await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))]);
+      s.failBoard = 'Could not reach the server.';
+      await _tap(t, 'posting-service-hotel');
+      expect(_key('posting-error'), findsOneWidget);
+      expect(find.text('Test Traveller One'), findsNothing);
+      // Every service is still there to go back to.
+      expect(_key('posting-service-visa'), findsOneWidget);
+      expect(_key('posting-service-ticket'), findsNothing);
+    });
+  });
+
+  group('Needs Accounts', () {
+    const held = StuckRow(id: '1', name: 'Test Traveller One',
+        passport: 'ZZ0000001', agentName: 'Test Agent One', amountPkr: 45000,
+        invoice: 'MF-INV-1', paidPkr: 0, needsAccounts: true,
+        reason: 'Taken off the invoice. Vendor bill MF-INV-1-COST-1 is paid '
+            '(MF-PV-261225-0001, PKR 30,000).');
+    const check = StuckRow(id: '2', name: 'Test Traveller Two',
+        passport: 'ZZ0000002', agentName: 'Test Agent One', amountPkr: 45000,
+        invoice: 'MF-INV-1', paidPkr: 0,
+        reason: 'Line cannot be identified for certain — check manually');
+    const stuck = StuckRow(id: '3', name: 'Test Traveller Three',
+        passport: 'ZZ0000003', agentName: 'Test Agent One', amountPkr: 45000,
+        invoice: 'MF-INV-1', paidPkr: 9000, reason: 'Taken off the invoice');
+
+    testWidgets('a held row alone still brings the notice and its Review',
+        (t) async {
+      await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
+          before: (s) => s.manual['visa'] = [held]);
+      expect(find.textContaining('1 Visa row needs Accounts: the vendor bill is '
+          'paid or in a closed month.'), findsOneWidget);
+      expect(find.textContaining('need a manual check'), findsNothing);
+      await _tap(t, 'posting-sync-alert-check');
+      expect(find.text('Needs Accounts — not changed by this'), findsOneWidget);
+      expect(find.textContaining('is paid (MF-PV-261225-0001, PKR 30,000)'),
+          findsOneWidget);
+      expect(find.textContaining('Check manually'), findsNothing);
+      expect(_key('posting-stuck-approve'), findsNothing);
+    });
+
+    testWidgets('stands apart from what is put back and what is to be '
+        'checked', (t) async {
+      await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
+          before: (s) {
+        s.stuck['visa'] = [stuck];
+        s.manual['visa'] = [held, held, check];
+      });
+      expect(find.textContaining('2 Visa rows need Accounts: '), findsOneWidget);
+      expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
+      await _tap(t, 'posting-sync-alert-check');
+      // The list is longer than the window: read it as it is scrolled.
+      final said = <String>[];
+      for (var i = 0; i < 4; i++) {
+        for (final w in t.widgetList<Text>(find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(Text)))) {
+          if (!said.contains(w.data)) said.add(w.data ?? '');
+        }
+        await t.drag(find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(ListView)),
+            const Offset(0, -200));
+        await t.pump();
+      }
+      int at(String s) => said.indexWhere((x) => x.contains(s));
+      expect(at('Test Traveller Three') < at('Needs Accounts'), isTrue);
+      expect(at('Needs Accounts') < at('Check manually'), isTrue);
+      expect(at('Check manually') < at('Test Traveller Two'), isTrue);
+      // The vendor bill is not left out of what approving does.
+      expect(said.join(' '), contains("A row's vendor bill, if it has one, is "
+          'voided; it is raised again when the row is posted again.'));
+      expect(said.join(' '), isNot(contains('No money moves')));
+      expect(said.join(' '), contains('this does not move that receipt.'));
+    });
+  });
+}

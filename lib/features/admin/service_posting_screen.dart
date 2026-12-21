@@ -27,6 +27,7 @@ import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/search_picker.dart';
 
@@ -193,11 +194,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  // The services this login may open, kept while a list is read.
+  List<String>? _services;
+  // How often the list was asked for: only the last answer counts.
+  int _asked = 0;
   // Alert counts, fetched by themselves on load (owner, 21 Dec):
-  // rows still Posted although taken off their invoice, and rows
-  // that need a manual check. Nobody has to go looking or click.
+  // rows still Posted although taken off their invoice, rows that
+  // need a manual check, and rows whose vendor bill is Accounts' to
+  // decide about. Nobody has to go looking or click.
   int _stuckCount = 0;
   int _manualCount = 0;
+  int _accountsCount = 0;
   final _picked = <String>{};
   final _search = FocusNode();
   final _agent = TextEditingController();
@@ -245,7 +252,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool quiet = false}) async {
+  /// Another service: nothing of the one just left stays on screen,
+  /// not its rows and not its counts.
+  void _openService(String service, String view) {
+    setState(() {
+      _service = service;
+      _view = view;
+      _picked.clear();
+      _board = null;
+      _stuckCount = _manualCount = _accountsCount = 0;
+    });
+    _load();
+  }
+
+  /// Reads the list again; false when it could not be read. An answer
+  /// that comes after a later question (another service, a newer save)
+  /// is dropped.
+  Future<bool> _load({bool quiet = false}) async {
+    final ask = ++_asked;
+    bool late() => !mounted || ask != _asked;
     if (!quiet) setState(() => _loading = true);
     try {
       final b = await _api.board(_service);
@@ -256,44 +281,49 @@ class _State extends ConsumerState<ServicePostingScreen> {
       } on PostingFailure {
         sum = _summary;
       }
-      if (!mounted) return;
+      if (late()) return false;
       ref.invalidate(postingSummaryProvider);
       _summary = sum;
       setState(() {
         _board = b;
+        _services = b.services;
         _error = null;
         _loading = false;
         _picked.removeWhere((id) => !b.rows.any((r) => r.id == id));
       });
       if (b.canPost) {
-        final askedService = _service;
         try {
-          final found = await _api.stuckRows(askedService);
-          // A slow answer for the service just left must not paint
-          // its counts (or its hotel names) on this service's banner.
-          if (mounted && _service == askedService) {
+          final found = await _api.stuckRows(b.service);
+          if (!late()) {
+            final held = found.manual.where((r) => r.needsAccounts).length;
             setState(() {
               _stuckCount = found.stuck.length;
-              _manualCount = found.manual.length;
+              _manualCount = found.manual.length - held;
+              _accountsCount = held;
             });
           }
         } on PostingFailure {
           // The banner simply stays away; the rows still show.
         }
       }
+      return true;
     } on PostingFailure catch (e) {
-      if (!mounted) return;
+      if (late()) return false;
       // A desk opened on a service that is not its own: go to its own.
       setState(() {
         _error = e.message;
         _loading = false;
       });
+      return false;
     }
   }
 
   void _say(String text, {bool good = false}) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(text),
+        content: Text(text,
+            // On the green: the bar's own light text is lost there at
+            // night.
+            style: good ? AppType.bodySmall(color: cc.onAccent) : null),
         backgroundColor: good ? cc.success : null,
       ));
 
@@ -318,6 +348,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
             (_agentFilter.isEmpty || r.agentId == _agentFilter) &&
             (q.isEmpty ||
                 r.fields.values.any((v) => '$v'.toLowerCase().contains(q)) ||
+                r.travelDeparture.contains(q) ||
+                r.travelReturn.contains(q) ||
                 r.agentName.toLowerCase().contains(q) ||
                 r.invoice.toLowerCase().contains(q) ||
                 r.postingRef.toLowerCase().contains(q) ||
@@ -565,8 +597,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// taken off their invoice before invoice sync existed still show
   /// the old agent here. Preview first — traveller, old agent,
   /// amount, invoice — and only the approved list goes back to
-  /// Unposted. Rows that cannot be identified for certain are shown
-  /// apart, to check manually; they are never changed by this.
+  /// Unposted. Two kinds are shown apart and never changed by this:
+  /// rows whose vendor bill is paid or in a closed month (Accounts
+  /// decides about those), and rows that cannot be identified for
+  /// certain, to check manually.
   Future<void> _stuckRows() async {
     final found = await _run(() => _api.stuckRows(_service));
     if (found == null || !mounted) return;
@@ -584,8 +618,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
               ' · ${r.invoice} · ${r.reason}'
               '${r.paidPkr > 0 ? '. Money was received on this invoice '
                   '(${moneyPkr(r.paidPkr)}) — move it to the right '
-                  'account; this does not move money.' : ''}'),
+                  'account; this does not move that receipt.' : ''}'),
         );
+    final accounts = [
+      for (final r in found.manual) if (r.needsAccounts) r,
+    ];
+    final manual = [
+      for (final r in found.manual) if (!r.needsAccounts) r,
+    ];
     final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -603,13 +643,31 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         'their invoice still show the old agent here. '
                         'Approving puts them back to Unposted — account '
                         'cleared, selling amount kept — ready to post '
-                        'to the right account. No money moves and '
-                        'nothing is deleted.',
+                        "to the right account. A row's vendor bill, if it "
+                        'has one, is voided; it is raised again when the '
+                        'row is posted again. Nothing is deleted.',
                         key: const ValueKey('posting-stuck-summary')),
                     const SizedBox(height: 8),
                     for (final r in found.stuck) line(r),
                   ],
-                  if (found.manual.isNotEmpty) ...[
+                  if (accounts.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text('Needs Accounts — not changed by this',
+                        key: const ValueKey('posting-stuck-accounts'),
+                        style: AppType.body()
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text(
+                        'The vendor bill of each row below is paid, or '
+                        'dated in a closed month, so it was not voided '
+                        'and the row stays Posted. Accounts decides what '
+                        'happens to that bill and its payment. Once the '
+                        'bill is free, the row '
+                        '${found.stuck.isEmpty ? 'can be put back to '
+                            'Unposted here.' : 'moves to the list above.'}'),
+                    for (final r in accounts) line(r),
+                  ],
+                  if (manual.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Text(
                         'Check manually — not changed by this. These '
@@ -619,7 +677,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         'for them here.',
                         style: AppType.body()
                             .copyWith(fontWeight: FontWeight.w700)),
-                    for (final r in found.manual) line(r),
+                    for (final r in manual) line(r),
                   ],
                 ]),
               ),
@@ -649,13 +707,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final saved = await showDialog<bool>(
         context: context,
         builder: (_) => _EditDialog(
-            row: row, fields: _board!.fields, api: _api));
+            row: row, board: _board!, api: _api));
     if (saved == true) await _load(quiet: true);
   }
 
-  /// View: the whole entry in one popup, with Edit inside it. A posted
-  /// entry is edited there too — account, rate, details, vendor cost —
-  /// and the invoice and ledger move with it (owner, 21 Dec).
+  /// The list again, for a popup that is open over it; null when it
+  /// could not be read.
+  Future<PostingBoard?> _refresh() async =>
+      await _load(quiet: true) ? _board : null;
+
   /// See Unposted (owner, 22 Dec): the returned rows themselves in
   /// one popup, not a squeezed list far below the banner where
   /// nothing seemed to come up. A row click opens its card.
@@ -667,10 +727,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
-              refresh: () async {
-                await _load(quiet: true);
-                return _board;
-              },
+              refresh: _refresh,
             ));
     if (mounted) await _load(quiet: true);
   }
@@ -686,16 +743,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
-              refresh: () async {
-                await _load(quiet: true);
-                return _board;
-              },
+              refresh: _refresh,
             ));
     if (mounted) await _load(quiet: true);
   }
 
+  /// View: the whole entry in one popup, with Edit inside it. A posted
+  /// entry is edited there too — account, rate, details, vendor cost —
+  /// and the invoice and ledger move with it (owner, 21 Dec).
   Future<void> _viewRow(PostingRow row) async {
-    final done = await showDialog<String>(
+    final done = await showDialog<_Saved>(
         context: context,
         builder: (_) => _EntryDialog(
             row: row,
@@ -703,8 +760,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
             api: _api,
             travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
-    _say(done,
-        good: done.startsWith('Saved') || done.startsWith('Moved'));
+    setState(() => _board = _board?.withRow(done.row));
+    if (done.message.isNotEmpty) _say(done.message, good: true);
     await _load(quiet: true);
   }
 
@@ -724,7 +781,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   @override
   Widget build(BuildContext context) {
     final b = _board;
-    final services = b?.services ?? kPostingServices.keys.toList();
+    final services = _services ?? kPostingServices.keys.toList();
     return SizedBox(
       child: SizedBox(
         child: Padding(
@@ -758,14 +815,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     key: ValueKey('posting-service-$s'),
                     label: Text('${kPostingServices[s]}'),
                     selected: _service == s,
-                    onSelected: (_) {
-                      setState(() {
-                        _service = s;
-                        _picked.clear();
-                        _view = 'all';
-                      });
-                      _load();
-                    },
+                    onSelected: (_) => _openService(s, 'all'),
                   ),
               ]),
               const SizedBox(height: AppSpace.sm),
@@ -843,11 +893,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     : ('posted', 'All done: see posted');
     // Rows an invoice/agent removal already brought back Unposted
     // by itself — shown at once, so nobody has to go looking.
-    final returnedRows = b.rows
-        .where((r) =>
-            !r.posted &&
-            r.reversals.any((x) => x.reason.contains('back to Unposted')))
-        .toList();
+    final returnedRows = b.rows.where((r) => r.cameBack).toList();
     final returned = returnedRows.length;
     final serviceLabel = kPostingServices[_service] ?? _service;
     // Posted visas with no travelling dates: tracking cannot count
@@ -871,7 +917,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ),
           const SizedBox(height: AppSpace.sm),
         ],
-        if (returned > 0 || _stuckCount > 0 || _manualCount > 0) ...[
+        if (returned > 0 ||
+            _stuckCount + _manualCount + _accountsCount > 0) ...[
           Container(
             key: const ValueKey('posting-sync-alert'),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -902,6 +949,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
                           'row${_manualCount == 1 ? '' : 's'} '
                           'need a manual check — nothing is changed '
                           'for them until a person checks.',
+                    if (_accountsCount > 0)
+                      '$_accountsCount $serviceLabel '
+                          'row${_accountsCount == 1 ? ' needs' : 's need'} '
+                          'Accounts: the vendor bill is paid or in a '
+                          'closed month.',
                   ].join(' '),
                   style: AppType.bodySmall(color: cc.textPrimary)
                       .copyWith(fontWeight: FontWeight.w600),
@@ -913,7 +965,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onPressed: () => _returnedRows(returnedRows),
                   child: const Text('See Unposted'),
                 ),
-              if (_stuckCount > 0 || _manualCount > 0)
+              if (_stuckCount + _manualCount + _accountsCount > 0)
                 TextButton(
                   key: const ValueKey('posting-sync-alert-check'),
                   onPressed: _busy ? null : _stuckRows,
@@ -928,14 +980,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               compact: true,
               summary: _summary!,
               selected: _service,
-              onOpen: (s) {
-                setState(() {
-                  _service = s;
-                  _view = 'unposted';
-                  _picked.clear();
-                });
-                _load();
-              }),
+              onOpen: (s) => _openService(s, 'unposted')),
           const SizedBox(height: AppSpace.sm),
         ],
         // The work, in the order it is done. A step is a view of the
@@ -1381,7 +1426,7 @@ class _Table extends StatelessWidget {
                         ),
                         cell(48, txt('${r.line}')),
                         for (final f in cols)
-                          cell(wField, txt(r.text(f.key))),
+                          cell(wField, txt(r.shown(f.key))),
                         cell(160, txt(r.agentName.isEmpty ? '—' : r.agentName)),
                         cell(100,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
@@ -1522,12 +1567,30 @@ class _Table extends StatelessWidget {
   }
 }
 
+/// What a save in an entry's window did: the words for it ('' when the
+/// window showed them itself), and the entry as it is now, to show
+/// until the list is read again.
+class _Saved {
+  const _Saved(this.message, this.row, {this.datesOnly = false});
+  final String message;
+  final PostingRow row;
+
+  /// Only its travelling dates changed, so nothing else in the list is
+  /// out of date.
+  final bool datesOnly;
+}
+
 /// View one entry whole, and edit it in the same popup. Posted entries
 /// are editable by Accounts staff, the Accounts Manager and the CEO
 /// (board.canPost): account, selling rate, every detail and the vendor
 /// cost; the server moves the invoice, sale voucher and vendor bill
-/// with the entry, and keeps the correction in its history. Everyone
-/// else sees the detail only.
+/// with the entry, and keeps the correction in its history. A desk that
+/// may set travelling dates (board.canSetDates) edits those of a posted
+/// visa, and nothing else on it. Everyone else sees the detail only.
+///
+/// Only what was changed here is sent. The rate or the dates may have
+/// been corrected elsewhere while this window was open; what it only
+/// showed must not put the old ones back.
 class _EntryDialog extends StatefulWidget {
   const _EntryDialog(
       {required this.row,
@@ -1544,33 +1607,116 @@ class _EntryDialog extends StatefulWidget {
 }
 
 class _EntryDialogState extends State<_EntryDialog> {
+  /// The entry as it is saved: as the list had it, then as each save in
+  /// this window left it.
+  late PostingRow r = widget.row;
+
+  /// Something was saved and the window stayed open (an entry that
+  /// could not be posted).
+  bool _kept = false;
+
+  /// The list behind may be out of date: something was saved here, or a
+  /// save was refused or got no answer. However the window is closed,
+  /// the list must hear.
+  bool _behind = false;
+
+  /// Opened on an entry that was set aside: a save takes it back in,
+  /// and nothing in this window posts it.
+  late final bool _aside = widget.row.setAside;
   bool _editing = false;
   bool _saving = false;
   String _error = '';
-  late String _agentId = widget.row.agentId;
-  late String _vendorId = widget.row.costVendorId;
+  late String _agentId = r.agentId;
+  late String _vendorId = r.costVendorId;
   late final _c = {
-    for (final f in widget.board.fields)
-      if (f.key != 'agent')
-        f.key: TextEditingController(
-            text: f.key == 'salePkr' && widget.row.salePkr == 0
-                ? ''
-                : widget.row.text(f.key)),
+    for (final f in _boxes) f.key: TextEditingController(text: _textOf(f)),
   };
-  late final _cost = TextEditingController(
-      text: widget.row.costPkr > 0 ? '${widget.row.costPkr}' : '');
+  late final _cost =
+      TextEditingController(text: r.costPkr > 0 ? '${r.costPkr}' : '');
   final _reason = TextEditingController();
+
+  /// For the invoice an entry that is not posted yet goes on: the price
+  /// in another currency its rate comes from, why that price cannot be
+  /// saved as it is typed, and the Description.
+  late PostingFx? _fx = r.pricedAt;
+  String _fxProblem = '';
+  late final _description = TextEditingController(text: r.description);
   // Travelling dates as tracking reads them, picked in Edit (owner,
   // 22 Dec: the Edit had no way to add them).
-  late String _departure = widget.row.travelDeparture.isNotEmpty
-      ? widget.row.travelDeparture
-      : widget.row.text('travelDate');
-  late String _return = widget.row.travelReturn.isNotEmpty
-      ? widget.row.travelReturn
-      : widget.row.text('returnDate');
+  late String _departure = r.shown('travelDate');
+  late String _return = r.shown('returnDate');
 
-  PostingRow get r => widget.row;
-  bool get _canEdit => r.posted ? widget.board.canPost : widget.board.canImport;
+  bool get _visa => widget.board.service == 'visa';
+  bool get _canEdit => r.posted
+      ? widget.board.canPost || _datesOnly
+      : widget.board.canImport;
+
+  /// A posted visa on a desk that may set its dates and no more.
+  bool get _datesOnly =>
+      r.posted && _visa && !widget.board.canPost && widget.board.canSetDates;
+
+  /// Saving posts the entry too: it has an account, it was not set
+  /// aside, and this login may post.
+  bool get _posts =>
+      !r.posted && !_aside && _agentId.isNotEmpty && widget.board.canPost;
+
+  /// The details with a box of their own; a visa's two dates are picked
+  /// in the travelling dates instead.
+  List<PostingField> get _boxes => [
+        for (final f in widget.board.fields)
+          if (f.key != 'agent' && !(_visa && _isTravelDate(f))) f,
+      ];
+  static bool _isTravelDate(PostingField f) =>
+      f.key == 'travelDate' || f.key == 'returnDate';
+
+  /// What the box of [f] shows for the entry as it is saved.
+  String _textOf(PostingField f) =>
+      f.key == 'salePkr' && r.salePkr == 0 ? '' : r.shown(f.key);
+
+  /// The rupees typed, as the server reads them; 0 for an empty box,
+  /// null for what is no amount.
+  static num? _rupees(String typed) {
+    final n = typed.replaceAll(
+        RegExp(r'(rs\.?|pkr|,|\s)', caseSensitive: false), '');
+    return n.isEmpty ? 0 : num.tryParse(n);
+  }
+
+  /// The boxes that say something else than the saved entry.
+  Map<String, String> get _typed => {
+        for (final f in _boxes)
+          if (f.type == 'money'
+              ? _rupees(_c[f.key]!.text) != _rupees(_textOf(f))
+              : _c[f.key]!.text.trim() != _textOf(f).trim())
+            f.key: _c[f.key]!.text,
+      };
+
+  /// The price typed in another currency, while the rupees are what it
+  /// comes to.
+  PostingFx? get _pricedAt {
+    num n(String v) => num.tryParse(v.replaceAll(',', '').trim()) ?? 0;
+    final rupees = _rupees(_c['salePkr']?.text ?? '') ?? 0;
+    return switch (_fx) {
+      final fx? when (n(fx.amount) * n(fx.rate) - rupees).abs() < 1 => fx,
+      _ => null,
+    };
+  }
+
+  TravelSeen get _seen =>
+      (departure: r.shown('travelDate'), returnDate: r.shown('returnDate'));
+  TravelSeen get _dates => (departure: _departure, returnDate: _return);
+  bool get _datesChanged => _visa && _dates != _seen;
+  Map<String, String> get _dateFields =>
+      {'travelDate': _departure, 'returnDate': _return};
+
+  /// [typed] as the list holds it.
+  Map<String, dynamic> _asListed(Map<String, String> typed) => {
+        ...typed,
+        if (typed['salePkr'] case final sale?)
+          'salePkr': _rupees(sale) ?? r.salePkr,
+      };
+
+  String get _who =>
+      r.text('name').isEmpty ? 'this entry' : r.text('name');
 
   @override
   void dispose() {
@@ -1579,6 +1725,7 @@ class _EntryDialogState extends State<_EntryDialog> {
     }
     _cost.dispose();
     _reason.dispose();
+    _description.dispose();
     super.dispose();
   }
 
@@ -1586,164 +1733,220 @@ class _EntryDialogState extends State<_EntryDialog> {
       ? '${at.substring(0, 10)} ${at.substring(11, 16)}'
       : at;
 
-  Future<void> _save() async {
+  /// [post] false is Save only: nothing is posted.
+  Future<void> _save({bool post = true}) async {
+    final wrong = _fxProblem.isNotEmpty
+        ? _fxProblem
+        : _datesChanged
+            ? TravelDatesEditor.problem(_departure, _return)
+            : null;
     setState(() {
-      _saving = true;
-      _error = '';
+      _error = wrong ?? '';
+      _saving = wrong == null;
     });
+    if (wrong != null) return;
+    _Saved? done;
     try {
-      final fields = {for (final e in _c.entries) e.key: e.value.text};
-      final visa = widget.board.service == 'visa';
-      if (visa) {
-        final wrong = TravelDatesEditor.problem(_departure, _return);
-        if (wrong != null) {
-          setState(() {
-            _error = wrong;
-            _saving = false;
-          });
-          return;
-        }
-        fields['travelDate'] = _departure;
-        fields['returnDate'] = _return;
-      }
-      if (r.posted) {
-        // Only the travelling dates changed: save them through travel
-        // tracking itself, so every posted visa can take dates here —
-        // including one added on its invoice — and the red alert
-        // clears at once (owner, 22 Dec).
-        final datesChanged = visa &&
-            (_departure !=
-                    (r.travelDeparture.isNotEmpty
-                        ? r.travelDeparture
-                        : r.text('travelDate')) ||
-                _return !=
-                    (r.travelReturn.isNotEmpty
-                        ? r.travelReturn
-                        : r.text('returnDate')));
-        final costNow = num.tryParse(_cost.text.replaceAll(',', '')) ?? 0;
-        final onlyDates = datesChanged &&
-            _agentId == r.agentId &&
-            _vendorId == r.costVendorId &&
-            costNow == r.costPkr &&
-            fields.entries.every((e) =>
-                e.key == 'travelDate' ||
-                e.key == 'returnDate' ||
-                e.value.trim() == r.text(e.key).trim());
-        if (onlyDates) {
-          await widget.travelApi.setDates(r.id,
-              departure: _departure, returnDate: _return);
-          if (!mounted) return;
-          Navigator.pop(
-              context,
-              'Travel dates saved for ${r.text('name')}. '
-              'The red alert is clear and Visa Travel Tracking '
-              'now counts this visa by its dates.');
-          return;
-        }
-        final costPkr = num.tryParse(_cost.text.replaceAll(',', '')) ?? 0;
-        final done = await widget.api.editPosted(r.id,
-            agentId: _agentId,
-            fields: fields,
-            cost: _vendorId.isEmpty
-                ? null
-                : (vendorId: _vendorId, costPkr: costPkr),
-            clearCost: _vendorId.isEmpty && r.costVendorId.isNotEmpty,
-            reason: _reason.text.trim());
-        if (!mounted) return;
-        Navigator.pop(
-            context,
-            done.moved
-                ? 'Moved to ${done.agentName}: invoice ${done.invoice}, '
-                    '${moneyPkr(done.amountPkr)}. The old account no '
-                    'longer carries this entry.'
-                : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
-                    '${moneyPkr(done.amountPkr)}.');
-      } else {
-        final errors = await widget.api.update(r.id, fields);
-        if (errors.isNotEmpty) {
-          if (mounted) {
-            setState(() {
-              _error = errors.join(' ');
-              _saving = false;
-            });
-          }
-          return;
-        }
-        if (_agentId.isEmpty) {
-          if (!mounted) return;
-          Navigator.pop(context,
-              'Entry saved. Choose an agent account and save again '
-              'to post it into that account.');
-          return;
-        }
-        // An account is chosen: saving posts the entry into that
-        // account at once (owner, 22 Dec). Before, save only
-        // allocated the agent, so the row stayed stuck in Unposted
-        // with no confirmation and nothing seemed to move.
-        final sale = num.tryParse(
-                (fields['salePkr'] ?? '').replaceAll(',', '')) ??
-            r.salePkr;
-        if (sale <= 0) {
-          if (mounted) {
-            setState(() {
-              _error = 'Saved, but not posted: add the selling rate '
-                  'first, then save again to post it into the '
-                  'account.';
-              _saving = false;
-            });
-          }
-          return;
-        }
-        final PostingOutcome outcome;
-        try {
-          outcome = await widget.api.post([r.id],
-              agentId: _agentId,
-              rates: {r.id: sale},
-              departure: visa ? _departure : '',
-              returnDate: visa ? _return : '');
-        } on PostingFailure catch (e) {
-          if (mounted) {
-            setState(() {
-              _error = 'Saved, but not posted: ${e.message}';
-              _saving = false;
-            });
-          }
-          return;
-        }
-        if (!mounted) return;
-        if (outcome.postings.isEmpty) {
-          final why = outcome.blocked.isNotEmpty
-              ? outcome.blocked.first.reason
-              : outcome.failed.isNotEmpty
-                  ? outcome.failed.first
-                  : 'it was already posted';
-          setState(() {
-            _error = 'Saved, but not posted: $why.';
-            _saving = false;
-          });
-          return;
-        }
-        final done = outcome.postings.first;
-        Navigator.pop(
-            context,
-            'Saved — Posted into ${done.agent} account '
-            '(invoice ${done.invoice}, ${moneyPkr(done.totalPkr)}).');
-      }
+      done = r.posted ? await _savePosted() : await _saveUnposted(post);
     } on PostingFailure catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.message;
-          _saving = false;
-        });
-      }
+      _error = e.message;
+      _behind = true;
     } on VisaTravelFailure catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.message;
-          _saving = false;
-        });
-      }
+      _error = e.message;
+      _behind = true;
     }
+    if (!mounted) return;
+    if (done != null) return Navigator.pop(context, done);
+    setState(() => _saving = false);
+  }
+
+  /// Saves a posted entry; null, with the reason in [_error], when the
+  /// window has to stay open.
+  Future<_Saved?> _savePosted() async {
+    final typed = _typed;
+    final cost = _rupees(_cost.text) ?? 0;
+    final newCost = _vendorId != r.costVendorId || cost != r.costPkr;
+    final moved = _agentId != r.agentId;
+    final reason = _reason.text.trim();
+    if (typed.isEmpty && !newCost && !moved) {
+      if (!_datesChanged) {
+        _error = 'Nothing was changed, so nothing was saved.';
+        return null;
+      }
+      // Only the travelling dates changed: save them through travel
+      // tracking itself, so every posted visa can take dates here,
+      // including one added on its invoice (owner, 22 Dec), and from a
+      // desk that has no say in the account or the money.
+      final now = await widget.travelApi.setDates(r.id,
+          departure: _departure,
+          returnDate: _return,
+          seen: _seen,
+          reason: reason);
+      final dates = (departure: now.departure, returnDate: now.returnDate);
+      return _Saved(_datesSaved(dates), r.saved(dates: dates),
+          datesOnly: true);
+    }
+    if (moved && _agentId.isEmpty) {
+      _error = 'Choose the agent or customer account from the list.';
+      return null;
+    }
+    if (newCost && _vendorId.isEmpty && r.costVendorId.isEmpty) {
+      _error = 'Choose the vendor for this cost, or clear the cost.';
+      return null;
+    }
+    final done = await widget.api.editPosted(r.id,
+        agentId: moved ? _agentId : '',
+        // Both dates always, with what was shown: the server then knows
+        // which one, if any, was changed here.
+        fields: {...typed, if (_visa) ..._dateFields},
+        travelSeen: _visa ? _seen : null,
+        cost: newCost && _vendorId.isNotEmpty
+            ? (vendorId: _vendorId, costPkr: cost)
+            : null,
+        clearCost: newCost && _vendorId.isEmpty,
+        reason: reason);
+    return _Saved(
+        [
+          done.moved
+              ? 'Moved to ${done.agentName}: invoice ${done.invoice}, '
+                  '${moneyPkr(done.amountPkr)}. The old account no '
+                  'longer carries this entry.'
+              : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
+                  '${moneyPkr(done.amountPkr)}.',
+          if (_datesChanged) _datesSaved(_dates),
+        ].join(' '),
+        r.saved(
+            fields: {..._asListed(typed), 'salePkr': done.amountPkr},
+            agentId: moved ? _agentId : null,
+            agentName: done.agentName,
+            invoice: done.invoice,
+            dates: _datesChanged ? _dates : null));
+  }
+
+  /// Saves an entry that is not posted yet and, with an account chosen,
+  /// posts it into that account at once (owner, 22 Dec), unless [post]
+  /// is false. Each step is kept as it is done: when the posting does
+  /// not go through, the details and the account are saved all the same.
+  Future<_Saved?> _saveUnposted(bool post) async {
+    void keep(PostingRow now) {
+      r = now;
+      _kept = _behind = true;
+    }
+
+    final typed = _typed;
+    final price = _pricedAt, words = _description.text.trim();
+    final newPrice = price != r.pricedAt, newWords = words != r.description;
+    // A row that failed its checks is checked again as it stands.
+    if (typed.isNotEmpty ||
+        _datesChanged ||
+        newPrice ||
+        newWords ||
+        r.failed) {
+      final errors = await widget.api.update(
+          r.id, {...typed, if (_datesChanged) ..._dateFields},
+          travelSeen: _datesChanged ? _seen : null,
+          pricedAt: newPrice ? (fx: price) : null,
+          description: newWords ? words : null);
+      // The server takes the account off a row that fails its checks.
+      final failed = errors.isNotEmpty;
+      keep(r.saved(
+          fields: _asListed(typed),
+          dates: _datesChanged ? _dates : null,
+          pricedAt: (fx: price),
+          description: words,
+          state: failed ? 'failed' : 'imported',
+          agentId: failed ? '' : null,
+          agentName: failed ? '' : null));
+      if (failed) {
+        _error = errors.join(' ');
+        return null;
+      }
+    } else if (!post && _agentId == r.agentId) {
+      _error = 'Nothing was changed, so nothing was saved.';
+      return null;
+    }
+    final accounts = [...widget.board.agents, ...widget.board.customers];
+    final account = [
+      for (final a in accounts) if (a.id == _agentId) a.name,
+    ].firstOrNull ?? r.agentName;
+    if (_agentId != r.agentId) {
+      final chosen = await widget.api.allocate([r.id], _agentId);
+      if (chosen.done == 0) {
+        _behind = true;
+        _error = 'The account was not saved: somebody changed this entry '
+            'meanwhile. Close it and open it again.';
+        return null;
+      }
+      keep(r.saved(agentId: _agentId, agentName: account));
+    }
+    if (_aside) {
+      return _Saved(
+          'Saved. $_who is back in the Unposted list; it was not posted.', r);
+    }
+    if (_agentId.isEmpty) {
+      return _Saved(
+          widget.board.canPost
+              ? 'Entry saved. Choose an agent account and save again '
+                  'to post it into that account.'
+              : 'Entry saved. No account is chosen yet.',
+          r);
+    }
+    if (!widget.board.canPost) {
+      return _Saved('Saved. $account is chosen; Accounts posts it.', r);
+    }
+    if (!post) {
+      return _Saved('Saved, not posted. The account chosen is $account.', r);
+    }
+    final notPosted = _kept ? 'Saved, but not posted' : 'Not posted';
+    if (r.salePkr <= 0) {
+      _error = '$notPosted: add the selling rate first, then save again to '
+          'post it into the account.';
+      return null;
+    }
+    final PostingOutcome outcome;
+    try {
+      // At the rate and with the dates saved on the entry just now.
+      outcome = await widget.api
+          .post([r.id], agentId: _agentId, description: words);
+    } on PostingFailure catch (e) {
+      _behind = true;
+      _error = e.unanswered
+          ? '${_kept ? 'Saved. ' : ''}No answer came for the posting. Close '
+              'this window: the list shows whether it went through.'
+          : '$notPosted: ${e.message}';
+      return null;
+    }
+    if (outcome.postings.isEmpty) {
+      _behind = true;
+      final why = outcome.blocked.isNotEmpty
+          ? outcome.blocked.first.reason
+          : outcome.failed.firstOrNull;
+      _error = why == null
+          ? 'This entry is posted already. Close this window: the list '
+              'shows its invoice.'
+          : '$notPosted: $why${why.endsWith('.') ? '' : '.'}';
+      return null;
+    }
+    final done = outcome.postings.first;
+    final name = r.text('name');
+    return _Saved(
+        'Saved — ${name.isEmpty ? '' : '$name '}posted into ${done.agent} '
+        'account (invoice ${done.invoice}, ${moneyPkr(done.totalPkr)}).'
+        // The cost kept on the entry is a bill again from now on.
+        '${done.costPkr > 0 ? ' Vendor bill of ${moneyPkr(done.costPkr)} '
+            'raised${r.costVendor.isEmpty ? '' : ' for ${r.costVendor}'}.' : ''}',
+        r.saved(invoice: done.invoice, agentName: done.agent));
+  }
+
+  /// What a save of the travelling dates says it saved.
+  String _datesSaved(TravelSeen d) {
+    final going = travelDate(d.departure), back = travelDate(d.returnDate);
+    if (going.isEmpty && back.isEmpty) return 'Travel dates taken off $_who.';
+    return 'Travel dates saved for $_who: ${going.isEmpty
+        ? 'return $back, the departure date is still missing'
+        : back.isEmpty
+            ? 'departure $going, the return date is still missing'
+            : '$going to $back'}.';
   }
 
   Widget _detail(String label, String value) => Padding(
@@ -1766,9 +1969,33 @@ class _EntryDialogState extends State<_EntryDialog> {
             style: AppType.eyebrow(color: cc.textTertiary)),
       );
 
+  /// Why nothing here posts an entry that was set aside.
+  Widget _asideNote([String more = '']) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text('Set aside: it is not posted.$more',
+            key: const ValueKey('posting-entry-set-aside'),
+            style: AppType.bodySmall(color: cc.textSecondary)),
+      );
+
+  /// Why the last save did not go through. Above the buttons and never
+  /// scrolled away: the box it speaks of may be far down the form.
+  Widget _errorLine() => ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: (MediaQuery.sizeOf(context).height -
+                    MediaQuery.viewInsetsOf(context).bottom) /
+                4),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(_error,
+              key: const ValueKey('posting-entry-error'),
+              style: AppType.bodySmall(color: cc.error)),
+        ),
+      );
+
   List<Widget> _viewBody() {
     final b = widget.board;
     return [
+      if (_aside) _asideNote(),
       Wrap(spacing: 6, runSpacing: 6, children: [
         postingBadge(r.posting),
         if (b.service == 'visa' && r.missingTravelDates)
@@ -1778,20 +2005,24 @@ class _EntryDialogState extends State<_EntryDialog> {
           postingBadge(r.allocation),
       ]),
       _section('TRAVELLER'),
-      for (final f in b.fields)
-        if (f.key != 'agent' && f.key != 'salePkr')
-          _detail(f.label, r.text(f.key)),
-      if (b.service == 'visa') ...[
+      for (final f in _boxes)
+        if (f.key != 'salePkr') _detail(f.label, r.shown(f.key)),
+      if (_visa) ...[
+        // As they are saved, not as they were just picked in Edit.
         _section('TRAVELLING DATES'),
-        _detail('Departure', _departure),
-        _detail('Return', _return),
+        _detail('Departure', r.shown('travelDate')),
+        _detail('Return', r.shown('returnDate')),
       ],
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
       _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
+      if (r.pricedAt case final fx?)
+        _detail('Priced at', '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
       if (r.costVendor.isNotEmpty)
         _detail('Vendor cost',
             '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
+      if (!r.posted && r.description.isNotEmpty)
+        _detail('Description', r.description),
       if (r.posted) ...[
         _section('POSTING'),
         _detail('Invoice', r.invoice),
@@ -1838,17 +2069,50 @@ class _EntryDialogState extends State<_EntryDialog> {
     ];
   }
 
+  List<Widget> _datesBody() => [
+        Row(children: [
+          Expanded(
+              child: Text('TRAVELLING DATES',
+                  style: AppType.eyebrow(color: cc.textTertiary))),
+          if (r.travelReturned.isEmpty &&
+              (_departure.isEmpty || _return.isEmpty))
+            MissingTravelDatesBadge(
+                incomplete: _departure.isEmpty != _return.isEmpty),
+        ]),
+        const SizedBox(height: 6),
+        TravelDatesEditor(
+          key: const ValueKey('posting-entry-travel-dates'),
+          departure: _departure,
+          returnDate: _return,
+          onChanged: (d, x) => setState(() {
+            _departure = d;
+            _return = x;
+          }),
+        ),
+        const SizedBox(height: 10),
+      ];
+
   List<Widget> _editBody() {
     final b = widget.board;
     final accounts = [...b.agents, ...b.customers];
-    return [
-      if (_error.isNotEmpty)
+    if (_datesOnly) {
+      return [
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(_error,
-              key: const ValueKey('posting-entry-error'),
-              style: AppType.bodySmall(color: cc.error)),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+              'The travelling dates can be changed here. The account, the '
+              'rate and the other details of a posted entry are changed '
+              'by Accounts.',
+              key: const ValueKey('posting-entry-dates-only'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
         ),
+        ..._datesBody(),
+      ];
+    }
+    return [
+      if (_aside)
+        _asideNote(' Saving takes it back into the Unposted list and does '
+            'not post it.'),
       if (r.posted)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -1856,9 +2120,11 @@ class _EntryDialogState extends State<_EntryDialog> {
               'Saving moves the invoice and ledger with this entry. '
               'Move it to another account and it leaves '
               '${r.agentName} at once; change the rate and the invoice, '
-              'statement and balance take the new amount. Nothing is '
-              'duplicated, and the correction is kept in the entry\'s '
-              'history.',
+              'statement and balance take the new amount. A changed '
+              'vendor cost voids the old vendor bill and raises a new '
+              'one. A vendor bill that is paid, or dated in a closed '
+              'month, is never changed here. Nothing is duplicated, and '
+              'the correction is kept in the entry\'s history.',
               style: AppType.bodySmall(color: cc.textSecondary)),
         ),
       SearchPickerField(
@@ -1877,34 +2143,23 @@ class _EntryDialogState extends State<_EntryDialog> {
         onChanged: (v) => setState(() => _agentId = v),
       ),
       const SizedBox(height: 8),
-      if (b.service == 'visa') ...[
-        Row(children: [
-          Expanded(
-              child: Text('TRAVELLING DATES',
-                  style: AppType.eyebrow(color: cc.textTertiary))),
-          if (_departure.isEmpty || _return.isEmpty)
-            MissingTravelDatesBadge(
-                incomplete: _departure.isEmpty != _return.isEmpty),
-        ]),
-        const SizedBox(height: 6),
-        TravelDatesEditor(
-          key: const ValueKey('posting-entry-travel-dates'),
-          departure: _departure,
-          returnDate: _return,
-          onChanged: (d, x) => setState(() {
-            _departure = d;
-            _return = x;
-            _c['travelDate']?.text = d;
-            _c['returnDate']?.text = x;
-          }),
-        ),
-        const SizedBox(height: 10),
-      ],
-      for (final f in b.fields)
-        if (f.key != 'agent' &&
-            f.key != 'travelDate' &&
-            f.key != 'returnDate' &&
-            f.type == 'gender')
+      if (_visa) ..._datesBody(),
+      for (final f in _boxes) ...[
+        // Sold in riyals or dollars: the amount and the ROE fill the
+        // rupee box below, and the invoice says both.
+        if (f.key == 'salePkr' && !r.posted)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: FxConvert(
+                key: const ValueKey('posting-entry-fx'),
+                what: 'Rate',
+                pkr: _c[f.key]!,
+                initial: _fx,
+                stacked: MediaQuery.sizeOf(context).width < 700,
+                onProblem: (p) => _fxProblem = p,
+                onChanged: (fx) => setState(() => _fx = fx)),
+          ),
+        if (f.type == 'gender')
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _GenderPick(
@@ -1912,9 +2167,7 @@ class _EntryDialogState extends State<_EntryDialog> {
                 label: f.label,
                 controller: _c[f.key]!),
           )
-        else if (f.key != 'agent' &&
-            f.key != 'travelDate' &&
-            f.key != 'returnDate')
+        else
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: TextField(
@@ -1929,6 +2182,18 @@ class _EntryDialogState extends State<_EntryDialog> {
                       '${f.label}${f.required ? ' *' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
             ),
           ),
+      ],
+      if (!r.posted)
+        TextField(
+          key: const ValueKey('posting-entry-description'),
+          controller: _description,
+          maxLength: 500,
+          decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'Description (optional)',
+              hintText: 'Shown on the invoice and statement',
+              counterText: ''),
+        ),
       if (r.posted && b.vendors.isNotEmpty) ...[
         SearchPickerField(
           key: const ValueKey('posting-entry-vendor'),
@@ -1967,63 +2232,85 @@ class _EntryDialogState extends State<_EntryDialog> {
   @override
   Widget build(BuildContext context) {
     final name = r.text('name');
-    return AlertDialog(
-      title: Text(
-          '${name.isEmpty ? 'Entry' : name} · '
-          '${kPostingServices[widget.board.service] ?? widget.board.service}'
-          '${r.posted ? ' · ${r.invoice}' : ''}',
-          key: const ValueKey('posting-entry-title')),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
+    return PopScope<_Saved>(
+      // Closed with Close, with Escape or by a tap beside the window
+      // after a save that left it open: the list hears of it. While a
+      // save is under way the window stays.
+      canPop: !_behind && !_saving,
+      onPopInvokedWithResult: (closed, _) {
+        if (!closed && !_saving) Navigator.pop(context, _Saved('', r));
+      },
+      child: AlertDialog(
+        title: Text(
+            '${name.isEmpty ? 'Entry' : name} · '
+            '${kPostingServices[widget.board.service] ?? widget.board.service}'
+            '${r.posted ? ' · ${r.invoice}' : ''}',
+            key: const ValueKey('posting-entry-title')),
+        content: SizedBox(
+          width: 560,
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: _editing ? _editBody() : _viewBody()),
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    // Room for the label on the first box's edge.
+                    padding: EdgeInsets.only(top: _editing ? 8 : 0),
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: _editing ? _editBody() : _viewBody()),
+                  ),
+                ),
+                if (_editing && _error.isNotEmpty) _errorLine(),
+              ]),
         ),
-      ),
-      actions: [
-        if (_editing)
+        actions: [
+          if (_editing)
+            TextButton(
+                key: const ValueKey('posting-entry-back'),
+                onPressed: _saving
+                    ? null
+                    : () => setState(() {
+                          _editing = false;
+                          _error = _fxProblem = '';
+                        }),
+                child: const Text('Back to view')),
           TextButton(
-              key: const ValueKey('posting-entry-back'),
-              onPressed: _saving
-                  ? null
-                  : () => setState(() {
-                        _editing = false;
-                        _error = '';
-                      }),
-              child: const Text('Back to view')),
-        TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Close')),
-        if (!_editing && _canEdit)
-          FilledButton.icon(
-              key: const ValueKey('posting-entry-edit'),
-              onPressed: () => setState(() => _editing = true),
-              icon: const Icon(Icons.edit_outlined, size: 16),
-              label: const Text('Edit')),
-        if (_editing)
-          FilledButton(
-              key: const ValueKey('posting-entry-save'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving
-                  ? 'Saving…'
-                  : !r.posted && _agentId.isNotEmpty
-                      ? 'Save & post to account'
-                      : 'Save changes')),
-      ],
+              onPressed: _saving ? null : () => Navigator.maybePop(context),
+              child: const Text('Close')),
+          if (!_editing && _canEdit)
+            FilledButton.icon(
+                key: const ValueKey('posting-entry-edit'),
+                onPressed: () => setState(() => _editing = true),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit')),
+          if (_editing && _posts)
+            TextButton(
+                key: const ValueKey('posting-entry-save-only'),
+                onPressed: _saving ? null : () => _save(post: false),
+                child: const Text('Save only')),
+          if (_editing)
+            FilledButton(
+                key: const ValueKey('posting-entry-save'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving
+                    ? 'Saving…'
+                    : _posts
+                        ? 'Save & post to account'
+                        : 'Save changes')),
+        ],
+      ),
     );
   }
 }
 
 
-/// One big popup screen: every posted visa with no travelling dates
-/// (owner, 22 Dec). Roomy rows, search on top, the whole list scrolls
-/// inside the popup; a row click opens that traveller's card, and
-/// Edit there adds the dates. Saving refreshes this list, so the
-/// traveller leaves it and the count drops at once.
-class _MissingDatesDialog extends StatefulWidget {
-  const _MissingDatesDialog(
+/// A popup that lists entries and opens their windows. What a save did
+/// shows here as soon as it is answered: the entry as it is now, and a
+/// green line that says so.
+abstract class _EntriesPopup extends StatefulWidget {
+  const _EntriesPopup(
       {required this.board,
       required this.api,
       required this.travelApi,
@@ -2032,15 +2319,81 @@ class _MissingDatesDialog extends StatefulWidget {
   final ServicePostingApi api;
   final VisaTravelApi travelApi;
 
-  /// Reloads the board after a save and hands back the fresh one.
+  /// Reads the list again and hands it back; null when it could not be.
   final Future<PostingBoard?> Function() refresh;
+}
+
+abstract class _EntriesPopupState<T extends _EntriesPopup>
+    extends State<T> {
+  late PostingBoard _board = widget.board;
+
+  /// What the last save said, '' before the first.
+  String _saved = '';
+  int _saves = 0;
+
+  Future<void> _open(PostingRow row) async {
+    final done = await showDialog<_Saved>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row,
+            board: _board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (done == null || !mounted) return;
+    setState(() {
+      _board = _board.withRow(done.row);
+      _saved = done.message;
+    });
+    // A list read before this save knows nothing of it, and one that
+    // cannot be read changes nothing here. Dates alone need no reading:
+    // the screen behind reads the list when this popup is closed.
+    final save = ++_saves;
+    if (done.datesOnly) return;
+    final fresh = await widget.refresh();
+    if (fresh == null || !mounted || save != _saves) return;
+    setState(() => _board = fresh);
+  }
+
+  /// The green line, with [left]: how many are still in this list.
+  Widget _savedLine(String key, String left) => Container(
+        key: ValueKey(key),
+        margin: const EdgeInsets.only(top: AppSpace.md),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: cc.success.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.success),
+        ),
+        child: Row(children: [
+          Icon(Icons.check_circle, size: 20, color: cc.success),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('$_saved $left',
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+}
+
+/// One big popup screen: every posted visa with no travelling dates
+/// (owner, 22 Dec). Roomy rows, search on top, the whole list scrolls
+/// inside the popup; a row click opens that traveller's card, and
+/// Edit there adds the dates. The traveller leaves this list, and the
+/// count drops, as soon as the save is answered.
+class _MissingDatesDialog extends _EntriesPopup {
+  const _MissingDatesDialog(
+      {required super.board,
+      required super.api,
+      required super.travelApi,
+      required super.refresh});
 
   @override
   State<_MissingDatesDialog> createState() => _MissingDatesDialogState();
 }
 
-class _MissingDatesDialogState extends State<_MissingDatesDialog> {
-  late PostingBoard _board = widget.board;
+class _MissingDatesDialogState
+    extends _EntriesPopupState<_MissingDatesDialog> {
   final _search = TextEditingController();
   String _query = '';
 
@@ -2053,22 +2406,6 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  Future<void> _open(PostingRow row) async {
-    final done = await showDialog<String>(
-        context: context,
-        builder: (_) => _EntryDialog(
-            row: row,
-            board: _board,
-            api: widget.api,
-            travelApi: widget.travelApi));
-    if (done == null || !mounted) return;
-    final fresh = await widget.refresh();
-    if (!mounted) return;
-    if (fresh != null) setState(() => _board = fresh);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(done)));
   }
 
   @override
@@ -2131,6 +2468,14 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close)),
               ]),
+              if (_saved.isNotEmpty)
+                _savedLine(
+                    'missing-dates-saved',
+                    missing.isEmpty
+                        ? 'Every posted visa has its travel dates now.'
+                        : '${missing.length} posted visa'
+                            '${missing.length == 1 ? ' is' : 's are'} '
+                            'still without travel dates.'),
               const SizedBox(height: AppSpace.md),
               TextField(
                 key: const ValueKey('missing-dates-search'),
@@ -2293,53 +2638,24 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
 /// posts the row, shows the green confirmation here, and the row
 /// leaves this list with the count dropping at once (owner,
 /// 22 Dec: it stayed stuck with no sign anything had moved).
-class _ReturnedDialog extends StatefulWidget {
+class _ReturnedDialog extends _EntriesPopup {
   const _ReturnedDialog(
       {required this.serviceLabel,
-      required this.board,
-      required this.api,
-      required this.travelApi,
-      required this.refresh});
+      required super.board,
+      required super.api,
+      required super.travelApi,
+      required super.refresh});
   final String serviceLabel;
-  final PostingBoard board;
-  final ServicePostingApi api;
-  final VisaTravelApi travelApi;
-
-  /// Reloads the board after a save and hands back the fresh one.
-  final Future<PostingBoard?> Function() refresh;
 
   @override
   State<_ReturnedDialog> createState() => _ReturnedDialogState();
 }
 
-class _ReturnedDialogState extends State<_ReturnedDialog> {
-  late PostingBoard _board = widget.board;
-  String _saved = '';
-
+class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
   List<PostingRow> get _rows => [
         for (final r in _board.rows)
-          if (!r.posted &&
-              r.reversals
-                  .any((x) => x.reason.contains('back to Unposted')))
-            r,
+          if (r.cameBack) r,
       ];
-
-  Future<void> _open(PostingRow row) async {
-    final done = await showDialog<String>(
-        context: context,
-        builder: (_) => _EntryDialog(
-            row: row,
-            board: _board,
-            api: widget.api,
-            travelApi: widget.travelApi));
-    if (done == null || !mounted) return;
-    final fresh = await widget.refresh();
-    if (!mounted) return;
-    setState(() {
-      if (fresh != null) _board = fresh;
-      _saved = done;
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2372,8 +2688,12 @@ class _ReturnedDialogState extends State<_ReturnedDialog> {
                               'Taken off an invoice or agent account, '
                               'so they came back by themselves. The '
                               'selling amount is kept; click a row, '
-                              'choose the right account and save — it '
-                              'posts into that account at once.',
+                              'choose the right account and save'
+                              '${_board.canPost ? ' — it posts into that '
+                                  'account at once. Several for one '
+                                  'agent? Tick them in the list and press '
+                                  'Post to account.' : '. Accounts posts '
+                                  'it.'}',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                         ]),
@@ -2383,30 +2703,12 @@ class _ReturnedDialogState extends State<_ReturnedDialog> {
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close)),
                 ]),
-                if (_saved.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.md),
-                  Container(
-                    key: const ValueKey('returned-saved'),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: cc.success.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.success),
-                    ),
-                    child: Row(children: [
-                      Icon(Icons.check_circle,
-                          size: 20, color: cc.success),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(_saved,
-                            style: AppType.bodySmall(
-                                    color: cc.textPrimary)
-                                .copyWith(fontWeight: FontWeight.w700)),
-                      ),
-                    ]),
-                  ),
-                ],
+                if (_saved.isNotEmpty)
+                  _savedLine(
+                      'returned-saved',
+                      rows.isEmpty
+                          ? 'Nothing is left in this list.'
+                          : '${rows.length} left in this list.'),
                 const SizedBox(height: AppSpace.md),
                 Expanded(
                   child: rows.isEmpty
@@ -2584,11 +2886,13 @@ class _PreviewDialog extends StatelessWidget {
   }
 }
 
+/// The pencil: one row that is not posted yet, box by box. Only the
+/// boxes that were changed are sent, like in the entry's window.
 class _EditDialog extends StatefulWidget {
   const _EditDialog(
-      {required this.row, required this.fields, required this.api});
+      {required this.row, required this.board, required this.api});
   final PostingRow row;
-  final List<PostingField> fields;
+  final PostingBoard board;
   final ServicePostingApi api;
 
   @override
@@ -2596,13 +2900,17 @@ class _EditDialog extends StatefulWidget {
 }
 
 class _EditDialogState extends State<_EditDialog> {
-  late final _c = {
-    for (final f in widget.fields)
+  late final _fields = widget.board.fields;
+  late final _shown = {
+    for (final f in _fields)
       if (f.key != 'agent')
-        f.key: TextEditingController(
-            text: f.key == 'salePkr' && widget.row.salePkr == 0
-                ? ''
-                : widget.row.text(f.key)),
+        f.key: f.key == 'salePkr' && widget.row.salePkr == 0
+            ? ''
+            : widget.row.shown(f.key),
+  };
+  late final _c = {
+    for (final e in _shown.entries)
+      e.key: TextEditingController(text: e.value),
   };
   late List<String> _errors = widget.row.errors;
   bool _saving = false;
@@ -2617,9 +2925,28 @@ class _EditDialogState extends State<_EditDialog> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
+    const dates = ['travelDate', 'returnDate'];
+    final typed = {
+      for (final e in _c.entries)
+        if (e.value.text.trim() != _shown[e.key]!.trim()) e.key: e.value.text,
+    };
+    // A visa's two dates belong together, and go with what was shown.
+    final dated = widget.board.service == 'visa' &&
+        dates.any(typed.containsKey);
     try {
-      final errors = await widget.api
-          .update(widget.row.id, {for (final e in _c.entries) e.key: e.value.text});
+      final errors = await widget.api.update(
+          widget.row.id,
+          {
+            ...typed,
+            if (dated)
+              for (final k in dates) k: _c[k]?.text ?? '',
+          },
+          travelSeen: dated
+              ? (
+                  departure: _shown['travelDate'] ?? '',
+                  returnDate: _shown['returnDate'] ?? '',
+                )
+              : null);
       if (!mounted) return;
       if (errors.isEmpty) return Navigator.pop(context, true);
       setState(() {
@@ -2649,7 +2976,7 @@ class _EditDialogState extends State<_EditDialog> {
                       key: const ValueKey('posting-edit-errors'),
                       style: AppType.bodySmall(color: cc.error)),
                 ),
-              for (final f in widget.fields)
+              for (final f in _fields)
                 if (f.key != 'agent' && f.type == 'gender')
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -2664,13 +2991,13 @@ class _EditDialogState extends State<_EditDialog> {
                     child: TextField(
                       key: ValueKey('posting-edit-${f.key}'),
                       controller: _c[f.key],
-                      autofocus: f.key == widget.fields.first.key,
+                      autofocus: f.key == _fields.first.key,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                           isDense: true,
                           labelText:
                               '${f.label}${f.required ? ' *' : f.need ? ' (fill in later)' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
-                      onSubmitted: f.key == widget.fields.last.key
+                      onSubmitted: f.key == _fields.last.key
                           ? (_) => _save()
                           : null,
                     ),

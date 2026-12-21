@@ -1,0 +1,306 @@
+// Pictures of the Posting Center's windows after Release 4, part A, on a
+// laptop and on a phone, with the console's own fonts and theme:
+//   build/test-output/posting-center/<name>-<width>.png
+//
+// The phone's layout is part C of the release: what runs over there is
+// shown as it is. Every name, passport and account is made up.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/visa_travel.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/visa_travel_report.dart';
+
+import 'support/fake_posting_server.dart';
+import 'support/test_output.dart';
+
+const _d = '2027-01-10', _r = '2027-01-25';
+const _laptop = Size(1280, 860), _phone = Size(390, 844);
+
+Future<void> _fonts() async {
+  Future<void> load(String family, String file) async {
+    final l = FontLoader(family)
+      ..addFont(File('assets/google_fonts/$file')
+          .readAsBytes()
+          .then((b) => ByteData.view(b.buffer)));
+    await l.load();
+  }
+
+  await load('Inter', 'Inter-Regular.ttf');
+  await load('Roboto', 'Inter-Regular.ttf');
+  await load('Inter_w400', 'Inter-Regular.ttf');
+  await load('Inter_w500', 'Inter-Medium.ttf');
+  await load('Inter_w600', 'Inter-SemiBold.ttf');
+  await load('Inter_w700', 'Inter-Bold.ttf');
+  await loadMaterialIconsFont();
+}
+
+class _Shots {
+  _Shots(this.t, this.size, this.server);
+  final WidgetTester t;
+  final Size size;
+  final FakePostingServer server;
+
+  Finder key(String k) => find.byKey(ValueKey(k));
+
+  Future<void> tap(String k) async {
+    await t.ensureVisible(key(k).first);
+    await t.pumpAndSettle();
+    await t.tap(key(k).first);
+    await t.pumpAndSettle();
+  }
+
+  /// A row of a list: near its corner, because on a phone it can be
+  /// taller than the window it is in.
+  Future<void> row(String k) async {
+    for (var i = 0; i < 8 && key(k).evaluate().isEmpty; i++) {
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -500));
+      await t.pumpAndSettle();
+    }
+    await t.ensureVisible(key(k).first);
+    await t.pumpAndSettle();
+    await t.tapAt(t.getTopLeft(key(k).first) + const Offset(24, 24));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> text(String k, String v) async {
+    await t.ensureVisible(key(k));
+    await t.enterText(key(k), v);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> account(String name) async {
+    await tap('posting-entry-agent');
+    await t.tap(find.text(name).last);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> pick(String k, int day) async {
+    await tap(k);
+    await t.tap(find.text('$day').last);
+    await t.pump();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> shot(String name) async {
+    // The typing cursor would blink in and out of the picture.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    // What does not fit on a phone yet is reported while it is laid out.
+    while (t.takeException() != null) {}
+    final boundary = t
+        .renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+    await t.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      testOutputFile('posting-center/$name-${size.width.toInt()}.png')
+          .writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+}
+
+/// Draws the pictures of [draw] at both widths.
+void _both(String what, List<PostingRow> Function() rows,
+    Future<void> Function(_Shots s) draw,
+    {void Function(FakePostingServer)? before, Widget? screen}) {
+  for (final size in const [_laptop, _phone]) {
+    testWidgets('$what, ${size.width.toInt()} wide', (t) async {
+      await t.runAsync(_fonts);
+      t.view.physicalSize = size * 2;
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      final server = FakePostingServer({for (final r in rows()) r.id: r});
+      before?.call(server);
+      // A line that runs over on the phone is part C's; the picture is
+      // still wanted.
+      final keep = FlutterError.onError;
+      FlutterError.onError = (e) {
+        if (!'${e.exception}'.contains('overflowed')) keep?.call(e);
+      };
+      addTearDown(() => FlutterError.onError = keep);
+      // Real shadows, not the solid frames tests draw in their place.
+      debugDisableShadows = false;
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          servicePostingApiProvider.overrideWithValue(server),
+          visaTravelApiProvider.overrideWithValue(server),
+          fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+        ],
+        child: RepaintBoundary(
+          key: const ValueKey('shot'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+            home: Scaffold(
+                body: SafeArea(child: screen ?? const ServicePostingScreen())),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      try {
+        await draw(_Shots(t, size, server));
+      } finally {
+        FlutterError.onError = keep;
+        debugDisableShadows = true;
+      }
+    });
+  }
+}
+
+void main() {
+  const held = StuckRow(id: '1', name: 'Test Traveller One',
+      passport: 'ZZ0000001', agentName: 'Test Agent One', amountPkr: 45000,
+      invoice: 'MF-INV-20261220-0004', paidPkr: 0, needsAccounts: true,
+      reason: 'Taken off the invoice. Vendor bill MF-INV-20261220-0004-COST-1 '
+          'is paid (MF-PV-20261221-0001, PKR 30,000) and is dated in November '
+          '2026, which is closed.');
+  const stuck = StuckRow(id: '3', name: 'Test Traveller Three',
+      passport: 'ZZ0000003', agentName: 'Test Agent One', amountPkr: 38000,
+      invoice: 'MF-INV-20261220-0004', paidPkr: 20000,
+      reason: 'Taken off the invoice');
+  const check = StuckRow(id: '2', name: 'Test Traveller Two',
+      passport: 'ZZ0000002', agentName: 'Test Agent Two', amountPkr: 45000,
+      invoice: 'MF-INV-20261220-0007', paidPkr: 0,
+      reason: 'Line cannot be identified for certain — check manually');
+
+  _both('the notices and the Review window', () => [
+        visaRow('1', 'Test Traveller One', dates: (_d, _r)),
+        visaRow('2', 'Test Traveller Two'),
+        visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
+        visaRow('4', 'Test Traveller Four', back: true, dates: (_d, _r)),
+      ], (s) async {
+    await s.shot('01-notices');
+    await s.tap('posting-sync-alert-check');
+    await s.shot('02-review-needs-accounts');
+  }, before: (s) {
+    s.stuck['visa'] = [stuck];
+    s.manual['visa'] = [held, check];
+  });
+
+  _both('the window of a posted entry', () => [
+        visaRow('1', 'Test Traveller One',
+            invoice: 'MF-INV-20261220-0004', dates: (_d, _r), cost: 30000),
+      ], (s) async {
+    await s.tap('posting-view-posted');
+    await s.tap('posting-view-1');
+    await s.shot('03-posted-view');
+    await s.tap('posting-entry-edit');
+    await s.shot('04-posted-edit');
+    s.server.refuseEdit = 'Vendor bill MF-INV-20261220-0004-COST-1 is paid '
+        '(MF-PV-20261221-0001, PKR 30,000), so its cost cannot be changed '
+        'here. Nothing was saved. To save your other changes, leave the '
+        'vendor and the cost as they are.';
+    await s.text('posting-entry-cost', '32000');
+    await s.tap('posting-entry-save');
+    // As it is left: the form still stands at the cost box.
+    await s.shot('05-posted-edit-refused');
+  });
+
+  _both('the window of a posted visa on a desk', () => [
+        visaRow('1', 'Test Traveller One', invoice: 'MF-INV-20261220-0004'),
+      ], (s) async {
+    await s.tap('posting-view-posted');
+    await s.tap('posting-view-1');
+    await s.tap('posting-entry-edit');
+    await s.pick('travel-departure', 26);
+    await s.shot('06-desk-dates-only');
+  }, before: (s) => s.canPost = false);
+
+  _both('the popup of visas without travel dates', () => [
+        for (var i = 1; i <= 5; i++)
+          visaRow('$i', 'Test Traveller $i',
+              invoice: 'MF-INV-20261220-000$i',
+              dates: i == 3 ? (_d, '') : ('', '')),
+      ], (s) async {
+    await s.t.tap(find.text('See Posted'));
+    await s.t.pumpAndSettle();
+    await s.shot('07-missing-dates');
+    await s.row('missing-dates-row-1');
+    await s.tap('posting-entry-edit');
+    await s.pick('travel-departure', 26);
+    await s.pick('travel-return', 31);
+    await s.tap('posting-entry-save');
+    await s.shot('08-missing-dates-after-a-save');
+  });
+
+  _both('the popup of rows back to Unposted', () => [
+        for (var i = 1; i <= 3; i++)
+          visaRow('$i', 'Test Traveller $i',
+              back: true,
+              dates: (_d, _r),
+              cost: i == 1 ? 30000 : 0,
+              pricedAt: i == 1
+                  ? (currency: 'SAR', amount: '600', rate: '75')
+                  : null,
+              description: i == 1 ? 'Group of twelve, December' : ''),
+      ], (s) async {
+    await s.tap('posting-sync-alert-view');
+    await s.shot('09-returned-rows');
+    await s.row('returned-row-1');
+    await s.tap('posting-entry-edit');
+    await s.account('Test Agent Two');
+    await s.shot('10-unposted-edit-save-and-post');
+    await s.t.ensureVisible(s.key('posting-entry-description'));
+    await s.t.pumpAndSettle();
+    await s.shot('21-unposted-edit-price-and-description');
+    s.server.blockPost = 'Validation required';
+    await s.tap('posting-entry-save');
+    await s.shot('11-saved-but-not-posted');
+    s.server.blockPost = null;
+    await s.tap('posting-entry-save');
+    await s.shot('12-returned-rows-after-a-post');
+  });
+
+  _both('an entry that is not posted, on a login that may not post', () => [
+        visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r)),
+      ], (s) async {
+    await s.tap('posting-view-unallocated');
+    await s.tap('posting-view-1');
+    await s.tap('posting-entry-edit');
+    await s.account('Test Agent Two');
+    await s.shot('13-import-only-edit');
+    await s.tap('posting-entry-save');
+    await s.shot('14-import-only-saved');
+    await s.tap('posting-view-all');
+    await s.tap('posting-edit-1');
+    await s.shot('15-pencil');
+  }, before: (s) => s.canPost = false);
+
+  _both('an entry that was set aside', () => [
+        visaRow('1', 'Test Traveller One',
+            back: true, aside: true, dates: (_d, _r)),
+      ], (s) async {
+    await s.tap('posting-view-failed');
+    await s.tap('posting-view-1');
+    await s.shot('19-set-aside');
+    await s.tap('posting-entry-edit');
+    await s.account('Test Agent Two');
+    await s.shot('20-set-aside-edit');
+  });
+
+  _both('a text that is not a date', () => [
+        visaRow('1', 'Test Traveller One', sheet: ('30/02/2027', _r)),
+      ], (s) async {
+    await s.tap('posting-view-posted');
+    await s.tap('posting-view-1');
+    await s.tap('posting-entry-edit');
+    await s.shot('16-not-a-date');
+  });
+
+  _both('travel tracking for Accounts', () => const [], (s) async {
+    await s.row('travel-row-r1');
+    await s.shot('17-tracking-accounts');
+    await s.tap('travel-edit');
+    await s.shot('18-tracking-accounts-dates');
+  }, screen: const VisaTravelReportScreen());
+}

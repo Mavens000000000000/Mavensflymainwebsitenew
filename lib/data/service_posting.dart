@@ -12,6 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
+import 'visa_travel.dart' show TravelSeen, travelSeenJson;
+
+export 'visa_travel.dart' show TravelSeen;
 
 const kPostingServices = <String, String>{
   'visa': 'Visa',
@@ -191,7 +194,9 @@ class PostingRow {
     this.importedBy = '',
     this.travelDeparture = '',
     this.travelReturn = '',
+    this.travelReturned = '',
     this.description = '',
+    this.pricedAt,
   });
 
   /// Every reason it is not posted yet, as the badges word them.
@@ -212,16 +217,25 @@ class PostingRow {
   final String travelDeparture;
   final String travelReturn;
 
-  /// Extra information written at posting, shown on the invoice.
+  /// The day the passenger was confirmed back; '' until then.
+  final String travelReturned;
+
+  /// Extra information written at posting, shown on the invoice. On an
+  /// entry that came back Unposted: what the old invoice said, for the
+  /// next one.
   final String description;
-  bool get hasTravelDeparture =>
-      travelDeparture.isNotEmpty || text('travelDate').isNotEmpty;
-  bool get hasTravelReturn =>
-      travelReturn.isNotEmpty || text('returnDate').isNotEmpty;
+
+  /// The price in another currency the selling rate comes from; null
+  /// when it was priced in rupees.
+  final PostingFx? pricedAt;
+  bool get hasTravelDeparture => shown('travelDate').isNotEmpty;
+  bool get hasTravelReturn => shown('returnDate').isNotEmpty;
 
   /// Either date missing: tracking cannot count the visa whole, so
-  /// the row carries the big red alert (owner, 21 Dec).
-  bool get missingTravelDates => !hasTravelDeparture || !hasTravelReturn;
+  /// the row carries the big red alert (owner, 21 Dec). Not once the
+  /// passenger is back: there is nothing left to count.
+  bool get missingTravelDates =>
+      travelReturned.isEmpty && (!hasTravelDeparture || !hasTravelReturn);
   bool get travelDatesIncomplete => hasTravelDeparture != hasTravelReturn;
 
   final String id;
@@ -258,10 +272,87 @@ class PostingRow {
   final String allocatedAt;
 
   bool get failed => state != 'imported';
+
+  /// Set aside by hand: kept, and not posted while it is.
+  bool get setAside => state == 'rejected';
   bool get posted => invoice.isNotEmpty;
+
+  /// Taken off its invoice or account, so it came back Unposted by
+  /// itself and waits for the right account. Not one set aside since.
+  bool get cameBack =>
+      !posted &&
+      !setAside &&
+      reversals.any((x) => x.reason.contains('back to Unposted'));
   bool get ready => !failed && !posted && block.isEmpty;
   num get salePkr => (fields['salePkr'] as num?) ?? 0;
   String text(String key) => '${fields[key] ?? ''}';
+
+  /// What the list and the windows show for [key]: its [text], and for
+  /// a visa's two dates the ones tracking reads, wherever they were
+  /// typed.
+  String shown(String key) => switch (key) {
+        'travelDate' when travelDeparture.isNotEmpty => travelDeparture,
+        'returnDate' when travelReturn.isNotEmpty => travelReturn,
+        _ => text(key),
+      };
+
+  /// This row as a save just left it, to show until the list is read
+  /// again.
+  PostingRow saved({
+    Map<String, dynamic> fields = const {},
+    String? state,
+    String? agentId,
+    String? agentName,
+    String? invoice,
+    TravelSeen? dates,
+    ({PostingFx? fx})? pricedAt,
+    String? description,
+  }) =>
+      PostingRow(
+        id: id,
+        line: line,
+        fields: {
+          ...this.fields,
+          ...fields,
+          if (dates != null) ...{
+            'travelDate': dates.departure,
+            'returnDate': dates.returnDate,
+          },
+        },
+        errors: errors,
+        state: state ?? this.state,
+        agentId: agentId ?? this.agentId,
+        agentName: agentName ?? this.agentName,
+        importedAt: importedAt,
+        source: source,
+        postingRef: postingRef,
+        invoice: invoice ?? this.invoice,
+        postedBy: postedBy,
+        postedAt: postedAt,
+        paidPkr: paidPkr,
+        importStatus: importStatus,
+        allocation: allocation,
+        posting: posting,
+        payment: payment,
+        block: block,
+        reversals: reversals,
+        edits: edits,
+        invoiceTotalPkr: invoiceTotalPkr,
+        allocatedBy: allocatedBy,
+        allocatedAt: allocatedAt,
+        reasons: reasons,
+        missing: missing,
+        postError: postError,
+        costVendorId: costVendorId,
+        costVendor: costVendor,
+        costPkr: costPkr,
+        importedBy: importedBy,
+        travelDeparture: dates?.departure ?? travelDeparture,
+        travelReturn: dates?.returnDate ?? travelReturn,
+        travelReturned: travelReturned,
+        description: description ?? this.description,
+        pricedAt: pricedAt == null ? this.pricedAt : pricedAt.fx,
+      );
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
     final p = m['posting'] is Map
@@ -279,7 +370,15 @@ class PostingRow {
       importedAt: '${m['importedAt'] ?? ''}',
       source: '${m['source'] ?? ''}',
       postingRef: '${p['ref'] ?? ''}',
-      description: '${p['description'] ?? ''}',
+      description: '${p['description'] ?? m['description'] ?? ''}',
+      pricedAt: switch (m['pricedAt']) {
+        final Map f => (
+            currency: '${f['currency']}',
+            amount: '${f['amount']}',
+            rate: '${f['rate']}'
+          ),
+        _ => null,
+      },
       invoice: '${p['invoice'] ?? ''}',
       postedBy: '${p['by'] ?? ''}',
       postedAt: '${p['at'] ?? ''}',
@@ -303,6 +402,8 @@ class PostingRow {
           : '',
       travelReturn:
           m['travel'] is Map ? '${m['travel']['return'] ?? ''}' : '',
+      travelReturned:
+          m['travel'] is Map ? '${m['travel']['returned'] ?? ''}' : '',
       reversals: [
         for (final x in (m['reversals'] as List? ?? const []))
           PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
@@ -403,6 +504,7 @@ class PostingBoard {
     required this.services,
     required this.canImport,
     required this.canPost,
+    this.canSetDates = false,
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
@@ -424,6 +526,26 @@ class PostingBoard {
   final List<String> services;
   final bool canImport;
   final bool canPost;
+
+  /// May set a posted visa's travelling dates, if nothing else on it.
+  final bool canSetDates;
+
+  /// This list with [row] in the place of the row it was.
+  PostingBoard withRow(PostingRow row) => PostingBoard(
+        service: service,
+        fields: fields,
+        template: template,
+        rows: [for (final r in rows) r.id == row.id ? row : r],
+        agents: agents,
+        batches: batches,
+        services: services,
+        canImport: canImport,
+        canPost: canPost,
+        canSetDates: canSetDates,
+        reversals: reversals,
+        vendors: vendors,
+        customers: customers,
+      );
 }
 
 /// One row of a checked sheet, before it is stored.
@@ -449,12 +571,15 @@ class ImportResult {
 
 class PostingDone {
   const PostingDone(this.ref, this.invoice, this.agent, this.rows,
-      this.totalPkr);
+      this.totalPkr, {this.costPkr = 0});
   final String ref;
   final String invoice;
   final String agent;
   final int rows;
   final num totalPkr;
+
+  /// The vendor bills raised with it, 0 when none was.
+  final num costPkr;
 }
 
 /// What one press of Post did: what posted, what was already posted,
@@ -527,15 +652,20 @@ final postingSummaryProvider = FutureProvider.autoDispose<PostingSummary>(
     (ref) => ref.watch(servicePostingApiProvider).summary());
 
 class PostingFailure implements Exception {
-  const PostingFailure(this.message);
+  const PostingFailure(this.message, {this.unanswered = false});
   final String message;
+
+  /// No answer came: the server may have done it all the same.
+  final bool unanswered;
   @override
   String toString() => message;
 }
 
 /// One posted row whose line is no longer on its invoice (or whose
 /// invoice is cancelled): stuck "Posted" to an account that no longer
-/// holds it, until Accounts approves putting it back to Unposted.
+/// holds it, until Accounts approves putting it back to Unposted. One
+/// that [needsAccounts] has a vendor bill that is paid or in a closed
+/// month, so it cannot be put back until Accounts has dealt with that.
 class StuckRow {
   const StuckRow({
     required this.id,
@@ -546,9 +676,11 @@ class StuckRow {
     required this.invoice,
     required this.paidPkr,
     required this.reason,
+    this.needsAccounts = false,
   });
   final String id, name, passport, agentName, invoice, reason;
   final num amountPkr, paidPkr;
+  final bool needsAccounts;
 
   factory StuckRow.fromJson(Map<String, dynamic> m) => StuckRow(
         id: '${m['id'] ?? ''}',
@@ -559,6 +691,7 @@ class StuckRow {
         invoice: '${m['invoice'] ?? ''}',
         paidPkr: (m['paidPkr'] as num?) ?? 0,
         reason: '${m['reason'] ?? ''}',
+        needsAccounts: m['needsAccounts'] == true,
       );
 }
 
@@ -567,7 +700,16 @@ abstract class ServicePostingApi {
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
       {required bool dryRun});
-  Future<List<String>> update(String id, Map<String, String> fields);
+
+  /// Corrects a row that is not posted yet; [fields] are the ones that
+  /// changed. [travelSeen]: the dates the window showed when opened.
+  /// [pricedAt], when it changed: the price in another currency the rate
+  /// comes from now, or none. [description], when it changed: kept for
+  /// the next posting.
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description});
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
   Future<PostingOutcome> post(List<String> ids,
@@ -588,15 +730,19 @@ abstract class ServicePostingApi {
 
   /// Corrects one posted entry: details, selling rate, vendor cost or
   /// the account itself. The invoice, sale voucher, vendor bill and
-  /// the entry move together on the server. [cost] null with
-  /// [clearCost] takes the vendor cost off; omitting both keeps it.
+  /// the entry move together on the server. Only what changed is sent:
+  /// [agentId] '' keeps the account it is on, [fields] are the ones
+  /// that changed, and [cost] null with [clearCost] takes the vendor
+  /// cost off; omitting both keeps it. [travelSeen]: the dates the
+  /// window showed when it was opened.
   Future<({String invoice, String agentName, num amountPkr, bool moved})>
       editPosted(String id,
           {required String agentId,
           required Map<String, String> fields,
           ({String vendorId, num costPkr})? cost,
           bool clearCost = false,
-          String reason = ''});
+          String reason = '',
+          TravelSeen? travelSeen});
 
   /// The reconcile preview: rows certainly stuck, and rows whose
   /// line cannot be identified for certain (check manually). Read
@@ -611,6 +757,9 @@ abstract class ServicePostingApi {
 
 /// A price typed in another currency and the ROE it was turned at.
 typedef PostingFx = ({String currency, String amount, String rate});
+
+Map<String, String> _fxJson(PostingFx fx) =>
+    {'currency': fx.currency, 'amount': fx.amount, 'rate': fx.rate};
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
@@ -638,7 +787,8 @@ class HttpServicePostingApi implements ServicePostingApi {
     } catch (_) {
       noteServerUnreachable();
       throw const PostingFailure(
-          'Could not reach the server. Check your connection and try again.');
+          'Could not reach the server. Check your connection and try again.',
+          unanswered: true);
     }
     Map<String, dynamic> map = const {};
     try {
@@ -697,6 +847,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
+      canSetDates: m['canSetDates'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
@@ -733,9 +884,21 @@ class HttpServicePostingApi implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
-    final m = await _call('/admin/posting/update',
-        body: {'id': id, 'fields': fields});
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
+    final m = await _call('/admin/posting/update', body: {
+      'id': id,
+      'fields': fields,
+      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
+      if (pricedAt != null)
+        'pricedAt': switch (pricedAt.fx) {
+          final fx? => _fxJson(fx),
+          _ => null,
+        },
+      'description': ?description,
+    });
     return [for (final e in (m['errors'] as List? ?? const [])) '$e'];
   }
 
@@ -757,14 +920,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       String departure = '',
       String returnDate = '',
       String description = ''}) async {
-    Map<String, Object> fx(Map<String, PostingFx> m) => {
-          for (final e in m.entries)
-            e.key: {
-              'currency': e.value.currency,
-              'amount': e.value.amount,
-              'rate': e.value.rate,
-            },
-        };
+    Map<String, Object> fx(Map<String, PostingFx> m) =>
+        {for (final e in m.entries) e.key: _fxJson(e.value)};
     final m = await _call('/admin/posting/post', body: {
       'ids': ids,
       if (rateFx.isNotEmpty || costFx.isNotEmpty)
@@ -785,7 +942,8 @@ class HttpServicePostingApi implements ServicePostingApi {
       postings: [
         for (final p in (m['postings'] as List? ?? const []))
           PostingDone('${p['ref']}', '${p['invoice']}', '${p['agent']}',
-              _i(p['rows']), _amt(p['totalPkr'])),
+              _i(p['rows']), _amt(p['totalPkr']),
+              costPkr: _amt(p['costPkr'])),
       ],
       already: _i(m['already']),
       blocked: [
@@ -828,11 +986,13 @@ class HttpServicePostingApi implements ServicePostingApi {
           required Map<String, String> fields,
           ({String vendorId, num costPkr})? cost,
           bool clearCost = false,
-          String reason = ''}) async {
+          String reason = '',
+          TravelSeen? travelSeen}) async {
     final m = await _call('/admin/posting/edit-posted', body: {
       'id': id,
-      'agentId': agentId,
+      if (agentId.isNotEmpty) 'agentId': agentId,
       'fields': fields,
+      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
       if (clearCost)
         'cost': null
       else if (cost != null)

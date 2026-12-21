@@ -113,7 +113,10 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     calls.add('update $id ${fields['salePkr']}');
     return const [];
   }
@@ -148,23 +151,26 @@ class _FakeApi implements ServicePostingApi {
           required Map<String, String> fields,
           ({String vendorId, num costPkr})? cost,
           bool clearCost = false,
-          String reason = ''}) async {
+          String reason = '',
+          TravelSeen? travelSeen}) async {
     final names = {
       'AG1': 'Al Noor Travels',
       'AG2': 'Gill Travel',
       'CU1': 'Walk-in Customer'
     };
-    final sale = int.tryParse(fields['salePkr'] ?? '') ?? 0;
+    final before = rows.firstWhere((r) => r.id == id);
+    // As the server: what was not sent stays as it is.
+    final sale =
+        int.tryParse(fields['salePkr'] ?? '') ?? before.salePkr.toInt();
     calls.add('editPosted $id agent=$agentId sale=$sale '
         'cost=${cost?.vendorId}/${cost?.costPkr} clear=$clearCost '
         'reason=$reason');
-    final before = rows.firstWhere((r) => r.id == id);
-    final moved = agentId != before.agentId;
+    final moved = agentId.isNotEmpty && agentId != before.agentId;
     rows = [
       for (final r in rows)
         r.id == id
             ? _row(r.id, fields['name'] ?? r.text('name'),
-                agent: names[agentId] ?? '',
+                agent: moved ? names[agentId]! : r.agentName,
                 sale: sale,
                 invoice: moved ? 'MF-INV-20261221-0009' : r.invoice,
                 payment: 'Payment Pending',
@@ -173,7 +179,7 @@ class _FakeApi implements ServicePostingApi {
     ];
     return (
       invoice: moved ? 'MF-INV-20261221-0009' : before.invoice,
-      agentName: names[agentId] ?? '',
+      agentName: moved ? names[agentId]! : before.agentName,
       amountPkr: sale,
       moved: moved,
     );
@@ -294,7 +300,10 @@ class _VisaApi extends _FakeApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     saved = fields;
     return super.update(id, fields);
   }
@@ -778,8 +787,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('posting-edit-save')));
       await t.pumpAndSettle();
-      expect(api.saved['gender'], 'Female');
-      expect(api.saved['name'], 'Bilal Khan');
+      // Only what was changed: the other boxes may have been corrected
+      // elsewhere since this list was read.
+      expect(api.saved, {'gender': 'Female'});
     });
 
     testWidgets('a value from the sheet that is not Male or Female stays '
@@ -797,7 +807,9 @@ void main() {
           findsOneWidget);
       await t.tap(find.byKey(const ValueKey('posting-edit-save')));
       await t.pumpAndSettle();
-      expect(api.saved['gender'], 'X');
+      // Saving does not turn it into something else.
+      expect(api.calls.last, 'update 5 null');
+      expect(api.saved, isEmpty);
     });
   });
 

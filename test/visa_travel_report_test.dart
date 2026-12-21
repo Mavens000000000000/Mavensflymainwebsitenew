@@ -26,6 +26,7 @@ Map<String, dynamic> _row(String id, String name, String status, String label,
 class _FakeApi implements VisaTravelApi {
   final calls = <String>[];
   bool canEdit = true;
+  bool canSetDates = false;
 
   @override
   Future<VisaTravelReport> report() async => VisaTravelReport(
@@ -42,13 +43,18 @@ class _FakeApi implements VisaTravelApi {
         today: '2026-12-20',
         generatedAt: '2026-12-20T05:00:00.000Z',
         canEdit: canEdit,
+        canSetDates: canSetDates,
         canSeePosting: false,
       );
 
   @override
   Future<VisaTraveller> setDates(String id,
-      {required String departure, required String returnDate}) async {
-    calls.add('dates $id $departure $returnDate');
+      {required String departure,
+      required String returnDate,
+      TravelSeen? seen,
+      String reason = ''}) async {
+    calls.add('dates $id $departure $returnDate'
+        '${seen == null ? '' : ' seen ${seen.departure} ${seen.returnDate}'}');
     return VisaTraveller.fromMap(_row(id, 'x', 'upcoming', 'Upcoming'));
   }
 
@@ -71,11 +77,14 @@ class _FakeApi implements VisaTravelApi {
   }
 }
 
-Future<_FakeApi> _pump(WidgetTester t, {bool canEdit = true}) async {
+Future<_FakeApi> _pump(WidgetTester t,
+    {bool canEdit = true, bool canSetDates = false}) async {
   t.view.physicalSize = const Size(1700, 1000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final api = _FakeApi()..canEdit = canEdit;
+  final api = _FakeApi()
+    ..canEdit = canEdit
+    ..canSetDates = canSetDates;
   await t.pumpWidget(ProviderScope(
     overrides: [visaTravelApiProvider.overrideWithValue(api)],
     child: const MaterialApp(
@@ -191,6 +200,22 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('travel-edit')), findsNothing);
     expect(find.byKey(const ValueKey('travel-returned')), findsNothing);
+  });
+
+  testWidgets('Accounts, who may post, set the dates here too; the return '
+      'stays with the desks', (t) async {
+    final api = await _pump(t, canEdit: false, canSetDates: true);
+    await t.tap(find.byKey(const ValueKey('travel-row-r2')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('travel-returned')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('travel-edit')));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Clear').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-save')));
+    await t.pumpAndSettle();
+    // With what the window showed, so nothing newer is put back.
+    expect(api.calls.single, 'dates r2 2026-12-10  seen 2026-12-10 2026-12-30');
   });
 
   testWidgets('a reversed posting keeps its dates editable but cannot be '

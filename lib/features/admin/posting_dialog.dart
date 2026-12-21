@@ -84,14 +84,18 @@ class _State extends State<PostToAccountDialog> {
   // Visas only, always shown: posting never waits on them, but the
   // dates are how Visa Travel Tracking knows who goes and returns.
   // Prefilled when every ticked row already carries the same dates.
-  late String _departure = _sharedDate('travelDate');
-  late String _return = _sharedDate('returnDate');
+  late String _departure = _shared((r) => r.text('travelDate'));
+  late String _return = _shared((r) => r.text('returnDate'));
 
-  String _sharedDate(String key) {
-    final values = {for (final r in widget.rows) r.text(key)};
+  /// What every ticked row says alike; '' when they differ.
+  String _shared(String Function(PostingRow r) of) {
+    final values = {for (final r in widget.rows) of(r)};
     return values.length == 1 ? values.first : '';
   }
-  final _description = TextEditingController();
+
+  /// Rows that came back from one invoice still have its Description.
+  late final _description =
+      TextEditingController(text: _shared((r) => r.description));
   final _allRate = TextEditingController();
   final _allCost = TextEditingController();
   String _agentId = '';

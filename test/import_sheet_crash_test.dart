@@ -87,7 +87,10 @@ class _Api implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async =>
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async =>
       const [];
 
   @override
@@ -115,7 +118,8 @@ class _Api implements ServicePostingApi {
               required Map<String, String> fields,
               ({String vendorId, num costPkr})? cost,
               bool clearCost = false,
-              String reason = ''}) async =>
+              String reason = '',
+              TravelSeen? travelSeen}) async =>
           (invoice: '', agentName: '', amountPkr: 0, moved: false);
 
   @override

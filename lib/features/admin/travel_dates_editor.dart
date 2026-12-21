@@ -17,7 +17,8 @@ class TravelDatesEditor extends StatelessWidget {
     required this.onChanged,
   });
 
-  /// `YYYY-MM-DD` or ''.
+  /// `YYYY-MM-DD` or ''. A text from a sheet that is not a date is shown
+  /// as it stands, to be replaced or cleared.
   final String departure;
   final String returnDate;
   final void Function(String departure, String returnDate) onChanged;
@@ -25,6 +26,15 @@ class TravelDatesEditor extends StatelessWidget {
   /// Why these two cannot be saved, or null.
   static String? problem(String departure, String returnDate) {
     final a = ymdDate(departure), b = ymdDate(returnDate);
+    for (final (date, typed, what) in [
+      (a, departure, 'departure'),
+      (b, returnDate, 'return'),
+    ]) {
+      if (typed.isNotEmpty && date == null) {
+        return 'The $what date "$typed" is not a date. Pick the right one '
+            'or clear it.';
+      }
+    }
     if (a != null && b != null && b.isBefore(a)) {
       return 'The return date cannot be before the departure date.';
     }
@@ -34,11 +44,17 @@ class TravelDatesEditor extends StatelessWidget {
   Future<void> _pick(BuildContext context, bool going) async {
     final current = ymdDate(going ? departure : returnDate);
     final other = ymdDate(going ? returnDate : departure);
+    final first = DateTime(2020), last = DateTime(2100);
+    final start = current ?? other ?? DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: current ?? other ?? DateTime.now(),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
+      initialDate: start.isBefore(first)
+          ? first
+          : start.isAfter(last)
+              ? last
+              : start,
+      firstDate: first,
+      lastDate: last,
       helpText: going ? 'Departure date' : 'Return date',
     );
     if (picked == null) return;
@@ -74,8 +90,11 @@ class TravelDatesEditor extends StatelessWidget {
               ),
               child: Text(value.isEmpty ? 'Not set' : travelDate(value),
                   style: AppType.body(
-                      color:
-                          value.isEmpty ? cc.textTertiary : cc.textPrimary)),
+                      color: value.isEmpty
+                          ? cc.textTertiary
+                          : ymdDate(value) == null
+                              ? cc.error
+                              : cc.textPrimary)),
             ),
           ),
         );

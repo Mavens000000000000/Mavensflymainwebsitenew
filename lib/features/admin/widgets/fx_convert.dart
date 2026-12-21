@@ -30,7 +30,12 @@ class FxConvert extends ConsumerStatefulWidget {
       this.rateCost = false,
       this.onRatePicked,
       this.onBasis,
-      this.onProblem});
+      this.onProblem,
+      this.stacked = false});
+
+  /// On a phone: the currency stands on a line of its own, so the amount
+  /// beside the ROE has room.
+  final bool stacked;
 
   /// Told why the amount typed cannot be saved yet (a foreign amount
   /// with no ROE), or '' when there is nothing wrong. A form must
@@ -275,6 +280,16 @@ class _FxConvertState extends ConsumerState<FxConvert> {
         if (c.active) c.code,
       _currency,
     };
+    final currency = DropdownButtonFormField<String>(
+      key: ValueKey('fx-convert-${widget.what}-$_picked'),
+      initialValue: _currency,
+      decoration: InputDecoration(
+          labelText: '${widget.what} currency', isDense: true),
+      items: [
+        for (final c in codes) DropdownMenuItem(value: c, child: Text(c)),
+      ],
+      onChanged: (v) => _pick(v ?? 'PKR'),
+    );
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -405,23 +420,14 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                         .copyWith(fontWeight: FontWeight.w700)),
               ),
           ],
+          if (widget.stacked) ...[
+            currency,
+            if (_currency != 'PKR') const SizedBox(height: 8),
+          ],
           Row(children: [
-            SizedBox(
-              width: 150,
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('fx-convert-${widget.what}-$_picked'),
-                initialValue: _currency,
-                decoration: InputDecoration(
-                    labelText: '${widget.what} currency', isDense: true),
-                items: [
-                  for (final c in codes)
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) => _pick(v ?? 'PKR'),
-              ),
-            ),
+            if (!widget.stacked) SizedBox(width: 150, child: currency),
             if (_currency != 'PKR') ...[
-              const SizedBox(width: 8),
+              if (!widget.stacked) const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                     key: ValueKey('fx-convert-${widget.what}-amount'),

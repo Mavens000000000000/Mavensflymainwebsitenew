@@ -122,7 +122,10 @@ class _FakeTravel implements VisaTravelApi {
 
   @override
   Future<VisaTraveller> setDates(String id,
-      {required String departure, required String returnDate}) async {
+      {required String departure,
+      required String returnDate,
+      TravelSeen? seen,
+      String reason = ''}) async {
     saved.add('$id $departure $returnDate');
     api.rows = [
       for (final r in api.rows)
