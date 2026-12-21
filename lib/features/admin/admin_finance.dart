@@ -2364,23 +2364,29 @@ void showVoucherDialog(BuildContext context, VoucherType type,
             child: Scaffold(
               backgroundColor: Colors.transparent,
               body: LayoutBuilder(builder: (context, box) {
-                final close = IconButton(
-                  key: const ValueKey('voucher-journal-close'),
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                );
-                // On a phone the cross lay over the buttons of the line
-                // under it, so there it has a strip of its own.
-                if (box.maxWidth < 700) {
-                  return Column(children: [
-                    Align(alignment: Alignment.centerRight, child: close),
-                    const Expanded(child: JournalEntryScreen()),
-                  ]);
-                }
+                // Until the form puts its summary at the side (1080),
+                // its lines reach the right edge and the cross lay over
+                // their own buttons ("Remove line" on a tablet), so there
+                // it has a strip of its own. One shape for all widths:
+                // with two, turning the phone built the form anew and
+                // lost every line typed.
+                final strip = box.maxWidth < 1080 ? 48.0 : 0.0;
                 return Stack(children: [
-                  const Positioned.fill(child: JournalEntryScreen()),
-                  Positioned(top: 6, right: 6, child: close),
+                  Positioned.fill(
+                      top: strip,
+                      child: const JournalEntryScreen(inWindow: true)),
+                  Positioned(
+                    top: strip > 0 ? 0 : 6,
+                    right: strip > 0 ? 0 : 6,
+                    child: IconButton(
+                      key: const ValueKey('voucher-journal-close'),
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close),
+                      // maybePop: the form may ask first, or wait for a
+                      // post that is on its way.
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                  ),
                 ]);
               }),
             ),
