@@ -244,6 +244,7 @@ class _State extends ConsumerState<AgentStatementView> {
                   options: [
                     for (final a in accounts)
                       PickOption(a.id, a.label,
+                          code: a.code,
                           subtitle: a.phone,
                           tag: a.type == 'agent' ? 'Travel agent' : 'Customer',
                           search: '${a.name} ${a.email}'),

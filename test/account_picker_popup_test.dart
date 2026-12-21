@@ -181,7 +181,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Gill Travel'));
     await t.pumpAndSettle();
-    expect(find.text('Gill Travel'), findsOneWidget);
+    // The closed box names the account by its code too.
+    expect(find.text('AG-0002 · Gill Travel'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

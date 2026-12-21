@@ -394,7 +394,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               servicesOf: (v) => v.services,
               all: _everyVendor,
               keep: (v) => v.id == keep))
-            PickOption(v.id, v.name, subtitle: v.phone, tag: v.code),
+            PickOption(v.id, v.name, code: v.code, subtitle: v.phone),
         ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,7 +479,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       options: [
                         for (final v in vendors)
                           PickOption(v.id, v.name,
-                              subtitle: v.phone, tag: v.code),
+                              code: v.code, subtitle: v.phone),
                       ],
                       onChanged: (v) =>
                           setState(() => _allVendor = v),

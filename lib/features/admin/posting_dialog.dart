@@ -220,6 +220,9 @@ class _State extends State<PostToAccountDialog> {
     // One agent already allocated to all of them: start on that agent.
     final agents = {for (final r in widget.rows) r.agentId};
     if (agents.length == 1) _agentId = agents.first;
+    // A direct customer: on that side of the switch, so the box shows
+    // the account the entries go to.
+    _b2c = _customers.any((c) => c.id == _agentId);
   }
 
   @override
@@ -404,7 +407,7 @@ class _State extends State<PostToAccountDialog> {
                       options: [
                         for (final a in _b2c ? _customers : widget.board.agents)
                           PickOption(a.id, a.name,
-                              subtitle: a.code,
+                              code: a.code,
                               tag: _b2c ? 'Customer' : 'Travel agent'),
                       ],
                       onChanged: (v) async {
@@ -457,7 +460,7 @@ class _State extends State<PostToAccountDialog> {
                         options: [
                           for (final a in _vendors)
                             PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Vendor'),
+                                code: a.code, tag: 'Vendor'),
                         ],
                         onChanged: (v) =>
                             _pickVendor(v, (id) => _allVendor = id),
@@ -630,7 +633,7 @@ class _State extends State<PostToAccountDialog> {
                                 options: [
                                   for (final a in _vendors)
                                     PickOption(a.id, a.name,
-                                        subtitle: a.code, tag: 'Vendor'),
+                                        code: a.code, tag: 'Vendor'),
                                 ],
                                 onChanged: (v) => _pickVendor(
                                     v, (id) => _vendor[r.id] = id),

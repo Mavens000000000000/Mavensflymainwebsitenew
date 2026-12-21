@@ -2021,6 +2021,7 @@ Future<void> showInvoiceEditor(
   // closed to the selling desks. Asked once, when B2B is first shown.
   Future<List<QuotationAgent>>? agentsFuture;
   Future<List<QuotationAgent>>? customersFuture;
+  var savedCustomer = '';
   // The saved agent account the invoice posts to; '' when typed.
   var agentId = existing?.agentId ?? prefillAgentId;
   // Who deals with this customer: the invoice counts for them in
@@ -2959,8 +2960,8 @@ Future<void> showInvoiceEditor(
                           options: [
                             for (final a in agents)
                               PickOption(a.id, a.name,
+                                  code: a.code,
                                   subtitle: [
-                                    if (a.code.isNotEmpty) a.code,
                                     if (a.phone.isNotEmpty) a.phone,
                                     if (a.city.isNotEmpty) a.city,
                                   ].join(' · '),
@@ -3016,6 +3017,7 @@ Future<void> showInvoiceEditor(
                     builder: (context, snap) {
                       final saved = snap.data ?? const <QuotationAgent>[];
                       void pick(QuotationAgent a) => setLocal(() {
+                            savedCustomer = a.id;
                             name.text = a.name;
                             phone.text = a.phone;
                             email.text = a.email;
@@ -3027,28 +3029,37 @@ Future<void> showInvoiceEditor(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (saved.isNotEmpty)
-                                SearchPickerField(
-                                  key: const ValueKey(
-                                      'invoice-customer-search'),
-                                  label: 'Saved customer',
-                                  hint: 'Choose a saved customer',
-                                  value: '',
-                                  options: [
-                                    for (final a in saved)
-                                      PickOption(a.id, a.name,
-                                          subtitle: [
-                                            if (a.code.isNotEmpty) a.code,
-                                            if (a.phone.isNotEmpty) a.phone,
-                                          ].join(' · '),
-                                          tag: 'Customer',
-                                          search: a.email),
-                                  ],
-                                  onChanged: (id) {
-                                    final a = saved
-                                        .where((x) => x.id == id)
-                                        .firstOrNull;
-                                    if (a != null) pick(a);
-                                  },
+                                // Shown as chosen while the name and the
+                                // phone below are still that customer's:
+                                // the invoice goes by them.
+                                ListenableBuilder(
+                                  listenable: Listenable.merge([name, phone]),
+                                  builder: (_, _) => SearchPickerField(
+                                    key: const ValueKey(
+                                        'invoice-customer-search'),
+                                    label: 'Saved customer',
+                                    hint: 'Choose a saved customer',
+                                    value: saved.any((a) =>
+                                            a.id == savedCustomer &&
+                                            a.name == name.text &&
+                                            a.phone == phone.text)
+                                        ? savedCustomer
+                                        : '',
+                                    options: [
+                                      for (final a in saved)
+                                        PickOption(a.id, a.name,
+                                            code: a.code,
+                                            subtitle: a.phone,
+                                            tag: 'Customer',
+                                            search: a.email),
+                                    ],
+                                    onChanged: (id) {
+                                      final a = saved
+                                          .where((x) => x.id == id)
+                                          .firstOrNull;
+                                      if (a != null) pick(a);
+                                    },
+                                  ),
                                 ),
                               if (!snap.hasError)
                                 NewAgentButton(

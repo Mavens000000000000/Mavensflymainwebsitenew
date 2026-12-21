@@ -74,6 +74,7 @@ bool journalNeedsParty(String? accountId) =>
 typedef JournalAccountOption = ({
   String accountId,
   String? partyId,
+  String code,
   String name,
   String detail,
   String search,
@@ -87,6 +88,7 @@ List<JournalAccountOption> journalAccountOptions(
         (
           accountId: subHeadIdOf(p),
           partyId: p.id,
+          code: p.code,
           name: p.name,
           // Info only, no receivable/agent concept on the form:
           // the sub-head link stays in the backend mapping.
@@ -103,6 +105,7 @@ List<JournalAccountOption> journalAccountOptions(
         (
           accountId: a.id,
           partyId: null,
+          code: '',
           name: a.name,
           detail: [
             if (a.group.trim().isNotEmpty) a.group.trim(),
@@ -808,7 +811,13 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 options: [
                   for (final (n, o) in options.indexed)
                     PickOption('$n', o.name,
-                        subtitle: o.detail, search: o.search),
+                        code: o.code,
+                        // The detail of a client, agent or vendor ends
+                        // in its code.
+                        subtitle: o.code.isEmpty
+                            ? o.detail
+                            : o.detail.split(' · ').first,
+                        search: o.search),
                 ]);
             final o = picked == null
                 ? null

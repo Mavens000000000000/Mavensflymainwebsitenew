@@ -1213,7 +1213,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           options: [
                             for (final v in shown)
                               PickOption(v.id, v.name,
-                                  subtitle: v.phone, tag: v.code),
+                                  code: v.code, subtitle: v.phone),
                           ],
                           onChanged: _busy
                               ? null

@@ -268,10 +268,8 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         options: [
           for (final v in sorted)
             PickOption(v.id, v.name,
-                subtitle: [
-                  if (v.code.isNotEmpty) v.code,
-                  if (v.city.isNotEmpty) v.city,
-                ].join(' · '),
+                code: v.code,
+                subtitle: v.city,
                 tag: _serves(v)
                     ? (_serviceWords[_want] ?? 'Vendor')
                     : 'Vendor',

@@ -19,15 +19,22 @@ import 'models/pilgrims.dart';
 
 class TravellerAccount {
   const TravellerAccount(
-      {required this.id, required this.name, required this.type});
+      {required this.id,
+      required this.name,
+      required this.type,
+      this.code = ''});
 
   factory TravellerAccount.fromMap(Map<String, dynamic> m) => TravellerAccount(
       id: '${m['id'] ?? ''}',
       name: '${m['name'] ?? ''}',
+      code: '${m['code'] ?? ''}',
       type: '${m['type'] ?? 'customer'}');
 
   final String id;
   final String name;
+
+  /// The account's own code (AG-0001, CU-0001); '' when it has none.
+  final String code;
 
   /// `cash`, `customer` or `agent`.
   final String type;

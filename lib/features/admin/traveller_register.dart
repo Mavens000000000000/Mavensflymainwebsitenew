@@ -453,7 +453,8 @@ Future<({String name, String passport})?> typeNewTraveller(
                                 'cash', 'Walk-in / cash customer',
                                 tag: 'Cash'),
                           for (final a in accounts)
-                            PickOption(a.id, a.name, tag: a.kindLabel),
+                            PickOption(a.id, a.name,
+                                code: a.code, tag: a.kindLabel),
                         ],
                         onChanged: (v) => setD(() => accountId = v),
                       ),

@@ -2630,7 +2630,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               ),
               const SizedBox(height: AppSpace.md),
               if (_needsCustomer || _needsVendor) ...[
-                Row(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
                     // SEARCH, not a scroll.
                     //
@@ -2675,6 +2675,13 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           labelText:
                               _needsCustomer ? 'Customer *' : 'Vendor *',
                           hintText: 'Type a name or phone number',
+                          // Two accounts of one name are told apart by
+                          // their code.
+                          helperText: partyList
+                              .where((p) => p.id == _partyId)
+                              .map((p) => p.code.isEmpty ? p.phone : p.code)
+                              .where((x) => x.isNotEmpty)
+                              .firstOrNull,
                           isDense: true,
                           suffixIcon: _partyId == null
                               ? null
@@ -2721,9 +2728,13 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                                     title: Text(p.name,
                                         style: AppType.bodySmall().copyWith(
                                             color: cc.textPrimary)),
-                                    subtitle: p.phone.isEmpty
+                                    subtitle: p.code.isEmpty &&
+                                            p.phone.isEmpty
                                         ? null
-                                        : Text(p.phone,
+                                        : Text(
+                                            [p.code, p.phone]
+                                                .where((x) => x.isNotEmpty)
+                                                .join(' · '),
                                             style: AppType.bodySmall()),
                                     onTap: () => onSelected(p),
                                   ),
@@ -2747,10 +2758,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           options: [
                             for (final p in partyList)
                               PickOption(p.id, p.name,
-                                  subtitle: [
-                                    if (p.code.isNotEmpty) p.code,
-                                    if (p.phone.isNotEmpty) p.phone,
-                                  ].join(' · '),
+                                  code: p.code,
+                                  subtitle: p.phone,
                                   tag: Party.labelFor(p.type)),
                           ]);
                       if (picked != null && picked.isNotEmpty) {

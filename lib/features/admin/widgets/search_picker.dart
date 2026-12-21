@@ -17,14 +17,30 @@ const kPickerAddNew = '__add__';
 
 class PickOption {
   const PickOption(this.id, this.title,
-      {this.subtitle = '', this.tag = '', this.search = ''});
+      {this.code = '', this.subtitle = '', this.tag = '', this.search = ''});
   final String id, title, subtitle, tag;
+
+  /// The account's own code (AG-0001, CU-0001, VN-0001); '' when it has
+  /// none. It stands before the name in the closed box, so that two
+  /// accounts of one name can be told apart, and typed in full it finds
+  /// this account before any other.
+  final String code;
 
   /// Extra words the search matches but the row does not show
   /// (a phone number, a city, another spelling).
   final String search;
 
-  String get haystack => '$title $subtitle $tag $search'.toLowerCase();
+  /// The second line of its row: the code, then the rest.
+  String get about =>
+      [code, subtitle].where((x) => x.isNotEmpty).join(' · ');
+
+  String get haystack => '$title $about $tag $search'.toLowerCase();
+
+  /// The digits of each part by itself: a number is not looked for
+  /// across the end of a code and the beginning of a telephone.
+  String get digits => [title, code, ...subtitle.split('·'), search]
+      .map((x) => x.replaceAll(RegExp(r'[^0-9]'), ''))
+      .join(' ');
 }
 
 /// The field: shows the chosen account, opens the big popup on a tap.
@@ -65,6 +81,13 @@ class SearchPickerField extends StatelessWidget {
     for (final o in options) {
       if (o.id == value) chosen = o;
     }
+    // Room for two lines in a box as high as its neighbours: on a phone
+    // the code would leave too little of the name on one.
+    final around = Theme.of(context)
+            .inputDecorationTheme
+            .contentPadding
+            ?.resolve(Directionality.of(context)) ??
+        const EdgeInsets.all(AppSpace.smd);
     Future<void> open() async {
       final picked = await showSearchPicker(context,
           options: options,
@@ -84,17 +107,26 @@ class SearchPickerField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           isDense: true,
+          contentPadding: around.copyWith(top: 7, bottom: 7),
           enabled: onChanged != null,
           errorText: errorText,
           floatingLabelBehavior: FloatingLabelBehavior.always,
           suffixIcon: const Icon(Icons.search, size: 18),
         ),
-        child: Text(chosen?.title ?? hint,
-            maxLines: 1,
+        child: Text.rich(
+            TextSpan(children: [
+              if (chosen != null && chosen.code.isNotEmpty)
+                TextSpan(
+                    text: '${chosen.code} · ',
+                    style: TextStyle(color: cc.textSecondary)),
+              TextSpan(text: chosen?.title ?? hint),
+            ]),
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: AppType.body(
                     color: chosen == null ? cc.textTertiary : cc.textPrimary)
-                .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                .copyWith(
+                    fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -166,7 +198,7 @@ class _SearchState extends State<_Search> {
   /// How much of the screen the phone's keyboard took at the last look.
   double _keyboard = 0;
 
-  bool get _nothingTyped => _query.text.trim().isEmpty;
+  bool get _nothingTyped => _typed.isEmpty;
 
   /// The row marked when the card opens and after every letter: the
   /// first match, or with nothing typed the account already chosen. No
@@ -228,11 +260,25 @@ class _SearchState extends State<_Search> {
 
   /// Search text of every option, worked out once: a list of
   /// thousands stays quick on every keystroke.
-  static final _number = RegExp(r'^[0-9+().-]+$');
   late final _hay = [for (final o in widget.options) o.haystack];
-  late final _digits = [
-    for (final h in _hay) h.replaceAll(RegExp(r'[^0-9]'), '')
-  ];
+  late final _digits = [for (final o in widget.options) o.digits];
+  late final _codes = [for (final o in widget.options) _bare(o.code)];
+  static final _number = RegExp(r'^[0-9+().\s-]+$');
+
+  static String _bare(String code) =>
+      code.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  /// What is typed, as an English keyboard would have written it: the
+  /// digits and dashes of others too, and without the unseen marks that
+  /// come along with a number copied out of a chat.
+  String get _typed => _query.text
+      .toLowerCase()
+      .replaceAll(
+          RegExp('[\u200b-\u200f\u202a-\u202e\u2060-\u2069]'), '')
+      .replaceAll(RegExp('[\u2010-\u2015\u2212]'), '-')
+      .replaceAllMapped(RegExp('[\u0660-\u0669\u06f0-\u06f9]'),
+          (m) => '${m[0]!.codeUnitAt(0) & 15}')
+      .trim();
 
   @override
   void dispose() {
@@ -243,23 +289,41 @@ class _SearchState extends State<_Search> {
   }
 
   List<PickOption> get _shown {
-    final words = _query.text
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    bool hit(int i) => words.every((w) {
+    final typed = _typed;
+    final words =
+        typed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    // Only a number is looked for among the telephones: a code (CU-0001)
+    // names one account, not every account with 0001 in it.
+    String number(String t) =>
+        _number.hasMatch(t) ? t.replaceAll(RegExp(r'[^0-9]'), '') : '';
+    // A whole telephone is found with 0300 or with +92 300.
+    var phone = number(typed);
+    if (phone.length > 10) phone = phone.substring(phone.length - 10);
+    bool hit(int i) =>
+        phone.length >= 7 && _digits[i].contains(phone) ||
+        words.every((w) {
           if (_hay[i].contains(w)) return true;
-          // Only a number is looked for among the phone numbers: a code
-          // (CU-0001) names one account, not every account ending 0001.
-          if (!_number.hasMatch(w)) return false;
-          final d = w.replaceAll(RegExp(r'[^0-9]'), '');
+          final d = number(w);
           return d.length >= 4 && _digits[i].contains(d);
         });
-    final hits = [
-      for (var i = 0; i < widget.options.length; i++)
-        if (hit(i)) widget.options[i],
-    ];
+    // The account whose code was typed stands first, however it was
+    // written (cu-0001, CU 0001), then those whose code has the number.
+    final code = _bare(typed);
+    final hits = <PickOption>[], named = <PickOption>[], same = <PickOption>[];
+    for (var i = 0; i < widget.options.length; i++) {
+      final c = _codes[i];
+      if (c.isNotEmpty && c == code) {
+        named.add(widget.options[i]);
+      } else if (hit(i)) {
+        (c.isNotEmpty && c.replaceFirst(RegExp('^[a-z]+'), '') == code
+                ? same
+                : hits)
+            .add(widget.options[i]);
+      }
+    }
+    hits
+      ..insertAll(0, same)
+      ..insertAll(0, named);
     return [
       // Also when nothing matches: that is when a new one is needed.
       if (widget.addLabel != null && (words.isEmpty || hits.isEmpty))
@@ -453,8 +517,8 @@ class _SearchState extends State<_Search> {
                                                 fontWeight: current
                                                     ? FontWeight.w800
                                                     : FontWeight.w600)),
-                                        if (o.subtitle.isNotEmpty)
-                                          Text(o.subtitle,
+                                        if (o.about.isNotEmpty)
+                                          Text(o.about,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppType.bodySmall(

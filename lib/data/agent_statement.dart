@@ -17,6 +17,7 @@ class StatementAccount {
       {required this.id,
       required this.name,
       required this.type,
+      this.code = '',
       this.phone = '',
       this.email = '',
       this.address = '',
@@ -25,6 +26,7 @@ class StatementAccount {
   factory StatementAccount.fromMap(Map<String, dynamic> m) => StatementAccount(
       id: '${m['id'] ?? ''}',
       name: '${m['name'] ?? ''}',
+      code: '${m['code'] ?? ''}',
       type: '${m['type'] ?? 'customer'}',
       phone: '${m['phone'] ?? ''}',
       email: '${m['email'] ?? ''}',
@@ -35,6 +37,9 @@ class StatementAccount {
   final String subHead;
   final String id;
   final String name;
+
+  /// The account's own code (AG-0001, CU-0001); '' when it has none.
+  final String code;
   final String type;
   final String phone;
   final String email;

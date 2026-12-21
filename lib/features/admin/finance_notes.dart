@@ -233,11 +233,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
                     options: [
                       for (final p in parties)
                         PickOption(p.id, p.name,
-                            subtitle: [
-                              if (p.code.isNotEmpty) p.code,
-                              if (p.phone.isNotEmpty) p.phone,
-                            ].join(' · '),
-                            tag: p.type),
+                            code: p.code, subtitle: p.phone, tag: p.type),
                     ],
                     onChanged: (id) => setState(() {
                       _party =

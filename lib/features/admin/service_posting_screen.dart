@@ -1014,10 +1014,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 options: [
                   for (final a in b.agents)
                     PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Travel agent'),
+                        code: a.code, tag: 'Travel agent'),
                   for (final a in b.customers)
                     PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Customer'),
+                        code: a.code, tag: 'Customer'),
                 ],
                 onChanged: (v) => setState(() => _agentFilter = v),
               ),
@@ -1123,10 +1123,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         options: [
                           for (final a in b.agents)
                             PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Travel agent'),
+                                code: a.code, tag: 'Travel agent'),
                           for (final a in b.customers)
                             PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Customer'),
+                                code: a.code, tag: 'Customer'),
                         ],
                         onChanged: (v) => setState(() {
                           _agentId = v;
@@ -1889,9 +1889,9 @@ class _EntryDialogState extends State<_EntryDialog> {
         noneLabel: 'Choose account',
         options: [
           for (final a in b.agents)
-            PickOption(a.id, a.name, subtitle: a.code, tag: 'Travel agent'),
+            PickOption(a.id, a.name, code: a.code, tag: 'Travel agent'),
           for (final a in b.customers)
-            PickOption(a.id, a.name, subtitle: a.code, tag: 'Customer'),
+            PickOption(a.id, a.name, code: a.code, tag: 'Customer'),
         ],
         onChanged: (v) => setState(() => _agentId = v),
       ),
@@ -1958,7 +1958,7 @@ class _EntryDialogState extends State<_EntryDialog> {
           noneLabel: 'No vendor cost',
           options: [
             for (final v in b.vendors)
-              PickOption(v.id, v.name, subtitle: v.code, tag: 'Vendor'),
+              PickOption(v.id, v.name, code: v.code, tag: 'Vendor'),
           ],
           onChanged: (v) => setState(() => _vendorId = v),
         ),

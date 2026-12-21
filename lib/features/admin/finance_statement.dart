@@ -926,7 +926,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   value: _partyId,
                   options: [
                     for (final p in parties)
-                      PickOption(p.id, p.name, subtitle: p.phone, tag: p.code),
+                      PickOption(p.id, p.name, code: p.code, subtitle: p.phone),
                   ],
                   onChanged: (v) => setState(() => _partyId = v),
                 ),

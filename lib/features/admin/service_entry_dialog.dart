@@ -264,6 +264,9 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   late String _service = widget.initialService;
   final _c = <String, TextEditingController>{};
   final _customer = TextEditingController();
+
+  /// The account chosen from the list; '' for a name typed as new.
+  String _partyId = '';
   final _amount = TextEditingController();
   final _note = TextEditingController();
 
@@ -553,14 +556,22 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     final parties = ref.read(partiesProvider).value ?? const <Party>[];
     final total = lines.fold<num>(0, (s, l) => s + l.item.totalPkr);
     InvoiceDoc invoice(String number, {String id = ''}) {
-      final known = parties
-          .where((p) => p.name.toLowerCase() == name.toLowerCase())
-          .firstOrNull;
+      final named = [
+        for (final p in parties)
+          if (p.name.trim().toLowerCase() == name.toLowerCase()) p,
+      ];
+      final known = parties.where((p) => p.id == _partyId).firstOrNull ??
+          named.firstOrNull;
       return InvoiceDoc(
         id: id,
         number: number,
         partyType: _agent ? 'b2b' : 'b2c',
         customerName: name,
+        // A sale finds its account by phone and name. Where two accounts
+        // have this name, the invoice says which agent was chosen.
+        agentId: named.length > 1 && _agent && known?.type == 'agent'
+            ? known!.id
+            : '',
         phone: known?.phone ?? '',
         email: known?.email ?? '',
         // One invoice is counted under one department: the first
@@ -702,12 +713,16 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
 
   String _newName = '';
 
+  /// Stands for [_newName] in the list of accounts.
+  static const _newParty = '+';
+
   Future<void> _addCustomer() async {
     final v = await _ask('New customer or agent', 'Name');
     if (!mounted) return;
     setState(() {
       if (v != null && v.length >= 2) _newName = v;
       _customer.text = v != null && v.length >= 2 ? v : '';
+      _partyId = '';
     });
   }
 
@@ -1162,22 +1177,22 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       label: 'Customer or agent *',
                                       hint: 'Choose a customer or agent',
                                       icon: Icons.business_outlined,
-                                      value: _customer.text,
+                                      value: _partyId.isNotEmpty
+                                          ? _partyId
+                                          : _customer.text.isEmpty
+                                              ? ''
+                                              : _newParty,
                                       addLabel:
                                           'Add a new customer or agent…',
                                       options: [
                                         if (_newName.isNotEmpty)
-                                          PickOption(_newName, _newName,
+                                          PickOption(_newParty, _newName,
                                               tag: 'New'),
                                         for (final p in parties)
                                           if (p.name != _newName)
-                                            PickOption(p.name, p.name,
-                                                subtitle: [
-                                                  if (p.code.isNotEmpty)
-                                                    p.code,
-                                                  if (p.phone.isNotEmpty)
-                                                    p.phone,
-                                                ].join(' · '),
+                                            PickOption(p.id, p.name,
+                                                code: p.code,
+                                                subtitle: p.phone,
                                                 tag: p.type == 'agent'
                                                     ? 'Agent'
                                                     : 'Customer'),
@@ -1186,11 +1201,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         if (v == kPickerAddNew) {
                                           return _addCustomer().ignore();
                                         }
+                                        final p = parties
+                                            .where((p) => p.id == v)
+                                            .firstOrNull;
                                         setState(() {
-                                          _customer.text = v;
-                                          _agent = parties.any((p) =>
-                                              p.name == v &&
-                                              p.type == 'agent');
+                                          _partyId = p?.id ?? '';
+                                          _customer.text = p?.name ?? _newName;
+                                          _agent = p?.type == 'agent';
                                         });
                                       },
                                     ),
@@ -1433,7 +1450,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         options: [
                                           for (final v in vendors)
                                             PickOption(v.id, v.name,
-                                                subtitle: v.code,
+                                                code: v.code,
                                                 tag: 'Vendor'),
                                         ],
                                         onChanged: (v) {

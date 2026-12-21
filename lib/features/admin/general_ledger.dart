@@ -490,13 +490,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   options: [
                     for (final p in partyList.where((p) => p.enabled))
                       PickOption(p.id, p.name,
-                          subtitle:
-                              '${switch (p.type) {
+                          code: p.code,
+                          subtitle: p.phone,
+                          tag: switch (p.type) {
                             'vendor' => 'Vendor',
                             'agent' => 'B2B Travel Agent',
                             _ => 'Customer',
-                          }}${p.phone.isEmpty ? '' : ' · ${p.phone}'}',
-                          tag: p.code),
+                          }),
                   ],
                   onChanged: (v) => setState(() {
                     _partyId = v;
