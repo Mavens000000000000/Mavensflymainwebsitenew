@@ -129,7 +129,9 @@ function freeRow(FieldValue, p, reason) {
 function publicRow(id, r) {
   const f = r.fields || {};
   const s = sp.serviceOf(r.service);
-  const item = sp.invoiceItem(r.service, r);
+  // The price stands on the invoice line of the Posting Center; a line of
+  // the invoice editor has a price of its own.
+  const item = sp.invoiceItem(r.service, { ...r, pricedAt: null });
   return { id: `row:${id}`, source: "sheet", service: r.service,
     serviceLabel: s.label, name: text(f.name), passport: text(f.passportNumber, 40),
     nationality: text(f.nationality, 40),

@@ -525,6 +525,39 @@ function fxNote(fx) {
     ? `${fx.currency} ${fx.amount} at ROE ${fx.rate}` : "";
 }
 
+/** The same read back from what an invoice line was "Priced at". */
+function lineFx(item) {
+  const d = ((item || {}).details || []).find((x) => x && x.l === "Priced at");
+  const m = /^([A-Z]{3}) ([0-9.]+) at ROE ([0-9.]+)$/.exec(
+    String((d || {}).v || ""));
+  return m && cleanFx({ currency: m[1], amount: m[2], rate: m[3] });
+}
+
+/**
+ * The price in another currency behind the selling rate of [row]: the
+ * one kept on it (`pricedAt`), else (posted before it was kept there)
+ * the one its own invoice [line] says. Null when it does not come to
+ * the rate: the rupees were changed since.
+ */
+function pricedAt(row, line) {
+  const pkr = Number(((row || {}).fields || {}).salePkr) || 0;
+  return [cleanFx((row || {}).pricedAt), lineFx(line)].find((f) =>
+    f && Math.abs(f.amount * f.rate - pkr) < 1) || null;
+}
+
+/**
+ * What a posted row takes along when it goes back to Unposted, to be
+ * said again when it is posted again: the Description written at
+ * posting, and the price in another currency ([line] is its own line,
+ * while the invoice still has it).
+ */
+function keptOnReturn(row, line) {
+  const description = clip(((row || {}).posting || {}).description, 500);
+  const price = pricedAt(row, line);
+  return { ...(description ? { description } : {}),
+    ...(price ? { pricedAt: price } : {}) };
+}
+
 /** One row as it would be posted with what the posting screen entered. */
 function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
   const out = { ...row, fields: { ...(row.fields || {}) } };
@@ -533,7 +566,7 @@ function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
     out.agentName = agent.name;
   }
   if (ratePkr !== undefined) out.fields.salePkr = ratePkr;
-  if (saleFx) out.saleFx = saleFx;
+  if (saleFx) out.pricedAt = saleFx;
   if (cost !== undefined) out.cost = cost;
   return out;
 }
@@ -604,7 +637,7 @@ function invoiceItem(service, row, rowId, description) {
     .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
     .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
     .filter((d) => d.v && d.v !== "0");
-  const priced = fxNote(row.saleFx);
+  const priced = fxNote(pricedAt(row));
   if (priced) details.push({ l: "Priced at", v: priced });
   // Extra information written at posting (owner, 21 Dec): on the
   // invoice line itself, so the invoice and the statement carry it,
@@ -877,6 +910,9 @@ function publicRow(id, d, invoice, submittedPkr) {
     travel: { ...datesOf(r),
       returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
+    // For the next posting of an entry that is not posted: the price in
+    // another currency behind its rate, and its Description.
+    pricedAt: pricedAt(r), description: r.posting ? "" : r.description || "",
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
     agentId: r.agentId || inv.agentId || "",
     agentName: account,
@@ -922,5 +958,6 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
-  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
-  stampedFor, billHold, vendorBillOf, laterLineBills };
+  withOverrides, summarise, cleanFx, fxNote, pricedAt, keptOnReturn,
+  syncDecisions, lineForRow, stampedFor, billHold, vendorBillOf,
+  laterLineBills };

@@ -3510,10 +3510,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return;
         }
       }
+      // The price in another currency goes with the rupees it comes to;
+      // it and the Description stay for the next posting when nothing is
+      // said about them here.
+      const pricedAt = sp.pricedAt({ fields,
+        pricedAt: body.pricedAt === undefined ? row.pricedAt : body.pricedAt });
       await ref.update({ fields, errors, key: key || row.key || "",
         state: errors.length ? "failed" : "imported",
         ...(errors.length ? { agentId: "", agentName: "" } : {}),
         ...(dates && dates.travel ? { travel: dates.travel } : {}),
+        ...(body.pricedAt !== undefined || row.pricedAt ? { pricedAt } : {}),
+        ...(body.description === undefined ? {}
+          : { description: sp.clip(body.description, 500) }),
         editedBy: who.email, editedAt: at });
       res.status(200).json({ ok: true, errors });
     } catch (e) {
@@ -3864,6 +3872,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 ...(row.allocatedAt ? {} : { allocatedBy: who.email,
                   allocatedAt: at }),
                 fields: row.fields,
+                // Kept with the entry, not on this invoice alone; the
+                // Description is the posting's from here on.
+                pricedAt: sp.pricedAt(row),
+                ...(row.description ? { description: "" } : {}),
                 cost: c ? { ...c, bill } : null, postError: null,
                 ...(travelIn && service === "visa" ? (() => {
                   const t = vt.applyTravelOp(row.travel,
@@ -4125,6 +4137,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         for (const { id, row } of fresh) {
           tx.update(db.collection("postingRows").doc(id), { posting: null,
+            ...sp.keptOnReturn(row, sp.lineForRow(id, row, inv)),
             ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
             reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
               { ref: row.posting.ref, invoice: number,
@@ -4379,10 +4392,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
             ? dates.changed.includes(f.key)
             : String((row.fields || {})[f.key] ?? "") !==
               String(fields[f.key] ?? "")));
-        const saleFx = Number((row.fields || {}).salePkr) ===
-          Number(fields.salePkr) ? row.saleFx || null : null;
-        const line = sp.correctedLine(row.service, { ...row, fields, saleFx },
-          id, items[idx], changed.map((f) => f.key));
+        // Its price in another currency stays while it comes to the rate.
+        const pricedAt = sp.pricedAt({ ...row, fields }, items[idx]);
+        const line = sp.correctedLine(row.service,
+          { ...row, fields, pricedAt }, id, items[idx],
+          changed.map((f) => f.key));
         const account = { partyType: agent.b2c ? "b2c" : "b2b",
           customerName: agent.name, agencyName: agent.company,
           agentId: agent.b2c ? "" : agent.id,
@@ -4466,7 +4480,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
             amountPkr: line.unitPkr } };
         tx.update(rows.doc(id), { fields, key: key || row.key || "",
           ...(dates && dates.travel ? { travel: dates.travel } : {}),
-          saleFx, agentId: agent.id, agentName: agent.name,
+          pricedAt, agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,
           cost: cost ? { ...cost, bill: billId } : null,
           edits: [...(Array.isArray(row.edits) ? row.edits : []), edit],
@@ -4592,7 +4606,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
             `by ${who.name}.${paidNote}`;
           tx.update(db.collection("postingRows").doc(d.id), {
             fields: { ...(row.fields || {}), salePkr: d.amountPkr },
-            saleFx: null,
+            pricedAt: null,
             posting: { ...row.posting, amountPkr: d.amountPkr },
             edits: [...(Array.isArray(row.edits) ? row.edits : []),
               { by: who.email, byName: who.name, at, reason,
@@ -4622,6 +4636,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const viaInvoice = row.posting.via === "invoice";
         tx.update(db.collection("postingRows").doc(d.id), {
           posting: null,
+          // A cancelled invoice still has the row's own line; on any
+          // other the lines that are left are other travellers'.
+          ...sp.keptOnReturn(row, cancelled
+            ? sp.lineForRow(d.id, row, inv) : null),
           // A traveller picked into the invoice goes back to the
           // account it was allocated to before; a Posting Center
           // posting clears the account so it is chosen afresh.
