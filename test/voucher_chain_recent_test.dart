@@ -214,6 +214,10 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 50));
     expect(find.text('Recent 10 entries'), findsOneWidget);
+    // On a laptop the card starts closed, so that the work area below
+    // keeps its room; the heading opens it.
+    await t.tap(find.byKey(const ValueKey('posting-recent-toggle')));
+    await t.pump();
     expect(find.text('Vendor Bill'), findsOneWidget);
     expect(find.text('Journal'), findsOneWidget);
     expect(find.text('Expense'), findsOneWidget);

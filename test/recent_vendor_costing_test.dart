@@ -24,6 +24,8 @@ import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
 
+import 'support/test_output.dart';
+
 const _vendor = Party(
     id: 'v1', name: 'kashif MTTL', type: 'vendor', code: 'VN-0001');
 const _agent = Party(id: 'a1', name: 'Gill Travel', type: 'agent');
@@ -129,12 +131,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -143,8 +140,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots').createSync(recursive: true);
-    File('../screenshots/$name')
+    testOutputFile('recent_vendor_costing/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }

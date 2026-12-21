@@ -9,7 +9,8 @@ import '../../../core/utils/format.dart';
 import '../../../data/finance_providers.dart';
 import '../../../data/invoice_costs.dart'
     show costStatementDetails, linkedInvoiceOf;
-import '../../../data/models/cms_models.dart' show Department, InvoiceDoc;
+import '../../../data/models/cms_models.dart'
+    show Department, InvoiceDoc, StaffMember;
 import '../../../data/models/finance_models.dart';
 import '../admin_finance.dart'
     show
@@ -91,11 +92,27 @@ List<RecentEntry> recentEntries(List<FinTxn> txns,
 
 /// Posting Center: the recent 10 entries, click opens the whole
 /// entry with its edit door (role rules inside the popup).
-class RecentEntriesCard extends ConsumerWidget {
+///
+/// The card stands in the pinned part of the screen above the work
+/// area. Ten rows with their buttons are about 400 px, so on a laptop
+/// they left no room for the work itself (and 9 px too little even
+/// with nothing posted). The card opens by itself only on a tall
+/// screen, a tap on its heading opens or closes it, and the open list
+/// scrolls inside a bounded height.
+class RecentEntriesCard extends ConsumerStatefulWidget {
   const RecentEntriesCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecentEntriesCard> createState() => _RecentEntriesCardState();
+}
+
+class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
+  /// Null until the first build: open on a tall screen, closed on a
+  /// laptop or a phone, then whatever the person last chose.
+  bool? _open;
+
+  @override
+  Widget build(BuildContext context) {
     final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
     final accounts = {
       for (final a in ref.watch(finAccountsProvider).value ??
@@ -121,6 +138,8 @@ class RecentEntriesCard extends ConsumerWidget {
     );
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final d = DateFormat('d MMM, h:mm a');
+    final open = _open ??= MediaQuery.sizeOf(context).height >= 900;
+    final last = recent.isEmpty ? null : recent.first;
     return Container(
       key: const ValueKey('posting-recent-entries'),
       width: double.infinity,
@@ -131,118 +150,146 @@ class RecentEntriesCard extends ConsumerWidget {
         border: Border.all(color: cc.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.history, size: 18, color: cc.ink800),
-          const SizedBox(width: 8),
-          Text('Recent 10 entries',
-              style: AppType.body().copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text('whatever was posted last — click to open — view, edit, print, void on the row',
-                style: AppType.bodySmall(color: cc.textTertiary)),
-          ),
-        ]),
-        const SizedBox(height: AppSpace.sm),
-        if (recent.isEmpty)
-          Text('Nothing posted yet.',
-              style: AppType.bodySmall(color: cc.textSecondary))
-        else
-          for (final (i, e) in recent.indexed)
-            InkWell(
-              key: ValueKey('posting-recent-$i'),
-              onTap: () => showVoucherDetail(context, e.first),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(e.label,
-                        style: AppType.bodySmall(color: cc.ink800)
-                            .copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      // A vendor bill reads clean here too: bill,
-                      // invoice, passengers, per-pax costing — not
-                      // the raw posted description.
-                      costStatementDetails(e.first, docs).isNotEmpty
-                          ? costStatementDetails(e.first, docs)
-                              .join(' · ')
-                          : [
-                              if (e.ref.isNotEmpty) e.ref,
-                              if (e.detail.isNotEmpty) e.detail,
-                            ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(d.format(e.when),
-                      style: AppType.bodySmall(color: cc.textTertiary)),
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: 130,
-                    child: Text(
-                        'PKR ${MoneyFormat().format(e.totalPkr)}',
-                        textAlign: TextAlign.right,
-                        style: AppType.bodySmall(color: cc.textPrimary)
-                            .copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    key: ValueKey('posting-recent-view-$i'),
-                    tooltip: 'View entry',
-                    iconSize: 17,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.visibility_outlined, color: cc.ink600),
-                    onPressed: () => showVoucherDetail(context, e.first),
-                  ),
-                  if (canEdit)
-                    IconButton(
-                      key: ValueKey('posting-recent-edit-$i'),
-                      tooltip: 'Edit entry',
-                      iconSize: 17,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.edit_outlined, color: cc.ink600),
-                      onPressed: () =>
-                          editVoucherEntry(context, ref, e.first),
-                    ),
-                  if (linkedInvoiceOf(e.first, docs) case final doc?
-                      when canAllocateCosts(me))
-                    IconButton(
-                      key: ValueKey('posting-recent-costs-$i'),
-                      tooltip: 'Costs and vendors',
-                      iconSize: 17,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.price_change_outlined,
-                          color: cc.ink600),
-                      onPressed: () => showInvoiceCosts(context, doc),
-                    ),
-                  if (perms.can('export'))
-                    IconButton(
-                      key: ValueKey('posting-recent-print-$i'),
-                      tooltip: 'Print voucher',
-                      iconSize: 17,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.print_outlined, color: cc.ink600),
-                      onPressed: () =>
-                          printVoucherEntry(context, ref, e.first),
-                    ),
-                  if (canEdit || perms.can('void'))
-                    IconButton(
-                      key: ValueKey('posting-recent-void-$i'),
-                      tooltip: 'Void entry (kept for audit)',
-                      iconSize: 17,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.block_outlined, color: cc.error),
-                      onPressed: () =>
-                          voidVoucherEntry(context, ref, e.first),
-                    ),
-                ]),
+        InkWell(
+          key: const ValueKey('posting-recent-toggle'),
+          onTap: () => setState(() => _open = !open),
+          child: Row(children: [
+            Icon(Icons.history, size: 18, color: cc.ink800),
+            const SizedBox(width: 8),
+            Text('Recent 10 entries',
+                style: AppType.body().copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                  open || last == null
+                      ? 'whatever was posted last — click to open — '
+                          'view, edit, print, void on the row'
+                      : 'last: ${last.label} ${last.ref} · '
+                          '${d.format(last.when)}',
+                  key: const ValueKey('posting-recent-hint'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+            ),
+            Icon(open ? Icons.expand_less : Icons.expand_more,
+                size: 20, color: cc.ink600),
+          ]),
+        ),
+        if (open) ...[
+          const SizedBox(height: AppSpace.sm),
+          if (recent.isEmpty)
+            Text('Nothing posted yet.',
+                style: AppType.bodySmall(color: cc.textSecondary))
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (i, e) in recent.indexed)
+                        _row(context, i, e, docs, d,
+                            canEdit: canEdit, perms: perms, me: me),
+                    ]),
               ),
             ),
+        ],
       ]),
+    );
+  }
+
+  Widget _row(BuildContext context, int i, RecentEntry e,
+      List<InvoiceDoc> docs, DateFormat d,
+      {required bool canEdit,
+      required FinanceUser perms,
+      required StaffMember? me}) {
+    return InkWell(
+      key: ValueKey('posting-recent-$i'),
+      onTap: () => showVoucherDetail(context, e.first),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          SizedBox(
+            width: 130,
+            child: Text(e.label,
+                style: AppType.bodySmall(color: cc.ink800)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: Text(
+              // A vendor bill reads clean here too: bill,
+              // invoice, passengers, per-pax costing — not
+              // the raw posted description.
+              costStatementDetails(e.first, docs).isNotEmpty
+                  ? costStatementDetails(e.first, docs).join(' · ')
+                  : [
+                      if (e.ref.isNotEmpty) e.ref,
+                      if (e.detail.isNotEmpty) e.detail,
+                    ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall(),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(d.format(e.when),
+              style: AppType.bodySmall(color: cc.textTertiary)),
+          const SizedBox(width: 14),
+          SizedBox(
+            width: 130,
+            child: Text('PKR ${MoneyFormat().format(e.totalPkr)}',
+                textAlign: TextAlign.right,
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            key: ValueKey('posting-recent-view-$i'),
+            tooltip: 'View entry',
+            iconSize: 17,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.visibility_outlined, color: cc.ink600),
+            onPressed: () => showVoucherDetail(context, e.first),
+          ),
+          if (canEdit)
+            IconButton(
+              key: ValueKey('posting-recent-edit-$i'),
+              tooltip: 'Edit entry',
+              iconSize: 17,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.edit_outlined, color: cc.ink600),
+              onPressed: () => editVoucherEntry(context, ref, e.first),
+            ),
+          if (linkedInvoiceOf(e.first, docs) case final doc?
+              when canAllocateCosts(me))
+            IconButton(
+              key: ValueKey('posting-recent-costs-$i'),
+              tooltip: 'Costs and vendors',
+              iconSize: 17,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.price_change_outlined, color: cc.ink600),
+              onPressed: () => showInvoiceCosts(context, doc),
+            ),
+          if (perms.can('export'))
+            IconButton(
+              key: ValueKey('posting-recent-print-$i'),
+              tooltip: 'Print voucher',
+              iconSize: 17,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.print_outlined, color: cc.ink600),
+              onPressed: () => printVoucherEntry(context, ref, e.first),
+            ),
+          if (canEdit || perms.can('void'))
+            IconButton(
+              key: ValueKey('posting-recent-void-$i'),
+              tooltip: 'Void entry (kept for audit)',
+              iconSize: 17,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.block_outlined, color: cc.error),
+              onPressed: () => voidVoucherEntry(context, ref, e.first),
+            ),
+        ]),
+      ),
     );
   }
 }
