@@ -888,14 +888,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               // the Quotations and Bookings registers use. Customers
               // first: the business is B2C, and the daily screen must
               // not open on the historical agent book.
+              // Vendors belong here too (owner, 22 Dec): a vendor's
+              // statement/ledger had no door on this screen — only
+              // Customers and B2B Agents were offered, so no vendor
+              // statement could be taken out at all.
               SegmentedFilter(
                 options: const [
                   SegmentedOption('Customers'),
                   SegmentedOption('B2B Agents'),
+                  SegmentedOption('Vendors'),
                 ],
-                selectedIndex: _type == 'customer' ? 0 : 1,
+                selectedIndex: switch (_type) {
+                  'agent' => 1,
+                  'vendor' => 2,
+                  _ => 0,
+                },
                 onChanged: (i) => setState(() {
-                  _type = i == 0 ? 'customer' : 'agent';
+                  _type = const ['customer', 'agent', 'vendor'][i];
                   _partyId = null;
                 }),
               ),
@@ -903,9 +912,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 width: 320,
                 child: SearchPickerField(
                   key: const ValueKey('statement-party'),
-                  label: _type == 'agent' ? 'Agent' : 'Customer',
+                  label: switch (_type) {
+                    'agent' => 'Agent',
+                    'vendor' => 'Vendor',
+                    _ => 'Customer',
+                  },
                   hint: 'Search and choose '
-                      '${_type == 'agent' ? 'an agent' : 'a customer'}',
+                      '${switch (_type) {
+                    'agent' => 'an agent',
+                    'vendor' => 'a vendor',
+                    _ => 'a customer',
+                  }}',
                   value: _partyId,
                   options: [
                     for (final p in parties)
@@ -1043,14 +1060,19 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             child: parties.isEmpty
                 ? EmptyState.noneExist(
                     icon: Icons.description_outlined,
-                    title: _type == 'agent'
-                        ? 'No travel agents yet'
-                        : 'No customers yet',
-                    message: _type == 'agent'
-                        ? 'Agent accounts are made in Travel Agents; '
-                            'their statements appear here.'
-                        : 'Customer accounts appear here once they '
-                            'are made.',
+                    title: switch (_type) {
+                      'agent' => 'No travel agents yet',
+                      'vendor' => 'No vendors yet',
+                      _ => 'No customers yet',
+                    },
+                    message: switch (_type) {
+                      'agent' => 'Agent accounts are made in Travel '
+                          'Agents; their statements appear here.',
+                      'vendor' => 'Vendor accounts are made in Vendors; '
+                          'their statements and ledgers appear here.',
+                      _ => 'Customer accounts appear here once they '
+                          'are made.',
+                    },
                   )
                 : ListView.separated(
                     key: const ValueKey('statement-party-list'),
@@ -1896,6 +1918,76 @@ void showStatementEntry(
     builder: (_) => _StatementEntryDialog(
         party: party, txn: txn, line: line, canEdit: canEdit),
   );
+}
+
+/// Opens the same whole entry from the General Ledger (owner,
+/// 22 Dec): clicking an invoice, voucher, receipt or journal line
+/// there opens that document whole, exactly as from a statement,
+/// with the same download and edit role rules. Returns false when
+/// the entry belongs to no party account (a plain expense or bank
+/// journal), so the ledger keeps its own detail for those.
+bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+  Party? party;
+  for (final p in ref.read(partiesProvider).value ?? const <Party>[]) {
+    if (p.id == txn.partyId) {
+      party = p;
+      break;
+    }
+  }
+  if (party == null) return false;
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final byNumber = {
+    for (final doc in docs)
+      if (doc.kind == 'invoice') doc.number: doc,
+  };
+  final signed = partySignedAmount(party, txn);
+  var balance = party.openingPkr;
+  final mine = [
+    for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+      if (t.partyId == party.id && !t.voided) t,
+  ]..sort((a, b) => a.date.compareTo(b.date));
+  for (final t in mine) {
+    balance += partySignedAmount(party, t);
+    if (t.id == txn.id) break;
+  }
+  final me = ref.read(staffSelfProvider).value;
+  showStatementEntry(
+    context,
+    party: party,
+    txn: txn,
+    canEdit: canEditStatementEntries(
+      isCeo: me?.department == Department.superAdmin,
+      worksAccounts: me?.worksAccounts ?? false,
+      staffRole: me?.role ?? '',
+      finance: ref.read(finPermsProvider),
+    ),
+    line: StatementLine(
+      date: txn.date,
+      voucherLabel: statementVoucherLabel(party, txn),
+      ref: txn.refNo,
+      details: [
+        txn.description.isEmpty
+            ? statementVoucherLabel(party, txn)
+            : txn.description,
+        ...costStatementDetails(txn, [
+          if (byNumber[txn.refNo.split('-COST-').first]
+              case final InvoiceDoc inv)
+            inv,
+        ]),
+      ].join('\n'),
+      invoiceNo: statementInvoiceNo(txn, byNumber),
+      passenger: txn.voucher == VoucherType.sale
+          ? statementPassengers(byNumber[txn.refNo])
+          : '',
+      service: txn.dept == null ? '' : serviceCategoryLabel(txn.dept),
+      payRef:
+          txn.voucher == VoucherType.sale ? '' : statementPayRef(txn),
+      debit: signed > 0 ? signed : 0,
+      credit: signed < 0 ? -signed : 0,
+      balance: balance,
+    ),
+  );
+  return true;
 }
 
 class _StatementEntryDialog extends ConsumerWidget {

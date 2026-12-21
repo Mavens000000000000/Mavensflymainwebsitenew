@@ -27,6 +27,9 @@ import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/search_picker.dart';
+import 'finance_statement.dart'
+    show showLedgerEntry, showPartyStatementDialog;
 
 /// One side of one entry.
 class LedgerLine {
@@ -181,6 +184,75 @@ buildLedger({
   );
 }
 
+/// One party's ledger in General Ledger shape (owner, 22 Dec): every
+/// posted entry of the client/vendor/agent, debit and credit named
+/// from the party's side, opening and running balance. A vendor bill
+/// is a credit (we owe more), a payment a debit; a customer sale is a
+/// debit, a receipt a credit — the same signed amount the statement
+/// uses, so both books always agree.
+({List<LedgerLine> lines, num opening, num debit, num credit, num? closing})
+buildPartyLedger({
+  required List<FinTxn> txns,
+  required Party party,
+  DateTime? from,
+  DateTime? to,
+  String query = '',
+  VoucherType? voucher,
+  String status = 'Posted',
+}) {
+  final q = query.trim().toLowerCase();
+  final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
+  var opening = party.openingPkr;
+  var bal = opening;
+  num dr = 0, cr = 0;
+  final lines = <LedgerLine>[];
+  final end = to?.add(const Duration(days: 1));
+  for (final t in sorted) {
+    if (t.partyId != party.id) continue;
+    final signed = partySignedAmount(party, t);
+    if (signed == 0) continue;
+    final counts = !t.voided && t.approved;
+    if (from != null && t.date.isBefore(from)) {
+      if (counts) {
+        opening += signed;
+        bal = opening;
+      }
+      continue;
+    }
+    if (end != null && !t.date.isBefore(end)) continue;
+    if (counts) bal += signed;
+    if (_statusOf(t) != status && status != 'All') continue;
+    if (voucher != null && t.voucher != voucher) continue;
+    if (q.isNotEmpty &&
+        ![t.refNo, t.description, party.name, '${t.amountPkr}']
+            .any((v) => v.toLowerCase().contains(q))) {
+      continue;
+    }
+    final isDebit = party.isReceivable ? signed > 0 : signed < 0;
+    if (counts) {
+      if (isDebit) {
+        dr += signed.abs();
+      } else {
+        cr += signed.abs();
+      }
+    }
+    lines.add(LedgerLine(
+      t,
+      'party:${party.id}',
+      isDebit ? signed.abs() : 0,
+      isDebit ? 0 : signed.abs(),
+      bal,
+    ));
+  }
+  return (
+    lines: lines,
+    opening: opening,
+    debit: dr,
+    credit: cr,
+    closing: bal,
+  );
+}
+
 class GeneralLedgerScreen extends ConsumerStatefulWidget {
   const GeneralLedgerScreen({super.key});
 
@@ -190,6 +262,11 @@ class GeneralLedgerScreen extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<GeneralLedgerScreen> {
   String _account = '';
+
+  /// A party ledger inside the General Ledger (owner, 22 Dec): the
+  /// account picker only offered chart sub-heads, so no client,
+  /// vendor or agent ledger could be taken out from here.
+  String _partyId = '';
   AccountType? _type;
   VoucherType? _voucher;
   String _status = 'Posted';
@@ -273,11 +350,21 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     final accounts = {for (final a in accountList) a.id: a};
-    final parties = {
-      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-        p.id: p.name,
-    };
-    final r = buildLedger(
+    final partyList =
+        ref.watch(partiesProvider).value ?? const <Party>[];
+    final parties = {for (final p in partyList) p.id: p.name};
+    final party = partyList.where((p) => p.id == _partyId).firstOrNull;
+    final r = party != null
+        ? buildPartyLedger(
+            txns: txns,
+            party: party,
+            from: _range?.start,
+            to: _range?.end,
+            query: _query,
+            voucher: _voucher,
+            status: _status,
+          )
+        : buildLedger(
       txns: txns,
       accounts: accounts,
       accountId: _account,
@@ -287,10 +374,20 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       query: _query,
       voucher: _voucher,
       status: _status,
-      partyNames: parties,
-    );
-    final single = accounts[_account];
-    final canJoin = _account.isEmpty && _type == null;
+            partyNames: parties,
+          );
+    final single = party == null ? accounts[_account] : null;
+    final hasSingle = single != null || party != null;
+    final singleName = single?.name ?? party?.name ?? '';
+    final singleKind = single?.type.label ??
+        switch (party?.type) {
+          'vendor' => 'Vendor',
+          'agent' => 'B2B Travel Agent',
+          _ => 'Customer',
+        };
+    String acctName(String id) =>
+        id.startsWith('party:') ? singleName : accounts[id]?.name ?? id;
+    final canJoin = party == null && _account.isEmpty && _type == null;
     final joined = canJoin && !_lines;
     final entries = joined ? ledgerEntries(r.lines) : const <FinTxn>[];
     final grouped = joined && _grouped;
@@ -376,7 +473,35 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   accounts: accountList,
                   value: _account,
                   allLabel: 'All accounts',
-                  onChanged: (v) => setState(() => _account = v),
+                  onChanged: (v) => setState(() {
+                    _account = v;
+                    if (v.isNotEmpty) _partyId = '';
+                  }),
+                ),
+              ),
+              SizedBox(
+                width: 380,
+                child: SearchPickerField(
+                  key: const ValueKey('gl-party'),
+                  label: 'Client / Vendor / Agent ledger',
+                  hint: 'Search any client, vendor or agent',
+                  value: _partyId.isEmpty ? null : _partyId,
+                  noneLabel: 'All accounts (no party)',
+                  options: [
+                    for (final p in partyList.where((p) => p.enabled))
+                      PickOption(p.id, p.name,
+                          subtitle:
+                              '${switch (p.type) {
+                            'vendor' => 'Vendor',
+                            'agent' => 'B2B Travel Agent',
+                            _ => 'Customer',
+                          }}${p.phone.isEmpty ? '' : ' · ${p.phone}'}',
+                          tag: p.code),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _partyId = v;
+                    if (_partyId.isNotEmpty) _account = '';
+                  }),
                 ),
               ),
               SizedBox(
@@ -415,10 +540,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   onChanged: (v) => setState(() => _voucher = v),
                 ),
               ),
-              if (_account.isNotEmpty)
+              if (_account.isNotEmpty || _partyId.isNotEmpty)
                 TextButton.icon(
                   key: const ValueKey('gl-clear-account'),
-                  onPressed: () => setState(() => _account = ''),
+                  onPressed: () => setState(() {
+                    _account = '';
+                    _partyId = '';
+                  }),
                   icon: const Icon(Icons.close, size: 16),
                   label: const Text('Show all accounts'),
                 ),
@@ -506,7 +634,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                     id: 'gl-view-lines',
                   ),
                 ]),
-              if (_account.isEmpty)
+              if (_account.isEmpty && party == null)
                 group('Ledger', [
                   pill(
                     'All',
@@ -529,7 +657,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     );
 
     final balanced = r.debit == r.credit;
-    final tiles = single != null
+    final tiles = hasSingle
         ? [
             KpiTile(
               'Opening balance',
@@ -559,7 +687,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             KpiTile(
               'Closing balance',
               moneyPkr(r.closing),
-              '${single.name} · ${single.type.label}',
+              '$singleName · $singleKind',
               Icons.account_balance_wallet_outlined,
               color: (r.closing ?? 0) < 0 ? cc.error : cc.success,
               id: 'gl-kpi-closing',
@@ -678,7 +806,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  accounts[l.accountId]?.name ?? l.accountId,
+                  acctName(l.accountId),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppType.body().copyWith(
@@ -729,7 +857,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             ),
           ),
           Text(
-            accounts[l.accountId]?.name ?? l.accountId,
+            acctName(l.accountId),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppType.body().copyWith(
@@ -1082,6 +1210,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
           if (_account.isNotEmpty ||
+              _partyId.isNotEmpty ||
               _type != null ||
               _voucher != null ||
               _range != null ||
@@ -1091,6 +1220,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               key: const ValueKey('gl-reset'),
               onPressed: () => setState(() {
                 _account = '';
+                _partyId = '';
                 _type = null;
                 _voucher = null;
                 _range = null;
@@ -1111,14 +1241,23 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
-            title: single == null
-                ? 'General Ledger'
-                : 'General Ledger · ${single.name}',
+            title: hasSingle
+                ? 'General Ledger · $singleName'
+                : 'General Ledger',
             subtitle:
-                'Every posted entry on one row: the account debited, the '
-                'account credited and the amount. Choose an account for '
-                'its own ledger with opening and running balance.',
+                'Every posted entry on one row. Choose any account — '
+                'bank, expense, income — or any client, vendor or '
+                'agent for its own ledger with opening and running '
+                'balance, print and download.',
             actions: [
+              if (party != null)
+                OutlinedButton.icon(
+                  key: const ValueKey('gl-party-statement'),
+                  onPressed: () =>
+                      showPartyStatementDialog(context, party),
+                  icon: const Icon(Icons.description_outlined, size: 16),
+                  label: const Text('Statement'),
+                ),
               PopupMenuButton<String>(
                 key: const ValueKey('gl-pdf'),
                 tooltip: 'Ledger as a PDF',
@@ -1126,10 +1265,12 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 // opening and closing balance.
                 onSelected: (how) => runPdfGuarded(() async {
                   final bytes = await buildLedgerPdfBytes(
-                    accountName: single?.name,
-                    accountType: single?.type.label ?? '',
-                    accountCode: single?.id ?? '',
-                    scope: _type == null
+                    accountName: hasSingle ? singleName : null,
+                    accountType: hasSingle ? singleKind : '',
+                    accountCode: single?.id ?? party?.code ?? '',
+                    scope: party != null
+                        ? '$singleKind ledger'
+                        : _type == null
                         ? 'All accounts'
                         : '${_type!.label} ledger',
                     from: _range?.start,
@@ -1148,7 +1289,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           date: l.txn.date,
                           type: l.txn.voucher.label,
                           ref: l.txn.refNo,
-                          account: accounts[l.accountId]?.name ?? l.accountId,
+                          account: acctName(l.accountId),
                           party: parties[l.txn.partyId] ?? '',
                           description: l.txn.description,
                           debit: l.debit,
@@ -1159,7 +1300,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                     ],
                   );
                   final title =
-                      'General Ledger${single == null ? '' : ' ${single.name}'}';
+                      'General Ledger${hasSingle ? ' $singleName' : ''}';
                   if (how == 'open') {
                     await previewPdf(bytes, title);
                   } else if (how == 'print') {
@@ -1231,7 +1372,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                         const SnackBar(
                             content: Text('Nothing to export: no rows match.')))
                     : () => exportSheet(
-                        'general-ledger${single == null ? '' : '-${single.name}'}',
+                        'general-ledger${hasSingle ? '-$singleName' : ''}',
                         heads,
                         [
                           for (final l in r.lines)
@@ -1239,7 +1380,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                               _d(l.txn.date),
                               l.txn.voucher.label,
                               l.txn.refNo,
-                              accounts[l.accountId]?.name ?? l.accountId,
+                              acctName(l.accountId),
                               parties[l.txn.partyId] ?? '',
                               l.txn.description,
                               '${l.debit}',
@@ -1250,7 +1391,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                         ],
                         title:
                             'General Ledger'
-                            '${single == null ? '' : ': ${single.name}'}',
+                            '${hasSingle ? ': $singleName' : ''}',
                       ),
               ),
             ],
@@ -1283,7 +1424,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                               ? (compact ? _colsEntryCompact : _colsEntry)
                               : (compact ? _colsCompact : _cols),
                         ),
-                      if (single != null)
+                      if (hasSingle)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -1419,7 +1560,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     FinTxn t,
     Map<String, FinAccount> accounts,
     Map<String, String> parties,
-  ) => showDialog<void>(
+  ) {
+    // Owner, 22 Dec: an entry clicked in the General Ledger opens
+    // the whole invoice/voucher/receipt/journal, as from a
+    // statement. Only an entry with no party account keeps this
+    // plain detail.
+    if (showLedgerEntry(context, ref, t)) return;
+    showDialog<void>(
     context: context,
     builder: (context) {
       Widget row(String l, String v) => v.isEmpty
@@ -1489,7 +1636,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         ],
       );
     },
-  );
+    );
+  }
 }
 
 /// `1,234` (no currency word), brackets for a negative.
