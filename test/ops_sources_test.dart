@@ -16,6 +16,7 @@ import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/ops/ops_sources.dart';
 import 'package:mavensfly/features/admin/ops/ops_time.dart';
+import 'package:mavensfly/features/admin/ops/stay_list_logic.dart';
 
 import 'support/ops_sample_days.dart';
 
@@ -102,6 +103,16 @@ void main() {
       expect(rangeLowerBoundIso('2027-01-01'), '2026-12-31T19:00:00.000Z');
       // A key that is not a date reads everything rather than throwing.
       expect(rangeLowerBoundIso('not a day'), '1970-01-01T00:00:00.000Z');
+    });
+
+    test('a key with two days ends with the second one, both days whole '
+        '(D17)', () {
+      const key = '2026-10-17|2027-01-29';
+      expect(rangeLowerBoundIso(key), rangeLowerBoundIso('2026-10-17'));
+      expect(rangeUpperBoundIso(key), '2027-01-29T19:00:00.000Z');
+      // The board's own key has no end, and neither has a broken one.
+      expect(rangeUpperBoundIso('2026-10-17'), isNull);
+      expect(rangeUpperBoundIso('2026-10-17|soon'), isNull);
     });
   });
 
@@ -372,6 +383,31 @@ void main() {
       expect(states.any((s) => s.isLoading), isFalse);
     });
 
+    test('the List is told when the stays it shows are not its own dates\' '
+        'yet (D17)', () async {
+      final c = container(opsEditor, window: const []);
+      final board = opsBookingsProvider(('2026-11-23', Department.hotels));
+      c.listen(board, (_, _) {});
+      await _settle();
+      range('2026-11-23').add(OpsRangeResult([_all.first]));
+      await _settle();
+      expect(c.read(board).value!.rangeLoading, isFalse);
+
+      const older = '2026-08-17|2026-11-30';
+      final list = opsBookingsProvider((older, Department.hotels));
+      c.listen(list, (_, _) {});
+      await _settle();
+      expect(c.read(list).value!.rangeLoading, isTrue);
+      expect(c.read(board).value!.rangeLoading, isFalse);
+
+      range(older).add(const OpsRangeResult([]));
+      await _settle();
+      expect(c.read(list).value!.rangeLoading, isFalse);
+      expect(c.read(list).value!.all, isEmpty);
+      // The board still has its own bookings.
+      expect(_numbers(c.read(board).value!.all), ['MF-BKG-261208-123450']);
+    });
+
     test('a failed range shows the window alone and says so', () async {
       final c = container(opsEditor, window: [_all.first]);
       final p = opsBookingsProvider(('2026-11-23', Department.transport));
@@ -437,6 +473,26 @@ void main() {
       // The real range listener records what it delivered.
       expect(c.read(lastOpsRangeProvider)?.bookings, isEmpty);
       expect(c.read(opsClockProvider)().isUtc, isTrue);
+    });
+  });
+
+  group('The Hotel board\'s three views (D17)', () {
+    test('it opens on the Board, and the List on Upcoming check-ins', () {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      expect(c.read(hotelViewProvider), HotelView.board);
+      expect(c.read(hotelListQueryProvider), const StayQuery());
+    });
+    test('both are kept for the session', () {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      // Nothing listens: a screen that was left keeps its choice.
+      c.read(hotelViewProvider.notifier).show(HotelView.list);
+      const q = StayQuery(view: StayListView.inHouse, hotel: 'Sample Towers');
+      c.read(hotelListQueryProvider.notifier).show(q);
+      expect(c.read(hotelViewProvider), HotelView.list);
+      expect(c.read(hotelListQueryProvider), q);
+      expect(c.read(transportViewProvider), TransportView.board);
     });
   });
 

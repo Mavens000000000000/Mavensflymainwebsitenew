@@ -28,6 +28,7 @@ import '../admin_providers.dart';
 import '../booking_providers.dart';
 import 'ops_model.dart';
 import 'ops_time.dart';
+import 'stay_list_logic.dart' show StayQuery;
 import 'stay_logic.dart' show StayTab;
 
 /// The range listener's cap (L7). When it is reached the board says so
@@ -50,14 +51,23 @@ String rangeKey(OpsDay chosen, OpsDay todayPk) {
   return from.addDays(-kOpsRangeLookbackDays).iso;
 }
 
-/// 00:00 Pakistan time of the key's day, as the ISO string `travelEndAt`
-/// is compared with.
+/// 00:00 Pakistan time of the key's first day, as the ISO string
+/// `travelEndAt` is compared with.
 String rangeLowerBoundIso(String key) {
-  final day = OpsDay.tryParse(key);
+  final day = OpsDay.tryParse(key.split('|').first);
   final start =
       day == null ? DateTime.utc(1970) : day.startUtc(OpsZone.pk.offsetHours);
   return start.toIso8601String();
 }
+
+/// Where a key of two days (`listRangeKey`, the Hotel List's older dates)
+/// ends: 00:00 of the day after its second one. Null for a board's key,
+/// which has no end.
+String? rangeUpperBoundIso(String key) =>
+    OpsDay.tryParse(key.split('|').elementAtOrNull(1))
+        ?.addDays(1)
+        .startUtc(OpsZone.pk.offsetHours)
+        .toIso8601String();
 
 /// One result of the range listener.
 @immutable
@@ -86,9 +96,9 @@ final lastOpsRangeProvider =
     NotifierProvider<LastOpsRangeNotifier, OpsRangeResult?>(
         LastOpsRangeNotifier.new);
 
-/// The bookings whose travel ends on or after the key's day (3.10). Kept
-/// alive 10 minutes after the last board is left, so going back and
-/// forth costs nothing.
+/// The bookings whose travel ends on or after the key's day (3.10), and
+/// by its second day when it has one. Kept alive 10 minutes after the
+/// last board is left, so going back and forth costs nothing.
 final opsRangeBookingsProvider =
     StreamProvider.autoDispose.family<OpsRangeResult, String>((ref, key) {
   final link = ref.keepAlive();
@@ -117,7 +127,9 @@ final opsRangeBookingsProvider =
   }
   return FirebaseFirestore.instance
       .collection('confirmedBookings')
-      .where('travelEndAt', isGreaterThanOrEqualTo: rangeLowerBoundIso(key))
+      .where('travelEndAt',
+          isGreaterThanOrEqualTo: rangeLowerBoundIso(key),
+          isLessThan: rangeUpperBoundIso(key))
       .orderBy('travelEndAt')
       .limit(kOpsRangeLimit)
       .snapshots()
@@ -197,6 +209,7 @@ class OpsBookings {
     this.rangeFull = false,
     this.scoped = false,
     this.rangeLastEnd,
+    this.rangeLoading = false,
   });
 
   /// Merged and scoped ([opsVisibleBookings]).
@@ -213,6 +226,10 @@ class OpsBookings {
   /// The login sees only its department's bookings and its own (S15).
   final bool scoped;
   final DateTime? rangeLastEnd;
+
+  /// The key's own bookings are still on their way: until then the last
+  /// range that arrived, of whatever dates, stands in for them (C4).
+  final bool rangeLoading;
 }
 
 /// The bookings of one board for one range key (3.10).
@@ -242,6 +259,7 @@ final opsBookingsProvider = Provider.autoDispose
     rangeFull: rangeNow?.full ?? false,
     scoped: !seesAllBookings(me) && me?.department != desk,
     rangeLastEnd: rangeNow?.lastEnd,
+    rangeLoading: range.isLoading && !range.hasValue,
   ));
 });
 
@@ -322,6 +340,32 @@ class TransportViewNotifier extends Notifier<TransportView> {
 final transportViewProvider =
     NotifierProvider<TransportViewNotifier, TransportView>(
         TransportViewNotifier.new);
+
+/// Hotel check-ins' three views.
+enum HotelView { board, list, calendar }
+
+class HotelViewNotifier extends Notifier<HotelView> {
+  @override
+  HotelView build() => HotelView.board;
+
+  void show(HotelView view) => state = view;
+}
+
+final hotelViewProvider =
+    NotifierProvider<HotelViewNotifier, HotelView>(HotelViewNotifier.new);
+
+/// The List's group, filters and search. Kept for the console session,
+/// like the chosen day.
+class HotelListQueryNotifier extends Notifier<StayQuery> {
+  @override
+  StayQuery build() => const StayQuery();
+
+  void show(StayQuery query) => state = query;
+}
+
+final hotelListQueryProvider =
+    NotifierProvider<HotelListQueryNotifier, StayQuery>(
+        HotelListQueryNotifier.new);
 
 /// The Hotel board's list.
 class StayTabNotifier extends Notifier<StayTab> {

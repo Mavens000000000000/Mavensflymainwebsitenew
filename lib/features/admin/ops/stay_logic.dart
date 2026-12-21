@@ -497,6 +497,10 @@ int _byPlace(StayView a, StayView b) {
   return r != 0 ? r : a.line.id.compareTo(b.line.id);
 }
 
+/// City, hotel, guest, booking: the board's order inside a day, for the
+/// List too.
+int compareStayPlace(StayView a, StayView b) => _byPlace(a, b);
+
 /// The day a not-marked stay is late from: its check-in, or its
 /// check-out for a departure.
 OpsDay _lateDay(StayView s, OpsDay todayPk) =>
