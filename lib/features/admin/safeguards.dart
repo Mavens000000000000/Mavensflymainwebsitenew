@@ -36,36 +36,61 @@ String _when(Object? iso) {
   return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d.toLocal());
 }
 
-/// What the CEO reads about the automatic backup: where the last copy is,
-/// or why there is none.
+/// What the CEO reads about the automatic copies, a line for each place:
+/// when its last good copy was made, or in red why there is none since and
+/// what to do about it. The reasons come from the server
+/// (functions/offsite-backup.js), each with its next step.
 List<({String text, bool bad})> backupLines(Map<String, dynamic> b) {
-  final d = b['drive'] is Map ? b['drive'] as Map : const {};
-  final onDrive = d['connected'] == true;
+  final d = b['drive'] is Map ? b['drive'] as Map : null;
+  final files = b['files'] is List ? b['files'] as List : const [];
+  final newest = files.isNotEmpty && files.first is Map
+      ? files.first as Map
+      : const {};
   final onServer = b['configured'] == true;
-  final last = _when(d['at']);
-  final error = '${d['error'] ?? ''}';
+  final driveAt = _when(d?['at']);
+  final driveError = '${d?['error'] ?? ''}';
+
+  ({String text, bool bad}) failed(String where, String at, String error) => (
+        text: at.isEmpty
+            ? 'There is no copy $where yet. $error'
+            : 'The last good copy $where is from $at. $error',
+        bad: true
+      );
+  String size(Object? bytes) => docSize((bytes as num? ?? 0).toInt());
+
   return [
-    if (onDrive)
+    if (driveError.isNotEmpty)
+      failed('in Google Drive', driveAt, driveError)
+    else if (d?['connected'] == true)
       (
         text: 'Every night a full copy goes to the company Google Drive, in '
-            'the folder “${d['folder']}”. '
-            '${last.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: $last, ${count(d['records'] as num?)} records, ${docSize((d['bytes'] as num? ?? 0).toInt())}.'}',
+            'the folder “${d!['folder']}”. '
+            '${driveAt.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: $driveAt, ${count(d['records'] as num?)} records, ${size(d['bytes'])}.'}',
         bad: false
-      ),
-    if (onDrive && error.isNotEmpty)
-      (text: 'The last try made no copy. $error', bad: true),
-    if (onServer)
-      (
-        text: '${b['error'] ?? 'Every night at 2:10 am. The last 30 are kept on the server.'}',
-        bad: b['error'] != null
-      ),
-    if (!onDrive && !onServer)
+      )
+    else if (!onServer)
       (
         text: 'Not set up: the company Google Drive is not connected. '
             'Connect it in Documents and a copy is made every night. Until '
             'then, use Download full backup in Settings.',
         bad: false
+      )
+    else if (d != null)
+      (
+        text: 'No copy goes to Google Drive: it is not connected. Connect it '
+            'in Documents, so that a copy is kept away from the server too.',
+        bad: false
       ),
+    if (onServer)
+      if ('${b['error'] ?? ''}'.isNotEmpty)
+        failed('on the server', _when(newest['at']), '${b['error']}')
+      else
+        (
+          text: 'Every night a full copy is kept on the server, the last 30 '
+              'of them. '
+              '${newest.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: ${_when(newest['at'])}, ${size(newest['bytes'])}.'}',
+          bad: false
+        ),
   ];
 }
 
@@ -504,7 +529,9 @@ class _BooksDialogState extends State<_BooksDialog> {
     }
   }
 
-  Future<void> _do(Future<Object?> Function() work, String done) async {
+  /// [showAnyway]: what is on screen has changed even when [work] fails.
+  Future<void> _do(Future<Object?> Function() work, String done,
+      {bool showAnyway = false}) async {
     setState(() => _busy = true);
     try {
       final out = await work();
@@ -513,6 +540,7 @@ class _BooksDialogState extends State<_BooksDialog> {
       await _load();
     } catch (e) {
       if (mounted) _say(context, '$e', error: true);
+      if (showAnyway) await _load();
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -657,7 +685,7 @@ class _BooksDialogState extends State<_BooksDialog> {
                                 onPressed: _busy
                                     ? null
                                     : () => _do(runBackupNow,
-                                        'Backup made.'),
+                                        'Backup made.', showAnyway: true),
                                 child: const Text('Back up now')),
                           ),
                       ],
