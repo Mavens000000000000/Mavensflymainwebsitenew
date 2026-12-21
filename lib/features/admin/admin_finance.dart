@@ -47,6 +47,7 @@ import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
+import 'admin_journal.dart' show JournalEntryScreen;
 import 'finance_statement.dart';
 import 'service_entry_dialog.dart' show showReceivePayment;
 import '../../data/service_posting.dart' show kVendorLocations;
@@ -1024,9 +1025,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             if (perms.can('post') && _creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
                 key: const ValueKey('voucher-new'),
-                onSelected: (t) => showDialog<void>(
-                    context: context,
-                    builder: (_) => _VoucherDialog(type: t)),
+                onSelected: (t) => showVoucherDialog(context, t),
                 itemBuilder: (context) => [
                   for (final t in _creatable)
                     PopupMenuItem(
@@ -2322,6 +2321,42 @@ Future<void> _editVoucherEntry(
 /// ('customer' B2C / 'agent' B2B receipts & sales).
 void showVoucherDialog(BuildContext context, VoucherType type,
     {String? dept, String? partyType, String? partyId}) {
+  // Journal is the general entry (owner, 22 Dec): it must open the
+  // ONE open journal system — any account (client, agent, vendor,
+  // bank, cash, expense) in one search, sub-head linked in the
+  // backend. The old two-field dialog here only offered chart
+  // sub-heads, so Gill Travel could not be found from Vouchers >
+  // New Voucher > Journal even though Journal Entry search had it.
+  if (type == VoucherType.journal) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        key: const ValueKey('voucher-journal-dialog'),
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: SizedBox(
+          width: 1180,
+          height: 860,
+          child: Stack(children: [
+            const Positioned.fill(child: JournalEntryScreen()),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: IconButton(
+                key: const ValueKey('voucher-journal-close'),
+                tooltip: 'Close',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+    return;
+  }
   showDialog<void>(
     context: context,
     builder: (_) => _VoucherDialog(
