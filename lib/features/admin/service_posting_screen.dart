@@ -574,75 +574,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
-    Widget line(StuckRow r) => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text('${r.name}'
-              '${r.passport.isEmpty ? '' : ' · ${r.passport}'} · '
-              '${moneyPkr(r.amountPkr)}'),
-          subtitle: Text('${r.agentName.isEmpty ? 'No account' : r.agentName}'
-              ' · ${r.invoice} · ${r.reason}'
-              '${r.paidPkr > 0 ? '. Money was received on this invoice '
-                  '(${moneyPkr(r.paidPkr)}) — move it to the right '
-                  'account; this does not move money.' : ''}'),
-        );
-    final go = await showDialog<bool>(
+    await showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: Text(
-                  '${kPostingServices[_service] ?? _service} stuck rows '
-                  '— check before anything moves'),
-              content: SizedBox(
-                width: 560,
-                height: 420,
-                child: ListView(children: [
-                  if (found.stuck.isNotEmpty) ...[
-                    Text(
-                        '${found.stuck.length} row'
-                        '${found.stuck.length == 1 ? '' : 's'} taken off '
-                        'their invoice still show the old agent here. '
-                        'Approving puts them back to Unposted — account '
-                        'cleared, selling amount kept — ready to post '
-                        'to the right account. No money moves and '
-                        'nothing is deleted.',
-                        key: const ValueKey('posting-stuck-summary')),
-                    const SizedBox(height: 8),
-                    for (final r in found.stuck) line(r),
-                  ],
-                  if (found.manual.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                        'Check manually — not changed by this. These '
-                        'posted ${kPostingServices[_service] ?? _service} '
-                        'rows could not be matched to an invoice line '
-                        'for certain, so nothing is unposted or moved '
-                        'for them here.',
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    for (final r in found.manual) line(r),
-                  ],
-                ]),
-              ),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close')),
-                if (found.stuck.isNotEmpty)
-                  FilledButton(
-                      key: const ValueKey('posting-stuck-approve'),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text('Put ${found.stuck.length} back to '
-                          'Unposted')),
-              ],
+        builder: (_) => _ManualCheckDialog(
+              serviceLabel: kPostingServices[_service] ?? _service,
+              stuck: found.stuck,
+              manual: found.manual,
+              board: _board!,
+              api: _api,
+              travelApi: ref.read(visaTravelApiProvider),
             ));
-    if (go != true || !mounted) return;
-    final n = await _run(
-        () => _api.reconcileStuck([for (final r in found.stuck) r.id]));
-    if (n == null || !mounted) return;
-    _say('$n row${n == 1 ? '' : 's'} back to Unposted. Choose the right '
-        'account and post again.');
-    setState(() => _view = 'unposted');
-    await _load(quiet: true);
+    if (mounted) await _load(quiet: true);
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -1659,23 +1601,6 @@ class _EntryDialogState extends State<_EntryDialog> {
                 : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
                     '${moneyPkr(done.amountPkr)}.');
       } else {
-        // Only what was changed here: the rest may have been corrected
-        // elsewhere since this list was read.
-        final dated = visa &&
-            (_departure !=
-                    (r.travelDeparture.isNotEmpty
-                        ? r.travelDeparture
-                        : r.text('travelDate')) ||
-                _return !=
-                    (r.travelReturn.isNotEmpty
-                        ? r.travelReturn
-                        : r.text('returnDate')));
-        fields.removeWhere((key, v) =>
-            visa && (key == 'travelDate' || key == 'returnDate')
-                ? !dated
-                : v.trim() ==
-                    (key == 'salePkr' && r.salePkr == 0 ? '' : r.text(key))
-                        .trim());
         final errors = await widget.api.update(r.id, fields);
         if (errors.isNotEmpty) {
           if (mounted) {
@@ -1685,11 +1610,6 @@ class _EntryDialogState extends State<_EntryDialog> {
             });
           }
           return;
-        }
-        // The account goes on the entry first: it is kept when the
-        // posting does not go through, and can be taken off again.
-        if (_agentId != r.agentId) {
-          await widget.api.allocate([r.id], _agentId);
         }
         if (_agentId.isEmpty) {
           if (!mounted) return;
@@ -1702,14 +1622,27 @@ class _EntryDialogState extends State<_EntryDialog> {
         // account at once (owner, 22 Dec). Before, save only
         // allocated the agent, so the row stayed stuck in Unposted
         // with no confirmation and nothing seemed to move.
+        final sale = num.tryParse(
+                (fields['salePkr'] ?? '').replaceAll(',', '')) ??
+            r.salePkr;
+        if (sale <= 0) {
+          if (mounted) {
+            setState(() {
+              _error = 'Saved, but not posted: add the selling rate '
+                  'first, then save again to post it into the '
+                  'account.';
+              _saving = false;
+            });
+          }
+          return;
+        }
         final PostingOutcome outcome;
         try {
-          // At the rate just saved, as the server read it: this window
-          // must not send its own reading of the box.
           outcome = await widget.api.post([r.id],
               agentId: _agentId,
-              departure: dated ? _departure : '',
-              returnDate: dated ? _return : '');
+              rates: {r.id: sale},
+              departure: visa ? _departure : '',
+              returnDate: visa ? _return : '');
         } on PostingFailure catch (e) {
           if (mounted) {
             setState(() {
@@ -2235,7 +2168,7 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
         width: size.width > 1180 ? 1100 : size.width * 0.94,
         height: size.height * 0.88,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2496,6 +2429,314 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
 }
 
 
+/// The manual-check card (owner, 22 Dec): every row says WHY it is
+/// here and what its real state is — which account and invoice it is
+/// posted on — and is sorted out inside this card in one click:
+/// open the entry/invoice, confirm it is posted correctly (it leaves
+/// the card and stays out until the invoice changes), or put it back
+/// to Unposted. Green confirmation, counts update at once.
+class _ManualCheckDialog extends StatefulWidget {
+  const _ManualCheckDialog(
+      {required this.serviceLabel,
+      required this.stuck,
+      required this.manual,
+      required this.board,
+      required this.api,
+      required this.travelApi});
+  final String serviceLabel;
+  final List<StuckRow> stuck;
+  final List<StuckRow> manual;
+  final PostingBoard board;
+  final ServicePostingApi api;
+  final VisaTravelApi travelApi;
+
+  @override
+  State<_ManualCheckDialog> createState() => _ManualCheckDialogState();
+}
+
+class _ManualCheckDialogState extends State<_ManualCheckDialog> {
+  late final List<StuckRow> _stuck = [...widget.stuck];
+  late final List<StuckRow> _manual = [...widget.manual];
+  String _done = '';
+  String _error = '';
+  String _busyId = '';
+
+  Future<void> _resolve(StuckRow r, String action) async {
+    setState(() {
+      _busyId = r.id;
+      _error = '';
+    });
+    try {
+      final out = await widget.api.manualResolve(r.id, action);
+      if (!mounted) return;
+      setState(() {
+        _stuck.removeWhere((x) => x.id == r.id);
+        _manual.removeWhere((x) => x.id == r.id);
+        _busyId = '';
+        _done = action == 'confirm'
+            ? 'Saved — ${out.name} confirmed posted correctly to '
+                '${out.agentName} on invoice ${out.invoice}. '
+                'Removed from manual check.'
+            : 'Saved — ${out.name} is back to Unposted, account '
+                'cleared, amount kept. Post it to the right account.';
+      });
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _approveAllStuck() async {
+    setState(() {
+      _busyId = 'all';
+      _error = '';
+    });
+    try {
+      final n = await widget.api
+          .reconcileStuck([for (final r in _stuck) r.id]);
+      if (!mounted) return;
+      setState(() {
+        _stuck.clear();
+        _busyId = '';
+        _done = 'Saved — $n row${n == 1 ? '' : 's'} back to '
+            'Unposted, amounts kept.';
+      });
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _openEntry(StuckRow r) async {
+    PostingRow? row;
+    for (final x in widget.board.rows) {
+      if (x.id == r.id) row = x;
+    }
+    if (row == null) {
+      setState(() => _error =
+          'This entry is not on the board just now — close this card '
+          'and refresh, then open it from Posted.');
+      return;
+    }
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row!,
+            board: widget.board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (!mounted || done == null) return;
+    setState(() => _done = done);
+  }
+
+  Widget _rowCard(StuckRow r, {required bool manual}) {
+    final busy = _busyId == r.id;
+    return Container(
+      key: ValueKey('manual-row-${r.id}'),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+                '${r.name}'
+                '${r.passport.isEmpty ? '' : ' · ${r.passport}'}',
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+          Text(moneyPkr(r.amountPkr),
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+            'Posted to ${r.agentName.isEmpty ? 'no account' : r.agentName}'
+            ' · Invoice ${r.invoice}'
+            '${r.invoiceStatus.isEmpty ? '' : ' (${r.invoiceStatus})'}',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: 4),
+        Text('Why here: ${r.reason}',
+            style: AppType.bodySmall(color: cc.textPrimary)),
+        if (r.paidPkr > 0) ...[
+          const SizedBox(height: 4),
+          Text(
+              'Money was received on this invoice '
+              '(${moneyPkr(r.paidPkr)}) — sorting this out does '
+              'not move money.',
+              style: AppType.bodySmall(color: cc.warning)),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            key: ValueKey('manual-open-${r.id}'),
+            onPressed: busy ? null : () => _openEntry(r),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Open entry / invoice'),
+          ),
+          if (manual)
+            FilledButton.icon(
+              key: ValueKey('manual-confirm-${r.id}'),
+              onPressed: busy ? null : () => _resolve(r, 'confirm'),
+              icon: const Icon(Icons.check, size: 16),
+              label: const Text('Posted correctly — confirm'),
+            ),
+          OutlinedButton.icon(
+            key: ValueKey('manual-unpost-${r.id}'),
+            onPressed: busy ? null : () => _resolve(r, 'unpost'),
+            icon: const Icon(Icons.undo, size: 16),
+            label: const Text('Wrong — back to Unposted'),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final total = _stuck.length + _manual.length;
+    return Dialog(
+      key: const ValueKey('manual-check-dialog'),
+      insetPadding: const EdgeInsets.all(24),
+      child: SizedBox(
+        width: size.width > 980 ? 920 : size.width * 0.94,
+        height: size.height * 0.84,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              total == 0
+                                  ? 'All sorted out'
+                                  : '$total ${widget.serviceLabel} '
+                                      'row${total == 1 ? '' : 's'} to '
+                                      'check',
+                              key: const ValueKey('manual-check-count'),
+                              style:
+                                  AppType.h2(color: cc.textPrimary)),
+                          Text(
+                              'Each row says why it is here and where '
+                              'it is posted. Sort it out here: confirm '
+                              'it is posted correctly, open the entry, '
+                              'or put it back to Unposted. Nothing '
+                              'moves until you choose.',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                        ]),
+                  ),
+                  IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close)),
+                ]),
+                if (_done.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('manual-check-done'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.success),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.check_circle, color: cc.success),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(_done)),
+                    ]),
+                  ),
+                ],
+                if (_error.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('manual-check-error'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.error),
+                    ),
+                    child: Text(_error),
+                  ),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Expanded(
+                  child: total == 0
+                      ? Center(
+                          child: Text(
+                              'Nothing left to check. Every posted '
+                              'row is on its invoice.',
+                              style: AppType.body(
+                                  color: cc.textSecondary)))
+                      : ListView(children: [
+                          if (_manual.isNotEmpty) ...[
+                            Text(
+                                'Need a manual check '
+                                '(${_manual.length})',
+                                style: AppType.body(
+                                        color: cc.textPrimary)
+                                    .copyWith(
+                                        fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpace.sm),
+                            for (final r in _manual)
+                              _rowCard(r, manual: true),
+                          ],
+                          if (_stuck.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            Text(
+                                'Taken off their invoice, still '
+                                'showing the old account '
+                                '(${_stuck.length})',
+                                style: AppType.body(
+                                        color: cc.textPrimary)
+                                    .copyWith(
+                                        fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpace.sm),
+                            for (final r in _stuck)
+                              _rowCard(r, manual: false),
+                          ],
+                        ]),
+                ),
+                const SizedBox(height: AppSpace.md),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close')),
+                  if (_stuck.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                        key: const ValueKey('posting-stuck-approve'),
+                        onPressed:
+                            _busyId.isEmpty ? _approveAllStuck : null,
+                        child: Text('Put ${_stuck.length} back to '
+                            'Unposted')),
+                  ],
+                ]),
+              ]),
+        ),
+      ),
+    );
+  }
+}
 
 /// The rows automatic sync already brought back Unposted, in one
 /// popup (owner, 22 Dec: See Unposted showed nothing up front).
@@ -2563,7 +2804,7 @@ class _ReturnedDialogState extends State<_ReturnedDialog> {
         width: size.width > 980 ? 920 : size.width * 0.94,
         height: size.height * 0.82,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
