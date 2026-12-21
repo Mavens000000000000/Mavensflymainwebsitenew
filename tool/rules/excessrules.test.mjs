@@ -1,0 +1,276 @@
+/**
+ * Every Firestore read and write of Excess Amount and of receiving a
+ * payment, against the rules (Release 2; no rule is changed).
+ *
+ * The console writes both in transactions: "Apply" and "Take off" change
+ * the voucher and the invoice together, a payment writes the receipt
+ * document and the invoice's Paid together. A login that may do one half
+ * and not the other must be refused as a whole: half of it would leave an
+ * invoice that shows money no voucher gives it, or the other way round.
+ * The writes here are the ones lib/features/admin/admin_providers.dart
+ * makes (allocateExcessAmount, takeOffExcessAllocation, _planPayment,
+ * autoPost, _postPayment).
+ *
+ *   firebase emulators:exec --only firestore --project mavensfly-rules-test \
+ *     "node tool/rules/excessrules.test.mjs"
+ */
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import { readFileSync } from 'node:fs';
+import {
+  collection, doc, getDoc, getDocs, query, runTransaction, setDoc,
+  setLogLevel, where,
+} from 'firebase/firestore';
+import { projectFor } from './fresh.mjs';
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const RULES = readFileSync(`${ROOT}/firestore.rules`, 'utf8');
+const [HOST, PORT] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080')
+  .split(':');
+setLogLevel('silent');
+
+let pass = 0; let fail = 0;
+const check = async (name, fn) => {
+  try {
+    await fn();
+    console.log(`  ok    ${name}`);
+    pass++;
+  } catch (e) {
+    const said = String(e).split('\n')[0]
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, '<address>');
+    console.log(`  FAIL  ${name}\n        ${said}`);
+    fail++;
+  }
+};
+
+const env = await initializeTestEnvironment({
+  projectId: projectFor(import.meta.url),
+  firestore: { rules: RULES, host: HOST, port: Number(PORT) },
+});
+
+const ACCOUNTS = 'accounts.manager@example.test';
+const POSTER = 'accounts.poster@example.test';
+const DESK = 'sales.withdesk@example.test';
+const NOEDIT = 'accounts.noedit@example.test';
+const SALES = 'sales.person@example.test';
+
+const INV = 'MF-INV-261219-0001';
+const RCP = 'MF-RCP-261219-0001';
+const REF = 'MF-VCH-261220-000077';
+
+const staff = (email, department, perms) => ({
+  email, name: email.split('@')[0], department, enabled: true, role: 'staff',
+  permsConfigured: true,
+  perms: Object.fromEntries(perms.map((p) => [p, true])),
+});
+
+/** The books of the audit's sequence, with Rs 150,000 applied. */
+const voucher = (extra = {}) => ({
+  voucher: 'receipt', date: '2026-12-20T00:00:00.000Z',
+  debitAccountId: 'bank', creditAccountId: 'ar_agents', amountPkr: 150000,
+  partyId: 'AG1', description: 'Gill Travel deposit', refNo: REF,
+  createdBy: ACCOUNTS, voided: false, approved: true,
+  invoiceAllocations: [{ invoiceNumber: INV, amountPkr: 150000 }], ...extra,
+});
+const invoice = (extra = {}) => ({
+  number: INV, kind: 'invoice', partyType: 'b2b', customerName: 'Gill Travel',
+  agentId: 'AG1', phone: '0300-7777777', dept: 'umrah', status: 'partial',
+  items: [{ title: 'Umrah package x 2', unitPkr: 300000 }], paidPkr: 250000,
+  createdBy: 'umrah.desk@example.test', ...extra,
+});
+const seed = async ({ books, ...docs } = {}) => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    const all = {
+      [`staff/${ACCOUNTS}`]: staff(ACCOUNTS, 'accounts',
+        ['invoices.view', 'invoices.create', 'invoices.edit']),
+      [`staff/${POSTER}`]: staff(POSTER, 'accounts',
+        ['invoices.view', 'invoices.create', 'invoices.edit']),
+      // A finance user who may post, and neither approve nor void.
+      [`financeUsers/${POSTER}`]: { enabled: true, perms: { post: true } },
+      [`staff/${DESK}`]: staff(DESK, 'sales',
+        ['accounts.desk', 'invoices.view', 'invoices.create',
+          'invoices.edit']),
+      [`staff/${NOEDIT}`]: staff(NOEDIT, 'accounts',
+        ['invoices.view', 'invoices.create']),
+      [`staff/${SALES}`]: staff(SALES, 'sales',
+        ['invoices.view', 'invoices.create', 'invoices.edit']),
+      'parties/AG1': { name: 'Gill Travel', type: 'agent' },
+      'finTxns/onacc1': voucher(),
+      'finTxns/rcp1': voucher({
+        refNo: `${RCP}-P100000`, amountPkr: 100000, invoiceId: 'inv1',
+        dept: 'umrah', invoiceAllocations: [],
+      }),
+      'invoices/inv1': invoice(),
+      [`invoices/${RCP}-P100000`]: {
+        number: `${RCP}-P100000`, kind: 'receipt', dept: 'umrah',
+        relatedNumber: INV, paidPkr: 100000, createdBy: ACCOUNTS,
+      },
+      ...(books ? { 'settings/books': books } : {}),
+      ...docs,
+    };
+    for (const [path, data] of Object.entries(all)) {
+      await setDoc(doc(db, path), data);
+    }
+  });
+};
+const db = (email) => env.authenticatedContext(email.split('@')[0],
+  { email, email_verified: true }).firestore();
+/** The document as it stands, read past the rules. */
+const now = async (path) => {
+  let data;
+  await env.withSecurityRulesDisabled(async (c) => {
+    data = (await getDoc(doc(c.firestore(), path))).data();
+  });
+  return data;
+};
+const same = (a, b, what) => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) {
+    throw new Error(`${what}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
+  }
+};
+
+const takeOff = (d) => runTransaction(d, async (tx) => {
+  const v = doc(d, 'finTxns/onacc1'); const i = doc(d, 'invoices/inv1');
+  await tx.get(v); await tx.get(i);
+  tx.update(v, { invoiceAllocations: [] });
+  tx.update(i, { paidPkr: 100000, status: 'partial' });
+});
+const apply = (d) => runTransaction(d, async (tx) => {
+  const v = doc(d, 'finTxns/onacc1'); const i = doc(d, 'invoices/inv1');
+  await tx.get(v); await tx.get(i);
+  tx.update(v, { invoiceAllocations: [{ invoiceNumber: INV, amountPkr: 50000 }] });
+  tx.update(i, { paidPkr: 150000, status: 'partial' });
+});
+/** The ledger entry of a new payment, under a number nobody has. */
+const NUMBER = `${RCP}-P300000`;
+const post = (d, email, extra = {}) => runTransaction(d, async (tx) => {
+  const e = doc(d, `finTxns/receipt_${NUMBER}`);
+  const there = await tx.get(e);
+  if (there.exists()) throw new Error('it is there already');
+  tx.set(e, voucher({
+    refNo: NUMBER, amountPkr: 50000, invoiceId: 'inv1', dept: 'umrah',
+    invoiceAllocations: [], createdBy: email, ...extra,
+  }));
+});
+/** Its receipt document and the invoice's Paid. */
+const count = (d, email) => runTransaction(d, async (tx) => {
+  const r = doc(d, `invoices/${NUMBER}`); const i = doc(d, 'invoices/inv1');
+  await tx.get(r); await tx.get(i);
+  tx.set(r, {
+    number: NUMBER, kind: 'receipt', dept: 'umrah', relatedNumber: INV,
+    paidPkr: 50000, createdBy: email,
+  }, { merge: true });
+  tx.update(i, {
+    paidPkr: 300000, status: 'paid', paidAt: '2026-12-21T00:00:00.000Z',
+    paymentMethod: 'Bank Transfer',
+  });
+});
+
+console.log('\nexcessrules — Take off and Apply');
+for (const [who, email] of [
+  ['Accounts', ACCOUNTS],
+  ['a finance user who may post, not approve or void', POSTER],
+  ['a Sales login the CEO gave the accounts desk', DESK],
+]) {
+  await check(`${who}: money is taken off, and applied`, async () => {
+    await seed();
+    await assertSucceeds(takeOff(db(email)));
+    same((await now('finTxns/onacc1')).invoiceAllocations, [], 'the voucher');
+    same((await now('invoices/inv1')).paidPkr, 100000, 'Paid');
+    await assertSucceeds(apply(db(email)));
+    same((await now('invoices/inv1')).paidPkr, 150000, 'Paid');
+  });
+}
+const untouched = async () => {
+  same((await now('finTxns/onacc1')).invoiceAllocations.length, 1,
+    'the voucher');
+  same((await now('invoices/inv1')).paidPkr, 250000, 'Paid');
+};
+await check('Accounts without "edit invoices": refused as a whole', async () => {
+  await seed();
+  await assertFails(takeOff(db(NOEDIT)));
+  await untouched();
+  await assertFails(apply(db(NOEDIT)));
+  await untouched();
+});
+await check('Sales, who may edit the invoice: refused as a whole', async () => {
+  await seed();
+  await assertFails(takeOff(db(SALES)));
+  await untouched();
+});
+await check('a voucher of a closed month: refused as a whole', async () => {
+  await seed({ books: { closedUntilIso: '2026-12-31T19:00:00.000Z' } });
+  await assertFails(takeOff(db(ACCOUNTS)));
+  await untouched();
+});
+await check('a voucher of a month that is still open: passes', async () => {
+  await seed({ books: { closedUntilIso: '2026-11-30T19:00:00.000Z' } });
+  await assertSucceeds(takeOff(db(ACCOUNTS)));
+});
+await check('a voucher voided before this release: its money comes off, by '
+  + 'one who may not void', async () => {
+  await seed({ 'finTxns/onacc1': voucher({ voided: true }) });
+  await assertSucceeds(takeOff(db(POSTER)));
+  same((await now('finTxns/onacc1')).voided, true, 'still void');
+});
+
+console.log('\nexcessrules — what is read before');
+for (const [who, email] of [['Accounts', ACCOUNTS], ['the accounts desk', DESK],
+  ['Accounts without "edit invoices"', NOEDIT]]) {
+  await check(`${who}: the receipts of an invoice, its advance and the `
+    + 'vouchers of its account', async () => {
+    await seed();
+    const d = db(email);
+    const t = collection(d, 'finTxns');
+    const receipts = await assertSucceeds(getDocs(query(t,
+      where('refNo', '>=', RCP), where('refNo', '<', `${RCP}\uf8ff`))));
+    same(receipts.size, 1, 'entries');
+    const papers = await assertSucceeds(getDocs(query(collection(d, 'invoices'),
+      where('number', '>=', RCP), where('number', '<', `${RCP}\uf8ff`))));
+    same(papers.size, 1, 'receipt documents');
+    await assertSucceeds(getDocs(query(t, where('refNo', '==', `${INV}-ADV`),
+      where('voucher', '==', 'receipt'))));
+    await assertSucceeds(getDocs(query(t, where('partyId', '==', 'AG1'))));
+    await assertSucceeds(getDocs(query(collection(d, 'invoices'),
+      where('number', '==', INV))));
+    await assertSucceeds(getDocs(query(collection(d, 'parties'),
+      where('nameKey', '==', 'gill travel'))));
+  });
+}
+
+console.log('\nexcessrules — receiving a payment');
+for (const [who, email, extra] of [
+  ['Accounts', ACCOUNTS, {}],
+  ['a finance user who may not approve', POSTER, { approved: false }],
+  ['the accounts desk', DESK, {}],
+]) {
+  await check(`${who}: the entry, then the receipt and Paid`, async () => {
+    await seed();
+    await assertSucceeds(post(db(email), email, extra));
+    await assertSucceeds(count(db(email), email));
+    same((await now('invoices/inv1')).paidPkr, 300000, 'Paid');
+    same((await now(`invoices/${NUMBER}`)).paidPkr, 50000, 'the receipt');
+  });
+}
+await check('Accounts without "edit invoices": no receipt document without '
+  + 'Paid', async () => {
+  await seed();
+  await assertSucceeds(post(db(NOEDIT), NOEDIT));
+  await assertFails(count(db(NOEDIT), NOEDIT));
+  same(await now(`invoices/${NUMBER}`), undefined, 'the receipt');
+  same((await now('invoices/inv1')).paidPkr, 250000, 'Paid');
+});
+await check('Sales: nothing at all', async () => {
+  await seed();
+  await assertFails(post(db(SALES), SALES));
+  same(await now(`finTxns/receipt_${NUMBER}`), undefined, 'the entry');
+});
+
+await env.cleanup();
+console.log(`\nexcessrules: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
