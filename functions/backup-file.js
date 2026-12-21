@@ -155,11 +155,12 @@ function plain(key, value) {
 
 /**
  * Writes the file through `write(text)`, which may answer a promise when
- * the reader is slower than the database. Answers { records, counts,
- * oneMoment }.
+ * the reader is slower than the database. `onPage(n)` hears of every page
+ * as it is read, so that a copy somebody stops half-way is counted too.
+ * Answers { records, counts, oneMoment }.
  */
 async function writeBackup(db, write, { at = new Date().toISOString(),
-  by = "nightly" } = {}) {
+  by = "nightly", onPage = () => {} } = {}) {
   const reader = atOneMoment(db);
   const counts = {};
   let records = 0;
@@ -168,6 +169,7 @@ async function writeBackup(db, write, { at = new Date().toISOString(),
     await write(`${Object.keys(counts).length ? ",\n" : ""}${
       JSON.stringify(name)}:{\n`);
     for await (const docs of pages(reader, query)) {
+      onPage(docs.length);
       for (const d of docs) {
         const key = keyOf(d);
         if (key == null) continue;
@@ -214,7 +216,9 @@ const tempFolder = () =>
 
 /**
  * The same file, packed, in the folder `dir`, which is there already. It
- * carries its name only once it is whole; until then it ends in .part.
+ * carries its name only once it is whole; until then it ends in .part. An
+ * error says in `packed` how many bytes there were by then: when the disk
+ * was full, that is the least a copy needs.
  */
 async function packBackup(db, dir, { by = "nightly", now = new Date() } = {}) {
   const at = now.toISOString();
@@ -244,9 +248,28 @@ async function packBackup(db, dir, { by = "nightly", now = new Date() } = {}) {
   } catch (e) {
     gz.destroy();
     await saved.catch(() => {});
-    await fs.promises.rm(part, { force: true });
+    await fs.promises.rm(part, { force: true }).catch(() => {});
+    throw Object.assign(e, { packed: bytes });
+  }
+}
+
+/** Puts a finished file into a second folder, named in the same way. */
+async function copyTo({ file, name }, dir) {
+  const part = path.join(dir, `${name}.part`);
+  try {
+    await fs.promises.copyFile(file, part); // with its rights, 600
+    await fs.promises.rename(part, path.join(dir, name));
+  } catch (e) {
+    await fs.promises.rm(part, { force: true }).catch(() => {});
     throw e;
   }
+}
+
+/** Is there room for `bytes` on the disk that holds the folder `dir`? */
+async function hasRoom(dir, bytes) {
+  const disk = await fs.promises.statfs(dir).catch(() => null);
+  // A network drive may not say. Then the writing itself will tell.
+  return !disk || !disk.blocks || disk.bavail * disk.bsize >= bytes;
 }
 
 /**
@@ -254,9 +277,12 @@ async function packBackup(db, dir, { by = "nightly", now = new Date() } = {}) {
  * version, a crash): its temporary folder, and half-written files in
  * `folder`, the server's own backup folder. They hold passports and
  * nothing else would ever remove them. Only names given above, and only
- * what nobody has written to for `ms`: a copy may be running.
+ * what nobody has written to for `ms`: a copy may be running. A file the
+ * system will not let go of is no reason to go without a copy; answers
+ * how many there are, for the log.
  */
 async function clearLeftovers(folder, ms) {
+  let stuck = 0;
   const list = (dir) => fs.promises.readdir(dir).catch(() => []);
   const old = async (file) => {
     const st = await fs.promises.stat(file).catch(() => null);
@@ -266,7 +292,9 @@ async function clearLeftovers(folder, ms) {
     for (const n of names) {
       const file = path.join(dir, n);
       // eslint-disable-next-line no-await-in-loop
-      if (await old(file)) await fs.promises.rm(file, { force: true });
+      if (!await old(file)) continue;
+      // eslint-disable-next-line no-await-in-loop
+      await fs.promises.rm(file, { force: true }).catch(() => { stuck += 1; });
     }
   };
   for (const n of await list(os.tmpdir())) {
@@ -282,7 +310,8 @@ async function clearLeftovers(folder, ms) {
     await fs.promises.rmdir(dir).catch(() => {});
   }
   if (folder) await drop(folder, (await list(folder)).filter((f) => HALF.test(f)));
+  return stuck;
 }
 
-module.exports = { writeBackup, packBackup, tempFolder, clearLeftovers, FORMAT,
-  NESTED, LEFT_OUT, NAME, PAGE };
+module.exports = { writeBackup, packBackup, copyTo, hasRoom, tempFolder,
+  clearLeftovers, FORMAT, NESTED, LEFT_OUT, NAME, PAGE };

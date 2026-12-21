@@ -313,6 +313,32 @@ void main() {
       }
     });
 
+    testWidgets('a server that fails is asked once, not again and again',
+        (t) async {
+      // Every time it is asked, the server asks Google.
+      var asked = 0;
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          staffSelfProvider.overrideWith((ref) => Stream.value(
+              const StaffMember(
+                  email: 'a@x.com',
+                  name: 'A',
+                  department: Department.superAdmin,
+                  enabled: true))),
+          backupStateProvider.overrideWith((ref) async {
+            asked++;
+            throw const SafeguardRefused('The server refused (500).', 500);
+          }),
+        ],
+        child: const MaterialApp(home: Scaffold(body: BackupCard())),
+      ));
+      for (var s = 0; s < 30; s++) {
+        await t.pump(const Duration(seconds: 2));
+      }
+      expect(asked, 1);
+      expect(find.textContaining('Reload this page'), findsOneWidget);
+    });
+
     testWidgets('nobody but the CEO asks for them', (t) async {
       await _pump(t, Department.accounts, '',
           unknown: StateError('asked for by somebody else'));

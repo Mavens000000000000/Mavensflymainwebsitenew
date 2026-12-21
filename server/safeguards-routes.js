@@ -3,7 +3,7 @@
  * Mounted by createApp. Every route names who may call it.
  */
 const fs = require("fs");
-const { backupState, words } = require("../functions/offsite-backup.js");
+const { backupState, brokenOff } = require("../functions/offsite-backup.js");
 const sg = require("../functions/safeguards.js");
 
 module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log,
@@ -88,7 +88,7 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
       return { status: out.ok ? 200 : 503, body: out };
     } catch (e) {
       log.error("backup by hand failed", { error: String(e).slice(0, 400) });
-      return { status: 503, body: { ok: false, error: words(e) } };
+      return { status: 503, body: { ok: false, error: brokenOff(e) } };
     }
   });
   route("get", "/admin/backups/file", async (who, req, res) => {

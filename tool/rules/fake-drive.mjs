@@ -13,7 +13,7 @@ export function fakeDrive() {
   f.fetch = async (url, init = {}) => {
     const u = String(url);
     if ((init.method || 'GET') === 'DELETE') f.deleted++;
-    if (u.includes('/token')) return json(200, { access_token: 'at', expires_in: 3600 });
+    if (u.includes('/token')) return json(200, { access_token: 'at', expires_in: 3600, refresh_token: 'rt' });
     if (u.includes('/about')) return json(200, { user: { emailAddress: f.account }, storageQuota: { limit: String(f.limit), usage: String(f.usage) } });
     if (u.includes('uploadType=resumable')) {
       if (f.full) return json(403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } });
@@ -31,9 +31,9 @@ export function fakeDrive() {
         s.buf = Buffer.concat([s.buf, Buffer.from(init.body)]);
       }
       if (s.buf.length === s.total) {
-        const id = `file${++f.n}`;
-        f.files.set(id, { ...s.meta, bytes: s.buf });
-        return json(200, { id });
+        // Asked again, it names the file it has.
+        if (!s.id) { s.id = `file${++f.n}`; f.files.set(s.id, { ...s.meta, bytes: s.buf }); }
+        return json(200, { id: s.id });
       }
       return new Response(null, { status: 308, headers: s.buf.length ? { range: `bytes=0-${s.buf.length - 1}` } : {} });
     }

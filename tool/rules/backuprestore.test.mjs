@@ -3,7 +3,8 @@
  * of everything, puts the copy into an empty database with
  * tool/backup/restore.mjs, and compares every record. Then the ways it
  * can go wrong: attachments too large for one request, a write that is
- * refused, a record that gets lost, a file from an older version.
+ * refused, a record that gets lost, a file from an older version or one
+ * that an editor has saved.
  *
  *   npx firebase-tools emulators:exec --only firestore \
  *     --project mavensfly-rules-test "node tool/rules/backuprestore.test.mjs"
@@ -171,12 +172,12 @@ check('and one with a record missing', r.code === 1 && /620 records in finTxns a
 const old = path.join(dir, 'old.json');
 fs.writeFileSync(old, JSON.stringify({ meta: { at: '2026-12-01T00:00:00.000Z', by: 'x', format: 'mavensfly-backup-1' }, data: { invoices: { I1: { number: 'I1' } }, 'finTxns.blob': { 'finTxns/T1/blob/data': { data: 'x' } } }, counts: { invoices: 1, 'finTxns.blob': 1 } }));
 r = restore(old);
-check('a file from before this change is still read', r.code === 0 && /whole, 2 records/.test(r.out) && !/older file/.test(r.out), r.out);
+check('an older download is still read, and what it never held is said', r.code === 0 && /whole, 2 records/.test(r.out) && /older file\. Records kept inside other records, such as notes and timelines, were not copied at that time/.test(r.out) && !/no counts/.test(r.out), r.out);
 const nightly = path.join(dir, 'nightly.json.gz');
 fs.writeFileSync(nightly, zlib.gzipSync(JSON.stringify({ meta: { at: '2026-12-01T00:00:00.000Z', by: 'nightly', format: 'mavensfly-backup-1' }, data: { invoices: { I1: { number: 'I1' } }, finTxns: { T1: { amountPkr: 5 } } } })));
 await clearEmulator(NEW);
 r = restore(nightly, NEW);
-check('an older nightly file has no counts: it is whole, that is said, and it goes back', r.code === 0 && /whole, 2 records/.test(r.out) && /no counts of its own to check them against/.test(r.out) && (await fresh.doc('finTxns/T1').get()).data()?.amountPkr === 5, r.out);
+check('an older nightly file has no counts and no receipts: it is whole, that is said, and it goes back', r.code === 0 && /whole, 2 records/.test(r.out) && /such as notes, timelines and receipts, were not copied at that time/.test(r.out) && /no counts of its own to check it against/.test(r.out) && (await fresh.doc('finTxns/T1').get()).data()?.amountPkr === 5, r.out);
 const oldCut = path.join(dir, 'oldcut.json');
 fs.writeFileSync(oldCut, zlib.gunzipSync(fs.readFileSync(nightly)).subarray(0, -12));
 r = restore(oldCut);
@@ -184,6 +185,23 @@ check('the same file cut short is refused', r.code === 1 && /NOT a good backup/.
 fs.writeFileSync(oldCut, '{"hello":1}');
 r = restore(oldCut);
 check('and so is a file of something else', r.code === 1 && /not a MavensFLY backup file/.test(r.out), r.out);
+// The runbook has people open the file. What editors do to it when it is saved:
+for (const [what, saved] of [
+  ['adds an empty line at the end', `${text}\n\n`],
+  ['ends its lines as Windows does', `\ufeff${text.replaceAll('\n', '\r\n')}\r\n`],
+  ['lays it out anew', JSON.stringify(parsed, null, 2)]]) {
+  const f = path.join(dir, 'saved.json');
+  fs.writeFileSync(f, saved);
+  await clearEmulator(NEW);
+  r = restore(f, NEW);
+  const there = await everything(fresh);
+  const wrong = Object.keys(was).filter((k) => !same(was[k], there[k]));
+  check(`a file that an editor has saved, which ${what}, goes back whole`, r.code === 0 && r.out.includes(`whole, ${made.records} records`) && !/older file|no counts|not of one moment/.test(r.out) && !wrong.length && Object.keys(there).length === made.records, `${r.out}${wrong}`);
+}
+fs.writeFileSync(less, JSON.stringify({ ...parsed, data: { ...parsed.data, finTxns: { T1: {} } } }, null, 2));
+r = restore(less);
+check('but not one with records missing', r.code === 1 && /620 records in finTxns and holds 1/.test(r.out), r.out);
+
 r = restore(fileOf('split.json', { invoices: [['I1', { n: 1 }]] }, { oneMoment: false }));
 check('a copy that is not of one moment says so', r.code === 0 && /not of one moment/.test(r.out), r.out);
 

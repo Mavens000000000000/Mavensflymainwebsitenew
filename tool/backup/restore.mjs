@@ -62,28 +62,41 @@ async function* lines(file) {
 }
 
 /**
- * A file from before one record went to a line: read in one piece. It only
- * parses when its end is there, so it is whole even without counts; the
- * nightly files of that time have none.
+ * A file that has no line for each record: an older one, or one an editor
+ * has laid out anew. Read in one piece. It only parses when its end is
+ * there, so it is whole even without counts; the older nightly files have
+ * none. `older` names what was not copied at that time.
  */
 function* whole(text) {
   const f = JSON.parse(text);
   if (f?.meta?.format !== FORMAT) throw new Error(FOREIGN);
   yield { meta: f.meta };
-  for (const [section, records] of Object.entries(f.data)) {
-    for (const [key, data] of Object.entries(records)) yield { section, key, data };
+  const sections = Object.keys(f.data);
+  for (const section of sections) {
+    for (const [key, data] of Object.entries(f.data[section])) yield { section, key, data };
   }
-  yield f.counts ? { counts: f.counts } : { uncounted: true };
+  const older = sections.some((n) => n.startsWith('nested.')) ? ''
+    : sections.includes('finTxns.blob') ? 'notes and timelines' : 'notes, timelines and receipts';
+  yield { counts: f.counts, oneMoment: f.oneMoment, older };
 }
 
-/** {meta}, then {section, key, data} for each record, then {counts}. */
+/**
+ * {meta}, then {section, key, data} for each record, then {counts}. An
+ * editor in which the file was saved may have added an empty line, or may
+ * end lines in its own way: only the JSON of a line counts.
+ */
 async function* read(file) {
   let section = null;
   let n = 0;
-  for await (const line of lines(file)) {
+  let piece = null; // the lines of a file that has none for each record
+  for await (const raw of lines(file)) {
+    const line = raw.trim();
+    if (!line) continue;
     n += 1;
-    if (n === 1) {
-      if (!line.endsWith(OPEN)) { yield* whole(line); return; }
+    if (n === 1 && !line.endsWith(OPEN)) piece = [];
+    if (piece) {
+      piece.push(line);
+    } else if (n === 1) {
       yield { meta: JSON.parse(`${line.slice(0, -OPEN.length)}}`).meta };
     } else if (line.startsWith('},"counts":')) {
       yield JSON.parse(`{${line.slice(2)}`);
@@ -97,6 +110,7 @@ async function* read(file) {
       yield { section, key, data };
     }
   }
+  if (piece) yield* whole(piece.join('\n'));
 }
 
 const args = process.argv.slice(2);
@@ -140,7 +154,8 @@ async function check(each = async () => {}) {
 let seen;
 try { seen = await check(); } catch (e) { fail(`NOT a good backup. ${e.message}\nTake the copy of another day.`); }
 console.log(`Backup of ${seen.meta.at}: whole, ${seen.total} records.`);
-if (seen.end.uncounted) console.log('It is an older file. It has no counts of its own to check them against.');
+if (seen.end.older) console.log(`It is an older file. Records kept inside other records, such as ${seen.end.older}, were not copied at that time and are not in it.`);
+if (!seen.end.counts) console.log('It has no counts of its own to check it against.');
 if (seen.end.oneMoment === false) console.log('It is not of one moment: records saved while it was being made may be in it in part.');
 for (const [name, n] of Object.entries(seen.counts)) if (n) console.log(`  ${String(n).padStart(8)}  ${name}`);
 if (seen.meta.leftOut) console.log(`Left out, type these in again: ${seen.meta.leftOut.join(', ')}.`);

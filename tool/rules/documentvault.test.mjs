@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fakeDrive as companyDrive } from './fake-drive.mjs';
 import { memDb } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const dv = require('../../functions/document-vault.js');
@@ -152,10 +153,11 @@ const receipt = (key, id = 'pay1') => ({ key, fileName: 'receipt.pdf', category:
   check('the server log is told the same, without an account', s0.configured && !s0.connected && s0.state === 'notConnected' && !JSON.stringify(s0).includes('@'), JSON.stringify(s0));
 
   // The connect flow itself, on a server of its own.
+  const asOwner = { verifyIdToken: async () => ({ email: 'mavensflytravelandtours@gmail.com', email_verified: true }) };
   {
     const dbc = memDb(); const dc = fakeDrive(); const envc = { ...env };
     const appc = createApp(dbc, { log: { info() {}, warn() {}, error() {} }, FieldValue: { delete: () => ({ __delete: true }) },
-      auth: { verifyIdToken: async () => ({ email: 'mavensflytravelandtours@gmail.com', email_verified: true }) }, driveFetch: dc.fetch, docEnv: envc });
+      auth: asOwner, driveFetch: dc.fetch, docEnv: envc });
     const sc = await new Promise((res) => { const x = appc.listen(0, '127.0.0.1', () => res(x)); });
     const bc = `http://127.0.0.1:${sc.address().port}`;
     const connect = async () => {
@@ -174,6 +176,35 @@ const receipt = (key, id = 'pay1') => ({ key, fileName: 'receipt.pdf', category:
     const stale = await (await fetch(`${bc}/oauth/drive/callback?state=nope&code=abc`)).text();
     check('a link with the wrong state connects nothing', /expired/.test(stale));
     sc.close();
+  }
+
+  // The sign-in expires now and then, and the CEO connects again as he is told.
+  {
+    const g = companyDrive(); const dbr = memDb();
+    const BACKUPS = 'MavensFLY backups (private)';
+    await dbr.doc('secrets/driveOauth').set({ refreshToken: '', folders: { [BACKUPS]: 'a-folder-of-another-account' } });
+    const appr = createApp(dbr, { log: { info() {}, warn() {}, error() {} }, FieldValue: { delete: () => ({ __delete: true }) },
+      auth: asOwner, driveFetch: (u, i) => g.fetch(u, i), docEnv: { ...env, DRIVE_COMPANY_ACCOUNT: g.account } });
+    const sr = await new Promise((res) => { const x = appr.listen(0, '127.0.0.1', () => res(x)); });
+    const br = `http://127.0.0.1:${sr.address().port}`;
+    const send = async (p, body) => (await fetch(br + p, { method: 'POST', headers: { ...H, 'Content-Type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json' }, body: Buffer.isBuffer(body) ? body : JSON.stringify(body) })).json();
+    const signIn = async () => { const { url } = await send('/admin/documents/drive', { op: 'connect' }); return /is connected/.test(await (await fetch(`${br}/oauth/drive/callback?state=${new URL(url).searchParams.get('state')}&code=abc`)).text()); };
+    const work = async (key) => { const made = await appr.locals.driveBackup({ force: true }); const file = pdf(500); const d = await send('/admin/documents/start', { ...receipt(key), size: file.length }); return made.ok && (await send(`/admin/documents/chunk?id=${d.doc.id}&offset=0`, file)).doc.status === 'uploaded'; };
+    const known = async () => (await dbr.doc('secrets/driveOauth').get()).data().folders;
+    const names = () => [...g.folders.values()].map((f) => f.name).sort().join();
+    const first = await signIn();
+    check('a folder of another account is not taken over', first && !(BACKUPS in await known()));
+    const three = [await work('key_again_001'), await signIn(), await work('key_again_002'), await signIn(), await work('key_again_003')];
+    const [home] = [...g.folders.entries()].find(([, f]) => f.name === BACKUPS);
+    check('the same account signs in again and again: one folder for the backups, one set for the documents', three.every(Boolean) && names() === `Financial Documents,${BACKUPS},Mavensfly Paper Management,Receipts` && [...g.files.values()].filter((f) => f.parents[0] === home).length === 3, names());
+    const binned = [...g.folders.values()].find((f) => f.name === 'Receipts');
+    binned.trashed = true;
+    check('a folder that was thrown away is made again after the sign-in', await signIn() && await work('key_again_004') && names() === `Financial Documents,${BACKUPS},Mavensfly Paper Management,Receipts,Receipts`, names());
+    const { fetch: real } = g;
+    g.fetch = async (u, i) => (/\/files\/folder\d+/.test(String(u)) ? new Response('{}', { status: 503 }) : real(u, i));
+    check('a Google that does not answer for the folders does not stop the sign-in', await signIn() && Object.keys(await known()).length === 0);
+    g.fetch = real;
+    sr.close();
   }
 
   // Not connected: the file is held, and never called Uploaded.

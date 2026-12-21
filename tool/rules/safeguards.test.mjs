@@ -230,6 +230,23 @@ delete process.env.BACKUP_DIR;
   check('nothing goes to the Drive of another account, and its address is not shown', r.status === 503 && /not the company's/.test(r.body.error) && g.files.size === 2 && !JSON.stringify(r.body).includes('@'), JSON.stringify(r.body));
   g.account = 'company@example.test';
 
+  const folder = [...g.folders.values()].at(-1);
+  folder.shared = true;
+  r = await at(CEO, '/admin/backups/run', {});
+  check('nor into a folder that other people can open', r.status === 503 && /Stop sharing it\./.test(r.body.error) && g.files.size === 2, JSON.stringify(r.body));
+  r = await at(CEO, '/admin/backups');
+  check('the CEO reads that it is shared for as long as it is', /is shared with other people\. Stop sharing it\.$/.test(r.body.drive.error), JSON.stringify(r.body.drive));
+  folder.shared = false;
+  r = await at(CEO, '/admin/backups');
+  check('and once he has put that right, the step after it', /^Google Drive is ready now\. Press “Back up now”/.test(r.body.drive.error), JSON.stringify(r.body.drive));
+  const { listCollections } = meter;
+  meter.listCollections = async () => { throw new Error('8 RESOURCE_EXHAUSTED: Quota exceeded.'); };
+  r = await at(CEO, '/admin/backups/run', {});
+  meter.listCollections = listCollections;
+  check('a database that gives no answer: the reason and the step are on the screen', r.status === 503 && /^The database has answered all it may for one day\. (Tomorrow after|After) 1 pm, press “Back up now”/.test(r.body.error), JSON.stringify(r.body));
+  r = await at(CEO, '/admin/backups/run', {});
+  check('and the next press makes the copy', r.status === 200 && g.files.size === 3 && (await at(CEO, '/admin/backups')).body.drive.error === '', JSON.stringify(r.body));
+
   s2.close();
   expired = true;
   s2 = await start();

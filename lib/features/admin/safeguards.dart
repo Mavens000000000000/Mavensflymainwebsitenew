@@ -491,11 +491,21 @@ Future<bool> queueIfOverLimit(BuildContext context,
 }
 
 // ── Books: month-end lock, limits, WhatsApp, backups ──────────────
-Future<void> showBooks(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const _BooksDialog());
+Future<void> showBooks(BuildContext context,
+        {Future<Books> Function() load = fetchBooks,
+        Future<Map<String, dynamic>> Function() loadBackups = fetchBackups,
+        Future<Map<String, dynamic>> Function() backUp = runBackupNow}) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _BooksDialog(
+            load: load, loadBackups: loadBackups, backUp: backUp));
 
 class _BooksDialog extends StatefulWidget {
-  const _BooksDialog();
+  const _BooksDialog(
+      {required this.load, required this.loadBackups, required this.backUp});
+  final Future<Books> Function() load;
+  final Future<Map<String, dynamic>> Function() loadBackups;
+  final Future<Map<String, dynamic>> Function() backUp;
   @override
   State<_BooksDialog> createState() => _BooksDialogState();
 }
@@ -516,8 +526,8 @@ class _BooksDialogState extends State<_BooksDialog> {
 
   Future<void> _load() async {
     try {
-      final b = await fetchBooks();
-      final bk = b.isCeo ? await fetchBackups() : null;
+      final b = await widget.load();
+      final bk = b.isCeo ? await widget.loadBackups() : null;
       if (!mounted) return;
       setState(() {
         _books = b;
@@ -684,7 +694,7 @@ class _BooksDialogState extends State<_BooksDialog> {
                                 key: const ValueKey('books-backup-run'),
                                 onPressed: _busy
                                     ? null
-                                    : () => _do(runBackupNow,
+                                    : () => _do(widget.backUp,
                                         'Backup made.', showAnyway: true),
                                 child: const Text('Back up now')),
                           ),

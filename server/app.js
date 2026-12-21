@@ -5093,9 +5093,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * A full copy of the database for the CEO to keep before a change,
    * as one JSON file (functions/backup-file.js), with the count of each
    * collection so the copy can be checked against `?counts=1`
-   * afterwards. Read-only; nothing is written but the activity line.
+   * afterwards. Read-only; nothing is written but the activity line and,
+   * for the automatic copies, how many records were read for it today.
    */
   app.get("/admin/backup", async (req, res, next) => {
+    let read = 0;
     try {
       const gate = await requireStaff(req, "users.manage");
       if (!gate.ok || !SUPER_ADMINS.includes(gate.email)) {
@@ -5135,7 +5137,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (!out.write(text)) {
           await once(out, "drain", { signal: closed.signal });
         }
-      }, { at, by: gate.email });
+      }, { at, by: gate.email, onPage: (n) => { read += n; } });
       out.end();
       log.info("full backup downloaded", { records, oneMoment });
       await db.collection("activity").doc().set({ user: gate.email,
@@ -5147,6 +5149,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // A file cut short does not parse, so the console refuses it.
       if (res.headersSent) res.destroy();
       else next(e);
+    } finally {
+      // The CEO's own copy is never refused, but it is paid from the same
+      // day as the next night's (functions/offsite-backup.js).
+      if (read) {
+        // eslint-disable-next-line global-require
+        const { spend } = require("../functions/offsite-backup.js");
+        await spend(db, read).catch((e) =>
+          log.error("backup reads not noted", { error: String(e) }));
+      }
     }
   });
 

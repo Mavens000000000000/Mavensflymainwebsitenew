@@ -25,13 +25,17 @@ const get = async (q = '', headers = { Authorization: 'Bearer x' }) => {
 check('no sign-in: 401', (await get('', {})).status === 401);
 check('Accounts with user management: 403, the CEO only', (await get()).status === 403);
 who = 'm.mukhtar.ali445@gmail.com';
-const before = JSON.stringify([...db.store.entries()].filter(([k]) => !k.startsWith('activity/')));
+// Two things are noted: the activity line, and what was read, for the automatic copies of the same day.
+const records = () => JSON.stringify([...db.store.entries()].filter(([k]) => !k.startsWith('activity/') && k !== 'settings/driveBackup'));
+const before = records();
 const r = await get();
 let j = null; try { j = JSON.parse(r.text); } catch { /* checked below */ }
 check('the CEO gets one valid JSON file to keep', r.status === 200 && !!j && /attachment; filename="mavensfly-backup-\d{4}-\d\d-\d\d\.json"/.test(r.disp));
 check('every document is in it, as stored', j.data.invoices.I1.note === 'quote " and , inside' && j.data.finTxns.T1.amountPkr === 5 && j.data.parties.P1.name === 'Al Noor' && !!j.data.staff['acc@example.test']);
 check('with the count of each collection', j.counts.invoices === 2 && j.counts.finTxns === 1 && j.counts.parties === 1);
-check('it changed nothing', before === JSON.stringify([...db.store.entries()].filter(([k]) => !k.startsWith('activity/'))));
+check('it changed nothing', before === records());
+const noted = () => (db.store.get('settings/driveBackup') || {}).readSum;
+check('how many records it read is noted, so that the next night knows', noted() === 5 && Object.keys(db.store.get('settings/driveBackup')).sort().join() === 'readDay,readSum', JSON.stringify(db.store.get('settings/driveBackup')));
 check('and it is in the activity log, as the screen counts it', [...db.store.entries()].some(([k, v]) => k.startsWith('activity/') && v.action === 'Full backup downloaded' && v.detail === '5 documents in 4 collections'));
 const c = JSON.parse((await get('?counts=1')).text);
 check('the counts alone can be asked for, to check the file against', c.ok === true && c.counts.invoices === 2 && c.counts.invoices === j.counts.invoices);
@@ -107,6 +111,7 @@ const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf
   await get();
   const whole = pagesRead;
   const before2 = logged();
+  const read2 = noted();
   pagesRead = 0;
   const phone = new AbortController();
   const x = await fetch(`http://127.0.0.1:${srv.address().port}/admin/backup`, { headers: { Authorization: 'Bearer x' }, signal: phone.signal });
@@ -115,6 +120,7 @@ const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf
   await new Promise((ok) => { setTimeout(ok, 900); });
   check('a download that is closed stops the reading', whole === 11 && pagesRead < whole, `${pagesRead} of ${whole} pages`);
   check('and is not logged as downloaded', logged() === before2);
+  check('but what it had read by then is noted', noted() > read2 && noted() < read2 + 200 + 40, `${noted() - read2} of about 220`);
   db.collectionGroup = group;
 }
 srv.close();

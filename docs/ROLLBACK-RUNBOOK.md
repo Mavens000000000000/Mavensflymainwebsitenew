@@ -195,11 +195,13 @@ step 1 says so, and records saved during the copy may be in it in part.
 1. Look at the file first. This reads the file and nothing else:
    `node tool/backup/restore.mjs <file>`. It says when the copy was
    made, whether it is whole, how many records of each kind it has, and
-   what was left out of it. An older nightly file has no counts of its
-   own; the tool says so and still reads it.
+   what was left out of it. An older file has no notes and no timelines
+   in it, and an older nightly one no receipts either; the tool says so
+   and still reads it.
 2. One record, or a few: open the file, find the record by its number
    and put it right in the console. Each record is on a line of its own.
-   For everything, go on with step 3.
+   For everything, go on with step 3. A file that an editor has saved
+   can still be put back.
 3. Make a new, empty Firebase project. For its database choose
    "production mode". Never "test mode": in test mode anybody on the
    internet can read every passport number.
