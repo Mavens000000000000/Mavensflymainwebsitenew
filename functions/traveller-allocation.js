@@ -23,6 +23,29 @@ async function invoiceByNumber(db, number) {
   return d.exists ? d.data() || {} : null;
 }
 
+/** [list] in groups Firestore takes in one "in" question (30). */
+const inGroups = (list) => Array.from(
+  { length: Math.ceil(list.length / 30) },
+  (_, n) => list.slice(n * 30, n * 30 + 30));
+
+/** [invoiceByNumber] for many numbers, asked for 30 at a time. */
+async function invoicesByNumber(db, numbers) {
+  const wanted = [...new Set(numbers.filter(Boolean))];
+  const out = new Map();
+  await Promise.all(inGroups(wanted).map(async (some) => {
+    const q = await db.collection("invoices").where("number", "in", some).get();
+    for (const d of q.docs) {
+      const inv = d.data() || {};
+      if (!out.has(inv.number)) out.set(inv.number, inv);
+    }
+  }));
+  await Promise.all(wanted.filter((n) => !out.has(n)).map(async (n) => {
+    const d = await db.collection("invoices").doc(n).get();
+    if (d.exists) out.set(n, d.data() || {});
+  }));
+  return out;
+}
+
 /**
  * True when a link to invoice [inv] no longer holds traveller [id].
  * A reserved link (the invoice waits for discount approval) holds while
@@ -243,4 +266,5 @@ async function link(db, FieldValue, v) {
   });
 }
 
-module.exports = { eligible, link, releaseStale, invoiceByNumber, publicRow };
+module.exports = { eligible, link, releaseStale, invoiceByNumber,
+  invoicesByNumber, inGroups, publicRow };

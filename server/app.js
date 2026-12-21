@@ -3923,7 +3923,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Reverses one posting: the invoice is cancelled, its sale voucher is
    * voided, and its rows go back to Allocated, each keeping the
    * reversal (who, when, why) in its history. Refused once money has
-   * been received or is waiting to be verified on the invoice.
+   * been received or is waiting to be verified on the invoice, and
+   * while a vendor bill posted with it is paid or in a closed month.
    */
   /** Imported travellers no invoice holds yet, for the invoice editor. */
   app.get("/admin/posting/eligible", async (req, res, next) => {
@@ -4026,6 +4027,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const at = new Date().toISOString();
+      // eslint-disable-next-line global-require
+      const books = await require("../functions/safeguards.js").readBooks(db);
       const result = await db.runTransaction(async (tx) => {
         const inv = (await tx.get(invRef)).data() || {};
         if ((Number(inv.paidPkr) || 0) > 0) return { paid: true };
@@ -4045,6 +4048,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const txnSnap = await tx.get(txnRef);
         const hasTxn = txnSnap.exists
           && String((txnSnap.data() || {}).invoiceId || number) === number;
+        // The vendor bill posted with each row. One that is paid, or
+        // dated in a closed month, is Accounts' to decide about: then
+        // nothing is reversed.
+        const bills = [];
+        for (const { row } of fresh) {
+          // eslint-disable-next-line no-await-in-loop
+          bills.push(await sp.vendorBillOf(db, (r) => tx.get(r),
+            (row.cost || {}).bill, books));
+        }
+        const held = bills.filter((b) => b.hold);
+        if (held.length) return { held };
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
@@ -4055,13 +4069,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
             voidReason: `Posting reversed: ${reason}`,
             voidedBy: who.email, voidedAt: at });
         }
-        for (const { row } of fresh) {
-          // The vendor bill posted with the row goes with it.
-          if (row.cost && row.cost.bill) {
-            tx.update(db.collection("finTxns").doc(row.cost.bill), {
-              voided: true, voidReason: `Posting reversed: ${reason}`,
-              voidedBy: who.email, voidedAt: at });
-          }
+        // The vendor bill posted with a row goes with it, while it
+        // still stands: one already voided or reversed is left alone.
+        for (const b of bills) {
+          if (!b.standing) continue;
+          tx.update(db.collection("finTxns").doc(b.id), {
+            voided: true, voidReason: `Posting reversed: ${reason}`,
+            voidedBy: who.email, voidedAt: at });
         }
         for (const { id, row } of fresh) {
           tx.update(db.collection("postingRows").doc(id), { posting: null,
@@ -4086,6 +4100,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (result.paid) {
         res.status(400).json({ error:
           "Money has been received on this invoice. Refund or reverse the receipt first." });
+        return;
+      }
+      if (result.held) {
+        const more = result.held.length - 1;
+        res.status(400).json({ error: `${result.held[0].hold.words}. ` +
+          (more ? `${more} more vendor bill${more === 1 ? "" : "s"} of this ` +
+            `posting ${more === 1 ? "is" : "are"} paid or in a closed ` +
+            "month. " : "") +
+          "Nothing was reversed: Accounts decides what happens to " +
+          `${more ? "those vendor bills" : "that vendor bill"} first.` });
         return;
       }
       res.status(200).json({ ok: true, invoice: number, ...result });
@@ -4419,15 +4443,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * history written — ready to repost to the right account. A line
    * whose amount changed syncs the row amount. Identity is never
    * guessed (functions/service-posting.js syncDecisions): an
-   * uncertain row is left exactly as it is. Money never moves here:
-   * the invoice and ledger were already corrected by the edit, and a
-   * paid invoice only earns a warning in the row's history.
+   * uncertain row is left exactly as it is. The invoice and its sale
+   * were already corrected by the edit; the one entry voided here is
+   * the row's own vendor bill, while it still stands. A row whose bill
+   * is paid, or dated in a closed month, is left as it is for Accounts
+   * and named in `accounts`. A receipt is never moved: a paid invoice
+   * only earns a warning in the row's history.
    * [onlyIds] limits the apply to the rows a reconcile preview showed
    * and Accounts approved; null syncs the whole invoice.
    */
   const postingSyncApply = async (number, who, onlyIds, opts) => {
     // eslint-disable-next-line global-require
     const sp = require("../functions/service-posting.js");
+    const deleted = !!(opts && opts.deleted);
     const q = await db.collection("invoices")
       .where("number", "==", number).limit(1).get();
     const invRef = q.empty
@@ -4435,8 +4463,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const rowSnap = await db.collection("postingRows")
       .where("posting.invoice", "==", number).get();
     if (!rowSnap.docs.length) {
-      return { unposted: [], amountSynced: [], manual: [], kept: 0 };
+      return { unposted: [], amountSynced: [], manual: [], accounts: [],
+        kept: 0 };
     }
+    // eslint-disable-next-line global-require
+    const books = await require("../functions/safeguards.js").readBooks(db);
     const at = new Date().toISOString();
     return db.runTransaction(async (tx) => {
       const invSnap = await tx.get(invRef);
@@ -4451,13 +4482,35 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const decisions = sp.syncDecisions(fresh, inv, opts);
-      const out = { unposted: [], amountSynced: [], manual: [], kept: 0 };
+      const approved = (d) => !onlyIds || onlyIds.includes(d.id);
+      // The vendor bill of every row about to go back, read before the
+      // first write.
+      const bills = new Map();
+      for (const d of decisions) {
+        if (d.action !== "unpost" || !approved(d)) continue;
+        const { row } = fresh.find((f) => f.id === d.id);
+        // eslint-disable-next-line no-await-in-loop
+        bills.set(d.id, await sp.vendorBillOf(db, (r) => tx.get(r),
+          (row.cost || {}).bill, books));
+      }
+      const out = { unposted: [], amountSynced: [], manual: [], accounts: [],
+        kept: 0 };
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
-        const approved = !onlyIds || onlyIds.includes(d.id);
         if (d.action === "manual") { out.manual.push(d.id); continue; }
-        if (d.action === "keep" || !approved ||
+        if (d.action === "keep" || !approved(d) ||
             (onlyIds && d.action !== "unpost")) { out.kept++; continue; }
+        const bill = bills.get(d.id);
+        if (bill && bill.hold) {
+          out.accounts.push(d.id);
+          // The row only remembers that its invoice was deleted: once
+          // Accounts has dealt with the bill, Review can put it back.
+          if (deleted) {
+            tx.update(db.collection("postingRows").doc(d.id),
+              { "posting.invoiceDeleted": at });
+          }
+          continue;
+        }
         const name = String((row.fields || {}).name || d.id);
         const wasAgent = row.agentName || row.customer || "";
         const wasAmount = Number(row.posting.amountPkr) ||
@@ -4465,7 +4518,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const paidNote = d.paidPkr > 0
           ? ` Money had been received on ${number} (PKR ${d.paidPkr}); ` +
             "Accounts must move it to the right account — sync did " +
-            "not move any money."
+            "not move that receipt."
           : "";
         if (d.action === "amount") {
           const reason = `Selling amount synced from invoice ${number} ` +
@@ -4492,9 +4545,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
             ? `Invoice ${number} was deleted`
             : `Removed from invoice ${number}`) +
           ` by ${who.name}; back to Unposted, account cleared, ` +
-          `selling amount retained.${paidNote}`;
-        if (row.cost && row.cost.bill) {
-          tx.update(db.collection("finTxns").doc(row.cost.bill), {
+          `selling amount retained.${paidNote}` +
+          `${bill.standing ? ` Vendor bill ${bill.ref} voided.` : ""}`;
+        if (bill.standing) {
+          tx.update(db.collection("finTxns").doc(bill.id), {
             voided: true, voidReason: reason,
             voidedBy: who.email, voidedAt: at });
         }
@@ -4573,7 +4627,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * One-time reconcile preview: posted rows of one service whose line
    * is no longer on their invoice (or whose invoice is cancelled) —
    * the stuck rows from before invoice sync existed. Read only;
-   * nothing changes until Accounts approves the list below.
+   * nothing changes until Accounts approves the list below. In
+   * `manual`, a row with `needsAccounts` is certain too, but its
+   * vendor bill is paid or in a closed month, so nothing here moves it.
    */
   app.get("/admin/posting/stuck-rows", async (req, res, next) => {
     try {
@@ -4591,52 +4647,78 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
-      const rowSnap = await db.collection("postingRows")
-        .where("service", "==", service).get();
-      const posted = rowSnap.docs
-        .map((d) => ({ id: d.id, row: d.data() || {} }))
-        .filter((x) => x.row.posting && x.row.posting.invoice &&
-          !x.row.posting.reserved);
+      const [rowSnap, books] = await Promise.all([
+        db.collection("postingRows").where("service", "==", service).get(),
+        // eslint-disable-next-line global-require
+        require("../functions/safeguards.js").readBooks(db)]);
       const byInvoice = new Map();
-      for (const x of posted) {
-        const n = x.row.posting.invoice;
+      const put = (id, row) => {
+        const n = (row.posting || {}).invoice;
+        if (!n) return;
         if (!byInvoice.has(n)) byInvoice.set(n, []);
-        byInvoice.get(n).push(x);
+        const rows = byInvoice.get(n);
+        if (!rows.some((x) => x.id === id)) rows.push({ id, row });
+      };
+      for (const d of rowSnap.docs) {
+        const row = d.data() || {};
+        if (!(row.posting || {}).reserved) put(d.id, row);
+      }
+      const invoices = await ta.invoicesByNumber(db, [...byInvoice.keys()]);
+      // Decide with EVERY service's rows on an invoice, exactly as the
+      // automatic sync does: a mixed invoice also carries hotel/ticket
+      // lines, and judging one service alone left those lines
+      // unclaimed, so rows fell into "manual" (or the preview
+      // disagreed with the sync) although nothing was uncertain. Only
+      // this service's rows are listed. The other rows are read only
+      // where they can change the answer: not when the invoice is gone
+      // or cancelled, nor when every row here has its own stamped line.
+      const open = [...byInvoice].filter(([n, rows]) => {
+        const inv = invoices.get(n);
+        const items = inv && Array.isArray(inv.items) ? inv.items : [];
+        return inv && inv.status !== "cancelled" && !rows.every(({ id }) =>
+          items.some((i) => sp.stampedFor(i, id)));
+      }).map(([n]) => n);
+      const others = await Promise.all(ta.inGroups(open).map((some) =>
+        db.collection("postingRows").where("posting.invoice", "in", some)
+          .get()));
+      for (const snap of others) {
+        for (const d of snap.docs) put(d.id, d.data() || {});
       }
       const stuck = [];
       const manual = [];
-      await Promise.all([...byInvoice.entries()].map(async ([n, rows]) => {
-        const inv = await ta.invoiceByNumber(db, n);
-        // Decide with EVERY service's rows on this invoice, exactly
-        // as the automatic sync does: a mixed invoice also carries
-        // hotel/ticket lines, and judging one service alone left
-        // those lines unclaimed, so rows fell into "manual" (or the
-        // preview disagreed with the sync) although nothing was
-        // uncertain. Only this service's rows are listed.
-        const allSnap = await db.collection("postingRows")
-          .where("posting.invoice", "==", n).get();
-        const all = allSnap.docs
-          .map((d) => ({ id: d.id, row: d.data() || {} }))
-          .filter((x) => x.row.posting && x.row.posting.invoice);
-        for (const d of sp.syncDecisions(all, inv)) {
-          if (d.action !== "unpost" && d.action !== "manual") continue;
-          const found = all.find((r) => r.id === d.id);
-          if (!found || found.row.service !== service) continue;
-          const { row } = found;
+      await Promise.all([...byInvoice].map(async ([n, rows]) => {
+        const inv = invoices.get(n) || null;
+        await Promise.all(sp.syncDecisions(rows, inv).map(async (d) => {
+          if (d.action !== "unpost" && d.action !== "manual") return;
+          const { row } = rows.find((r) => r.id === d.id);
+          if (row.service !== service) return;
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
             passport: String((row.fields || {}).passportNumber || ""),
             agentName: row.agentName || row.customer || "",
             amountPkr: d.amountPkr || Number(row.posting.amountPkr) ||
               Number((row.fields || {}).salePkr) || 0,
-            invoice: n, paidPkr: d.paidPkr,
-            reason: !inv ? "Invoice not found — check manually"
-              : inv.status === "cancelled" ? "Invoice cancelled"
-                : d.action === "manual"
-                  ? "Line cannot be identified for certain — check manually"
-                  : "Taken off the invoice" };
-          (d.action === "unpost" ? stuck : manual).push(entry);
-        }
+            invoice: n, paidPkr: d.paidPkr };
+          if (d.action === "manual") {
+            manual.push({ ...entry, reason: !inv
+              ? "Invoice not found — check manually"
+              : "Line cannot be identified for certain — check manually" });
+            return;
+          }
+          const why = !inv ? "Invoice deleted"
+            : inv.status === "cancelled" ? "Invoice cancelled"
+              : "Taken off the invoice";
+          // Its vendor bill goes with it, unless it is Accounts' to
+          // decide about: paid, or dated in a closed month.
+          const bill = await sp.vendorBillOf(db, (r) => r.get(),
+            (row.cost || {}).bill, books);
+          if (bill.hold) {
+            manual.push({ ...entry, needsAccounts: true, bill: bill.ref,
+              reason: `${why}. ${bill.hold.words}.` });
+          } else {
+            stuck.push({ ...entry, reason: why });
+          }
+        }));
       }));
       const byName = (a, b) => a.name.localeCompare(b.name);
       res.status(200).json({ ok: true, service,

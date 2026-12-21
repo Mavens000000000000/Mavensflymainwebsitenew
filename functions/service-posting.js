@@ -11,6 +11,7 @@
  * only the API server reads and writes them.
  */
 const crypto = require("crypto");
+const { isClosed, monthOf, monthLabel } = require("./safeguards.js");
 
 const MAX_ROWS = 2000;
 const MAX_POST = 200;
@@ -606,6 +607,22 @@ function invoiceItem(service, row, rowId, description) {
     details, ...(rowId ? { postingRowId: rowId } : {}) };
 }
 
+/** True when [item] is stamped with row [id]: proof that it is its line. */
+const stampedFor = (item, id) => !!item && (item.postingRowId === id ||
+  item.rowId === id || item.rowId === `row:${id}`);
+
+/**
+ * The words of an invoice line that say whose line it is: its title and
+ * its details, without the Description. That is written once for a
+ * whole posting and stands on every line of it, so a name in it ("Ali
+ * and family") says nothing about this line's traveller.
+ */
+const lineWords = (item) => [(item && item.title) || "",
+  ...(item && Array.isArray(item.details) ? item.details : [])
+    .filter((d) => d &&
+      String(d.l || "").trim().toLowerCase() !== "description")
+    .map((d) => d.v)].join(" ").toLowerCase();
+
 /**
  * The invoice line that carries this row, for rows posted before the
  * line was stamped with the row id: the stamped line, else the line
@@ -614,8 +631,7 @@ function invoiceItem(service, row, rowId, description) {
  */
 function lineForRow(id, r, invoice) {
   const items = invoice && Array.isArray(invoice.items) ? invoice.items : [];
-  const stamped = items.find((i) => i &&
-    (i.postingRowId === id || i.rowId === id || i.rowId === `row:${id}`));
+  const stamped = items.find((i) => stampedFor(i, id));
   if (stamped) return stamped;
   const f = r.fields || {};
   const name = String(f.name || "").trim().toLowerCase();
@@ -623,9 +639,7 @@ function lineForRow(id, r, invoice) {
     .trim().toLowerCase();
   const named = items.filter((i) => {
     if (!i) return false;
-    const hay = [i.title || "",
-      ...(Array.isArray(i.details) ? i.details.map((x) => x && x.v) : [])]
-      .join(" ").toLowerCase();
+    const hay = lineWords(i);
     return (passport && hay.includes(passport)) ||
       (name && hay.includes(name));
   });
@@ -664,11 +678,16 @@ function syncDecisions(rows, invoice, opts) {
     // Invoice gone with no word why: manual, never a guess. But a
     // delete path that KNOWS it deleted the invoice (invoice delete,
     // booking delete) says so, and then every row certainly comes
-    // back Unposted at once — no click, nothing left Posted.
-    if (!(opts && opts.deleted)) return list.map((x) => out(x, "manual"));
-    return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
-      Number(x.row.posting.amountPkr) ||
-        Number((x.row.fields || {}).salePkr) || 0));
+    // back Unposted at once — no click, nothing left Posted. A row
+    // whose bill was held at that moment remembers it
+    // (posting.invoiceDeleted), so it can still come back later.
+    const deleted = !!(opts && opts.deleted);
+    return list.map((x) => {
+      if (!deleted && !x.row.posting.invoiceDeleted) return out(x, "manual");
+      return out(x, x.row.posting.reserved ? "keep" : "unpost",
+        Number(x.row.posting.amountPkr) ||
+          Number((x.row.fields || {}).salePkr) || 0);
+    });
   }
   if (inv.status === "cancelled") {
     return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
@@ -676,9 +695,7 @@ function syncDecisions(rows, invoice, opts) {
         Number((x.row.fields || {}).salePkr) || 0));
   }
   const items = Array.isArray(inv.items) ? inv.items : [];
-  const hay = items.map((i) => [i && i.title || "",
-    ...(i && Array.isArray(i.details)
-      ? i.details.map((d) => d && d.v) : [])].join(" ").toLowerCase());
+  const hay = items.map(lineWords);
   const claimed = new Map(); // line index -> row id
   const lineOf = new Map(); // row id -> line index
   const claim = (x, idx) => {
@@ -689,9 +706,7 @@ function syncDecisions(rows, invoice, opts) {
   };
   // 1. The row-id stamp is proof.
   for (const x of list) {
-    claim(x, items.findIndex((i) => i &&
-      (i.postingRowId === x.id || i.rowId === x.id ||
-        i.rowId === `row:${x.id}`)));
+    claim(x, items.findIndex((i) => stampedFor(i, x.id)));
   }
   // 2. A passport, then a name, matching exactly one unclaimed line
   //    and wanted by exactly one unclaimed row (two travellers of
@@ -735,6 +750,57 @@ function syncDecisions(rows, invoice, opts) {
     return Math.abs(amount - was) < 0.005
       ? out(x, "keep", amount) : out(x, "amount", amount);
   });
+}
+
+const pkr = (n) => `PKR ${(Number(n) || 0).toLocaleString("en-US")}`;
+
+/**
+ * Why the Posting Center may not void vendor bill [bill] by itself, or
+ * null when it may: a payment that is not voided names it (posted or
+ * still waiting for approval), or it is dated in a closed month
+ * ([closedLabel], "November 2026", else ""). Accounts decides then.
+ * Only a bill that still stands can hold a row: one already voided, or
+ * [reversed] by its `-REV` entry, is never voided again.
+ */
+function billHold(billId, bill, payments, closedLabel, reversed) {
+  if (!billId || !bill || bill.voided === true || reversed) return null;
+  const paid = (Array.isArray(payments) ? payments : [])
+    .filter((p) => p && p.voucher === "payment" && p.voided !== true &&
+      p.billId === billId)
+    .map((p) => ({ ref: String(p.refNo || p.id || ""),
+      amountPkr: Number(p.amountPkr) || 0 }));
+  if (!paid.length && !closedLabel) return null;
+  const ref = String(bill.refNo || billId);
+  const why = [
+    ...(paid.length ? [`is paid (${paid[0].ref}, ${pkr(paid[0].amountPkr)}` +
+      `${paid.length > 1 ? ` and ${paid.length - 1} more` : ""})`] : []),
+    ...(closedLabel ? [`is dated in ${closedLabel}, which is closed`] : [])];
+  return { ref, paid, closed: closedLabel || "",
+    words: `Vendor bill ${ref} ${why.join(" and ")}` };
+}
+
+/**
+ * The vendor bill of a posting row as the books have it now: `standing`
+ * while it still counts (not voided, not taken out by its `-REV` entry,
+ * which carries the bill's NUMBER), and `hold` (see [billHold]).
+ * [get] reads a document or a query: plainly, or for a transaction.
+ */
+async function vendorBillOf(db, get, billId, books) {
+  const none = { id: billId || "", ref: "", standing: false, hold: null };
+  if (!billId) return none;
+  const fin = db.collection("finTxns");
+  const snap = await get(fin.doc(billId));
+  const bill = snap.exists ? snap.data() || {} : null;
+  if (!bill || bill.voided === true) return none;
+  const ref = String(bill.refNo || billId);
+  const rev = await get(fin.doc(`${ref}-REV`.replace(/\//g, "_")));
+  if (rev.exists && (rev.data() || {}).voided !== true) return { ...none, ref };
+  const pays = await get(fin.where("billId", "==", billId));
+  return { id: billId, ref, standing: true,
+    hold: billHold(billId, bill, pays.docs.map((d) =>
+      ({ id: d.id, ...(d.data() || {}) })),
+    isClosed(books, bill.date) ? monthLabel(monthOf(bill.date)) : "",
+    false) };
 }
 
 /** What the console is shown of one stored row. */
@@ -810,4 +876,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
-  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow };
+  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
+  stampedFor, billHold, vendorBillOf };
