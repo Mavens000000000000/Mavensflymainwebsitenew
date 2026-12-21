@@ -563,8 +563,29 @@ function summarise(rows) {
   return { all, services: by };
 }
 
+/** Invoice status from its total and what has been paid on it. */
+function statusForInvoice(total, paid) {
+  const t = Number(total) || 0;
+  const p = Number(paid) || 0;
+  if (t > 0 && p >= t) return "paid";
+  return p > 0 ? "partial" : "unpaid";
+}
+
+/**
+ * Which invoice line is this posting row's: the line stamped with the
+ * row id when it was posted, else (postings from before the stamp) the
+ * line with the row's title and posted amount. -1 when none matches.
+ */
+function lineIndexForRow(items, rowId, title, amountPkr) {
+  const list = Array.isArray(items) ? items : [];
+  const stamped = list.findIndex((i) => i && i.postingRowId === rowId);
+  if (stamped >= 0) return stamped;
+  return list.findIndex((i) => i && i.title === title &&
+    Math.abs((Number(i.unitPkr) || 0) - (Number(amountPkr) || 0)) < 0.005);
+}
+
 /** The invoice line of one row: title, amount and every fact as a detail. */
-function invoiceItem(service, row) {
+function invoiceItem(service, row, rowId) {
   const s = serviceOf(service);
   const f = row.fields || {};
   const details = s.fields
@@ -575,7 +596,7 @@ function invoiceItem(service, row) {
   if (priced) details.push({ l: "Priced at", v: priced });
   return { title: s.title(f).slice(0, 200), qty: 1,
     unitPkr: Math.round((Number(f.salePkr) || 0) * 100) / 100,
-    details };
+    details, ...(rowId ? { postingRowId: rowId } : {}) };
 }
 
 /** What the console is shown of one stored row. */
@@ -598,6 +619,17 @@ function publicRow(id, d, invoice, submittedPkr) {
     reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({
       invoice: x.invoice || "", by: x.byName || x.by || "", at: x.at || "",
       reason: x.reason || "" })),
+    // Every correction made after posting: who, when, what changed.
+    edits: (Array.isArray(r.edits) ? r.edits : []).map((x) => ({
+      by: x.byName || x.by || "", at: x.at || "",
+      reason: x.reason || "", changed: Array.isArray(x.changed)
+        ? x.changed.map(String) : [],
+      fromAgent: (x.from || {}).agentName || "",
+      toAgent: (x.to || {}).agentName || "",
+      fromAmountPkr: Number((x.from || {}).amountPkr) || 0,
+      toAmountPkr: Number((x.to || {}).amountPkr) || 0,
+      fromInvoice: (x.from || {}).invoice || "",
+      toInvoice: (x.to || {}).invoice || "" })),
     missing: missingOf(r.service, r.fields), reasons: postReasons(r),
     postError: r.postError && !(r.posting && r.posting.invoice)
       ? String(r.postError.reason || "") : "",
@@ -614,5 +646,5 @@ function publicRow(id, d, invoice, submittedPkr) {
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
-  isExampleRow,
+  isExampleRow, statusForInvoice, lineIndexForRow,
   withOverrides, summarise, cleanFx, fxNote };

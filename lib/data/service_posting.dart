@@ -178,6 +178,10 @@ class PostingRow {
     required this.payment,
     required this.block,
     this.reversals = const [],
+    this.edits = const [],
+    this.invoiceTotalPkr = 0,
+    this.allocatedBy = '',
+    this.allocatedAt = '',
     this.reasons = const [],
     this.missing = const [],
     this.postError = '',
@@ -226,6 +230,14 @@ class PostingRow {
   /// Earlier postings of this row that were reversed.
   final List<PostingReversal> reversals;
 
+  /// Corrections made after posting: who, when, what changed.
+  final List<PostingEdit> edits;
+
+  /// The whole invoice this row sits on, and who allocated the row.
+  final num invoiceTotalPkr;
+  final String allocatedBy;
+  final String allocatedAt;
+
   bool get failed => state != 'imported';
   bool get posted => invoice.isNotEmpty;
   bool get ready => !failed && !posted && block.isEmpty;
@@ -270,6 +282,13 @@ class PostingRow {
         for (final x in (m['reversals'] as List? ?? const []))
           PostingReversal.fromJson(Map<String, dynamic>.from(x as Map)),
       ],
+      edits: [
+        for (final x in (m['edits'] as List? ?? const []))
+          PostingEdit.fromJson(Map<String, dynamic>.from(x as Map)),
+      ],
+      invoiceTotalPkr: (m['invoiceTotalPkr'] as num?) ?? 0,
+      allocatedBy: '${m['allocatedBy'] ?? ''}',
+      allocatedAt: '${m['allocatedAt'] ?? ''}',
     );
   }
 }
@@ -294,6 +313,46 @@ class PostingReversal {
       '${m['byName'] ?? m['by'] ?? ''}',
       '${m['at'] ?? ''}',
       '${m['reason'] ?? ''}');
+}
+
+/// One correction to a posted entry: who, when, what changed, and the
+/// account and amount before and after.
+class PostingEdit {
+  const PostingEdit({
+    required this.by,
+    required this.at,
+    required this.reason,
+    required this.changed,
+    required this.fromAgent,
+    required this.toAgent,
+    required this.fromAmountPkr,
+    required this.toAmountPkr,
+    required this.fromInvoice,
+    required this.toInvoice,
+  });
+  final String by;
+  final String at;
+  final String reason;
+  final List<String> changed;
+  final String fromAgent;
+  final String toAgent;
+  final num fromAmountPkr;
+  final num toAmountPkr;
+  final String fromInvoice;
+  final String toInvoice;
+
+  factory PostingEdit.fromJson(Map<String, dynamic> m) => PostingEdit(
+        by: '${m['by'] ?? ''}',
+        at: '${m['at'] ?? ''}',
+        reason: '${m['reason'] ?? ''}',
+        changed: [for (final e in (m['changed'] as List? ?? const [])) '$e'],
+        fromAgent: '${m['fromAgent'] ?? ''}',
+        toAgent: '${m['toAgent'] ?? ''}',
+        fromAmountPkr: (m['fromAmountPkr'] as num?) ?? 0,
+        toAmountPkr: (m['toAmountPkr'] as num?) ?? 0,
+        fromInvoice: '${m['fromInvoice'] ?? ''}',
+        toInvoice: '${m['toInvoice'] ?? ''}',
+      );
 }
 
 class PostingBatch {
@@ -471,6 +530,18 @@ abstract class ServicePostingApi {
 
   /// Reverses the whole posting of [invoice]; returns the rows put back.
   Future<int> reverse(String invoice, String reason);
+
+  /// Corrects one posted entry: details, selling rate, vendor cost or
+  /// the account itself. The invoice, sale voucher, vendor bill and
+  /// the entry move together on the server. [cost] null with
+  /// [clearCost] takes the vendor cost off; omitting both keeps it.
+  Future<({String invoice, String agentName, num amountPkr, bool moved})>
+      editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          bool clearCost = false,
+          String reason = ''});
 }
 
 /// A price typed in another currency and the ROE it was turned at.
@@ -680,6 +751,32 @@ class HttpServicePostingApi implements ServicePostingApi {
     final m = await _call('/admin/posting/reverse',
         body: {'invoice': invoice, 'reason': reason});
     return _i(m['rows']);
+  }
+
+  @override
+  Future<({String invoice, String agentName, num amountPkr, bool moved})>
+      editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          bool clearCost = false,
+          String reason = ''}) async {
+    final m = await _call('/admin/posting/edit-posted', body: {
+      'id': id,
+      'agentId': agentId,
+      'fields': fields,
+      if (clearCost)
+        'cost': null
+      else if (cost != null)
+        'cost': {'vendorId': cost.vendorId, 'costPkr': cost.costPkr},
+      if (reason.isNotEmpty) 'reason': reason,
+    });
+    return (
+      invoice: '${m['invoice'] ?? ''}',
+      agentName: '${m['agentName'] ?? ''}',
+      amountPkr: _amt(m['amountPkr']),
+      moved: m['moved'] == true,
+    );
   }
 }
 

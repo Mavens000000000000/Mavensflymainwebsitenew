@@ -57,7 +57,9 @@ const _steps = [
       'These rows have an account and a rate. Tick them and post; each '
           'becomes an invoice on that agent or customer account.'),
   _Step('posted', 'DONE', 'Step 5 · Posted',
-      'Posted rows with their invoice and payment status. A posting can be '
+      'Posted rows with their invoice and payment status. Click a row '
+          'to view it whole and edit it — account, rate and details; '
+          'the invoice and ledger move with it. A posting can also be '
           'reversed with a reason.'),
 ];
 
@@ -538,6 +540,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (saved == true) await _load(quiet: true);
   }
 
+  /// View: the whole entry in one popup, with Edit inside it. A posted
+  /// entry is edited there too — account, rate, details, vendor cost —
+  /// and the invoice and ledger move with it (owner, 21 Dec).
+  Future<void> _viewRow(PostingRow row) async {
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) =>
+            _EntryDialog(row: row, board: _board!, api: _api));
+    if (done == null || !mounted) return;
+    _say(done);
+    await _load(quiet: true);
+  }
+
   Future<void> _payments(PostingRow row) async {
     final snap = await FirebaseFirestore.instance
         .doc('invoices/${row.invoice}')
@@ -919,6 +934,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       : _picked.add(r.id)),
                   onTickAll: _tickAllShown,
                   onEdit: b.canImport ? _edit : null,
+                  onView: _viewRow,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
                 );
@@ -1004,6 +1020,7 @@ class _Table extends StatelessWidget {
     required this.onTick,
     required this.onTickAll,
     required this.onEdit,
+    required this.onView,
     required this.onPayments,
     required this.onReverse,
   });
@@ -1014,6 +1031,7 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow) onTick;
   final VoidCallback onTickAll;
   final void Function(PostingRow)? onEdit;
+  final void Function(PostingRow) onView;
   final void Function(PostingRow) onPayments;
   final void Function(PostingRow)? onReverse;
 
@@ -1022,7 +1040,7 @@ class _Table extends StatelessWidget {
     final cols = keyFields(board).take(5).toList();
     // Wide enough for "Passenger name" and "Passport number" in full.
     const wField = 150.0;
-    final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 96;
+    final width = 44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 144;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -1068,7 +1086,7 @@ class _Table extends StatelessWidget {
                 cell(260, txt('Reason for not posting', head: true)),
                 cell(400, txt('Status', head: true)),
                 cell(180, txt('Posting reference', head: true)),
-                const SizedBox(width: 96),
+                const SizedBox(width: 144),
               ]),
             ),
             Expanded(
@@ -1080,7 +1098,7 @@ class _Table extends StatelessWidget {
                   final on = picked.contains(r.id);
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
-                    onTap: r.posted ? null : () => onTick(r),
+                    onTap: r.posted ? () => onView(r) : () => onTick(r),
                     child: Container(
                       decoration: BoxDecoration(
                           color: on ? cc.ink50 : null,
@@ -1184,34 +1202,38 @@ class _Table extends StatelessWidget {
                                     child: txt(r.invoice))
                                 : txt('—')),
                         SizedBox(
-                          width: 96,
-                          child: r.posted
-                              ? Row(children: [
-                                  IconButton(
-                                      key: ValueKey('posting-pay-${r.id}'),
-                                      tooltip: 'Payments on ${r.invoice}',
-                                      icon: const Icon(
-                                          Icons.payments_outlined,
-                                          size: 18),
-                                      onPressed: () => onPayments(r)),
-                                  if (onReverse != null && r.paidPkr == 0)
-                                    IconButton(
-                                        key: ValueKey(
-                                            'posting-reverse-${r.id}'),
-                                        tooltip:
-                                            'Reverse posting ${r.invoice}',
-                                        icon: const Icon(Icons.undo,
-                                            size: 18),
-                                        onPressed: () => onReverse!(r)),
-                                ])
-                              : onEdit == null
-                                  ? null
-                                  : IconButton(
-                                      key: ValueKey('posting-edit-${r.id}'),
-                                      tooltip: 'Correct this row',
-                                      icon: const Icon(Icons.edit_outlined,
-                                          size: 18),
-                                      onPressed: () => onEdit!(r)),
+                          width: 144,
+                          child: Row(children: [
+                            IconButton(
+                                key: ValueKey('posting-view-${r.id}'),
+                                tooltip: 'View entry',
+                                icon: const Icon(Icons.visibility_outlined,
+                                    size: 18),
+                                onPressed: () => onView(r)),
+                            if (r.posted) ...[
+                              IconButton(
+                                  key: ValueKey('posting-pay-${r.id}'),
+                                  tooltip: 'Payments on ${r.invoice}',
+                                  icon: const Icon(Icons.payments_outlined,
+                                      size: 18),
+                                  onPressed: () => onPayments(r)),
+                              if (onReverse != null && r.paidPkr == 0)
+                                IconButton(
+                                    key: ValueKey(
+                                        'posting-reverse-${r.id}'),
+                                    tooltip:
+                                        'Reverse posting ${r.invoice}',
+                                    icon:
+                                        const Icon(Icons.undo, size: 18),
+                                    onPressed: () => onReverse!(r)),
+                            ] else if (onEdit != null)
+                              IconButton(
+                                  key: ValueKey('posting-edit-${r.id}'),
+                                  tooltip: 'Correct this row',
+                                  icon: const Icon(Icons.edit_outlined,
+                                      size: 18),
+                                  onPressed: () => onEdit!(r)),
+                          ]),
                         ),
                       ]),
                     ),
@@ -1222,6 +1244,339 @@ class _Table extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// View one entry whole, and edit it in the same popup. Posted entries
+/// are editable by Accounts staff, the Accounts Manager and the CEO
+/// (board.canPost): account, selling rate, every detail and the vendor
+/// cost; the server moves the invoice, sale voucher and vendor bill
+/// with the entry, and keeps the correction in its history. Everyone
+/// else sees the detail only.
+class _EntryDialog extends StatefulWidget {
+  const _EntryDialog(
+      {required this.row, required this.board, required this.api});
+  final PostingRow row;
+  final PostingBoard board;
+  final ServicePostingApi api;
+
+  @override
+  State<_EntryDialog> createState() => _EntryDialogState();
+}
+
+class _EntryDialogState extends State<_EntryDialog> {
+  bool _editing = false;
+  bool _saving = false;
+  String _error = '';
+  late String _agentId = widget.row.agentId;
+  late String _vendorId = widget.row.costVendorId;
+  late final _c = {
+    for (final f in widget.board.fields)
+      if (f.key != 'agent')
+        f.key: TextEditingController(
+            text: f.key == 'salePkr' && widget.row.salePkr == 0
+                ? ''
+                : widget.row.text(f.key)),
+  };
+  late final _cost = TextEditingController(
+      text: widget.row.costPkr > 0 ? '${widget.row.costPkr}' : '');
+  final _reason = TextEditingController();
+
+  PostingRow get r => widget.row;
+  bool get _canEdit => r.posted ? widget.board.canPost : widget.board.canImport;
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    _cost.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  String _when(String at) => at.length >= 16
+      ? '${at.substring(0, 10)} ${at.substring(11, 16)}'
+      : at;
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      final fields = {for (final e in _c.entries) e.key: e.value.text};
+      if (r.posted) {
+        final costPkr = num.tryParse(_cost.text.replaceAll(',', '')) ?? 0;
+        final done = await widget.api.editPosted(r.id,
+            agentId: _agentId,
+            fields: fields,
+            cost: _vendorId.isEmpty
+                ? null
+                : (vendorId: _vendorId, costPkr: costPkr),
+            clearCost: _vendorId.isEmpty && r.costVendorId.isNotEmpty,
+            reason: _reason.text.trim());
+        if (!mounted) return;
+        Navigator.pop(
+            context,
+            done.moved
+                ? 'Moved to ${done.agentName}: invoice ${done.invoice}, '
+                    '${moneyPkr(done.amountPkr)}. The old account no '
+                    'longer carries this entry.'
+                : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
+                    '${moneyPkr(done.amountPkr)}.');
+      } else {
+        final errors = await widget.api.update(r.id, fields);
+        if (errors.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              _error = errors.join(' ');
+              _saving = false;
+            });
+          }
+          return;
+        }
+        if (_agentId != r.agentId) {
+          await widget.api.allocate([r.id], _agentId);
+        }
+        if (!mounted) return;
+        Navigator.pop(context, 'Entry saved.');
+      }
+    } on PostingFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  Widget _detail(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+              width: 170,
+              child: Text(label,
+                  style: AppType.bodySmall(color: cc.textSecondary))),
+          Expanded(
+              child: Text(value.isEmpty ? '—' : value,
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w600))),
+        ]),
+      );
+
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 4),
+        child: Text(title,
+            style: AppType.eyebrow(color: cc.textTertiary)),
+      );
+
+  List<Widget> _viewBody() {
+    final b = widget.board;
+    return [
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        postingBadge(r.posting),
+        if (r.payment.isNotEmpty) postingBadge(r.payment),
+        if (!r.posted && r.allocation.isNotEmpty)
+          postingBadge(r.allocation),
+      ]),
+      _section('TRAVELLER'),
+      for (final f in b.fields)
+        if (f.key != 'agent' && f.key != 'salePkr')
+          _detail(f.label, r.text(f.key)),
+      _section('ACCOUNT & AMOUNT'),
+      _detail('Account', r.agentName),
+      _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
+      if (r.costVendor.isNotEmpty)
+        _detail('Vendor cost',
+            '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
+      if (r.posted) ...[
+        _section('POSTING'),
+        _detail('Invoice', r.invoice),
+        _detail('Posting reference', r.postingRef),
+        _detail('Posted by', '${r.postedBy} · ${_when(r.postedAt)}'),
+        _detail('Invoice total', moneyPkr(r.invoiceTotalPkr)),
+        _detail('Paid on invoice', moneyPkr(r.paidPkr)),
+        _detail('Balance on invoice',
+            moneyPkr(r.invoiceTotalPkr - r.paidPkr)),
+      ],
+      _section('IMPORT'),
+      _detail('Imported by', '${r.importedBy} · ${_when(r.importedAt)}'),
+      if (r.allocatedBy.isNotEmpty)
+        _detail(
+            'Allocated by', '${r.allocatedBy} · ${_when(r.allocatedAt)}'),
+      if (r.edits.isNotEmpty) ...[
+        _section('CORRECTIONS'),
+        for (final e in r.edits)
+          _detail(
+              '${e.by} · ${_when(e.at)}',
+              '${e.fromAgent} ${moneyPkr(e.fromAmountPkr)} '
+                  '(${e.fromInvoice}) to ${e.toAgent} '
+                  '${moneyPkr(e.toAmountPkr)} (${e.toInvoice})'
+                  '${e.changed.isEmpty ? '' : ' · changed ${e.changed.join(', ')}'}'
+                  '${e.reason.isEmpty ? '' : ' · ${e.reason}'}'),
+      ],
+      if (r.reversals.isNotEmpty) ...[
+        _section('REVERSED BEFORE'),
+        for (final x in r.reversals)
+          _detail('${x.by} · ${_when(x.at)}',
+              '${x.invoice} reversed: ${x.reason}'),
+      ],
+      if (r.posted && !_canEdit)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Text(
+              'View only. Accounts staff, the Accounts Manager or the '
+              'CEO can edit a posted entry.',
+              key: const ValueKey('posting-entry-view-only'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ),
+    ];
+  }
+
+  List<Widget> _editBody() {
+    final b = widget.board;
+    final accounts = [...b.agents, ...b.customers];
+    return [
+      if (_error.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(_error,
+              key: const ValueKey('posting-entry-error'),
+              style: AppType.bodySmall(color: cc.error)),
+        ),
+      if (r.posted)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+              'Saving moves the invoice and ledger with this entry. '
+              'Move it to another account and it leaves '
+              '${r.agentName} at once; change the rate and the invoice, '
+              'statement and balance take the new amount. Nothing is '
+              'duplicated, and the correction is kept in the entry\'s '
+              'history.',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ),
+      DropdownButtonFormField<String>(
+        key: const ValueKey('posting-entry-agent'),
+        initialValue: accounts.any((a) => a.id == _agentId) ? _agentId : '',
+        isDense: true,
+        decoration: const InputDecoration(
+            isDense: true, labelText: 'Agent / customer account'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('Choose account')),
+          for (final a in accounts)
+            DropdownMenuItem(value: a.id, child: Text(a.label)),
+        ],
+        onChanged: (v) => setState(() => _agentId = v ?? ''),
+      ),
+      const SizedBox(height: 8),
+      for (final f in b.fields)
+        if (f.key != 'agent' && f.type == 'gender')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _GenderPick(
+                key: ValueKey('posting-entry-${f.key}'),
+                label: f.label,
+                controller: _c[f.key]!),
+          )
+        else if (f.key != 'agent')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: TextField(
+              key: ValueKey('posting-entry-${f.key}'),
+              controller: _c[f.key],
+              keyboardType: f.type == 'money'
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : TextInputType.text,
+              decoration: InputDecoration(
+                  isDense: true,
+                  labelText:
+                      '${f.label}${f.required ? ' *' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
+            ),
+          ),
+      if (r.posted && b.vendors.isNotEmpty) ...[
+        DropdownButtonFormField<String>(
+          key: const ValueKey('posting-entry-vendor'),
+          initialValue:
+              b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
+          isDense: true,
+          decoration: const InputDecoration(
+              isDense: true, labelText: 'Vendor (cost)'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('No vendor cost')),
+            for (final v in b.vendors)
+              DropdownMenuItem(value: v.id, child: Text(v.label)),
+          ],
+          onChanged: (v) => setState(() => _vendorId = v ?? ''),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('posting-entry-cost'),
+          controller: _cost,
+          keyboardType:
+              const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+              isDense: true, labelText: 'Vendor cost (PKR)'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('posting-entry-reason'),
+          controller: _reason,
+          decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'Reason for this correction (kept in history)'),
+        ),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = r.text('name');
+    return AlertDialog(
+      title: Text(
+          '${name.isEmpty ? 'Entry' : name} · '
+          '${kPostingServices[widget.board.service] ?? widget.board.service}'
+          '${r.posted ? ' · ${r.invoice}' : ''}',
+          key: const ValueKey('posting-entry-title')),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _editing ? _editBody() : _viewBody()),
+        ),
+      ),
+      actions: [
+        if (_editing)
+          TextButton(
+              key: const ValueKey('posting-entry-back'),
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                        _editing = false;
+                        _error = '';
+                      }),
+              child: const Text('Back to view')),
+        TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('Close')),
+        if (!_editing && _canEdit)
+          FilledButton.icon(
+              key: const ValueKey('posting-entry-edit'),
+              onPressed: () => setState(() => _editing = true),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit')),
+        if (_editing)
+          FilledButton(
+              key: const ValueKey('posting-entry-save'),
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Save changes')),
+      ],
     );
   }
 }

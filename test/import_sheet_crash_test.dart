@@ -99,6 +99,16 @@ class _Api implements ServicePostingApi {
   Future<int> reverse(String invoice, String reason) async => 0;
 
   @override
+  Future<({String invoice, String agentName, num amountPkr, bool moved})>
+      editPosted(String id,
+              {required String agentId,
+              required Map<String, String> fields,
+              ({String vendorId, num costPkr})? cost,
+              bool clearCost = false,
+              String reason = ''}) async =>
+          (invoice: '', agentName: '', amountPkr: 0, moved: false);
+
+  @override
   Future<PostingSummary> summary() async => PostingSummary(
     all: PostingCount(total: rows.length, unposted: rows.length),
     services: {'visa': PostingCount(unposted: rows.length)},

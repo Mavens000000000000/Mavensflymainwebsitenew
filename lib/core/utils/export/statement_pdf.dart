@@ -656,7 +656,7 @@ String _groupSentence(_ServiceGroup g) {
     ].join(' ');
     final routeText = route.isEmpty
         ? ''
-        : ' from ${route.replaceAll(' → ', ' to ')}';
+        : ' from ${route.replaceAll(' \u2192 ', ' to ')}';
     final dateText = date.isEmpty ? '' : ', departing on ${_longDate(date)}';
     return 'Air tickets were issued for $names'
         '${on.isEmpty ? '' : ' on $on'}$routeText$dateText.';
@@ -669,7 +669,7 @@ String _groupSentence(_ServiceGroup g) {
     final v = vehicle.isEmpty ? 'A vehicle' : 'A $vehicle';
     final routeText = route.isEmpty
         ? ''
-        : ' from ${route.replaceAll(' → ', ' to ')}';
+        : ' from ${route.replaceAll(' \u2192 ', ' to ')}';
     final dateText = date.isEmpty ? '' : ' on ${_longDate(date)}';
     return '$v transferred $who$routeText$dateText.';
   }

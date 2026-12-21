@@ -15,7 +15,10 @@ import 'package:mavensfly/features/admin/traveller_lists.dart'
 PostingRow _row(String id, String name,
         {String agent = '', int sale = 45000, String invoice = '',
         String state = 'imported', String payment = '',
-        List<String> missing = const []}) =>
+        List<String> missing = const [],
+        List<PostingEdit> edits = const [],
+        num invoiceTotal = 0,
+        num paid = 0}) =>
     PostingRow(
       id: id,
       missing: missing,
@@ -36,7 +39,9 @@ PostingRow _row(String id, String name,
       invoice: invoice,
       postedBy: invoice.isEmpty ? '' : 'accounts@x',
       postedAt: invoice.isEmpty ? '' : '2026-12-12T09:00:00Z',
-      paidPkr: 0,
+      paidPkr: paid,
+      edits: edits,
+      invoiceTotalPkr: invoiceTotal,
       importStatus: state == 'failed' ? 'Failed' : 'Imported',
       allocation: state == 'failed'
           ? ''
@@ -79,7 +84,12 @@ class _FakeApi implements ServicePostingApi {
           ['']
         ],
         rows: rows,
-        agents: const [PostingAgent('AG1', 'Al Noor Travels')],
+        agents: const [
+          PostingAgent('AG1', 'Al Noor Travels'),
+          PostingAgent('AG2', 'Gill Travel'),
+        ],
+        customers: const [PostingAgent('CU1', 'Walk-in Customer')],
+        vendors: const [PostingAgent('VN1', 'kashif MTTL')],
         batches: const [
           PostingBatch('group.xlsx', 'Nida', '2026-12-12T08:00:00Z', 4, 3, 1, 0)
         ],
@@ -126,6 +136,44 @@ class _FakeApi implements ServicePostingApi {
             : r,
     ];
     return 2;
+  }
+
+  @override
+  Future<({String invoice, String agentName, num amountPkr, bool moved})>
+      editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          bool clearCost = false,
+          String reason = ''}) async {
+    final names = {
+      'AG1': 'Al Noor Travels',
+      'AG2': 'Gill Travel',
+      'CU1': 'Walk-in Customer'
+    };
+    final sale = int.tryParse(fields['salePkr'] ?? '') ?? 0;
+    calls.add('editPosted $id agent=$agentId sale=$sale '
+        'cost=${cost?.vendorId}/${cost?.costPkr} clear=$clearCost '
+        'reason=$reason');
+    final before = rows.firstWhere((r) => r.id == id);
+    final moved = agentId != before.agentId;
+    rows = [
+      for (final r in rows)
+        r.id == id
+            ? _row(r.id, fields['name'] ?? r.text('name'),
+                agent: names[agentId] ?? '',
+                sale: sale,
+                invoice: moved ? 'MF-INV-20261221-0009' : r.invoice,
+                payment: 'Payment Pending',
+                invoiceTotal: sale)
+            : r,
+    ];
+    return (
+      invoice: moved ? 'MF-INV-20261221-0009' : before.invoice,
+      agentName: names[agentId] ?? '',
+      amountPkr: sale,
+      moved: moved,
+    );
   }
 
   @override
@@ -639,6 +687,93 @@ void main() {
       await t.tap(find.byKey(const ValueKey('posting-edit-save')));
       await t.pumpAndSettle();
       expect(api.saved['gender'], 'X');
+    });
+  });
+
+  group('posted entry view and edit (owner, 21 Dec)', () {
+    List<PostingRow> posted() => [
+          _row('1', 'Ali Raza',
+              agent: 'Al Noor Travels',
+              invoice: 'MF-INV-1',
+              payment: 'Payment Pending',
+              invoiceTotal: 90000,
+              edits: const [
+                PostingEdit(
+                    by: 'accounts@x',
+                    at: '2026-12-20T10:00:00Z',
+                    reason: 'rate corrected',
+                    changed: ['Sale amount (PKR)'],
+                    fromAgent: 'Al Noor Travels',
+                    toAgent: 'Al Noor Travels',
+                    fromAmountPkr: 47000,
+                    toAmountPkr: 45000,
+                    fromInvoice: 'MF-INV-1',
+                    toInvoice: 'MF-INV-1'),
+              ]),
+          _row('2', 'Sara Raza',
+              agent: 'Al Noor Travels',
+              invoice: 'MF-INV-1',
+              payment: 'Payment Pending',
+              invoiceTotal: 90000),
+        ];
+
+    Future<void> openPosted(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('posting-view-posted')));
+      await t.pump();
+      await t.ensureVisible(find.byKey(const ValueKey('posting-view-1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-view-1')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('view shows the whole posted entry and its history',
+        (t) async {
+      await _pump(t, posted());
+      await openPosted(t);
+      expect(find.byKey(const ValueKey('posting-entry-title')),
+          findsOneWidget);
+      expect(find.text('TRAVELLER'), findsOneWidget);
+      expect(find.text('ACCOUNT & AMOUNT'), findsOneWidget);
+      expect(find.text('POSTING'), findsOneWidget);
+      expect(find.text('CORRECTIONS'), findsOneWidget);
+      expect(find.textContaining('rate corrected'), findsOneWidget);
+      expect(find.textContaining('PKR 90,000'), findsWidgets);
+      expect(find.byKey(const ValueKey('posting-entry-edit')),
+          findsOneWidget);
+    });
+
+    testWidgets('edit inside view moves the entry to another agent and '
+        'changes the rate', (t) async {
+      final api = await _pump(t, posted());
+      await openPosted(t);
+      await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-entry-agent')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gill Travel').last);
+      await t.pumpAndSettle();
+      await t.enterText(
+          find.byKey(const ValueKey('posting-entry-salePkr')), '40000');
+      await t.ensureVisible(
+          find.byKey(const ValueKey('posting-entry-reason')));
+      await t.enterText(
+          find.byKey(const ValueKey('posting-entry-reason')), 'wrong agent');
+      await t.tap(find.byKey(const ValueKey('posting-entry-save')));
+      await t.pumpAndSettle();
+      expect(api.calls.last,
+          'editPosted 1 agent=AG2 sale=40000 cost=null/null '
+          'clear=false reason=wrong agent');
+      expect(find.textContaining('Moved to Gill Travel'), findsOneWidget);
+    });
+
+    testWidgets('a login that cannot post sees the entry view only',
+        (t) async {
+      await _pump(t, posted(), canPost: false);
+      await openPosted(t);
+      expect(find.byKey(const ValueKey('posting-entry-view-only')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('posting-entry-edit')),
+          findsNothing);
     });
   });
 }

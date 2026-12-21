@@ -1,0 +1,236 @@
+// Owner, 21 Dec: Posting Center posted entry — View popup with the
+// whole detail and Edit inside it (account move, rate, details,
+// vendor cost). Screenshots for approval, production console theme.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/traveller_lists.dart'
+    show travellerFilePickerProvider;
+
+PostingRow _posted(String id, String name, String passport) => PostingRow(
+      id: id,
+      line: int.parse(id),
+      fields: {
+        'name': name,
+        'passportNumber': passport,
+        'nationality': 'Pakistan',
+        'country': 'Saudi Arabia',
+        'visaType': 'Umrah',
+        'gender': 'Male',
+        'travelDate': '2026-12-24',
+        'returnDate': '2027-01-08',
+        'salePkr': 45000,
+      },
+      errors: const [],
+      state: 'imported',
+      agentId: 'AG1',
+      agentName: 'Al Noor Travels',
+      importedAt: '2026-12-20T08:00:00Z',
+      importedBy: 'accounts@mavensflytravel.com',
+      source: 'visas-dec.xlsx',
+      postingRef: 'MF-PST-20261220-0004',
+      invoice: 'MF-INV-20261220-0007',
+      postedBy: 'Accounts Manager',
+      postedAt: '2026-12-20T11:30:00Z',
+      paidPkr: 50000,
+      invoiceTotalPkr: 135000,
+      importStatus: 'Imported',
+      allocation: 'Allocated',
+      posting: 'Posted to Agent Account',
+      payment: 'Partially Paid',
+      block: '',
+      costVendorId: 'VN1',
+      costVendor: 'kashif MTTL',
+      costPkr: 36190,
+      allocatedBy: 'accounts@mavensflytravel.com',
+      allocatedAt: '2026-12-20T09:00:00Z',
+      edits: const [
+        PostingEdit(
+            by: 'CEO',
+            at: '2026-12-21T10:15:00Z',
+            reason: 'rate corrected',
+            changed: ['Sale amount (PKR)'],
+            fromAgent: 'Al Noor Travels',
+            toAgent: 'Al Noor Travels',
+            fromAmountPkr: 47000,
+            toAmountPkr: 45000,
+            fromInvoice: 'MF-INV-20261220-0007',
+            toInvoice: 'MF-INV-20261220-0007'),
+      ],
+    );
+
+class _Api implements ServicePostingApi {
+  final rows = [
+    _posted('1', 'Ali Raza', 'AB1234567'),
+    _posted('2', 'Sara Raza', 'CD7654321'),
+    _posted('3', 'Bilal Khan', 'EF9876543'),
+  ];
+
+  @override
+  Future<PostingBoard> board(String service) async => PostingBoard(
+        service: service,
+        fields: const [
+          PostingField('name', 'Passenger name', 'text', true),
+          PostingField('passportNumber', 'Passport number', 'passport', true),
+          PostingField('nationality', 'Nationality', 'text', false,
+              need: true),
+          PostingField('country', 'Visa country', 'text', false, need: true),
+          PostingField('visaType', 'Visa type', 'text', true),
+          PostingField('gender', 'Gender', 'gender', false, need: true),
+          PostingField('travelDate', 'Travel date', 'date', false),
+          PostingField('returnDate', 'Return date', 'date', false),
+          PostingField('agent', 'Agent', 'text', false),
+          PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+          PostingField('note', 'Note', 'text', false),
+        ],
+        template: const [
+          ['Passenger name'],
+          [''],
+        ],
+        rows: rows,
+        agents: const [
+          PostingAgent('AG1', 'Al Noor Travels', code: 'AG-0001'),
+          PostingAgent('AG2', 'Gill Travel', code: 'AG-0002'),
+        ],
+        customers: const [
+          PostingAgent('CU1', 'Walk-in Customer', code: 'CU-0001')
+        ],
+        vendors: const [PostingAgent('VN1', 'kashif MTTL', code: 'VN-0007')],
+        batches: const [],
+        services: const ['visa', 'ticket', 'hotel', 'transport'],
+        canImport: true,
+        canPost: true,
+      );
+
+  @override
+  Future<PostingSummary> summary() async => const PostingSummary(
+      all: PostingCount(total: 3, posted: 3),
+      services: {'visa': PostingCount(total: 3, posted: 3)},
+      labels: {'visa': 'Visa'});
+
+  @override
+  Future<({String invoice, String agentName, num amountPkr, bool moved})>
+      editPosted(String id,
+              {required String agentId,
+              required Map<String, String> fields,
+              ({String vendorId, num costPkr})? cost,
+              bool clearCost = false,
+              String reason = ''}) async =>
+          (invoice: 'MF-INV-20261220-0007',
+              agentName: 'Al Noor Travels',
+              amountPkr: 45000,
+              moved: false);
+
+  @override
+  Future<ImportResult> import(String service, String source,
+          List<List<String>> table,
+          {required bool dryRun}) async =>
+      const ImportResult(0, 0, 0, 0, []);
+
+  @override
+  Future<List<String>> update(String id, Map<String, String> fields) async =>
+      const [];
+
+  @override
+  Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
+          {bool reject = false}) async =>
+      (done: ids.length, skipped: 0);
+
+  @override
+  Future<PostingOutcome> post(List<String> ids,
+          {String agentId = '',
+          Map<String, num> rates = const {},
+          Map<String, ({String vendorId, num costPkr})> costs = const {},
+          Map<String, PostingFx> rateFx = const {},
+          Map<String, PostingFx> costFx = const {},
+          String departure = '',
+          String returnDate = ''}) async =>
+      const PostingOutcome(postings: [], already: 0);
+
+  @override
+  Future<int> reverse(String invoice, String reason) async => 0;
+}
+
+Future<void> _loadFonts() async {
+  Future<void> load(String family, String file) async {
+    final loader = FontLoader(family)
+      ..addFont(File('assets/google_fonts/$file')
+          .readAsBytes()
+          .then((b) => ByteData.view(b.buffer)));
+    await loader.load();
+  }
+
+  await load('Inter', 'Inter-Regular.ttf');
+  await load('Roboto', 'Inter-Regular.ttf');
+  await load('Inter_w400', 'Inter-Regular.ttf');
+  await load('Inter_w500', 'Inter-Medium.ttf');
+  await load('Inter_w600', 'Inter-SemiBold.ttf');
+  await load('Inter_w700', 'Inter-Bold.ttf');
+  final icons = FontLoader('MaterialIcons')
+    ..addFont(File(
+            '${Platform.environment['HOME']}/flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
+        .readAsBytes()
+        .then((b) => ByteData.view(b.buffer)));
+  await icons.load();
+}
+
+Future<void> _shot(WidgetTester t, String name) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')));
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    Directory('../screenshots').createSync(recursive: true);
+    File('../screenshots/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+void main() {
+  testWidgets('posted list, view popup, edit inside view', (t) async {
+    await t.runAsync(_loadFonts);
+    t.view.physicalSize = const Size(1600, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(_Api()),
+        travellerFilePickerProvider.overrideWithValue(() async =>
+            (name: 'visas.csv', bytes: Uint8List(0))),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: const Scaffold(body: ServicePostingScreen()),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-view-posted')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-view-1')), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('posting-view-1')));
+    await t.pumpAndSettle();
+    await _shot(t, '01-posted-list-view-button.png');
+    await t.tap(find.byKey(const ValueKey('posting-view-1')));
+    await t.pumpAndSettle();
+    expect(find.text('ACCOUNT & AMOUNT'), findsOneWidget);
+    expect(find.byKey(const ValueKey('posting-entry-edit')), findsOneWidget);
+    await _shot(t, '02-view-popup-full-detail.png');
+    await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-entry-agent')), findsOneWidget);
+    expect(find.byKey(const ValueKey('posting-entry-save')), findsOneWidget);
+    await _shot(t, '03-edit-inside-view.png');
+  });
+}
