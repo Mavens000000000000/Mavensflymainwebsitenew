@@ -305,6 +305,46 @@ void main() {
     }
   });
 
+  group('What the server keeps beside a stay an invoice lists (D17)', () {
+    const kept = {
+      'header': {'customerName': 'Sample Agency'},
+      'inv1': {'invoice': 'MF-INV-270101-1001', 'by': 'sync'},
+    };
+    ConfirmedBooking stored(Object? raw) => ConfirmedBooking.fromMap('B1', {
+          'number': 'B1',
+          'customerName': 'Sample Agency',
+          'invoiceStays': ?raw,
+        });
+
+    test('it is read, and carried by every copy and derivation', () {
+      final b = stored(kept);
+      expect(b.invoiceStays, kept);
+      expect(b.copyWith(notes: 'Late arrival').invoiceStays, kept);
+      expect(rederiveBooking(b, now: _now).invoiceStays, kept);
+      expect(
+          (withStage(b, BookingStage.travelling) as FreshNext)
+              .next
+              .invoiceStays,
+          kept);
+    });
+
+    test('no save of the console ever writes it', () {
+      final b = stored(kept);
+      expect(b.toMap().containsKey('invoiceStays'), isFalse);
+      expect(rederiveBooking(b, now: _now).toMap().containsKey('invoiceStays'),
+          isFalse);
+    });
+
+    test('a booking without it, or with something else in its place, still '
+        'opens', () {
+      for (final odd in [null, 'MF-INV-1', 7, const ['inv1'], true]) {
+        final b = stored(odd);
+        expect(b.invoiceStays, isEmpty, reason: '$odd');
+        expect(b.customerName, 'Sample Agency', reason: '$odd');
+      }
+    });
+  });
+
   group('The six changes of 3.9.5, applied to the FRESH booking', () {
     const first = BookingCancellation(
       by: 'omar.farooq@example.test',

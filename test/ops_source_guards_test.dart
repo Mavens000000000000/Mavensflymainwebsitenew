@@ -597,4 +597,16 @@ int f(String a) { // a comment with ( and '
     expect(repo.contains('otherCosts'), isFalse);
     expect(repo.contains('costPkr'), isFalse);
   });
+
+  test('15. toMap() of a booking never writes invoiceStays (D17)', () {
+    final code = _code(_read('lib/data/models/booking_crm.dart'));
+    final at = code.indexOf('class ConfirmedBooking');
+    final sig = code.indexOf('Map<String, dynamic> toMap()', at);
+    final body = _bodyOf(code.substring(sig), 'Map<String, dynamic> toMap()',
+        opener: '=> {');
+    expect(body, contains("'number'"), reason: 'the body was found');
+    expect(body.contains("'invoiceStays'"), isFalse);
+    // It is read once, by fromMap: with a type test, never a cast.
+    expect(_count(code, "m['invoiceStays'] is Map"), 1);
+  });
 }
