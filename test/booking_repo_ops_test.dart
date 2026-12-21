@@ -345,6 +345,43 @@ void main() {
     });
   });
 
+  group('A history entry names the service it is about (D17)', () {
+    test('an entry about nothing in particular reads as it always did', () {
+      final e = bookingTimelineEvent('Cancelled', 'ops.editor@example.test',
+          detail: 'Customer asked');
+      expect(e.keys.toList(), ['what', 'detail', 'by', 'at']);
+      expect(e['what'], 'Cancelled');
+      expect(e['detail'], 'Customer asked');
+      expect(DateTime.parse(e['at'] as String).isUtc, isTrue);
+    });
+
+    test('the service and its changes are two keys more', () {
+      const changes = [
+        {
+          'componentId': 'c1',
+          'field': 'checkOut',
+          'from': '2027-01-15',
+          'to': '2027-01-17',
+        },
+      ];
+      final e = bookingTimelineEvent('Updated Hotel', 'ops.editor@example.test',
+          componentIds: const ['c1'], changes: changes);
+      expect(e['componentIds'], ['c1']);
+      expect(e['changes'], changes);
+    });
+
+    test('adding and changing a service both name it, and a hotel says what '
+        'changed on the line as it stood in the database', () {
+      final src = File(_repoPath).readAsStringSync();
+      final add = _body(src, 'Future<ConfirmedBooking> addComponent(');
+      expect(add, contains('componentIds: [line.id]'));
+      final update = _body(src, 'Future<ConfirmedBooking> updateComponent(');
+      expect(update, contains('componentIds: [line.id]'));
+      expect(update.replaceAll(RegExp(r'\s+'), ' '),
+          contains("line.kind == 'hotel' ? lineChanges(theirs, line)"));
+    });
+  });
+
   group('The six changes of 3.9.5, applied to the FRESH booking', () {
     const first = BookingCancellation(
       by: 'omar.farooq@example.test',

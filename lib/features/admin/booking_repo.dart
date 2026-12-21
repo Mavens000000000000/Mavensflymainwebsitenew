@@ -24,6 +24,7 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/hotel_procurement.dart';
+import 'booking_line_changes.dart';
 import 'booking_line_merge.dart';
 import 'ops/ops_model.dart';
 import 'ops/ops_time.dart';
@@ -43,13 +44,21 @@ class BookingSaveResult {
 /// Written by the same methods that change the booking, in the same
 /// batch, so a change that landed always has a line explaining it and a
 /// line never describes a change that did not.
+///
+/// [componentIds] names the services it is about and [changes] what
+/// changed on them (booking_line_changes.dart): a stay's window finds its
+/// own history by them. Both are left out when there is nothing to name.
 Map<String, dynamic> bookingTimelineEvent(String what, String by,
-        {String detail = ''}) =>
+        {String detail = '',
+        List<String> componentIds = const [],
+        List<Map<String, String>> changes = const []}) =>
     {
       'what': what,
       'detail': detail,
       'by': by,
       'at': DateTime.now().toUtc().toIso8601String(),
+      if (componentIds.isNotEmpty) 'componentIds': componentIds,
+      if (changes.isNotEmpty) 'changes': changes,
     };
 
 /// The name every write in this file used before [bookingTimelineEvent]
@@ -422,7 +431,7 @@ class BookingRepo {
         tx.set(
             ref.collection('timeline').doc(),
             bookingTimelineEvent('Added ${bookingSpecFor(line.kind).label}', _me,
-                detail: line.supplierName));
+                detail: line.supplierName, componentIds: [line.id]));
         result = next;
         return const TxWritten();
       } catch (e, st) {
@@ -473,7 +482,11 @@ class BookingRepo {
                   c.supplierRef,
                   if (merge != null && merge.conflicts.isNotEmpty)
                     'kept your change to: ${merge.conflicts.join(', ')}',
-                ].where((s) => s.isNotEmpty).join(' · ')));
+                ].where((s) => s.isNotEmpty).join(' · '),
+                componentIds: [line.id],
+                changes: line.kind == 'hotel'
+                    ? lineChanges(theirs, line)
+                    : const []));
         result = next;
         return const TxWritten();
       } catch (e, st) {
