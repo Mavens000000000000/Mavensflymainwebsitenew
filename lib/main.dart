@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
@@ -13,6 +12,7 @@ import 'core/pixel/meta_pixel.dart';
 import 'core/debug_flags.dart';
 import 'core/scroll/chained_scroll.dart';
 import 'core/i18n/app_lang.dart';
+import 'core/i18n/flutter_words.dart';
 import 'core/marketing/attribution.dart';
 import 'core/marketing/referrer_stub.dart'
     if (dart.library.js_interop) 'core/marketing/referrer_web.dart';
@@ -138,15 +138,8 @@ class _MavensFlyAppState extends ConsumerState<MavensFlyApp> {
       builder: (context, child) =>
           OfflineBarHost(child: child ?? const SizedBox.shrink()),
       locale: Locale(lang.name),
-      supportedLocales: const [
-        Locale('en'), Locale('ur'), Locale('ar'), Locale('tr'),
-        Locale('id'), Locale('ms'), Locale('bn'), Locale('fr'),
-      ],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      supportedLocales: appLocales,
+      localizationsDelegates: appLocalizationsDelegates,
     );
   }
 }
