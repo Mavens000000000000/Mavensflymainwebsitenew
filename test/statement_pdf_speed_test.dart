@@ -54,7 +54,7 @@ void main() {
     final (ms, bytes) = await _build(200);
     // ignore: avoid_print
     print('statement 200 detailed: ${ms}ms, $bytes bytes');
-    expect(bytes, greaterThan(500000));
+    expect(bytes, greaterThan(100000)); // compact layout, 21 Dec
     // Was 60,082ms before the fix on this machine; generous bound so
     // a slow CI box does not flake, tight enough to catch the
     // quadratic table coming back.
@@ -69,6 +69,6 @@ void main() {
         await _build(30, saveTo: '${dir.path}/sample-agent-statement.pdf');
     // ignore: avoid_print
     print('sample 30 detailed: ${ms}ms, $bytes bytes');
-    expect(bytes, greaterThan(100000));
+    expect(bytes, greaterThan(50000));
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

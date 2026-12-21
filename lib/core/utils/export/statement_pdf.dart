@@ -153,7 +153,6 @@ class FxStatement {
 }
 
 // Statement-only extras on top of the shared mf* palette.
-const _band = PdfColor.fromInt(0xFFE8F2FC);
 const _panel = PdfColor.fromInt(0xFFF2F6FC);
 const _grey = PdfColor.fromInt(0xFF69809D);
 
@@ -228,24 +227,460 @@ Future<void> openPartyStatementPdfInTab({
   await previewPdf(bytes, 'statement-${party.name}');
 }
 
-/// Splits one entry's detail into page-safe chunks (see the table
-/// below): at most 6 detail lines a chunk (the detail column is narrow,
-/// each line wraps several times), and a single very long
-/// line is hard-wrapped so no row can exceed a page.
-List<String> _detailChunks(String details) {
-  final rows = <String>[];
-  for (final raw in details.split('\n')) {
-    var line = raw;
-    while (line.length > 220) {
-      rows.add(line.substring(0, 220));
-      line = '   ${line.substring(220)}';
+/// Owner, 21 Dec: an agent statement sent to a client came back as
+/// a mess — every traveller repeated as his own visa line with
+/// passport, gender, date of birth and the full calculation, so a
+/// short account ran to dozens of pages. A statement is a summary:
+/// one entry, one compact block; each service one short clear line
+/// (Visa ×10 with the names, Hotel with city and check-in/out,
+/// Ticket with airline/route/date, Transport with vehicle/route).
+/// Nothing that identifies the service is dropped; the repetition
+/// and the register noise (passport/gender/DOB) are.
+List<String> compactStatementLines(String details) {
+  final (title, groups) = _compactGroups(details);
+  if (groups.isEmpty) return title.isEmpty ? const [] : [title];
+  return [title, for (final g in groups) g.render()];
+}
+
+/// The entry title plus its services grouped (ten visa lines for ten
+/// travellers become one group carrying all ten names).
+(String, List<_ServiceGroup>) _compactGroups(String details) {
+  // Join indented continuations back onto their service line.
+  final raw = <String>[];
+  for (final line in details.split('\n')) {
+    if (line.trim().isEmpty) continue;
+    if (line.startsWith('   ') && raw.isNotEmpty) {
+      raw[raw.length - 1] = '${raw.last} · ${line.trim()}';
+    } else {
+      raw.add(line.trim());
     }
-    rows.add(line);
   }
-  if (rows.length <= 4) return [details];
-  return [
-    for (var i = 0; i < rows.length; i += 4) rows.skip(i).take(4).join('\n'),
+  if (raw.isEmpty) return ('', const []);
+  if (raw.length == 1) return (_shortenLine(raw.single), const []);
+
+  var title = _shortenLine(raw.first);
+  // "Invoice MF-INV-… — Gill Travel": the party is the statement's
+  // own heading, said once at the top, not on every entry.
+  if (title.startsWith('Invoice ') && title.contains(' — ')) {
+    title = title.split(' — ').first;
+  }
+  final groups = <String, _ServiceGroup>{};
+  final order = <String>[];
+  for (final line in raw.skip(1)) {
+    final g = _parseService(line);
+    final key = g.key;
+    if (groups.containsKey(key)) {
+      groups[key]!.absorb(g);
+    } else {
+      groups[key] = g;
+      order.add(key);
+    }
+  }
+  return (title, [for (final k in order) groups[k]!]);
+}
+
+const _noiseLabels = {
+  'gender', 'dob', 'date of birth', 'nationality', 'age',
+  'passport', 'passport number', 'passport expiry', 'expiry',
+  'vendor', 'supplier', 'calculation',
+};
+const _personLabels = {
+  'traveller', 'travellers', 'traveller name', 'passenger',
+  'passenger name', 'guest', 'guests', 'name',
+};
+const _shortLabels = {
+  'check-in': 'In', 'check in': 'In', 'check-out': 'Out',
+  'check out': 'Out', 'hotel confirmation number': 'Conf',
+  'confirmation number': 'Conf', 'flight number': 'Flight',
+  'departure date': 'Date', 'travel date': 'Date',
+  'room type': 'Room', 'vehicle type': 'Vehicle',
+  'visa type': 'Type', 'duration': 'Stay',
+};
+
+String _shortenLine(String line) {
+  final kept = <String>[];
+  for (final seg in line.split(' · ')) {
+    final s = seg.trim();
+    if (s.isEmpty) continue;
+    final label = s.contains(':') ? s.split(':').first.trim().toLowerCase() : '';
+    if (_noiseLabels.contains(label)) continue;
+    kept.add(s);
+  }
+  return kept.join(' · ');
+}
+
+String _shortCalc(String s) {
+  final m = RegExp(r'(SAR|PKR|USD|Rs)\s*([\d,]+)\s+per\s+(person|vehicle|room)')
+      .firstMatch(s);
+  if (m == null) return '';
+  final per = m.group(3) == 'person' ? 'person' : m.group(3);
+  return '${m.group(1)} ${m.group(2)}/$per';
+}
+
+class _ServiceGroup {
+  _ServiceGroup(this.heading, this.facts, this.names, this.count, this.calc);
+  final String heading;
+  final List<String> facts;
+  final List<String> names;
+  int count;
+  final String calc;
+
+  String get key => '$heading|${facts.join('|')}|$calc';
+
+  void absorb(_ServiceGroup other) {
+    count += other.count;
+    for (final n in other.names) {
+      if (!names.contains(n)) names.add(n);
+    }
+  }
+
+  String render() {
+    final head = count > 1 ? '$heading ×$count' : heading;
+    final parts = <String>[
+      if (names.isNotEmpty) names.join(', '),
+      ...facts,
+      if (calc.isNotEmpty) calc,
+    ];
+    return parts.isEmpty ? head : '$head — ${parts.join(' · ')}';
+  }
+}
+
+_ServiceGroup _parseService(String line) {
+  final segments = [for (final s in line.split(' · ')) s.trim()]
+    ..removeWhere((s) => s.isEmpty);
+  if (segments.isEmpty) return _ServiceGroup(line, const [], const [], 1, '');
+  var heading = segments.first;
+  var count = 1;
+  final qty = RegExp(r'^(\d+)\s*×\s*(.+)$').firstMatch(heading);
+  if (qty != null) {
+    count = int.tryParse(qty.group(1)!) ?? 1;
+    heading = qty.group(2)!.trim();
+  }
+  final names = <String>[];
+  final facts = <String>[];
+  var calc = '';
+  final kind = heading.toLowerCase();
+  // "Umrah Visa — Muhammad Shafay": the name is a traveller, not part
+  // of the heading. "Hotel — Badar Al Maasa" stays whole.
+  if (heading.contains(' — ') &&
+      (kind.contains('visa') || kind.contains('ticket'))) {
+    final bits = heading.split(' — ');
+    heading = bits.first.trim();
+    names.add(bits.skip(1).join(' — ').trim());
+  }
+  void addFact(String f) {
+    if (f.isNotEmpty && !facts.contains(f)) facts.add(f);
+  }
+
+  for (final seg in segments.skip(1)) {
+    // Unlabelled register facts from older lines.
+    final trav = RegExp(r'^Traveller\s+\d+\s+(.+)$').firstMatch(seg);
+    if (trav != null) {
+      names.add(trav.group(1)!.trim());
+      continue;
+    }
+    if (RegExp(r'^(Passport|Gender|DOB|Nationality)\b').hasMatch(seg)) {
+      continue;
+    }
+    if (seg.startsWith('Calculation')) {
+      calc = _shortCalc(seg);
+      continue;
+    }
+    if (!seg.contains(':')) {
+      addFact(seg);
+      continue;
+    }
+    final label = seg.split(':').first.trim();
+    final value = seg.split(':').skip(1).join(':').trim();
+    final lower = label.toLowerCase();
+    if (_noiseLabels.contains(lower)) {
+      if (lower == 'calculation') calc = _shortCalc(value);
+      continue;
+    }
+    if (_personLabels.contains(lower)) {
+      // A count ("3 persons") is a fact; names are travellers.
+      if (RegExp(r'^\d+\s*(persons?|adults?|pax)').hasMatch(value)) {
+        addFact(value);
+      } else {
+        for (final n in value.split(RegExp(r',\s*'))) {
+          if (n.trim().isNotEmpty && !names.contains(n.trim())) {
+            names.add(n.trim());
+          }
+        }
+      }
+      continue;
+    }
+    if (lower == 'details') {
+      // The entered wording: hotel/airline name — keep it bare.
+      addFact(value);
+      continue;
+    }
+    if (lower == 'cost') {
+      calc = _shortCalc(value);
+      if (calc.isEmpty) addFact(value);
+      continue;
+    }
+    // A fact the heading already says is not said again.
+    if (heading.toLowerCase().contains(value.toLowerCase()) &&
+        value.length > 3) {
+      continue;
+    }
+    addFact('${_shortLabels[lower] ?? label}: $value');
+  }
+  return _ServiceGroup(heading, facts, names, count, calc);
+}
+
+/// Owner chose Sample 4 "Minimal Luxury" (21 Dec): the detail reads
+/// as complete flowing sentences, never broken fragments — "The
+/// group stayed at Badar Al Maasa in Makkah in double-sharing rooms,
+/// checking in on 24 December 2026 and checking out on 28 December
+/// 2026." Built from the same grouped services as the compact
+/// lines, so nothing identifying is dropped and no register noise
+/// (passport/gender/DOB) returns. Returns (title, body sentences).
+(String, String) statementEntryNarrative(
+  String details, {
+  String voucherLabel = '',
+  num amount = 0,
+  String currency = 'Rs',
+  String partyName = '',
+}) {
+  final (rawTitle, groups) = _compactGroups(details);
+  if (groups.isEmpty) {
+    // A payment / receipt / journal line: one flowing sentence.
+    final text = rawTitle.trim();
+    final lower = voucherLabel.toLowerCase();
+    if (amount != 0 &&
+        (lower.contains('receipt') ||
+            lower.contains('payment') ||
+            text.toLowerCase().startsWith('payment'))) {
+      var through = '';
+      var ref = '';
+      for (final seg in text.split(' · ')) {
+        final s = seg.trim();
+        if (s.toLowerCase().startsWith('payment received')) {
+          final bank = s.split(' — ').skip(1).join(' — ').trim();
+          if (bank.isNotEmpty) through = ' through $bank';
+        } else if (s.toLowerCase().startsWith('ref:')) {
+          ref = ' against reference ${s.split(':').skip(1).join(':').trim()}';
+        } else if (through.isEmpty && s.contains('Bank')) {
+          through = ' through $s';
+        }
+      }
+      final party = partyName.isEmpty ? 'the account' : partyName;
+      return (
+        'Payment received',
+        'A payment of $currency ${_rs(amount.abs())} was received'
+            '$through$ref and has been adjusted against the '
+            'outstanding balance of $party.',
+      );
+    }
+    if (text.isEmpty) return (voucherLabel, '');
+    final body = text.endsWith('.') ? text : '$text.';
+    return (_entryTitle(text, groups), body);
+  }
+  final sentences = [for (final g in groups) _groupSentence(g)];
+  return (_entryTitle(rawTitle, groups), sentences.join(' '));
+}
+
+String _countWord(int n) => switch (n) {
+      1 => 'one',
+      2 => 'two',
+      3 => 'three',
+      4 => 'four',
+      5 => 'five',
+      6 => 'six',
+      7 => 'seven',
+      8 => 'eight',
+      9 => 'nine',
+      10 => 'ten',
+      11 => 'eleven',
+      12 => 'twelve',
+      _ => '$n',
+    };
+
+String _namesPhrase(List<String> names) {
+  if (names.isEmpty) return '';
+  if (names.length == 1) return names.single;
+  return '${names.take(names.length - 1).join(', ')} and ${names.last}';
+}
+
+String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
+  if (groups.isEmpty) {
+    final t = rawTitle.split(' · ').first.split(' — ').first.trim();
+    return t.isEmpty ? 'Entry' : t;
+  }
+  bool has(String word) =>
+      groups.any((g) => g.heading.toLowerCase().contains(word));
+  final visa = groups.where((g) => g.heading.toLowerCase().contains('visa'));
+  final travellers = visa.fold<int>(0, (s, g) => s + g.count);
+  final kinds = [
+    if (has('visa')) 'visa',
+    if (has('hotel')) 'hotel',
+    if (has('ticket')) 'ticket',
+    if (has('transport')) 'transport',
   ];
+  if (kinds.length >= 3 && travellers > 0) {
+    return 'Complete Umrah package for ${_countWord(travellers)} travellers';
+  }
+  if (kinds.length == 1 && kinds.single == 'visa' && travellers > 0) {
+    return travellers == 1
+        ? 'Umrah visa for one traveller'
+        : 'Umrah visas for ${_countWord(travellers)} travellers';
+  }
+  if (has('hotel') && has('transport') && kinds.length == 2) {
+    final hotel = groups.firstWhere(
+        (g) => g.heading.toLowerCase().contains('hotel'));
+    final city = hotel.facts.join(' ').contains('Madinah')
+        ? 'Madinah'
+        : hotel.facts.join(' ').contains('Makkah')
+            ? 'Makkah'
+            : '';
+    return city.isEmpty
+        ? 'Hotel stay with transport'
+        : '$city hotel stay with transport';
+  }
+  if (kinds.length == 1 && kinds.single == 'ticket') {
+    final names = groups.fold<int>(0, (s, g) => s + g.names.length);
+    return names > 1
+        ? 'Air tickets for ${_countWord(names)} passengers'
+        : 'Air ticket';
+  }
+  if (kinds.length == 1 && kinds.single == 'hotel') return 'Hotel stay';
+  if (kinds.length == 1 && kinds.single == 'transport') return 'Transport';
+  // Mixed services: name them plainly.
+  final labels = <String>[];
+  for (final g in groups) {
+    final h = g.heading.split(' — ').first.trim();
+    if (!labels.contains(h)) labels.add(h);
+  }
+  return labels.join(' · ');
+}
+
+Map<String, String> _factMap(_ServiceGroup g) {
+  final map = <String, String>{};
+  final bare = <String>[];
+  for (final f in g.facts) {
+    if (f.contains(':')) {
+      map[f.split(':').first.trim().toLowerCase()] =
+          f.split(':').skip(1).join(':').trim();
+    } else {
+      bare.add(f);
+    }
+  }
+  if (bare.isNotEmpty) map['_bare'] = bare.join(' · ');
+  return map;
+}
+
+String _longDate(String s) {
+  final m = RegExp(r'^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$')
+      .firstMatch(s.trim());
+  if (m == null) return s.trim();
+  const months = {
+    'jan': 'January', 'feb': 'February', 'mar': 'March', 'apr': 'April',
+    'may': 'May', 'jun': 'June', 'jul': 'July', 'aug': 'August',
+    'sep': 'September', 'oct': 'October', 'nov': 'November',
+    'dec': 'December',
+  };
+  final month = months[m.group(2)!.toLowerCase().substring(0, 3)];
+  if (month == null) return s.trim();
+  return '${m.group(1)!.padLeft(2, '0')} $month ${m.group(3)}';
+}
+
+String _groupSentence(_ServiceGroup g) {
+  final heading = g.heading;
+  final kind = heading.toLowerCase();
+  final facts = _factMap(g);
+  final bare = facts.remove('_bare') ?? '';
+  String fact(List<String> keys) {
+    for (final k in keys) {
+      final v = facts[k];
+      if (v != null && v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
+  if (kind.contains('visa')) {
+    final n = g.count;
+    final who = n == 1 ? 'one traveller' : '${_countWord(n)} travellers';
+    final names = g.names.isEmpty ? '' : ' — ${_namesPhrase(g.names)} —';
+    final rate = g.calc.isEmpty
+        ? ''
+        : ' at ${g.calc.replaceAll('/person', ' per person')}';
+    final extra = [
+      if (fact(['type']).isNotEmpty) fact(['type']),
+      if (fact(['stay']).isNotEmpty) 'for ${fact(['stay'])}',
+    ].join(' ');
+    return 'Umrah visas were issued for $who$names$rate'
+        '${extra.isEmpty ? '' : ', $extra'}.';
+  }
+  if (kind.contains('hotel')) {
+    final name = heading.contains(' — ')
+        ? heading.split(' — ').skip(1).join(' — ').trim()
+        : (bare.isNotEmpty ? bare.split(' · ').first : '');
+    final room = fact(['room']);
+    final checkIn = fact(['in']);
+    final checkOut = fact(['out']);
+    final nights = fact(['nights']);
+    final persons = g.facts.firstWhere(
+        (f) => RegExp(r'^\d+\s*persons?$').hasMatch(f),
+        orElse: () => '');
+    final guests = g.names.isNotEmpty
+        ? _namesPhrase(g.names)
+        : persons.isNotEmpty
+            ? '${_countWord(int.parse(persons.split(' ').first))} guests'.replaceFirstMapped(RegExp(r'^.'), (m) => m.group(0)!.toUpperCase())
+            : 'The group';
+    final stay = name.isEmpty ? 'stayed at the hotel' : 'stayed at $name';
+    final roomText = room.isEmpty
+        ? ''
+        : ' in ${room.toLowerCase().replaceAll(' sharing', '-sharing')}${room.toLowerCase().contains('room') ? '' : ' rooms'}';
+    final dates = checkIn.isNotEmpty && checkOut.isNotEmpty
+        ? ', checking in on ${_longDate(checkIn)} and checking out '
+            'on ${_longDate(checkOut)}'
+        : checkIn.isNotEmpty
+            ? ', checking in on ${_longDate(checkIn)}'
+            : '';
+    final nightsText = nights.isEmpty
+        ? ''
+        : ', ${RegExp(r'^\d+$').hasMatch(nights.trim()) ? '${nights.trim()} nights' : nights.toLowerCase()} in total';
+    return '$guests $stay$roomText$dates$nightsText.';
+  }
+  if (kind.contains('ticket')) {
+    final names = g.names.isEmpty ? 'the passengers' : _namesPhrase(g.names);
+    final airline = fact(['airline']);
+    final flight = fact(['flight']);
+    final route = fact(['route']);
+    final date = fact(['date']);
+    final on = [
+      if (airline.isNotEmpty) airline,
+      if (flight.isNotEmpty) 'flight $flight',
+    ].join(' ');
+    final routeText = route.isEmpty
+        ? ''
+        : ' from ${route.replaceAll(' → ', ' to ')}';
+    final dateText = date.isEmpty ? '' : ', departing on ${_longDate(date)}';
+    return 'Air tickets were issued for $names'
+        '${on.isEmpty ? '' : ' on $on'}$routeText$dateText.';
+  }
+  if (kind.contains('transport')) {
+    final vehicle = fact(['vehicle']);
+    final route = fact(['route']);
+    final date = fact(['date']);
+    final who = g.names.isNotEmpty ? _namesPhrase(g.names) : 'the guests';
+    final v = vehicle.isEmpty ? 'A vehicle' : 'A $vehicle';
+    final routeText = route.isEmpty
+        ? ''
+        : ' from ${route.replaceAll(' → ', ' to ')}';
+    final dateText = date.isEmpty ? '' : ' on ${_longDate(date)}';
+    return '$v transferred $who$routeText$dateText.';
+  }
+  // Any other service: heading plus its facts as one sentence.
+  final parts = <String>[
+    if (g.names.isNotEmpty) 'for ${_namesPhrase(g.names)}',
+    ...g.facts,
+    if (g.calc.isNotEmpty) g.calc.replaceAll('/person', ' per person'),
+  ];
+  final head = g.count > 1 ? '$heading ×${g.count}' : heading;
+  return parts.isEmpty ? '$head.' : '$head — ${parts.join(', ')}.';
 }
 
 Future<Uint8List> buildPartyStatementPdfBytes({
@@ -308,239 +743,213 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     return (v == null || v.isEmpty) ? fallback : v;
   }
 
-  pw.Widget money(String s, {bool bold = false, PdfColor color = mfNavy}) =>
-      pw.Text(
-        s,
-        textAlign: pw.TextAlign.right,
-        style: pw.TextStyle(
-          fontSize: 8.5,
-          color: color,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-        ),
+  // Sample 4 "Minimal Luxury" (owner chose it 21 Dec): white
+  // space, thin gold hairlines, elegant labels, one entry one
+  // block with flowing-sentence detail. No giant table — entries
+  // are plain rows, so layout stays linear however long the
+  // statement is (the 20 Dec "Page Unresponsive" fix).
+  const gold = PdfColor.fromInt(0xFFC9A961);
+  const green = PdfColor.fromInt(0xFF1F7A4D);
+  pw.TextStyle labelStyle({PdfColor color = gold}) => pw.TextStyle(
+        fontSize: 6.8,
+        color: color,
+        letterSpacing: 1.4,
+        fontWeight: pw.FontWeight.bold,
+      );
+  pw.Widget goldRule() => pw.Container(height: 0.9, color: gold);
+
+  pw.Widget summaryStrip(List<(String, String)> items) => pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          for (final (l, v) in items)
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(l, style: labelStyle()),
+                pw.SizedBox(height: 3),
+                pw.Text(
+                  v,
+                  style: pw.TextStyle(
+                    fontSize: 12,
+                    color: mfNavy,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+        ],
       );
 
-  pw.Widget summaryBox(String label, String value, {bool highlight = false}) {
-    return pw.Expanded(
-      child: pw.Container(
-        margin: const pw.EdgeInsets.only(right: 8),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: pw.BoxDecoration(
-          color: highlight ? _band : _panel,
-          borderRadius: pw.BorderRadius.circular(6),
-          border: pw.Border.all(
-            color: highlight ? mfAccent : mfAccentSoft,
-            width: highlight ? 1 : 0.5,
-          ),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              label.toUpperCase(),
-              style: pw.TextStyle(
-                fontSize: 6.5,
-                color: _grey,
-                letterSpacing: 1.2,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            pw.SizedBox(height: 3),
-            pw.Text(
-              value,
-              style: pw.TextStyle(
-                fontSize: highlight ? 12 : 10.5,
-                color: highlight ? mfBlue : mfNavy,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
+  // One entry, one small table: date | title + flowing sentences
+  // | amount/balance, exactly the Sample 4 geometry. Sentence rows
+  // split across pages so no half-page is left empty, and small
+  // tables keep layout linear (20 Dec speed fix).
+  pw.Widget entryTable(StatementLine l) {
+    final amount = l.credit != 0 ? -l.credit : l.debit;
+    final (title, body) = statementEntryNarrative(
+      l.details,
+      voucherLabel: l.voucherLabel,
+      amount: amount,
+      currency: cur,
+      partyName: party.name,
     );
-  }
-
-  // What the entry is, then each service of it on a line of its own:
-  // the service in bold, its facts in grey under it.
-  pw.Widget detailsCell(String details) {
-    final rows = details.split('\n').where((l) => l.trim().isNotEmpty).toList();
-    if (rows.length < 2) {
-      return pw.Text(details, style: pw.TextStyle(fontSize: 9, color: mfInk));
-    }
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          rows.first,
-          style: pw.TextStyle(
-            fontSize: 9,
-            color: mfNavy,
-            fontWeight: pw.FontWeight.bold,
-          ),
-        ),
-        pw.SizedBox(height: 3),
-        for (final r in rows.skip(1))
-          if (r.startsWith('   '))
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(left: 8, bottom: 2),
-              child: pw.Text(
-                r.trim(),
-                style: pw.TextStyle(fontSize: 8.5, color: mfInk),
-              ),
-            )
-          else
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(top: 1.5),
-              child: pw.Row(
+    final sentences = body.isEmpty
+        ? const <String>[]
+        : body.split(RegExp(r'(?<=\.)\s+'));
+    pw.Widget cell(pw.Widget w, {double top = 0, double bottom = 0}) =>
+        pw.Padding(
+          padding: pw.EdgeInsets.only(top: top, bottom: bottom),
+          child: w,
+        );
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 7.5),
+      child: pw.Table(
+        columnWidths: const {
+          0: pw.FixedColumnWidth(86),
+          1: pw.FlexColumnWidth(),
+          2: pw.FixedColumnWidth(108),
+        },
+        children: [
+          pw.TableRow(children: [
+            cell(
+              pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.SizedBox(
-                    width: 8,
-                    child: pw.Text(
-                      '•',
-                      style: pw.TextStyle(fontSize: 7.5, color: mfAccent),
+                  pw.Text(
+                    _d(l.date),
+                    style: pw.TextStyle(
+                      fontSize: 8.6,
+                      color: mfNavy,
+                      fontWeight: pw.FontWeight.bold,
                     ),
                   ),
-                  pw.Expanded(
-                    child: pw.RichText(
-                      text: pw.TextSpan(
-                        children: [
-                          pw.TextSpan(
-                            text: r.split(' · ').first,
-                            style: pw.TextStyle(
-                              fontSize: 9,
-                              color: mfNavy,
-                              fontWeight: pw.FontWeight.bold,
-                            ),
-                          ),
-                          if (r.contains(' · '))
-                            pw.TextSpan(
-                              text: '   ${r.split(' · ').skip(1).join('   ')}',
-                              style: pw.TextStyle(fontSize: 8.5, color: mfInk),
-                            ),
-                        ],
-                      ),
-                    ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    '${l.voucherLabel}'
+                    '${l.ref.isEmpty ? '' : '\n${l.ref}'}',
+                    style: pw.TextStyle(fontSize: 7.6, color: _grey),
                   ),
                 ],
               ),
             ),
-      ],
+            cell(
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    title,
+                    style: pw.TextStyle(
+                      fontSize: 10.5,
+                      color: mfNavy,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  if (sentences.isNotEmpty) ...[
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      sentences.first,
+                      style: pw.TextStyle(
+                        fontSize: 9,
+                        color: mfInk,
+                        lineSpacing: 2.2,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              bottom: 1.5,
+            ),
+            cell(
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    amount < 0
+                        ? '− $cur ${_rs(-amount)}'
+                        : '$cur ${_rs(amount)}',
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      fontSize: 11,
+                      color: amount < 0 ? green : mfNavy,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  if (fx != null)
+                    pw.Text(
+                      l.fx == null
+                          ? 'Rs only'
+                          : '${fx.currency} ${_rs(l.fx!)}',
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(fontSize: 7.8, color: _grey),
+                    ),
+                ],
+              ),
+            ),
+          ]),
+          for (final (i, sentence) in sentences.skip(1).indexed)
+            pw.TableRow(children: [
+              pw.SizedBox(),
+              cell(
+                pw.Text(
+                  sentence,
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    color: mfInk,
+                    lineSpacing: 2.2,
+                  ),
+                ),
+                bottom: 1.5,
+              ),
+              cell(
+                i == 0
+                    ? pw.Text(
+                        'Balance\n$cur ${_rs(l.balance)}'
+                        '${fx != null && l.fxBalance != null ? '\n${fx.currency} ${_rs(l.fxBalance!)}' : ''}',
+                        textAlign: pw.TextAlign.right,
+                        style: pw.TextStyle(fontSize: 7.8, color: _grey),
+                      )
+                    : pw.SizedBox(),
+              ),
+            ]),
+        ],
+      ),
     );
   }
-
-  // Rows first, then small tables of 10 rows each. One giant table
-  // spanning many pages made the pdf layout re-measure every row on
-  // every page: 200 detailed entries took a minute of frozen screen
-  // on the owner's laptop and phone (20 Dec evening, "Page
-  // Unresponsive") even though no limit was hit. Small tables lay
-  // out once each, so the whole statement is linear in its size.
-  final tableRows = <List<dynamic>>[
-    [
-      '',
-      _d(from),
-      'Opening',
-      '',
-      'Balance brought forward',
-      '',
-      '',
-      _rs(opening),
-      if (fx != null) '',
-      if (fx != null) _rs(fx.opening),
-    ],
-    // A table row cannot split across pages: long detail continues
-    // on following rows; amounts stay on the first.
-    for (final (i, l) in lines.indexed)
-      for (final (chunk, part) in _detailChunks(l.details).indexed)
-        [
-          chunk == 0 ? '${i + 1}' : '',
-          chunk == 0 ? _d(l.date) : '',
-          chunk == 0 ? l.voucherLabel : '',
-          chunk == 0 ? l.ref : '',
-          detailsCell(part),
-          chunk == 0 && l.debit != 0 ? _rs(l.debit) : '',
-          chunk == 0 && l.credit != 0 ? _rs(l.credit) : '',
-          chunk == 0 ? _rs(l.balance) : '',
-          if (fx != null)
-            chunk == 0 ? (l.fx == null ? 'Rs only' : _rs(l.fx!)) : '',
-          if (fx != null)
-            chunk == 0 ? (l.fxBalance == null ? '' : _rs(l.fxBalance!)) : '',
-        ],
-  ];
-  pw.Widget linesTable(List<List<dynamic>> rows) =>
-      pw.TableHelper.fromTextArray(
-        headers: [
-          '#',
-          'Date',
-          'Voucher',
-          'Ref',
-          'Details',
-          'Debit ($cur)',
-          'Credit ($cur)',
-          'Balance ($cur)',
-          if (fx != null) fx.currency,
-          if (fx != null) 'Balance (${fx.currency})',
-        ],
-        data: rows,
-        headerStyle: pw.TextStyle(
-          color: mfNavy,
-          fontSize: 8,
-          fontWeight: pw.FontWeight.bold,
-        ),
-        headerDecoration: const pw.BoxDecoration(
-          color: _band,
-          border: pw.Border(
-            bottom: pw.BorderSide(color: mfAccent, width: 0.8),
-          ),
-        ),
-        cellStyle: pw.TextStyle(fontSize: 8.5, color: mfInk),
-        oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
-        border: null,
-        cellPadding: const pw.EdgeInsets.symmetric(
-          horizontal: 5,
-          vertical: 4,
-        ),
-        columnWidths: {
-          0: const pw.FixedColumnWidth(16),
-          1: pw.FixedColumnWidth(fx == null ? 62 : 48),
-          2: const pw.FixedColumnWidth(44),
-          3: pw.FixedColumnWidth(fx == null ? 72 : 56),
-          4: const pw.FlexColumnWidth(),
-          5: const pw.FixedColumnWidth(52),
-          6: const pw.FixedColumnWidth(52),
-          7: const pw.FixedColumnWidth(56),
-          if (fx != null) 8: const pw.FixedColumnWidth(44),
-          if (fx != null) 9: const pw.FixedColumnWidth(50),
-        },
-        cellAlignments: {
-          5: pw.Alignment.centerRight,
-          6: pw.Alignment.centerRight,
-          7: pw.Alignment.centerRight,
-          8: pw.Alignment.centerRight,
-          9: pw.Alignment.centerRight,
-        },
-      );
 
   doc.addPage(
     pw.MultiPage(
       maxPages:
           10000, // owner: unlimited — a long statement/ledger must never die at page 20
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(32, 30, 32, 34),
-      header: (ctx) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          mfDocHeader(
-            docType: isAgent
-                ? 'AGENT ACCOUNT STATEMENT'
-                : 'CUSTOMER ACCOUNT STATEMENT',
-            number: stmtNo,
-            date: 'printed ${_d(DateTime.now())}',
-            tag: scopeLabel.toUpperCase(),
-            logo: logo,
-          ),
-          pw.SizedBox(height: 10),
-        ],
-      ),
+      margin: const pw.EdgeInsets.fromLTRB(38, 34, 38, 30),
+      // Full premium header on page 1; a slim one after that, so a
+      // long statement is entries, not repeated letterhead.
+      header: (ctx) => ctx.pageNumber == 1
+          ? pw.SizedBox()
+          : pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    if (logo != null) pw.Image(logo, height: 30),
+                    pw.Spacer(),
+                    pw.Text(
+                      '${isAgent ? 'AGENT' : 'CUSTOMER'} STATEMENT · ${party.name}',
+                      style: pw.TextStyle(
+                        fontSize: 9,
+                        color: mfNavy,
+                        fontWeight: pw.FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 6),
+                pw.Container(height: 0.9, color: gold),
+                pw.SizedBox(height: 4),
+              ],
+            ),
       footer: (ctx) => pw.Column(
         children: [
           mfDocFooter(docSettings: docSettings),
@@ -555,72 +964,106 @@ Future<Uint8List> buildPartyStatementPdfBytes({
         ],
       ),
       build: (ctx) => [
-        // Statement-for + period band.
+        // Sample 4 opening: logo + title, statement-for + closing.
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Expanded(
-              flex: 3,
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'STATEMENT FOR',
-                    style: pw.TextStyle(
-                      fontSize: 7,
-                      color: mfAccent,
-                      letterSpacing: 1.5,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text(
-                    party.name,
-                    style: pw.TextStyle(
-                      fontSize: 13,
-                      color: mfNavy,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                  pw.Text(
-                    '${Party.labelFor(party.type)}'
-                    '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'
-                    '${party.email.isEmpty ? '' : ' · ${party.email}'}',
-                    style: pw.TextStyle(fontSize: 8, color: _grey),
-                  ),
-                  if (subHead.isNotEmpty)
-                    pw.Text(
-                      'Chart of Accounts: $subHead',
-                      style: pw.TextStyle(fontSize: 8, color: _grey),
-                    ),
-                ],
+            if (logo != null)
+              pw.Image(logo, height: 48)
+            else
+              pw.Text(
+                'MAVENS FLY',
+                style: pw.TextStyle(
+                  fontSize: 15,
+                  color: mfNavy,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: 2,
+                ),
               ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text(
+                  isAgent
+                      ? 'AGENT ACCOUNT STATEMENT'
+                      : party.isCustomer
+                          ? 'CUSTOMER ACCOUNT STATEMENT'
+                          : 'ACCOUNT STATEMENT',
+                  style: pw.TextStyle(
+                    fontSize: 15,
+                    color: mfNavy,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                pw.SizedBox(height: 3),
+                pw.Text(
+                  '${_d(from)} — ${_d(to)} · $scopeLabel',
+                  style: pw.TextStyle(fontSize: 8.4, color: _grey),
+                ),
+                pw.Text(
+                  '$stmtNo · printed ${_d(DateTime.now())}',
+                  style: pw.TextStyle(fontSize: 7.6, color: _grey),
+                ),
+              ],
             ),
-            pw.Expanded(
-              flex: 2,
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text(
-                    'PERIOD',
-                    style: pw.TextStyle(
-                      fontSize: 7,
-                      color: mfAccent,
-                      letterSpacing: 1.5,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
+          ],
+        ),
+        pw.SizedBox(height: 10),
+        pw.Container(height: 2.2, color: mfNavy),
+        pw.SizedBox(height: 12),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('STATEMENT FOR', style: labelStyle(color: mfAccent)),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  party.name,
+                  style: pw.TextStyle(
+                    fontSize: 17,
+                    color: mfNavy,
+                    fontWeight: pw.FontWeight.bold,
                   ),
-                  pw.SizedBox(height: 3),
+                ),
+                pw.Text(
+                  '${Party.labelFor(party.type)}'
+                  '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'
+                  '${party.email.isEmpty ? '' : ' · ${party.email}'}',
+                  style: pw.TextStyle(fontSize: 8.4, color: _grey),
+                ),
+                if (subHead.isNotEmpty)
                   pw.Text(
-                    '${_d(from)}  —  ${_d(to)}',
-                    style: pw.TextStyle(
-                      fontSize: 10,
-                      color: mfNavy,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
+                    'Chart of Accounts: $subHead',
+                    style: pw.TextStyle(fontSize: 8.4, color: _grey),
                   ),
-                ],
-              ),
+              ],
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text('CLOSING BALANCE',
+                    style: labelStyle(color: mfAccent)),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  '$cur ${_rs(closing)}',
+                  style: pw.TextStyle(
+                    fontSize: 17,
+                    color: mfBlue,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  party.isReceivable
+                      ? 'payable by ${party.name}'
+                      : 'payable to ${party.name}',
+                  style: pw.TextStyle(fontSize: 8.4, color: _grey),
+                ),
+              ],
             ),
           ],
         ),
@@ -633,48 +1076,26 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ),
         ],
         pw.SizedBox(height: 12),
-        // Summary chips.
-        pw.Row(
-          children: [
-            summaryBox('Opening balance', '$cur ${_rs(opening)}'),
-            summaryBox(
-              isAgent || party.isCustomer ? 'Invoiced' : 'Billed',
-              '$cur ${_rs(totalDebit)}',
-            ),
-            summaryBox(
-              party.isReceivable ? 'Received' : 'Paid',
-              '$cur ${_rs(totalCredit)}',
-            ),
-            summaryBox(
-              'Closing balance',
-              '$cur ${_rs(closing)}',
-              highlight: true,
-            ),
-          ],
-        ),
-        if (fx != null) ...[
-          pw.SizedBox(height: 6),
-          pw.Row(
-            children: [
-              summaryBox(
-                'Opening in ${fx.currency}',
-                '${fx.currency} ${_rs(fx.opening)}',
-              ),
-              summaryBox(
-                'Billed in ${fx.currency}',
-                '${fx.currency} ${_rs(fx.billed)}',
-              ),
-              summaryBox(
-                'Paid in ${fx.currency}',
-                '${fx.currency} ${_rs(fx.paid)}',
-              ),
-              summaryBox(
-                'Closing in ${fx.currency}',
-                '${fx.currency} ${_rs(fx.closing)}',
-                highlight: true,
-              ),
-            ],
+        summaryStrip([
+          ('OPENING', '$cur ${_rs(opening)}'),
+          (
+            isAgent || party.isCustomer ? 'INVOICED' : 'BILLED',
+            '$cur ${_rs(totalDebit)}'
           ),
+          (
+            party.isReceivable ? 'RECEIVED' : 'PAID',
+            '$cur ${_rs(totalCredit)}'
+          ),
+          ('CLOSING', '$cur ${_rs(closing)}'),
+        ]),
+        if (fx != null) ...[
+          pw.SizedBox(height: 10),
+          summaryStrip([
+            ('OPENING (${fx.currency})', '${fx.currency} ${_rs(fx.opening)}'),
+            ('BILLED (${fx.currency})', '${fx.currency} ${_rs(fx.billed)}'),
+            ('PAID (${fx.currency})', '${fx.currency} ${_rs(fx.paid)}'),
+            ('CLOSING (${fx.currency})', '${fx.currency} ${_rs(fx.closing)}'),
+          ]),
           if (fx.pkrOnly > 0) ...[
             pw.SizedBox(height: 4),
             pw.Text(
@@ -686,57 +1107,51 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ],
-        pw.SizedBox(height: 14),
-        // Lines tables, 10 rows at a time (see tableRows above).
-        for (var g = 0; g < tableRows.length; g += 10)
-          linesTable(tableRows.skip(g).take(10).toList()),
-        // Totals strip.
-        pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(top: pw.BorderSide(color: mfAccent, width: 0.8)),
+        pw.SizedBox(height: 10),
+        goldRule(),
+        pw.SizedBox(height: 6),
+        if (lines.isEmpty)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 10),
+            child: pw.Text(
+              'No entries in this period. The balance brought forward '
+              'of $cur ${_rs(opening)} remains unchanged.',
+              style: pw.TextStyle(fontSize: 9, color: mfInk),
+            ),
           ),
-          child: pw.Row(
-            children: [
-              pw.Expanded(
-                child: pw.Text(
-                  'Totals for period (${lines.length} vouchers)',
-                  style: pw.TextStyle(
-                    fontSize: 8.5,
-                    color: mfNavy,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
+        for (final (i, l) in lines.indexed) ...[
+          entryTable(l),
+          if (i < lines.length - 1)
+            pw.Container(height: 0.6, color: mfLine),
+        ],
+        pw.SizedBox(height: 8),
+        goldRule(),
+        pw.SizedBox(height: 10),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.end,
+          children: [
+            pw.Text(
+              'Closing balance ${party.isReceivable ? 'payable by' : 'payable to'} '
+              '${party.name}:   ',
+              style: pw.TextStyle(fontSize: 9.5, color: _grey),
+            ),
+            pw.Text(
+              '$cur ${_rs(closing)}',
+              style: pw.TextStyle(
+                fontSize: 14,
+                color: mfBlue,
+                fontWeight: pw.FontWeight.bold,
               ),
-              pw.SizedBox(width: 52, child: money(_rs(totalDebit), bold: true)),
-              pw.SizedBox(
-                width: 52,
-                child: money(_rs(totalCredit), bold: true),
-              ),
-              pw.SizedBox(
-                width: 58,
-                child: money(_rs(closing), bold: true, color: mfBlue),
-              ),
-              if (fx != null) ...[
-                pw.SizedBox(
-                  width: 44,
-                  child: money(_rs(fx.billed - fx.paid), bold: true),
-                ),
-                pw.SizedBox(
-                  width: 50,
-                  child: money(_rs(fx.closing), bold: true, color: mfBlue),
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
-        pw.SizedBox(height: 14),
+        pw.SizedBox(height: 12),
         // Aging strip (receivables view of the closing balance).
         pw.Text(
           'OUTSTANDING BY AGE',
           style: pw.TextStyle(
             fontSize: 7,
-            color: mfAccent,
+            color: gold,
             letterSpacing: 1.5,
             fontWeight: pw.FontWeight.bold,
           ),
@@ -784,7 +1199,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               ),
           ],
         ),
-        pw.SizedBox(height: 16),
+        pw.SizedBox(height: 10),
         // Terms + signature.
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.end,
