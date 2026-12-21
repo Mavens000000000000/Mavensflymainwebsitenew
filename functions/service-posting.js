@@ -654,11 +654,15 @@ function invoiceItem(service, row, rowId, description) {
  * place of [was] on the invoice. The Description written at posting
  * stays on it. A visa's travel date is on it when it was [changed] just
  * now (field keys) or stood there already; one that was only typed in
- * tracking is not put on this one line of the invoice.
+ * tracking is not put on this one line of the invoice. A quantity on it
+ * ("3 nights x 10,000") stays while the entry's rate does.
  */
 function correctedLine(service, row, rowId, was, changed) {
   const line = invoiceItem(service, row, rowId,
     ((row || {}).posting || {}).description || "");
+  if (qtyOf(was) !== 1 && Math.abs(lineTotal(was) - line.unitPkr) < 0.005) {
+    Object.assign(line, { qty: was.qty, unitPkr: was.unitPkr });
+  }
   if (service !== "visa") return line;
   const had = new Set(((was || {}).details || []).map((d) => d && d.l));
   const off = new Set(serviceOf(service).fields.filter((f) =>
@@ -667,21 +671,49 @@ function correctedLine(service, row, rowId, was, changed) {
   return { ...line, details: line.details.filter((d) => !off.has(d.l)) };
 }
 
+const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/** How many a line is for; a line without a quantity is for one. */
+const qtyOf = (item) => (item && item.qty != null
+  ? Number(item.qty) || 0 : 1);
+/** What a whole line charges. */
+const lineTotal = (item) =>
+  cents(qtyOf(item) * (Number((item || {}).unitPkr) || 0));
+
 /** True when [item] is stamped with row [id]: proof that it is its line. */
 const stampedFor = (item, id) => !!item && (item.postingRowId === id ||
   item.rowId === id || item.rowId === `row:${id}`);
 
+/** The names listed on a line apart from its text. */
+const namesOn = (item) => ["travellers", "passengers", "names", "guests"]
+  .flatMap((k) => (item && Array.isArray(item[k]) ? item[k] : []))
+  .flatMap((t) => (typeof t === "string" ? [t]
+    : t ? [t.name, t.passportNumber, t.passport] : []))
+  .filter(Boolean);
+
+const detailsOn = (item) => (item && Array.isArray(item.details)
+  ? item.details : []).filter(Boolean);
+const isDescription = (d) =>
+  String(d.l || "").trim().toLowerCase() === "description";
+
 /**
- * The words of an invoice line that say whose line it is: its title and
- * its details, without the Description. That is written once for a
- * whole posting and stands on every line of it, so a name in it ("Ali
- * and family") says nothing about this line's traveller.
+ * The texts of an invoice line that say whose line it is: its title,
+ * its details and the names listed on it, without the Description. That
+ * is written once for a whole posting and stands on every line of it,
+ * so a name in it ("Ali and family") says little about this line's
+ * traveller.
  */
-const lineWords = (item) => [(item && item.title) || "",
-  ...(item && Array.isArray(item.details) ? item.details : [])
-    .filter((d) => d &&
-      String(d.l || "").trim().toLowerCase() !== "description")
-    .map((d) => d.v)].join(" ").toLowerCase();
+const ownTexts = (item) => [(item && item.title) || "",
+  ...detailsOn(item).filter((d) => !isDescription(d)).map((d) => d.v),
+  ...namesOn(item)].map((v) => String(v == null ? "" : v).toLowerCase());
+/** The rest of what is written on it: the Description and the notes. */
+const sideTexts = (item) => [
+  ...["description", "detail", "note"].map((k) => (item || {})[k]),
+  ...detailsOn(item).filter(isDescription).map((d) => d.v)]
+  .map((v) => String(v == null ? "" : v).toLowerCase());
+const lineWords = (item) => ownTexts(item).join(" ");
+
+/** One text as it is compared with another: its words, in any script. */
+const plain = (v) => String(v).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /**
  * The invoice line that carries this row, for rows posted before the
@@ -708,32 +740,79 @@ function lineForRow(id, r, invoice) {
 }
 
 /**
+ * A sale entry is one traveller for these; the quantity of its line then
+ * counts travellers. For a hotel or a transfer it counts nights or rooms.
+ */
+const onePerson = (service) => ["visa", "ticket", "umrah"].includes(service);
+
+/** The lines of an invoice as they were compared until 22 December. */
+const linesAsWritten = (invoice) =>
+  (invoice && Array.isArray(invoice.items) ? invoice.items : [])
+    .map((i) => [(i && i.title) || "", Number(i && i.qty) || 1,
+      Number(i && i.unitPkr) || 0].join("|")).join("~");
+
+/**
+ * An invoice's lines in one text, so that a row a person confirmed stays
+ * confirmed only while the invoice is exactly as checked (owner, 22 Dec):
+ * title, quantity, unit price and the names on every line, and whether
+ * the invoice is cancelled. Its payment status is not in it: a receipt
+ * changes no line.
+ */
+function invoiceFingerprint(invoice) {
+  const inv = invoice || {};
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const names = items.map((i) => [...namesOn(i), ...detailsOn(i)
+    .filter((d) => /name|passport|travell?er|passenger|pilgrim|guest/i
+      .test(String(d.l || ""))).map((d) => d.v)].join(","));
+  return ["lines", inv.status === "cancelled" ? "cancelled" : "",
+    linesAsWritten(inv), ...names].join("~");
+}
+
+/**
+ * True while [invoice] still is as a person confirmed it. The first form
+ * began with the payment status; what comes after it is compared.
+ */
+function stillAsChecked(confirmed, invoice) {
+  const f = String((confirmed || {}).fingerprint || "");
+  return !!f && (f === invoiceFingerprint(invoice) ||
+    (f.includes("~") &&
+      f.slice(f.indexOf("~") + 1) === linesAsWritten(invoice)));
+}
+
+/**
  * What invoice sync should do with every posting row stamped on one
  * invoice (owner, 21 Dec): a visa taken off the invoice in Invoices &
  * Receipts must come back Unposted in the Posting Center — agent
  * cleared, selling amount retained, ready to repost to the right
  * account — instead of staying "Posted" to the wrong agent forever.
  *
- * Identity is never guessed. A row's line is certain only by its
- * row-id stamp, or by a passport/name that matches exactly one line
- * no other row claims. A row with no certain line is certainly
- * REMOVED only when every line on the invoice is certainly another
- * row's (or the invoice is cancelled); an unclaimed line that could
- * be this traveller renamed makes the row `manual` — left exactly as
- * it is, for a person to check. Amounts follow the line when it is
+ * Identity is never guessed. A row's line is certain by its row-id
+ * stamp, or by a passport or name that matches exactly one line no other
+ * row claims. A name counts anywhere on the line (owner, 22 Dec), but
+ * what the line says of its own comes first, and a text that another
+ * line carries too proves nothing. A line with a quantity may hold that
+ * many travellers. A row with no line is certainly REMOVED only when
+ * every line on the invoice is certainly another row's (or the invoice
+ * is cancelled); an open line that could be this traveller renamed makes
+ * the row `manual` — left exactly as it is, for a person to check, who
+ * may confirm it as it stands. Amounts follow the line when it is
  * certain and the amount changed.
  *
  * [rows] is [{ id, row }]; [invoice] the invoice document or null.
- * Returns [{ id, action, amountPkr, paidPkr }] with action one of
- * "keep", "amount" (sync the selling amount), "unpost", "manual".
+ * Returns [{ id, action, amountPkr, paidPkr, reason, open }] with action
+ * one of "keep", "amount" (sync the selling amount), "unpost", "manual".
+ * `open`, only for a row with no line of its own: the lines nobody else
+ * is matched to, any of which may still charge for it.
  */
 function syncDecisions(rows, invoice, opts) {
   const list = (Array.isArray(rows) ? rows : [])
     .filter((x) => x && x.row && x.row.posting && x.row.posting.invoice);
   const inv = invoice || null;
   const paidPkr = inv ? Number(inv.paidPkr) || 0 : 0;
-  const out = (x, action, amountPkr) => ({ id: x.id, action,
-    amountPkr: amountPkr || 0, paidPkr });
+  const amountOf = (x) => Number(x.row.posting.amountPkr) ||
+    Number((x.row.fields || {}).salePkr) || 0;
+  const out = (x, action, amountPkr, reason) => ({ id: x.id, action,
+    amountPkr: amountPkr || 0, paidPkr, reason: reason || "" });
   if (!inv) {
     // Invoice gone with no word why: manual, never a guess. But a
     // delete path that KNOWS it deleted the invoice (invoice delete,
@@ -742,73 +821,98 @@ function syncDecisions(rows, invoice, opts) {
     // whose bill was held at that moment remembers it
     // (posting.invoiceDeleted), so it can still come back later.
     const deleted = !!(opts && opts.deleted);
-    return list.map((x) => {
-      if (!deleted && !x.row.posting.invoiceDeleted) return out(x, "manual");
-      return out(x, x.row.posting.reserved ? "keep" : "unpost",
-        Number(x.row.posting.amountPkr) ||
-          Number((x.row.fields || {}).salePkr) || 0);
-    });
+    return list.map((x) => (!deleted && !x.row.posting.invoiceDeleted
+      ? { ...out(x, "manual", 0, "invoice-missing"), open: [] }
+      : out(x, x.row.posting.reserved ? "keep" : "unpost", amountOf(x),
+        "deleted")));
   }
   if (inv.status === "cancelled") {
     return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
-      Number(x.row.posting.amountPkr) ||
-        Number((x.row.fields || {}).salePkr) || 0));
+      amountOf(x), "cancelled"));
   }
   const items = Array.isArray(inv.items) ? inv.items : [];
-  const hay = items.map(lineWords);
-  const claimed = new Map(); // line index -> row id
+  // The texts another line of this invoice carries as well.
+  const own = items.map(ownTexts), side = items.map(sideTexts);
+  const lines = items.map((_, n) =>
+    new Set([...own[n], ...side[n]].map(plain).filter(Boolean)));
+  const shared = (text) => lines.filter((l) => l.has(plain(text))).length > 1;
+  // [needle] stands on line [n]: in its own words, where a text that is
+  // the name or the passport itself counts even when it is on two lines
+  // (one traveller's visa and hotel), or else in the Description and the
+  // notes.
+  const stands = (n, needle, aside) => (aside ? side : own)[n].some((t) =>
+    t.includes(needle) && ((!aside && t.trim() === needle) || !shared(t)));
+  const capacity = items.map((i) => Math.max(1, Math.round(qtyOf(i)) || 1));
+  const on = items.map(() => []); // the rows matched to each line
+  const proven = items.map(() => []); // those its own words are proof of
   const lineOf = new Map(); // row id -> line index
-  const claim = (x, idx) => {
-    if (idx < 0 || claimed.has(idx) || lineOf.has(x.id)) return false;
-    claimed.set(idx, x.id);
+  const claim = (x, idx, proof) => {
+    if (idx < 0 || lineOf.has(x.id) || on[idx].length >= capacity[idx]) return;
+    on[idx].push(x);
+    if (proof) proven[idx].push(x);
     lineOf.set(x.id, idx);
-    return true;
   };
   // 1. The row-id stamp is proof.
   for (const x of list) {
-    claim(x, items.findIndex((i) => stampedFor(i, x.id)));
+    claim(x, items.findIndex((i) => stampedFor(i, x.id)), true);
   }
-  // 2. A passport, then a name, matching exactly one unclaimed line
-  //    and wanted by exactly one unclaimed row (two travellers of
-  //    the same name are never told apart by the name alone).
+  // 2. A passport, then a name, matching exactly one line with room
+  //    and wanted by exactly one row (two travellers of the same name
+  //    are never told apart by the name alone): first in what the lines
+  //    say of their own, then in the Description and the notes.
   const needleOf = (x, key) => {
     const f = x.row.fields || {};
     return String(key === "passport"
       ? f.passportNumber || f.passport || "" : f.name || "")
       .trim().toLowerCase();
   };
-  for (const key of ["passport", "name"]) {
+  for (const [key, aside] of [["passport", false], ["name", false],
+    ["passport", true], ["name", true]]) {
     for (const x of list) {
-      if (lineOf.has(x.id)) continue;
       const needle = needleOf(x, key);
-      if (!needle) continue;
-      const rivals = list.filter((y) => !lineOf.has(y.id) &&
-        needleOf(y, key) === needle);
-      if (rivals.length !== 1) continue;
-      const hits = items.map((_, n) => n)
-        .filter((n) => !claimed.has(n) && hay[n].includes(needle));
-      if (hits.length === 1) claim(x, hits[0]);
+      if (lineOf.has(x.id) || !needle) continue;
+      if (list.filter((y) => !lineOf.has(y.id) &&
+        needleOf(y, key) === needle).length !== 1) continue;
+      const hits = items.map((_, n) => n).filter((n) =>
+        on[n].length < capacity[n] && stands(n, needle, aside));
+      if (hits.length === 1) claim(x, hits[0], !aside);
     }
   }
-  const unclaimed = items.map((_, n) => n).filter((n) => !claimed.has(n));
+  // A line is another's for certain when its own words prove as many
+  // travellers as it holds. Nights and rooms hold no more than theirs.
+  const open = items.map((_, n) => n).filter((n) =>
+    proven[n].length < capacity[n] &&
+    proven[n].every((x) => onePerson(x.row.service)));
+  const near = (a, b) => Math.abs(a - b) < 0.005;
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
     const idx = lineOf.get(x.id);
+    const was = amountOf(x);
     if (idx === undefined) {
-      // Certainly removed only when no unclaimed line could be this
+      // A person already checked this row and confirmed it is posted
+      // correctly: it stays out until a line of the invoice changes.
+      // Certainly removed only when no open line could be this
       // traveller: every line left is another row's, proven above.
-      return out(x, unclaimed.length ? "manual" : "unpost",
-        Number(x.row.posting.amountPkr) ||
-          Number((x.row.fields || {}).salePkr) || 0);
+      const [action, reason] = stillAsChecked(
+        x.row.posting.manualConfirmed, inv) ? ["keep", "confirmed"]
+        : open.length ? ["manual", "no-line-match"] : ["unpost", "taken-off"];
+      return { ...out(x, action, was, reason),
+        open: open.map((n) => ({ title: String((items[n] || {}).title || ""),
+          amountPkr: lineTotal(items[n]) })) };
     }
-    const line = items[idx] || {};
-    const qty = Number(line.qty == null ? 1 : line.qty) || 0;
-    if (qty !== 1) return out(x, "manual");
-    const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
-    const was = Number(x.row.posting.amountPkr) ||
-      Number((x.row.fields || {}).salePkr) || 0;
-    return Math.abs(amount - was) < 0.005
-      ? out(x, "keep", amount) : out(x, "amount", amount);
+    // What the line charges for this row. With a quantity: the unit
+    // price for one traveller of several; for the rest their share of
+    // the whole line, the last one with the rounding.
+    const qty = qtyOf(items[idx]);
+    if (qty <= 0) return out(x, "keep", was);
+    const unit = cents((items[idx] || {}).unitPkr);
+    const total = lineTotal(items[idx]);
+    const n = on[idx].length, share = cents(total / n);
+    const amount = qty === 1 ? unit
+      : onePerson(x.row.service) ? (n === 1 && near(was, total) ? total : unit)
+        : on[idx][n - 1] === x ? cents(total - share * (n - 1)) : share;
+    return near(amount, was) ? out(x, "keep", amount)
+      : out(x, "amount", amount);
   });
 }
 
@@ -885,6 +989,22 @@ function laterLineBills(entries, invoice, fromLine, exceptId) {
       .some((m) => Number(m[1]) >= fromLine));
 }
 
+/**
+ * The account a row stands on. A traveller picked into a customer's
+ * invoice is on that customer's account, whatever agent the visa was
+ * allocated to before; else it is the row's own, else the invoice's.
+ */
+function accountOf(row, invoice) {
+  const r = row || {}, p = r.posting || {}, inv = invoice || {};
+  const customer = r.customer ? `${r.customer} (customer)` : "";
+  if (customer && p.via === "invoice" && p.account === "customer") {
+    return { id: "", name: customer };
+  }
+  return { id: r.agentId || inv.agentId || "",
+    name: r.agentName || customer ||
+      String(inv.customerName || inv.agencyName || "").trim() };
+}
+
 /** What the console is shown of one stored row. */
 function publicRow(id, d, invoice, submittedPkr) {
   const r = d || {};
@@ -900,9 +1020,7 @@ function publicRow(id, d, invoice, submittedPkr) {
     (line ? Number(line.unitPkr) || 0 : 0);
   const fields = rate > 0 && !(Number((r.fields || {}).salePkr) > 0)
     ? { ...(r.fields || {}), salePkr: rate } : (r.fields || {});
-  const account = r.agentName ||
-    (r.customer ? `${r.customer} (customer)` : "") ||
-    String(inv.customerName || inv.agencyName || "").trim();
+  const account = accountOf(r, inv);
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
     // Travelling dates as tracking reads them, and the day a return was
@@ -914,8 +1032,7 @@ function publicRow(id, d, invoice, submittedPkr) {
     // another currency behind its rate, and its Description.
     pricedAt: pricedAt(r), description: r.posting ? "" : r.description || "",
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
-    agentId: r.agentId || inv.agentId || "",
-    agentName: account,
+    agentId: account.id, agentName: account.name,
     allocatedBy: r.allocatedBy || "", allocatedAt: r.allocatedAt || "",
     importedBy: r.importedBy || "", importedAt: r.importedAt || "",
     source: r.source || "",
@@ -959,5 +1076,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withOverrides, summarise, cleanFx, fxNote, pricedAt, keptOnReturn,
-  syncDecisions, lineForRow, stampedFor, billHold, vendorBillOf,
-  laterLineBills };
+  syncDecisions, invoiceFingerprint, accountOf, lineForRow, qtyOf, lineTotal,
+  stampedFor, billHold, vendorBillOf, laterLineBills };

@@ -12,6 +12,7 @@ PostingRow visaRow(String id, String name,
         {num sale = 45000,
         String invoice = 'MF-INV-1',
         String agent = 'AG1',
+        String? agentName,
         (String, String) dates = ('', ''),
         (String, String) sheet = ('', ''),
         String returned = '',
@@ -34,7 +35,7 @@ PostingRow visaRow(String id, String name,
       errors: const [],
       state: aside ? 'rejected' : 'imported',
       agentId: back ? '' : agent,
-      agentName: back ? '' : kTestAccounts[agent]!,
+      agentName: back ? '' : agentName ?? kTestAccounts[agent]!,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'visas.xlsx',
       postingRef: back ? '' : 'MF-PST-1',
@@ -100,9 +101,17 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   Completer<void>? holdSave;
   Object? breakSave;
 
-  /// What the travelling dates of a row wait for, or are refused with.
-  Map<String, Completer<void>> holdDates = {};
+  /// Why the travelling dates of a row are refused, and what the next
+  /// Apply to all waits for or fails with.
   Map<String, String> refuseDates = {};
+  Completer<void>? holdFill;
+  String? failFill;
+
+  /// The accounts, when a test needs others.
+  List<PostingAgent> agents = const [
+    PostingAgent('AG1', 'Test Agent One'),
+    PostingAgent('AG2', 'Test Agent Two'),
+  ];
 
   /// The rows of the other service, when a test opens one.
   List<PostingRow> hotels = const [];
@@ -132,10 +141,7 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
         ['', '', '', '']
       ],
       rows: now,
-      agents: const [
-        PostingAgent('AG1', 'Test Agent One'),
-        PostingAgent('AG2', 'Test Agent Two'),
-      ],
+      agents: agents,
       vendors: canPost
           ? const [
               PostingAgent('V1', 'Test Vendor One'),
@@ -226,6 +232,65 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       String service) async {
     await holdStuck[service]?.future;
     return (stuck: stuck[service] ?? const [], manual: manual[service] ?? const []);
+  }
+
+  /// What the manual check was told, and why it says no.
+  String? refuseResolve;
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+      String id, String action, {bool notOnInvoice = false}) async {
+    calls.add('$action $id${notOnInvoice ? ' not on the invoice' : ''}');
+    if (refuseResolve case final why?) throw PostingFailure(why);
+    final r = [
+      for (final list in [...stuck.values, ...manual.values])
+        for (final x in list) if (x.id == id) x,
+    ].first;
+    void drop(Map<String, List<StuckRow>> from) => from.updateAll(
+        (_, list) => [for (final x in list) if (x.id != id) x]);
+    drop(stuck);
+    drop(manual);
+    return (name: r.name, agentName: r.agentName, invoice: r.invoice);
+  }
+
+  @override
+  Future<int> reconcileStuck(List<String> ids) async {
+    calls.add('put back ${ids.join(',')}');
+    stuck.updateAll(
+        (_, list) => [for (final x in list) if (!ids.contains(x.id)) x]);
+    return ids.length;
+  }
+
+  /// Only what is empty is filled, as the rows are when it is asked.
+  @override
+  Future<DatesFilled> fillDates(List<String> ids,
+      {required String departure, required String returnDate}) async {
+    calls.add('fill ${ids.join(',')} $departure/$returnDate');
+    await holdFill?.future;
+    if (failFill case final why?) throw VisaTravelFailure(why);
+    final saved = <VisaTraveller>[], kept = <VisaTraveller>[];
+    final failed = <({String id, String name, String reason})>[];
+    for (final id in ids) {
+      final r = rows[id]!;
+      if (refuseDates[id] case final why?) {
+        failed.add((id: id, name: r.text('name'), reason: why));
+        continue;
+      }
+      final had = r.shown('travelDate').isNotEmpty &&
+          r.shown('returnDate').isNotEmpty;
+      rows[id] = r.saved(dates: (
+        departure: r.shown('travelDate').isEmpty
+            ? departure : r.shown('travelDate'),
+        returnDate: r.shown('returnDate').isEmpty
+            ? returnDate : r.shown('returnDate'),
+      ));
+      (had ? kept : saved).add(VisaTraveller.fromMap({
+        'id': id,
+        'departure': rows[id]!.shown('travelDate'),
+        'return': rows[id]!.shown('returnDate'),
+      }));
+    }
+    return (saved: saved, kept: kept, failed: failed);
   }
 
   void _dates(String id, String? dep, String? ret, TravelSeen? seen) {
@@ -368,7 +433,6 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       String reason = ''}) async {
     calls.add('dates $id $departure/$returnDate'
         '${reason.isEmpty ? '' : ' reason=$reason'}${_seen(seen)}');
-    await holdDates[id]?.future;
     if (refuseDates[id] case final why?) throw VisaTravelFailure(why);
     _dates(id, departure, returnDate, seen);
     return VisaTraveller.fromMap({

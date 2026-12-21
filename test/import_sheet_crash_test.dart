@@ -112,6 +112,11 @@ class _Api implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async => 0;
 
   @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action, {bool notOnInvoice = false}) async =>
+      (name: '', agentName: '', invoice: '');
+
+  @override
   Future<({String invoice, String agentName, num amountPkr, bool moved})>
       editPosted(String id,
               {required String agentId,

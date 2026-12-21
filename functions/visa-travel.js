@@ -229,6 +229,28 @@ function saveDates(row, sent, seen, who, ctx, reason = "") {
 }
 
 /**
+ * The same two dates for many visas in one press ("Apply to all"): only
+ * what is empty is filled, as [row] is at the moment of saving. A date
+ * that is there stays, whoever typed it, and so does a visa whose
+ * passenger is back. `kept` when nothing was empty; else what
+ * [saveDates] says, whose error then names the date that stayed.
+ */
+function fillDates(row, sent, who, ctx) {
+  const now = datesOf(row);
+  const back = !!(((row || {}).travel || {}).returned || {}).actual;
+  if (back || (now.departure && now.return)) {
+    return { kept: true, changed: [], error: "" };
+  }
+  const s = saveDates(row, { departure: now.departure ? undefined : sent.departure,
+    return: now.return ? undefined : sent.return }, now, who, ctx);
+  const stays = now.departure ? ["departure", now.departure]
+    : ["return", now.return];
+  return { kept: false, ...s, error: s.error && stays[1]
+    ? `The ${stays[0]} date ${showDate(cleanDate(stays[1])) || stays[1]} ` +
+      `is there already. ${s.error}` : s.error };
+}
+
+/**
  * One line of the report, or null for a row that was never posted. A
  * reversed posting is shown as reversed, with the posting it had.
  */
@@ -287,4 +309,4 @@ function summarise(rows) {
 
 module.exports = { COMPANY_TZ, STATUS, companyToday, cleanDate, daysBetween,
   showDate, checkDates, datesOf, seenOf, travelStatus, applyTravelOp,
-  saveDates, reportRow, summarise };
+  saveDates, fillDates, reportRow, summarise };

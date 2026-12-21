@@ -62,6 +62,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
+import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -2134,6 +2135,18 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     partyName: party?.name ?? '',
                     details: voucherDetailLines(t, docs, txns: all)),
                 label: 'voucher PDF'),
+          ),
+        // Owner, 22 Dec: the same current costing layout from a
+        // voucher as from the invoice itself.
+        if (!t.voided &&
+            doc != null &&
+            doc.kind != 'receipt' &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          OutlinedButton.icon(
+            key: const ValueKey('voucher-detail-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc!),
           ),
         if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(

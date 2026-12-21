@@ -213,6 +213,17 @@ class VisaTravelFailure implements Exception {
   String toString() => message;
 }
 
+/// What one press for many visas did: [saved], [kept] because both dates
+/// were there already, and [failed] with the reason.
+typedef DatesFilled = ({
+  List<VisaTraveller> saved,
+  List<VisaTraveller> kept,
+  List<({String id, String name, String reason})> failed,
+});
+
+/// How many visas one [VisaTravelApi.fillDates] takes.
+const kFillDatesMax = 200;
+
 abstract class VisaTravelApi {
   Future<VisaTravelReport> report();
 
@@ -223,6 +234,11 @@ abstract class VisaTravelApi {
       required String returnDate,
       TravelSeen? seen,
       String reason = ''});
+
+  /// The same two dates for the visas [ids] in one go. Only what is empty
+  /// is filled, as the server finds each visa at that moment.
+  Future<DatesFilled> fillDates(List<String> ids,
+      {required String departure, required String returnDate});
   Future<VisaTraveller> confirmReturned(String id, String actual);
   Future<VisaTraveller> undoReturned(String id, String reason);
 }
@@ -304,6 +320,33 @@ class HttpVisaTravelApi implements VisaTravelApi {
         if (seen != null) 'travelSeen': travelSeenJson(seen),
         if (reason.isNotEmpty) 'reason': reason,
       });
+
+  @override
+  Future<DatesFilled> fillDates(List<String> ids,
+      {required String departure, required String returnDate}) async {
+    final m = await _call({
+      'op': 'dates',
+      'ids': ids,
+      'departure': departure,
+      'return': returnDate,
+    });
+    List<VisaTraveller> visas(Object? list) => [
+          for (final r in (list as List? ?? const []))
+            VisaTraveller.fromMap(Map<String, dynamic>.from(r as Map)),
+        ];
+    return (
+      saved: visas(m['saved']),
+      kept: visas(m['kept']),
+      failed: [
+        for (final f in (m['failed'] as List? ?? const []))
+          (
+            id: '${f['id'] ?? ''}',
+            name: '${f['name'] ?? ''}',
+            reason: '${f['reason'] ?? ''}',
+          ),
+      ],
+    );
+  }
 
   @override
   Future<VisaTraveller> confirmReturned(String id, String actual) =>

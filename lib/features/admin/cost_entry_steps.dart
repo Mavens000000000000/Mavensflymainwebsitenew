@@ -17,7 +17,7 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
-    show costUnitsOnInvoiceLine, isTransportLine;
+    show costUnitsOnInvoiceLine, isTransportLine, travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
@@ -39,7 +39,7 @@ Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
 
 class _Row {
   _Row(this.line, this.service, this.title, this.salePkr, this.units,
-      this.perVehicle);
+      this.perVehicle, this.travellers);
   final int line;
   final String service;
   final String title;
@@ -50,6 +50,7 @@ class _Row {
   /// units.
   final int units;
   final bool perVehicle;
+  final List<String> travellers;
   String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
@@ -195,7 +196,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             costUnitsOnInvoiceLine(inv.items[i]) < 1
                 ? 1
                 : costUnitsOnInvoiceLine(inv.items[i]),
-            isTransportLine(inv.items[i])));
+            isTransportLine(inv.items[i]),
+            travellerNamesOnInvoiceLine(inv.items[i])));
       }
     }
   }
@@ -548,6 +550,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodySmall(color: cc.textPrimary)
                               .copyWith(fontWeight: FontWeight.w600)),
+                      if (r.travellers.isNotEmpty)
+                        Text('Travellers: ${r.travellers.join(', ')}',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary)),
                       Text(
                           '${kCostServices[r.service]} · sold '
                           '${moneyPkr(r.salePkr)} · ${r.units} '

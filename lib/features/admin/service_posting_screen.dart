@@ -5,6 +5,8 @@
 library;
 
 import 'widgets/admin_responsive.dart';
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -593,14 +595,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ],
           ));
 
-  /// One-time reconcile (owner, 21 Dec): posted rows whose line was
-  /// taken off their invoice before invoice sync existed still show
-  /// the old agent here. Preview first — traveller, old agent,
-  /// amount, invoice — and only the approved list goes back to
-  /// Unposted. Two kinds are shown apart and never changed by this:
-  /// rows whose vendor bill is paid or in a closed month (Accounts
-  /// decides about those), and rows that cannot be identified for
-  /// certain, to check manually.
+  /// Review (owner, 21 and 22 Dec): posted rows whose line was taken
+  /// off their invoice before invoice sync existed, rows nobody can
+  /// match to a line for certain, and rows whose vendor bill is
+  /// Accounts' to decide about, in one card.
   Future<void> _stuckRows() async {
     final found = await _run(() => _api.stuckRows(_service));
     if (found == null || !mounted) return;
@@ -608,99 +606,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
-    Widget line(StuckRow r) => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text('${r.name}'
-              '${r.passport.isEmpty ? '' : ' · ${r.passport}'} · '
-              '${moneyPkr(r.amountPkr)}'),
-          subtitle: Text('${r.agentName.isEmpty ? 'No account' : r.agentName}'
-              ' · ${r.invoice} · ${r.reason}'
-              '${r.paidPkr > 0 ? '. Money was received on this invoice '
-                  '(${moneyPkr(r.paidPkr)}) — move it to the right '
-                  'account; this does not move that receipt.' : ''}'),
-        );
-    final accounts = [
-      for (final r in found.manual) if (r.needsAccounts) r,
-    ];
-    final manual = [
-      for (final r in found.manual) if (!r.needsAccounts) r,
-    ];
-    final go = await showDialog<bool>(
+    await showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: Text(
-                  '${kPostingServices[_service] ?? _service} stuck rows '
-                  '— check before anything moves'),
-              content: SizedBox(
-                width: 560,
-                height: 420,
-                child: ListView(children: [
-                  if (found.stuck.isNotEmpty) ...[
-                    Text(
-                        '${found.stuck.length} row'
-                        '${found.stuck.length == 1 ? '' : 's'} taken off '
-                        'their invoice still show the old agent here. '
-                        'Approving puts them back to Unposted — account '
-                        'cleared, selling amount kept — ready to post '
-                        "to the right account. A row's vendor bill, if it "
-                        'has one, is voided; it is raised again when the '
-                        'row is posted again. Nothing is deleted.',
-                        key: const ValueKey('posting-stuck-summary')),
-                    const SizedBox(height: 8),
-                    for (final r in found.stuck) line(r),
-                  ],
-                  if (accounts.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text('Needs Accounts — not changed by this',
-                        key: const ValueKey('posting-stuck-accounts'),
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text(
-                        'The vendor bill of each row below is paid, or '
-                        'dated in a closed month, so it was not voided '
-                        'and the row stays Posted. Accounts decides what '
-                        'happens to that bill and its payment. Once the '
-                        'bill is free, the row '
-                        '${found.stuck.isEmpty ? 'can be put back to '
-                            'Unposted here.' : 'moves to the list above.'}'),
-                    for (final r in accounts) line(r),
-                  ],
-                  if (manual.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                        'Check manually — not changed by this. These '
-                        'posted ${kPostingServices[_service] ?? _service} '
-                        'rows could not be matched to an invoice line '
-                        'for certain, so nothing is unposted or moved '
-                        'for them here.',
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    for (final r in manual) line(r),
-                  ],
-                ]),
-              ),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close')),
-                if (found.stuck.isNotEmpty)
-                  FilledButton(
-                      key: const ValueKey('posting-stuck-approve'),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text('Put ${found.stuck.length} back to '
-                          'Unposted')),
-              ],
+        builder: (_) => _ManualCheckDialog(
+              serviceLabel: kPostingServices[_service] ?? _service,
+              stuck: found.stuck,
+              manual: found.manual,
+              board: _board!,
+              api: _api,
+              travelApi: ref.read(visaTravelApiProvider),
+              changed: _keep,
+              refresh: _refresh,
             ));
-    if (go != true || !mounted) return;
-    final n = await _run(
-        () => _api.reconcileStuck([for (final r in found.stuck) r.id]));
-    if (n == null || !mounted) return;
-    _say('$n row${n == 1 ? '' : 's'} back to Unposted. Choose the right '
-        'account and post again.');
-    setState(() => _view = 'unposted');
-    await _load(quiet: true);
+    if (mounted) await _load(quiet: true);
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -711,9 +629,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (saved == true) await _load(quiet: true);
   }
 
-  /// [row] as a save left it, shown until the list is read again.
-  void _keep(PostingRow row) {
-    if (mounted) setState(() => _board = _board?.withRow(row));
+  /// [rows] as a save left them, shown until the list is read again.
+  void _keep(List<PostingRow> rows) {
+    if (mounted) setState(() => _board = _board?.withRows(rows));
   }
 
   /// The list again, for a popup that is open over it; null when it
@@ -767,7 +685,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
             api: _api,
             travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
-    _keep(done.row);
+    _keep([done.row]);
     if (done.message.isNotEmpty) _say(done.message, good: true);
     await _load(quiet: true);
   }
@@ -2332,9 +2250,9 @@ abstract class _EntriesPopup extends StatefulWidget {
   final ServicePostingApi api;
   final VisaTravelApi travelApi;
 
-  /// Hands the screen behind an entry as a save left it, so its alerts
-  /// drop with this list.
-  final void Function(PostingRow row) changed;
+  /// Hands the screen behind the entries as a save left them, so its
+  /// alerts drop with this list.
+  final void Function(List<PostingRow> rows) changed;
 
   /// Reads the list again and hands it back; null when it could not be.
   final Future<PostingBoard?> Function() refresh;
@@ -2348,7 +2266,9 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
   String _saved = '';
   int _saves = 0;
 
-  Future<void> _open(PostingRow row) async {
+  /// Opens the window of [row]; true when something was saved that may
+  /// change more than its travelling dates.
+  Future<bool> _open(PostingRow row) async {
     final done = await showDialog<_Saved>(
         context: context,
         builder: (_) => _EntryDialog(
@@ -2356,23 +2276,25 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
             board: _board,
             api: widget.api,
             travelApi: widget.travelApi));
-    if (done == null || !mounted) return;
+    if (done == null || !mounted) return false;
     _saved = done.message;
-    _keep(done.row);
+    _keep([done.row]);
     // A list read before this save knows nothing of it, and one that
     // cannot be read changes nothing here. Dates alone need no reading:
     // the screen behind reads the list when this popup is closed.
     final save = ++_saves;
-    if (done.datesOnly) return;
+    if (done.datesOnly) return false;
     final fresh = await widget.refresh();
-    if (fresh == null || !mounted || save != _saves) return;
-    setState(() => _show(fresh));
+    if (fresh != null && mounted && save == _saves) {
+      setState(() => _show(fresh));
+    }
+    return true;
   }
 
-  /// [row] as a save left it, in this list and on the screen behind.
-  void _keep(PostingRow row) {
-    widget.changed(row);
-    if (mounted) setState(() => _show(_board.withRow(row)));
+  /// [rows] as a save left them, in this list and on the screen behind.
+  void _keep(List<PostingRow> rows) {
+    widget.changed(rows);
+    if (mounted) setState(() => _show(_board.withRows(rows)));
   }
 
   void _show(PostingBoard board) => _board = board;
@@ -2391,7 +2313,7 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
           Icon(Icons.check_circle, size: 20, color: cc.success),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('$_saved $left',
+            child: Text('$_saved $left'.trim(),
                 style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
           ),
@@ -2420,10 +2342,15 @@ class _MissingDatesDialogState
     extends _EntriesPopupState<_MissingDatesDialog> {
   final _search = TextEditingController();
   String _query = '';
-  String? _agentKey;
-  String? _invoice;
+
+  /// The account and the invoice that are open, '' for none.
+  String _account = '';
+  String _invoice = '';
   String _dep = '';
   String _ret = '';
+
+  /// The dates of a whole invoice are being saved: nothing here moves
+  /// until the answer is in.
   bool _applying = false;
   String _error = '';
 
@@ -2432,17 +2359,28 @@ class _MissingDatesDialogState
           if (r.posted && r.missingTravelDates) r,
       ];
 
-  String _agentOf(PostingRow r) =>
-      r.agentName.trim().isEmpty ? 'No agent name' : r.agentName.trim();
+  /// What a visa is listed under: its account, not the account's name.
+  /// Two agents may have one name, and a renamed one has two.
+  String _accountOf(PostingRow r) =>
+      r.agentId.isNotEmpty ? r.agentId : r.agentName.trim();
+
+  /// How an account is called now; the code too where two have one name.
+  String _nameOf(String account, [Iterable<PostingRow> rows = const []]) {
+    final all = [..._board.agents, ..._board.customers];
+    final known = [for (final a in all) if (a.id == account) a].firstOrNull;
+    if (known == null) {
+      final said = rows.isEmpty ? account : rows.first.agentName.trim();
+      return said.isEmpty ? 'No agent name' : said;
+    }
+    return all.where((a) => a.name == known.name).length > 1
+        ? known.label
+        : known.name;
+  }
 
   bool get _maySetDates => _board.canPost || _board.canSetDates;
 
-  bool _matches(PostingRow r, String q) =>
-      q.isEmpty ||
-      [r.text('name'), r.text('passportNumber'), r.agentName, r.invoice]
-          .join(' ')
-          .toLowerCase()
-          .contains(q);
+  bool _has(String q, Iterable<String> words) =>
+      words.join(' ').toLowerCase().contains(q);
 
   @override
   void dispose() {
@@ -2454,15 +2392,24 @@ class _MissingDatesDialogState
   @override
   void _show(PostingBoard board) {
     super._show(board);
-    if (!_missing.any(
-        (r) => _agentOf(r) == _agentKey && r.invoice == _invoice)) {
-      _invoice = null;
-    }
-    if (!_missing.any((r) => _agentOf(r) == _agentKey)) _agentKey = null;
+    final mine = [
+      for (final r in _missing) if (_accountOf(r) == _account) r,
+    ];
+    if (!mine.any((r) => r.invoice == _invoice)) _invoice = '';
+    if (mine.isEmpty) _account = '';
   }
 
-  /// One pair of dates for every traveller listed on the open invoice.
-  /// Each leaves the list as soon as their save is answered.
+  /// Opens an account or an invoice, or goes back out of it: what was
+  /// searched, picked or said before belongs to the page that is left.
+  void _go({required String account, String invoice = ''}) => setState(() {
+        _account = account;
+        _invoice = invoice;
+        _dep = _ret = _error = _saved = _query = '';
+        _search.clear();
+      });
+
+  /// One pair of dates for the travellers [rows] of the open invoice, in
+  /// one go. The server fills only what is empty at that moment.
   Future<void> _applyToAll(List<PostingRow> rows) async {
     final wrong = _dep.isEmpty || _ret.isEmpty
         ? 'Select both the departure and return dates, then Apply to all.'
@@ -2473,52 +2420,65 @@ class _MissingDatesDialogState
       if (wrong == null) _saved = '';
     });
     if (wrong != null) return;
-    final invoice = _invoice;
-    final dates = (departure: _dep, returnDate: _ret);
-    var ok = 0;
-    final refused = <String>[];
-    for (final r in rows) {
-      try {
-        final now = await widget.travelApi.setDates(r.id,
-            departure: dates.departure,
-            returnDate: dates.returnDate,
-            seen: (
-              departure: r.shown('travelDate'),
-              returnDate: r.shown('returnDate')
-            ));
-        ok++;
-        _keep(r.saved(
-            dates: (departure: now.departure, returnDate: now.returnDate)));
-      } catch (e) {
-        refused.add(e is VisaTravelFailure
-            ? e.message
-            : 'That did not work. Try again.');
+    final dep = _dep, ret = _ret, invoice = _invoice;
+    var saved = 0, kept = 0;
+    final refused = <String, List<String>>{};
+    var stopped = '';
+    try {
+      for (var i = 0; i < rows.length; i += kFillDatesMax) {
+        final some = rows.skip(i).take(kFillDatesMax);
+        final out = await widget.travelApi.fillDates(
+            [for (final r in some) r.id],
+            departure: dep, returnDate: ret);
+        saved += out.saved.length;
+        kept += out.kept.length;
+        for (final f in out.failed) {
+          (refused[f.reason] ??= []).add(f.name);
+        }
+        final now = {for (final v in [...out.saved, ...out.kept]) v.id: v};
+        _keep([
+          for (final r in some)
+            if (now[r.id] case final v?)
+              r.saved(dates: (departure: v.departure, returnDate: v.returnDate)),
+        ]);
       }
+    } on VisaTravelFailure catch (e) {
+      stopped = '${e.message}${saved == 0 ? '' : ' $saved of ${rows.length} '
+          'are saved; press again for the rest.'}';
+    } catch (e, trace) {
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      stopped = 'That did not work. Try again.';
     }
     if (!mounted) return;
+    String who(List<String> names) =>
+        names.length > 3 ? '${names.length} travellers' : names.join(', ');
     setState(() {
       _applying = false;
-      if (ok > 0) {
-        _saved = 'Saved — travel dates applied to $ok traveller'
-            '${ok == 1 ? '' : 's'} on invoice $invoice: '
-            '${travelDate(dates.departure)} to '
-            '${travelDate(dates.returnDate)}.';
-      }
-      if (refused.isNotEmpty) {
-        _error = 'The dates of ${refused.length} traveller'
-            '${refused.length == 1 ? ' were' : 's were'} not saved: '
-            '${refused.toSet().join(' ')} They are still in the list below.';
-      }
+      _saved = [
+        if (saved > 0)
+          'Saved — travel dates applied to $saved traveller'
+              '${saved == 1 ? '' : 's'} on invoice $invoice: '
+              '${travelDate(dep)} to ${travelDate(ret)}.',
+        if (kept > 0)
+          '$kept had both dates already; ${kept == 1 ? 'it stays' : 'they stay'}.',
+      ].join(' ');
+      _error = [
+        for (final MapEntry(key: why, value: names) in refused.entries)
+          'Not saved for ${who(names)}: $why',
+        if (stopped.isNotEmpty) stopped,
+      ].join(' ');
     });
   }
 
   /// The two dates for the whole invoice, and the button that puts them
-  /// on every traveller of it; under the dates where there is no room
-  /// beside them.
-  Widget _applyPanel(List<PostingRow> rows) {
+  /// on its travellers; under the dates where there is no room beside.
+  Widget _applyPanel(List<PostingRow> rows, int onInvoice, bool phone) {
+    final half = rows.where((r) => r.travelDatesIncomplete).length;
     final dates = TravelDatesEditor(
       departure: _dep,
       returnDate: _ret,
+      halves: phone,
+      enabled: !_applying,
       onChanged: (d, x) => setState(() {
         _dep = d;
         _ret = x;
@@ -2529,26 +2489,42 @@ class _MissingDatesDialogState
       key: const ValueKey('missing-dates-apply-all'),
       onPressed: _applying || rows.isEmpty ? null : () => _applyToAll(rows),
       icon: const Icon(Icons.done_all, size: 17),
-      label: Text(_applying ? 'Applying…' : 'Apply to all ${rows.length}'),
+      label: Text(_applying
+          ? 'Applying…'
+          : rows.length < onInvoice
+              ? 'Apply to these ${rows.length} of $onInvoice'
+              : 'Apply to all ${rows.length}'),
     );
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: EdgeInsets.all(phone ? AppSpace.sm : AppSpace.md),
       decoration: BoxDecoration(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
       ),
-      child: LayoutBuilder(
-          builder: (context, box) => box.maxWidth < 560
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [dates, const SizedBox(height: 10), apply])
-              : Row(children: [
-                  Expanded(child: dates),
-                  const SizedBox(width: AppSpace.md),
-                  apply,
-                ])),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (phone) ...[
+          dates,
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: apply),
+        ] else
+          Row(children: [
+            Expanded(child: dates),
+            const SizedBox(width: AppSpace.md),
+            apply,
+          ]),
+        if (half > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(
+                '$half of ${rows.length} already '
+                '${half == 1 ? 'has' : 'have'} one date. It stays; only the '
+                'missing one is filled.',
+                key: const ValueKey('missing-dates-half'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
+      ]),
     );
   }
 
@@ -2565,7 +2541,7 @@ class _MissingDatesDialogState
       child: InkWell(
         key: key,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: onTap,
+        onTap: _applying ? null : onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
@@ -2585,6 +2561,7 @@ class _MissingDatesDialogState
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   ]),
             ),
+            const SizedBox(width: 10),
             Text(trailing,
                 style: AppType.bodySmall(color: cc.textPrimary)
                     .copyWith(fontWeight: FontWeight.w700)),
@@ -2596,247 +2573,284 @@ class _MissingDatesDialogState
     );
   }
 
+  /// One traveller; [where] adds the account and the invoice when they
+  /// are not in the heading.
+  Widget _travellerRow(PostingRow r, {bool where = false}) => _groupRow(
+        key: ValueKey('missing-dates-row-${r.id}'),
+        title: r.text('name'),
+        sub: [
+          r.text('passportNumber'),
+          r.text('visaType'),
+          if (r.salePkr > 0) moneyPkr(r.salePkr),
+          if (where) ...[_nameOf(_accountOf(r), [r]), r.invoice],
+        ].where((v) => v.isNotEmpty).join(' · '),
+        trailing:
+            r.travelDatesIncomplete ? 'DATES INCOMPLETE' : 'NO TRAVEL DATES',
+        onTap: () => _open(r),
+      );
+
+  /// [rows] in groups by [key], the largest first, then by [name].
+  List<(String, List<PostingRow>)> _groups(Iterable<PostingRow> rows,
+      String Function(PostingRow) key, String Function(String) name) {
+    final by = <String, List<PostingRow>>{};
+    for (final r in rows) {
+      (by[key(r)] ??= []).add(r);
+    }
+    return [for (final e in by.entries) (e.key, e.value)]
+      ..sort((a, b) => a.$2.length != b.$2.length
+          ? b.$2.length.compareTo(a.$2.length)
+          : name(a.$1).compareTo(name(b.$1)));
+  }
+
+  /// What the page lists: the travellers a search names, else those of
+  /// the open invoice, the invoices of the open account, or the accounts
+  /// (owner, 22 Dec: the flat list was messy, the same agent and invoice
+  /// again and again).
+  (String, List<Widget Function()>) _listed(
+      List<PostingRow> shown, List<PostingRow> onInvoice, String q) {
+    String travellers(int n) => '$n traveller${n == 1 ? '' : 's'}';
+    if (_invoice.isNotEmpty) {
+      return ('list', [for (final r in onInvoice) () => _travellerRow(r)]);
+    }
+    final named = q.isEmpty
+        ? const <PostingRow>[]
+        : [
+            for (final r in shown)
+              if (_has(q, [r.text('name'), r.text('passportNumber')])) r,
+          ];
+    if (named.isNotEmpty) {
+      return ('list', [
+        for (final r in named) () => _travellerRow(r, where: true),
+      ]);
+    }
+    if (_account.isNotEmpty) {
+      final mine = shown.where((r) => _accountOf(r) == _account);
+      return ('invoices', [
+        for (final (invoice, rows)
+            in _groups(mine, (r) => r.invoice, (i) => i))
+          () => _groupRow(
+                key: ValueKey('missing-dates-invoice-$invoice'),
+                title: 'Invoice $invoice',
+                sub: '${travellers(rows.length)} with no travel dates',
+                trailing: '${rows.length}',
+                onTap: () => _go(account: _account, invoice: invoice),
+              ),
+      ]);
+    }
+    return ('agents', [
+      for (final (account, rows) in _groups(shown, _accountOf, _nameOf))
+        () {
+          final invoices = {for (final r in rows) r.invoice}.length;
+          return _groupRow(
+            key: ValueKey('missing-dates-agent-$account'),
+            title: _nameOf(account, rows),
+            sub: '$invoices invoice${invoices == 1 ? '' : 's'} · '
+                '${rows.length} visa${rows.length == 1 ? '' : 's'} '
+                'with no travel dates',
+            trailing: '${rows.length}',
+            onTap: () => _go(account: account),
+          );
+        },
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final phone = size.width < 700;
     final missing = _missing;
     final q = _query.trim().toLowerCase();
-    final shown = missing.where((r) => _matches(r, q)).toList();
+    final shown = [
+      for (final r in missing)
+        if (q.isEmpty ||
+            _has(q, [
+              r.text('name'),
+              r.text('passportNumber'),
+              _nameOf(_accountOf(r), [r]),
+              r.agentName,
+              r.invoice,
+            ]))
+          r,
+    ];
+    bool onOpen(PostingRow r) =>
+        _accountOf(r) == _account && r.invoice == _invoice;
+    final onInvoice = shown.where(onOpen).toList();
+    final (what, list) = _listed(shown, onInvoice, q);
+    final account = _nameOf(
+        _account, missing.where((r) => _accountOf(r) == _account));
 
-    // Group: agent -> invoice -> travellers (owner, 22 Dec: the flat
-    // list was messy, the same agent and invoice again and again).
-    final byAgent = <String, List<PostingRow>>{};
-    for (final r in shown) {
-      byAgent.putIfAbsent(_agentOf(r), () => []).add(r);
-    }
-    final agents = byAgent.keys.toList()
-      ..sort((a, b) => byAgent[b]!.length.compareTo(byAgent[a]!.length));
-
-    final agentRows =
-        _agentKey == null ? const <PostingRow>[] : (byAgent[_agentKey] ?? []);
-    final byInvoice = <String, List<PostingRow>>{};
-    for (final r in agentRows) {
-      byInvoice.putIfAbsent(r.invoice, () => []).add(r);
-    }
-    final invoices = byInvoice.keys.toList()
-      ..sort((a, b) => byInvoice[b]!.length.compareTo(byInvoice[a]!.length));
-    final invoiceRows =
-        _invoice == null ? const <PostingRow>[] : (byInvoice[_invoice] ?? []);
-
-    final size = MediaQuery.sizeOf(context);
-    return Dialog(
-      key: const ValueKey('missing-dates-dialog'),
-      insetPadding: const EdgeInsets.all(24),
-      child: SizedBox(
-        width: size.width > 1180 ? 1100 : size.width * 0.94,
-        height: size.height * 0.88,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration:
-                      BoxDecoration(color: cc.error, shape: BoxShape.circle),
-                  child: const Icon(Icons.warning_amber_rounded,
-                      size: 29, color: Colors.white),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            '${missing.length} posted visa'
-                            '${missing.length == 1 ? '' : 's'} '
-                            'with no travel dates',
-                            key: const ValueKey('missing-dates-count'),
-                            style: AppType.h2(color: cc.textPrimary)),
-                        Text(
-                            _invoice != null
-                                ? '$_agentKey · Invoice $_invoice'
-                                    '${_maySetDates ? ' — choose the dates '
-                                        'once and Apply to all, or click one '
-                                        'traveller to set only theirs.' : ''}'
-                                : _agentKey != null
-                                    ? '$_agentKey — open an invoice to add '
-                                        'dates for all its travellers at once.'
-                                    : 'Open a travel agent, then an invoice, '
-                                        'and add the travelling dates once '
-                                        'for every traveller on it.',
-                            style:
-                                AppType.bodySmall(color: cc.textSecondary)),
-                      ]),
-                ),
-                IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close)),
-              ]),
-              if (_saved.isNotEmpty)
-                _savedLine(
-                    'missing-dates-saved',
-                    missing.isEmpty
-                        ? 'Every posted visa has its travel dates now.'
-                        : '${missing.length} posted visa'
-                            '${missing.length == 1 ? ' is' : 's are'} '
-                            'still without travel dates.'),
-              if (_error.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(_error,
-                    key: const ValueKey('missing-dates-error'),
-                    style: AppType.bodySmall(color: cc.error)
-                        .copyWith(fontWeight: FontWeight.w700)),
-              ],
-              const SizedBox(height: AppSpace.md),
-              if (_agentKey != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                  child: TextButton.icon(
-                    key: const ValueKey('missing-dates-back'),
-                    onPressed: _applying
-                        ? null
-                        : () => setState(() {
-                              if (_invoice != null) {
-                                _invoice = null;
-                              } else {
-                                _agentKey = null;
-                              }
-                              _error = '';
-                            }),
-                    icon: const Icon(Icons.arrow_back, size: 17),
-                    label: Text(_invoice != null
-                        ? 'Back to $_agentKey invoices'
-                        : 'Back to all travel agents'),
-                  ),
-                ),
-              TextField(
-                key: const ValueKey('missing-dates-search'),
-                controller: _search,
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  prefixIcon: Icon(Icons.search, size: 19),
-                  hintText: 'Search name, passport, agent or invoice',
-                ),
+    final heading = Row(children: [
+      Container(
+        width: phone ? 32 : 46,
+        height: phone ? 32 : 46,
+        decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
+        child: Icon(Icons.warning_amber_rounded,
+            size: phone ? 20 : 29, color: Colors.white),
+      ),
+      SizedBox(width: phone ? 10 : 14),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+              '${missing.length} posted visa'
+              '${missing.length == 1 ? '' : 's'} '
+              'with no travel dates',
+              key: const ValueKey('missing-dates-count'),
+              style: phone
+                  ? AppType.h3(color: cc.textPrimary)
+                  : AppType.h2(color: cc.textPrimary)),
+          if (!phone || _invoice.isEmpty)
+            Text(
+                _invoice.isNotEmpty
+                    ? '$account · Invoice $_invoice'
+                        '${_maySetDates ? ' — choose the dates once and Apply '
+                            'to all, or click one traveller to set only '
+                            'theirs.' : ''}'
+                    : _account.isNotEmpty
+                        ? '$account — open an invoice to add dates for all '
+                            'its travellers at once.'
+                        : 'Open a travel agent, then an invoice, and add the '
+                            'travelling dates once for every traveller on it.',
+                style: AppType.bodySmall(color: cc.textSecondary))
+          else
+            Text('$account · Invoice $_invoice',
+                style: AppType.bodySmall(color: cc.textSecondary)),
+        ]),
+      ),
+      IconButton(
+          tooltip: 'Close',
+          onPressed: _applying ? null : () => Navigator.pop(context),
+          icon: const Icon(Icons.close)),
+    ]);
+    final top = [
+      heading,
+      if (_saved.isNotEmpty)
+        _savedLine(
+            'missing-dates-saved',
+            missing.isEmpty
+                ? 'Every posted visa has its travel dates now.'
+                : '${missing.length} posted visa'
+                    '${missing.length == 1 ? ' is' : 's are'} '
+                    'still without travel dates.'),
+      if (_error.isNotEmpty) ...[
+        const SizedBox(height: AppSpace.sm),
+        Text(_error,
+            key: const ValueKey('missing-dates-error'),
+            style: AppType.bodySmall(color: cc.error)
+                .copyWith(fontWeight: FontWeight.w700)),
+      ],
+      SizedBox(height: phone ? AppSpace.sm : AppSpace.md),
+      if (_account.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(bottom: phone ? 0 : AppSpace.sm),
+          child: TextButton.icon(
+            key: const ValueKey('missing-dates-back'),
+            onPressed: _applying
+                ? null
+                : () => _go(account: _invoice.isEmpty ? '' : _account),
+            icon: const Icon(Icons.arrow_back, size: 17),
+            label: Text(_invoice.isNotEmpty
+                ? 'Back to $account invoices'
+                : 'Back to all travel agents'),
+          ),
+        ),
+      TextField(
+        key: const ValueKey('missing-dates-search'),
+        controller: _search,
+        enabled: !_applying,
+        onChanged: (v) => setState(() => _query = v),
+        decoration: const InputDecoration(
+          isDense: true,
+          prefixIcon: Icon(Icons.search, size: 19),
+          hintText: 'Search name, passport, agent or invoice',
+        ),
+      ),
+      SizedBox(height: phone ? AppSpace.sm : AppSpace.md),
+      if (_invoice.isNotEmpty && _maySetDates) ...[
+        _applyPanel(onInvoice, missing.where(onOpen).length, phone),
+        SizedBox(height: phone ? AppSpace.sm : AppSpace.md),
+      ],
+    ];
+    final Widget? instead = missing.isEmpty
+        ? Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.check_circle_outline, size: 44, color: cc.success),
+            const SizedBox(height: 10),
+            Text('All posted visas have travel dates.',
+                key: const ValueKey('missing-dates-done'),
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ])
+        : list.isEmpty
+            ? Text('No traveller matches "$_query".',
+                style: AppType.body(color: cc.textSecondary))
+            : null;
+    Widget item(BuildContext context, int i) => list[i]();
+    Widget gap(BuildContext context, int i) => const SizedBox(height: 10);
+    return PopScope(
+      canPop: !_applying,
+      child: Dialog(
+        key: const ValueKey('missing-dates-dialog'),
+        insetPadding: phone ? EdgeInsets.zero : const EdgeInsets.all(24),
+        shape: phone ? const RoundedRectangleBorder() : null,
+        child: SizedBox(
+          width: phone ? size.width : math.min(size.width * 0.94, 1100),
+          height: phone ? size.height : size.height * 0.88,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // On a phone the heading, the dates and the travellers
+                  // scroll as one: a list under them would have no room.
+                  if (phone)
+                    Expanded(
+                      child: CustomScrollView(
+                        key: const ValueKey('missing-dates-page'),
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: top),
+                          ),
+                          if (instead != null)
+                            SliverToBoxAdapter(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(AppSpace.md),
+                                    child: Center(child: instead)))
+                          else
+                            SliverList.separated(
+                                key: ValueKey('missing-dates-$what'),
+                                itemCount: list.length,
+                                separatorBuilder: gap,
+                                itemBuilder: item),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    ...top,
+                    Expanded(
+                      child: instead != null
+                          ? Center(child: instead)
+                          : ListView.separated(
+                              key: ValueKey('missing-dates-$what'),
+                              itemCount: list.length,
+                              separatorBuilder: gap,
+                              itemBuilder: item),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpace.sm),
+                  Row(children: [
+                    Text('Showing ${shown.length} of ${missing.length}',
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                    const Spacer(),
+                    FilledButton(
+                        onPressed:
+                            _applying ? null : () => Navigator.pop(context),
+                        child: const Text('Done')),
+                  ]),
+                ],
               ),
-              const SizedBox(height: AppSpace.md),
-              if (_invoice != null && _maySetDates) ...[
-                _applyPanel(invoiceRows),
-                const SizedBox(height: AppSpace.md),
-              ],
-              Expanded(
-                child: missing.isEmpty
-                    ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.check_circle_outline,
-                              size: 44, color: cc.success),
-                          const SizedBox(height: 10),
-                          Text('All posted visas have travel dates.',
-                              key: const ValueKey('missing-dates-done'),
-                              style: AppType.body(color: cc.textPrimary)
-                                  .copyWith(fontWeight: FontWeight.w700)),
-                        ]))
-                    : shown.isEmpty
-                        ? Center(
-                            child: Text('No traveller matches "$_query".',
-                                style:
-                                    AppType.body(color: cc.textSecondary)))
-                        : _invoice != null
-                            ? ListView.separated(
-                                key: const ValueKey('missing-dates-list'),
-                                itemCount: invoiceRows.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, i) {
-                                  final r = invoiceRows[i];
-                                  return _groupRow(
-                                    key: ValueKey('missing-dates-row-${r.id}'),
-                                    title: r.text('name'),
-                                    sub: [
-                                      r.text('passportNumber'),
-                                      r.text('visaType'),
-                                      if (r.salePkr > 0) moneyPkr(r.salePkr),
-                                    ].where((v) => v.isNotEmpty).join(' · '),
-                                    trailing:
-                                        r.travelDatesIncomplete
-                                            ? 'DATES INCOMPLETE'
-                                            : 'NO TRAVEL DATES',
-                                    onTap: () => _open(r),
-                                  );
-                                },
-                              )
-                            : _agentKey != null
-                                ? ListView.separated(
-                                    key: const ValueKey(
-                                        'missing-dates-invoices'),
-                                    itemCount: invoices.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 10),
-                                    itemBuilder: (context, i) {
-                                      final inv = invoices[i];
-                                      final rows = byInvoice[inv]!;
-                                      return _groupRow(
-                                        key: ValueKey(
-                                            'missing-dates-invoice-$inv'),
-                                        title: 'Invoice $inv',
-                                        sub: '${rows.length} traveller'
-                                            '${rows.length == 1 ? '' : 's'} '
-                                            'with no travel dates',
-                                        trailing: '${rows.length}',
-                                        onTap: () => setState(() {
-                                          _invoice = inv;
-                                          _dep = '';
-                                          _ret = '';
-                                          _error = '';
-                                        }),
-                                      );
-                                    },
-                                  )
-                                : ListView.separated(
-                                    key:
-                                        const ValueKey('missing-dates-agents'),
-                                    itemCount: agents.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 10),
-                                    itemBuilder: (context, i) {
-                                      final agent = agents[i];
-                                      final rows = byAgent[agent]!;
-                                      final invCount = rows
-                                          .map((r) => r.invoice)
-                                          .toSet()
-                                          .length;
-                                      return _groupRow(
-                                        key: ValueKey(
-                                            'missing-dates-agent-$agent'),
-                                        title: agent,
-                                        sub: '$invCount invoice'
-                                            '${invCount == 1 ? '' : 's'} · '
-                                            '${rows.length} visa'
-                                            '${rows.length == 1 ? '' : 's'} '
-                                            'with no travel dates',
-                                        trailing: '${rows.length}',
-                                        onTap: () => setState(() {
-                                          _agentKey = agent;
-                                          _invoice = null;
-                                          _error = '';
-                                        }),
-                                      );
-                                    },
-                                  ),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Row(children: [
-                Text('Showing ${shown.length} of ${missing.length}',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-                const Spacer(),
-                FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Done')),
-              ]),
-            ],
+            ),
           ),
         ),
       ),
@@ -2844,6 +2858,383 @@ class _MissingDatesDialogState
   }
 }
 
+
+/// The manual-check card (owner, 22 Dec): every row says WHY it is
+/// here and what its real state is — which account and invoice it is
+/// posted on — and is sorted out inside this card: open the
+/// entry/invoice, confirm it is posted correctly (it leaves the card and
+/// stays out until the invoice changes), or put it back to Unposted.
+/// Green confirmation, counts update at once. A row whose vendor bill is
+/// paid or in a closed month is Accounts' to decide about: nothing here
+/// moves it.
+class _ManualCheckDialog extends _EntriesPopup {
+  const _ManualCheckDialog(
+      {required this.serviceLabel,
+      required this.stuck,
+      required this.manual,
+      required super.board,
+      required super.api,
+      required super.travelApi,
+      required super.changed,
+      required super.refresh});
+  final String serviceLabel;
+  final List<StuckRow> stuck;
+  final List<StuckRow> manual;
+
+  @override
+  State<_ManualCheckDialog> createState() => _ManualCheckDialogState();
+}
+
+class _ManualCheckDialogState
+    extends _EntriesPopupState<_ManualCheckDialog> {
+  late List<StuckRow> _stuck = widget.stuck;
+  late List<StuckRow> _manual = widget.manual;
+  String _error = '';
+  String _busyId = '';
+
+  /// Asks again what is left to check. When there is no answer the card
+  /// stays as it is.
+  Future<void> _again() async {
+    try {
+      final found = await widget.api.stuckRows(widget.board.service);
+      if (!mounted) return;
+      setState(() {
+        _stuck = found.stuck;
+        _manual = found.manual;
+      });
+    } on PostingFailure {
+      return;
+    }
+  }
+
+  Future<void> _resolve(StuckRow r, String action) async {
+    var said = false;
+    if (action == 'unpost' && r.openLines.isNotEmpty) {
+      final answer = await _notOnInvoice(r);
+      if (answer == null || !mounted) return;
+      if (!answer) return _openEntry(r);
+      said = true;
+    }
+    setState(() {
+      _busyId = r.id;
+      _error = '';
+    });
+    try {
+      final out =
+          await widget.api.manualResolve(r.id, action, notOnInvoice: said);
+      if (!mounted) return;
+      setState(() {
+        _stuck = [for (final x in _stuck) if (x.id != r.id) x];
+        _manual = [for (final x in _manual) if (x.id != r.id) x];
+        _busyId = '';
+        _saved = action == 'confirm'
+            ? 'Saved — ${out.name} confirmed posted correctly to '
+                '${out.agentName} on invoice ${out.invoice}. '
+                'Removed from manual check.'
+            : 'Saved — ${out.name} is back to Unposted, account '
+                'cleared, amount kept. Post it to the right account.';
+      });
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+      // The invoice or the bill is not what this card shows.
+      await _again();
+    }
+  }
+
+  /// Sent back while the traveller is still on the invoice, he is
+  /// charged there and again where he is posted next. The lines he may
+  /// be on are named first. True: he is on none of them; false: open the
+  /// entry; null: neither.
+  Future<bool?> _notOnInvoice(StuckRow r) => showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+            title: Text('Is ${r.name} still on ${r.invoice}?'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Text(
+                    [
+                      '${r.invoice} still charges '
+                          '${r.agentName.isEmpty ? 'the account' : r.agentName} '
+                          'for '
+                          '${r.openLines.length == 1 ? 'this line' : 'these lines'} '
+                          'nobody else is matched to:',
+                      for (final l in r.openLines)
+                        '•  ${l.title.isEmpty ? 'A line without a title' : l.title}, '
+                            '${moneyPkr(l.amountPkr)}',
+                      '',
+                      'If ${r.openLines.length == 1 ? 'it' : 'one of them'} is '
+                          '${r.name}, do not continue: open the entry and '
+                          'change the account, or take the line off the '
+                          'invoice. Otherwise the traveller is charged twice.',
+                    ].join('\n'),
+                    key: const ValueKey('manual-not-on-text'),
+                    style: AppType.body(color: cc.textPrimary)),
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel')),
+              OutlinedButton(
+                  key: const ValueKey('manual-not-on-open'),
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Open entry')),
+              FilledButton(
+                  key: const ValueKey('manual-not-on-yes'),
+                  onPressed: () => Navigator.pop(context, true),
+                  child:
+                      const Text('Not on this invoice: back to Unposted')),
+            ],
+          ));
+
+  Future<void> _approveAllStuck() async {
+    setState(() {
+      _busyId = 'all';
+      _error = '';
+    });
+    try {
+      final asked = _stuck.length;
+      final n = await widget.api
+          .reconcileStuck([for (final r in _stuck) r.id]);
+      if (!mounted) return;
+      setState(() {
+        _stuck = const [];
+        _busyId = '';
+        _saved = 'Saved — $n row${n == 1 ? '' : 's'} back to '
+            'Unposted, amounts kept.';
+      });
+      if (n < asked) await _again();
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _openEntry(StuckRow r) async {
+    final row = [for (final x in _board.rows) if (x.id == r.id) x].firstOrNull;
+    if (row == null) {
+      setState(() => _error =
+          'This entry is not on the board just now — close this card '
+          'and refresh, then open it from Posted.');
+      return;
+    }
+    // Its account or its line may be another one now.
+    if (await _open(row) && mounted) await _again();
+  }
+
+  Widget _rowCard(StuckRow r, {required bool manual}) {
+    final busy = _busyId == r.id;
+    return Container(
+      key: ValueKey('manual-row-${r.id}'),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+                '${r.name}'
+                '${r.passport.isEmpty ? '' : ' · ${r.passport}'}',
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 10),
+          Text(moneyPkr(r.amountPkr),
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+            'Posted to ${r.agentName.isEmpty ? 'no account' : r.agentName}'
+            ' · Invoice ${r.invoice}'
+            '${r.invoiceStatus.isEmpty ? '' : ' (${r.invoiceStatus})'}',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: 4),
+        Text('Why here: ${r.reason}',
+            style: AppType.bodySmall(color: cc.textPrimary)),
+        if (r.paidPkr > 0) ...[
+          const SizedBox(height: 4),
+          Text(
+              'Money was received on this invoice '
+              '(${moneyPkr(r.paidPkr)}) — sorting this out does '
+              'not move that receipt.',
+              style: AppType.bodySmall(color: cc.warning)),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            key: ValueKey('manual-open-${r.id}'),
+            onPressed: busy ? null : () => _openEntry(r),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Open entry / invoice'),
+          ),
+          if (manual)
+            FilledButton.icon(
+              key: ValueKey('manual-confirm-${r.id}'),
+              onPressed: busy ? null : () => _resolve(r, 'confirm'),
+              icon: const Icon(Icons.check, size: 16),
+              label: const Text('Posted correctly — confirm'),
+            ),
+          if (!r.needsAccounts)
+            OutlinedButton.icon(
+              key: ValueKey('manual-unpost-${r.id}'),
+              onPressed: busy ? null : () => _resolve(r, 'unpost'),
+              icon: const Icon(Icons.undo, size: 16),
+              label: const Text('Wrong — back to Unposted'),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _part(String title, List<StuckRow> rows,
+          {Key? key, String about = '', bool manual = false}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$title (${rows.length})',
+            key: key,
+            style: AppType.body(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700)),
+        if (about.isNotEmpty)
+          Text(about, style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: AppSpace.sm),
+        for (final r in rows) _rowCard(r, manual: manual),
+        const SizedBox(height: AppSpace.sm),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final total = _stuck.length + _manual.length;
+    final check = [for (final r in _manual) if (!r.needsAccounts) r];
+    final accounts = [for (final r in _manual) if (r.needsAccounts) r];
+    return Dialog(
+      key: const ValueKey('manual-check-dialog'),
+      insetPadding: const EdgeInsets.all(24),
+      child: SizedBox(
+        width: size.width > 980 ? 920 : size.width * 0.94,
+        height: size.height * 0.84,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              total == 0
+                                  ? 'All sorted out'
+                                  : '$total ${widget.serviceLabel} '
+                                      'row${total == 1 ? '' : 's'} to '
+                                      'check',
+                              key: const ValueKey('manual-check-count'),
+                              style: size.width < 700
+                                  ? AppType.h3(color: cc.textPrimary)
+                                  : AppType.h2(color: cc.textPrimary)),
+                          Text(
+                              'Each row says why it is here and where '
+                              'it is posted. Sort it out here: confirm '
+                              'it is posted correctly, open the entry, '
+                              'or put it back to Unposted. Nothing '
+                              'moves until you choose.',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                        ]),
+                  ),
+                  IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close)),
+                ]),
+                if (_saved.isNotEmpty)
+                  _savedLine('manual-check-done',
+                      total == 0 ? '' : '$total left to check.'),
+                if (_error.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('manual-check-error'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.error),
+                    ),
+                    child: Text(_error),
+                  ),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Expanded(
+                  child: total == 0
+                      ? Center(
+                          child: Text(
+                              'Nothing left to check. Every posted '
+                              'row is on its invoice.',
+                              style: AppType.body(
+                                  color: cc.textSecondary)))
+                      : ListView(children: [
+                          if (check.isNotEmpty)
+                            _part('Need a manual check', check, manual: true),
+                          if (accounts.isNotEmpty)
+                            _part('Needs Accounts — not changed by this',
+                                accounts,
+                                key: const ValueKey('posting-stuck-accounts'),
+                                about: 'The vendor bill of each row below is '
+                                    'paid, or dated in a closed month, so it '
+                                    'was not voided and the row stays Posted. '
+                                    'Accounts decides what happens to that '
+                                    'bill and its payment. Once the bill is '
+                                    'free, the row can be put back to '
+                                    'Unposted here.'),
+                          if (_stuck.isNotEmpty)
+                            _part(
+                                'Taken off their invoice, still '
+                                'showing the old account',
+                                _stuck,
+                                key: const ValueKey('posting-stuck-summary'),
+                                about: 'Put back to Unposted, the account is '
+                                    'cleared and the selling amount kept. A '
+                                    "row's vendor bill, if it has one, is "
+                                    'voided; it is raised again when the row '
+                                    'is posted again. Nothing is deleted.'),
+                        ]),
+                ),
+                const SizedBox(height: AppSpace.md),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close')),
+                  if (_stuck.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                        key: const ValueKey('posting-stuck-approve'),
+                        onPressed:
+                            _busyId.isEmpty ? _approveAllStuck : null,
+                        child: Text('Put ${_stuck.length} back to '
+                            'Unposted')),
+                  ],
+                ]),
+              ]),
+        ),
+      ),
+    );
+  }
+}
 
 
 /// The rows automatic sync already brought back Unposted, in one

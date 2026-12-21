@@ -124,10 +124,11 @@ console.log('\n1. what the sync decides');
       amountPkr: 45000 } }) }], { status: 'cancelled', paidPkr: 0, items: [] });
   check('a reserved row is left alone', d[0].action === 'keep');
 
-  // A line with qty other than 1 is not a posting row's shape: manual.
+  // A line may hold several travellers (owner, 22 Dec); how many, and
+  // what each is charged, is in postingmanual.test.mjs.
   d = sp.syncDecisions(rows.slice(0, 1), { status: 'unpaid', paidPkr: 0,
     items: [{ ...line(ONE, 45000, 'row-one'), qty: 2 }] });
-  check('a line of two is not a posting row', d[0].action === 'manual');
+  check('a line of two is still its traveller\'s', d[0].action === 'keep' && d[0].amountPkr === 45000);
 
   // Mixed invoice (visa + hotel lines): deciding with every service's
   // rows, the hotel row claims the hotel line, so a visa taken off is

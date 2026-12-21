@@ -15,6 +15,8 @@ class TravelDatesEditor extends StatelessWidget {
     required this.departure,
     required this.returnDate,
     required this.onChanged,
+    this.enabled = true,
+    this.halves = false,
   });
 
   /// `YYYY-MM-DD` or ''. A text from a sheet that is not a date is shown
@@ -22,6 +24,13 @@ class TravelDatesEditor extends StatelessWidget {
   final String departure;
   final String returnDate;
   final void Function(String departure, String returnDate) onChanged;
+
+  /// False while the dates picked are being saved.
+  final bool enabled;
+
+  /// Side by side at half the width each, where there is no room for the
+  /// two boxes at their own (a phone).
+  final bool halves;
 
   /// Why these two cannot be saved, or null.
   static String? problem(String departure, String returnDate) {
@@ -70,22 +79,25 @@ class TravelDatesEditor extends StatelessWidget {
     final half = departure.isEmpty != returnDate.isEmpty;
     Widget field(String key, String label, String value, bool going) =>
         SizedBox(
-          width: 210,
+          width: halves ? null : 210,
           child: InkWell(
             key: ValueKey(key),
-            onTap: () => _pick(context, going),
+            onTap: enabled ? () => _pick(context, going) : null,
             child: InputDecorator(
               decoration: InputDecoration(
                 isDense: true,
+                enabled: enabled,
                 labelText: label,
                 suffixIcon: value.isEmpty
                     ? const Icon(Icons.calendar_today_outlined, size: 16)
                     : IconButton(
                         tooltip: 'Clear',
                         icon: const Icon(Icons.close, size: 16),
-                        onPressed: () => going
-                            ? onChanged('', returnDate)
-                            : onChanged(departure, ''),
+                        onPressed: !enabled
+                            ? null
+                            : () => going
+                                ? onChanged('', returnDate)
+                                : onChanged(departure, ''),
                       ),
               ),
               child: Text(value.isEmpty ? 'Not set' : travelDate(value),
@@ -98,23 +110,31 @@ class TravelDatesEditor extends StatelessWidget {
             ),
           ),
         );
+    final going = field('travel-departure', 'Departure date', departure, true);
+    final back = field('travel-return', 'Return date', returnDate, false);
+    final stayed = stay == null
+        ? null
+        : Text('Planned stay: $stay Day${stay == 1 ? '' : 's'}',
+            key: const ValueKey('travel-stay'),
+            style: AppType.body(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-            spacing: AppSpace.md,
-            runSpacing: AppSpace.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              field('travel-departure', 'Departure date', departure, true),
-              field('travel-return', 'Return date', returnDate, false),
-              if (stay != null)
-                Text('Planned stay: $stay Day${stay == 1 ? '' : 's'}',
-                    key: const ValueKey('travel-stay'),
-                    style: AppType.body(color: cc.textPrimary)
-                        .copyWith(fontWeight: FontWeight.w700)),
-            ]),
+        if (halves) ...[
+          Row(children: [
+            Expanded(child: going),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(child: back),
+          ]),
+          if (stayed != null) ...[const SizedBox(height: AppSpace.xs), stayed],
+        ] else
+          Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [going, back, ?stayed]),
         if (wrong != null || half)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.xs),

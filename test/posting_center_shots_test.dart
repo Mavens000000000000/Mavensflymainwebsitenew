@@ -172,7 +172,14 @@ void main() {
   const check = StuckRow(id: '2', name: 'Test Traveller Two',
       passport: 'ZZ0000002', agentName: 'Test Agent Two', amountPkr: 45000,
       invoice: 'MF-INV-20261220-0007', paidPkr: 0,
-      reason: 'Line cannot be identified for certain — check manually');
+      invoiceStatus: 'unpaid', reasonCode: 'no-line-match',
+      openLines: [
+        (title: 'Umrah visas, second group', amountPkr: 52000),
+        (title: 'Umrah visa', amountPkr: 45000),
+      ],
+      reason: 'Posted to Test Agent Two on invoice MF-INV-20261220-0007, but '
+          "no line on that invoice carries this traveller's name or passport "
+          '— the line may be grouped or renamed.');
 
   _both('the notices and the Review window', () => [
         visaRow('1', 'Test Traveller One', dates: (_d, _r)),
@@ -183,6 +190,10 @@ void main() {
     await s.shot('01-notices');
     await s.tap('posting-sync-alert-check');
     await s.shot('02-review-needs-accounts');
+    await s.tap('manual-unpost-2');
+    await s.shot('26-review-not-on-the-invoice');
+    await s.tap('manual-not-on-yes');
+    await s.shot('27-review-after-an-answer');
   }, before: (s) {
     s.stuck['visa'] = [stuck];
     s.manual['visa'] = [held, check];
@@ -228,7 +239,7 @@ void main() {
     await s.t.tap(find.text('See Posted'));
     await s.t.pumpAndSettle();
     await s.shot('07-missing-dates');
-    await s.row('missing-dates-agent-Test Agent One');
+    await s.row('missing-dates-agent-AG1');
     await s.shot('22-missing-dates-invoices');
     await s.row('missing-dates-invoice-MF-INV-20261220-0001');
     await s.shot('23-missing-dates-travellers');

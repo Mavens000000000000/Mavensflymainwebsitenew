@@ -59,6 +59,12 @@ class _FakeApi implements VisaTravelApi {
   }
 
   @override
+  Future<DatesFilled> fillDates(List<String> ids,
+          {required String departure, required String returnDate}) async =>
+      (saved: const <VisaTraveller>[], kept: const <VisaTraveller>[],
+        failed: const <({String id, String name, String reason})>[]);
+
+  @override
   Future<VisaTraveller> confirmReturned(String id, String actual) async {
     calls.add('returned $id $actual');
     return VisaTraveller.fromMap({

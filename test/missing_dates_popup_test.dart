@@ -22,7 +22,7 @@ import 'support/test_output.dart';
 PostingRow _row(int i,
         {bool returned = false,
         bool dated = false,
-        String agent = 'Al Noor Travels',
+        String agent = 'Test Agent Two',
         String? invoice}) =>
     PostingRow(
       id: '$i',
@@ -38,7 +38,7 @@ PostingRow _row(int i,
       },
       errors: const [],
       state: 'imported',
-      agentId: returned ? '' : 'AG1',
+      agentId: returned ? '' : agent == 'Test Agent One' ? 'AG1' : 'AG2',
       agentName: returned ? '' : agent,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'visas.xlsx',
@@ -59,7 +59,7 @@ PostingRow _row(int i,
       travelReturn: dated ? '2027-01-08' : '',
       reversals: returned
           ? const [
-              PostingReversal('MF-PST-1', 'Al Noor Travels', 1, 45000,
+              PostingReversal('MF-PST-1', 'Test Agent Two', 1, 45000,
                   'accounts@x', '2026-12-21T10:00:00Z',
                   'Removed from invoice MF-INV-20261220-0009 by CEO; '
                       'back to Unposted, account cleared, selling '
@@ -91,7 +91,10 @@ class _FakeApi implements ServicePostingApi {
           ['']
         ],
         rows: rows,
-        agents: const [PostingAgent('AG1', 'Al Noor Travels')],
+        agents: const [
+          PostingAgent('AG1', 'Test Agent One'),
+          PostingAgent('AG2', 'Test Agent Two'),
+        ],
         customers: const [],
         vendors: const [],
         batches: const [],
@@ -123,6 +126,7 @@ class _FakeTravel implements VisaTravelApi {
   _FakeTravel(this.api);
   final _FakeApi api;
   final saved = <String>[];
+  int requests = 0;
 
   @override
   Future<VisaTraveller> setDates(String id,
@@ -140,6 +144,20 @@ class _FakeTravel implements VisaTravelApi {
     ];
     return VisaTraveller.fromMap(
         {'id': id, 'departure': departure, 'return': returnDate});
+  }
+
+  @override
+  Future<DatesFilled> fillDates(List<String> ids,
+      {required String departure, required String returnDate}) async {
+    requests++;
+    return (
+      saved: [
+        for (final id in ids)
+          await setDates(id, departure: departure, returnDate: returnDate),
+      ],
+      kept: const <VisaTraveller>[],
+      failed: const <({String id, String name, String reason})>[],
+    );
   }
 
   @override
@@ -217,7 +235,7 @@ void main() {
     // Grouped: travel agents first, not 45 loose traveller rows.
     expect(find.byKey(const ValueKey('missing-dates-agents')),
         findsOneWidget);
-    expect(find.text('Al Noor Travels'), findsWidgets);
+    expect(find.text('Test Agent Two'), findsWidgets);
     expect(find.byKey(const ValueKey('missing-dates-row-1')), findsNothing);
     await _shot(t, '01-missing-dates-agents.png');
     await t.enterText(
@@ -230,7 +248,7 @@ void main() {
 
     // Agent -> its invoices -> that invoice's travellers.
     await t.tap(
-        find.byKey(const ValueKey('missing-dates-agent-Al Noor Travels')));
+        find.byKey(const ValueKey('missing-dates-agent-AG2')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('missing-dates-invoices')),
         findsOneWidget);
@@ -298,8 +316,8 @@ void main() {
     addTearDown(t.view.reset);
     final api = _FakeApi([
       for (var i = 1; i <= 100; i++)
-        _row(i, agent: 'Gill Travel', invoice: 'MF-INV-BIG-100'),
-      _row(201, agent: 'Gill Travel', invoice: 'MF-INV-SOLO-1'),
+        _row(i, agent: 'Test Agent One', invoice: 'MF-INV-BIG-100'),
+      _row(201, agent: 'Test Agent One', invoice: 'MF-INV-SOLO-1'),
     ]);
     final travel = _FakeTravel(api);
     await t.pumpWidget(ProviderScope(
@@ -321,7 +339,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('101 posted visas with no travel dates'),
         findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('missing-dates-agent-Gill Travel')));
+    await t.tap(find.byKey(const ValueKey('missing-dates-agent-AG1')));
     await t.pumpAndSettle();
     await t.tap(
         find.byKey(const ValueKey('missing-dates-invoice-MF-INV-BIG-100')));
@@ -340,6 +358,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('missing-dates-apply-all')));
     await t.pumpAndSettle();
     expect(travel.saved.length, 100);
+    expect(travel.requests, 1, reason: 'one request for the whole invoice');
     expect(find.byKey(const ValueKey('missing-dates-saved')), findsOneWidget);
     expect(find.textContaining('applied to 100 travellers'), findsOneWidget);
     expect(find.textContaining('1 posted visa with no travel dates'),

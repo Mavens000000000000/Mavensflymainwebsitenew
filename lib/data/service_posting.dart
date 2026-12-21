@@ -530,12 +530,15 @@ class PostingBoard {
   /// May set a posted visa's travelling dates, if nothing else on it.
   final bool canSetDates;
 
-  /// This list with [row] in the place of the row it was.
-  PostingBoard withRow(PostingRow row) => PostingBoard(
+  /// This list with each of [now] in the place of the row it was.
+  PostingBoard withRows(List<PostingRow> now) => PostingBoard(
         service: service,
         fields: fields,
         template: template,
-        rows: [for (final r in rows) r.id == row.id ? row : r],
+        rows: [
+          if ({for (final r in now) r.id: r} case final by)
+            for (final r in rows) by[r.id] ?? r,
+        ],
         agents: agents,
         batches: batches,
         services: services,
@@ -677,10 +680,18 @@ class StuckRow {
     required this.paidPkr,
     required this.reason,
     this.needsAccounts = false,
+    this.invoiceStatus = '',
+    this.reasonCode = '',
+    this.openLines = const [],
   });
   final String id, name, passport, agentName, invoice, reason;
+  final String invoiceStatus, reasonCode;
   final num amountPkr, paidPkr;
   final bool needsAccounts;
+
+  /// The lines of the invoice nobody else is matched to: any of them may
+  /// still charge for this traveller.
+  final List<({String title, num amountPkr})> openLines;
 
   factory StuckRow.fromJson(Map<String, dynamic> m) => StuckRow(
         id: '${m['id'] ?? ''}',
@@ -692,6 +703,12 @@ class StuckRow {
         paidPkr: (m['paidPkr'] as num?) ?? 0,
         reason: '${m['reason'] ?? ''}',
         needsAccounts: m['needsAccounts'] == true,
+        invoiceStatus: '${m['invoiceStatus'] ?? ''}',
+        reasonCode: '${m['reasonCode'] ?? ''}',
+        openLines: [
+          for (final l in (m['openLines'] as List? ?? const []))
+            (title: '${l['title'] ?? ''}', amountPkr: _amt(l['amountPkr'])),
+        ],
       );
 }
 
@@ -753,6 +770,14 @@ abstract class ServicePostingApi {
   /// Puts the approved stuck rows back to Unposted — account
   /// cleared, selling amount retained. Returns how many went back.
   Future<int> reconcileStuck(List<String> ids);
+
+  /// Sort out one manual-check row inside the card (owner, 22 Dec):
+  /// 'confirm' it is posted correctly (leaves manual check until the
+  /// invoice changes) or 'unpost' it back to Unposted. [notOnInvoice]:
+  /// the clerk says that none of the open lines is this traveller's.
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action, {bool notOnInvoice = false}) =>
+      throw const PostingFailure('Not available here.');
 }
 
 /// A price typed in another currency and the ROE it was turned at.
@@ -1023,6 +1048,21 @@ class HttpServicePostingApi implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async {
     final m = await _call('/admin/posting/reconcile', body: {'ids': ids});
     return _i(m['unposted']);
+  }
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+      String id, String action, {bool notOnInvoice = false}) async {
+    final m = await _call('/admin/posting/manual-resolve', body: {
+      'id': id,
+      'action': action,
+      if (notOnInvoice) 'notOnInvoice': true,
+    });
+    return (
+      name: '${m['name'] ?? ''}',
+      agentName: '${m['agentName'] ?? ''}',
+      invoice: '${m['invoice'] ?? ''}',
+    );
   }
 }
 

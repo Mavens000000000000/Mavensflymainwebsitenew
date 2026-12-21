@@ -30,8 +30,9 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
     bool canImport = true,
     bool canSetDates = true,
     ConsolePalette theme = ConsolePalette.light,
+    Size size = const Size(1900, 1100),
     void Function(FakePostingServer)? before}) async {
-  t.view.physicalSize = const Size(1900, 1100);
+  t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   final server = FakePostingServer({for (final r in rows) r.id: r})
@@ -797,7 +798,7 @@ void main() {
       ], canPost: canPost, canSetDates: canSetDates);
       await t.tap(find.text('See Posted'));
       await t.pumpAndSettle();
-      await _tap(t, 'missing-dates-agent-Test Agent One');
+      await _tap(t, 'missing-dates-agent-AG1');
       await _tap(t, 'missing-dates-invoice-MF-INV-1');
       return s;
     }
@@ -869,53 +870,102 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('Apply to all: each traveller leaves as their save is '
-        'answered, and the words say the dates and how many are left',
-        (t) async {
-      final s = await popup(t);
-      final boards = s.boards;
-      s.holdDates['2'] = Completer<void>();
+    /// Both dates of the open invoice, as the calendar opens on today.
+    Future<void> pickBoth(WidgetTester t) async {
       await today(t, 'travel-departure');
       await today(t, 'travel-return');
-      await t.tap(_key('missing-dates-apply-all'));
-      await t.pump();
-      await t.pump();
-      expect(find.text('Applying…'), findsOneWidget);
-      expect(_key('missing-dates-row-1'), findsNothing);
-      expect(_key('missing-dates-row-2'), findsOneWidget);
-      expect(behind('3'), findsOneWidget);
-      s.holdDates['2']!.complete();
-      await t.pumpAndSettle();
-      expect(s.calls.where((c) => c.startsWith('dates ')), hasLength(3));
-      expect(s.calls.first, endsWith(' seen=/'));
-      final day = travelDate(ymdOf(DateTime.now()));
+    }
+
+    final day = travelDate(ymdOf(DateTime.now()));
+
+    testWidgets('Apply to all: one request, and the words say the dates and '
+        'how many are left', (t) async {
+      final s = await popup(t);
+      final boards = s.boards;
+      expect(find.text('Apply to all 3'), findsOneWidget);
+      await pickBoth(t);
+      await _tap(t, 'missing-dates-apply-all');
+      final ymd = ymdOf(DateTime.now());
+      expect(s.calls, ['fill 1,2,3 $ymd/$ymd']);
       expect(
           find.text('Saved — travel dates applied to 3 travellers on invoice '
               'MF-INV-1: $day to $day. 1 posted visa is still without travel '
               'dates.'),
           findsOneWidget);
+      // Nobody left on that invoice: back to the agent's others.
       expect(_key('missing-dates-invoice-MF-INV-2'), findsOneWidget);
-      expect(behind('1'), findsOneWidget);
-      expect(s.boards, boards, reason: 'the answers say what was saved');
+      expect(behind('1'), findsOneWidget, reason: 'the alert drops with it');
+      expect(s.boards, boards, reason: 'the answer says what was saved');
+      // Another page: what was said belongs to the one that is left.
+      await _tap(t, 'missing-dates-back');
+      expect(_key('missing-dates-saved'), findsNothing);
+      expect(_key('missing-dates-agents'), findsOneWidget);
     });
 
-    testWidgets('Apply to all: one that is refused stays, with the reason',
+    testWidgets('nothing moves while it saves, and the dates sent are the '
+        'ones that were picked', (t) async {
+      final s = await popup(t);
+      await pickBoth(t);
+      s.holdFill = Completer<void>();
+      await t.tap(_key('missing-dates-apply-all'));
+      await t.pump();
+      expect(find.text('Applying…'), findsOneWidget);
+      for (final k in ['travel-departure', 'missing-dates-row-2',
+          'missing-dates-back']) {
+        await t.tap(_key(k), warnIfMissed: false);
+        await t.pump(const Duration(milliseconds: 400));
+      }
+      await t.tap(find.text('Done'), warnIfMissed: false);
+      await t.tapAt(const Offset(4, 4));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.byType(DatePickerDialog), findsNothing);
+      expect(_key('posting-entry-title'), findsNothing);
+      expect(_key('missing-dates-dialog'), findsOneWidget);
+      expect(t.widget<TextField>(_key('missing-dates-search')).enabled, isFalse);
+      expect(_key('missing-dates-row-2'), findsOneWidget);
+      s.holdFill!.complete();
+      await t.pumpAndSettle();
+      expect(find.textContaining('applied to 3 travellers'), findsOneWidget);
+      expect(s.calls, hasLength(1));
+    });
+
+    testWidgets('one date that is there stays: said before, and kept',
+        (t) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller 1'),
+        visaRow('2', 'Test Traveller 2', dates: ('2026-01-08', '')),
+        visaRow('3', 'Test Traveller 3'),
+      ]);
+      await t.tap(find.text('See Posted'));
+      await t.pumpAndSettle();
+      await _tap(t, 'missing-dates-agent-AG1');
+      await _tap(t, 'missing-dates-invoice-MF-INV-1');
+      expect(find.text('1 of 3 already has one date. It stays; only the '
+          'missing one is filled.'), findsOneWidget);
+      await pickBoth(t);
+      // A colleague dates the third one meanwhile.
+      s.rows['3'] = s.rows['3']!.saved(dates: (departure: _d, returnDate: _r));
+      await _tap(t, 'missing-dates-apply-all');
+      expect(s.rows['2']!.travelDeparture, '2026-01-08');
+      expect(s.rows['3']!.travelDeparture, _d);
+      expect(find.textContaining('applied to 2 travellers'), findsOneWidget);
+      expect(find.textContaining('1 had both dates already; it stays.'),
+          findsOneWidget);
+      expect(_key('missing-dates-done'), findsOneWidget);
+    });
+
+    testWidgets('who is refused stays, and is named with the reason once',
         (t) async {
       final s = await popup(t);
       s.refuseDates['2'] = 'This visa is not posted any more.';
-      await today(t, 'travel-departure');
-      await today(t, 'travel-return');
+      await pickBoth(t);
       await _tap(t, 'missing-dates-apply-all');
       expect(_key('missing-dates-row-1'), findsNothing);
       expect(_key('missing-dates-row-2'), findsOneWidget);
       expect(_key('missing-dates-row-3'), findsNothing);
       expect(find.textContaining('applied to 2 travellers'), findsOneWidget);
-      expect(find.textContaining('2 posted visas are still without'),
-          findsOneWidget);
-      expect(
-          find.text('The dates of 1 traveller were not saved: This visa is '
-              'not posted any more. They are still in the list below.'),
-          findsOneWidget);
+      expect(find.text('Not saved for Test Traveller 2: This visa is not '
+          'posted any more.'), findsOneWidget);
       // The dates picked are still there, to be tried again.
       s.refuseDates.clear();
       await _tap(t, 'missing-dates-apply-all');
@@ -923,7 +973,22 @@ void main() {
       expect(find.textContaining('applied to 1 traveller '), findsOneWidget);
     });
 
-    testWidgets('Apply to all asks for both dates and sends nothing without',
+    testWidgets('no answer: nobody leaves the list, and it can be pressed '
+        'again', (t) async {
+      final s = await popup(t);
+      await pickBoth(t);
+      s.failFill = 'Could not reach the server. Check your connection and '
+          'try again.';
+      await _tap(t, 'missing-dates-apply-all');
+      expect(t.widget<Text>(_key('missing-dates-error')).data, s.failFill);
+      expect(_key('missing-dates-row-1'), findsOneWidget);
+      expect(_key('missing-dates-saved'), findsNothing);
+      s.failFill = null;
+      await _tap(t, 'missing-dates-apply-all');
+      expect(find.textContaining('applied to 3 travellers'), findsOneWidget);
+    });
+
+    testWidgets('it asks for both dates and sends nothing without them',
         (t) async {
       final s = await popup(t);
       await today(t, 'travel-departure');
@@ -933,22 +998,104 @@ void main() {
       expect(s.calls, isEmpty);
     });
 
-    testWidgets('Apply to all goes on when the popup is closed, and the '
-        'alert behind follows', (t) async {
-      final s = await popup(t);
-      s.holdDates['1'] = Completer<void>();
-      await today(t, 'travel-departure');
-      await today(t, 'travel-return');
-      await t.tap(_key('missing-dates-apply-all'));
-      await t.pump();
-      await t.tap(find.text('Done'));
+    testWidgets('grouped by account, not by its name', (t) async {
+      await _open(t, [
+        // Renamed since the first of the two was posted.
+        visaRow('1', 'Test Traveller 1', agentName: 'Old Test Name'),
+        visaRow('2', 'Test Traveller 2', invoice: 'MF-INV-2'),
+        // Another agent of the same name, and one number on two accounts.
+        visaRow('3', 'Test Traveller 3', agent: 'AG3', agentName: 'Test Agent One',
+            invoice: 'MF-INV-2'),
+      ], before: (s) => s.agents = const [
+        PostingAgent('AG1', 'Test Agent One', code: 'AG-0001'),
+        PostingAgent('AG3', 'Test Agent One', code: 'AG-0003'),
+      ]);
+      await t.tap(find.text('See Posted'));
       await t.pumpAndSettle();
-      expect(behind('4'), findsOneWidget);
-      s.holdDates['1']!.complete();
-      await t.pumpAndSettle();
-      expect(s.calls.where((c) => c.startsWith('dates ')), hasLength(3));
-      expect(behind('1'), findsOneWidget);
+      expect(find.text('AG-0001 · Test Agent One'), findsOneWidget);
+      expect(find.text('2 invoices · 2 visas with no travel dates'), findsOneWidget);
+      expect(find.text('AG-0003 · Test Agent One'), findsOneWidget);
+      expect(find.text('Old Test Name'), findsNothing);
+      await _tap(t, 'missing-dates-agent-AG1');
+      await _tap(t, 'missing-dates-invoice-MF-INV-2');
+      expect(find.text('Apply to all 1'), findsOneWidget);
+      expect(_key('missing-dates-row-3'), findsNothing);
     });
+
+    testWidgets('a search shows the travellers it names at once, and in an '
+        'invoice the button says for how many it is', (t) async {
+      final s = await _open(t, [
+        for (var i = 1; i <= 3; i++) visaRow('$i', 'Test Traveller $i'),
+        visaRow('4', 'Test Traveller 4', invoice: 'MF-INV-2'),
+      ]);
+      await t.tap(find.text('See Posted'));
+      await t.pumpAndSettle();
+      await t.enterText(_key('missing-dates-search'), 'zz0000004');
+      await t.pumpAndSettle();
+      expect(find.descendant(of: _key('missing-dates-row-4'),
+          matching: find.textContaining('Test Agent One · MF-INV-2')),
+          findsOneWidget);
+      // An agent or an invoice number still finds the groups.
+      await t.enterText(_key('missing-dates-search'), 'agent one');
+      await t.pumpAndSettle();
+      expect(_key('missing-dates-agent-AG1'), findsOneWidget);
+      await _tap(t, 'missing-dates-agent-AG1');
+      expect(find.text('Showing 4 of 4'), findsOneWidget,
+          reason: 'the search is cleared on the next page');
+      await _tap(t, 'missing-dates-invoice-MF-INV-1');
+      await t.enterText(_key('missing-dates-search'), 'traveller 3');
+      await t.pumpAndSettle();
+      expect(find.text('Apply to these 1 of 3'), findsOneWidget);
+      await pickBoth(t);
+      await _tap(t, 'missing-dates-apply-all');
+      expect(s.calls.single, startsWith('fill 3 '));
+    });
+
+    for (final size in const [Size(360, 640), Size(360, 740), Size(390, 664)]) {
+      testWidgets('on a phone of ${size.width.toInt()} x '
+          '${size.height.toInt()} the page scrolls as one', (t) async {
+        final s = await _open(t, [
+          for (var i = 1; i <= 12; i++) visaRow('$i', 'Test Traveller $i'),
+        ], size: size);
+        // The banner itself is not laid out for a phone yet (part C).
+        while (t.takeException() != null) {}
+        await t.tap(find.text('See Posted'));
+        await t.pumpAndSettle();
+        await _tap(t, 'missing-dates-agent-AG1');
+        await _tap(t, 'missing-dates-invoice-MF-INV-1');
+        expect(t.takeException(), isNull);
+        final window = t.getRect(_key('missing-dates-dialog'));
+        expect(window.width, size.width);
+        final dep = t.getRect(_key('travel-departure'));
+        final ret = t.getRect(_key('travel-return'));
+        final apply = t.getRect(_key('missing-dates-apply-all'));
+        expect(dep.top, ret.top);
+        expect(dep.width, closeTo(ret.width, 0.5));
+        expect(apply.width, greaterThan(size.width - 70));
+        expect(apply.bottom, lessThan(size.height));
+        await pickBoth(t);
+        expect(t.takeException(), isNull);
+        // Down to the last traveller, whose own window opens and closes.
+        await t.scrollUntilVisible(_key('missing-dates-row-12'), 200,
+            scrollable: find.descendant(of: _key('missing-dates-page'),
+                matching: find.byType(Scrollable)).first);
+        await _tap(t, 'missing-dates-row-12');
+        expect(_key('posting-entry-title'), findsOneWidget);
+        await t.tap(find.text('Close'));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(_key('missing-dates-apply-all'), -200,
+            scrollable: find.descendant(of: _key('missing-dates-page'),
+                matching: find.byType(Scrollable)).first);
+        await _tap(t, 'missing-dates-apply-all');
+        expect(s.calls.single, startsWith('fill 1,2,3,'));
+        expect(_key('missing-dates-done'), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await t.tap(find.text('Done'));
+        await t.pumpAndSettle();
+        expect(_key('missing-dates-dialog'), findsNothing);
+        while (t.takeException() != null) {}
+      });
+    }
 
     testWidgets('a desk that may set dates has Apply to all, a login that '
         'may not has none', (t) async {
@@ -1064,7 +1211,7 @@ void main() {
     });
   });
 
-  group('Needs Accounts', () {
+  group('the manual check', () {
     const held = StuckRow(id: '1', name: 'Test Traveller One',
         passport: 'ZZ0000001', agentName: 'Test Agent One', amountPkr: 45000,
         invoice: 'MF-INV-1', paidPkr: 0, needsAccounts: true,
@@ -1072,58 +1219,126 @@ void main() {
             '(MF-PV-261225-0001, PKR 30,000).');
     const check = StuckRow(id: '2', name: 'Test Traveller Two',
         passport: 'ZZ0000002', agentName: 'Test Agent One', amountPkr: 45000,
-        invoice: 'MF-INV-1', paidPkr: 0,
-        reason: 'Line cannot be identified for certain — check manually');
+        invoice: 'MF-INV-1', paidPkr: 0, invoiceStatus: 'unpaid',
+        reason: 'Posted to Test Agent One on invoice MF-INV-1, but no line on '
+            "that invoice carries this traveller's name or passport.",
+        openLines: [
+          (title: 'Umrah visas, second group', amountPkr: 52000),
+          (title: 'Umrah visa', amountPkr: 45000),
+        ]);
     const stuck = StuckRow(id: '3', name: 'Test Traveller Three',
         passport: 'ZZ0000003', agentName: 'Test Agent One', amountPkr: 45000,
         invoice: 'MF-INV-1', paidPkr: 9000, reason: 'Taken off the invoice');
+    List<PostingRow> rows() => [
+          for (final (i, n) in ['One', 'Two', 'Three'].indexed)
+            visaRow('${i + 1}', 'Test Traveller $n', dates: (_d, _r)),
+        ];
 
-    testWidgets('a held row alone still brings the notice and its Review',
-        (t) async {
-      await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
-          before: (s) => s.manual['visa'] = [held]);
+    testWidgets('a held row alone still brings the notice, and nothing in the '
+        'card can move it', (t) async {
+      await _open(t, rows(), before: (s) => s.manual['visa'] = [held]);
       expect(find.textContaining('1 Visa row needs Accounts: the vendor bill is '
           'paid or in a closed month.'), findsOneWidget);
       expect(find.textContaining('need a manual check'), findsNothing);
       await _tap(t, 'posting-sync-alert-check');
-      expect(find.text('Needs Accounts — not changed by this'), findsOneWidget);
+      expect(find.text('Needs Accounts — not changed by this (1)'), findsOneWidget);
       expect(find.textContaining('is paid (MF-PV-261225-0001, PKR 30,000)'),
           findsOneWidget);
-      expect(find.textContaining('Check manually'), findsNothing);
+      expect(_key('manual-open-1'), findsOneWidget);
+      expect(_key('manual-confirm-1'), findsNothing);
+      expect(_key('manual-unpost-1'), findsNothing);
       expect(_key('posting-stuck-approve'), findsNothing);
     });
 
-    testWidgets('stands apart from what is put back and what is to be '
-        'checked', (t) async {
-      await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
-          before: (s) {
+    testWidgets('three kinds stand apart, and what putting back does is said '
+        'with the vendor bill', (t) async {
+      await _open(t, rows(), before: (s) {
         s.stuck['visa'] = [stuck];
-        s.manual['visa'] = [held, held, check];
+        s.manual['visa'] = [held, check];
       });
-      expect(find.textContaining('2 Visa rows need Accounts: '), findsOneWidget);
+      expect(find.textContaining('1 Visa row needs Accounts: '), findsOneWidget);
       expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
       await _tap(t, 'posting-sync-alert-check');
-      // The list is longer than the window: read it as it is scrolled.
-      final said = <String>[];
-      for (var i = 0; i < 4; i++) {
-        for (final w in t.widgetList<Text>(find.descendant(
-            of: find.byType(AlertDialog), matching: find.byType(Text)))) {
-          if (!said.contains(w.data)) said.add(w.data ?? '');
-        }
-        await t.drag(find.descendant(
-            of: find.byType(AlertDialog), matching: find.byType(ListView)),
-            const Offset(0, -200));
-        await t.pump();
-      }
-      int at(String s) => said.indexWhere((x) => x.contains(s));
-      expect(at('Test Traveller Three') < at('Needs Accounts'), isTrue);
-      expect(at('Needs Accounts') < at('Check manually'), isTrue);
-      expect(at('Check manually') < at('Test Traveller Two'), isTrue);
-      // The vendor bill is not left out of what approving does.
-      expect(said.join(' '), contains("A row's vendor bill, if it has one, is "
-          'voided; it is raised again when the row is posted again.'));
-      expect(said.join(' '), isNot(contains('No money moves')));
-      expect(said.join(' '), contains('this does not move that receipt.'));
+      double top(String text) => t.getTopLeft(find.textContaining(text)).dy;
+      expect(top('Need a manual check (1)') < top('Needs Accounts —'), isTrue);
+      expect(top('Needs Accounts —') < top('Taken off their invoice, still'), isTrue);
+      expect(find.textContaining("A row's vendor bill, if it has one, is voided; "
+          'it is raised again when the row is posted again.'), findsOneWidget);
+      expect(find.textContaining('does not move that receipt.'), findsOneWidget);
+      expect(find.textContaining('No money moves'), findsNothing);
+    });
+
+    testWidgets('"back to Unposted" names the lines that may still charge him '
+        'before anything is sent', (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-unpost-2');
+      final words = t.widget<Text>(_key('manual-not-on-text')).data!;
+      expect(words, contains('MF-INV-1 still charges Test Agent One for these '
+          'lines nobody else is matched to:'));
+      expect(words, contains('Umrah visas, second group, PKR 52,000'));
+      expect(words, contains('If one of them is Test Traveller Two, do not '
+          'continue: open the entry and change the account, or take the line '
+          'off the invoice. Otherwise the traveller is charged twice.'));
+      expect(s.calls, isEmpty);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(s.calls, isEmpty);
+      expect(_key('manual-row-2'), findsOneWidget);
+      await _tap(t, 'manual-unpost-2');
+      await _tap(t, 'manual-not-on-yes');
+      expect(s.calls, ['unpost 2 not on the invoice']);
+      expect(_key('manual-row-2'), findsNothing);
+      expect(find.textContaining('Saved — Test Traveller Two is back to '
+          'Unposted'), findsOneWidget);
+      expect(find.text('All sorted out'), findsOneWidget);
+    });
+
+    testWidgets('"Open entry" there opens it, a move is saved, and the card '
+        'asks again what is left', (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-unpost-2');
+      await _tap(t, 'manual-not-on-open');
+      expect(_key('posting-entry-title'), findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      // On the other account now, so nothing is left to check.
+      s.manual = {};
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, startsWith('editPosted 2 agent=AG2'));
+      expect(_key('manual-row-2'), findsNothing);
+      expect(find.descendant(of: _key('manual-check-done'),
+          matching: find.textContaining('Moved to Test Agent Two')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a refusal is said, and the card shows what is so now',
+        (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      s.refuseResolve = 'Vendor bill MF-INV-1-COST-2 is paid (MF-PV-1, PKR '
+          '30,000). Nothing was changed: Accounts decides what happens to that '
+          'vendor bill first.';
+      s.manual['visa'] = [held];
+      await _tap(t, 'manual-confirm-2');
+      expect(find.descendant(of: _key('manual-check-error'),
+          matching: find.text(s.refuseResolve!)), findsOneWidget);
+      expect(_key('manual-row-2'), findsNothing);
+      expect(_key('manual-row-1'), findsOneWidget);
+    });
+
+    testWidgets('the rows taken off are put back together', (t) async {
+      final s = await _open(t, rows(), before: (s) {
+        s.stuck['visa'] = [stuck];
+        s.manual['visa'] = [held];
+      });
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'posting-stuck-approve');
+      expect(s.calls, ['put back 3']);
+      expect(find.text('Saved — 1 row back to Unposted, amounts kept. 1 left to '
+          'check.'), findsOneWidget);
+      expect(_key('manual-row-1'), findsOneWidget);
     });
   });
 }

@@ -208,6 +208,11 @@ class _Api implements ServicePostingApi {
 
   @override
   Future<int> reconcileStuck(List<String> ids) async => 0;
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action, {bool notOnInvoice = false}) async =>
+      (name: '', agentName: '', invoice: '');
 }
 
 Future<void> _loadFonts() async {
@@ -319,10 +324,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('posting-stuck-summary')),
+    expect(find.byKey(const ValueKey('manual-check-dialog')),
         findsOneWidget);
-    expect(find.textContaining('Check manually — not changed by this'),
-        findsOneWidget);
+    expect(find.textContaining('Need a manual check'), findsOneWidget);
+    expect(find.textContaining('Why here:'), findsWidgets);
     expect(find.byKey(const ValueKey('posting-stuck-approve')),
         findsOneWidget);
     await _shot(t, '04-stuck-rows-reconcile-preview.png');
