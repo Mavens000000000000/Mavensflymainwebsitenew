@@ -159,6 +159,10 @@ missing tab. It does not remove the general problem.)
 
 ### The shape
 
+> Superseded on 21 December 2026: `deploy.yml` is gone and GitHub deploys
+> nothing (`AGENTS.md`). Do not add the job below; it is kept as the record
+> of what was proposed in August.
+
 Add a job to `.github/workflows/deploy.yml`, after the existing build
 and guards, gated on `main` only:
 

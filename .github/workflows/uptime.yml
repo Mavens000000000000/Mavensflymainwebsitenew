@@ -6,9 +6,11 @@
 # Recovery closes that issue by itself, so the issue's open/closed state
 # IS the pager.
 #
-# GitHub starts scheduled runs late when it is busy, most of all at the
-# full hour, so the minutes below avoid :00. Treat this as a safety net
-# that runs every few hours, not as a five-minute monitor.
+# GitHub starts scheduled runs when it has room. Measured from 16 November
+# to 21 December 2026: about three runs a day, mostly 6 to 8 hours apart,
+# once 26 hours. This finds an outage nobody noticed; it is not an alarm.
+# A real alarm needs a monitor outside GitHub that calls the same two
+# addresses every few minutes.
 name: uptime
 
 on:
@@ -25,6 +27,9 @@ concurrency:
 
 jobs:
   probe:
+    # Without a name of its own the job is titled with everything in the
+    # matrix, so a healthy run would read "... API DOWN ... is failing".
+    name: probe ${{ matrix.key }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,7 +41,7 @@ jobs:
             title: "🔴 API DOWN — api.mavensflytravel.com/healthz is failing"
           - key: console
             url: https://admin.mavensflytravel.com/healthz
-            expect: "ok"
+            expect: '^ok$'
             title: "🔴 STAFF CONSOLE DOWN — admin.mavensflytravel.com is not answering"
     steps:
       - name: Probe ${{ matrix.key }} (3 tries)
@@ -49,8 +54,11 @@ jobs:
           code=000
           for i in 1 2 3; do
             code=$(curl -sS -m 10 -o /tmp/body -w '%{http_code}' \
-              "$URL" || echo 000)
-            if [ "$code" = "200" ] && grep -qF -- "$EXPECT" /tmp/body; then
+              "$URL" || true)
+            # The console answers the bare word "ok". Anchored, because any
+            # page with "cookies" in it (a parked domain) contains those
+            # two letters.
+            if [ "$code" = "200" ] && grep -qE -- "$EXPECT" /tmp/body; then
               ok=true
               break
             fi

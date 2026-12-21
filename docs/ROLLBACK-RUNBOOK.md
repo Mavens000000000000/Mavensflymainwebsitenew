@@ -33,8 +33,8 @@ What rollback does **not** do:
   settings made on the bad build stay made. Data restore is a
   separate, owner-only decision (Firestore has no one-click "undo a
   day"; a restore is a deliberate export/import with its own risk).
-- It does **not** roll back Firestore rules unless you redeploy the
-  old `firestore.rules` explicitly (step 4).
+- It does **not** roll back Firestore rules: no deploy changes them
+  (step 4).
 - It does **not** fix the bug. It buys time. The bad commit stays
   bad; it must be fixed forward on `main` afterwards.
 
@@ -100,15 +100,16 @@ What rollback does **not** do:
 
 ## Step 4 — Firestore rules: only if the bad deploy changed them
 
-- If the bad deploy included a `firestore.rules` change, redeploy
-  the previous rules file explicitly:
-  ```bash
-  git show <last-good-sha>:firestore.rules > /tmp/firestore.rules.good
-  # confirm it is the old file, then:
-  firebase deploy --only firestore:rules --project mavensfly
-  ```
-  (Use the file from the good commit, not from memory.)
-- If the bad deploy did **not** touch rules, do nothing here.
+- A deploy never publishes rules: Coolify builds the console and the API
+  only, and nobody publishes `firestore.rules` from this repository. The
+  rules that are live differ from the copy here, so publishing it would
+  change who can read what.
+- If the live rules themselves were changed by hand and that was the
+  fault: with the owner, open the Firebase console, Firestore Database,
+  Rules, and look at the history. Compare the version that is live with
+  the one before it, line by line, and restore the earlier one there.
+  Save a copy of the live version first.
+- If nobody touched the rules, do nothing here.
   Redeploying rules "just in case" during an incident is how a
   second incident starts.
 

@@ -247,17 +247,23 @@ function main() {
   // Once after a start, for the log only: is the document Drive usable,
   // is a backup folder set, how many records there are. Counts, no data
   // (functions/live-facts.js).
-  const logLiveFacts = () => {
-    // eslint-disable-next-line global-require
-    const { liveFacts } = require("../functions/live-facts.js");
-    // eslint-disable-next-line global-require
-    const { driveStorageFromEnv } = require("../functions/drive-storage.js");
-    let quotationDrive = false;
-    try { quotationDrive = !!driveStorageFromEnv(process.env); } catch { /* no */ }
-    return liveFacts(db, { driveState: app.locals.documentDriveState,
-      quotationDrive, backupFolder: !!process.env.BACKUP_DIR })
-      .then((f) => log.info("live facts", f))
-      .catch((e) => log.error("live facts failed", { error: String(e) }));
+  // Everything inside the try, the two requires too: a throw in a timer
+  // is an uncaught exception, and that would stop the API 90 seconds
+  // after every start for the sake of one log line.
+  const logLiveFacts = async () => {
+    try {
+      // eslint-disable-next-line global-require
+      const { liveFacts } = require("../functions/live-facts.js");
+      // eslint-disable-next-line global-require
+      const { driveStorageFromEnv } = require("../functions/drive-storage.js");
+      let quotationDrive = false;
+      try { quotationDrive = !!driveStorageFromEnv(process.env); } catch { /* no */ }
+      log.info("live facts", await liveFacts(db, {
+        driveState: app.locals.documentDriveState,
+        quotationDrive, backupFolder: !!process.env.BACKUP_DIR }));
+    } catch (e) {
+      log.error("live facts failed", { error: String(e) });
+    }
   };
   setTimeout(logLiveFacts, 90 * 1000).unref();
   const server = app.listen(port, () => {

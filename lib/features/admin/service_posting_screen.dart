@@ -2012,7 +2012,7 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
         width: size.width > 1180 ? 1100 : size.width * 0.94,
         height: size.height * 0.88,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2232,7 +2232,7 @@ class _ReturnedDialog extends StatelessWidget {
         width: size.width > 980 ? 920 : size.width * 0.94,
         height: size.height * 0.82,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

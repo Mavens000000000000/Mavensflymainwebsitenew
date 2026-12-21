@@ -98,8 +98,10 @@ fallback.
 
 GitHub deploys nothing. `.github/workflows/checks.yml` runs every check
 and stops there; the old `deploy.yml`, which could also publish Hosting
-and the Firestore rules, was removed on 22 December 2026. The rules are
-published by hand only, after a comparison with the rules that are live.
+and the Firestore rules, was switched off in GitHub on 21 December 2026
+and then removed from `main` (old branches still carry the file). The
+rules are published by hand only, in the Firebase console, after a
+comparison with the rules that are live (docs/ROLLBACK-RUNBOOK.md, step 4).
 `functions/` remains in the repo as the shared logic home and as a
 re-deployable shell if the project ever does move to Blaze.
 

@@ -260,6 +260,9 @@ rollback is pure DNS:
 3. Leave the Coolify application running (stopped or idle) while you diagnose — no
    need to delete it; a later `Deploy` brings it back.
 
+> Superseded: the move is done and nobody runs `deploy.sh`, see `AGENTS.md`. The
+> paragraph below describes July 2026.
+>
 > Keep the old Firebase Hosting deploy path healthy until you've watched the Coolify
 > deployment run cleanly for a few days. The repo's `deploy.sh` still performs a
 > Firebase Hosting build+deploy and is your fallback publish route.
