@@ -2,11 +2,12 @@
 // issued", and the running balance only appeared beside a second
 // sentence — payments showed none. Narration follows the entered
 // visa type; every entry carries its balance under its amount.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+
+import 'support/test_output.dart';
 
 String _dubai(int travellers) => [
       'Invoice MF-INV-261222-0001 — Gill Travel',
@@ -145,8 +146,8 @@ void main() {
       aging: const [75395, 0, 0, 0],
       lines: lines,
     );
-    final dir = Directory('../screenshots')..createSync(recursive: true);
-    await File('${dir.path}/sample-statement.pdf').writeAsBytes(b);
+    await testOutputFile('statement_narration_balance/sample-statement.pdf')
+        .writeAsBytes(b);
     expect(b.length, greaterThan(20000));
   });
 

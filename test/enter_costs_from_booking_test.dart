@@ -11,7 +11,6 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
-import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';

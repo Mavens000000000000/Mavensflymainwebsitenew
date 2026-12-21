@@ -17,6 +17,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_journal.dart';
 import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
 
+import 'support/test_output.dart';
+
 Future<void> _fonts() async {
   Future<void> load(String family, String file) async {
     final l = FontLoader(family)
@@ -32,12 +34,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File('${Platform.environment['HOME']}/flutter-sdk/flutter/'
-            'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -47,8 +44,8 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final dir = Directory('../screenshots')..createSync(recursive: true);
-    File('${dir.path}/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
+    testOutputFile('voucher_chain_recent/$name')
+        .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
 
