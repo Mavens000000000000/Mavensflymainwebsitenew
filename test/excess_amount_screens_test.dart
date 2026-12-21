@@ -400,7 +400,7 @@ void main() {
       expect(first.left, closeTo(second.left, 60));
       expect(t.takeException(), isNull);
       await _press(t, key('applied-open-MF-INV-261219-0002'));
-      expect(find.text('Excess Amount · MF-INV-261219-0002'), findsOneWidget);
+      expect(find.text('Excess Amount\nMF-INV-261219-0002'), findsOneWidget);
     });
   });
 

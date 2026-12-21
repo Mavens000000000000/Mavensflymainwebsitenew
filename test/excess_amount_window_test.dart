@@ -54,8 +54,8 @@ void main() {
     expect(words.indexOf('APPLIED TO THIS INVOICE'),
         lessThan(words.indexOf('NOT YET APPLIED')));
     expect(wordsIn(t, key('excess-applied-onacc1')),
-        'Customer Receipt · $kOnAccount | Rs 150,000 | 20/12/2026 · applied '
-        'with Excess Amount | Take off');
+        'Customer Receipt · $kOnAccount | 20/12/2026 · applied with Excess '
+        'Amount | Rs 150,000 | Take off');
     expect(key('excess-source-onacc1'), findsNothing, reason: 'nothing left');
 
     await _press(t, 'excess-takeoff-onacc1');
@@ -189,8 +189,8 @@ void main() {
     expect(wordsIn(t, _window), contains('ALLOCATED / PAID | Rs 250,000'));
   });
 
-  testWidgets('on a phone Take off stands under a long title, in full',
-      (t) async {
+  testWidgets('on a phone a long number is read in full beside the amount and '
+      'Take off', (t) async {
     final b = ExcessBooks(txns: [
       sale,
       receipt,
@@ -207,7 +207,8 @@ void main() {
     expect(button.hitTestable(), findsOneWidget);
     final r = t.getRect(button);
     expect(r.right, lessThanOrEqualTo(390));
-    expect(r.top, greaterThan(t.getRect(title).bottom));
+    expect(r.overlaps(t.getRect(title)), isFalse);
+    expect(r.top, greaterThan(t.getRect(find.text('Rs 150,000').first).top));
     // The question and the answer fit too.
     await t.tap(button);
     await t.pumpAndSettle();

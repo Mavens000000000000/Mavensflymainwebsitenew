@@ -1004,11 +1004,15 @@ class AdminPanel extends StatelessWidget {
 /// icon, non-destructive = accent FilledButton + help icon.
 /// Cancel stays a TextButton; the two actions are the only
 /// primaries in the region. API and return value unchanged.
+///
+/// [maxWidth] keeps a [message] of several sentences from making the
+/// dialog as wide as the screen.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
     String confirmLabel = 'Delete',
-    bool destructive = true}) async {
+    bool destructive = true,
+    double maxWidth = double.infinity}) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -1031,7 +1035,10 @@ Future<bool> confirmDialog(BuildContext context,
         const SizedBox(width: AppSpace.sm),
         Expanded(child: Text(title)),
       ]),
-      content: Text(message, style: AppType.body()),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Text(message, style: AppType.body()),
+      ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),

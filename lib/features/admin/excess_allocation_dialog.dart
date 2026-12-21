@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
@@ -29,6 +30,17 @@ import 'widgets/admin_ui.dart' show confirmDialog, rs;
 /// tests.
 final booksFetchProvider =
     Provider<Future<Books> Function()>((ref) => fetchBooks);
+
+/// As wide as a few sentences read well. Without it they make a dialog as
+/// wide as the screen.
+const double _questionWidth = 460;
+
+bool _onPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+
+/// What stands between words and a number: [usual], but a new line on a
+/// phone, where the number would break after its first letters.
+String _before(BuildContext context, {String usual = ' · '}) =>
+    _onPhone(context) ? '\n' : usual;
 
 /// The invoices that show money of [t] as paid, from the voucher and the
 /// invoices as they are now, not as they were when a window was opened.
@@ -68,7 +80,10 @@ Future<bool> refuseIfApplied(
     builder: (dialog) => AlertDialog(
       key: const ValueKey('applied-refusal'),
       title: const Text('Applied to an invoice'),
-      content: SingleChildScrollView(child: Text(voidLockText(held, open))),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _questionWidth),
+        child: SingleChildScrollView(child: Text(voidLockText(held, open))),
+      ),
       // Stacked on a phone, the way through stays on top.
       actionsOverflowDirection: VerticalDirection.up,
       actionsOverflowButtonSpacing: 8,
@@ -87,7 +102,9 @@ Future<bool> refuseIfApplied(
                   d.number == o.invoiceNumber);
               if (context.mounted) showExcessAllocation(context, invoice);
             },
-            child: Text('Open Excess Amount · ${o.invoiceNumber}'),
+            child: Text(
+                'Open Excess Amount${_before(dialog)}${o.invoiceNumber}',
+                textAlign: TextAlign.center),
           ),
       ],
     ),
@@ -199,7 +216,8 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
     final name = voucherName(a.txn);
     final sure = await confirmDialog(
       context,
-      title: 'Take $amount off ${invoice.number}?',
+      title: 'Take $amount off${_before(context, usual: ' ')}'
+          '${invoice.number}?',
       message: '${a.txn.voided ? 'The voucher $name is void, so its $amount '
               'is not money on $account.' : '$amount from $name goes back to '
               '$account as money not yet applied.'} ${invoice.number} will '
@@ -208,6 +226,7 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
           'posted to the ledger and the statement does not change.',
       confirmLabel: 'Take off',
       destructive: false,
+      maxWidth: _questionWidth,
     );
     if (!sure || !mounted) return;
     setState(() {
@@ -263,8 +282,11 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
       return p == null ? 'the account' : "${p.name}'s account";
     }
 
+    final sep = _before(context);
     return AlertDialog(
-      title: Text('Excess Amount · ${invoice.number}'),
+      insetPadding:
+          _onPhone(context) ? const EdgeInsets.all(AppSpace.sm) : null,
+      title: Text('Excess Amount$sep${invoice.number}'),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -314,24 +336,18 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
                 for (final a in applied)
                   _box(
                     key: ValueKey('excess-applied-${a.txn.id}'),
-                    title: excessLabel(a.txn),
-                    refNo: a.txn.refNo,
+                    title: _title(a.txn, sep),
                     amount: a.amountPkr,
                     note: '${_day(a.txn.date)} · '
                         '${a.credited ? 'credited' : 'applied'} with Excess '
                         'Amount${a.txn.voided ? ' · this voucher is void' : ''}',
-                    // On a line of its own, so the title is not squeezed on
-                    // a phone.
-                    action: Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        key: ValueKey('excess-takeoff-${a.txn.id}'),
-                        onPressed: _busy
-                            ? null
-                            : () => _takeOff(a, invoice, accountOf(a.txn),
-                                money2(appliedPkr - a.amountPkr)),
-                        child: const Text('Take off'),
-                      ),
+                    underAmount: TextButton(
+                      key: ValueKey('excess-takeoff-${a.txn.id}'),
+                      onPressed: _busy
+                          ? null
+                          : () => _takeOff(a, invoice, accountOf(a.txn),
+                              money2(appliedPkr - a.amountPkr)),
+                      child: const Text('Take off'),
                     ),
                   ),
                 if (sources.isNotEmpty) const SizedBox(height: 8),
@@ -347,8 +363,7 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
               for (final s in sources)
                 _box(
                   key: ValueKey('excess-source-${s.txn.id}'),
-                  title: excessLabel(s.txn),
-                  refNo: s.txn.refNo,
+                  title: _title(s.txn, sep),
                   amount: s.remainingPkr,
                   note: '${_day(s.txn.date)} · ${s.verb} ${rs(s.amountPkr)}'
                       '${s.allocatedPkr > 0 ? ' · allocated ${rs(s.allocatedPkr)}' : ''}'
@@ -407,17 +422,23 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
                 .copyWith(fontSize: 10)),
       );
 
-  /// One voucher: what it is and its number, its amount, one line about
-  /// it, and what can be done with it.
+  String _title(FinTxn t, String sep) =>
+      '${excessLabel(t)}${t.refNo.isEmpty ? '' : '$sep${t.refNo}'}';
+
+  /// One voucher: what it is and its number, its amount, one line about it,
+  /// and what can be done with it: a button under the amount, or a row of
+  /// its own ([action]).
   Widget _box({
     required Key key,
     required String title,
-    required String refNo,
     required num amount,
     required String note,
-    required Widget action,
+    Widget? underAmount,
+    Widget? action,
   }) {
     final bold = AppType.bodySmall().copyWith(fontWeight: FontWeight.w700);
+    final about =
+        Text(note, style: AppType.bodySmall(color: cc.textSecondary));
     return Container(
       key: key,
       margin: const EdgeInsets.only(bottom: 8),
@@ -431,14 +452,21 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
-              child: Text('$title${refNo.isEmpty ? '' : ' · $refNo'}',
-                  style: bold),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: bold),
+                    if (underAmount != null) about,
+                  ]),
             ),
             const SizedBox(width: 10),
-            Text(rs(amount), softWrap: false, style: bold),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(rs(amount), softWrap: false, style: bold),
+              ?underAmount,
+            ]),
           ]),
-          Text(note, style: AppType.bodySmall(color: cc.textSecondary)),
-          action,
+          if (underAmount == null) about,
+          ?action,
         ],
       ),
     );
