@@ -235,9 +235,7 @@ class _AdminInvoicesSectionState
               p.id: excessTotalPkr(p, ledger),
         };
         num excessFor(InvoiceDoc d) {
-          if (ledger == null || d.kind == 'receipt' || d.balancePkr <= 0) {
-            return 0;
-          }
+          if (ledger == null || !_takesMoney(d)) return 0;
           final party = partyForInvoice(d, excessParties);
           return party == null ? 0 : (excessByParty[party.id] ?? 0);
         }
@@ -602,8 +600,32 @@ class _AdminInvoicesSectionState
                     context: context,
                     builder: (_) => _InvoiceDetailDialog(docId: d.id),
                   ),
-                  quickView: (context, d) => _invoicePeek(
-                      d, receiptsOf[d.number] ?? const [], me),
+                  // The invoice as it stands now, not as it stood when its
+                  // row was clicked: money applied or taken off in the
+                  // window that opens from here shows at once, on the
+                  // phone's sheet as well.
+                  quickView: (context, d) => Consumer(
+                    builder: (context, ref, _) {
+                      final docs = ref.watch(invoicesProvider).value ?? all;
+                      final now =
+                          docs.where((x) => x.id == d.id).firstOrNull ?? d;
+                      final txns = canPostLedger(me)
+                          ? ref.watch(finTxnsProvider).value
+                          : null;
+                      final party = txns == null || !_takesMoney(now)
+                          ? null
+                          : partyForInvoice(now,
+                              ref.watch(partiesProvider).value ?? const []);
+                      return _invoicePeek(now,
+                          receiptsByInvoice(docs)[now.number] ?? const [], me,
+                          excessPkr: party == null
+                              ? 0
+                              : excessTotalPkr(party, txns!),
+                          applied: txns == null || now.kind == 'receipt'
+                              ? const []
+                              : appliedToInvoice(now.number, txns));
+                    },
+                  ),
                   // Tick several, send each to its own customer.
                   bulkActions: [
                     if (staffCan(me, 'invoices.print') ||
@@ -833,16 +855,52 @@ class _AdminInvoicesSectionState
       final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Delete failed: $e — you are signed in as '
-                '$who; deleting financial documents needs the Super '
-                'Admin account.')));
+            backgroundColor: e is StateError ? cc.error : null,
+            duration: Duration(seconds: e is StateError ? 10 : 4),
+            content: Text(e is StateError
+                ? e.message
+                : 'Delete failed: $e — you are signed in as '
+                    '$who; deleting financial documents needs the Super '
+                    'Admin account.')));
       }
     }
   }
 
+  /// Whether Excess Amount can be applied to an invoice at all.
+  static bool _takesMoney(InvoiceDoc d) =>
+      d.kind != 'receipt' && d.status != 'cancelled' && d.balancePkr > 0;
+
+  /// One amount received on an invoice, in its peek: a receipt, or money
+  /// applied with Excess Amount. Pressing it opens where it came from.
+  Widget _peekMoney(
+          {required Key key,
+          required IconData icon,
+          required String text,
+          required num amountPkr,
+          required VoidCallback onTap}) =>
+      InkWell(
+        key: key,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            Icon(icon, size: 15, color: cc.success),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: AppType.bodyDense())),
+            Text(formatPkr(amountPkr),
+                style: AppType.bodyDense()
+                    .copyWith(fontWeight: FontWeight.w700)),
+            Icon(Icons.chevron_right, size: 16, color: cc.textTertiary),
+          ]),
+        ),
+      );
+
   /// The peek: what is owed, and on what, without opening the document.
+  /// [excessPkr] is the money on its account that is waiting to be
+  /// applied, [applied] what was applied to it (Accounts and the CEO).
   Widget _invoicePeek(
-          InvoiceDoc d, List<InvoiceDoc> receipts, StaffMember? me) =>
+          InvoiceDoc d, List<InvoiceDoc> receipts, StaffMember? me,
+          {num excessPkr = 0, List<AppliedMoney> applied = const []}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -893,34 +951,30 @@ class _AdminInvoicesSectionState
                 style: AppType.labelSmall()
                     .copyWith(fontWeight: FontWeight.w700)),
             for (final r in receipts)
-              InkWell(
+              _peekMoney(
                 key: ValueKey('invoice-peek-receipt-${r.number}'),
+                icon: Icons.receipt_long_outlined,
+                text: '${r.number}\n'
+                    '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
+                    '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
+                amountPkr: r.totalPkr,
                 onTap: () => showDialog<void>(
                   context: context,
                   builder: (_) => _InvoiceDetailDialog(docId: r.id),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(children: [
-                    Icon(Icons.receipt_long_outlined,
-                        size: 15, color: cc.success),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                          '${r.number}\n'
-                          '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
-                          '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
-                          style: AppType.bodyDense()),
-                    ),
-                    Text(formatPkr(r.totalPkr),
-                        style: AppType.bodyDense()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    Icon(Icons.chevron_right,
-                        size: 16, color: cc.textTertiary),
-                  ]),
-                ),
               ),
-            if (d.balancePkr > 0)
+            for (final a in applied)
+              _peekMoney(
+                key: ValueKey('invoice-peek-applied-${a.txn.id}'),
+                icon: Icons.account_balance_wallet_outlined,
+                text: '${a.txn.refNo.isEmpty ? excessLabel(a.txn) : a.txn.refNo}\n'
+                    '${a.credited ? 'Credited' : 'Applied'} with Excess Amount'
+                    '${a.txn.voided ? ' · voucher void' : ''}',
+                amountPkr: a.amountPkr,
+                onTap: () => showExcessAllocation(context, d),
+              ),
+            // Only when there is money to apply, as the row's own button.
+            if (excessPkr > 0)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpace.sm),
                 child: OutlinedButton.icon(
@@ -1879,10 +1933,13 @@ class _InvoiceDetailDialogState
                           'nobody';
                       messenger.showSnackBar(SnackBar(
                           backgroundColor: cc.error,
-                          content: Text('Delete failed: $e — you are '
-                              'signed in as $who; deleting financial '
-                              'documents needs the Super Admin '
-                              'account.')));
+                          duration: Duration(seconds: e is StateError ? 10 : 4),
+                          content: Text(e is StateError
+                              ? e.message
+                              : 'Delete failed: $e — you are '
+                                  'signed in as $who; deleting financial '
+                                  'documents needs the Super Admin '
+                                  'account.')));
                     } finally {
                       if (mounted) setState(() => _deleting = false);
                     }
@@ -3836,6 +3893,35 @@ Future<void> showInvoiceEditor(
                     'or less — nothing was posted.'));
                 return;
               }
+              // The same two refusals the save itself makes, said before
+              // anything is saved or linked. What is not loaded here is
+              // left to the save.
+              if (existing != null) {
+                final now = container.exists(invoicesProvider)
+                    ? (container.read(invoicesProvider).value ??
+                            const <InvoiceDoc>[])
+                        .where((d) => d.id == existing.id)
+                        .firstOrNull
+                    : null;
+                // Paid moved while this form was open: its own Paid is
+                // out of date, whether or not it was touched.
+                if (now != null &&
+                    money2(now.paidPkr) != money2(existing.paidPkr) &&
+                    money2(paidAmount) != money2(now.paidPkr)) {
+                  setLocal(() => showFormError(paidChangedText(
+                      existing.number, existing.paidPkr, now.paidPkr)));
+                  return;
+                }
+                final applied = container.exists(finTxnsProvider)
+                    ? appliedToInvoice(existing.number,
+                        container.read(finTxnsProvider).value ?? const [])
+                    : const <AppliedMoney>[];
+                if (applied.isNotEmpty &&
+                    paidAmount < appliedTotalPkr(applied)) {
+                  setLocal(() => showFormError(paidFloorText(applied)));
+                  return;
+                }
+              }
               setLocal(() {
                 saving = true;
                 formError = null;
@@ -4079,6 +4165,8 @@ Future<void> showInvoiceEditor(
                     'docId': savedId ?? '',
                     'existingId': savedId,
                     'doc': doc.toMap(),
+                    // Applied only while Paid is still what it was.
+                    'paidWhenOpened': existing?.paidPkr,
                   })) {
                 if (context.mounted) Navigator.pop(context);
                 return;
@@ -4129,7 +4217,9 @@ Future<void> showInvoiceEditor(
               try {
                 final saved = await container
                     .read(adminRepoProvider)
-                    .saveInvoice(doc, existingId: savedId);
+                    .saveInvoice(doc,
+                        existingId: savedId,
+                        paidWhenOpened: existing?.paidPkr);
                 savedId = saved.id;
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
@@ -4219,14 +4309,15 @@ Future<void> showInvoiceEditor(
                 if (onSaved != null) await onSaved(doc);
                 if (!context.mounted) return;
                 Navigator.pop(context);
+                // Posted, with something about its advance to be read.
+                final note = saved.ledgerPosted && saved.reason.isNotEmpty;
+                final plain = saved.ledgerPosted && !note;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: saved.ledgerPosted
-                      ? cc.success
-                      : cc.error,
-                  duration: Duration(
-                      seconds: saved.ledgerPosted && !offlineNumber ? 3 : 10),
+                  backgroundColor: plain ? cc.success : cc.error,
+                  duration:
+                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
                   content: Text('${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
-                          'ledger.' : 'Invoice $docNumber SAVED, but NOT posted to '
+                          'ledger.${note ? ' ${saved.reason}' : ''}' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
                       '${offlineNumber ? ' The server did not answer, so '
                           'this invoice has a time-stamped number instead '
@@ -4248,7 +4339,9 @@ Future<void> showInvoiceEditor(
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   backgroundColor: cc.error,
-                  content: Text('Invoice not saved: $e'),
+                  duration: Duration(seconds: e is StateError ? 10 : 4),
+                  content: Text('Invoice not saved: '
+                      '${e is StateError ? e.message : e}'),
                 ));
               }
             },

@@ -36,12 +36,14 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_allocation.dart' show amountLockText;
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
+import 'excess_allocation_dialog.dart' show openAllocationsNow, refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -1587,35 +1589,39 @@ class _VoucherTile extends ConsumerWidget {
             IconButton(
               iconSize: 16,
               tooltip: 'Void voucher (kept for audit)',
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Void this voucher?'),
-                  content: Text(
-                      '${txn.voucher.label} of ${_rs(txn.amountPkr)} will '
-                      'be excluded from all balances and reports, but '
-                      'stays visible for the audit trail.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                      onPressed: () async {
-                        final voided = await runGuarded(
-                            context,
-                            () => ref.read(adminRepoProvider).saveDoc(
-                                'finTxns', txn.id, {'voided': true},
-                                logAs: 'Voucher ${txn.refNo} voided'),
-                            success: 'Voucher ${txn.refNo} voided.');
-                        if (voided && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                      child: const Text('Void'),
-                    ),
-                  ],
-                ),
-              ),
+              onPressed: () async {
+                if (await refuseIfApplied(context, ref, [txn])) return;
+                if (!context.mounted) return;
+                await showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Void this voucher?'),
+                    content: Text(
+                        '${txn.voucher.label} of ${_rs(txn.amountPkr)} will '
+                        'be excluded from all balances and reports, but '
+                        'stays visible for the audit trail.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Cancel')),
+                      FilledButton(
+                        onPressed: () async {
+                          final voided = await runGuarded(
+                              context,
+                              () => ref.read(adminRepoProvider).saveDoc(
+                                  'finTxns', txn.id, {'voided': true},
+                                  logAs: 'Voucher ${txn.refNo} voided'),
+                              success: 'Voucher ${txn.refNo} voided.');
+                          if (voided && context.mounted) {
+                            Navigator.pop(context);
+                          }
+                        },
+                        child: const Text('Void'),
+                      ),
+                    ],
+                  ),
+                );
+              },
               icon: Icon(Icons.block, color: cc.error),
             ),
     ];
@@ -2186,6 +2192,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
 /// comes back exactly as posted and counts everywhere again.
 Future<void> _setVoucherVoided(
     BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+  if (voided && await refuseIfApplied(context, ref, [t])) return;
+  if (!context.mounted) return;
   final ok = await confirmDialog(context,
       title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
       message: voided
@@ -2285,6 +2293,15 @@ Future<void> _editVoucherEntry(
                           error = 'Enter an amount above zero.');
                       return;
                     }
+                    // Money an invoice shows as paid stays the money it
+                    // was; the date and the narration still save.
+                    if (money2(value) != money2(t.amountPkr)) {
+                      final open = openAllocationsNow(ref, t);
+                      if (open.isNotEmpty) {
+                        setState(() => error = amountLockText(t, open));
+                        return;
+                      }
+                    }
                     setState(() {
                       saving = true;
                       error = null;
@@ -2301,7 +2318,9 @@ Future<void> _editVoucherEntry(
                       if (context.mounted) {
                         setState(() {
                           saving = false;
-                          error = 'Could not save: $e';
+                          error = e is StateError
+                              ? e.message
+                              : 'Could not save: $e';
                         });
                       }
                     }

@@ -22,6 +22,7 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart' show costStatementDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_allocation.dart' show amountLockText;
 import '../../data/models/cms_models.dart'
     show
         Department,
@@ -33,6 +34,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
+import 'excess_allocation_dialog.dart' show openAllocationsNow, refuseIfApplied;
 import 'invoice_posting_queue.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
@@ -2348,6 +2350,15 @@ Future<void> _editEntry(BuildContext context, WidgetRef ref,
                           error = 'Enter an amount above zero.');
                       return;
                     }
+                    // Money an invoice shows as paid stays the money it
+                    // was; the date and the narration still save.
+                    if (money2(value) != money2(txn.amountPkr)) {
+                      final open = openAllocationsNow(ref, txn);
+                      if (open.isNotEmpty) {
+                        setState(() => error = amountLockText(txn, open));
+                        return;
+                      }
+                    }
                     setState(() {
                       saving = true;
                       error = null;
@@ -2366,7 +2377,9 @@ Future<void> _editEntry(BuildContext context, WidgetRef ref,
                       if (context.mounted) {
                         setState(() {
                           saving = false;
-                          error = 'Could not save: $e';
+                          error = e is StateError
+                              ? e.message
+                              : 'Could not save: $e';
                         });
                       }
                     }
@@ -2383,6 +2396,8 @@ Future<void> _editEntry(BuildContext context, WidgetRef ref,
 
 Future<void> _voidEntry(
     BuildContext context, WidgetRef ref, FinTxn txn) async {
+  if (await refuseIfApplied(context, ref, [txn])) return;
+  if (!context.mounted) return;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -2411,7 +2426,8 @@ Future<void> _voidEntry(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: cc.error,
-          content: Text('Could not void ${txn.refNo}: $e')));
+          content: Text('Could not void ${txn.refNo}: '
+              '${e is StateError ? e.message : e}')));
     }
   }
 }

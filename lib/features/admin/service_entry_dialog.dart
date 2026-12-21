@@ -30,6 +30,7 @@ import 'combined_receipt_dialog.dart' show showCombinedReceipt;
 import '../../data/document_vault.dart';
 import 'admin_providers.dart';
 import 'documents/document_widgets.dart';
+import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
 
@@ -1988,6 +1989,8 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
   String _state = 'all';
 
   Future<void> _void(FinTxn t) async {
+    if (await refuseIfApplied(context, ref, [t])) return;
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

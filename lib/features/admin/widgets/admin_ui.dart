@@ -1086,7 +1086,8 @@ Future<bool> runGuarded(
             ? (denied ??
                 'Your account does not have permission for this action. '
                 'Ask an admin to grant it under User Management.')
-            : 'Failed: $e'),
+            // A refusal in words, without Dart's "Bad state: " before it.
+            : 'Failed: ${e is StateError ? e.message : e}'),
       ));
     }
     return false;
