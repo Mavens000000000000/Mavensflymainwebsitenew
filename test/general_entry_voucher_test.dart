@@ -22,6 +22,8 @@ import 'package:mavensfly/features/admin/admin_journal.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart'
     show finPermsProvider;
 
+import 'support/test_output.dart';
+
 FinAccount _a(String id) {
   final base = kDefaultAccounts[id]!;
   return FinAccount(
@@ -81,12 +83,7 @@ Future<void> _loadFonts() async {
 
   await load('Inter', 'Inter-Regular.ttf');
   await load('Roboto', 'Inter-Regular.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _settle(WidgetTester t) async {
@@ -95,14 +92,7 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
-void main() {
-  testWidgets(
-      'New Voucher > Journal opens the open general entry: '
-      'Gill Travel search se milta hai', (t) async {
-    await t.runAsync(_loadFonts);
-    t.view.physicalSize = const Size(1440, 1000);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
+Future<void> _open(WidgetTester t) async {
     await t.pumpWidget(ProviderScope(
       overrides: [
         finPermsProvider.overrideWithValue(const FinanceUser(
@@ -132,9 +122,20 @@ void main() {
         ),
       ),
     ));
-    await _settle(t);
-    await t.tap(find.byKey(const ValueKey('open-journal')));
-    await _settle(t);
+  await _settle(t);
+  await t.tap(find.byKey(const ValueKey('open-journal')));
+  await _settle(t);
+}
+
+void main() {
+  testWidgets(
+      'New Voucher > Journal opens the open general entry: '
+      'Gill Travel search se milta hai', (t) async {
+    await t.runAsync(_loadFonts);
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await _open(t);
 
     // Wahi open journal system, purana sub-head dialog nahi.
     expect(find.byType(JournalEntryScreen), findsOneWidget);
@@ -165,9 +166,92 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final dir = Directory('../screenshots')..createSync(recursive: true);
-      File('${dir.path}/01-general-entry-gill-travel.png')
+      testOutputFile('general_entry_voucher/01-general-entry.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  for (final (name, size) in const [
+    ('desktop', Size(1440, 1000)),
+    ('phone', Size(390, 844)),
+  ]) {
+    testWidgets(
+        'on a $name: a tap beside the window keeps the typed lines, and '
+        'a refused Post says so inside the window', (t) async {
+      await t.runAsync(_loadFonts);
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await _open(t);
+      final window = find.byKey(const ValueKey('voucher-journal-dialog'));
+
+      // Beside the window: nothing closes, nothing is lost.
+      await t.enterText(
+          find.descendant(
+              of: find.byKey(const ValueKey('journal-entry-header')),
+              matching: find.byType(TextField)).first,
+          'Refund adjustment');
+      await t.tapAt(const Offset(4, 4));
+      await _settle(t);
+      expect(window, findsOneWidget);
+      expect(find.text('Refund adjustment'), findsOneWidget);
+
+      // Two balanced lines, posted with no database behind the test:
+      // the refusal must be readable in the window, not behind it.
+      Future<void> line(int i, String search, String pick) async {
+        final field = find.byKey(ValueKey('journal-account-field-$i'));
+        await t.ensureVisible(field);
+        await _settle(t);
+        await t.enterText(field, search);
+        await _settle(t);
+        await t.tap(find.text(pick).last);
+        await _settle(t);
+        final amount = find.byKey(ValueKey('journal-amount-$i'));
+        await t.ensureVisible(amount);
+        await t.enterText(
+            find.descendant(
+                of: amount,
+                matching: find.byType(EditableText),
+                matchRoot: true),
+            '5000');
+        await _settle(t);
+      }
+
+      await line(0, 'Gill', 'Gill Travel');
+      await line(1, 'UBL', 'UBL Bank');
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await _settle(t);
+      await t.tap(find.text('Post journal').last);
+      await _settle(t);
+      final refusal = find.textContaining('nothing was posted');
+      expect(refusal, findsOneWidget);
+      expect(find.descendant(of: window, matching: refusal),
+          findsOneWidget);
+      final shown = t.getRect(refusal);
+      expect(t.getRect(window).contains(shown.center), isTrue);
+      expect(t.takeException(), isNull);
+
+      final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('shot')));
+      await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        testOutputFile('general_entry_voucher/02-refused-$name.png')
+            .writeAsBytesSync(bytes!.buffer.asUint8List());
+      });
+
+      // The cross never lies over the form, and it still closes it.
+      final cross =
+          t.getRect(find.byKey(const ValueKey('voucher-journal-close')));
+      if (name == 'phone') {
+        expect(cross.bottom,
+            lessThanOrEqualTo(t.getRect(find.byType(JournalEntryScreen)).top));
+      }
+      await t.tap(find.byKey(const ValueKey('voucher-journal-close')));
+      await _settle(t);
+      expect(window, findsNothing);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
 }

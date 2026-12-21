@@ -2330,6 +2330,9 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   if (type == VoucherType.journal) {
     showDialog<void>(
       context: context,
+      // A tap beside the window would throw away every line already
+      // typed. The cross closes it.
+      barrierDismissible: false,
       builder: (context) => Dialog(
         key: const ValueKey('voucher-journal-dialog'),
         insetPadding: const EdgeInsets.all(16),
@@ -2339,19 +2342,36 @@ void showVoucherDialog(BuildContext context, VoucherType type,
         child: SizedBox(
           width: 1180,
           height: 860,
-          child: Stack(children: [
-            const Positioned.fill(child: JournalEntryScreen()),
-            Positioned(
-              top: 6,
-              right: 6,
-              child: IconButton(
-                key: const ValueKey('voucher-journal-close'),
-                tooltip: 'Close',
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
+          // The screen was written as a page and speaks through the
+          // page's messages ("Write a narration first", "Journal failed
+          // — nothing was posted"). In a window those appeared behind
+          // it, dimmed or covered, so a refused Post looked like
+          // nothing had happened. Its own messenger shows them here.
+          child: ScaffoldMessenger(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: LayoutBuilder(builder: (context, box) {
+                final close = IconButton(
+                  key: const ValueKey('voucher-journal-close'),
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                );
+                // On a phone the cross lay over the buttons of the line
+                // under it, so there it has a strip of its own.
+                if (box.maxWidth < 700) {
+                  return Column(children: [
+                    Align(alignment: Alignment.centerRight, child: close),
+                    const Expanded(child: JournalEntryScreen()),
+                  ]);
+                }
+                return Stack(children: [
+                  const Positioned.fill(child: JournalEntryScreen()),
+                  Positioned(top: 6, right: 6, child: close),
+                ]);
+              }),
             ),
-          ]),
+          ),
         ),
       ),
     );
