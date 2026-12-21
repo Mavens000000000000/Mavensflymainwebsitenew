@@ -616,6 +616,24 @@ function invoiceItem(service, row, rowId, description) {
     details, ...(rowId ? { postingRowId: rowId } : {}) };
 }
 
+/**
+ * The line of a posted row after a correction of the row: it takes the
+ * place of [was] on the invoice. The Description written at posting
+ * stays on it. A visa's travel date is on it when it was [changed] just
+ * now (field keys) or stood there already; one that was only typed in
+ * tracking is not put on this one line of the invoice.
+ */
+function correctedLine(service, row, rowId, was, changed) {
+  const line = invoiceItem(service, row, rowId,
+    ((row || {}).posting || {}).description || "");
+  if (service !== "visa") return line;
+  const had = new Set(((was || {}).details || []).map((d) => d && d.l));
+  const off = new Set(serviceOf(service).fields.filter((f) =>
+    ["travelDate", "returnDate"].includes(f.key) &&
+    !changed.includes(f.key) && !had.has(f.label)).map((f) => f.label));
+  return { ...line, details: line.details.filter((d) => !off.has(d.l)) };
+}
+
 /** True when [item] is stamped with row [id]: proof that it is its line. */
 const stampedFor = (item, id) => !!item && (item.postingRowId === id ||
   item.rowId === id || item.rowId === `row:${id}`);
@@ -812,6 +830,28 @@ async function vendorBillOf(db, get, billId, books) {
     false) };
 }
 
+/**
+ * The vendor bills that hold line [fromLine] of [invoice], and the lines
+ * after it, in their places: every standing cost bill whose note names
+ * one of them (" — Line 3: "). A bill finds its line by that number
+ * alone, so when a line leaves the invoice the bills after it would
+ * point at the wrong travellers. [entries] are the invoice's cost
+ * entries, reversals included; [exceptId] is a bill that goes with the
+ * line.
+ */
+function laterLineBills(entries, invoice, fromLine, exceptId) {
+  const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
+  const reversed = new Set(list
+    .filter((t) => t.voucher === "journal" && t.voided !== true)
+    .map((t) => String(t.refNo || "")));
+  return list.filter((t) => t.voucher === "bill" && t.voided !== true &&
+    t.id !== exceptId &&
+    String(t.refNo || "").startsWith(`${invoice}-COST-`) &&
+    !reversed.has(`${t.refNo}-REV`) &&
+    [...String(t.description || "").matchAll(/ — Line (\d+): /g)]
+      .some((m) => Number(m[1]) >= fromLine));
+}
+
 /** What the console is shown of one stored row. */
 function publicRow(id, d, invoice, submittedPkr) {
   const r = d || {};
@@ -881,6 +921,6 @@ function publicRow(id, d, invoice, submittedPkr) {
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
-  isExampleRow, statusForInvoice, lineIndexForRow,
+  isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
-  stampedFor, billHold, vendorBillOf };
+  stampedFor, billHold, vendorBillOf, laterLineBills };

@@ -192,8 +192,8 @@ function applyTravelOp(travel, body, who, { at, today }) {
  * is no change. A date that was not sent ([sent] has it undefined) is
  * none either.
  *
- * Returns `changed` (which of "departure" and "return"), the row's own
- * two `fields` as they must be saved, and the new tracking record in
+ * Returns `changed` (the row's own fields whose date changed), those two
+ * `fields` as they must be saved, and the new tracking record in
  * `travel` (null: leave it). Both places are always written together:
  * written to one alone, a cleared date came back from the other, and a
  * new one was hidden by it. `error` says why the dates cannot be; then
@@ -211,13 +211,15 @@ function saveDates(row, sent, seen, who, ctx, reason = "") {
       v === (seen ? seen[k] || "" : own[k]);
     want[k] = untouched ? now[k] : v;
   }
-  const changed = ["departure", "return"].filter((k) => want[k] !== now[k]);
+  const changed = [["departure", "travelDate"], ["return", "returnDate"]]
+    .filter(([k]) => want[k] !== now[k]).map(([, field]) => field);
   if (!changed.length) {
     return { changed, error: "", travel: null,
       fields: { travelDate: own.departure, returnDate: own.return } };
   }
   const fields = { travelDate: want.departure, returnDate: want.return };
-  const from = { ...(r.travel || {}), ...now };
+  const from = { ...(r.travel || {}), departure: cleanDate(now.departure),
+    return: cleanDate(now.return) };
   const done = applyTravelOp(from, { op: "dates", ...want, reason }, who, ctx);
   if (done.ok) return { changed, error: "", travel: done.next, fields };
   const t = r.travel || {};
