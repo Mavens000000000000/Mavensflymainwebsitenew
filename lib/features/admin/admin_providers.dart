@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/admin_api.dart'
-    show postInvoiceSaleOnServer, syncPartyAccounts;
+    show postInvoiceSaleOnServer, syncPartyAccounts, syncPostingInvoice;
 import '../../data/safeguards_api.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
@@ -1693,8 +1693,16 @@ class AdminRepo {
   /// REPORTED, and a failure is stamped on the document so it can be
   /// found and posted later.
   Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
-          {String? existingId}) =>
-      timed('Save invoice', () => _saveInvoice(doc, existingId: existingId));
+      {String? existingId}) async {
+    final result = await timed(
+        'Save invoice', () => _saveInvoice(doc, existingId: existingId));
+    // The Posting Center follows the invoice as saved (owner,
+    // 21 Dec): a traveller taken off here goes back to Unposted
+    // there, account cleared, amount retained. Best effort — the
+    // save above is never undone by this.
+    if (doc.kind == 'invoice') await syncPostingInvoice(doc.number);
+    return result;
+  }
 
   /// A slow action, for the company-wide speed report. Best effort.
   Future<void> logSlow(String summary) =>
@@ -2124,6 +2132,11 @@ class AdminRepo {
         '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
         'deleted with $vouchers auto ledger entr'
         '${vouchers == 1 ? 'y' : 'ies'}');
+    // Its Posting Center rows come back Unposted at once (owner,
+    // 21 Dec) — automatically, no click anywhere.
+    if (doc.kind == 'invoice') {
+      await syncPostingInvoice(doc.number, deleted: true);
+    }
     return vouchers;
   }
 
@@ -2243,6 +2256,8 @@ class AdminRepo {
         'Invoice ${doc.number} cancelled ($voided voucher'
         '${voided == 1 ? '' : 's'} voided'
         '${refund && refundPkr > 0 ? ', refund posted' : ''})');
+    // Its Posting Center rows go back to Unposted (owner, 21 Dec).
+    await syncPostingInvoice(doc.number);
   }
 
   /// Marks an invoice paid and issues its numbered receipt.

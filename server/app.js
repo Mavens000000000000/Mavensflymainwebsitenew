@@ -2250,6 +2250,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
           detail: `${number} · ${String(b.customerName || "")}`,
           at: new Date().toISOString() });
         deleted.push(number);
+        // Any Posting Center rows on its (cancelled) invoices come
+        // back Unposted at once — automatically, no click (owner,
+        // 21 Dec). Best effort: the delete above already stands.
+        const syncNumbers = [...new Set([invNo,
+          ...linked.docs.map((d) => String((d.data() || {}).number || d.id))]
+          .filter(Boolean))];
+        for (const n of syncNumbers) {
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            await postingSyncApply(n,
+              { email: gate.email, name: gate.email }, null);
+          } catch (_) { /* the stuck-rows alert will show it */ }
+        }
       }
       if (dryRun) {
         res.status(200).json({ ok: true, eligible, refused });
@@ -4367,6 +4380,276 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       res.status(200).json({ ok: true, ...result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Invoice -> Posting Center sync (owner, 21 Dec): a traveller taken
+   * off an invoice in Invoices & Receipts comes back Unposted here —
+   * agent cleared, selling amount retained, vendor bill voided,
+   * history written — ready to repost to the right account. A line
+   * whose amount changed syncs the row amount. Identity is never
+   * guessed (functions/service-posting.js syncDecisions): an
+   * uncertain row is left exactly as it is. Money never moves here:
+   * the invoice and ledger were already corrected by the edit, and a
+   * paid invoice only earns a warning in the row's history.
+   * [onlyIds] limits the apply to the rows a reconcile preview showed
+   * and Accounts approved; null syncs the whole invoice.
+   */
+  const postingSyncApply = async (number, who, onlyIds, opts) => {
+    // eslint-disable-next-line global-require
+    const sp = require("../functions/service-posting.js");
+    const q = await db.collection("invoices")
+      .where("number", "==", number).limit(1).get();
+    const invRef = q.empty
+      ? db.collection("invoices").doc(number || "-") : q.docs[0].ref;
+    const rowSnap = await db.collection("postingRows")
+      .where("posting.invoice", "==", number).get();
+    if (!rowSnap.docs.length) {
+      return { unposted: [], amountSynced: [], manual: [], kept: 0 };
+    }
+    const at = new Date().toISOString();
+    return db.runTransaction(async (tx) => {
+      const invSnap = await tx.get(invRef);
+      const inv = invSnap.exists ? invSnap.data() || {} : null;
+      const fresh = [];
+      for (const d of rowSnap.docs) {
+        // eslint-disable-next-line no-await-in-loop
+        const snap = await tx.get(db.collection("postingRows").doc(d.id));
+        const row = snap.exists ? snap.data() || {} : null;
+        if (row && row.posting && row.posting.invoice === number) {
+          fresh.push({ id: d.id, row });
+        }
+      }
+      const decisions = sp.syncDecisions(fresh, inv, opts);
+      const out = { unposted: [], amountSynced: [], manual: [], kept: 0 };
+      for (const d of decisions) {
+        const { row } = fresh.find((f) => f.id === d.id);
+        const approved = !onlyIds || onlyIds.includes(d.id);
+        if (d.action === "manual") { out.manual.push(d.id); continue; }
+        if (d.action === "keep" || !approved ||
+            (onlyIds && d.action !== "unpost")) { out.kept++; continue; }
+        const name = String((row.fields || {}).name || d.id);
+        const wasAgent = row.agentName || row.customer || "";
+        const wasAmount = Number(row.posting.amountPkr) ||
+          Number((row.fields || {}).salePkr) || 0;
+        const paidNote = d.paidPkr > 0
+          ? ` Money had been received on ${number} (PKR ${d.paidPkr}); ` +
+            "Accounts must move it to the right account — sync did " +
+            "not move any money."
+          : "";
+        if (d.action === "amount") {
+          const reason = `Selling amount synced from invoice ${number} ` +
+            `by ${who.name}.${paidNote}`;
+          tx.update(db.collection("postingRows").doc(d.id), {
+            fields: { ...(row.fields || {}), salePkr: d.amountPkr },
+            saleFx: null,
+            posting: { ...row.posting, amountPkr: d.amountPkr },
+            edits: [...(Array.isArray(row.edits) ? row.edits : []),
+              { by: who.email, byName: who.name, at, reason,
+                changed: ["Sale amount (PKR)"],
+                from: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr: wasAmount },
+                to: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr: d.amountPkr } }] });
+          out.amountSynced.push(d.id);
+          continue;
+        }
+        // Unpost: the line is gone (or the invoice is cancelled).
+        const cancelled = inv && inv.status === "cancelled";
+        const reason = (cancelled
+          ? `Invoice ${number} was cancelled`
+          : !inv
+            ? `Invoice ${number} was deleted`
+            : `Removed from invoice ${number}`) +
+          ` by ${who.name}; back to Unposted, account cleared, ` +
+          `selling amount retained.${paidNote}`;
+        if (row.cost && row.cost.bill) {
+          tx.update(db.collection("finTxns").doc(row.cost.bill), {
+            voided: true, voidReason: reason,
+            voidedBy: who.email, voidedAt: at });
+        }
+        const viaInvoice = row.posting.via === "invoice";
+        tx.update(db.collection("postingRows").doc(d.id), {
+          posting: null,
+          // A traveller picked into the invoice goes back to the
+          // account it was allocated to before; a Posting Center
+          // posting clears the account so it is chosen afresh.
+          agentId: viaInvoice ? row.posting.prevAgentId || "" : "",
+          agentName: viaInvoice ? row.posting.prevAgentName || "" : "",
+          customer: FieldValue.delete(),
+          fields: Number((row.fields || {}).salePkr) > 0
+            ? row.fields
+            : { ...(row.fields || {}), salePkr: d.amountPkr },
+          ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
+          reversals: [...(Array.isArray(row.reversals)
+            ? row.reversals : []),
+            { ref: row.posting.ref || "", invoice: number,
+              amountPkr: wasAmount, postedBy: row.posting.by || "",
+              postedAt: row.posting.at || "", by: who.email,
+              byName: who.name, at, reason }],
+          edits: [...(Array.isArray(row.edits) ? row.edits : []),
+            { by: who.email, byName: who.name, at, reason,
+              changed: ["Status", "Account"],
+              from: { agentId: row.agentId || "", agentName: wasAgent,
+                invoice: number, amountPkr: wasAmount },
+              to: { agentId: "", agentName: "", invoice: "",
+                amountPkr: d.amountPkr } }] });
+        out.unposted.push(d.id);
+        tx.set(db.collection("activity").doc(), { user: who.email,
+          action: "Posting row unposted by invoice sync",
+          detail: `${name}: ${wasAgent || "no account"} PKR ` +
+            `${wasAmount} (${number}) back to Unposted. ${reason}`,
+          at, module: "posting" });
+      }
+      return out;
+    });
+  };
+
+  /**
+   * The console calls this after every invoice save and cancel, so
+   * the Posting Center follows the invoice at once. Anyone who may
+   * edit invoices may call it: it only makes rows match the invoice
+   * as saved, and uncertain rows are never touched.
+   */
+  app.post("/admin/posting/sync-invoice", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["invoices.edit", "invoices.create", "accounts.post",
+          "bookings.update"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const number = sp.clip((req.body || {}).number, 80);
+      if (!number) {
+        res.status(400).json({ error: "Which invoice?" });
+        return;
+      }
+      const staff = SUPER_ADMINS.includes(gate.email)
+        ? { name: "CEO" }
+        : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+      const out = await postingSyncApply(number,
+        { email: gate.email, name: String(staff.name || gate.email) },
+        null, { deleted: (req.body || {}).deleted === true });
+      res.status(200).json({ ok: true, invoice: number, ...out });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * One-time reconcile preview: posted rows of one service whose line
+   * is no longer on their invoice (or whose invoice is cancelled) —
+   * the stuck rows from before invoice sync existed. Read only;
+   * nothing changes until Accounts approves the list below.
+   */
+  app.get("/admin/posting/stuck-rows", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error:
+          "Only Accounts staff, the Accounts Manager or the CEO can " +
+          "check stuck rows." });
+        return;
+      }
+      const service = postingService(who, res, req.query.service);
+      if (!service) return;
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const rowSnap = await db.collection("postingRows")
+        .where("service", "==", service).get();
+      const posted = rowSnap.docs
+        .map((d) => ({ id: d.id, row: d.data() || {} }))
+        .filter((x) => x.row.posting && x.row.posting.invoice &&
+          !x.row.posting.reserved);
+      const byInvoice = new Map();
+      for (const x of posted) {
+        const n = x.row.posting.invoice;
+        if (!byInvoice.has(n)) byInvoice.set(n, []);
+        byInvoice.get(n).push(x);
+      }
+      const stuck = [];
+      const manual = [];
+      await Promise.all([...byInvoice.entries()].map(async ([n, rows]) => {
+        const inv = await ta.invoiceByNumber(db, n);
+        for (const d of sp.syncDecisions(rows, inv)) {
+          if (d.action !== "unpost" && d.action !== "manual") continue;
+          const { row } = rows.find((r) => r.id === d.id);
+          const entry = { id: d.id,
+            name: String((row.fields || {}).name || ""),
+            passport: String((row.fields || {}).passportNumber || ""),
+            agentName: row.agentName || row.customer || "",
+            amountPkr: d.amountPkr || Number(row.posting.amountPkr) ||
+              Number((row.fields || {}).salePkr) || 0,
+            invoice: n, paidPkr: d.paidPkr,
+            reason: !inv ? "Invoice not found — check manually"
+              : inv.status === "cancelled" ? "Invoice cancelled"
+                : d.action === "manual"
+                  ? "Line cannot be identified for certain — check manually"
+                  : "Taken off the invoice" };
+          (d.action === "unpost" ? stuck : manual).push(entry);
+        }
+      }));
+      const byName = (a, b) => a.name.localeCompare(b.name);
+      res.status(200).json({ ok: true, service,
+        stuck: stuck.sort(byName), manual: manual.sort(byName) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Applies an approved reconcile preview: only the named rows, and
+   * only while they are still certainly stuck (rechecked inside the
+   * transaction), go back to Unposted.
+   */
+  app.post("/admin/posting/reconcile", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error:
+          "Only Accounts staff, the Accounts Manager or the CEO can " +
+          "reconcile stuck rows." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const ids = [...new Set((Array.isArray((req.body || {}).ids)
+        ? req.body.ids : []).map((i) => sp.clip(i, 40)).filter(Boolean))]
+        .slice(0, 500);
+      if (!ids.length) {
+        res.status(400).json({ error: "No rows were approved." });
+        return;
+      }
+      const snaps = await Promise.all(ids.map((id) =>
+        db.collection("postingRows").doc(id).get()));
+      const byInvoice = new Map();
+      for (const snap of snaps) {
+        const row = snap.exists ? snap.data() || {} : null;
+        if (!row || !row.posting || !row.posting.invoice ||
+            !who.services.includes(row.service)) continue;
+        const n = row.posting.invoice;
+        if (!byInvoice.has(n)) byInvoice.set(n, []);
+        byInvoice.get(n).push(snap.id);
+      }
+      let unposted = 0;
+      const manual = [];
+      for (const [n, approved] of byInvoice) {
+        // eslint-disable-next-line no-await-in-loop
+        const out = await postingSyncApply(n, who, approved);
+        unposted += out.unposted.length;
+        manual.push(...out.manual);
+      }
+      res.status(200).json({ ok: true, unposted, manual });
     } catch (e) {
       next(e);
     }

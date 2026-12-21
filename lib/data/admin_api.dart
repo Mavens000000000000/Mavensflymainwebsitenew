@@ -303,6 +303,28 @@ Future<String?> postInvoiceSaleOnServer(String id) async {
   }
 }
 
+/// Makes the Posting Center follow this invoice as saved
+/// (`POST /admin/posting/sync-invoice`, owner 21 Dec): a traveller
+/// taken off the invoice goes back to Unposted there — account
+/// cleared, selling amount retained — and a changed line amount
+/// syncs the row. Best effort: the invoice save itself never fails
+/// because of this, and the reconcile preview can catch anything
+/// missed.
+Future<void> syncPostingInvoice(String number, {bool deleted = false}) async {
+  try {
+    final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (idToken == null || number.isEmpty) return;
+    await http
+        .post(Uri.parse('$kApiBase/admin/posting/sync-invoice'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: json.encode({'number': number, 'deleted': deleted}))
+        .timeout(const Duration(seconds: 20));
+  } catch (_) {}
+}
+
 /// Ask the server for this quotation's customer share link
 /// (`POST /admin/quotation-share/:number`, gate
 /// `quotations.view`/`quotations.manage`) — the M6 Copy-link route.

@@ -158,6 +158,47 @@ class _Api implements ServicePostingApi {
 
   @override
   Future<int> reverse(String invoice, String reason) async => 0;
+
+  @override
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+          String service) async =>
+      (
+        stuck: const [
+          StuckRow(
+              id: '1',
+              name: 'Ali Raza',
+              passport: 'AB1234567',
+              agentName: 'Al Noor Travels',
+              amountPkr: 45000,
+              invoice: 'MF-INV-20261220-0007',
+              paidPkr: 50000,
+              reason: 'Taken off the invoice'),
+          StuckRow(
+              id: '2',
+              name: 'Sara Raza',
+              passport: 'CD7654321',
+              agentName: 'Al Noor Travels',
+              amountPkr: 45000,
+              invoice: 'MF-INV-20261220-0007',
+              paidPkr: 50000,
+              reason: 'Taken off the invoice'),
+        ],
+        manual: const [
+          StuckRow(
+              id: '3',
+              name: 'Bilal Khan',
+              passport: 'EF9876543',
+              agentName: 'Al Noor Travels',
+              amountPkr: 45000,
+              invoice: 'MF-INV-20261220-0007',
+              paidPkr: 50000,
+              reason:
+                  'Line cannot be identified for certain — check manually'),
+        ],
+      );
+
+  @override
+  Future<int> reconcileStuck(List<String> ids) async => 0;
 }
 
 Future<void> _loadFonts() async {
@@ -237,5 +278,43 @@ void main() {
     expect(find.byKey(const ValueKey('posting-entry-agent')), findsOneWidget);
     expect(find.byKey(const ValueKey('posting-entry-save')), findsOneWidget);
     await _shot(t, '03-edit-inside-view.png');
+  });
+
+  testWidgets('stuck rows reconcile preview', (t) async {
+    await t.runAsync(_loadFonts);
+    t.view.physicalSize = const Size(1600, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(_Api()),
+        travellerFilePickerProvider.overrideWithValue(() async =>
+            (name: 'visas.csv', bytes: Uint8List(0))),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: const Scaffold(body: ServicePostingScreen()),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    // The alert shows by itself on load — no click, no searching.
+    expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
+    expect(find.textContaining('manual check'), findsWidgets);
+    await _shot(t, '05-sync-alert-banner.png');
+    await t.ensureVisible(find.byKey(const ValueKey('posting-stuck-rows')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-stuck-summary')),
+        findsOneWidget);
+    expect(find.text('Check manually — not changed by this'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('posting-stuck-approve')),
+        findsOneWidget);
+    await _shot(t, '04-stuck-rows-reconcile-preview.png');
   });
 }

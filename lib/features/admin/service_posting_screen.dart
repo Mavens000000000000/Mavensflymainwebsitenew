@@ -189,6 +189,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  // Alert counts, fetched by themselves on load (owner, 21 Dec):
+  // rows still Posted although taken off their invoice, and rows
+  // that need a manual check. Nobody has to go looking or click.
+  int _stuckCount = 0;
+  int _manualCount = 0;
   final _picked = <String>{};
   final _search = FocusNode();
   final _agent = TextEditingController();
@@ -256,6 +261,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
         _loading = false;
         _picked.removeWhere((id) => !b.rows.any((r) => r.id == id));
       });
+      if (b.canPost) {
+        try {
+          final found = await _api.stuckRows(_service);
+          if (mounted) {
+            setState(() {
+              _stuckCount = found.stuck.length;
+              _manualCount = found.manual.length;
+            });
+          }
+        } on PostingFailure {
+          // The banner simply stays away; the rows still show.
+        }
+      }
     } on PostingFailure catch (e) {
       if (!mounted) return;
       // A desk opened on a service that is not its own: go to its own.
@@ -532,6 +550,83 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ],
           ));
 
+  /// One-time reconcile (owner, 21 Dec): posted rows whose line was
+  /// taken off their invoice before invoice sync existed still show
+  /// the old agent here. Preview first — traveller, old agent,
+  /// amount, invoice — and only the approved list goes back to
+  /// Unposted. Rows that cannot be identified for certain are shown
+  /// apart, to check manually; they are never changed by this.
+  Future<void> _stuckRows() async {
+    final found = await _run(() => _api.stuckRows(_service));
+    if (found == null || !mounted) return;
+    if (found.stuck.isEmpty && found.manual.isEmpty) {
+      _say('No stuck rows: every posted row is still on its invoice.');
+      return;
+    }
+    Widget line(StuckRow r) => ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text('${r.name}'
+              '${r.passport.isEmpty ? '' : ' · ${r.passport}'} · '
+              '${moneyPkr(r.amountPkr)}'),
+          subtitle: Text('${r.agentName.isEmpty ? 'No account' : r.agentName}'
+              ' · ${r.invoice} · ${r.reason}'
+              '${r.paidPkr > 0 ? '. Money was received on this invoice '
+                  '(${moneyPkr(r.paidPkr)}) — move it to the right '
+                  'account; this does not move money.' : ''}'),
+        );
+    final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Stuck rows — check before anything moves'),
+              content: SizedBox(
+                width: 560,
+                height: 420,
+                child: ListView(children: [
+                  if (found.stuck.isNotEmpty) ...[
+                    Text(
+                        '${found.stuck.length} row'
+                        '${found.stuck.length == 1 ? '' : 's'} taken off '
+                        'their invoice still show the old agent here. '
+                        'Approving puts them back to Unposted — account '
+                        'cleared, selling amount kept — ready to post '
+                        'to the right account. No money moves and '
+                        'nothing is deleted.',
+                        key: const ValueKey('posting-stuck-summary')),
+                    const SizedBox(height: 8),
+                    for (final r in found.stuck) line(r),
+                  ],
+                  if (found.manual.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text('Check manually — not changed by this',
+                        style: AppType.body()
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    for (final r in found.manual) line(r),
+                  ],
+                ]),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close')),
+                if (found.stuck.isNotEmpty)
+                  FilledButton(
+                      key: const ValueKey('posting-stuck-approve'),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text('Put ${found.stuck.length} back to '
+                          'Unposted')),
+              ],
+            ));
+    if (go != true || !mounted) return;
+    final n = await _run(
+        () => _api.reconcileStuck([for (final r in found.stuck) r.id]));
+    if (n == null || !mounted) return;
+    _say('$n row${n == 1 ? '' : 's'} back to Unposted. Choose the right '
+        'account and post again.');
+    setState(() => _view = 'unposted');
+    await _load(quiet: true);
+  }
+
   Future<void> _edit(PostingRow row) async {
     final saved = await showDialog<bool>(
         context: context,
@@ -686,7 +781,62 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 : count('ready') > 0
                     ? ('ready', 'Next: post ${count('ready')} ready')
                     : ('posted', 'All done: see posted');
+    // Rows an invoice/agent removal already brought back Unposted
+    // by itself — shown at once, so nobody has to go looking.
+    final returned = b.rows
+        .where((r) =>
+            !r.posted &&
+            r.reversals.any((x) => x.reason.contains('back to Unposted')))
+        .length;
     final head = <Widget>[
+        if (returned > 0 || _stuckCount > 0 || _manualCount > 0) ...[
+          Container(
+            key: const ValueKey('posting-sync-alert'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: cc.mist,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: cc.warning),
+            ),
+            child: Row(children: [
+              Icon(Icons.notifications_active_outlined,
+                  size: 20, color: cc.warning),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  [
+                    if (returned > 0)
+                      '$returned row${returned == 1 ? '' : 's'} taken off '
+                          'an invoice or agent account came back Unposted '
+                          'by itself — ready to post to the right account.',
+                    if (_stuckCount > 0)
+                      '$_stuckCount old row${_stuckCount == 1 ? '' : 's'} '
+                          'still show Posted although taken off the '
+                          'invoice (from before automatic sync).',
+                    if (_manualCount > 0)
+                      '$_manualCount row${_manualCount == 1 ? '' : 's'} '
+                          'need a manual check.',
+                  ].join(' '),
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (returned > 0)
+                TextButton(
+                  key: const ValueKey('posting-sync-alert-view'),
+                  onPressed: () => setState(() => _view = 'unposted'),
+                  child: const Text('See Unposted'),
+                ),
+              if (_stuckCount > 0 || _manualCount > 0)
+                TextButton(
+                  key: const ValueKey('posting-sync-alert-check'),
+                  onPressed: _busy ? null : _stuckRows,
+                  child: const Text('Review'),
+                ),
+            ]),
+          ),
+          const SizedBox(height: AppSpace.sm),
+        ],
         if (_summary != null) ...[
           UnpostedCounters(
               compact: true,
@@ -939,6 +1089,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onReverse: b.canPost ? _reverse : null,
                 );
     final foot = <Widget>[
+        if (b.canPost)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('posting-stuck-rows'),
+              onPressed: _busy ? null : _stuckRows,
+              icon: const Icon(Icons.fact_check_outlined, size: 16),
+              label: const Text('Check stuck rows'),
+            ),
+          ),
         if (b.reversals.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,

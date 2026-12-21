@@ -99,6 +99,14 @@ class _Api implements ServicePostingApi {
   Future<int> reverse(String invoice, String reason) async => 0;
 
   @override
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+          String service) async =>
+      (stuck: const <StuckRow>[], manual: const <StuckRow>[]);
+
+  @override
+  Future<int> reconcileStuck(List<String> ids) async => 0;
+
+  @override
   Future<({String invoice, String agentName, num amountPkr, bool moved})>
       editPosted(String id,
               {required String agentId,

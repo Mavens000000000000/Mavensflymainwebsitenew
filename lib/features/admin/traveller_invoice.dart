@@ -19,6 +19,7 @@ import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/pilgrims.dart';
+import '../../data/admin_api.dart' show syncPostingInvoice;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
 import 'booking_providers.dart';
@@ -633,6 +634,9 @@ Future<void> refreshInvoiceFromBooking(
         .collection('invoices')
         .doc(inv.id)
         .update({'items': [for (final i in r.lines) i.toMap()]});
+    // A traveller taken off the booking leaves the invoice here;
+    // their Posting Center row comes back Unposted automatically.
+    await syncPostingInvoice(inv.number);
     messenger.showSnackBar(SnackBar(
         content: Text('Invoice ${inv.number} now prints the full details '
             'of this booking.')));
@@ -761,6 +765,9 @@ Future<void> showBulkInvoiceRefresh(BuildContext context, WidgetRef ref) async {
       }
       await batch.commit();
       done += part.length;
+    }
+    for (final c in plan.change) {
+      await syncPostingInvoice(c.invoice.number);
     }
     messenger.showSnackBar(SnackBar(
         content: Text('$done invoice${done == 1 ? '' : 's'} now print the '

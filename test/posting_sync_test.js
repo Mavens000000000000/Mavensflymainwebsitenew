@@ -1,0 +1,116 @@
+/**
+ * Invoice -> Posting Center sync decisions (owner, 21 Dec). Run:
+ *   node test/posting_sync_test.js
+ * The endpoints (server/app.js /admin/posting/sync-invoice and
+ * /admin/posting/reconcile) apply these decisions in one transaction.
+ */
+const assert = require("assert");
+const sp = require("../functions/service-posting.js");
+
+const row = (name, passport, amount, extra = {}) => ({
+  service: "visa", state: "imported", agentId: "AG1",
+  agentName: "Wrong Agent Travels",
+  fields: { name, passportNumber: passport, visaType: "Umrah",
+    salePkr: amount },
+  posting: { ref: "MF-PST-1", invoice: "MF-INV-1", amountPkr: amount,
+    by: "accounts@example.com", at: "2026-12-21T10:00:00Z" },
+  ...extra,
+});
+const line = (name, passport, amount, stamp) => ({
+  title: `Umrah visa — ${name}`, qty: 1, unitPkr: amount,
+  details: [{ l: "Passport number", v: passport }],
+  ...(stamp ? { postingRowId: stamp } : {}),
+});
+
+// Owner's case, by hand: Ali 45,000 + Sara 45,000 + Bilal 38,000 were
+// posted to the wrong agent (invoice 128,000). Ali and Sara were taken
+// off the invoice, leaving Bilal 38,000. Ali and Sara come back
+// Unposted with their 45,000 retained; Bilal stays posted at 38,000.
+// 45,000 + 45,000 + 38,000 = 128,000 — nothing duplicated, none lost.
+const rows = [
+  { id: "row-ali", row: row("Ali Raza", "AB1111111", 45000) },
+  { id: "row-sara", row: row("Sara Raza", "AB2222222", 45000) },
+  { id: "row-bilal", row: row("Bilal Khan", "AB3333333", 38000) },
+];
+let d = sp.syncDecisions(rows, { number: "MF-INV-1", status: "unpaid",
+  paidPkr: 0, items: [line("Bilal Khan", "AB3333333", 38000, "row-bilal")] });
+assert.deepStrictEqual(d.map((x) => [x.id, x.action, x.amountPkr]), [
+  ["row-ali", "unpost", 45000],
+  ["row-sara", "unpost", 45000],
+  ["row-bilal", "keep", 38000],
+]);
+assert.strictEqual(45000 + 45000 + 38000, 128000);
+
+// Old rows without stamps: passport identifies the line that remains,
+// the removed traveller is still certainly removed (every line left
+// is another row's, proven by passport).
+d = sp.syncDecisions(rows.slice(0, 2), { status: "unpaid", paidPkr: 0,
+  items: [line("Sara Raza", "AB2222222", 45000)] });
+assert.deepStrictEqual(d.map((x) => x.action), ["unpost", "keep"]);
+
+// Amount changed on the invoice: the row amount follows the line.
+// 40,000 + 45,000 = 85,000, the invoice's new total.
+d = sp.syncDecisions(rows.slice(0, 2), { status: "partial", paidPkr: 50000,
+  items: [line("Ali Raza", "AB1111111", 40000, "row-ali"),
+    line("Sara Raza", "AB2222222", 45000, "row-sara")] });
+assert.deepStrictEqual(d.map((x) => [x.action, x.amountPkr, x.paidPkr]),
+  [["amount", 40000, 50000], ["keep", 45000, 50000]]);
+assert.strictEqual(sp.invoiceTotal({ items: [
+  { qty: 1, unitPkr: 40000 }, { qty: 1, unitPkr: 45000 }] }), 85000);
+
+// An unclaimed line that could be this traveller renamed: manual,
+// never guessed. The other row is certain by stamp and stays.
+d = sp.syncDecisions(rows.slice(0, 2), { status: "unpaid", paidPkr: 0,
+  items: [line("Sara Raza", "AB2222222", 45000, "row-sara"),
+    { title: "Umrah visa — A. Raza", qty: 1, unitPkr: 45000,
+      details: [] }] });
+assert.deepStrictEqual(d.map((x) => x.action), ["manual", "keep"]);
+
+// Same name twice, no passports on the lines: neither is guessed.
+const twins = [
+  { id: "row-a", row: row("Muhammad Ali", "AB4444444", 45000) },
+  { id: "row-b", row: row("Muhammad Ali", "AB5555555", 45000) },
+];
+d = sp.syncDecisions(twins, { status: "unpaid", paidPkr: 0, items: [
+  { title: "Umrah visa — Muhammad Ali", qty: 1, unitPkr: 45000,
+    details: [] }] });
+assert.deepStrictEqual(d.map((x) => x.action), ["manual", "manual"]);
+
+// Cancelled invoice: every row unposts, amount retained, and the
+// paid amount rides along so the history can warn (money itself is
+// never moved by sync).
+d = sp.syncDecisions(rows, { status: "cancelled", paidPkr: 128000,
+  items: [line("Ali Raza", "AB1111111", 45000, "row-ali")] });
+assert.deepStrictEqual(d.map((x) => [x.action, x.amountPkr, x.paidPkr]), [
+  ["unpost", 45000, 128000],
+  ["unpost", 45000, 128000],
+  ["unpost", 38000, 128000],
+]);
+
+// Invoice gone entirely: manual, nothing touched.
+d = sp.syncDecisions(rows, null);
+assert.deepStrictEqual(d.map((x) => x.action),
+  ["manual", "manual", "manual"]);
+
+// But a delete path that knows it deleted the invoice says so:
+// every row comes back Unposted at once, amount retained, no click.
+d = sp.syncDecisions(rows, null, { deleted: true });
+assert.deepStrictEqual(d.map((x) => [x.action, x.amountPkr]), [
+  ["unpost", 45000],
+  ["unpost", 45000],
+  ["unpost", 38000],
+]);
+
+// A reserved row (discount approval waiting) is left alone.
+const reserved = [{ id: "row-r", row: row("Res Erved", "AB6666666", 45000,
+  { posting: { invoice: "MF-INV-1", via: "invoice", reserved: true,
+    amountPkr: 45000 } }) }];
+d = sp.syncDecisions(reserved, { status: "cancelled", paidPkr: 0, items: [] });
+assert.strictEqual(d[0].action, "keep");
+
+// A line with qty other than 1 is not a posting row's shape: manual.
+d = sp.syncDecisions(rows.slice(0, 1), { status: "unpaid", paidPkr: 0,
+  items: [{ ...line("Ali Raza", "AB1111111", 45000, "row-ali"), qty: 2 }] });
+assert.strictEqual(d[0].action, "manual");
+
+console.log("posting sync: all checks passed");

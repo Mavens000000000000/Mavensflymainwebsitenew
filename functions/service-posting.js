@@ -626,6 +626,110 @@ function lineForRow(id, r, invoice) {
   return items.length === 1 ? items[0] : null;
 }
 
+/**
+ * What invoice sync should do with every posting row stamped on one
+ * invoice (owner, 21 Dec): a visa taken off the invoice in Invoices &
+ * Receipts must come back Unposted in the Posting Center — agent
+ * cleared, selling amount retained, ready to repost to the right
+ * account — instead of staying "Posted" to the wrong agent forever.
+ *
+ * Identity is never guessed. A row's line is certain only by its
+ * row-id stamp, or by a passport/name that matches exactly one line
+ * no other row claims. A row with no certain line is certainly
+ * REMOVED only when every line on the invoice is certainly another
+ * row's (or the invoice is cancelled); an unclaimed line that could
+ * be this traveller renamed makes the row `manual` — left exactly as
+ * it is, for a person to check. Amounts follow the line when it is
+ * certain and the amount changed.
+ *
+ * [rows] is [{ id, row }]; [invoice] the invoice document or null.
+ * Returns [{ id, action, amountPkr, paidPkr }] with action one of
+ * "keep", "amount" (sync the selling amount), "unpost", "manual".
+ */
+function syncDecisions(rows, invoice, opts) {
+  const list = (Array.isArray(rows) ? rows : [])
+    .filter((x) => x && x.row && x.row.posting && x.row.posting.invoice);
+  const inv = invoice || null;
+  const paidPkr = inv ? Number(inv.paidPkr) || 0 : 0;
+  const out = (x, action, amountPkr) => ({ id: x.id, action,
+    amountPkr: amountPkr || 0, paidPkr });
+  if (!inv) {
+    // Invoice gone with no word why: manual, never a guess. But a
+    // delete path that KNOWS it deleted the invoice (invoice delete,
+    // booking delete) says so, and then every row certainly comes
+    // back Unposted at once — no click, nothing left Posted.
+    if (!(opts && opts.deleted)) return list.map((x) => out(x, "manual"));
+    return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
+      Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0));
+  }
+  if (inv.status === "cancelled") {
+    return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
+      Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0));
+  }
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const hay = items.map((i) => [i && i.title || "",
+    ...(i && Array.isArray(i.details)
+      ? i.details.map((d) => d && d.v) : [])].join(" ").toLowerCase());
+  const claimed = new Map(); // line index -> row id
+  const lineOf = new Map(); // row id -> line index
+  const claim = (x, idx) => {
+    if (idx < 0 || claimed.has(idx) || lineOf.has(x.id)) return false;
+    claimed.set(idx, x.id);
+    lineOf.set(x.id, idx);
+    return true;
+  };
+  // 1. The row-id stamp is proof.
+  for (const x of list) {
+    claim(x, items.findIndex((i) => i &&
+      (i.postingRowId === x.id || i.rowId === x.id ||
+        i.rowId === `row:${x.id}`)));
+  }
+  // 2. A passport, then a name, matching exactly one unclaimed line
+  //    and wanted by exactly one unclaimed row (two travellers of
+  //    the same name are never told apart by the name alone).
+  const needleOf = (x, key) => {
+    const f = x.row.fields || {};
+    return String(key === "passport"
+      ? f.passportNumber || f.passport || "" : f.name || "")
+      .trim().toLowerCase();
+  };
+  for (const key of ["passport", "name"]) {
+    for (const x of list) {
+      if (lineOf.has(x.id)) continue;
+      const needle = needleOf(x, key);
+      if (!needle) continue;
+      const rivals = list.filter((y) => !lineOf.has(y.id) &&
+        needleOf(y, key) === needle);
+      if (rivals.length !== 1) continue;
+      const hits = items.map((_, n) => n)
+        .filter((n) => !claimed.has(n) && hay[n].includes(needle));
+      if (hits.length === 1) claim(x, hits[0]);
+    }
+  }
+  const unclaimed = items.map((_, n) => n).filter((n) => !claimed.has(n));
+  return list.map((x) => {
+    if (x.row.posting.reserved) return out(x, "keep");
+    const idx = lineOf.get(x.id);
+    if (idx === undefined) {
+      // Certainly removed only when no unclaimed line could be this
+      // traveller: every line left is another row's, proven above.
+      return out(x, unclaimed.length ? "manual" : "unpost",
+        Number(x.row.posting.amountPkr) ||
+          Number((x.row.fields || {}).salePkr) || 0);
+    }
+    const line = items[idx] || {};
+    const qty = Number(line.qty == null ? 1 : line.qty) || 0;
+    if (qty !== 1) return out(x, "manual");
+    const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
+    const was = Number(x.row.posting.amountPkr) ||
+      Number((x.row.fields || {}).salePkr) || 0;
+    return Math.abs(amount - was) < 0.005
+      ? out(x, "keep", amount) : out(x, "amount", amount);
+  });
+}
+
 /** What the console is shown of one stored row. */
 function publicRow(id, d, invoice, submittedPkr) {
   const r = d || {};
@@ -691,4 +795,4 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
-  withOverrides, summarise, cleanFx, fxNote };
+  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow };

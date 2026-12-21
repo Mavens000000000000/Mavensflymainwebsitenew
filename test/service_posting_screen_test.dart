@@ -17,6 +17,7 @@ PostingRow _row(String id, String name,
         String state = 'imported', String payment = '',
         List<String> missing = const [],
         List<PostingEdit> edits = const [],
+        List<PostingReversal> reversals = const [],
         num invoiceTotal = 0,
         num paid = 0}) =>
     PostingRow(
@@ -41,6 +42,7 @@ PostingRow _row(String id, String name,
       postedAt: invoice.isEmpty ? '' : '2026-12-12T09:00:00Z',
       paidPkr: paid,
       edits: edits,
+      reversals: reversals,
       invoiceTotalPkr: invoiceTotal,
       importStatus: state == 'failed' ? 'Failed' : 'Imported',
       allocation: state == 'failed'
@@ -64,9 +66,10 @@ PostingRow _row(String id, String name,
     );
 
 class _FakeApi implements ServicePostingApi {
-  _FakeApi(this.rows, {this.canPost = true});
+  _FakeApi(this.rows, {this.canPost = true, this.stuckResult});
   List<PostingRow> rows;
   final bool canPost;
+  final ({List<StuckRow> stuck, List<StuckRow> manual})? stuckResult;
   final calls = <String>[];
 
   @override
@@ -190,6 +193,24 @@ class _FakeApi implements ServicePostingApi {
             'ticket': 'Ticket'
           });
 
+  @override
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+      String service) async {
+    // Not recorded: the alert fetches this by itself on load.
+    if (stuckResult != null) return stuckResult!;
+    return (stuck: const <StuckRow>[], manual: const <StuckRow>[]);
+  }
+
+  @override
+  Future<int> reconcileStuck(List<String> ids) async {
+    calls.add('reconcileStuck ${ids.join(',')}');
+    rows = [
+      for (final r in rows)
+        ids.contains(r.id) ? _row(r.id, r.text('name')) : r,
+    ];
+    return ids.length;
+  }
+
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
 
@@ -301,11 +322,12 @@ Future<_VisaApi> _pumpVisa(WidgetTester t, List<PostingRow> rows) async {
 }
 
 Future<_FakeApi> _pump(WidgetTester t, List<PostingRow> rows,
-    {bool canPost = true}) async {
+    {bool canPost = true,
+    ({List<StuckRow> stuck, List<StuckRow> manual})? stuckResult}) async {
   t.view.physicalSize = const Size(1800, 1000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final api = _FakeApi(rows, canPost: canPost);
+  final api = _FakeApi(rows, canPost: canPost, stuckResult: stuckResult);
   await t.pumpWidget(ProviderScope(
     overrides: [
       servicePostingApiProvider.overrideWithValue(api),
@@ -493,6 +515,94 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls.last, 'reverse MF-INV-1 wrong agent');
     expect(find.text('Ready for posting 2'), findsOneWidget);
+  });
+
+  testWidgets('stuck rows preview first, approve puts them back Unposted',
+      (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Ali Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+      _row('2', 'Sara Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+    ], stuckResult: (
+      stuck: const [
+        StuckRow(
+            id: '1',
+            name: 'Ali Raza',
+            passport: 'AB1234561',
+            agentName: 'Al Noor Travels',
+            amountPkr: 45000,
+            invoice: 'MF-INV-1',
+            paidPkr: 0,
+            reason: 'Taken off the invoice'),
+      ],
+      manual: const [
+        StuckRow(
+            id: '2',
+            name: 'Sara Raza',
+            passport: 'AB1234562',
+            agentName: 'Al Noor Travels',
+            amountPkr: 45000,
+            invoice: 'MF-INV-1',
+            paidPkr: 90000,
+            reason:
+                'Line cannot be identified for certain — check manually'),
+      ],
+    ));
+    // The alert is already there by itself, before any click.
+    expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
+    expect(find.textContaining('1 old row still show Posted'), findsOneWidget);
+    expect(find.textContaining('1 row need a manual check'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
+    await t.pumpAndSettle();
+    // Preview only: nothing reconciled before approval, and the
+    // manual row is shown apart with its paid warning.
+    expect(api.calls, isEmpty,
+        reason: 'preview only, nothing reconciled');
+    expect(find.byKey(const ValueKey('posting-stuck-summary')),
+        findsOneWidget);
+    expect(find.textContaining('Ali Raza'), findsWidgets);
+    expect(find.text('Check manually — not changed by this'),
+        findsOneWidget);
+    expect(find.textContaining('Money was received on this invoice'),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-stuck-approve')));
+    await t.pumpAndSettle();
+    expect(api.calls.last, 'reconcileStuck 1');
+    expect(find.textContaining('back to Unposted'), findsOneWidget);
+  });
+
+  testWidgets('alert shows rows that came back Unposted by themselves',
+      (t) async {
+    await _pump(t, [
+      _row('1', 'Ali Raza', reversals: const [
+        PostingReversal('MF-INV-1', 'Al Noor Travels', 1, 45000,
+            'accounts@x', '2026-12-21T18:00:00Z',
+            'Removed from invoice MF-INV-1 by CEO; back to Unposted, '
+                'account cleared, selling amount retained.'),
+      ]),
+      _row('2', 'Sara Raza'),
+    ]);
+    expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
+    expect(
+        find.textContaining(
+            '1 row taken off an invoice or agent account came back '
+            'Unposted by itself'),
+        findsOneWidget);
+  });
+
+  testWidgets('a desk has no stuck-rows button', (t) async {
+    await _pump(t, [
+      _row('1', 'Ali Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-1',
+          payment: 'Payment Pending'),
+    ], canPost: false);
+    expect(find.byKey(const ValueKey('posting-stuck-rows')), findsNothing);
   });
 
   testWidgets('a desk has no reverse button', (t) async {

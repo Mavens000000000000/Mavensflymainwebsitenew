@@ -508,6 +508,35 @@ class PostingFailure implements Exception {
   String toString() => message;
 }
 
+/// One posted row whose line is no longer on its invoice (or whose
+/// invoice is cancelled): stuck "Posted" to an account that no longer
+/// holds it, until Accounts approves putting it back to Unposted.
+class StuckRow {
+  const StuckRow({
+    required this.id,
+    required this.name,
+    required this.passport,
+    required this.agentName,
+    required this.amountPkr,
+    required this.invoice,
+    required this.paidPkr,
+    required this.reason,
+  });
+  final String id, name, passport, agentName, invoice, reason;
+  final num amountPkr, paidPkr;
+
+  factory StuckRow.fromJson(Map<String, dynamic> m) => StuckRow(
+        id: '${m['id'] ?? ''}',
+        name: '${m['name'] ?? ''}',
+        passport: '${m['passport'] ?? ''}',
+        agentName: '${m['agentName'] ?? ''}',
+        amountPkr: (m['amountPkr'] as num?) ?? 0,
+        invoice: '${m['invoice'] ?? ''}',
+        paidPkr: (m['paidPkr'] as num?) ?? 0,
+        reason: '${m['reason'] ?? ''}',
+      );
+}
+
 abstract class ServicePostingApi {
   Future<PostingBoard> board(String service);
   Future<ImportResult> import(String service, String source,
@@ -542,6 +571,16 @@ abstract class ServicePostingApi {
           ({String vendorId, num costPkr})? cost,
           bool clearCost = false,
           String reason = ''});
+
+  /// The reconcile preview: rows certainly stuck, and rows whose
+  /// line cannot be identified for certain (check manually). Read
+  /// only — nothing changes until [reconcileStuck] is approved.
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+      String service);
+
+  /// Puts the approved stuck rows back to Unposted — account
+  /// cleared, selling amount retained. Returns how many went back.
+  Future<int> reconcileStuck(List<String> ids);
 }
 
 /// A price typed in another currency and the ROE it was turned at.
@@ -777,6 +816,24 @@ class HttpServicePostingApi implements ServicePostingApi {
       amountPkr: _amt(m['amountPkr']),
       moved: m['moved'] == true,
     );
+  }
+
+  @override
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+      String service) async {
+    final m = await _call('/admin/posting/stuck-rows',
+        query: {'service': service});
+    List<StuckRow> rows(String key) => [
+          for (final r in (m[key] as List? ?? const []))
+            StuckRow.fromJson(Map<String, dynamic>.from(r as Map)),
+        ];
+    return (stuck: rows('stuck'), manual: rows('manual'));
+  }
+
+  @override
+  Future<int> reconcileStuck(List<String> ids) async {
+    final m = await _call('/admin/posting/reconcile', body: {'ids': ids});
+    return _i(m['unposted']);
   }
 }
 
