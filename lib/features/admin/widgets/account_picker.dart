@@ -283,14 +283,16 @@ class _AccountSearchState extends State<_AccountSearch> {
       ));
     }
 
+    final screen = MediaQuery.sizeOf(context);
     return Dialog(
-      alignment: Alignment.topCenter,
-      insetPadding: const EdgeInsets.fromLTRB(16, 72, 16, 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 600),
+        constraints: BoxConstraints(
+            maxWidth: 640,
+            maxHeight: screen.height * 0.88 > 760 ? 760 : screen.height * 0.88),
         child: CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
@@ -299,8 +301,44 @@ class _AccountSearchState extends State<_AccountSearch> {
                 _move(-1, shown.length),
           },
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              color: cc.ink800,
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
+              child: Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                      color: cc.gold500.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(10)),
+                  child: Icon(Icons.account_tree_outlined,
+                      size: 20, color: cc.gold300),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Choose an account',
+                            style: AppType.body(color: cc.onAccent).copyWith(
+                                fontSize: 16.5, fontWeight: FontWeight.w800)),
+                        Text(
+                            '${widget.accounts.length} accounts · search by '
+                            'name or code',
+                            style: AppType.bodySmall(color: cc.ink200)
+                                .copyWith(fontSize: 12)),
+                      ]),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: Icon(Icons.close, size: 20, color: cc.onAccent),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ]),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
               child: TextField(
                 key: const ValueKey('account-search'),
                 controller: _query,
@@ -311,7 +349,7 @@ class _AccountSearchState extends State<_AccountSearch> {
                   if (shown.isNotEmpty) _pick(shown[_at]);
                 },
                 decoration: InputDecoration(
-                  hintText: 'Type an account name',
+                  hintText: 'Type an account name or code',
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: _query.text.isEmpty
                       ? null

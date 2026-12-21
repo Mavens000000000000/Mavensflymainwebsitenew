@@ -50,9 +50,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The version that builds the live console, not the newest one: the
+      # hosting server builds from ghcr.io/cirruslabs/flutter:stable
+      # (Dockerfile), and that image has stood at 3.44.0 since May 2026. A
+      # change that is green on a newer Flutter can still fail to build, or
+      # behave differently, there. When the image moves, move this with it:
+      # /flutter_bootstrap.js on the live console names the engine.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.0
           cache: true
 
       - uses: actions/setup-node@v5

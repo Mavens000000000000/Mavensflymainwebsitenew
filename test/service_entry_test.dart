@@ -299,7 +299,9 @@ void main() {
     expect(t.widget<Text>(find.byKey(const ValueKey('entry-total'))).data,
         'PKR 12,000');
 
-    await t.tap(field('entry-customer-').first);
+    await t.tap(find.byWidgetPredicate((w) =>
+        w.key is ValueKey<String> &&
+        (w.key as ValueKey<String>).value.startsWith('entry-customer-')).first);
     await t.pumpAndSettle();
     await t.tap(find.text('Add a new customer or agent…').hitTestable().last);
     await t.pumpAndSettle();

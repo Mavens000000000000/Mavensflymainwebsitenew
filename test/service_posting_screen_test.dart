@@ -388,7 +388,7 @@ void main() {
     expect(find.text('2 ticked · PKR 90,000'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(MenuItemButton, 'Al Noor Travels').last);
+    await t.tap(find.text('Al Noor Travels').last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-allocate')));
     await t.pumpAndSettle();

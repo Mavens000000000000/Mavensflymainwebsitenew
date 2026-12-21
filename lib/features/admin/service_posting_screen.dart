@@ -28,6 +28,7 @@ import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
   'unposted': 'Unposted entries',
@@ -290,8 +291,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
     }
   }
 
-  void _say(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
+  void _say(String text, {bool good = false}) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(text),
+        backgroundColor: good ? cc.success : null,
+      ));
 
   Future<T?> _run<T>(Future<T> Function() work) async {
     if (_busy) return null;
@@ -660,10 +664,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (_) => _ReturnedDialog(
               serviceLabel: kPostingServices[_service] ?? _service,
-              rows: rows,
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
+              refresh: () async {
+                await _load(quiet: true);
+                return _board;
+              },
             ));
     if (mounted) await _load(quiet: true);
   }
@@ -696,7 +703,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
             api: _api,
             travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
-    _say(done);
+    _say(done,
+        good: done.startsWith('Saved') || done.startsWith('Moved'));
     await _load(quiet: true);
   }
 
@@ -994,20 +1002,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 onChanged: (v) => setState(() => _query = v),
               ),
             ),
-            DropdownMenu<String>(
-              key: const ValueKey('posting-agent-filter'),
-              width: 200,
-              label: const Text('Show account'),
-              initialSelection: _agentFilter,
-              onSelected: (v) => setState(() => _agentFilter = v ?? ''),
-              dropdownMenuEntries: [
-                const DropdownMenuEntry(value: '', label: 'All accounts'),
-                for (final a in b.agents)
-                  DropdownMenuEntry(value: a.id, label: a.name),
-                for (final a in b.customers)
-                  DropdownMenuEntry(
-                      value: a.id, label: '${a.name} (customer)'),
-              ],
+            SizedBox(
+              width: 240,
+              child: SearchPickerField(
+                key: const ValueKey('posting-agent-filter'),
+                label: 'Show account',
+                hint: 'All accounts',
+                icon: Icons.business_outlined,
+                value: _agentFilter,
+                noneLabel: 'All accounts',
+                options: [
+                  for (final a in b.agents)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Travel agent'),
+                  for (final a in b.customers)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Customer'),
+                ],
+                onChanged: (v) => setState(() => _agentFilter = v),
+              ),
             ),
             Tooltip(
               message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
@@ -1099,21 +1112,30 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       icon: Icons.upload_file_outlined,
                       label: 'Import Excel or CSV',
                     ),
-                    DropdownMenu<String>(
-                      key: const ValueKey('posting-agent'),
-                      controller: _agent,
-                      width: 240,
-                      enableFilter: true,
-                      requestFocusOnTap: true,
-                      label: const Text('Agent or customer'),
-                      onSelected: (v) => setState(() => _agentId = v ?? ''),
-                      dropdownMenuEntries: [
-                        for (final a in b.agents)
-                          DropdownMenuEntry(value: a.id, label: a.name),
-                        for (final a in b.customers)
-                          DropdownMenuEntry(
-                              value: a.id, label: '${a.name} (customer)'),
-                      ],
+                    SizedBox(
+                      width: 260,
+                      child: SearchPickerField(
+                        key: const ValueKey('posting-agent'),
+                        label: 'Agent or customer',
+                        hint: 'Choose an account',
+                        icon: Icons.business_outlined,
+                        value: _agentId,
+                        options: [
+                          for (final a in b.agents)
+                            PickOption(a.id, a.name,
+                                subtitle: a.code, tag: 'Travel agent'),
+                          for (final a in b.customers)
+                            PickOption(a.id, a.name,
+                                subtitle: a.code, tag: 'Customer'),
+                        ],
+                        onChanged: (v) => setState(() {
+                          _agentId = v;
+                          _agent.text = [
+                            for (final a in [...b.agents, ...b.customers])
+                              if (a.id == v) a.name,
+                          ].firstOrNull ?? '';
+                        }),
+                      ),
                     ),
                     _stepButton(
                       key: const ValueKey('posting-allocate'),
@@ -1647,11 +1669,65 @@ class _EntryDialogState extends State<_EntryDialog> {
           }
           return;
         }
-        if (_agentId != r.agentId) {
-          await widget.api.allocate([r.id], _agentId);
+        if (_agentId.isEmpty) {
+          if (!mounted) return;
+          Navigator.pop(context,
+              'Entry saved. Choose an agent account and save again '
+              'to post it into that account.');
+          return;
+        }
+        // An account is chosen: saving posts the entry into that
+        // account at once (owner, 22 Dec). Before, save only
+        // allocated the agent, so the row stayed stuck in Unposted
+        // with no confirmation and nothing seemed to move.
+        final sale = num.tryParse(
+                (fields['salePkr'] ?? '').replaceAll(',', '')) ??
+            r.salePkr;
+        if (sale <= 0) {
+          if (mounted) {
+            setState(() {
+              _error = 'Saved, but not posted: add the selling rate '
+                  'first, then save again to post it into the '
+                  'account.';
+              _saving = false;
+            });
+          }
+          return;
+        }
+        final PostingOutcome outcome;
+        try {
+          outcome = await widget.api.post([r.id],
+              agentId: _agentId,
+              rates: {r.id: sale},
+              departure: visa ? _departure : '',
+              returnDate: visa ? _return : '');
+        } on PostingFailure catch (e) {
+          if (mounted) {
+            setState(() {
+              _error = 'Saved, but not posted: ${e.message}';
+              _saving = false;
+            });
+          }
+          return;
         }
         if (!mounted) return;
-        Navigator.pop(context, 'Entry saved.');
+        if (outcome.postings.isEmpty) {
+          final why = outcome.blocked.isNotEmpty
+              ? outcome.blocked.first.reason
+              : outcome.failed.isNotEmpty
+                  ? outcome.failed.first
+                  : 'it was already posted';
+          setState(() {
+            _error = 'Saved, but not posted: $why.';
+            _saving = false;
+          });
+          return;
+        }
+        final done = outcome.postings.first;
+        Navigator.pop(
+            context,
+            'Saved — Posted into ${done.agent} account '
+            '(invoice ${done.invoice}, ${moneyPkr(done.totalPkr)}).');
       }
     } on PostingFailure catch (e) {
       if (mounted) {
@@ -1785,18 +1861,20 @@ class _EntryDialogState extends State<_EntryDialog> {
               'history.',
               style: AppType.bodySmall(color: cc.textSecondary)),
         ),
-      DropdownButtonFormField<String>(
+      SearchPickerField(
         key: const ValueKey('posting-entry-agent'),
-        initialValue: accounts.any((a) => a.id == _agentId) ? _agentId : '',
-        isDense: true,
-        decoration: const InputDecoration(
-            isDense: true, labelText: 'Agent / customer account'),
-        items: [
-          const DropdownMenuItem(value: '', child: Text('Choose account')),
-          for (final a in accounts)
-            DropdownMenuItem(value: a.id, child: Text(a.label)),
+        label: 'Agent / customer account',
+        hint: 'Choose account',
+        icon: Icons.business_outlined,
+        value: accounts.any((a) => a.id == _agentId) ? _agentId : '',
+        noneLabel: 'Choose account',
+        options: [
+          for (final a in b.agents)
+            PickOption(a.id, a.name, subtitle: a.code, tag: 'Travel agent'),
+          for (final a in b.customers)
+            PickOption(a.id, a.name, subtitle: a.code, tag: 'Customer'),
         ],
-        onChanged: (v) => setState(() => _agentId = v ?? ''),
+        onChanged: (v) => setState(() => _agentId = v),
       ),
       const SizedBox(height: 8),
       if (b.service == 'visa') ...[
@@ -1852,19 +1930,18 @@ class _EntryDialogState extends State<_EntryDialog> {
             ),
           ),
       if (r.posted && b.vendors.isNotEmpty) ...[
-        DropdownButtonFormField<String>(
+        SearchPickerField(
           key: const ValueKey('posting-entry-vendor'),
-          initialValue:
-              b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
-          isDense: true,
-          decoration: const InputDecoration(
-              isDense: true, labelText: 'Vendor (cost)'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('No vendor cost')),
+          label: 'Vendor (cost)',
+          hint: 'No vendor cost',
+          icon: Icons.storefront_outlined,
+          value: b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
+          noneLabel: 'No vendor cost',
+          options: [
             for (final v in b.vendors)
-              DropdownMenuItem(value: v.id, child: Text(v.label)),
+              PickOption(v.id, v.name, subtitle: v.code, tag: 'Vendor'),
           ],
-          onChanged: (v) => setState(() => _vendorId = v ?? ''),
+          onChanged: (v) => setState(() => _vendorId = v),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -1929,7 +2006,11 @@ class _EntryDialogState extends State<_EntryDialog> {
           FilledButton(
               key: const ValueKey('posting-entry-save'),
               onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Save changes')),
+              child: Text(_saving
+                  ? 'Saving…'
+                  : !r.posted && _agentId.isNotEmpty
+                      ? 'Save & post to account'
+                      : 'Save changes')),
       ],
     );
   }
@@ -2208,23 +2289,62 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
 /// The rows automatic sync already brought back Unposted, in one
 /// popup (owner, 22 Dec: See Unposted showed nothing up front).
 /// Each row says which invoice it came off and why; a click opens
-/// its card, ready to post to the right account.
-class _ReturnedDialog extends StatelessWidget {
+/// its card, ready to post to the right account. Saving there
+/// posts the row, shows the green confirmation here, and the row
+/// leaves this list with the count dropping at once (owner,
+/// 22 Dec: it stayed stuck with no sign anything had moved).
+class _ReturnedDialog extends StatefulWidget {
   const _ReturnedDialog(
       {required this.serviceLabel,
-      required this.rows,
       required this.board,
       required this.api,
-      required this.travelApi});
+      required this.travelApi,
+      required this.refresh});
   final String serviceLabel;
-  final List<PostingRow> rows;
   final PostingBoard board;
   final ServicePostingApi api;
   final VisaTravelApi travelApi;
 
+  /// Reloads the board after a save and hands back the fresh one.
+  final Future<PostingBoard?> Function() refresh;
+
+  @override
+  State<_ReturnedDialog> createState() => _ReturnedDialogState();
+}
+
+class _ReturnedDialogState extends State<_ReturnedDialog> {
+  late PostingBoard _board = widget.board;
+  String _saved = '';
+
+  List<PostingRow> get _rows => [
+        for (final r in _board.rows)
+          if (!r.posted &&
+              r.reversals
+                  .any((x) => x.reason.contains('back to Unposted')))
+            r,
+      ];
+
+  Future<void> _open(PostingRow row) async {
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row,
+            board: _board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (done == null || !mounted) return;
+    final fresh = await widget.refresh();
+    if (!mounted) return;
+    setState(() {
+      if (fresh != null) _board = fresh;
+      _saved = done;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final rows = _rows;
     return Dialog(
       key: const ValueKey('returned-dialog'),
       insetPadding: const EdgeInsets.all(24),
@@ -2242,7 +2362,7 @@ class _ReturnedDialog extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                              '${rows.length} $serviceLabel '
+                              '${rows.length} ${widget.serviceLabel} '
                               'row${rows.length == 1 ? '' : 's'} back '
                               'to Unposted',
                               key: const ValueKey('returned-count'),
@@ -2251,8 +2371,9 @@ class _ReturnedDialog extends StatelessWidget {
                           Text(
                               'Taken off an invoice or agent account, '
                               'so they came back by themselves. The '
-                              'selling amount is kept; click a row to '
-                              'open it and post it to the right account.',
+                              'selling amount is kept; click a row, '
+                              'choose the right account and save — it '
+                              'posts into that account at once.',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                         ]),
@@ -2262,79 +2383,109 @@ class _ReturnedDialog extends StatelessWidget {
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close)),
                 ]),
+                if (_saved.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('returned-saved'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.success),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.check_circle,
+                          size: 20, color: cc.success),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(_saved,
+                            style: AppType.bodySmall(
+                                    color: cc.textPrimary)
+                                .copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: AppSpace.md),
                 Expanded(
-                  child: ListView.separated(
-                    key: const ValueKey('returned-list'),
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: 10),
-                    itemBuilder: (context, i) {
-                      final r = rows[i];
-                      final back = r.reversals.lastWhere(
-                          (x) => x.reason.contains('back to Unposted'),
-                          orElse: () => r.reversals.last);
-                      return Material(
-                        color: cc.surface,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: InkWell(
-                          key: ValueKey('returned-row-${r.id}'),
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.md),
-                          onTap: () => showDialog<String>(
-                              context: context,
-                              builder: (_) => _EntryDialog(
-                                  row: r,
-                                  board: board,
-                                  api: api,
-                                  travelApi: travelApi)),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            decoration: BoxDecoration(
+                  child: rows.isEmpty
+                      ? Center(
+                          child: Text(
+                              'All posted. Nothing is waiting here.',
+                              style: AppType.body(
+                                  color: cc.textSecondary)))
+                      : ListView.separated(
+                          key: const ValueKey('returned-list'),
+                          itemCount: rows.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, i) {
+                            final r = rows[i];
+                            final back = r.reversals.lastWhere(
+                                (x) =>
+                                    x.reason.contains('back to Unposted'),
+                                orElse: () => r.reversals.last);
+                            return Material(
+                              color: cc.surface,
                               borderRadius:
                                   BorderRadius.circular(AppRadius.md),
-                              border: Border.all(color: cc.line),
-                            ),
-                            child: Row(children: [
-                              Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          r.text('name').isEmpty
-                                              ? 'Entry ${r.line}'
-                                              : r.text('name'),
-                                          style: AppType.body(
-                                                  color: cc.textPrimary)
-                                              .copyWith(
-                                                  fontWeight:
-                                                      FontWeight.w700)),
-                                      const SizedBox(height: 3),
-                                      Text(back.reason,
-                                          style: AppType.bodySmall(
-                                              color: cc.textSecondary)),
-                                    ]),
+                              child: InkWell(
+                                key: ValueKey('returned-row-${r.id}'),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                onTap: () => _open(r),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 14),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                        AppRadius.md),
+                                    border: Border.all(color: cc.line),
+                                  ),
+                                  child: Row(children: [
+                                    Expanded(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                r.text('name').isEmpty
+                                                    ? 'Entry ${r.line}'
+                                                    : r.text('name'),
+                                                style: AppType.body(
+                                                        color:
+                                                            cc.textPrimary)
+                                                    .copyWith(
+                                                        fontWeight:
+                                                            FontWeight
+                                                                .w700)),
+                                            const SizedBox(height: 3),
+                                            Text(back.reason,
+                                                style: AppType.bodySmall(
+                                                    color: cc
+                                                        .textSecondary)),
+                                          ]),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Text(
+                                        r.salePkr > 0
+                                            ? moneyPkr(r.salePkr)
+                                            : '',
+                                        style: AppType.bodySmall(
+                                                color: cc.textPrimary)
+                                            .copyWith(
+                                                fontWeight:
+                                                    FontWeight.w700)),
+                                    const SizedBox(width: 6),
+                                    Icon(Icons.chevron_right,
+                                        color: cc.textTertiary),
+                                  ]),
+                                ),
                               ),
-                              const SizedBox(width: 14),
-                              Text(
-                                  r.salePkr > 0
-                                      ? moneyPkr(r.salePkr)
-                                      : '',
-                                  style: AppType.bodySmall(
-                                          color: cc.textPrimary)
-                                      .copyWith(
-                                          fontWeight: FontWeight.w700)),
-                              const SizedBox(width: 6),
-                              Icon(Icons.chevron_right,
-                                  color: cc.textTertiary),
-                            ]),
-                          ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Align(
