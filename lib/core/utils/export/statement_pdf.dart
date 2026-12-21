@@ -360,7 +360,7 @@ _ServiceGroup _parseService(String line) {
   final facts = <String>[];
   var calc = '';
   final kind = heading.toLowerCase();
-  // "Umrah Visa — Muhammad Shafay": the name is a traveller, not part
+  // "Umrah Visa — Test Traveller Six": the name is a traveller, not part
   // of the heading. "Hotel — Badar Al Maasa" stays whole.
   if (heading.contains(' — ') &&
       (kind.contains('visa') || kind.contains('ticket'))) {

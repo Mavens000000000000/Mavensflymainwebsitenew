@@ -1,6 +1,6 @@
 /// A permission that cannot be exercised must not be grantable.
 ///
-/// Found on production: `ashumr161@gmail.com` held `bookings.cancel`
+/// Found on production: a staff account held `bookings.cancel`
 /// and NOT `bookings.view` — a right to press a button on a screen he
 /// could not open. The editor saved it happily and said nothing, and the
 /// permission map read as though he could cancel bookings.

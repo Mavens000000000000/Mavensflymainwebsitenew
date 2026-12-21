@@ -249,7 +249,10 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
 /// What staff read when a PDF job fails. It always starts "Could not
 /// build the PDF." and goes on in plain words: the common causes say
 /// what to do about them; anything else ends "Please try again." with
-/// the error's own words, short, in brackets ([pdfFailureReason]).
+/// the error's own words, short, in brackets ([pdfFailureReason]) —
+/// unless it is a fault in the program itself ([_programFault]), whose
+/// words mean nothing to staff: then the message ends at "Please try
+/// again." and the words stay in the console log.
 ///
 /// Owner, 20 Dec: show the real reason (a bare "try again" had hidden
 /// a 20-page cap behind a dead button). Plan step 4, 21 Dec: the reason
@@ -283,7 +286,7 @@ String pdfFailureMessage(Object error) {
     return '$head The server could not be reached: check the connection '
         'and try again.';
   }
-  final why = pdfFailureReason(error);
+  final why = _programFault(error, text) ? '' : pdfFailureReason(error);
   return why.isEmpty
       ? '$head Please try again.'
       : '$head Please try again. ($why)';
@@ -293,7 +296,7 @@ String pdfFailureMessage(Object error) {
 /// first line only (never a stack or a dump), without the type name in
 /// front ("Exception:", "Bad state:", "[plugin/code]"), web addresses,
 /// file paths or file names, at most 80 characters. Empty when nothing
-/// plain is left.
+/// plain is left. Only the line's first 300 characters are read.
 @visibleForTesting
 String pdfFailureReason(Object error) {
   var s = error is PlatformException ? (error.message ?? error.code) : '$error';
@@ -301,6 +304,9 @@ String pdfFailureReason(Object error) {
       .split('\n')
       .map((line) => line.trim())
       .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+  // Cut before any search below: on a very long line (a dump on one
+  // line) they took seconds, and the console froze meanwhile.
+  if (s.length > 300) s = String.fromCharCodes(s.runes.take(300));
   // A thrown object with nothing to say ("Instance of 'Foo'").
   if (s.startsWith('Instance of ')) return '';
   // A stack frame run into the line.
@@ -337,6 +343,21 @@ String pdfFailureReason(Object error) {
 String _errorText(Object error) => error is PlatformException
     ? '${error.code} ${error.message ?? ''}'
     : '$error';
+
+/// A fault in the program, not a cause staff can do anything about:
+/// every Error but StateError (TypeError, NoSuchMethodError, RangeError
+/// and IndexError, ArgumentError, LateInitializationError,
+/// UnsupportedError, UnimplementedError, ConcurrentModificationError,
+/// JsonUnsupportedObjectError, AssertionError, …), and the same faults
+/// when they arrive as text ([text] is lower case): passed on inside an
+/// Exception, or a browser's own TypeError. StateError is the program's
+/// own plain sentence ("The document came out empty.") and keeps it.
+bool _programFault(Object error, String text) =>
+    (error is Error && error is! StateError) ||
+    _programFaultWords.hasMatch(text);
+
+final _programFaultWords = RegExp(r'null check operator|is not a subtype of'
+    r'|was called on null|has not been initialized|cannot read properties of');
 
 /// A font, an image or the logo did not load or would not read.
 final _fontOrPicture = RegExp(

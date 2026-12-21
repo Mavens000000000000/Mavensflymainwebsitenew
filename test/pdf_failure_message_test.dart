@@ -4,8 +4,13 @@
 // short reason stays, in brackets, when no plain cause fits. The whole
 // technical error goes to the console log; the 30-minute wait
 // (pdfJobLimit) and the iPhone "Your file is ready" sheet are unchanged.
+// A fault in the program itself (a null value, a wrong type, a list
+// index) is no reason staff can act on: its words stay in the log and
+// the message ends "Please try again." (review R1-PDF-01, 21 Dec).
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +20,30 @@ import 'package:pdf/pdf.dart';
 const _head = 'Could not build the PDF.';
 
 class _Silent {}
+
+class _Late {
+  late final String field;
+}
+
+/// A browser error that reaches Dart as itself, not as a Dart Error.
+class _BrowserError {
+  const _BrowserError(this.text);
+  final String text;
+  @override
+  String toString() => text;
+}
+
+/// What [fault] throws, caught the way runPdfGuarded catches it.
+Object _thrown(Object? Function() fault) {
+  try {
+    fault();
+  } catch (e) {
+    return e;
+  }
+  throw StateError('nothing was thrown');
+}
+
+String? _none() => null;
 
 void main() {
   test('too many pages: a shorter date range', () {
@@ -77,6 +106,62 @@ void main() {
         '$_head Please try again. (no-printer)');
     expect(pdfFailureMessage(const FormatException('Unexpected character', 'ab', 1)),
         '$_head Please try again. (Unexpected character (at character 2))');
+    expect(
+        pdfFailureMessage(FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+            message: 'The caller does not have permission to execute the '
+                'specified operation.')),
+        '$_head Please try again. (The caller does not have permission to '
+        'execute the specified operation)');
+  });
+
+  test('a fault in the program: "Please try again." and no brackets', () {
+    final faults = <String, Object>{
+      'null check': _thrown(() => _none()!),
+      'bad cast': _thrown(() => _none() as String),
+      'list index': _thrown(() => const [1, 2][5]),
+      'no such method': _thrown(() => (_none() as dynamic).foo()),
+      'late field': _thrown(() => _Late().field),
+      'json': _thrown(() => jsonEncode(Object())),
+      'argument': ArgumentError.value(-1, 'count', 'must be positive'),
+      'unsupported': UnsupportedError('Platform._operatingSystem'),
+      'unimplemented': UnimplementedError('not yet'),
+      'changed while listed': ConcurrentModificationError(const <int>[]),
+      'assertion': AssertionError('rows must be sorted'),
+      // The same faults as text: a browser's own TypeError, or a fault
+      // passed on inside an Exception.
+      'browser': const _BrowserError(
+          "TypeError: Cannot read properties of null (reading 'length')"),
+      'null check, passed on':
+          Exception('Null check operator used on a null value'),
+      'cast, passed on': Exception(
+          "type 'Null' is not a subtype of type 'String' in type cast"),
+      'method, passed on':
+          Exception("NoSuchMethodError: The method 'foo' was called on null."),
+      'late field, passed on': Exception(
+          "LateInitializationError: Field 'field' has not been initialized."),
+    };
+    for (final MapEntry(key: name, value: fault) in faults.entries) {
+      final message = pdfFailureMessage(fault);
+      expect(message, '$_head Please try again.', reason: name);
+      expect(message, isNot(contains('(')), reason: name);
+    }
+  });
+
+  test('a 50,000-character line is read in well under a second', () {
+    // A dump on one line once took seconds (21 s for 20,000 characters
+    // of "x."), and the console froze meanwhile.
+    for (final line in ['x.' * 25000, 'a/' * 25000, 'a${',' * 49999}']) {
+      final clock = Stopwatch()..start();
+      final message = pdfFailureMessage(Exception(line));
+      clock.stop();
+      expect(line.length, 50000);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 1)),
+          reason: line.substring(0, 6));
+      expect(message, startsWith('$_head '));
+      expect(message.length, lessThan(140));
+    }
   });
 
   test('no type name, stack line, path or web address; 80 characters at most',
