@@ -10,7 +10,9 @@ import pathlib
 import re
 import sys
 
-LANGUAGES = ['ar', 'bn', 'en', 'fr', 'id', 'ms', 'tr', 'ur']
+# en_US is the name intl gives a date format that names no language; one made
+# before the first screen looks its words up under that name.
+LANGUAGES = ['ar', 'bn', 'en', 'en_US', 'fr', 'id', 'ms', 'tr', 'ur']
 
 SOURCE = 'packages/flutter_localizations/lib/src/l10n/generated_date_localizations.dart'
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'lib/core/i18n/date_words.dart'

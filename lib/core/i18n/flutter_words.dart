@@ -123,5 +123,9 @@ void _loadDates() {
   if (_datesLoaded) return;
   dateWords.forEach((lang, words) => initializeDateFormattingCustom(
       locale: lang, symbols: words, patterns: datePatterns[lang]));
+  // Newer Flutter versions write Arabic dates in Arabic-Indic digits, the
+  // version that builds the live console does not, and a date typed in the
+  // picker on a normal keyboard would be refused. Ordinary digits on both.
+  intl.DateFormat.useNativeDigitsByDefaultFor('ar', false);
   _datesLoaded = true;
 }

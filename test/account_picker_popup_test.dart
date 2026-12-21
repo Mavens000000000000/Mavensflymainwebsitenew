@@ -16,6 +16,8 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/posting_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
+import 'support/test_output.dart';
+
 Future<void> _fonts() async {
   Future<void> load(String family, String file) async {
     final l = FontLoader(family)
@@ -31,12 +33,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File('${Platform.environment['HOME']}/flutter-sdk/flutter/'
-            'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 void main() {
@@ -54,7 +51,7 @@ void main() {
                 '0321 ${1000000 + i}',
             tag: 'Travel agent'),
       const PickOption('AGX', 'Al Noor Travels',
-          subtitle: 'AG-0001 · 0324 4619805', tag: 'Travel agent'),
+          subtitle: 'AG-0001 · 0324 5550005', tag: 'Travel agent'),
     ];
     await t.pumpWidget(RepaintBoundary(
       key: const ValueKey('shot'),
@@ -90,10 +87,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      Directory('../../account-picker-2026-12-22/screenshots')
-          .createSync(recursive: true);
-      File('../../account-picker-2026-12-22/screenshots/'
-              '01-account-popup-card.png')
+      testOutputFile('account-picker/01-account-popup-card.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });
     // By code.
@@ -104,7 +98,7 @@ void main() {
     expect(find.text('1 found'), findsOneWidget);
     // By phone digits.
     await t.enterText(
-        find.byKey(const ValueKey('picker-search')), '4619805');
+        find.byKey(const ValueKey('picker-search')), '5550005');
     await t.pumpAndSettle();
     expect(find.text('Al Noor Travels'), findsOneWidget);
     // By name, then a click chooses it.
