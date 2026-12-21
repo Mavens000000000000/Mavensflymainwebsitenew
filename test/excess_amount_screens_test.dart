@@ -412,11 +412,9 @@ void main() {
         'number, or take $kCreditNote off that invoice first.';
     await pumpConsole(t, b, const NoteDialog(credit: true),
         size: const Size(1280, 1400));
-    await t.enterText(
-        find.descendant(
-            of: key('note-party'), matching: find.byType(TextField)),
-        'Gill');
-    await t.pumpAndSettle();
+    // Pressed and chosen, not typed: the box is a menu here and a window
+    // of its own in Release 1.
+    await _press(t, key('note-party'));
     await t.tap(find.text('Gill Travel').last);
     await t.pumpAndSettle();
     await t.enterText(key('note-amount'), '12000');
