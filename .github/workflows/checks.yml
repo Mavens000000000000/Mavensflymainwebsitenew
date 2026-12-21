@@ -1,28 +1,35 @@
-# Every check this repository has, and nothing else.
+# The checks this repository has, and nothing else.
 #
-# This file replaces `deploy.yml` ("Deploy to Firebase"). That workflow
-# could publish the Firestore rules and the old Hosting copy, and because
-# it stood on the default branch, anybody could start it by hand from any
-# old branch that still carried its deploy steps (Actions, "Run
-# workflow"). GitHub offers that button only for workflows on the default
-# branch, so removing the file here closes that door for every branch.
+# This file replaces `deploy.yml` ("Deploy to Firebase"), which could
+# publish the Firestore rules and the old Hosting copy. Old branches still
+# carry that file, and GitHub runs the workflow file of the branch that is
+# pushed: two of them (claude/mavens-fly-backend-overhaul-oe8fv2 and
+# claude/travel-agency-landing-page-3nfl8f) would publish the rules of
+# July on any save. That workflow is therefore switched off in GitHub
+# since 21 December 2026 (Actions, "Deploy to Firebase"). Leave it off.
 #
-# Nothing below reads a secret, deploys, or calls the hosting panel. The
-# console and the API are built by Coolify from `main`; the Firestore
-# rules are published by hand only, after a comparison with the rules
-# that are live (docs/ROLLBACK-RUNBOOK.md).
+# Nothing below reads a secret, deploys, calls the hosting panel or reads
+# the live database. The console and the API are built by Coolify from
+# `main`; the Firestore rules are published by hand only, after a
+# comparison with the rules that are live (docs/ROLLBACK-RUNBOOK.md).
 #
-# It also runs on release branches (`claude/**`, `release/**`), so a
-# change can be proven green BEFORE it reaches `main`, which is the live
-# system. See AGENTS.md.
+# Not here, because they run while the console image is built (Dockerfile):
+# prerender.mjs with check_meta and check_schema (they read the public
+# posts of the live site), and the two checks that need the real nginx
+# (check_cache_policy.sh, check_spa_fallback.sh).
+#
+# It runs on every branch, so a change can be proven green BEFORE it
+# reaches `main`, which is the live system. See AGENTS.md. The three jobs
+# run side by side, and a red step does not stop the checks after it: a
+# broken server must not hide behind a red screen test.
 name: Checks
 
 on:
   push:
+    # Not rollback/**: those only mark where `main` was before a release.
     branches:
-      - main
-      - 'claude/**'
-      - 'release/**'
+      - '**'
+      - '!rollback/**'
   pull_request:
     branches:
       - main
@@ -36,9 +43,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  console:
+    name: Console (analyzer, tests, build, size)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
 
@@ -47,25 +55,30 @@ jobs:
           channel: stable
           cache: true
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
       # The Dart suite — 1,011 tests covering the money paths, the PII
       # guards and the console's layout — had never run in this workflow.
       # It ran only when somebody ran it by hand, which is the same gap
       # tool/rules had (see the owner-docs guard further down), and the
       # same way it gets found: a red suite nobody was asking.
       #
-      # It runs BEFORE the build so a failing test costs seconds, not a
-      # release build. Goldens are excluded on purpose: they are compared
-      # against PNGs rendered on one specific SDK, and this job tracks
-      # `stable`, so they would go red on every engine release for reasons
-      # that are not regressions — see dart_test.yaml. They stay a local,
-      # eyes-on check.
+      # Goldens are excluded on purpose: they are compared against PNGs
+      # rendered on one specific SDK, and this job tracks `stable`, so they
+      # would go red on every engine release for reasons that are not
+      # regressions — see dart_test.yaml. They stay a local, eyes-on check.
+      #
       # `flutter_lints` is paid for in pubspec and was executed nowhere:
       # not here, not in the Dockerfile, not in deploy.sh. Analyzer
       # errors are build errors.
       - name: Dart analyzer
+        if: ${{ !cancelled() }}
         run: flutter analyze
 
       - name: Dart tests (goldens excluded — SDK-pinned, local only)
+        if: ${{ !cancelled() }}
         run: |
           flutter pub get
           flutter test --exclude-tags golden
@@ -75,42 +88,9 @@ jobs:
       # CDN stalls, the site never painted at all.
       # NO --wasm — it broke form submit on Chrome in production; see
       # the Dockerfile note. Must match the Dockerfile.
-      # The console reaches customers from mavensfly.web.app as well as
-      # from the Coolify image (the tracking link the hotels screen
-      # hands out names the web.app host). These guards ran only in the
-      # Dockerfile, so the same commit could be refused by the Coolify
-      # build and shipped to Hosting green. Source-only, so they run
-      # before the build; the ones that need the built output
-      # (check_links, check_meta, check_schema) stay with the prerender
-      # in the Dockerfile.
-      - name: Glyphs, contrast, motion, package consistency, toolbars
-        run: |
-          node tool/build/check_glyphs.mjs
-          node tool/build/check_contrast.mjs
-          node tool/build/check_motion.mjs
-          node tool/build/check_package_consistency.mjs
-          node tool/build/check_toolbars.mjs
-      # Every route the SEO manifest prerenders must exist in the Flutter
-      # router at RUNTIME. check_links (Dockerfile) treats the router's
-      # '/umrah-packages/${city.slug}' loop as a wildcard matching any
-      # segment, so six Tier-1 pages passed it and rendered NotFoundScreen
-      # in the app (2026-11-09, fixed in bb15ed74); the cost page had the
-      # mirror fault and broke the deploy (5f3d207). This expands the city
-      # loop into the real slugs, so the next missing route fails HERE —
-      # on the PR — instead of the deploy. Source-only, no build needed.
-      - name: Every manifest route exists in the router at runtime
-        run: node tool/build/check_routes_parity.mjs
-
-      # P0-01 (2026-11-16): the nginx SPA-fallback maps must agree with
-      # the router, the manifest and the Dart data. The old map was
-      # prefix-granular, so any bogus slug under a real prefix got the
-      # homepage shell with HTTP 200. This proves the exact entries,
-      # the 7 justified prefixes, the robots-tag set, the saudi 301
-      # and the firebase.json shape — no nginx needed, source-only.
-      - name: SPA fallback maps agree with the router and manifest
-        run: node tool/build/check_spa_fallback.mjs
-
       - name: Build Flutter web
+        id: build
+        if: ${{ !cancelled() }}
         run: |
           flutter pub get
           flutter build web --release --no-web-resources-cdn
@@ -118,10 +98,6 @@ jobs:
           # "which commit is this?" has one answer and one filename on
           # both surfaces.
           printf '%s\n' "$GITHUB_SHA" > build/web/version.txt
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
 
       # Bundle-size budget (Stage C). The Flutter web bundle is the
       # whole performance story: one 4.8 MB main.dart.js is why mobile
@@ -133,25 +109,65 @@ jobs:
       # here is deployed: Coolify builds its own image from the repo.
       # Budgets live in the script itself.
       - name: Bundle size is under budget
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           node tool/build/precompress.mjs
           node tool/build/check_bundle_size.mjs
 
-      # The production-image require graph, against a dev-pruned
-      # install in the exact layout server/Dockerfile ships. A runtime
-      # dependency missing from `dependencies` — or installed where
-      # functions/ modules cannot resolve it — fails HERE, not in
-      # production. (nodemailer shipped unresolvable on 2026-08-12 and
-      # email died while healthz claimed it was armed.)
-      - name: API smoke test (production-pruned require graph)
-        run: sh tool/build/smoke_server.sh
+  source:
+    name: Source rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
 
-      # Three server tests live beside the Dart ones (test/*.js) and no
-      # workflow ever ran them, so a red one was found only by hand.
-      - name: Server tests kept beside the Dart suite
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      # These guards ran only in the Dockerfile, so a commit could pass here
+      # and then be refused by the hosting server. They read the source
+      # only; no build is needed.
+      - name: Glyphs, contrast, motion, package consistency, toolbars
+        if: ${{ !cancelled() }}
         run: |
-          set -e
-          for f in test/*.js; do echo "== $f"; node "$f"; done
+          node tool/build/check_glyphs.mjs
+          node tool/build/check_contrast.mjs
+          node tool/build/check_motion.mjs
+          node tool/build/check_package_consistency.mjs
+          node tool/build/check_toolbars.mjs
+
+      # Both ran only while the console image was built, so a dead link was
+      # found by the hosting server and not here. check_links: every link in
+      # the app points at a route that exists. check_fresh_reload: the
+      # page's self-repair after a release (window.mfFreshReload).
+      - name: Internal links and the self-repair after a release
+        if: ${{ !cancelled() }}
+        run: |
+          node tool/build/check_links.mjs
+          node tool/build/check_fresh_reload.mjs
+
+      # Every route the SEO manifest prerenders must exist in the Flutter
+      # router at RUNTIME. check_links treats the router's
+      # '/umrah-packages/${city.slug}' loop as a wildcard matching any
+      # segment, so six Tier-1 pages passed it and rendered NotFoundScreen
+      # in the app (2026-11-09, fixed in bb15ed74); the cost page had the
+      # mirror fault and broke the deploy (5f3d207). This expands the city
+      # loop into the real slugs, so the next missing route fails HERE —
+      # on the PR — instead of the deploy. Source-only, no build needed.
+      - name: Every manifest route exists in the router at runtime
+        if: ${{ !cancelled() }}
+        run: node tool/build/check_routes_parity.mjs
+
+      # P0-01 (2026-11-16): the nginx SPA-fallback maps must agree with
+      # the router, the manifest and the Dart data. The old map was
+      # prefix-granular, so any bogus slug under a real prefix got the
+      # homepage shell with HTTP 200. This proves the exact entries,
+      # the 7 justified prefixes, the robots-tag set, the saudi 301
+      # and the firebase.json shape — no nginx needed, source-only.
+      - name: SPA fallback maps agree with the router and manifest
+        if: ${{ !cancelled() }}
+        run: node tool/build/check_spa_fallback.mjs
 
       # The status vocabulary lives in JS (written into vendor sheets and
       # customer trackers) and is DEFINED in Dart (read by staff). Two
@@ -159,6 +175,7 @@ jobs:
       # the backend writes and the glossary has never heard of is worse
       # than no glossary, so it fails here.
       - name: Glossary covers every status the backend writes
+        if: ${{ !cancelled() }}
         run: node tool/build/check_glossary.mjs
 
       # A query that needs a composite index works in every emulator rig
@@ -174,6 +191,7 @@ jobs:
       # nothing is a bad trade. Deploy indexes deliberately, by hand,
       # when this file stops being empty.
       - name: Composite queries have declared indexes
+        if: ${{ !cancelled() }}
         run: node tool/build/check_indexes.mjs
 
       # A vendor sheet of supplier rates was published to the open
@@ -183,6 +201,7 @@ jobs:
       # still allowed — banning the words would delete the sentence that
       # prevents the mistake.
       - name: No copy tells anyone to publish a sheet
+        if: ${{ !cancelled() }}
         run: node tool/build/check_sharing.mjs
 
       # The intake form (Dart), the row builders (JS) and the Gateway's
@@ -192,6 +211,7 @@ jobs:
       # column no field can fill. That is how a multi-city itinerary
       # lost every date after the first.
       - name: Intake fields, vendor columns and sheet headers agree
+        if: ${{ !cancelled() }}
         run: node tool/build/check_intake.mjs
 
       # An invoice's advance and its tax each post a companion voucher
@@ -203,6 +223,7 @@ jobs:
       # happened once with -ADV (cash overstated by every advance later
       # removed); this guard is why it cannot happen a third time.
       - name: Every companion voucher can retract itself
+        if: ${{ !cancelled() }}
         run: node tool/build/check_vouchers.mjs
 
       # A field written to Firestore, serialised, documented — and read
@@ -213,6 +234,7 @@ jobs:
       # stands" while the panel did exactly that. Either the field is
       # used, or its comment says in writing that it is not.
       - name: No stored field is read by nothing in silence
+        if: ${{ !cancelled() }}
         run: node tool/build/check_deadfields.mjs
 
       # `AlertDialog.actions` is an OverflowBar, not a Row. A Spacer in
@@ -222,9 +244,11 @@ jobs:
       # grey rectangle, so the brand-new Add booking form reached
       # production as a grey box stretched off the side of the screen.
       - name: No dialog puts a Flex child where there is no Flex
+        if: ${{ !cancelled() }}
         run: node tool/build/check_dialog_actions.mjs
 
       - name: The console stays dense
+        if: ${{ !cancelled() }}
         run: node tool/build/check_density.mjs
 
       # A campaign form asked "Room type" and the vendor row builders
@@ -236,6 +260,7 @@ jobs:
       # are top-level. Two languages, no shared type; this walks the gap
       # so a new field cannot be added without deciding where it goes.
       - name: Every campaign form field reaches somebody
+        if: ${{ !cancelled() }}
         run: node tool/build/check_campaign_fields.mjs
 
       # The owner's instructions describe the console that exists.
@@ -252,9 +277,53 @@ jobs:
       # "Central sheets" menu that does not exist, for the Repair &
       # repaint the register needs.
       - name: The owner's instructions match the app
+        if: ${{ !cancelled() }}
         run: node tool/build/check_owner_docs.mjs
 
+      # A guard that nobody runs protects nothing: it happened to the Dart
+      # suite, to tool/rules and to the server tests before this file
+      # called them. A new tool/build/check_*.mjs must be named here.
+      - name: Every check in tool/build is run by this file
+        if: ${{ !cancelled() }}
+        run: |
+          missing=0
+          for g in tool/build/check_*.mjs; do
+            grep -q "node $g" .github/workflows/checks.yml \
+              || { echo "$g is not run by checks.yml"; missing=1; }
+          done
+          exit $missing
+
+  server:
+    name: Server (smoke test, rigs, database rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+
+      # The production-image require graph, against a dev-pruned
+      # install in the exact layout server/Dockerfile ships. A runtime
+      # dependency missing from `dependencies` — or installed where
+      # functions/ modules cannot resolve it — fails HERE, not in
+      # production. (nodemailer shipped unresolvable on 2026-08-12 and
+      # email died while healthz claimed it was armed.)
+      - name: API smoke test (production-pruned require graph)
+        if: ${{ !cancelled() }}
+        run: sh tool/build/smoke_server.sh
+
+      # Three server tests live beside the Dart ones (test/*.js) and no
+      # workflow ever ran them, so a red one was found only by hand.
+      - name: Server tests kept beside the Dart suite
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          for f in test/*.js; do echo "== $f"; node "$f"; done
+
       - name: Install Firebase CLI
+        if: ${{ !cancelled() }}
         run: npm install -g firebase-tools
 
       # The Firestore emulator is a Java program, and firebase-tools
@@ -265,6 +334,7 @@ jobs:
       # to decide, so the version this needs is pinned here rather than
       # inherited.
       - name: JDK 21 for the Firestore emulator
+        if: ${{ !cancelled() }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -292,6 +362,7 @@ jobs:
       # third-party code in git, testing a pdfkit frozen there rather
       # than the one `npm ci` installs. Gone; the rigs test what ships.
       - name: Every rig under tool/rules, against the Firestore emulator
+        if: ${{ !cancelled() }}
         env:
           NODE_PATH: ${{ github.workspace }}/server/node_modules
         run: |

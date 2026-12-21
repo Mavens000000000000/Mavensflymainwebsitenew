@@ -4609,9 +4609,22 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const manual = [];
       await Promise.all([...byInvoice.entries()].map(async ([n, rows]) => {
         const inv = await ta.invoiceByNumber(db, n);
-        for (const d of sp.syncDecisions(rows, inv)) {
+        // Decide with EVERY service's rows on this invoice, exactly
+        // as the automatic sync does: a mixed invoice also carries
+        // hotel/ticket lines, and judging one service alone left
+        // those lines unclaimed, so rows fell into "manual" (or the
+        // preview disagreed with the sync) although nothing was
+        // uncertain. Only this service's rows are listed.
+        const allSnap = await db.collection("postingRows")
+          .where("posting.invoice", "==", n).get();
+        const all = allSnap.docs
+          .map((d) => ({ id: d.id, row: d.data() || {} }))
+          .filter((x) => x.row.posting && x.row.posting.invoice);
+        for (const d of sp.syncDecisions(all, inv)) {
           if (d.action !== "unpost" && d.action !== "manual") continue;
-          const { row } = rows.find((r) => r.id === d.id);
+          const found = all.find((r) => r.id === d.id);
+          if (!found || found.row.service !== service) continue;
+          const { row } = found;
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
             passport: String((row.fields || {}).passportNumber || ""),

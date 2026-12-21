@@ -40,7 +40,8 @@ Done 2026-07-07 (this session): keyword-first title + richer meta description,
 og:image/twitter cards, expanded TravelAgency + WebSite JSON-LD, robots.txt with
 explicit AI-crawler allowances (GPTBot, ClaudeBot, PerplexityBot, OAI-SearchBot,
 Google-Extended), `web/llms.txt` for AI engines. **Needs `flutter build web --release`
-+ `firebase deploy` to go live.**
++ `firebase deploy` to go live.** (Superseded: Coolify builds `main`; never run a
+bare `firebase deploy`, it would publish the database rules. See `AGENTS.md`.)
 
 ## 1. Keyword strategy (Pakistan, B2C)
 

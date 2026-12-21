@@ -2,7 +2,11 @@
 # One-command deploy for MavensFly — run this on any machine where you
 # have signed in once with `firebase login`.
 #
-#   ./deploy.sh            → build web + deploy hosting & rules
+# This is the old way to the Firebase Hosting copy (mavensfly.web.app).
+# The staff console and the API go live through Coolify, not through this
+# script: see AGENTS.md.
+#
+#   ./deploy.sh            → build web + deploy hosting
 #   ./deploy.sh --all      → also deploy the notification Cloud Function
 #                            (requires the Blaze plan and the Twilio
 #                             secrets — see docs/NOTIFICATIONS.md)
@@ -60,8 +64,11 @@ done
 node tool/seo/check_meta.mjs
 echo "✓ Prerender guard passed ($prerendered route pages, canonicals present, meta check green)."
 
-echo "▸ Deploying hosting + Firestore rules…"
-firebase deploy --only hosting,firestore:rules --project mavensfly
+# Hosting only. This line also published firestore.rules until 21 Dec 2026.
+# The rules that are live differ from the copy in this repository, so that
+# would have changed who can read what (docs/ROLLBACK-RUNBOOK.md, step 4).
+echo "▸ Deploying hosting…"
+firebase deploy --only hosting --project mavensfly
 
 if [ "${1:-}" = "--all" ]; then
   # ── FUNCTIONS DEPLOY GUARD ──────────────────────────────────────────
@@ -76,7 +83,7 @@ if [ "${1:-}" = "--all" ]; then
     echo "REFUSED: --all would deploy functions/, the superseded Cloud"
     echo "Functions shell, alongside the production server/ on Coolify."
     echo "That double-fires every trigger (double WhatsApp, double vendor"
-    echo "rows). Hosting + rules above HAVE been deployed; functions have"
+    echo "rows). Hosting above HAS been deployed; functions have"
     echo "NOT. If you truly mean to deploy the shell, re-run with"
     echo "MF_ALLOW_FUNCTIONS_DEPLOY=1 ./deploy.sh --all — and only after"
     echo "reading the DO NOT DEPLOY header in functions/index.js."

@@ -16,8 +16,7 @@ money are on it. The owner agreed these rules on 21 December 2026.
 ## How a change goes live
 
 1. The `Checks` workflow (`.github/workflows/checks.yml`) is green on the
-   branch. It runs by itself on `claude/**` and `release/**` branches and
-   on pull requests to `main`.
+   branch. It runs by itself on every branch you push.
 2. A second reader who did not write the change has reviewed it.
 3. The owner has approved it. A change staff can see is shown to the
    owner in pictures first.
@@ -45,12 +44,10 @@ bring your branch up to date and run the checks again.
 ## Checks to run before you push
 
 ```bash
-flutter analyze
-flutter test --exclude-tags golden
-for g in tool/build/check_*.mjs; do node "$g"; done
-for t in test/*.js; do node "$t"; done
-sh tool/build/smoke_server.sh
+sh tool/build/run_checks.sh
 ```
+
+It runs what GitHub runs and stops at the first red check.
 
 A test must not read or write outside the repository: no `/root`, `/home`
 or `$HOME` paths. Pictures a test makes go under `build/`.

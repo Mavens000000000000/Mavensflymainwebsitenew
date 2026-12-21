@@ -17,11 +17,13 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/service_posting.dart';
+import '../../data/visa_travel.dart';
 import '../../data/traveller_lists.dart'
     show travellerFileTable, TravellerListFailure;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_dialog.dart';
+import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -263,9 +265,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
         _picked.removeWhere((id) => !b.rows.any((r) => r.id == id));
       });
       if (b.canPost) {
+        final askedService = _service;
         try {
-          final found = await _api.stuckRows(_service);
-          if (mounted) {
+          final found = await _api.stuckRows(askedService);
+          // A slow answer for the service just left must not paint
+          // its counts (or its hotel names) on this service's banner.
+          if (mounted && _service == askedService) {
             setState(() {
               _stuckCount = found.stuck.length;
               _manualCount = found.manual.length;
@@ -580,7 +585,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-              title: const Text('Stuck rows — check before anything moves'),
+              title: Text(
+                  '${kPostingServices[_service] ?? _service} stuck rows '
+                  '— check before anything moves'),
               content: SizedBox(
                 width: 560,
                 height: 420,
@@ -600,7 +607,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   ],
                   if (found.manual.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    Text('Check manually — not changed by this',
+                    Text(
+                        'Check manually — not changed by this. These '
+                        'posted ${kPostingServices[_service] ?? _service} '
+                        'rows could not be matched to an invoice line '
+                        'for certain, so nothing is unposted or moved '
+                        'for them here.',
                         style: AppType.body()
                             .copyWith(fontWeight: FontWeight.w700)),
                     for (final r in found.manual) line(r),
@@ -640,11 +652,49 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// View: the whole entry in one popup, with Edit inside it. A posted
   /// entry is edited there too — account, rate, details, vendor cost —
   /// and the invoice and ledger move with it (owner, 21 Dec).
+  /// See Unposted (owner, 22 Dec): the returned rows themselves in
+  /// one popup, not a squeezed list far below the banner where
+  /// nothing seemed to come up. A row click opens its card.
+  Future<void> _returnedRows(List<PostingRow> rows) async {
+    await showDialog<void>(
+        context: context,
+        builder: (_) => _ReturnedDialog(
+              serviceLabel: kPostingServices[_service] ?? _service,
+              rows: rows,
+              board: _board!,
+              api: _api,
+              travelApi: ref.read(visaTravelApiProvider),
+            ));
+    if (mounted) await _load(quiet: true);
+  }
+
+  /// The red banner's list (owner, 22 Dec): one big popup screen with
+  /// every posted visa that has no travelling dates, roomy and
+  /// searchable — not squeezed under the banner. A row click opens
+  /// that traveller's card, where Edit adds the dates.
+  Future<void> _missingDates() async {
+    await showDialog<void>(
+        context: context,
+        builder: (_) => _MissingDatesDialog(
+              board: _board!,
+              api: _api,
+              travelApi: ref.read(visaTravelApiProvider),
+              refresh: () async {
+                await _load(quiet: true);
+                return _board;
+              },
+            ));
+    if (mounted) await _load(quiet: true);
+  }
+
   Future<void> _viewRow(PostingRow row) async {
     final done = await showDialog<String>(
         context: context,
-        builder: (_) =>
-            _EntryDialog(row: row, board: _board!, api: _api));
+        builder: (_) => _EntryDialog(
+            row: row,
+            board: _board!,
+            api: _api,
+            travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
     _say(done);
     await _load(quiet: true);
@@ -785,11 +835,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     : ('posted', 'All done: see posted');
     // Rows an invoice/agent removal already brought back Unposted
     // by itself — shown at once, so nobody has to go looking.
-    final returned = b.rows
+    final returnedRows = b.rows
         .where((r) =>
             !r.posted &&
             r.reversals.any((x) => x.reason.contains('back to Unposted')))
-        .length;
+        .toList();
+    final returned = returnedRows.length;
+    final serviceLabel = kPostingServices[_service] ?? _service;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
@@ -804,10 +856,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
             count: missingDates,
             message: 'posted visa${missingDates == 1 ? '' : 's'} '
                 '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'add the travelling dates in Visa Travel & Return '
-                'Tracking (Missing Travel Dates) or by opening the row.',
+                'open the list, click a traveller and add the '
+                'travelling dates in Edit.',
             actionLabel: 'See Posted',
-            onAction: () => setState(() => _view = 'posted'),
+            onAction: _missingDates,
           ),
           const SizedBox(height: AppSpace.sm),
         ],
@@ -828,16 +880,20 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 child: Text(
                   [
                     if (returned > 0)
-                      '$returned row${returned == 1 ? '' : 's'} taken off '
+                      '$returned $serviceLabel '
+                          'row${returned == 1 ? '' : 's'} taken off '
                           'an invoice or agent account came back Unposted '
                           'by itself — ready to post to the right account.',
                     if (_stuckCount > 0)
-                      '$_stuckCount old row${_stuckCount == 1 ? '' : 's'} '
+                      '$_stuckCount old $serviceLabel '
+                          'row${_stuckCount == 1 ? '' : 's'} '
                           'still show Posted although taken off the '
                           'invoice (from before automatic sync).',
                     if (_manualCount > 0)
-                      '$_manualCount row${_manualCount == 1 ? '' : 's'} '
-                          'need a manual check.',
+                      '$_manualCount $serviceLabel '
+                          'row${_manualCount == 1 ? '' : 's'} '
+                          'need a manual check — nothing is changed '
+                          'for them until a person checks.',
                   ].join(' '),
                   style: AppType.bodySmall(color: cc.textPrimary)
                       .copyWith(fontWeight: FontWeight.w600),
@@ -846,7 +902,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               if (returned > 0)
                 TextButton(
                   key: const ValueKey('posting-sync-alert-view'),
-                  onPressed: () => setState(() => _view = 'unposted'),
+                  onPressed: () => _returnedRows(returnedRows),
                   child: const Text('See Unposted'),
                 ),
               if (_stuckCount > 0 || _manualCount > 0)
@@ -1452,10 +1508,14 @@ class _Table extends StatelessWidget {
 /// else sees the detail only.
 class _EntryDialog extends StatefulWidget {
   const _EntryDialog(
-      {required this.row, required this.board, required this.api});
+      {required this.row,
+      required this.board,
+      required this.api,
+      required this.travelApi});
   final PostingRow row;
   final PostingBoard board;
   final ServicePostingApi api;
+  final VisaTravelApi travelApi;
 
   @override
   State<_EntryDialog> createState() => _EntryDialogState();
@@ -1478,6 +1538,14 @@ class _EntryDialogState extends State<_EntryDialog> {
   late final _cost = TextEditingController(
       text: widget.row.costPkr > 0 ? '${widget.row.costPkr}' : '');
   final _reason = TextEditingController();
+  // Travelling dates as tracking reads them, picked in Edit (owner,
+  // 22 Dec: the Edit had no way to add them).
+  late String _departure = widget.row.travelDeparture.isNotEmpty
+      ? widget.row.travelDeparture
+      : widget.row.text('travelDate');
+  late String _return = widget.row.travelReturn.isNotEmpty
+      ? widget.row.travelReturn
+      : widget.row.text('returnDate');
 
   PostingRow get r => widget.row;
   bool get _canEdit => r.posted ? widget.board.canPost : widget.board.canImport;
@@ -1503,7 +1571,53 @@ class _EntryDialogState extends State<_EntryDialog> {
     });
     try {
       final fields = {for (final e in _c.entries) e.key: e.value.text};
+      final visa = widget.board.service == 'visa';
+      if (visa) {
+        final wrong = TravelDatesEditor.problem(_departure, _return);
+        if (wrong != null) {
+          setState(() {
+            _error = wrong;
+            _saving = false;
+          });
+          return;
+        }
+        fields['travelDate'] = _departure;
+        fields['returnDate'] = _return;
+      }
       if (r.posted) {
+        // Only the travelling dates changed: save them through travel
+        // tracking itself, so every posted visa can take dates here —
+        // including one added on its invoice — and the red alert
+        // clears at once (owner, 22 Dec).
+        final datesChanged = visa &&
+            (_departure !=
+                    (r.travelDeparture.isNotEmpty
+                        ? r.travelDeparture
+                        : r.text('travelDate')) ||
+                _return !=
+                    (r.travelReturn.isNotEmpty
+                        ? r.travelReturn
+                        : r.text('returnDate')));
+        final costNow = num.tryParse(_cost.text.replaceAll(',', '')) ?? 0;
+        final onlyDates = datesChanged &&
+            _agentId == r.agentId &&
+            _vendorId == r.costVendorId &&
+            costNow == r.costPkr &&
+            fields.entries.every((e) =>
+                e.key == 'travelDate' ||
+                e.key == 'returnDate' ||
+                e.value.trim() == r.text(e.key).trim());
+        if (onlyDates) {
+          await widget.travelApi.setDates(r.id,
+              departure: _departure, returnDate: _return);
+          if (!mounted) return;
+          Navigator.pop(
+              context,
+              'Travel dates saved for ${r.text('name')}. '
+              'The red alert is clear and Visa Travel Tracking '
+              'now counts this visa by its dates.');
+          return;
+        }
         final costPkr = num.tryParse(_cost.text.replaceAll(',', '')) ?? 0;
         final done = await widget.api.editPosted(r.id,
             agentId: _agentId,
@@ -1540,6 +1654,13 @@ class _EntryDialogState extends State<_EntryDialog> {
         Navigator.pop(context, 'Entry saved.');
       }
     } on PostingFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _saving = false;
+        });
+      }
+    } on VisaTravelFailure catch (e) {
       if (mounted) {
         setState(() {
           _error = e.message;
@@ -1584,6 +1705,11 @@ class _EntryDialogState extends State<_EntryDialog> {
       for (final f in b.fields)
         if (f.key != 'agent' && f.key != 'salePkr')
           _detail(f.label, r.text(f.key)),
+      if (b.service == 'visa') ...[
+        _section('TRAVELLING DATES'),
+        _detail('Departure', _departure),
+        _detail('Return', _return),
+      ],
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
       _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
@@ -1673,8 +1799,34 @@ class _EntryDialogState extends State<_EntryDialog> {
         onChanged: (v) => setState(() => _agentId = v ?? ''),
       ),
       const SizedBox(height: 8),
+      if (b.service == 'visa') ...[
+        Row(children: [
+          Expanded(
+              child: Text('TRAVELLING DATES',
+                  style: AppType.eyebrow(color: cc.textTertiary))),
+          if (_departure.isEmpty || _return.isEmpty)
+            MissingTravelDatesBadge(
+                incomplete: _departure.isEmpty != _return.isEmpty),
+        ]),
+        const SizedBox(height: 6),
+        TravelDatesEditor(
+          key: const ValueKey('posting-entry-travel-dates'),
+          departure: _departure,
+          returnDate: _return,
+          onChanged: (d, x) => setState(() {
+            _departure = d;
+            _return = x;
+            _c['travelDate']?.text = d;
+            _c['returnDate']?.text = x;
+          }),
+        ),
+        const SizedBox(height: 10),
+      ],
       for (final f in b.fields)
-        if (f.key != 'agent' && f.type == 'gender')
+        if (f.key != 'agent' &&
+            f.key != 'travelDate' &&
+            f.key != 'returnDate' &&
+            f.type == 'gender')
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _GenderPick(
@@ -1682,7 +1834,9 @@ class _EntryDialogState extends State<_EntryDialog> {
                 label: f.label,
                 controller: _c[f.key]!),
           )
-        else if (f.key != 'agent')
+        else if (f.key != 'agent' &&
+            f.key != 'travelDate' &&
+            f.key != 'returnDate')
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: TextField(
@@ -1777,6 +1931,421 @@ class _EntryDialogState extends State<_EntryDialog> {
               onPressed: _saving ? null : _save,
               child: Text(_saving ? 'Saving…' : 'Save changes')),
       ],
+    );
+  }
+}
+
+
+/// One big popup screen: every posted visa with no travelling dates
+/// (owner, 22 Dec). Roomy rows, search on top, the whole list scrolls
+/// inside the popup; a row click opens that traveller's card, and
+/// Edit there adds the dates. Saving refreshes this list, so the
+/// traveller leaves it and the count drops at once.
+class _MissingDatesDialog extends StatefulWidget {
+  const _MissingDatesDialog(
+      {required this.board,
+      required this.api,
+      required this.travelApi,
+      required this.refresh});
+  final PostingBoard board;
+  final ServicePostingApi api;
+  final VisaTravelApi travelApi;
+
+  /// Reloads the board after a save and hands back the fresh one.
+  final Future<PostingBoard?> Function() refresh;
+
+  @override
+  State<_MissingDatesDialog> createState() => _MissingDatesDialogState();
+}
+
+class _MissingDatesDialogState extends State<_MissingDatesDialog> {
+  late PostingBoard _board = widget.board;
+  final _search = TextEditingController();
+  String _query = '';
+
+  List<PostingRow> get _missing => [
+        for (final r in _board.rows)
+          if (r.posted && r.missingTravelDates) r,
+      ];
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open(PostingRow row) async {
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row,
+            board: _board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (done == null || !mounted) return;
+    final fresh = await widget.refresh();
+    if (!mounted) return;
+    if (fresh != null) setState(() => _board = fresh);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(done)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = _missing;
+    final q = _query.trim().toLowerCase();
+    final shown = q.isEmpty
+        ? missing
+        : missing
+            .where((r) => [
+                  r.text('name'),
+                  r.text('passportNumber'),
+                  r.agentName,
+                  r.invoice,
+                ].join(' ').toLowerCase().contains(q))
+            .toList();
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      key: const ValueKey('missing-dates-dialog'),
+      insetPadding: const EdgeInsets.all(24),
+      child: SizedBox(
+        width: size.width > 1180 ? 1100 : size.width * 0.94,
+        height: size.height * 0.88,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration:
+                      BoxDecoration(color: cc.error, shape: BoxShape.circle),
+                  child: const Icon(Icons.warning_amber_rounded,
+                      size: 29, color: Colors.white),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            '${missing.length} posted visa'
+                            '${missing.length == 1 ? '' : 's'} '
+                            'with no travel dates',
+                            key: const ValueKey('missing-dates-count'),
+                            style: AppType.h2(color: cc.textPrimary)),
+                        Text(
+                            'Click a traveller, press Edit, select the '
+                            'departure and return dates and save. The '
+                            'red alert clears and Visa Travel Tracking '
+                            'counts the visa by its dates.',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary)),
+                      ]),
+                ),
+                IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close)),
+              ]),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                key: const ValueKey('missing-dates-search'),
+                controller: _search,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 19),
+                  hintText: 'Search name, passport, agent or invoice',
+                ),
+              ),
+              const SizedBox(height: AppSpace.md),
+              Expanded(
+                child: missing.isEmpty
+                    ? Center(
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle_outline,
+                                  size: 44, color: cc.success),
+                              const SizedBox(height: 10),
+                              Text(
+                                  'All posted visas have travel dates.',
+                                  key: const ValueKey('missing-dates-done'),
+                                  style: AppType.body(
+                                          color: cc.textPrimary)
+                                      .copyWith(
+                                          fontWeight: FontWeight.w700)),
+                            ]))
+                    : shown.isEmpty
+                        ? Center(
+                            child: Text('No traveller matches "$_query".',
+                                style: AppType.body(
+                                    color: cc.textSecondary)))
+                        : ListView.separated(
+                            key: const ValueKey('missing-dates-list'),
+                            itemCount: shown.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, i) {
+                              final r = shown[i];
+                              return Material(
+                                color: cc.surface,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                child: InkWell(
+                                  key: ValueKey('missing-dates-row-${r.id}'),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md),
+                                  onTap: () => _open(r),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 14),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                          AppRadius.md),
+                                      border: Border.all(
+                                          color: cc.error, width: 1.4),
+                                    ),
+                                    child: Row(children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(r.text('name'),
+                                                  style: AppType.body(
+                                                          color:
+                                                              cc.textPrimary)
+                                                      .copyWith(
+                                                          fontWeight:
+                                                              FontWeight
+                                                                  .w700)),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                  [
+                                                    r.text('passportNumber'),
+                                                    r.text('visaType'),
+                                                  ]
+                                                      .where(
+                                                          (v) => v.isNotEmpty)
+                                                      .join(' · '),
+                                                  style: AppType.bodySmall(
+                                                      color:
+                                                          cc.textSecondary)),
+                                            ]),
+                                      ),
+                                      Expanded(
+                                        flex: 2,
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(r.agentName,
+                                                  style: AppType.bodySmall(
+                                                          color:
+                                                              cc.textPrimary)
+                                                      .copyWith(
+                                                          fontWeight:
+                                                              FontWeight
+                                                                  .w600)),
+                                              const SizedBox(height: 3),
+                                              Text(r.invoice,
+                                                  style: AppType.bodySmall(
+                                                      color:
+                                                          cc.textSecondary)),
+                                            ]),
+                                      ),
+                                      SizedBox(
+                                        width: 130,
+                                        child: Text(
+                                            r.salePkr > 0
+                                                ? moneyPkr(r.salePkr)
+                                                : '',
+                                            textAlign: TextAlign.right,
+                                            style: AppType.bodySmall(
+                                                    color: cc.textPrimary)
+                                                .copyWith(
+                                                    fontWeight:
+                                                        FontWeight.w700)),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      MissingTravelDatesBadge(
+                                          incomplete:
+                                              r.travelDatesIncomplete),
+                                      const SizedBox(width: 6),
+                                      Icon(Icons.chevron_right,
+                                          color: cc.textTertiary),
+                                    ]),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Row(children: [
+                Text(
+                    'Showing ${shown.length} of ${missing.length}',
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+                const Spacer(),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Done')),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// The rows automatic sync already brought back Unposted, in one
+/// popup (owner, 22 Dec: See Unposted showed nothing up front).
+/// Each row says which invoice it came off and why; a click opens
+/// its card, ready to post to the right account.
+class _ReturnedDialog extends StatelessWidget {
+  const _ReturnedDialog(
+      {required this.serviceLabel,
+      required this.rows,
+      required this.board,
+      required this.api,
+      required this.travelApi});
+  final String serviceLabel;
+  final List<PostingRow> rows;
+  final PostingBoard board;
+  final ServicePostingApi api;
+  final VisaTravelApi travelApi;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      key: const ValueKey('returned-dialog'),
+      insetPadding: const EdgeInsets.all(24),
+      child: SizedBox(
+        width: size.width > 980 ? 920 : size.width * 0.94,
+        height: size.height * 0.82,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              '${rows.length} $serviceLabel '
+                              'row${rows.length == 1 ? '' : 's'} back '
+                              'to Unposted',
+                              key: const ValueKey('returned-count'),
+                              style:
+                                  AppType.h2(color: cc.textPrimary)),
+                          Text(
+                              'Taken off an invoice or agent account, '
+                              'so they came back by themselves. The '
+                              'selling amount is kept; click a row to '
+                              'open it and post it to the right account.',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                        ]),
+                  ),
+                  IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close)),
+                ]),
+                const SizedBox(height: AppSpace.md),
+                Expanded(
+                  child: ListView.separated(
+                    key: const ValueKey('returned-list'),
+                    itemCount: rows.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: 10),
+                    itemBuilder: (context, i) {
+                      final r = rows[i];
+                      final back = r.reversals.lastWhere(
+                          (x) => x.reason.contains('back to Unposted'),
+                          orElse: () => r.reversals.last);
+                      return Material(
+                        color: cc.surface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: InkWell(
+                          key: ValueKey('returned-row-${r.id}'),
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.md),
+                          onTap: () => showDialog<String>(
+                              context: context,
+                              builder: (_) => _EntryDialog(
+                                  row: r,
+                                  board: board,
+                                  api: api,
+                                  travelApi: travelApi)),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            decoration: BoxDecoration(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.md),
+                              border: Border.all(color: cc.line),
+                            ),
+                            child: Row(children: [
+                              Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                          r.text('name').isEmpty
+                                              ? 'Entry ${r.line}'
+                                              : r.text('name'),
+                                          style: AppType.body(
+                                                  color: cc.textPrimary)
+                                              .copyWith(
+                                                  fontWeight:
+                                                      FontWeight.w700)),
+                                      const SizedBox(height: 3),
+                                      Text(back.reason,
+                                          style: AppType.bodySmall(
+                                              color: cc.textSecondary)),
+                                    ]),
+                              ),
+                              const SizedBox(width: 14),
+                              Text(
+                                  r.salePkr > 0
+                                      ? moneyPkr(r.salePkr)
+                                      : '',
+                                  style: AppType.bodySmall(
+                                          color: cc.textPrimary)
+                                      .copyWith(
+                                          fontWeight: FontWeight.w700)),
+                              const SizedBox(width: 6),
+                              Icon(Icons.chevron_right,
+                                  color: cc.textTertiary),
+                            ]),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Done')),
+                ),
+              ]),
+        ),
+      ),
     );
   }
 }

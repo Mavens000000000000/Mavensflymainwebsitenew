@@ -39,36 +39,25 @@ if they were live. Booking and inquiry writes refuse to run offline
 ## Checks (run before you push)
 
 ```bash
-flutter analyze
-flutter test --exclude-tags golden
-for g in tool/build/check_*.mjs; do node "$g"; done
-sh tool/build/smoke_server.sh
+sh tool/build/run_checks.sh
 ```
 
-The same checks run in `.github/workflows/checks.yml`, plus
-`check_links` (every internal link points at a real route) and
-`check_cache_policy` (the Cache-Control nginx actually emits).
-The Dockerfile runs the prerender + `check_meta` + `check_schema`
-after the build.
+It stops at the first red check. GitHub runs the same ones on every
+branch (`.github/workflows/checks.yml`). A few run only while the console
+image is built (`Dockerfile`): the prerender with `check_meta` and
+`check_schema`, and the two that need the real nginx
+(`check_cache_policy.sh`, `check_spa_fallback.sh`).
 
 ## Deploy
 
-```bash
-./deploy.sh            # build web + prerender + guard + deploy hosting & rules
-```
+Nobody runs a deploy command. Coolify rebuilds the staff console and the
+API after every push to `main`, so `main` is the live system: read
+`AGENTS.md` before you push anything. GitHub only runs the checks; it
+deploys nothing.
 
-`deploy.sh` **fails before any deploy step** if the prerender output
-is missing or stale (no sitemap, fewer than 100 route pages, a probed
-route without a canonical, or a failing `check_meta`). That guard
-exists because this script used to deploy without prerendering at all,
-which could ship a shell with no SEO HTML while Coolify kept serving
-the older, correct pages.
-
-`./deploy.sh --all` (functions) is **refused by default** — see the
-`functions/` row above. The staff console and the API are rebuilt by
-Coolify after every push to `main`, so `main` is the live system: read
-`AGENTS.md` before you push anything. GitHub only runs the checks
-(`.github/workflows/checks.yml`); it deploys nothing.
+`deploy.sh` is the old way to the Firebase Hosting copy
+(mavensfly.web.app). It no longer publishes the database rules: the rules
+that are live differ from the copy in this repository.
 
 ## Staging, rollback, proposals
 
