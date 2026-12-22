@@ -321,7 +321,7 @@ void main() {
         overrides: [
           staffSelfProvider.overrideWith((ref) => Stream.value(
               const StaffMember(
-                  email: 'a@x.com',
+                  email: 'a@example.test',
                   name: 'A',
                   department: Department.superAdmin,
                   enabled: true))),
