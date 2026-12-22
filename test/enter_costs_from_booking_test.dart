@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/format.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
@@ -59,6 +60,16 @@ BookingComponent _visa(String id,
         pax: 3,
         fields: const {'visaType': 'Umrah Visa'});
 
+BookingComponent _hotel(String id,
+        {ComponentStatus status = ComponentStatus.confirmed}) =>
+    BookingComponent(
+        id: id,
+        kind: 'hotel',
+        status: status,
+        supplierId: 'VE-H',
+        supplierName: 'Sample Hotel Vendor',
+        pax: 3);
+
 InvoiceItem _line(String title) =>
     InvoiceItem(title: title, qty: 1, unitPkr: 45000);
 
@@ -109,6 +120,11 @@ Future<_Writer> _open(WidgetTester t,
                 name: 'Sample Visa Vendor',
                 type: 'vendor',
                 services: ['visas']),
+            Party(
+                id: 'VE-H',
+                name: 'Sample Hotel Vendor',
+                type: 'vendor',
+                services: ['hotels']),
           ])),
       fxApiProvider.overrideWithValue(const _Rate77()),
       invoiceCostWriterProvider.overrideWithValue(writer),
@@ -163,7 +179,8 @@ void main() {
     expect([for (var n = 0; n < 3; n++) _box(t, 'steps-amount-$n')],
         ['', '', '']);
     expect(_box(t, 'steps-bill-total'), '30000');
-    expect(t.widget<Text>(_note).data, contains('one cost for all these lines'));
+    expect(t.widget<Text>(_note).data,
+        contains('one Visa cost for all these lines'));
     expect(t.widget<Text>(_note).data, contains('PKR 30,000'));
 
     await _press(t, 'steps-split');
@@ -272,5 +289,132 @@ void main() {
     await _press(t, 'steps-next');
     await _press(t, 'steps-post');
     expect(w.total, 42000);
+  });
+
+  // The one cost belongs to one service. The invoice can carry a line of
+  // another service beside it: a hotel cancelled after the invoice was
+  // raised keeps its line until a credit note, or Accounts typed a line
+  // by hand. Those lines take none of the figure.
+  testWidgets('a hotel cancelled after the invoice was raised keeps its '
+      'line: the visa cost is not shared over it', (t) async {
+    await _open(t,
+        lines: [
+          _line('Visa · Umrah Visa'),
+          _line('Hotel · Sample Makkah Hotel'),
+        ],
+        services: [_visa('c1'), _hotel('c2', status: ComponentStatus.cancelled)],
+        costs: const BookingCosts(components: {'c1': 30000, 'c2': 95000}));
+    expect([_box(t, 'steps-amount-0'), _box(t, 'steps-amount-1')], ['', '']);
+    expect(_box(t, 'steps-bill-total'), '');
+    expect(_note, findsNothing);
+  });
+
+  testWidgets('a line typed by hand for another service takes none of the '
+      'one cost', (t) async {
+    await _open(t,
+        lines: [
+          _line('Visa · Umrah Visa'),
+          _line('Transport · Jeddah airport to Makkah'),
+        ],
+        services: [_visa('c1')],
+        costs: const BookingCosts(components: {'c1': 30000}));
+    expect([_box(t, 'steps-amount-0'), _box(t, 'steps-amount-1')], ['', '']);
+    expect(_box(t, 'steps-bill-total'), '');
+    expect(_note, findsNothing);
+  });
+
+  // Two live services and two lines, by accident of the count: the lines
+  // are the visa's two travellers. The hotel's cost is not the second
+  // traveller's visa, and nothing says that nothing needs typing.
+  testWidgets('two services, two lines billed by name for one of them: '
+      'the line at the same place must be for the service', (t) async {
+    await _open(t,
+        lines: [_line('Visa · Passenger One'), _line('Visa · Passenger Two')],
+        services: [_visa('c1'), _hotel('c2')],
+        costs: const BookingCosts(components: {'c1': 20000, 'c2': 95000}));
+    expect([_box(t, 'steps-amount-0'), _box(t, 'steps-amount-1')],
+        ['20000', '']);
+    expect(find.byKey(const ValueKey('steps-vendor-1-')), findsOneWidget,
+        reason: 'no vendor on the line the hotel does not belong to');
+    expect(find.byKey(const ValueKey('steps-from-booking')), findsNothing,
+        reason: 'the second line still needs typing');
+  });
+
+  testWidgets('the figure leaves "One bill total" with its note when the '
+      'currency box is changed', (t) async {
+    await _open(t,
+        lines: _byName,
+        services: [_visa('c1')],
+        costs: const BookingCosts(components: {
+          'c1': 77000
+        }, fx: {
+          'c1': (currency: 'SAR', amount: '1000', rate: '77')
+        }));
+    expect(_box(t, 'steps-bill-total'), '1000');
+    await t.tap(find.byKey(const ValueKey('steps-currency')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('PKR').last);
+    await _settle(t);
+    expect(find.byKey(const ValueKey('steps-rate')), findsNothing);
+    expect(_box(t, 'steps-bill-total'), '',
+        reason: 'SAR 1,000 is not PKR 1,000');
+    expect(_note, findsNothing);
+  });
+
+  // The box is per person, so a share over two adults is rounded to the
+  // paisa; the line for one person takes the difference, and what was
+  // typed as the bill total is what is posted.
+  testWidgets('a total that does not divide evenly: the one-person line '
+      'takes the paisa', (t) async {
+    final w = await _open(t,
+        lines: byAgeLines(
+            visaLine(
+                visaType: 'Umrah Visa',
+                country: 'Saudi Arabia',
+                duration: '15 Days',
+                feePkr: 0),
+            adults: 2,
+            infants: 1,
+            adultPkr: 52000,
+            infantPkr: 45000),
+        services: [_visa('c1')],
+        costs: const BookingCosts(components: {'c1': 30004}));
+    await _press(t, 'steps-split');
+    expect([_box(t, 'steps-amount-0'), _box(t, 'steps-amount-1')],
+        ['10471.2', '9061.6']);
+    await _press(t, 'steps-next');
+    expect(t.widget<Text>(find.byKey(const ValueKey('steps-total'))).data,
+        'PKR 30,004');
+    await _press(t, 'steps-post');
+    expect(money2(w.total), 30004);
+  });
+
+  testWidgets('a line already costed: nothing is offered for the others',
+      (t) async {
+    final standing = FinTxn(
+        id: 'c-1',
+        voucher: VoucherType.bill,
+        date: DateTime(2026, 12, 21),
+        debitAccountId: 'cos_visas',
+        creditAccountId: kAccountsPayableId,
+        amountPkr: 10000,
+        partyId: 'VE-V',
+        dept: 'visas',
+        invoiceId: 'id-51',
+        refNo: 'MF-INV-261221-0051-COST-1',
+        description: 'Cost of invoice MF-INV-261221-0051 — Visa — Sample '
+            'Visa Vendor — Line 1: Visa · Passenger One — PKR 10,000 per '
+            'person × 1 person = PKR 10,000');
+    await _open(t,
+        lines: _byName,
+        services: [_visa('c1')],
+        costs: const BookingCosts(components: {'c1': 30000}),
+        txns: [standing]);
+    expect(find.byKey(const ValueKey('steps-row-2')), findsNothing,
+        reason: 'the costed line has no row');
+    expect([_box(t, 'steps-amount-0'), _box(t, 'steps-amount-1')], ['', '']);
+    expect(_box(t, 'steps-bill-total'), '');
+    expect(_note, findsNothing);
   });
 }

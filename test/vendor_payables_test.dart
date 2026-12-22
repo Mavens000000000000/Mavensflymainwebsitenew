@@ -199,6 +199,66 @@ void main() {
         startsWith('We owe Hotel Co nothing, although bills are listed below.'));
     expect(await line([b, paid('2', 'gone', 40000)]),
         startsWith('Hotel Co is paid ahead by PKR 2,500, although bills'));
+    // A rupee or two of such money is enough to say so.
+    expect(await line([a, b, paid('2', 'gone', 2)]),
+        startsWith('We owe Hotel Co PKR 112,498 in all. The bills below '
+            'come to more.'));
+    // A bill awaiting approval is not listed, and what the statement
+    // already counts for it (a payment approved on it, its reversal
+    // approved while it waits) is no money on a wrong bill.
+    final bWaits = FinTxn.fromMap('B', {...b.toMap(), 'approved': false});
+    expect(await line([a, bWaits]), '');
+    expect(await line([a, bWaits, paid('1', 'B', 37500)]), '');
+    expect(await line([a, bWaits, paid('1', 'B', 20000)]), '');
+    final revB = FinTxn(
+        voucher: VoucherType.journal,
+        date: DateTime(2026, 12, 4),
+        debitAccountId: kAccountsPayableId,
+        creditAccountId: 'cos_hotels',
+        amountPkr: 37500,
+        partyId: 'V1',
+        refNo: 'INV-B-COST-1-REV');
+    expect(await line([a, bWaits, revB]), '');
+    // Gone money beside a waiting bill is still said.
+    expect(
+        await line(
+            [a, bWaits, paid('1', 'B', 37500), paid('2', 'gone', 37500)]),
+        startsWith('We owe Hotel Co nothing, although bills are listed'));
+    // Every bill settled, the money of a voided bill still on the account:
+    // the line stands where the bills would be.
+    expect(await line([a, paid('1', 'A', 75000), paid('2', 'gone', 37500)]),
+        'Hotel Co is paid ahead by PKR 37,500 although no bill is open. '
+        'Look at its statement before paying.');
+    expect(await line([a, paid('1', 'A', 75000)]), '');
+  });
+
+  testWidgets('the vendor list shows the statement beside the bills when '
+      'they differ', (t) async {
+    t.view.physicalSize = const Size(1300, 1100);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        partiesProvider.overrideWith((ref) => Stream.value(const [
+              Party(id: 'V1', name: 'Hotel Co', type: 'vendor', code: 'VN-0001'),
+              Party(id: 'V2', name: 'Bus Co', type: 'vendor', code: 'VN-0002'),
+            ])),
+        finTxnsProvider.overrideWith(
+            (ref) => Stream.value([a, b, paid('2', 'gone', 37500)])),
+        finAccountsProvider.overrideWith((ref) => Stream.value(const <FinAccount>[])),
+        finPermsProvider.overrideWith((ref) => const FinanceUser(email: 'acc@x.test', admin: true)),
+      ],
+      child: MaterialApp(
+          theme: consoleTheme(cc, AppTheme.console),
+          home: const Scaffold(body: VendorPaymentDialog())),
+    ));
+    await t.pumpAndSettle();
+    expect(
+        find.text('2 unpaid bills · PKR 112,500 outstanding · statement '
+            'PKR 75,000'),
+        findsOneWidget);
+    expect(find.text('Nothing outstanding'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('the screen: search the vendor, tick two bills, one payment is '

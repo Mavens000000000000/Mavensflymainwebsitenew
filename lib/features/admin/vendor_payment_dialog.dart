@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show costReversalRef;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/vendor_payables.dart';
@@ -109,6 +110,41 @@ final vendorPaymentWriterProvider = Provider<VendorPaymentWriter>(
 String _day(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
+
+/// Rupees the statement has already taken off for bills that are not
+/// listed because they await approval: a payment approved on such a
+/// bill, earlier money counted on it, its reversal approved while it
+/// waits. The bills listed then come to more than the statement, and
+/// nothing is wrong.
+num _offStatementForWaiting(
+    List<VendorPayable> all, List<FinTxn> txns, String vendorId) {
+  num sum = 0;
+  for (final b in all) {
+    if (b.bill.approved) continue;
+    for (final p in b.shares) {
+      if (p.approved) sum += p.amountPkr;
+    }
+    sum += b.foreign ? b.earlier * b.bill.fxRate : b.earlier;
+  }
+  final reversalsOfWaiting = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.bill &&
+          !t.voided &&
+          !t.approved &&
+          t.partyId == vendorId)
+        costReversalRef(t.refNo),
+  };
+  for (final t in txns) {
+    if (t.voucher == VoucherType.journal &&
+        isLiveTxn(t) &&
+        t.partyId == vendorId &&
+        reversalsOfWaiting.contains(t.refNo)) {
+      sum += t.amountPkr;
+    }
+  }
+  return money2(sum);
+}
+
 num _num(String v) => parseAmount(v) ?? 0;
 String _amt(num v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
@@ -305,6 +341,9 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               if (!b.settled) b,
           ];
           final owed = open.fold<num>(0, (s, b) => s + b.outstandingPkr);
+          // The statement stands beside the bills when they differ:
+          // money of a gone bill, a bill or payment awaiting approval.
+          final owe = partyBalance(v, txns);
           return Material(
             color: Colors.transparent,
             child: ListTile(
@@ -312,10 +351,13 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               dense: true,
               leading: const Icon(Icons.storefront_outlined, size: 20),
               title: Text('${v.code.isEmpty ? '' : '${v.code} · '}${v.name}'),
-              subtitle: Text(open.isEmpty
-                  ? 'Nothing outstanding'
-                  : '${open.length} unpaid bill${open.length == 1 ? '' : 's'}'
-                      ' · ${moneyPkr(owed)} outstanding'),
+              subtitle: Text((open.isEmpty
+                      ? 'Nothing outstanding'
+                      : '${open.length} unpaid bill${open.length == 1 ? '' : 's'}'
+                          ' · ${moneyPkr(owed)} outstanding') +
+                  ((owed - owe).abs() <= 1
+                      ? ''
+                      : ' · statement ${moneyPkr(owe)}')),
               trailing: const Icon(Icons.chevron_right, size: 20),
               onTap: () => setState(() {
                 _vendor = v.id;
@@ -354,17 +396,34 @@ class _State extends ConsumerState<VendorPaymentDialog> {
     final listed = money2(open
         .where((b) => b.bill.approved)
         .fold<num>(0, (s, b) => s + b.outstandingPkr));
-    final overList = vendor == null || listed <= owe + 1
+    final offStatement =
+        vendor == null ? 0 : _offStatementForWaiting(all, txns, vendor.id);
+    final overList = vendor == null || listed <= owe + offStatement + 1
         ? ''
-        : owe > 0
-            ? 'We owe ${vendor.name} ${moneyPkr(owe)} in all. The bills below '
-                'come to more. Look at its statement before paying.'
-            : owe < 0
-                ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)}, although '
-                    'bills are listed below. Look at its statement before '
-                    'paying.'
-                : 'We owe ${vendor.name} nothing, although bills are listed '
-                    'below. Look at its statement before paying.';
+        : open.isEmpty
+            ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)} although no '
+                'bill is open. Look at its statement before paying.'
+            : owe > 0
+                ? 'We owe ${vendor.name} ${moneyPkr(owe)} in all. The bills '
+                    'below come to more. Look at its statement before paying.'
+                : owe < 0
+                    ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)}, '
+                        'although bills are listed below. Look at its '
+                        'statement before paying.'
+                    : 'We owe ${vendor.name} nothing, although bills are '
+                        'listed below. Look at its statement before paying.';
+    final overLine = overList.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(overList,
+                  key: const ValueKey('vpay-owe-less'),
+                  style: AppType.body(color: cc.warning)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+          );
     // One payment is in one currency: the first ticked bill sets it.
     final cur = ticked.isEmpty ? '' : ticked.first.currency;
     final foreign = ticked.isNotEmpty && ticked.first.foreign;
@@ -407,17 +466,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
         );
 
     final bills = Column(mainAxisSize: MainAxisSize.min, children: [
-      if (overList.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(overList,
-                key: const ValueKey('vpay-owe-less'),
-                style: AppType.body(color: cc.warning)
-                    .copyWith(fontWeight: FontWeight.w700)),
-          ),
-        ),
+      ?overLine,
       Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: DefaultTextStyle.merge(
@@ -641,6 +690,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                              ?overLine,
                               Text(
                                   all.isEmpty
                                       ? '${vendor.name} has no bill yet.'
