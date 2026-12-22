@@ -2367,17 +2367,21 @@ void showVoucherDialog(BuildContext context, VoucherType type,
                 // Until the form puts its summary at the side (1080),
                 // its lines reach the right edge and the cross lay over
                 // their own buttons ("Remove line" on a tablet), so there
-                // it has a strip of its own. One shape for all widths:
-                // with two, turning the phone built the form anew and
-                // lost every line typed.
-                final strip = box.maxWidth < 1080 ? 48.0 : 0.0;
+                // it has 48 px of its own: a strip above the form, or, on
+                // a phone held sideways, a column beside the lines. There
+                // the strip left nothing of the form once the keyboard was
+                // open. One shape for all sizes: with two, turning the
+                // phone built the form anew and lost every line typed.
+                final room = box.maxWidth < 1080 ? 48.0 : 0.0;
+                final sideways = box.maxWidth >= 600 && box.maxHeight < 420;
                 return Stack(children: [
                   Positioned.fill(
-                      top: strip,
-                      child: const JournalEntryScreen(inWindow: true)),
+                      top: sideways ? 0 : room,
+                      child: JournalEntryScreen(
+                          inWindow: true, crossBeside: sideways ? room : 0)),
                   Positioned(
-                    top: strip > 0 ? 0 : 6,
-                    right: strip > 0 ? 0 : 6,
+                    top: room > 0 ? 0 : 6,
+                    right: room > 0 ? 0 : 6,
                     child: IconButton(
                       key: const ValueKey('voucher-journal-close'),
                       tooltip: 'Close',

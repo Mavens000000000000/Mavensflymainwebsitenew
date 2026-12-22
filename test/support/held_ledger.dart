@@ -1,7 +1,9 @@
 /// A small ledger behind the real cloud_firestore API, for the journal
 /// window: collections read by equality, batches written whole. A test can
 /// hold a batch "on its way" ([HeldLedger.hold]), which is how a window
-/// closed during a post is tried. Nothing leaves the test process.
+/// closed during a post is tried, have it refused ([HeldLedger.refuse]),
+/// or let it land and lose the answer ([HeldLedger.loseAnswer]). Nothing
+/// leaves the test process.
 // ignore_for_file: depend_on_referenced_packages
 library;
 
@@ -15,8 +17,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 class HeldLedger {
   final docs = <String, Map<String, dynamic>>{};
+  final _onTheWay = <Map<String, Map<String, dynamic>>>[];
   Completer<void>? _gate;
   var _n = 0;
+
+  /// Thrown by a batch instead of landing, as the rules do for a closed
+  /// month or a missing right ([denied]).
+  Object? refuse;
+
+  /// Thrown by a batch that did land.
+  Object? loseAnswer;
+
+  /// Thrown by a look-up, as without a connection.
+  Object? failLookUp;
+
+  /// As in the browser, a look-up also shows this page's own writes that
+  /// the server has not answered yet. Off when a test plays two people.
+  bool ownWritesSeen = true;
+
+  static final denied = FirebaseException(
+      plugin: 'cloud_firestore', code: 'permission-denied');
 
   /// Fires after every write.
   final changes = StreamController<void>.broadcast();
@@ -30,10 +50,23 @@ class HeldLedger {
   void clear() {
     release();
     docs.clear();
+    refuse = loseAnswer = failLookUp = null;
+    ownWritesSeen = true;
   }
 
-  List<MapEntry<String, Map<String, dynamic>>> col(String path) => [
-        for (final e in docs.entries)
+  List<MapEntry<String, Map<String, dynamic>>> col(String path) =>
+      _in(docs, path);
+
+  List<MapEntry<String, Map<String, dynamic>>> _look(String path) => _in({
+        ...docs,
+        if (ownWritesSeen)
+          for (final sets in _onTheWay) ...sets,
+      }, path);
+
+  List<MapEntry<String, Map<String, dynamic>>> _in(
+          Map<String, Map<String, dynamic>> all, String path) =>
+      [
+        for (final e in all.entries)
           if (e.key.startsWith('$path/') &&
               !e.key.substring(path.length + 1).contains('/'))
             e,
@@ -73,13 +106,14 @@ class _Query extends QueryPlatform {
   @override
   Future<QuerySnapshotPlatform> get(
       [GetOptions options = const GetOptions()]) async {
+    if (fs.led.failLookUp != null) throw fs.led.failLookUp!;
     final wants = parameters['where'] as List? ?? const [];
     bool hit(Map<String, dynamic> m) => wants.every((c) {
           final f = c[0];
           return m[f is FieldPath ? f.components.join('.') : '$f'] == c[2];
         });
     return QuerySnapshotPlatform([
-      for (final e in fs.led.col(path))
+      for (final e in fs.led._look(path))
         if (hit(e.value))
           DocumentSnapshotPlatform(fs, e.key, Map.of(e.value),
               InternalSnapshotMetadata(
@@ -109,9 +143,14 @@ class _Batch extends WriteBatchPlatform {
       _sets[documentPath] = data;
   @override
   Future<void> commit() async {
-    await fs.led._gate?.future;
-    fs.led.docs.addAll(_sets);
-    fs.led.changes.add(null);
+    final led = fs.led;
+    led._onTheWay.add(_sets);
+    await led._gate?.future;
+    led._onTheWay.remove(_sets);
+    if (led.refuse != null) throw led.refuse!;
+    led.docs.addAll(_sets);
+    led.changes.add(null);
+    if (led.loseAnswer != null) throw led.loseAnswer!;
   }
 }
 
