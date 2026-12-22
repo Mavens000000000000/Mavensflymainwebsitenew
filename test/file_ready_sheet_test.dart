@@ -300,7 +300,11 @@ void main() {
         ]),
         throwsA(anything));
     await t.pumpAndSettle();
-    expect(find.textContaining('Could not'), findsOneWidget);
+    // The file was built; only the hand-over failed, and the words say
+    // which (the build has its own "Could not build the spreadsheet").
+    expect(find.text('Could not start the download of x.xlsx. Try again.'),
+        findsOneWidget);
+    expect(find.textContaining('Could not build'), findsNothing);
     fake.downloadFails = false;
     await exportSheet('y.csv', ['A'], [
       ['1']

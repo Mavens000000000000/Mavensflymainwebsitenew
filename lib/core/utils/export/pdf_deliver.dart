@@ -207,8 +207,9 @@ bool _pdfInFlight = false;
 /// the public site's deferred loads): same contract, but through the
 /// root messenger so it works from the many `onPressed` handlers that
 /// have no useful `BuildContext` of their own. [deliverPdf] replaces
-/// the "Preparing…" message with "Saved …" on success; on failure its
-/// own message is replaced by the plain one here — either way the
+/// the "Preparing…" message with "Download started …" once the browser
+/// has the file (on a phone, with the "Your file is ready" sheet); on
+/// failure its own message is replaced by the plain one here — either way the
 /// operator is never left guessing. A job that ends without a message
 /// of its own (a preview opened, a print dialog closed) takes the
 /// "Preparing…" message down: the document is ready, so the word is
@@ -403,8 +404,8 @@ final _fileName = RegExp(r'\b[\w\-]+(?:\.[\w\-]+)*'
 /// print had finished. Taking it down is not a plain "hide": the
 /// messenger can only hide whichever message is current, and by the
 /// time a job ends that may be somebody else's — the job's own
-/// "Saved …", an Undo offer from the screen behind, a message still
-/// waiting its turn ahead of this one. So the message watches itself.
+/// "Download started …", an Undo offer from the screen behind, a message
+/// still waiting its turn ahead of this one. So the message watches itself.
 /// It notes the moment it is first drawn (only the current message is
 /// drawn) and the moment the messenger removes it, and [takeDown]
 /// hides the current message only between those two.

@@ -57,6 +57,15 @@ void main() {
         isTrue);
   });
 
+  test('the browser and VM spreadsheet helpers share one body', () {
+    // The VM tests run the stub; the browser runs the web file. Only the
+    // header comment (which names the other file) may differ, so what
+    // the tests prove is what the browser gets.
+    String body(String src) => src.substring(src.indexOf('library;'));
+    expect(body(csvWeb), body(csvStub));
+    expect(body(csvWeb).length, greaterThan(200));
+  });
+
   test('nowhere else in lib/ hands a file to the browser by itself', () {
     for (final f
         in Directory('lib').listSync(recursive: true).whereType<File>()) {
@@ -75,8 +84,12 @@ void main() {
   });
 
   test('no screen claims a file was saved before the browser took it', () {
-    final claim = RegExp(r"Saved [^']*to your downloads|saved to your downloads"
-        r"|(is|are) in your downloads|'Exported ");
+    // "is downloaded" is not in the list: file_viewer.dart describes, in a
+    // comment, a picture that is downloaded instead of shown.
+    final claim = RegExp(
+        r'''Saved [^']*to your downloads|saved to your downloads'''
+        r'''|(is|are) in your downloads|["']Exported |been downloaded'''
+        r'''|saved to [Dd]ownloads''');
     for (final f
         in Directory('lib').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart')) continue;

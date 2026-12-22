@@ -46,8 +46,13 @@ bool get isHomeScreenApp {
 /// How long a file's temporary address (its blob: URL) stays valid after
 /// the console hands it to the browser. A "Save as" window, the iPhone's
 /// "Do you want to download?" question, a virus scan and a slow disk all
-/// fit inside five minutes; an address costs nothing beyond bytes that are
-/// alive anyway, and closing the page frees it in any case.
+/// fit inside five minutes. The address is not free: the browser keeps a
+/// second copy of the file's bytes for as long as it is registered (a
+/// Blob is a copy, not a view), which for the console's files is small,
+/// and closing the page frees it in any case. Safari keeps its own hold
+/// on the file while its "Do you want to download?" question is open
+/// (WebKit, PolicyChecker::extendBlobURLLifetimeIfNecessary), so a slow
+/// answer there does not depend on this clock.
 const Duration kBlobKeepAlive = Duration(minutes: 5);
 
 const String _pdfMime = 'application/pdf';

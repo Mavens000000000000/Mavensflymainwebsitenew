@@ -78,8 +78,8 @@ Future<void> showFileReady({
         error: true);
     return;
   }
-  // The job's "Preparing…" message has nothing left to say (on the
-  // public website no "Saved" message comes to replace it).
+  // The job's "Preparing…" message has nothing left to say: the sheet
+  // speaks now, and no "Download started" message comes to replace it.
   rootMessengerKey.currentState?.hideCurrentSnackBar();
   final look = fileReadyTheme;
   await showDialog<void>(

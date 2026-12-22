@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../app_messenger.dart';
+import 'csv_download_stub.dart'
+    if (dart.library.js_interop) 'csv_download_web.dart';
 import 'file_ready_sheet.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -54,24 +58,34 @@ Future<void> exportSheet(
   showRootSnack('Preparing the spreadsheet…',
       duration: const Duration(seconds: 20));
   try {
-    await exportXlsx(
-      base,
-      XlsxSheet(
+    // Building the file and handing it to the browser are two steps that
+    // fail for different reasons, so each has its own words (the
+    // deliverPdf pattern): a download that could not start is never
+    // blamed on the build. Plain words only, no raw exception text for
+    // the operator. Both rethrow after the message, so a caller that
+    // awaits — AppTable shows its own "Download started" line only on
+    // success — never claims a failed export worked.
+    final Uint8List bytes;
+    try {
+      bytes = buildXlsx(XlsxSheet(
         name: safeSheetName(sheetName ?? _sheetNameFrom(base)),
         title: title ?? '',
         headers: headers,
         rows: rows,
         types: types ?? inferTypes(headers, rows),
-      ),
-    );
-  } catch (_) {
-    // Plain words only — no raw exception text for the operator.
-    // Rethrown after the message (the deliverPdf pattern) so a caller
-    // that awaits — AppTable shows its own "Exported N rows" only on
-    // success — never claims a failed export worked.
-    showRootSnack('Could not build the spreadsheet. Please try again.',
-        error: true);
-    rethrow;
+      ));
+    } catch (_) {
+      showRootSnack('Could not build the spreadsheet. Please try again.',
+          error: true);
+      rethrow;
+    }
+    try {
+      await downloadBytesFile(name, bytes, _xlsxMime);
+    } catch (_) {
+      showRootSnack('Could not start the download of $name. Try again.',
+          error: true);
+      rethrow;
+    }
   } finally {
     _sheetInFlight = false;
   }
@@ -83,6 +97,9 @@ Future<void> exportSheet(
         'shows when it is complete.');
   }
 }
+
+const String _xlsxMime =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /// `mavensfly-leads-2026-08-24` → `Leads`. A tab called
 /// `mavensfly-leads-2026-08-24` is 26 characters of noise on a tab that

@@ -19,6 +19,9 @@ Future<bool> openBytesInNewTab(
 void saveBytesNow(Uint8List bytes, String filename, String mime) {}
 
 /// Non-web: the platform share/save sheet stands in for the download list.
+/// [mime] is not carried: Printing.sharePdf offers every file as a PDF.
+/// Harmless while the console ships on the web only (tests replace
+/// [fileHandOver]); a native client needs a share with the real type.
 Future<void> downloadBytesNow(Uint8List bytes, String filename, String mime) =>
     Printing.sharePdf(bytes: bytes, filename: filename);
 
