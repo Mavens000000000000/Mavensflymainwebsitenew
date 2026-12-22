@@ -65,6 +65,7 @@ import 'package:mavensfly/features/admin/widgets/file_viewer.dart';
 import 'package:mavensfly/features/admin/widgets/pdf_menu_button.dart';
 import 'package:mavensfly/features/admin/widgets/send_email_dialog.dart';
 
+import 'support/console_look.dart';
 import 'support/test_output.dart';
 
 // ── Pictures ───────────────────────────────────────────────────────────
@@ -131,6 +132,7 @@ Widget _app(Widget home, {List overrides = const []}) =>
           scaffoldMessengerKey: rootMessengerKey,
           navigatorKey: rootNavigatorKey,
           theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          builder: consoleLookBuilder,
           home: home,
         ),
       ),
@@ -1042,6 +1044,7 @@ void main() {
               debugShowCheckedModeBanner: false,
               scaffoldMessengerKey: rootMessengerKey,
               theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+              builder: consoleLookBuilder,
               home: Scaffold(
                 body: Builder(builder: (c) {
                   container = ProviderScope.containerOf(c);

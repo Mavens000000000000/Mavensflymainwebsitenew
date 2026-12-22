@@ -60,6 +60,7 @@ import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/staff_access_problem.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
+import 'support/console_look.dart';
 import 'support/ops_sample_days.dart';
 import 'support/test_output.dart';
 
@@ -460,6 +461,7 @@ Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          builder: consoleLookBuilder,
           home: home,
         ),
       ),

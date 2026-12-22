@@ -79,6 +79,7 @@ import 'package:mavensfly/features/admin/widgets/admin_quotation_button.dart';
 import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
+import 'support/console_look.dart';
 import 'support/made_up_bills.dart';
 import 'support/test_output.dart';
 
@@ -845,6 +846,7 @@ Widget _host(StaffMember me, Widget child) => _scope(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          builder: consoleLookBuilder,
           home: Scaffold(body: child),
         ),
       ),

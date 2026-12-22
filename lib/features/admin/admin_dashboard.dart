@@ -58,6 +58,7 @@ import 'console_help.dart';
 import 'reports_hub.dart';
 import 'visa_travel_report.dart';
 import 'widgets/admin_nav_config.dart';
+import 'widgets/admin_responsive.dart';
 import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
 import 'quotation/quotation_adapter.dart' show warmQuotationPdf;
@@ -604,16 +605,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     return ListenableBuilder(
       listenable: Listenable.merge([consoleBrightness, portalWorkspace]),
       builder: (context, _) {
-        final theme = consoleTheme(cc, Theme.of(context));
-        // On a phone a dialog uses the screen: the default 40px side
-        // margins left forms a strip 300px wide.
-        final phone = MediaQuery.sizeOf(context).width < 600;
-        final look = phone
-            ? theme.copyWith(
-                dialogTheme: theme.dialogTheme.copyWith(
-                    insetPadding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 16)))
-            : theme;
+        final look = consoleLook(context);
         // The "Your file is ready" sheet opens on the app's root
         // navigator, outside this Theme: it takes the console's look
         // from here.

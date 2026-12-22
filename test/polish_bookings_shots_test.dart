@@ -65,6 +65,7 @@ import 'package:mavensfly/features/admin/umrah_voucher_action.dart';
 import 'package:mavensfly/features/admin/visa_travel_report.dart';
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart';
 
+import 'support/console_look.dart';
 import 'support/fake_ops_writer.dart';
 import 'support/ops_sample_days.dart';
 import 'support/test_output.dart';
@@ -208,6 +209,7 @@ Widget _app(Widget body, {List<dynamic> overrides = const []}) =>
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: consoleTheme(cc, AppTheme.console),
+          builder: consoleLookBuilder,
           home: Scaffold(body: body),
         ),
       ),
