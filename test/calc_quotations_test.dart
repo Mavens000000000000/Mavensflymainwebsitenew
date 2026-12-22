@@ -1003,4 +1003,74 @@ void main() {
     expect(plain.nights, 2);
     expect(calendarDaysBetween(DateTime(2027, 3, 29), DateTime(2027, 3, 27)), -2);
   });
+
+  // Release 23 review, minor 4b: the builder said "Daily ROE of today"
+  // also when no rate was saved today and a 40-day-old one was used.
+  // It names the rate's day now and warns when it is not today's. Only
+  // a NEW quotation reads Daily ROE (a draft keeps its own rate), so
+  // the builder is opened fresh here and walked to its Price summary.
+  group('the ROE box says which day its Daily ROE is of', () {
+    Future<void> pumpNew(
+        WidgetTester t, Future<FxStamp> Function(String) dailyRate) async {
+      t.view.physicalSize = const Size(1600, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final mem = <String, String>{};
+      await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: AdminQuotationBuilder(
+        viewer: const StaffMember(
+            email: 'rep@example.test',
+            name: 'Imaginary Rep',
+            department: Department.superAdmin),
+        header: const QuotationHeader(preparedBy: 'Imaginary Rep'),
+        adapter: _Fake({}),
+        draftStore: QuotationDraftStore(
+            read: (k) => mem[k], write: (k, v) => mem[k] = v),
+        loadAgents: () async => const [],
+        dailyRate: dailyRate,
+      ))));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Price summary'));
+      await t.pumpAndSettle();
+      expect(_texts(t), contains('ROE (1 SAR = PKR)'),
+          reason: 'the Price summary step is open');
+    }
+
+    testWidgets('today\'s rate: "Daily ROE of today", and no warning',
+        (t) async {
+      await pumpNew(
+          t,
+          (c) async => FxStamp(
+              currency: c,
+              rate: '280',
+              source: 'daily',
+              rateDate: pkDayOf(DateTime.now())));
+      final texts = _texts(t);
+      expect(texts,
+          contains('Daily ROE of today. Per quotation — freezes on save.'));
+      expect(texts.any((s) => s.startsWith('No Daily ROE is saved for today')),
+          isFalse);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('an older rate is named with its day, with a warning',
+        (t) async {
+      await pumpNew(
+          t,
+          (c) async => FxStamp(
+              currency: c, rate: '280', source: 'daily', rateDate: '2026-11-12'));
+      final texts = _texts(t);
+      expect(
+          texts,
+          contains(
+              'Daily ROE of 12 Nov 2026. Per quotation — freezes on save.'));
+      expect(
+          texts,
+          contains('No Daily ROE is saved for today. The newest one, of '
+              '12 Nov 2026, is in the box: check it before saving.'));
+      expect(texts.any((s) => s.contains('Daily ROE of today')), isFalse);
+      expect(t.takeException(), isNull);
+    });
+  });
 }

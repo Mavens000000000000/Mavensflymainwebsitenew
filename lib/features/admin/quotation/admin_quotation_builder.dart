@@ -219,7 +219,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _roeTouched = false;
   int _roeSeed = 0;
 
-  /// A new quotation starts at today's SAR rate from Daily ROE.
+  /// A new quotation starts at the SAR rate from Daily ROE: today's, or
+  /// the newest one saved before today. That one is named with its day
+  /// and comes with a warning, so nobody prices on a 40-day-old rate
+  /// believing it is today's (release 23 review, minor 4b).
   Future<void> _loadDailyRoe() async {
     try {
       final s = await widget.dailyRate('SAR');
@@ -231,8 +234,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       }
       setState(() {
         _roe = s.value;
-        _roeOfToday = true;
+        _roeFromDaily = true;
+        _roeDate = s.rateDate;
         _roeSeed++;
+        if (!_roeIsToday) {
+          _roeWarning = 'No Daily ROE is saved for today. The newest one, '
+              'of ${_roeDayWords()}, is in the box: check it before saving.';
+        }
       });
     } catch (_) {
       if (mounted && !_roeTouched) {
@@ -242,10 +250,30 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     }
   }
 
-  /// Where the ROE in the box came from: today's Daily ROE, or the
-  /// built-in figure with the reason why.
-  bool _roeOfToday = false;
+  /// Where the ROE in the box came from: Daily ROE (of the day in
+  /// [_roeDate], yyyy-mm-dd as the server stamps it), or the built-in
+  /// figure with the reason why.
+  bool _roeFromDaily = false;
+  String _roeDate = '';
   String _roeWarning = '';
+
+  /// A rate the server gave without a day (a standing rate) is the one
+  /// in force today.
+  bool get _roeIsToday =>
+      _roeDate.isEmpty || _roeDate == pkDayOf(DateTime.now());
+
+  /// The rate's day as "12 Nov 2026".
+  String _roeDayWords() {
+    final d = DateTime.tryParse(_roeDate);
+    return d == null ? _roeDate : DateFormat('d MMM yyyy').format(d);
+  }
+
+  /// The first words under the ROE box while it holds the rate as read.
+  String get _roeFromWords => !_roeFromDaily || _roeTouched
+      ? ''
+      : _roeIsToday
+          ? 'Daily ROE of today. '
+          : 'Daily ROE of ${_roeDayWords()}. ';
   String _roeText() =>
       _roe == _roe.roundToDouble() ? '${_roe.round()}' : '$_roe';
 
@@ -5377,8 +5405,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 ),
                 if (_roeWarning.isNotEmpty && !_roeTouched)
                   _errorText(_roeWarning),
-                _helperText('${_roeOfToday && !_roeTouched ? 'Daily ROE of '
-                    'today. ' : ''}Per quotation — freezes on save.'),
+                _helperText('${_roeFromWords}Per quotation — freezes on save.'),
                 if (_roeInvalid)
                   _errorText(
                     'Enter the ROE as a number above 0 — e.g. 74.50. '

@@ -1006,12 +1006,20 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
             'New quotation',
             () => _openNewQuotation(context, me, visible, drawer: false)),
     ];
+    // On a phone the drawer closes FIRST, and only then does _go ask
+    // "Leave without saving?". The other way round, the close meant for
+    // the drawer took the question away in the same moment it opened,
+    // and the menu was dead once a narration was typed in Journal Entry
+    // (release 23 review, major 1).
+    Future<void> closeDrawer() async {
+      await Navigator.of(context).maybePop();
+    }
     AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(
           items: navItems,
           selected: index,
-          onSelect: (i) {
-            _go(i);
-            if (drawer) Navigator.of(context).maybePop(); // close drawer
+          onSelect: (i) async {
+            if (drawer) await closeDrawer();
+            if (mounted) await _go(i);
           },
           onNewQuotation: () =>
               _openNewQuotation(context, me, visible, drawer: drawer),
@@ -1023,11 +1031,13 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           workspaceLabel: workspace == Workspace.ceo
               ? 'CEO · Super Admin'
               : workspace.label,
-          // Offered only to a login that has somewhere else to go.
+          // Offered only to a login that has somewhere else to go. It
+          // asks about typed work like every other way off a screen.
           onSwitchWorkspace: allowedWorkspaces.length > 1
-              ? () {
-                  if (drawer) Navigator.of(context).maybePop();
-                  setPortalWorkspace(null);
+              ? () async {
+                  if (drawer) await closeDrawer();
+                  if (!context.mounted) return;
+                  if (await mayLeaveScreen(context)) setPortalWorkspace(null);
                 }
               : null,
           // Raising a quotation is Sales & Operations work; the CEO

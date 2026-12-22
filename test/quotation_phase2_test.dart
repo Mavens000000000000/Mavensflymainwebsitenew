@@ -571,6 +571,10 @@ void main() {
     expect(find.textContaining('Sample Customer'), findsWidgets);
     expect(find.text('Continue building'), findsOneWidget);
     expect(find.textContaining('Step 2 of 8'), findsOneWidget);
+    // The Drafts tile counts saved drafts; the autosaved one is said
+    // beside the figure, not as part of it (release 23 review, minor 4a).
+    expect(find.text('and 1 autosaved'), findsOneWidget);
+    expect(find.textContaining('incl. '), findsNothing);
 
     // Discard asks first since 5 December (b4968db2): one mis-tap
     // under "Continue building" must not lose a quotation in
