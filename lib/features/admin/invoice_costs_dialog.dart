@@ -25,12 +25,15 @@ import '../../data/invoice_service_lines.dart'
         HotelRateMode,
         costUnitsOnInvoiceLine,
         hotelModeCalculation,
+        hotelModeOfInvoiceLine,
         hotelModeTotal,
+        hotelStayFacts,
         isHotelLine,
         isTransportLine,
         nightsOnInvoiceLine,
         personsOnInvoiceLine,
         roomsOnInvoiceLine,
+        roomsStatedOnInvoiceLine,
         travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -277,7 +280,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _service = service;
     _error = null;
     _editing = null;
-    _hotelMode = HotelRateMode.perPerson;
+    // The window opens in the basis the invoice line was sold in
+    // (owner, 22 Dec): a hotel sold per room per night is costed per
+    // room per night unless Accounts taps another button. A line
+    // that does not say its basis opens as it always did.
+    _hotelMode = hotelModeOfInvoiceLine(widget.invoice.items[i]) ??
+        HotelRateMode.perPerson;
   });
 
   /// True when [l] is the one cost of a single-service line, which
@@ -365,6 +373,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   int get _hotelNights =>
       _line == null ? 1 : nightsOnInvoiceLine(widget.invoice.items[_line!]);
 
+  /// Rooms, nights and persons as the line itself states them (0 when
+  /// it does not), for the words; the sums use [_hotelRooms],
+  /// [_hotelNights] and [_hotelPersons], which answer at least 1.
+  String _stayFactsOf(InvoiceItem item) => hotelStayFacts(
+      rooms: roomsStatedOnInvoiceLine(item),
+      nights: nightsOnInvoiceLine(item),
+      persons: personsOnInvoiceLine(item));
+
   /// The bill total for one line in the form's own terms: a hotel
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
@@ -420,6 +436,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       ? 'per $_unitWord'
       : switch (_hotelMode) {
           HotelRateMode.perPerson => 'per person per night',
+          HotelRateMode.perPersonStay => 'per person for the stay',
           HotelRateMode.perRoomNight => 'per room per night',
           HotelRateMode.total => 'for the stay, on each line',
         };
@@ -902,6 +919,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         style: AppType.bodySmall(color: cc.textSecondary),
                       ),
                     ],
+                    // A hotel line's rooms, nights and persons, in sight
+                    // on the row itself (owner, 22 Dec).
+                    if (isHotelLine(item)) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        _stayFactsOf(item),
+                        key: ValueKey('cost-line-stay-$i'),
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       [
@@ -1292,33 +1319,44 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       ),
                     ),
                   if (_isHotel) ...[
-                    SegmentedButton<HotelRateMode>(
-                      key: const ValueKey('cost-hotel-mode'),
-                      segments: const [
-                        ButtonSegment(
-                            value: HotelRateMode.perPerson,
-                            label: Text('Per person / night')),
-                        ButtonSegment(
-                            value: HotelRateMode.perRoomNight,
-                            label: Text('Per room / night')),
-                        ButtonSegment(
-                            value: HotelRateMode.total,
-                            label: Text('Total')),
-                      ],
-                      selected: {_hotelMode},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (v) =>
-                              setState(() => _hotelMode = v.single),
+                    // Four bases, the same words as the invoice form.
+                    // Scrolls sideways on a phone so the fourth button
+                    // is a swipe away, never an overflow.
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SegmentedButton<HotelRateMode>(
+                        key: const ValueKey('cost-hotel-mode'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                              value: HotelRateMode.perPerson,
+                              label: Text('Per person / night')),
+                          ButtonSegment(
+                              value: HotelRateMode.perPersonStay,
+                              label: Text('Per person / stay')),
+                          ButtonSegment(
+                              value: HotelRateMode.perRoomNight,
+                              label: Text('Per room / night')),
+                          ButtonSegment(
+                              value: HotelRateMode.total,
+                              label: Text('Total')),
+                        ],
+                        selected: {_hotelMode},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (v) =>
+                                setState(() => _hotelMode = v.single),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(
                           top: 4, bottom: AppSpace.sm),
+                      // The rooms, nights and persons are the invoice
+                      // line's own: the bill mirrors the line, and a
+                      // box here would let the two disagree.
                       child: Text(
-                        '$_hotelPersons person${_hotelPersons == 1 ? '' : 's'}'
-                        ' · $_hotelRooms room${_hotelRooms == 1 ? '' : 's'}'
-                        ' · $_hotelNights night${_hotelNights == 1 ? '' : 's'}'
-                        ' on this line',
+                        '${_stayFactsOf(inv.items[_line!])} (from the '
+                        'invoice line; change them on the line, not here)',
                         key: const ValueKey('cost-hotel-facts'),
                         style:
                             AppType.bodySmall(color: cc.textSecondary),
@@ -1479,6 +1517,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                 ? switch (_hotelMode) {
                                     HotelRateMode.perPerson =>
                                       'Per person per night ($_currency) *',
+                                    HotelRateMode.perPersonStay =>
+                                      'Per person for the stay ($_currency) *',
                                     HotelRateMode.perRoomNight =>
                                       'Per room per night ($_currency) *',
                                     HotelRateMode.total =>

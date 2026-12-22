@@ -199,7 +199,11 @@ void main() {
     await t.tap(find.byKey(const ValueKey('cost-line-1')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('cost-hotel-mode')), findsOneWidget);
-    expect(find.textContaining('4 persons · 1 room · 4 nights'),
+    // The rooms, nights and persons come from the invoice line and are
+    // said so (owner, 22 Dec).
+    expect(
+        find.textContaining(
+            'Rooms 1 · Nights 4 · Persons 4 (from the invoice line'),
         findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('cost-amount')), '2500');
     await t.pumpAndSettle();

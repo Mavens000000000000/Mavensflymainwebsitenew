@@ -141,11 +141,15 @@ class _ServiceFormState extends State<_ServiceForm> {
   TravelPackage? _package;
   String? _error;
 
-  /// Hotel rate modes (owner, 20 Dec): per person sharing, per room
-  /// per night, or total — for the selling price and, separately,
-  /// for the vendor cost. The per-person option is back.
+  /// Hotel rate modes (owner, 20 and 22 Dec): per person per night
+  /// (sharing), per person for the stay, per room per night, or total
+  /// — for the selling price and, separately, for the vendor cost.
+  /// The cost follows the selling basis until the clerk taps a cost
+  /// button of their own: a hotel sold per room per night is costed
+  /// per room per night.
   HotelRateMode _hotelMode = HotelRateMode.perRoomNight;
-  HotelRateMode _hotelCostMode = HotelRateMode.perPerson;
+  HotelRateMode? _hotelCostModePicked;
+  HotelRateMode get _hotelCostMode => _hotelCostModePicked ?? _hotelMode;
 
   int get _hotelNights {
     final inD = _dates['checkIn'], outD = _dates['checkOut'];
@@ -154,25 +158,111 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   int get _hotelRooms => _count('rooms') < 1 ? 1 : _count('rooms');
 
-  /// What the entered hotel selling rate multiplies by.
-  int get _hotelSellMultiplier => switch (_hotelMode) {
+  /// What a hotel rate entered in [mode] multiplies by.
+  int _hotelMultiplier(HotelRateMode mode) => switch (mode) {
         HotelRateMode.perPerson => (_persons < 1 ? 1 : _persons) * _hotelNights,
+        HotelRateMode.perPersonStay => _persons < 1 ? 1 : _persons,
         HotelRateMode.perRoomNight => _hotelRooms * _hotelNights,
         HotelRateMode.total => 1,
       };
 
+  /// What the entered hotel selling rate multiplies by.
+  int get _hotelSellMultiplier => _hotelMultiplier(_hotelMode);
+
   /// What the entered hotel cost multiplies by.
-  int get _hotelCostMultiplier => switch (_hotelCostMode) {
-        HotelRateMode.perPerson => (_persons < 1 ? 1 : _persons) * _hotelNights,
-        HotelRateMode.perRoomNight => _hotelRooms * _hotelNights,
-        HotelRateMode.total => 1,
-      };
+  int get _hotelCostMultiplier => _hotelMultiplier(_hotelCostMode);
 
   String get _hotelCostUnitWord => switch (_hotelCostMode) {
         HotelRateMode.perPerson => 'person per night',
+        HotelRateMode.perPersonStay => 'person for the stay',
         HotelRateMode.perRoomNight => 'room per night',
         HotelRateMode.total => 'stay (total)',
       };
+
+  /// The four rate bases, the same words on the selling row and the
+  /// cost row (and in Costs and vendors). Scrolls sideways on a phone
+  /// so the fourth button is a swipe away, never an overflow.
+  Widget _hotelModeButtons({
+    required Key key,
+    required HotelRateMode selected,
+    required ValueChanged<HotelRateMode> onChanged,
+  }) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SegmentedButton<HotelRateMode>(
+          key: key,
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+                value: HotelRateMode.perPerson,
+                label: Text('Per person / night')),
+            ButtonSegment(
+                value: HotelRateMode.perPersonStay,
+                label: Text('Per person / stay')),
+            ButtonSegment(
+                value: HotelRateMode.perRoomNight,
+                label: Text('Per room / night')),
+            ButtonSegment(value: HotelRateMode.total, label: Text('Total')),
+          ],
+          selected: {selected},
+          onSelectionChanged: (v) => onChanged(v.single),
+        ),
+      );
+
+  /// Under the Rooms box: how many rooms the guests need in the room
+  /// type typed, offered with one button and never written by itself.
+  /// A type that says nothing about sharing (Suite, Deluxe) asks
+  /// instead, once the party is more than a couple and Rooms still
+  /// reads 1.
+  List<Widget> _roomsHelper() {
+    final type = _ctrl('roomType')
+        .text
+        .trim()
+        .replaceAll(RegExp(r'\s+rooms?$', caseSensitive: false), '');
+    final needed = roomsNeeded(_persons, type);
+    final rooms = _count('rooms');
+    if (needed != null && rooms < needed) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
+          child: Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                  '$_persons guest${_persons == 1 ? '' : 's'} in $type rooms '
+                  '${_persons == 1 ? 'needs' : 'need'} $needed '
+                  'room${needed == 1 ? '' : 's'}',
+                  key: const ValueKey('svc-rooms-needed'),
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+              OutlinedButton(
+                key: const ValueKey('svc-rooms-use'),
+                onPressed: () => setState(() {
+                  _ctrl('rooms').text = '$needed';
+                  _error = null;
+                }),
+                child: Text('Use $needed'),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    if (needed == null && _persons > 2 && rooms == 1) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
+          child: Text(
+              'How many rooms? (Room type is not Single, Double, Triple, '
+              'Quad or Quint, so nothing is suggested)',
+              key: const ValueKey('svc-rooms-question'),
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ),
+      ];
+    }
+    return const [];
+  }
 
   /// The vendor chosen in the COST AND MARGIN box, if any.
   final _vendorName = TextEditingController();
@@ -639,6 +729,17 @@ class _ServiceFormState extends State<_ServiceForm> {
           ? _hotelCostUnitWord
           : 'person';
 
+  /// [n] units in words: "60 persons for the stay", "15 rooms per
+  /// night", "3 vehicles" (the first word takes the plural).
+  String _unitsWords(int n) {
+    if (n == 1) return _unitWord;
+    final parts = _unitWord.split(' ');
+    return [
+      '${parts.first}s',
+      ...parts.skip(1),
+    ].join(' ');
+  }
+
   /// The vendor cost entered in the box, or why it cannot post yet.
   /// No vendor chosen is not a problem: price only, as before.
   ({ServiceCostLink? cost, String? problem}) _vendorCost() {
@@ -771,20 +872,10 @@ class _ServiceFormState extends State<_ServiceForm> {
             ),
           ],
           if (_isHotel) ...[
-            SegmentedButton<HotelRateMode>(
+            _hotelModeButtons(
               key: const ValueKey('svc-hotel-cost-mode'),
-              segments: const [
-                ButtonSegment(
-                    value: HotelRateMode.perPerson, label: Text('Per person')),
-                ButtonSegment(
-                    value: HotelRateMode.perRoomNight,
-                    label: Text('Per room / night')),
-                ButtonSegment(
-                    value: HotelRateMode.total, label: Text('Total')),
-              ],
-              selected: {_hotelCostMode},
-              onSelectionChanged: (v) =>
-                  setState(() => _hotelCostMode = v.single),
+              selected: _hotelCostMode,
+              onChanged: (m) => setState(() => _hotelCostModePicked = m),
             ),
             const SizedBox(height: AppSpace.sm),
           ],
@@ -827,7 +918,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                       : 'Cost $_cur ${MoneyFormat().format(p.totalCost)} '
                           'per $_unitWord  ·  Selling $_cur '
                           '${MoneyFormat().format(p.selling)} per $_unitWord'
-                          '${_units > 0 ? ' × $_units $_unitWord${_units == 1 ? '' : 's'} = $_cur ${MoneyFormat().format(money2(p.selling * _units))}' : ''}',
+                          '${_units > 0 ? ' × $_units ${_unitsWords(_units)} = $_cur ${MoneyFormat().format(money2(p.selling * _units))}' : ''}',
                   key: const ValueKey('svc-pricing-result'),
                   style: AppType.bodySmall(
                           color: p == null ? cc.textSecondary : cc.textPrimary)
@@ -1181,6 +1272,7 @@ class _ServiceFormState extends State<_ServiceForm> {
               _text('roomType', 'Room type', hint: 'Double, Quad…'),
               _text('rooms', 'Rooms', initial: '1', number: true),
             ]),
+            ..._roomsHelper(),
             _row([
               _pick('mealPlan', 'Meal plan', kMealPlans),
               _text('guests', 'Adults', number: true),
@@ -1199,21 +1291,10 @@ class _ServiceFormState extends State<_ServiceForm> {
             _pricing('hotel rate', () => [_ctrl('rate')],
                 applyFactor: () =>
                     _hotelCostMultiplier / _hotelSellMultiplier),
-            SegmentedButton<HotelRateMode>(
+            _hotelModeButtons(
               key: const ValueKey('svc-hotel-mode'),
-              segments: const [
-                ButtonSegment(
-                    value: HotelRateMode.perPerson,
-                    label: Text('Per person (sharing)')),
-                ButtonSegment(
-                    value: HotelRateMode.perRoomNight,
-                    label: Text('Per room per night')),
-                ButtonSegment(
-                    value: HotelRateMode.total, label: Text('Total')),
-              ],
-              selected: {_hotelMode},
-              onSelectionChanged: (v) =>
-                  setState(() => _hotelMode = v.single),
+              selected: _hotelMode,
+              onChanged: (m) => setState(() => _hotelMode = m),
             ),
             const SizedBox(height: AppSpace.sm),
             _row([
@@ -1222,6 +1303,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                   switch (_hotelMode) {
                     HotelRateMode.perPerson =>
                       'Price per person per night $_cur',
+                    HotelRateMode.perPersonStay =>
+                      'Price per person for the stay $_cur',
                     HotelRateMode.perRoomNight =>
                       'Rate per room per night $_cur',
                     HotelRateMode.total => 'Total price for the stay $_cur',
@@ -1231,8 +1314,10 @@ class _ServiceFormState extends State<_ServiceForm> {
               final rate = _money(_ctrl('rate'));
               return Text(
                 rate == null
-                    ? 'Sharing: per person × persons × nights. '
-                        'Room: rate × rooms × nights.'
+                    ? 'Per person / night: rate × persons × nights. '
+                        'Per person / stay: rate × persons. '
+                        'Per room / night: rate × rooms × nights. '
+                        'Total: as entered.'
                     : hotelModeCalculation(_hotelMode, _cur, rate,
                         persons: _persons,
                         rooms: _hotelRooms,
@@ -1397,13 +1482,17 @@ class _ServiceFormState extends State<_ServiceForm> {
         }
         if (!outD.isAfter(inD)) return no('Check-out must be after check-in.');
         if (_count('rooms') < 1) return no('Write how many rooms.');
-        if (_hotelMode == HotelRateMode.perPerson && _persons < 1) {
-          return no('Write how many guests: a per-person (sharing) '
-              'price multiplies by persons and nights.');
+        if ((_hotelMode == HotelRateMode.perPerson ||
+                _hotelMode == HotelRateMode.perPersonStay) &&
+            _persons < 1) {
+          return no('Write how many guests: a per-person price '
+              'multiplies by persons.');
         }
         if (rate == null) {
           return no(switch (_hotelMode) {
             HotelRateMode.perPerson => 'Write the price per person.',
+            HotelRateMode.perPersonStay =>
+              'Write the price per person for the stay.',
             HotelRateMode.perRoomNight => 'Write the rate per night.',
             HotelRateMode.total => 'Write the total price.',
           });

@@ -158,11 +158,13 @@ void main() {
       final l = line(HotelRateMode.perPerson, 2500);
       expect(l.totalPkr, 40000);
       expect(l.qty, 16);
+      // The rooms are said after the sum (owner, 22 Dec): a per-person
+      // price still names the rooms.
       expect(
           l.details.firstWhere((d) => d.label == 'Calculation').value,
-          'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000');
+          'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000 (1 room)');
       expect(perPersonCalculation(l),
-          'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000');
+          'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000 (1 room)');
       expect(unitIsPerPerson(l), isTrue);
     });
 
@@ -211,7 +213,11 @@ void main() {
       expect(find.byKey(const ValueKey('svc-hotel-mode')), findsOneWidget);
       expect(find.byKey(const ValueKey('svc-hotel-cost-mode')),
           findsOneWidget);
-      await t.tap(find.text('Per person (sharing)'));
+      // Both rows carry the same four words, so the sale row's button is
+      // found under its own key.
+      await t.tap(find.descendant(
+          of: find.byKey(const ValueKey('svc-hotel-mode')),
+          matching: find.text('Per person / night')));
       await t.pumpAndSettle();
       expect(find.textContaining('Price per person per night'),
           findsWidgets);
@@ -234,6 +240,212 @@ void main() {
           hotelModeTotal(HotelRateMode.perPerson, 100,
               persons: 3, rooms: 1, nights: 5),
           1500);
+      expect(
+          hotelModeTotal(HotelRateMode.perPersonStay, 60000,
+              persons: 60, rooms: 15, nights: 10),
+          3600000);
+    });
+
+    // Owner, 22 Dec: the fourth basis, per person for the stay, and
+    // how a bill written in any of them reads back.
+    test('a bill says how its hotel cost was entered, in every way', () {
+      FinTxn bill(String words) => buildCostBill(
+          invoice: _invoice,
+          n: 1,
+          vendorId: 'VE-ZZ',
+          vendorName: 'ZZ Test Hotel Desk',
+          service: 'hotels',
+          amountPkr: 1,
+          by: 'accounts@example.test',
+          approved: true,
+          now: DateTime.utc(2026, 12, 22),
+          note: 'Line 1: Hotel · ZZ Test Hotel — $words');
+      const stay = 'PKR 60,000 per person for the stay × 60 persons = '
+          'PKR 3,600,000 (15 rooms, 10 nights)';
+      expect(hotelEntryOf(bill('PKR 9,000 × 15 rooms × 10 nights = PKR 1,350,000')),
+          (mode: HotelRateMode.perRoomNight, rate: 9000));
+      expect(
+          hotelEntryOf(bill('PKR 2,500 per person × 60 persons × 10 nights '
+              '= PKR 1,500,000 (15 rooms)')),
+          (mode: HotelRateMode.perPerson, rate: 2500));
+      expect(hotelEntryOf(bill(stay)),
+          (mode: HotelRateMode.perPersonStay, rate: 60000));
+      expect(
+          hotelEntryOf(bill(
+              'Total for the stay: PKR 300,000 (10 nights × 2 rooms, 4 persons)')),
+          isNull);
+      // An Enter-costs hotel bill from before 22 Dec, and every visa
+      // bill: not a hotel way, so Edit opens it as a Total.
+      expect(hotelEntryOf(bill('PKR 60,000 per person × 4 persons = PKR 240,000')),
+          isNull);
+      expect(costWorkingWords(bill(stay)), stay);
+      expect(LineCosting(bill(stay), 'ZZ Test Hotel Desk', 60).summary,
+          'ZZ Test Hotel Desk · $stay');
+      expect(costStatementDetails(bill(stay), [_invoice]).last, 'Cost: $stay');
+    });
+
+    testWidgets('hotel form: four bases, the cost follows the sale, and '
+        '60 guests in quads are offered 15 rooms', (t) async {
+      t.view.physicalSize = const Size(1280, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          vendorNamesProvider.overrideWith((ref) async =>
+              const <VendorName>[]),
+          vendorCanAddProvider.overrideWith((ref) async => true),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => FilledButton(
+                onPressed: () => showInvoiceServiceFormWithCost(
+                    ctx, InvoiceService.hotel,
+                    costing: true, vendorLink: true),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      Set<HotelRateMode> selected(String key) => t
+          .widget<SegmentedButton<HotelRateMode>>(find.byKey(ValueKey(key)))
+          .selected;
+      int segments(String key) => t
+          .widget<SegmentedButton<HotelRateMode>>(find.byKey(ValueKey(key)))
+          .segments
+          .length;
+      Future<void> tapBasis(String key, String label) async {
+        final f = find.descendant(
+            of: find.byKey(ValueKey(key)), matching: find.text(label));
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      expect(segments('svc-hotel-mode'), 4);
+      expect(segments('svc-hotel-cost-mode'), 4);
+      // The cost follows the sale basis until a cost button is tapped.
+      await tapBasis('svc-hotel-mode', 'Per person / stay');
+      expect(selected('svc-hotel-cost-mode'), {HotelRateMode.perPersonStay});
+      expect(find.textContaining('Price per person for the stay'),
+          findsWidgets);
+      expect(find.textContaining('Actual cost per person for the stay'),
+          findsOneWidget);
+      await tapBasis('svc-hotel-cost-mode', 'Per room / night');
+      expect(selected('svc-hotel-mode'), {HotelRateMode.perPersonStay});
+      expect(find.textContaining('Actual cost per room per night'),
+          findsOneWidget);
+      expect(find.textContaining('Price per person for the stay'),
+          findsWidgets);
+
+      // 60 adults in quads: the form suggests 15 rooms, never writes it.
+      await t.enterText(find.byKey(const ValueKey('svc-hotel')), 'ZZ Test Hotel');
+      await t.enterText(find.byKey(const ValueKey('svc-city')), 'Makkah');
+      await t.enterText(find.byKey(const ValueKey('svc-roomType')), 'Quad');
+      await t.enterText(find.byKey(const ValueKey('svc-guests')), '60');
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(find.byKey(const ValueKey('svc-rooms-needed'))).data,
+          '60 guests in Quad rooms need 15 rooms');
+      expect(find.widgetWithText(OutlinedButton, 'Use 15'), findsOneWidget);
+      expect(
+          t.widget<TextField>(find.byKey(const ValueKey('svc-rooms'))).controller!.text,
+          '1');
+      await t.tap(find.byKey(const ValueKey('svc-rooms-use')));
+      await t.pumpAndSettle();
+      expect(
+          t.widget<TextField>(find.byKey(const ValueKey('svc-rooms'))).controller!.text,
+          '15');
+      expect(find.byKey(const ValueKey('svc-rooms-needed')), findsNothing);
+
+      // 10 to 20 January 2027 through the date pickers.
+      Future<void> pickDay(String key, int day) async {
+        await t.ensureVisible(find.byKey(ValueKey(key)));
+        await t.tap(find.byKey(ValueKey(key)));
+        await t.pumpAndSettle();
+        final now = DateTime.now();
+        final months = (2027 - now.year) * 12 + (1 - now.month);
+        for (var i = 0; i < months; i++) {
+          await t.tap(find.byTooltip('Next month'));
+          await t.pumpAndSettle();
+        }
+        await t.tap(find.descendant(
+            of: find.byType(DatePickerDialog), matching: find.text('$day')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('OK'));
+        await t.pumpAndSettle();
+      }
+
+      await pickDay('svc-checkIn', 10);
+      await pickDay('svc-checkOut', 20);
+      String calc() =>
+          t.widget<Text>(find.byKey(const ValueKey('svc-hotel-calculation'))).data!;
+      Future<void> rate(String v) async {
+        await t.enterText(
+            find.descendant(
+                of: find.byKey(const ValueKey('svc-rate')),
+                matching: find.byType(TextField)),
+            v);
+        await t.pumpAndSettle();
+      }
+
+      await tapBasis('svc-hotel-mode', 'Per person / night');
+      await rate('2500');
+      expect(calc(),
+          'PKR 2,500 per person × 60 persons × 10 nights = PKR 1,500,000 (15 rooms)');
+      await tapBasis('svc-hotel-mode', 'Per room / night');
+      await rate('9000');
+      expect(calc(), 'PKR 9,000 × 15 rooms × 10 nights = PKR 1,350,000');
+      await tapBasis('svc-hotel-mode', 'Per person / stay');
+      await rate('60000');
+      expect(
+          calc(),
+          'PKR 60,000 per person for the stay × 60 persons = PKR 3,600,000 '
+          '(15 rooms, 10 nights)');
+      await tapBasis('svc-hotel-mode', 'Total');
+      await rate('1350000');
+      expect(calc(),
+          'Total for the stay: PKR 1,350,000 (10 nights × 15 rooms, 60 persons)');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('hotel form on a phone: no overflow, the fourth basis is a '
+        'swipe away', (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          vendorNamesProvider.overrideWith((ref) async =>
+              const <VendorName>[]),
+          vendorCanAddProvider.overrideWith((ref) async => true),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => FilledButton(
+                onPressed: () => showInvoiceServiceFormWithCost(
+                    ctx, InvoiceService.hotel,
+                    costing: true, vendorLink: true),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final room = find.descendant(
+          of: find.byKey(const ValueKey('svc-hotel-mode')),
+          matching: find.text('Per room / night'));
+      await t.ensureVisible(room);
+      await t.tap(room);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Rate per room per night'), findsWidgets);
+      expect(t.takeException(), isNull);
     });
   });
 }
