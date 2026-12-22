@@ -590,14 +590,30 @@ class _State extends ConsumerState<ServicePostingScreen> {
         description: ask.description));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
+    // The server lists nothing for a row it no longer has: the CEO
+    // deleted it while the posting window was open (22 Dec).
+    final posted = r.postings.fold<int>(0, (n, p) => n + p.rows);
+    final gone = ask.ids.length -
+        posted - r.already - r.blocked.length - r.failed.length;
+    final nothing =
+        r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty;
+    final allGone = nothing && r.already == 0;
     _say([
       if (r.postings.isNotEmpty)
         'Posted: ${[
           for (final p in r.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
-      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
+      if (allGone)
+        'Nothing was posted: these rows are no longer in the Posting Center.'
+      else if (nothing && gone > 0)
+        'Nothing new was posted: ${r.already} of these rows '
+            '${r.already == 1 ? 'was' : 'were'} already posted.'
+      else if (nothing)
         'Nothing new was posted: these rows were already posted.',
+      if (gone > 0 && !allGone)
+        '$gone ${gone == 1 ? 'row is' : 'rows are'} no longer in the Posting '
+            'Center: nothing was posted for ${gone == 1 ? 'it' : 'them'}.',
       if (held > 0)
         '$held held back and still unposted'
             '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
@@ -607,7 +623,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
     setState(() {
       _picked.clear();
       // Stay on what is still unposted; show the posted when none is.
-      if (held == 0 && r.failed.isEmpty) _view = 'posted';
+      if (held == 0 && r.failed.isEmpty && posted + r.already > 0) {
+        _view = 'posted';
+      }
     });
     await _load(quiet: true);
   }
@@ -2182,7 +2200,9 @@ class _EntryDialogState extends State<_EntryDialog> {
               ? outcome.blocked.first.reason
               : outcome.failed.isNotEmpty
                   ? outcome.failed.first
-                  : 'it was already posted';
+                  : outcome.already > 0
+                      ? 'it was already posted'
+                      : 'it is no longer in the Posting Center';
           setState(() {
             _error = 'Saved, but not posted: $why.';
             _saving = false;
