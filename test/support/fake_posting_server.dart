@@ -22,6 +22,7 @@ PostingRow visaRow(String id, String name,
         String returned = '',
         bool back = false,
         bool putBack = false,
+        PostingReversal? reversed,
         bool aside = false,
         PostingFx? pricedAt,
         String description = '',
@@ -102,6 +103,8 @@ PostingRow visaRow(String id, String name,
                       : 'Removed from invoice MF-INV-1 by Test Accounts; back '
                           'to Unposted, account cleared, selling amount '
                           'retained. Vendor bill MF-INV-1-COST-1 voided.'),
+              // Posted once more since, and reversed.
+              ?reversed,
             ]
           : const [],
     );

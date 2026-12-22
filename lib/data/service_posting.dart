@@ -382,10 +382,15 @@ class PostingRow {
   bool get viaInvoice =>
       posted && postingRef.startsWith('Posted via invoice');
 
-  /// What brought it back to Unposted the last time, null when nothing
-  /// did.
-  PostingReversal? get wentBack =>
-      reversals.where((x) => x.reason.contains('back to Unposted')).lastOrNull;
+  /// What brought it back to Unposted, null when nothing did. Only the
+  /// last thing that happened to it counts: one that came back, was posted
+  /// again and then reversed by hand did not come back by itself.
+  PostingReversal? get wentBack {
+    final last = reversals.lastOrNull;
+    return last != null && last.reason.contains('back to Unposted')
+        ? last
+        : null;
+  }
 
   /// Taken off its invoice or account, so it came back Unposted by
   /// itself, or [putBack] there, and waits for the right account. Not one

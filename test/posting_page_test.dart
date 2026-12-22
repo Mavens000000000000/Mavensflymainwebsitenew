@@ -1280,6 +1280,24 @@ void main() {
     });
   });
 
+  testWidgets('one that came back, was posted again and was then reversed by '
+      'hand is not announced as come back by itself', (t) async {
+    final desk = await PostingDesk.open(t, [
+      visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r),
+          reversed: const PostingReversal('MF-INV-3', 'Test Agent One', 1,
+              45000, 'Test Accounts', '2026-12-22T10:00:00Z', 'Wrong agent.')),
+    ], size: _desk, visas: true);
+    expect(desk.has('posting-sync-alert'), isFalse);
+    // Who did it stands on its badge, and both times in its window.
+    expect(find.byTooltip(
+        RegExp('MF-INV-3 reversed by Test Accounts: Wrong agent[.]')),
+        findsWidgets);
+    await desk.tap('posting-view-1');
+    expect(find.text('MF-INV-3 reversed: Wrong agent.'), findsOneWidget);
+    expect(find.textContaining('MF-INV-1 reversed: Removed from invoice'),
+        findsOneWidget);
+  });
+
   group('on a phone every button is a finger wide', () {
     void of(String what, Size size, List<String> press,
         {FakePostingServer Function()? server}) {
