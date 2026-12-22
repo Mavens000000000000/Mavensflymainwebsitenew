@@ -189,7 +189,8 @@ class EntrySection extends StatelessWidget {
       );
 }
 
-bool _looksLikeCash(FinAccount a) =>
+/// A till, not a bank: the seeded Cash account, or one named so.
+bool looksLikeCash(FinAccount a) =>
     a.id == kCashId || a.name.toLowerCase().contains('cash');
 
 /// Which till or bank the money is in: every cash and bank account of
@@ -223,7 +224,7 @@ class CashAccountField extends ConsumerWidget {
       options: [
         for (final a in accounts)
           PickOption(a.id, a.name,
-              subtitle: a.id, tag: _looksLikeCash(a) ? 'Cash' : 'Bank'),
+              subtitle: a.id, tag: looksLikeCash(a) ? 'Cash' : 'Bank'),
       ],
       onChanged: (v) async {
         if (v != kPickerAddNew) return onChanged(v);

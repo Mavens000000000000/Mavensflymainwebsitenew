@@ -275,6 +275,10 @@ String _sha256(List<int> data) {
 /// because the page cannot see whether the browser finishes a download;
 /// on a phone the "Your file is ready" sheet speaks instead. Nothing
 /// else in the table moved.
+/// `app_table.dart` re-frozen 2026-12-22 (audit 29, shell-E14 and
+/// SALES-E8): a screen may hand the table the focus of its search box,
+/// so Ctrl + K puts the cursor there, and a remembered table opens in
+/// the order its screen asks for, no longer with the oldest row first.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -297,7 +301,7 @@ const _frozen = <String, String>{
   'lib/features/admin/booking_providers.dart':
       '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
   'lib/features/admin/widgets/app_table.dart':
-      '0dc8028995ba49fe37b92debb468a319a0f9eea7c42b7449c7667eb540afc1f7',
+      '1e3a167cf9eca39d7be3a51560978dc9655cbe6d54674ca5fad1fdd212b6e920',
 };
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};
