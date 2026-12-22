@@ -327,5 +327,5 @@ async function contextOf(db, body, vendors) {
       body.costFx), today) };
 }
 
-module.exports = { priced, noted, asTyped, savedPrice, savedCost, editedCost,
-  currenciesOf, contextOf };
+module.exports = { sellingRate, costRate, priced, noted, asTyped, savedPrice,
+  savedCost, editedCost, currenciesOf, contextOf };

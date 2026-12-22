@@ -3252,7 +3252,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost, canSetDates: who.canSetDates,
-        canDelete: who.canDelete === true });
+        canDelete: who.canDelete === true,
+        // The door of the Full detail import: the CEO's alone.
+        canFullImport: who.owner === true });
     } catch (e) {
       next(e);
     }
@@ -3275,6 +3277,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // eslint-disable-next-line global-require
   require("./costing-cleanup.js").mountCostingCleanup(app, {
     express, db, log, requireStaffAny, SUPER_ADMINS });
+  // The CEO's Full detail import: one workbook with a tab for each service,
+  // checked, kept and posted (server/posting-full-import.js).
+  // eslint-disable-next-line global-require
+  require("./posting-full-import.js").mountPostingFullImport(app, {
+    db, log, caller: postingCaller, isOwner: (e) => SUPER_ADMINS.includes(e),
+    lists: { agents: postingAgents, customers: postingCustomers,
+      vendors: postingVendors } });
   // Management reports: filtered on the server, saved views, and the
   // scheduled email of a view (server/reports.js).
   // eslint-disable-next-line global-require

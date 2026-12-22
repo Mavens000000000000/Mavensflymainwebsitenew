@@ -536,6 +536,7 @@ const notesNow = ({ notes, fields }) => notes.filter((n) =>
   !(Number(fields.salePkr) > 0 && String(n).startsWith("Sale ")));
 
 module.exports = { CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
+  unreadColumns, dayFirst,
   dayWords, storedRows, keyOf, codeKey, accountFinder, choicesOf, namesOthers,
   accountsNamed, publicAccount, severalNotes, readMemory, remember,
   agencyNames, importRows, notesNow };
