@@ -64,6 +64,7 @@ import 'package:mavensfly/features/admin/traveller_timeline.dart';
 import 'package:mavensfly/features/admin/umrah_voucher_action.dart';
 import 'package:mavensfly/features/admin/visa_travel_report.dart';
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart';
+import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 
 import 'support/console_look.dart';
 import 'support/fake_ops_writer.dart';
@@ -182,6 +183,12 @@ bool _cut(Finder f) => f.evaluate().any((e) {
       final r = e.renderObject;
       return r is RenderParagraph && r.didExceedMaxLines;
     });
+
+/// True when a word of [f] is broken between its letters: "Dep / arts".
+bool _broken(WidgetTester t, Finder f) {
+  final p = t.renderObject<RenderParagraph>(f);
+  return p.getMinIntrinsicWidth(double.infinity) > p.size.width + .5;
+}
 
 /// A dialog's way out: a Close icon or a Close/Cancel/Done button.
 void _expectClose(String where) {
@@ -980,6 +987,68 @@ void main() {
         expect(find.byTooltip('Close'), findsOneWidget);
         expect(_cut(find.text('B2C · Customer')), isFalse,
             reason: 'segment label cut at $w');
+      });
+    }
+
+    // On a phone the boxes read "Dep/arts" and "Retu/rns" and no date at
+    // all, and the desk could not see what it was about to save.
+    for (final w in [360.0, 390.0, 430.0, 440.0, 700.0, 1280.0]) {
+      testWidgets('W $w: the two dates picked in Add booking are read whole',
+          (t) async {
+        _watch();
+        _window(t, w, w > 600 ? 900 : 1400);
+        await t.pumpWidget(_app(
+            _Opener((c, ref) => showNewBooking(c, ref,
+                prefill: const BookingPrefill(customerName: 'ZZ Ahmed Test'))),
+            overrides: _crmOverrides()));
+        await _openDialog(t);
+        final window = t.getRect(find
+            .descendant(
+                of: find.byType(AlertDialog), matching: find.byType(Material))
+            .first);
+        if (w < 600) {
+          // The window stands where the console puts it.
+          expect(window.left, 10);
+          expect(window.right, w - 10);
+        }
+        for (var i = 0; i < 2; i++) {
+          final pick = find.byTooltip('Pick date').at(i);
+          await t.ensureVisible(pick);
+          await _settle(t);
+          await t.tap(pick);
+          await _settle(t);
+          for (final step in ['the day', 'the hour']) {
+            expect(find.text('OK'), findsOneWidget, reason: '$step at $w');
+            await t.tap(find.text('OK'));
+            await _settle(t);
+          }
+        }
+        final dates = find.textContaining(
+            RegExp(r'^\d\d/\d\d/\d{4} \d\d:\d\d$'));
+        expect(dates, findsNWidgets(2));
+        for (var i = 0; i < 2; i++) {
+          final date = t.getRect(dates.at(i));
+          expect(date.height, lessThan(24), reason: 'one line, date $i at $w');
+          expect(date.right,
+              lessThan(t.getRect(find.byTooltip('Clear date').at(i)).left),
+              reason: 'date $i under its buttons at $w');
+          expect(t.getRect(find.byTooltip('Pick date').at(i)).right,
+              lessThan(window.right - 24),
+              reason: 'the calendar of date $i is out of the form at $w');
+        }
+        if (w < 600) {
+          // "Sup…" was all a phone showed of the supplier.
+          expect(t.getSize(find.byType(VendorField)).width, greaterThan(240),
+              reason: 'the supplier box at $w');
+        }
+        for (final label in [
+          'Departs', 'Returns', 'B2C · Customer', 'B2B · Travel agent', //
+        ]) {
+          expect(_broken(t, find.text(label)), isFalse,
+              reason: 'a word of "$label" is broken at $w');
+        }
+        await _shot(t, 'booking-quick-add-dates', w);
+        _clean(t, 'booking-quick-add-dates $w');
       });
     }
 
