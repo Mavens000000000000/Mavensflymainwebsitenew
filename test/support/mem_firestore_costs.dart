@@ -8,12 +8,14 @@
 /// process.
 ///
 /// Trimmed from the read-only audit's harness of 22 Dec (audit 23,
-/// zz_mem.dart): the hooks that made a read or a write fail half-way
-/// are left out.
+/// zz_mem.dart). A connection that fails is told by [MemStore.wire], for
+/// transactions only.
 ///
 ///     late MemStore store;
 ///     setUpAll(() async => store = await installMemFirestore());
 ///     setUp(store.clear);
+///     ...
+///     store.wire.addAll(noAnswer);
 ///     ...
 ///     store.col('finTxns')   // the vendor bills a window posted
 library;
@@ -26,6 +28,32 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// What becomes of one try of a transaction.
+enum Wire {
+  /// It reaches the database and the answer comes back.
+  clear,
+
+  /// It never reaches the database.
+  cut,
+
+  /// It reaches the database and the answer is lost.
+  deaf,
+
+  /// Nobody waits for it any longer (the console gives up after 30
+  /// seconds, the Firestore client goes on): it is kept in
+  /// [MemStore.underWay] until the test lets it arrive.
+  slow,
+}
+
+/// The line is down: five tries, and an error.
+const lineDown = [Wire.cut, Wire.cut, Wire.cut, Wire.cut, Wire.cut];
+
+/// The entry is written, then the line is down: an error all the same.
+const noAnswer = [Wire.deaf, Wire.cut, Wire.cut, Wire.cut, Wire.cut];
+
+/// The answer is lost once and the Firestore client asks again by itself.
+const askedAgain = [Wire.deaf];
+
 /// What is in the database: a document's path, and its fields.
 class MemStore {
   final docs = <String, Map<String, dynamic>>{};
@@ -34,7 +62,27 @@ class MemStore {
   /// Fires after every commit, for live lists.
   final changes = StreamController<void>.broadcast();
 
-  void clear() => docs.clear();
+  /// What becomes of the next tries, in order; with nothing left the line
+  /// is clear.
+  final wire = <Wire>[];
+
+  /// While it is set, transactions wait for it.
+  Completer<void>? gate;
+
+  /// The transactions that nobody waits for, not yet run.
+  final underWay = <Future<void> Function()>[];
+
+  /// The rules of the database: a document that may not be written, and
+  /// with it all that was to be written in the same go.
+  bool Function(String path, Map<String, dynamic> data)? refuses;
+
+  void clear() {
+    docs.clear();
+    wire.clear();
+    gate = null;
+    underWay.clear();
+    refuses = null;
+  }
 
   String autoId() => 'auto${(++_n).toString().padLeft(4, '0')}';
 
@@ -84,15 +132,35 @@ class _Fs extends FirebaseFirestorePlatform {
   WriteBatchPlatform batch() => _Batch(this);
 
   /// The body runs against the store as it is; its writes land together
-  /// when it returns, as the database commits a transaction.
+  /// when it returns, as the database commits a transaction. A try without
+  /// an answer is followed by another one, which runs the body again, as
+  /// the TransactionRunner of the Firestore client does.
   @override
   Future<T?> runTransaction<T>(TransactionHandler<T> transactionHandler,
       {Duration timeout = const Duration(seconds: 30),
       int maxAttempts = 5}) async {
-    final tx = _Txn(this);
-    final out = await transactionHandler(tx);
-    await tx.batch.commit();
-    return out;
+    Future<T?> once() async {
+      final tx = _Txn(this);
+      final out = await transactionHandler(tx);
+      await tx.batch.commit();
+      return out;
+    }
+
+    await store.gate?.future;
+    for (var tries = 0; tries < maxAttempts; tries++) {
+      switch (store.wire.isEmpty ? Wire.clear : store.wire.removeAt(0)) {
+        case Wire.clear:
+          return once();
+        case Wire.deaf:
+          await once();
+        case Wire.slow:
+          store.underWay.add(once);
+          throw TimeoutException('runTransaction', timeout);
+        case Wire.cut:
+          break;
+      }
+    }
+    throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
   }
 }
 
@@ -269,6 +337,7 @@ class _Batch extends WriteBatchPlatform {
   _Batch(this.fs);
   final _Fs fs;
   final _ops = <(String, void Function())>[];
+  final _sets = <(String, Map<String, dynamic>)>[];
 
   /// An update of a document that is not there fails the whole batch.
   final _mustExist = <String>[];
@@ -276,6 +345,7 @@ class _Batch extends WriteBatchPlatform {
   @override
   void set(String documentPath, Map<String, dynamic> data,
       [SetOptions? options]) {
+    _sets.add((documentPath, data));
     _ops.add((
       documentPath,
       () {
@@ -319,6 +389,12 @@ class _Batch extends WriteBatchPlatform {
     for (final p in _mustExist) {
       if (!fs.store.docs.containsKey(p)) {
         throw FirebaseException(plugin: 'fake', code: 'not-found', message: p);
+      }
+    }
+    for (final (path, data) in _sets) {
+      if (fs.store.refuses?.call(path, data) ?? false) {
+        throw FirebaseException(
+            plugin: 'cloud_firestore', code: 'permission-denied');
       }
     }
     for (final (_, apply) in _ops) {

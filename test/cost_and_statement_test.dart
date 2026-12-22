@@ -154,6 +154,67 @@ void main() {
       expect(partySignedAmount(_agent, b), 0);
     });
 
+    FinTxn cost(int n,
+            {num amount = 77000,
+            String service = 'hotels',
+            String vendor = 'VE2',
+            String by = 'acc@example.test',
+            bool approved = false,
+            DateTime? at,
+            String note = 'Vendor invoice 4411',
+            String currency = 'SAR'}) =>
+        buildCostBill(
+            invoice: _invoice,
+            n: n,
+            vendorId: vendor,
+            vendorName: 'Makkah Hilton',
+            service: service,
+            amountPkr: amount,
+            by: by,
+            approved: approved,
+            now: at ?? _now,
+            note: note,
+            currency: currency,
+            fxAmount: 1000,
+            fxRate: 77);
+
+    test('a corrected cost is the new bill, and takes the old one out', () {
+      final old = cost(1, approved: true);
+      final bill = cost(2, note: 'Vendor invoice 4412');
+      final c = CorrectedCost(bill, replaces: old);
+      Map<String, dynamic> stored(FinTxn t) => t.toMap()..remove('createdAt');
+      expect(stored(c), stored(bill), reason: 'nothing of the bill is lost');
+      expect(c.reversal.refNo, 'MF-INV-7-COST-1-REV');
+      expect([c.reversal.createdBy, c.reversal.approved],
+          ['acc@example.test', false]);
+      expect(
+          partySignedAmount(_hilton, old) +
+              partySignedAmount(_hilton, c.reversal),
+          0);
+    });
+
+    test('one and the same entry is told from one like it', () {
+      final sent = cost(1);
+      FinTxn stored(Map<String, dynamic> change) =>
+          FinTxn.fromMap('MF-INV-7-COST-1', {...sent.toMap(), ...change});
+      expect(sameCostEntry(sent, stored({})), isTrue);
+      expect(sameCostEntry(sent, stored({'approved': true})), isTrue,
+          reason: 'approved meanwhile');
+      expect(sameCostEntry(sent, stored({'voided': true})), isFalse);
+      final moment = _now.add(const Duration(milliseconds: 1));
+      for (final (what, other) in [
+        ('another moment', cost(1, at: moment)),
+        ('another login', cost(1, by: 'other@example.test')),
+        ('another vendor', cost(1, vendor: 'VE1')),
+        ('another amount', cost(1, amount: 77000.5)),
+        ('the same rupees, but no riyals', cost(1, currency: 'PKR')),
+        ('another service', cost(1, service: 'visas')),
+        ('another note', cost(1, note: '')),
+      ]) {
+        expect(sameCostEntry(sent, other), isFalse, reason: what);
+      }
+    });
+
     test('a vendor statement names the passengers, never a passport '
         'number or a gender', () {
       // A traveller fact is written "Name · Passport X · Gender" by the
