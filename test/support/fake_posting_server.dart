@@ -33,6 +33,7 @@ PostingRow visaRow(String id, String name,
         String ref = 'MF-PST-1',
         List<String> errors = const [],
         List<String> notes = const [],
+        List<({String at, String by, String words})> history = const [],
         String postError = '',
         String linkCheck = ''}) =>
     PostingRow(
@@ -48,6 +49,7 @@ PostingRow visaRow(String id, String name,
       },
       errors: errors,
       notes: notes,
+      history: history,
       postError: postError,
       state: aside
           ? 'rejected'
@@ -321,7 +323,8 @@ const kTestVendors = {'V1': 'Test Vendor One', 'V2': 'Test Vendor Two'};
 
 /// The server, as far as these windows need it: it keeps what it is
 /// sent, and a date sent back as it was shown changes nothing.
-class FakePostingServer implements PricedPostingApi, VisaTravelApi {
+class FakePostingServer
+    implements PricedPostingApi, AskingPostingApi, VisaTravelApi {
   FakePostingServer(this.rows);
   Map<String, PostingRow> rows;
   final calls = <String>[];
@@ -377,6 +380,31 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
 
   /// Why the next posting, or the next correction, is refused.
   String? blockPost, refuseEdit;
+
+  /// The bookings a correction repeats: what the refusal says, and their
+  /// ids. It is taken once a person said of each that it is another one;
+  /// [told] is what was said with every correction.
+  ({String words, List<String> ids})? twin;
+  final told = <List<String>>[];
+  List<String> _different = const [];
+
+  @override
+  ServicePostingApi answered({List<String> different = const []}) {
+    _different = different;
+    return this;
+  }
+
+  void _askAboutTwins() {
+    final said = _different;
+    _different = const [];
+    told.add(said);
+    if (twin case final t? when !t.ids.every(said.contains)) {
+      throw PostingFailure.from(409, {
+        'error': t.words,
+        'twins': [for (final id in t.ids) {'id': id}],
+      });
+    }
+  }
 
   /// What the checks still find wrong with the next row that is corrected.
   List<String> stillWrong = const [];
@@ -514,6 +542,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       errors: r.errors,
       postError: r.postError,
       notes: r.notes,
+      history: r.history,
       missing: r.missing,
       state: r.state,
       agentId: r.agentId,
@@ -750,6 +779,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         '${description == null ? '' : ' description="$description"'}');
     await holdSave?.future;
     if (breakSave case final broken?) throw broken;
+    _askAboutTwins();
     final was = rows[id]!, price = old ? null : pricing?.price;
     final fx = pricedAt?.fx;
     if (!old && price != null || fx != null && !old) {
@@ -1058,6 +1088,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         '${clearCost ? ' cost off' : ''}'
         '${reason.isEmpty ? '' : ' reason=$reason'}${_seen(travelSeen)}');
     if (refuseEdit case final why?) throw PostingFailure(why);
+    _askAboutTwins();
     final was = rows[id]!;
     final moved = agentId.isNotEmpty && agentId != was.agentId;
     final changed = cost != null || clearCost;

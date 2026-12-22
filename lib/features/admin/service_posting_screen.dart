@@ -3510,7 +3510,10 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   }
 
   /// [post] false is Save only: nothing is posted.
-  Future<void> _save({bool post = true}) async {
+  /// [different]: the same once more, and it is a booking of its own.
+  Future<void> _save({bool post = true, bool different = false}) async {
+    _others = different ? {..._others, ..._twins} : const {};
+    _posting = post;
     final wrong = _priceProblem.isNotEmpty
         ? _priceProblem
         : _datesChanged
@@ -3518,6 +3521,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             : null;
     setState(() {
       _error = wrong ?? '';
+      _twins = const [];
       _saving = wrong == null;
     });
     if (wrong != null) return;
@@ -3531,6 +3535,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _paid?.askWhy();
       }
       _error = e.message;
+      _twins = e.twins;
       _behind = true;
     } on VisaTravelFailure catch (e) {
       _error = e.message;
@@ -3580,7 +3585,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       return null;
     }
     final paid = newCost && _vendorId.isNotEmpty ? _paid : null;
-    final done = await widget.api.editPostedPriced(r.id,
+    final done = await _api.editPostedPriced(r.id,
         agentId: moved ? _agentId : '',
         // Both dates always, with what was shown: the server then knows
         // which one, if any, was changed here.
@@ -3641,6 +3646,15 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             )));
   }
 
+  /// The bookings this one looks the same as, after a save was refused
+  /// for it; and those of which a person said here that they are others.
+  List<String> _twins = const [];
+  Set<String> _others = const {};
+  bool _posting = true;
+
+  /// The server, with what was said about the twins.
+  ServicePostingApi get _api => widget.api.withAnswers(different: _others);
+
   /// Out of Edit. What was typed stays in its box, except an amount that
   /// could not be worked out: it is as it was saved again.
   void _backToView() => setState(() {
@@ -3679,7 +3693,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         newPrice ||
         newWords ||
         r.failed) {
-      final errors = await widget.api.updatePriced(
+      final errors = await _api.updatePriced(
           r.id, {...typed, if (_datesChanged) ..._dateFields},
           travelSeen: _datesChanged ? _seen : null,
           pricedAt: newPrice ? (fx: price) : null,
@@ -4022,6 +4036,11 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           _detail('${x.by} · ${momentOfRaw(x.at)}',
               '${x.invoice} reversed: ${x.reason}'),
       ],
+      if (r.history.isNotEmpty) ...[
+        _section('HISTORY'),
+        for (final h in r.history)
+          _detail('${h.by} · ${momentOfRaw(h.at)}', h.words),
+      ],
       if (r.posted && !_canEdit && !(r.viaInvoice && b.canPost))
         Padding(
           padding: const EdgeInsets.only(top: 14),
@@ -4268,6 +4287,13 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       TextButton(
           onPressed: _saving ? null : () => Navigator.maybePop(context),
           child: const Text('Close')),
+      if (_editing && _twins.isNotEmpty)
+        TextButton(
+            key: const ValueKey('posting-entry-different'),
+            onPressed: _saving
+                ? null
+                : () => _save(post: _posting, different: true),
+            child: const Text(_anotherBooking)),
       if (_editing && _posts)
         TextButton(
             key: const ValueKey('posting-entry-save-only'),
@@ -5743,6 +5769,11 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
   String _error = '';
   bool _saving = false;
 
+  /// As in the entry's window: the bookings this one looks the same as,
+  /// and those a person said here are others.
+  List<String> _twins = const [];
+  Set<String> _others = const {};
+
   @override
   void initState() {
     super.initState();
@@ -5765,7 +5796,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  /// [different]: the same once more, and it is a booking of its own.
+  Future<void> _save({bool different = false}) async {
+    _others = different ? {..._others, ..._twins} : const {};
     final price = _price;
     if (price != null && price.problem.isNotEmpty) {
       return setState(() => _error = '${price.problem} Nothing was saved.');
@@ -5773,6 +5806,7 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     setState(() {
       _saving = true;
       _error = '';
+      _twins = const [];
     });
     const dates = ['travelDate', 'returnDate'];
     final typed = {
@@ -5786,8 +5820,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     final dated = widget.board.service == 'visa' &&
         dates.any(typed.containsKey);
     final priced = price != null && price.changed;
+    final api = widget.api.withAnswers(different: _others);
     try {
-      final errors = await widget.api.updatePriced(
+      final errors = await api.updatePriced(
           widget.row.id,
           {
             ...typed,
@@ -5814,6 +5849,7 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
       if (e.message.startsWith(kSayWhy)) price?.askWhy();
       setState(() {
         _error = e.message;
+        _twins = e.twins;
         _saving = false;
       });
     }
@@ -5908,6 +5944,11 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel')),
+        if (_twins.isNotEmpty)
+          TextButton(
+              key: const ValueKey('posting-edit-different'),
+              onPressed: _saving ? null : () => _save(different: true),
+              child: const Text(_anotherBooking)),
         FilledButton(
             key: const ValueKey('posting-edit-save'),
             onPressed: _saving ? null : _save,
@@ -5916,6 +5957,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     );
   }
 }
+
+/// What a person answers when a row looks the same as one that is there.
+const _anotherBooking = 'A different booking';
 
 /// A count of rooms or guests that nobody wrote: the box is empty, and says
 /// no 0.

@@ -1094,6 +1094,105 @@ void main() {
     expect(p.server.rows['1']!.failed, isFalse);
   });
 
+  group('a save that would make the same booking twice', () {
+    const why = 'This is the same booking as row 4 of visa-dec.xlsx (Test '
+        'Traveller One, ZZ1000001, Umrah), posted on MF-INV-20261222-0001. '
+        'Nothing was saved.';
+    FakePostingServer day() => FakePostingServer({
+          '2': visaRow('2', 'Test Traveller Two', back: true, dates: (_d, _r)),
+          '3': visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
+        })
+          ..twin = (words: why, ids: const ['row-4']);
+
+    testWidgets('in the pencil: says which one it is, keeps what was typed, '
+        'and goes in when a person says it is another one', (t) async {
+      for (final size in const [Size(1366, 768), Size(390, 664)]) {
+        final p = await PostingFrame.open(t, size: size, server: day());
+        await p.tap('posting-edit-2');
+        await p.text('posting-edit-passportNumber', 'ZZ1000001');
+        expect(p.has('posting-edit-different'), isFalse);
+        await p.tap('posting-edit-save');
+        expect(p.say('posting-edit-errors'), why);
+        expect(p.box('posting-edit-passportNumber'), 'ZZ1000001');
+        expect(p.server.rows['2']!.text('passportNumber'), 'ZZ0000002');
+        await p.tap('posting-edit-different');
+        expect(p.has('posting-edit-save'), isFalse);
+        expect(p.server.told, [[], ['row-4']]);
+        expect(p.server.rows['2']!.text('passportNumber'), 'ZZ1000001');
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('another one of its kind is asked about as well; Save alone '
+        'says nothing for the person', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-edit-2');
+      await p.text('posting-edit-passportNumber', 'ZZ1000001');
+      await p.tap('posting-edit-save');
+      p.server.twin = (words: '$why Two.', ids: const ['row-4', 'row-9']);
+      await p.tap('posting-edit-different');
+      expect(p.say('posting-edit-errors'), '$why Two.');
+      await p.tap('posting-edit-save');
+      await p.tap('posting-edit-different');
+      expect(p.server.told, [[], ['row-4'], [], ['row-4', 'row-9']]);
+      expect(p.has('posting-edit-save'), isFalse);
+    });
+
+    testWidgets('in Edit, posted or not, the same', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-view-2');
+      await p.tap('posting-entry-edit');
+      await p.text('posting-entry-passportNumber', 'ZZ1000001');
+      await p.tap('posting-entry-save');
+      expect(p.say('posting-entry-error'), why);
+      await p.tap('posting-entry-different');
+      expect(p.has('posting-entry-save'), isFalse);
+      expect(p.server.rows['2']!.text('passportNumber'), 'ZZ1000001');
+      await p.tap('posting-view-posted');
+      await p.tap('posting-view-3');
+      await p.tap('posting-entry-edit');
+      await p.text('posting-entry-passportNumber', 'ZZ1000001');
+      await p.tap('posting-entry-save');
+      expect(p.say('posting-entry-error'), why);
+      expect(p.box('posting-entry-passportNumber'), 'ZZ1000001');
+      await p.tap('posting-entry-different');
+      expect(p.server.told, [[], ['row-4'], [], ['row-4']]);
+      expect(p.server.rows['3']!.text('passportNumber'), 'ZZ1000001');
+    });
+
+    testWidgets('what was said stands in the window of the row, with the name '
+        'of the person', (t) async {
+      const said = 'A different booking from row 4 of visa-dec.xlsx (Test '
+          'Traveller One, ZZ1000001, Umrah)';
+      final p = await PostingFrame.open(t, server: FakePostingServer({
+        '2': visaRow('2', 'Test Traveller Two', back: true, history: const [
+          (at: '2026-12-22T09:30:00Z', by: 'Test Clerk One', words: said),
+        ]),
+      }));
+      await p.tap('posting-view-2');
+      expect(find.text('HISTORY'), findsOneWidget);
+      expect(find.text(said), findsOneWidget);
+      expect(find.textContaining('Test Clerk One · '), findsOneWidget);
+    });
+
+    test('goes to the server as the ids that were shown', () {
+      const api = HttpServicePostingApi();
+      expect(api.answers, isEmpty);
+      expect(api.withAnswers(different: const []), same(api));
+      expect((api.withAnswers(different: const ['row-4'])
+              as HttpServicePostingApi).answers,
+          {'different': ['row-4']});
+      final asked = PostingFailure.from(409, {
+        'error': why,
+        'twins': [{'id': 'row-4', 'line': 4, 'words': 'row 4 of visa-dec.xlsx'}],
+      });
+      expect(asked.message, why);
+      expect(asked.twins, ['row-4']);
+      expect(const PostingFailure('No.').twins, isEmpty);
+    });
+  });
+
   test('what an answer that is no yes means', () {
     PostingFailure of(int status, Map<String, dynamic> answer,
             {bool wrote = false}) =>

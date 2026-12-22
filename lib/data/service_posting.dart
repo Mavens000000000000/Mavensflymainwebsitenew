@@ -253,7 +253,12 @@ class PostingRow {
     this.pricedAt,
     this.pricing,
     this.linkCheck = '',
+    this.history = const [],
   });
+
+  /// What people said about it, oldest first: "A different booking from
+  /// row 4 of visa-dec.xlsx (…)", with who and when.
+  final List<({String at, String by, String words})> history;
 
   /// Every reason it is not posted yet, as the badges word them.
   final List<String> reasons;
@@ -497,6 +502,7 @@ class PostingRow {
                 ? this.pricing
                 : null,
         linkCheck: linkCheck,
+        history: history,
       );
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
@@ -561,6 +567,15 @@ class PostingRow {
       invoiceTotalPkr: (m['invoiceTotalPkr'] as num?) ?? 0,
       allocatedBy: '${m['allocatedBy'] ?? ''}',
       allocatedAt: '${m['allocatedAt'] ?? ''}',
+      history: [
+        for (final x in (m['history'] is List ? m['history'] as List : const []))
+          if (x is Map)
+            (
+              at: '${x['at'] ?? ''}',
+              by: '${x['by'] ?? ''}',
+              words: '${x['words'] ?? ''}',
+            ),
+      ],
     );
   }
 }
@@ -932,6 +947,15 @@ class PostingFailure implements Exception {
           for (final s in all)
             if (kPostingServices.containsKey(s)) '$s',
       ];
+
+  /// When a save would have made a booking that is there already: the ids
+  /// of those it is the same as. A person can say that it is another one
+  /// ([AskedCalls.withAnswers]).
+  List<String> get twins => [
+        if (answer['twins'] case final List all)
+          for (final t in all)
+            if (t is Map) '${t['id']}',
+      ];
   @override
   String toString() => message;
 }
@@ -1169,6 +1193,25 @@ abstract interface class PricedPostingApi implements ServicePostingApi {
       String roeReason = ''});
 }
 
+/// A server that asks about a request, and takes what a person answered
+/// with the next one.
+abstract class AskingPostingApi implements ServicePostingApi {
+  /// These calls with the answers. [different]: the ids of the bookings
+  /// that a row is not the same as, though it looks like it.
+  ServicePostingApi answered({List<String> different = const []});
+}
+
+extension AskedCalls on ServicePostingApi {
+  /// This server with what a person answered; one that asks nothing gets
+  /// the same request as ever.
+  ServicePostingApi withAnswers({Iterable<String> different = const []}) {
+    final api = this;
+    return api is AskingPostingApi && different.isNotEmpty
+        ? api.answered(different: [...different])
+        : api;
+  }
+}
+
 /// The same calls on any server the windows are given: one that does not
 /// take the new parts gets today's alone.
 extension PricedCalls on ServicePostingApi {
@@ -1403,8 +1446,18 @@ PostingFx? _fxOf(Object? fx) => fx is Map
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
 
-class HttpServicePostingApi implements PricedPostingApi {
-  const HttpServicePostingApi();
+class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
+  const HttpServicePostingApi() : answers = const {};
+  const HttpServicePostingApi._(this.answers);
+
+  /// What goes with every request that is sent through this one.
+  final Map<String, Object> answers;
+
+  @override
+  HttpServicePostingApi answered({List<String> different = const []}) =>
+      HttpServicePostingApi._({
+        if (different.isNotEmpty) 'different': different,
+      });
 
   Future<Map<String, dynamic>> _call(String path,
       {Map<String, String>? query, Object? body}) async {
@@ -1421,7 +1474,8 @@ class HttpServicePostingApi implements PricedPostingApi {
                     'Content-Type': 'application/json',
                     'Authorization': 'Bearer $token',
                   },
-                  body: json.encode(body)))
+                  body: json.encode(
+                      body is Map ? {...body, ...answers} : body)))
           .timeout(const Duration(seconds: 60));
     } catch (_) {
       noteServerUnreachable();
