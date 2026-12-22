@@ -84,20 +84,25 @@ bool stayCheckInLate(StayFlags f) => f.notMarkedArrival;
 /// Dar Al Noor, Makkah, check-in Monday 7 December, not marked, was due
 /// yesterday, Confirmed. Press to open.` The marks `›` and `·` are never
 /// part of it.
-String staySpokenSummary(StayView s, StayFlags f) {
+///
+/// [reason] when the reason of a closed stay is on the card too.
+String staySpokenSummary(StayView s, StayFlags f, {bool reason = false}) {
   final guests = stayGuestsWords(s);
   final flag = f.flagText;
   final parts = [
     if (s.guest.isNotEmpty) s.guest,
+    if (s.partyLine.isNotEmpty) _spokenParty(s.partyLine),
     s.guests == null ? guests.toLowerCase() : guests,
     if (s.hotel.isNotEmpty) s.hotel,
     if (s.city.isNotEmpty) s.city,
     'check-in ${staySpokenDay(s.checkIn)}',
     if (flag != null) _spokenFlag(flag),
     if (f.noConfirmation) 'no confirmation number',
+    if (s.mismatch.isNotEmpty) _spokenMismatch(s.mismatch),
     if (s.supplierPill.isNotEmpty) s.supplierPill.toLowerCase(),
     if (s.bookingPill.isNotEmpty) s.bookingPill.toLowerCase(),
     s.step.label,
+    if (reason && s.reasonText.isNotEmpty) s.reasonText,
   ];
   return '${parts.join(', ')}. Press to open.';
 }
@@ -109,6 +114,19 @@ String _spokenFlag(String text) {
   return spoken.isEmpty
       ? spoken
       : '${spoken[0].toLowerCase()}${spoken.substring(1)}';
+}
+
+/// `Agent: Sample Agency` read as `agent Sample Agency`.
+String _spokenParty(String line) {
+  final i = line.indexOf(': ');
+  return '${line.substring(0, i).toLowerCase()} ${line.substring(i + 2)}';
+}
+
+/// `Invoice MF-INV-… now says: rooms 3 · hotel …` read as `invoice
+/// MF-INV-… now says rooms 3, hotel …`.
+String _spokenMismatch(String text) {
+  final spoken = text.replaceFirst(': ', ' ').replaceAll(' · ', ', ');
+  return '${spoken[0].toLowerCase()}${spoken.substring(1)}';
 }
 
 /// The stamp under a stay's chip (stayStamp, 4.3.4), with the full
@@ -146,6 +164,53 @@ Widget stayNotMarkedFlag(StayFlags f) => OpsFlag(
       tone: f.flagIsAmber ? OpsTone.amber : OpsTone.grey,
       icon: Icons.flag_outlined,
     );
+
+/// How a stay and its invoice disagree (D17): red when the invoice no
+/// longer has the stay, amber when it says something else. The words can
+/// be long (`Invoice MF-INV-… now says: check-out 17 Jan 2027 · rooms
+/// 3`), so this flag wraps where [OpsFlag] would shrink them; a tooltip
+/// holds them whole.
+class StayMismatchFlag extends StatelessWidget {
+  const StayMismatchFlag(this.stay, {super.key});
+
+  final StayView stay;
+
+  @override
+  Widget build(BuildContext context) {
+    final gone = stay.link?.gone.isNotEmpty ?? false;
+    final color = opsToneColor(gone ? OpsTone.red : OpsTone.amber);
+    return Tooltip(
+      message: stay.mismatch,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .09),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(Icons.receipt_long_outlined, size: 12, color: color),
+            ),
+            const SizedBox(width: AppSpace.xs2),
+            Flexible(
+              child: Text(
+                stay.mismatch,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(color: color).copyWith(
+                    fontSize: 12, height: 1.35, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// A row or card press: the board runs it and says when the write
 /// itself starts and ends, so the button reads `Saving…` only while it
@@ -234,6 +299,7 @@ class StayCard extends StatelessWidget {
     required this.todayPk,
     required this.alarmDay,
     required this.canEdit,
+    this.showReason = false,
     required this.onOpen,
     required this.onPress,
   });
@@ -247,6 +313,10 @@ class StayCard extends StatelessWidget {
   /// `alarmDay(now)`, the day the flag and the button turn (Y2, Y25).
   final OpsDay alarmDay;
   final bool canEdit;
+
+  /// The List says why a stay is cancelled, a no-show or left early,
+  /// under its status; the board leaves that to the stay's window.
+  final bool showReason;
   final ValueChanged<StayView> onOpen;
   final StayPress onPress;
 
@@ -295,7 +365,7 @@ class StayCard extends StatelessWidget {
                   Semantics(
                     container: true,
                     button: true,
-                    label: staySpokenSummary(s, flags),
+                    label: staySpokenSummary(s, flags, reason: showReason),
                     excludeSemantics: true,
                     child: _info(s, flags),
                   ),
@@ -321,8 +391,10 @@ class StayCard extends StatelessWidget {
   Widget _info(StayView s, StayFlags flags) {
     final stamp = stayStamp(s, now: now);
     final pills = stayPills(s);
-    final hasTop =
-        flags.flagText != null || flags.noConfirmation || pills.isNotEmpty;
+    final hasTop = flags.flagText != null ||
+        flags.noConfirmation ||
+        s.mismatch.isNotEmpty ||
+        pills.isNotEmpty;
     final guestStyle = AppType.bodySmall(color: cc.textPrimary)
         .copyWith(fontSize: 16, fontWeight: FontWeight.w600, height: 1.35);
     final muted =
@@ -343,6 +415,7 @@ class StayCard extends StatelessWidget {
               if (flags.noConfirmation)
                 OpsFlag('No confirmation number',
                     tone: OpsTone.amber, icon: Icons.warning_amber_outlined),
+              if (s.mismatch.isNotEmpty) StayMismatchFlag(s),
               ...pills,
             ],
           ),
@@ -363,6 +436,16 @@ class StayCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: guestStyle),
                   ),
+                  if (s.partyLine.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Tooltip(
+                      message: s.partyLine,
+                      child: Text(s.partyLine,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: muted.copyWith(color: cc.textSecondary)),
+                    ),
+                  ],
                   const SizedBox(height: 2),
                   Text(stayGuestsWords(s), style: muted),
                 ],
@@ -390,6 +473,16 @@ class StayCard extends StatelessWidget {
             ),
           ],
         ),
+        if (showReason && s.reasonText.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.xs2),
+          Tooltip(
+            message: s.reasonText,
+            child: Text(s.reasonText,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: muted.copyWith(color: cc.textSecondary)),
+          ),
+        ],
         const SizedBox(height: AppSpace.sm2),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,7 +613,21 @@ class StayCard extends StatelessWidget {
             children: [
               fact(2, 'Confirmation no.', confirmation),
               const SizedBox(width: gutter),
-              fact(4, 'Booking ref', plain(s.booking.number)),
+              fact(
+                4,
+                'Booking ref',
+                s.invoice.isEmpty
+                    ? plain(s.booking.number)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          plain(s.booking.number),
+                          _fitted(plain(s.invoice,
+                              style: labelStyle.copyWith(fontSize: 12.5))),
+                        ],
+                      ),
+              ),
             ],
           ),
         ],

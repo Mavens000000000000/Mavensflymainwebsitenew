@@ -630,6 +630,433 @@ void main() {
     });
   });
 
+  group('who is staying (D17)', () {
+    StayView one(ConfirmedBooking b) => allStays([b]).single;
+    StayView agents({String names = 'Adeel Sample\nSana Sample'}) =>
+        one(invoiceBooking('MF-BKG-270101-100011',
+            checkIn: '2027-01-10', checkOut: '2027-01-15', names: names));
+    StayView direct({String customer = 'Adeel Sample',
+            String names = 'Adeel Sample\nSana Sample'}) =>
+        one(invoiceBooking('MF-BKG-270101-100011',
+            customer: customer,
+            agent: false,
+            names: names,
+            checkIn: '2027-01-10',
+            checkOut: '2027-01-15'));
+
+    test('an agent\'s stay: the guest first, the agent under him', () {
+      final s = agents();
+      expect(s.guest, 'Adeel Sample');
+      expect(s.guestNames, ['Adeel Sample', 'Sana Sample']);
+      expect(s.isAgent, isTrue);
+      expect(s.partyName, 'Sample Agency');
+      expect(s.partyLine, 'Agent: Sample Agency');
+    });
+
+    test('no names yet: the agency stands for the guest, and still says it '
+        'is an agent', () {
+      final s = agents(names: '');
+      expect(s.guest, 'Sample Agency');
+      expect(s.guestNames, isEmpty);
+      expect(s.partyLine, 'Agent: Sample Agency');
+    });
+
+    test('a customer is named only when he is not the guest shown', () {
+      expect(direct().partyLine, '');
+      expect(direct(customer: 'ADEEL  SAMPLE').partyLine, '');
+      final other = direct(customer: 'Omar Sample');
+      expect(other.guest, 'Adeel Sample');
+      expect(other.isAgent, isFalse);
+      expect(other.partyLine, 'Customer: Omar Sample');
+      final none = direct(names: '');
+      expect(none.guest, 'Adeel Sample');
+      expect(none.partyLine, '');
+    });
+
+    test('names typed on the travellers list serve when the stay has none',
+        () {
+      final b = ConfirmedBooking.fromMap('B1', {
+        'number': 'B1',
+        'customerName': 'Sample Agency',
+        'partyType': 'b2b',
+        'pilgrims': [
+          {'name': 'Bilal Sample', 'passportNumber': 'ZZ0000001'},
+          {'name': 'Hina Sample ZZ0000002'},
+        ],
+        'components': [
+          {
+            'id': 'c1',
+            'kind': 'hotel',
+            'status': 'confirmed',
+            'startAt': '2027-01-09T19:00:00.000Z',
+          },
+        ],
+      });
+      expect(one(b).guestNames, ['Bilal Sample', 'Hina Sample']);
+      expect(one(b).guest, 'Bilal Sample');
+    });
+
+    test('a passport number typed beside a name is never on the board', () {
+      final s = agents(names: 'Adeel Sample · Passport ZZ0000001 · Male\n'
+          'Sana Sample, ZZ0000002');
+      expect(s.guestNames, ['Adeel Sample', 'Sana Sample']);
+    });
+
+    test('who sleeps there, in words', () {
+      for (final (adults, children, infants, pax, words) in [
+        ('4', '1', '0', 0, '4 adults, 1 child'),
+        ('1', '2', '1', 0, '1 adult, 2 children, 1 infant'),
+        ('3', '', '', 9, '3 adults'),
+        ('', '', '', 5, '5 guests'),
+        ('0', '0', '0', 1, '1 guest'),
+        ('', '', '', 0, ''),
+      ]) {
+        final s = one(invoiceBooking('MF-BKG-270101-100011',
+            checkIn: '2027-01-10',
+            adults: adults,
+            children: children,
+            infants: infants,
+            pax: pax));
+        expect(s.occupancy, words);
+      }
+    });
+
+    test('the invoice: the one the stay came from, else the booking\'s', () {
+      expect(agents().invoice, 'MF-INV-270101-100011');
+      final s = one(_b('Adeel Sample', inDay: '2026-12-08')
+          .copyWith(invoiceNumber: 'MF-INV-261201-100022'));
+      expect(s.invoice, 'MF-INV-261201-100022');
+      expect(s.link, isNull);
+      expect(one(_b('Adeel Sample', inDay: '2026-12-08')).invoice, '');
+    });
+
+    test('the country', () {
+      expect(
+          one(invoiceBooking('MF-BKG-270101-100011',
+                  checkIn: '2027-01-10', country: 'Saudi Arabia'))
+              .country,
+          'Saudi Arabia');
+    });
+  });
+
+  group('a stay and its invoice (D17)', () {
+    StayView stay({
+      Map<String, dynamic> kept = const {},
+      ComponentStatus status = ComponentStatus.draft,
+      String id = 'inv1',
+      String checkOut = '2027-01-15',
+      String rooms = '2',
+      Map<String, dynamic>? ops,
+      BookingStage stage = BookingStage.confirmed,
+      String names = 'Adeel Sample\nSana Sample',
+    }) =>
+        allStays([
+          invoiceBooking('MF-BKG-270101-100011',
+              id: id,
+              checkIn: '2027-01-10',
+              checkOut: checkOut,
+              rooms: rooms,
+              status: status,
+              stage: stage,
+              names: names,
+              kept: kept,
+              ops: ops),
+        ]).single;
+
+    test('nothing kept, nothing said', () {
+      expect(stay().mismatch, '');
+      expect(stay().link!.invoice, 'MF-INV-270101-100011');
+      expect(stay().link!.doc, 'doc-MF-INV-270101-100011');
+      expect(allStays([_b('x', inDay: '2026-12-08')]).single.mismatch, '');
+    });
+
+    test('odd shapes in what the server keeps read as nothing', () {
+      for (final odd in ['text', 7, const ['x'], null]) {
+        final b = ConfirmedBooking.fromMap('B1', {
+          'number': 'B1',
+          'components': [
+            {'id': 'c1', 'kind': 'hotel', 'startAt': '2027-01-09T19:00:00Z'},
+          ],
+          'invoiceStays': {'c1': odd},
+        });
+        expect(StayLink.of(b, 'c1'), isNull);
+        expect(allStays([b]).single.mismatch, '');
+      }
+      final b = ConfirmedBooking.fromMap('B1', {
+        'invoiceStays': {
+          'c1': {'invoice': 7, 'says': 'x', 'gone': null},
+        },
+      });
+      expect(StayLink.of(b, 'c1')!.says, isEmpty);
+      expect(StayLink.of(b, 'c1')!.gone, '');
+    });
+
+    test('the line is gone: which way it went', () {
+      for (final (gone, words) in [
+        ('removed', 'Taken off invoice MF-INV-270101-100011'),
+        ('cancelled', 'Invoice MF-INV-270101-100011 was cancelled'),
+        ('deleted', 'Invoice MF-INV-270101-100011 was deleted'),
+        ('moved', 'This sale is on another booking'),
+      ]) {
+        final s = stay(kept: {'gone': gone, 'kept': 'desk'});
+        expect(s.mismatch, words);
+        expect(s.link!.kept, 'desk');
+      }
+    });
+
+    test('the invoice says something else, in the order a guest checks it',
+        () {
+      expect(
+          stay(kept: {
+            'says': {'rooms': '3', 'checkOut': '2027-01-17'},
+          }).mismatch,
+          'Invoice MF-INV-270101-100011 now says: check-out 17 Jan 2027'
+          ' · rooms 3');
+      expect(
+          stay(kept: {
+            'says': {'hotelName': 'Sample Garden', 'hcn': 'HCN-9'},
+          }).mismatch,
+          'Invoice MF-INV-270101-100011 now says: hotel Sample Garden'
+          ' · confirmation no. HCN-9');
+    });
+
+    test('it goes when the desk types what the invoice says', () {
+      const says = {
+        'says': {'checkOut': '2027-01-17'},
+      };
+      expect(stay(kept: says).mismatch, isNotEmpty);
+      expect(stay(kept: says, checkOut: '2027-01-17').mismatch, '');
+      // One of two typed: the other is still said.
+      expect(
+          stay(kept: const {
+            'says': {'checkOut': '2027-01-17', 'rooms': '3'},
+          }, checkOut: '2027-01-17').mismatch,
+          'Invoice MF-INV-270101-100011 now says: rooms 3');
+      expect(
+          stay(kept: const {
+            'says': {'travellers': 'ADEEL SAMPLE\nSana Sample'},
+          }, names: 'Adeel Sample, ZZ0000001\nSana Sample').mismatch,
+          '');
+    });
+
+    test('many names are not poured into a flag', () {
+      final names = [for (var i = 1; i <= 40; i++) 'Guest $i'].join('\n');
+      expect(
+          stay(kept: {
+            'says': {'travellers': names},
+          }).mismatch,
+          'Invoice MF-INV-270101-100011 now says: guest names Guest 1 +39 '
+          'more');
+    });
+
+    test('a cancelled or declined stay is flagged for nothing', () {
+      for (final status in [
+        ComponentStatus.cancelled,
+        ComponentStatus.declined,
+      ]) {
+        expect(stay(kept: {'gone': 'removed'}, status: status).mismatch, '');
+      }
+      expect(
+          stay(kept: {'gone': 'removed'}, stage: BookingStage.cancelled)
+              .mismatch,
+          '');
+    });
+
+    test('a guest in house stays in house, and is flagged', () {
+      final s = stay(
+          kept: {'gone': 'removed', 'kept': 'desk'},
+          ops: checkedInOps('2027-01-10', kInvoiceNow));
+      expect(s.step, StayStep.checkedIn);
+      expect(s.mismatch, 'Taken off invoice MF-INV-270101-100011');
+      const today = OpsDay(2027, 1, 10);
+      expect(inHouseOn([s], day: today, todayPk: today), [s]);
+    });
+
+    test('cancelled by the sync: the reason stands beside Cancelled', () {
+      for (final (kept, why) in [
+        (
+          {'gone': 'removed', 'by': 'sync'},
+          'Taken off invoice MF-INV-270101-100011'
+        ),
+        (
+          {'gone': 'cancelled', 'by': 'sync'},
+          'Invoice MF-INV-270101-100011 was cancelled'
+        ),
+        (
+          {'gone': 'moved', 'by': 'sync'},
+          'This sale is on another booking'
+        ),
+        (
+          {'gone': 'removed', 'by': 'sync', 'twin': 'inv2'},
+          'A second record of the same stay'
+        ),
+      ]) {
+        final s = stay(kept: kept, status: ComponentStatus.cancelled);
+        expect(s.reasonTitle, 'Cancelled');
+        expect(s.reasonText, why);
+      }
+    });
+
+    test('a cancel by the desk keeps the desk\'s own reason', () {
+      final s = stay(
+        kept: {'gone': 'removed', 'by': 'sync'},
+        status: ComponentStatus.cancelled,
+        ops: {
+          'day': '2027-01-10',
+          'reason': 'Guest asked.',
+          'history': [
+            {
+              'action': 'cancel',
+              'from': 'reserved',
+              'to': 'cancelled',
+              'at': '2027-01-09T09:00:00.000Z',
+              'by': 'sana.khalid@example.test',
+              'byName': 'Sana Khalid',
+              'reason': 'Guest asked.',
+            },
+          ],
+        },
+      );
+      expect(s.reasonText, 'Guest asked.');
+      // Not the sync's: no reason of the invoice is made up.
+      expect(
+          stay(status: ComponentStatus.cancelled, kept: {'gone': 'removed'})
+              .reasonText,
+          '');
+      // The booking's own cancel wins over both.
+      expect(
+          stay(
+                  kept: {'gone': 'removed', 'by': 'sync'},
+                  status: ComponentStatus.cancelled,
+                  stage: BookingStage.cancelled)
+              .reasonTitle,
+          'Booking cancelled');
+    });
+
+    test('SUPPLIER: DRAFT is not said of a stay an invoice made', () {
+      expect(stay().supplierPill, '');
+      expect(stay(id: 'trvH2').supplierPill, '');
+      expect(stay(id: 'c1').supplierPill, 'SUPPLIER: DRAFT');
+      expect(stay(status: ComponentStatus.waitlisted).supplierPill,
+          'SUPPLIER: WAITLISTED');
+    });
+  });
+
+  group('one stay, one row (D17)', () {
+    /// An older booking with two records of one stay: the invoice's own
+    /// line and the travel box row the desk worked on.
+    ConfirmedBooking older({
+      String lineDay = '',
+      String rowDay = '2027-01-10',
+      String rowStatus = 'confirmed',
+      Map<String, dynamic>? lineOps,
+      String twin = 'trvH1',
+    }) =>
+        ConfirmedBooking.fromMap('MF-BKG-270101-100011', {
+          'number': 'MF-BKG-270101-100011',
+          'customerName': 'Adeel Sample',
+          'components': [
+            for (final (id, day, status) in [
+              ('inv1', lineDay, 'draft'),
+              ('trvH1', rowDay, rowStatus),
+            ])
+              {
+                'id': id,
+                'kind': 'hotel',
+                'status': status,
+                if (day.isNotEmpty)
+                  'startAt': OpsDay.tryParse(day)!.startUtc(5).toIso8601String(),
+                'fields': {'hotelName': 'Sample Towers'},
+              },
+          ],
+          'invoiceStays': {
+            'inv1': {
+              'invoice': 'MF-INV-270101-100011',
+              if (twin.isNotEmpty) 'twin': twin,
+            },
+            'trvH1': {'invoice': 'MF-INV-270101-100011'},
+          },
+          'ops': ?(lineOps == null ? null : {'inv1': lineOps}),
+        });
+    List<String> ids(ConfirmedBooking b) =>
+        [for (final s in allStays([b])) s.line.id];
+
+    test('a second record without a date is no undated stay', () {
+      expect(undatedStayCount([older()]), 0);
+      expect(ids(older()), ['trvH1']);
+      expect(undatedStayCount([older(twin: '')]), 1);
+    });
+
+    test('a second record of the same day shows once', () {
+      expect(ids(older(lineDay: '2027-01-10')), ['trvH1']);
+    });
+
+    test('two rows stay when the second record may be the real one', () {
+      // Another day, the first one cancelled, or marks of the desk.
+      expect(ids(older(lineDay: '2027-01-12')), ['inv1', 'trvH1']);
+      expect(ids(older(lineDay: '2027-01-10', rowStatus: 'cancelled')),
+          ['inv1', 'trvH1']);
+      expect(
+          ids(older(
+              lineDay: '2027-01-10',
+              lineOps: checkedInOps('2027-01-10', kInvoiceNow))),
+          ['inv1', 'trvH1']);
+    });
+
+    test('several hotels, rooms and guests are each their own stay', () {
+      final b = ConfirmedBooking.fromMap('MF-BKG-270101-100011', {
+        'number': 'MF-BKG-270101-100011',
+        'customerName': 'Adeel Sample',
+        'components': [
+          for (final (id, type, rooms, adults) in [
+            ('inv1', 'Quad', '2', '4'),
+            ('inv2', 'Triple', '1', '2'),
+            ('inv3', 'Triple', '1', '2'),
+          ])
+            {
+              'id': id,
+              'kind': 'hotel',
+              'status': 'draft',
+              'startAt': '2027-01-09T19:00:00.000Z',
+              'endAt': '2027-01-14T19:00:00.000Z',
+              'fields': {
+                'hotelName': 'Sample Towers',
+                'roomType': type,
+                'rooms': rooms,
+                'adults': adults,
+              },
+            },
+        ],
+      });
+      final stays = allStays([b]);
+      expect([for (final s in stays) s.room],
+          ['Quad × 2', 'Triple × 1', 'Triple × 1']);
+      expect({for (final s in stays) s.key}, hasLength(3));
+    });
+  });
+
+  group('the band\'s figures and the lists count the same stays (D17)', () {
+    final stays = _stays();
+    test('arriving, in house and leaving, today and another day', () {
+      for (final day in [_today, _tomorrow, _today.addDays(-1)]) {
+        final figures = stayFigures(stays, day: day, todayPk: _today);
+        expect('${arrivingOn(stays, day).length}', figures[0].value);
+        expect(
+            '${inHouseOn(stays, day: day, todayPk: _today).length}',
+            figures[1].value);
+        expect('${leavingOn(stays, day).length}', figures[2].value);
+      }
+    });
+    test('in the order the board shows them', () {
+      expect([for (final s in arrivingOn(stays, _today)) s.guest].first,
+          'Bushra');
+      expect([for (final s in arrivingOn(stays, _today)) s.guest].last,
+          'Danish');
+      expect([for (final s in leavingOn(stays, _today)) s.guest],
+          ['Nida', 'Iram', 'Laila', 'Mansoor']);
+    });
+  });
+
   group('the server\'s morning alert, case for case', () {
     final fixture = jsonDecode(
             File('tool/rules/opstime.fixtures.json').readAsStringSync())

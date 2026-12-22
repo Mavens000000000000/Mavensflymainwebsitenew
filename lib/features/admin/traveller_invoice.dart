@@ -344,7 +344,8 @@ String? billTravellersBlock(ConfirmedBooking b, List<InvoiceDoc> invoices,
 /// The invoice lines of a booking: one for each live service, with its
 /// dates, travellers and selling price, ready to save.
 List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
-  String day(DateTime d) => DateFormat('d MMM yyyy').format(d);
+  String day(DateTime d) => DateFormat('d MMM yyyy')
+      .format(d.toUtc().add(const Duration(hours: 5)));
   return [
     for (final c in b.components)
       if (c.status != ComponentStatus.cancelled) ..._linesOf(c, day),

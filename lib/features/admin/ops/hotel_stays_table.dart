@@ -293,7 +293,9 @@ class _StayRow extends StatelessWidget {
     final button = stayButton(s, tab,
         canEdit: canEdit, todayPk: todayPk, alarmDay: alarmDay);
     final pills = stayPills(s);
-    final hasFlagLine = flags.flagText != null || pills.isNotEmpty;
+    final hasFlagLine = flags.flagText != null ||
+        s.mismatch.isNotEmpty ||
+        pills.isNotEmpty;
     return OpsFocusRing(
       builder: (focused) => Material(
         color: cc.surface,
@@ -345,6 +347,7 @@ class _StayRow extends StatelessWidget {
                               children: [
                                 if (flags.flagText != null)
                                   stayNotMarkedFlag(flags),
+                                if (s.mismatch.isNotEmpty) StayMismatchFlag(s),
                                 ...pills,
                               ],
                             ),
@@ -419,6 +422,9 @@ class _StayRow extends StatelessWidget {
             guest,
             AppType.bodySmall(color: cc.textPrimary)
                 .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
+        // Who it is sold to, when that is not the guest above.
+        if (s.partyLine.isNotEmpty)
+          named(s.partyLine, muted.copyWith(color: cc.textSecondary)),
         Text(stayGuestsWords(s), maxLines: 2, style: muted),
       ]),
       cell(c.hotel, [
@@ -468,6 +474,8 @@ class _StayRow extends StatelessWidget {
       ]),
       cell(c.ref, [
         whole(Text(s.booking.number, maxLines: 1, style: primary)),
+        if (s.invoice.isNotEmpty)
+          whole(Text(s.invoice, maxLines: 1, style: muted)),
       ]),
       cell(c.status, [
         stayStepChip(s.step),
