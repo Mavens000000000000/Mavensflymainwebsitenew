@@ -280,6 +280,29 @@ void main() {
     expect(_said(t, '2027-02-02'), ['2', '1 out']);
   });
 
+  testWidgets('a month chosen before midnight is the month on screen after '
+      'it', (t) async {
+    var now = DateTime.utc(2027, 1, 31, 18, 59, 40);
+    await _pump(t, 984, now: () => now);
+    await t.tap(find.byTooltip('Next month'));
+    await t.pump();
+    expect(find.text('February 2027'), findsOneWidget);
+    now = DateTime.utc(2027, 1, 31, 19, 0, 10);
+    await t.pump(const Duration(seconds: 30));
+    await _settle(t);
+    expect(find.text('February 2027'), findsOneWidget);
+    // It is this month now: there is nothing before it.
+    expect(
+        t
+            .widget<IconButton>(find
+                .ancestor(
+                    of: find.byTooltip('Previous month'),
+                    matching: find.byType(IconButton))
+                .first)
+            .onPressed,
+        isNull);
+  });
+
   testWidgets('a screen reader hears the day and its numbers', (t) async {
     final semantics = t.ensureSemantics();
     await _pump(t, 984);

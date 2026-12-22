@@ -38,16 +38,20 @@ class HotelOverview extends StatefulWidget {
 }
 
 class _HotelOverviewState extends State<HotelOverview> {
-  /// Months from this one, never before it; so the grid follows the
-  /// Pakistan date over a month's end.
-  int _ahead = 0;
+  /// The first day of the month chosen, or null for this one: the grid
+  /// then follows the Pakistan date over a month's end.
+  DateTime? _chosen;
 
   @override
   Widget build(BuildContext context) {
     final stays = widget.stays;
     if (stays == null) return const ConsoleTableSkeleton(rows: 6);
     final today = widget.todayPk;
-    final first = DateTime(today.year, today.month + _ahead, 1);
+    final thisMonth = DateTime(today.year, today.month);
+    final chosen = _chosen;
+    // Never before this month.
+    final first =
+        chosen == null || chosen.isBefore(thisMonth) ? thisMonth : chosen;
     final days = [
       for (final d in spanDays(CalendarSpan.month, first))
         OpsDay(d.year, d.month, d.day),
@@ -61,7 +65,7 @@ class _HotelOverviewState extends State<HotelOverview> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _header(first),
+        _header(first, back: first.isAfter(thisMonth)),
         const SizedBox(height: AppSpace.sm),
         Row(children: [
           for (final name in kDayNames)
@@ -104,7 +108,9 @@ class _HotelOverviewState extends State<HotelOverview> {
     );
   }
 
-  Widget _header(DateTime first) {
+  Widget _header(DateTime first, {required bool back}) {
+    void show(int months) => setState(
+        () => _chosen = DateTime(first.year, first.month + months));
     Widget step(String words, IconData icon, VoidCallback? onPressed) =>
         IconButton(
           tooltip: words,
@@ -118,17 +124,16 @@ class _HotelOverviewState extends State<HotelOverview> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         step('Previous month', Icons.chevron_left,
-            _ahead == 0 ? null : () => setState(() => _ahead--)),
+            back ? () => show(-1) : null),
         Text('${kMonthNames[first.month - 1]} ${first.year}',
             style: AppType.h3()),
-        step('Next month', Icons.chevron_right,
-            () => setState(() => _ahead++)),
+        step('Next month', Icons.chevron_right, () => show(1)),
         const SizedBox(width: AppSpace.xs),
         OutlinedButton(
           key: const ValueKey('stays-calendar-today'),
           style: const ButtonStyle(
               minimumSize: WidgetStatePropertyAll(Size(0, 44))),
-          onPressed: () => setState(() => _ahead = 0),
+          onPressed: () => setState(() => _chosen = null),
           child: const Text('Today'),
         ),
       ],
