@@ -1,5 +1,8 @@
-/// Choosing a customer, vendor or agent by typing: a field that opens
-/// a search box over the list, driven by the keyboard or the mouse.
+/// Choosing a customer, agent, vendor or account anywhere in the
+/// console (owner, 22 Dec): one big premium popup card — a search bar
+/// on top, every account in clean rows under it, code or name or
+/// phone typed in the search brings that account straight up, and a
+/// click chooses it. No scrolling through a dropdown menu anywhere.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,11 +12,22 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 
+/// The id the popup hands back when "add new" is tapped.
+const kPickerAddNew = '__add__';
+
 class PickOption {
-  const PickOption(this.id, this.title, {this.subtitle = '', this.tag = ''});
+  const PickOption(this.id, this.title,
+      {this.subtitle = '', this.tag = '', this.search = ''});
   final String id, title, subtitle, tag;
+
+  /// Extra words the search matches but the row does not show
+  /// (a phone number, a city, another spelling).
+  final String search;
+
+  String get haystack => '$title $subtitle $tag $search'.toLowerCase();
 }
 
+/// The field: shows the chosen account, opens the big popup on a tap.
 class SearchPickerField extends StatelessWidget {
   const SearchPickerField(
       {super.key,
@@ -24,6 +38,8 @@ class SearchPickerField extends StatelessWidget {
       this.hint = 'Search and choose',
       this.searchHint = 'Type a name, code or phone',
       this.noneLabel,
+      this.addLabel,
+      this.errorText,
       this.icon = Icons.person_outline});
   final List<PickOption> options;
 
@@ -36,6 +52,11 @@ class SearchPickerField extends StatelessWidget {
 
   /// When set, the list offers this first; choosing it gives ''.
   final String? noneLabel;
+
+  /// When set, an "add new" row sits on top of the popup and choosing
+  /// it hands back [kPickerAddNew].
+  final String? addLabel;
+  final String? errorText;
   final IconData icon;
 
   @override
@@ -45,14 +66,14 @@ class SearchPickerField extends StatelessWidget {
       if (o.id == value) chosen = o;
     }
     Future<void> open() async {
-      final picked = await showDialog<String>(
-          context: context,
-          builder: (_) => _Search(
-              options: options,
-              selected: value ?? '',
-              noneLabel: noneLabel,
-              searchHint: searchHint,
-              icon: icon));
+      final picked = await showSearchPicker(context,
+          options: options,
+          selected: value ?? '',
+          title: label,
+          noneLabel: noneLabel,
+          addLabel: addLabel,
+          searchHint: searchHint,
+          icon: icon);
       if (picked != null) onChanged?.call(picked);
     }
 
@@ -64,6 +85,7 @@ class SearchPickerField extends StatelessWidget {
           labelText: label,
           isDense: true,
           enabled: onChanged != null,
+          errorText: errorText,
           floatingLabelBehavior: FloatingLabelBehavior.always,
           suffixIcon: const Icon(Icons.search, size: 18),
         ),
@@ -78,16 +100,43 @@ class SearchPickerField extends StatelessWidget {
   }
 }
 
+/// Opens the big account popup card. Returns the chosen id, '' for the
+/// none choice, [kPickerAddNew] for add-new, or null when closed
+/// without choosing.
+Future<String?> showSearchPicker(BuildContext context,
+        {required List<PickOption> options,
+        String selected = '',
+        String title = 'Choose an account',
+        String searchHint = 'Type a name, code or phone',
+        String? noneLabel,
+        String? addLabel,
+        String initialQuery = '',
+        IconData icon = Icons.person_outline}) =>
+    showDialog<String>(
+        context: context,
+        builder: (_) => _Search(
+            options: options,
+            selected: selected,
+            title: title,
+            noneLabel: noneLabel,
+            addLabel: addLabel,
+            searchHint: searchHint,
+            initialQuery: initialQuery,
+            icon: icon));
+
 class _Search extends StatefulWidget {
   const _Search(
       {required this.options,
       required this.selected,
+      required this.title,
       required this.searchHint,
       required this.icon,
-      this.noneLabel});
+      this.initialQuery = '',
+      this.noneLabel,
+      this.addLabel});
   final List<PickOption> options;
-  final String selected, searchHint;
-  final String? noneLabel;
+  final String selected, title, searchHint, initialQuery;
+  final String? noneLabel, addLabel;
   final IconData icon;
 
   @override
@@ -95,9 +144,27 @@ class _Search extends StatefulWidget {
 }
 
 class _SearchState extends State<_Search> {
-  final _query = TextEditingController();
+  late final _query = TextEditingController(text: widget.initialQuery);
   final _scroll = ScrollController();
-  int _at = 0;
+  late int _at = widget.initialQuery.trim().isEmpty ? _start() : 0;
+
+  /// The row marked when the card opens: the account already chosen, or
+  /// none, so Enter with nothing typed never changes the account.
+  int _start() {
+    if (widget.selected.isEmpty) return -1;
+    final n = widget.options.indexWhere((o) => o.id == widget.selected);
+    return n < 0
+        ? -1
+        : n + (widget.addLabel != null ? 1 : 0) + (widget.noneLabel != null ? 1 : 0);
+  }
+
+  /// Search text of every option, worked out once: a list of
+  /// thousands stays quick on every keystroke.
+  static final _number = RegExp(r'^[0-9+().-]+$');
+  late final _hay = [for (final o in widget.options) o.haystack];
+  late final _digits = [
+    for (final h in _hay) h.replaceAll(RegExp(r'[^0-9]'), '')
+  ];
 
   @override
   void dispose() {
@@ -110,14 +177,27 @@ class _SearchState extends State<_Search> {
     final words = _query.text
         .toLowerCase()
         .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty);
+        .where((w) => w.isNotEmpty)
+        .toList();
+    bool hit(int i) => words.every((w) {
+          if (_hay[i].contains(w)) return true;
+          // Only a number is looked for among the phone numbers: a code
+          // (CU-0001) names one account, not every account ending 0001.
+          if (!_number.hasMatch(w)) return false;
+          final d = w.replaceAll(RegExp(r'[^0-9]'), '');
+          return d.length >= 4 && _digits[i].contains(d);
+        });
+    final hits = [
+      for (var i = 0; i < widget.options.length; i++)
+        if (hit(i)) widget.options[i],
+    ];
     return [
+      // Also when nothing matches: that is when a new one is needed.
+      if (widget.addLabel != null && (words.isEmpty || hits.isEmpty))
+        PickOption(kPickerAddNew, widget.addLabel!),
       if (widget.noneLabel != null && words.isEmpty)
         PickOption('', widget.noneLabel!),
-      for (final o in widget.options)
-        if (words.every((w) =>
-            '${o.title} ${o.subtitle} ${o.tag}'.toLowerCase().contains(w)))
-          o,
+      ...hits,
     ];
   }
 
@@ -126,24 +206,38 @@ class _SearchState extends State<_Search> {
     setState(() => _at = (_at + by).clamp(0, count - 1));
     if (_scroll.hasClients) {
       _scroll.animateTo(
-          (_at * 48.0 - 160).clamp(0.0, _scroll.position.maxScrollExtent),
+          (_at * 62.0 - 220).clamp(0.0, _scroll.position.maxScrollExtent),
           duration: const Duration(milliseconds: 90),
           curve: Curves.easeOut);
     }
+  }
+
+  String _initials(String title) {
+    final words = title
+        .replaceAll(RegExp(r'[^A-Za-z ]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return '?';
+    return (words.first[0] + (words.length > 1 ? words[1][0] : ''))
+        .toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
     if (_at >= shown.length) _at = shown.isEmpty ? 0 : shown.length - 1;
+    final screen = MediaQuery.sizeOf(context);
+    final found = shown.where((o) => o.id.isNotEmpty && o.id != kPickerAddNew).length;
     return Dialog(
-      alignment: Alignment.topCenter,
-      insetPadding: const EdgeInsets.fromLTRB(16, 72, 16, 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md)),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
+        constraints: BoxConstraints(
+            maxWidth: 640,
+            maxHeight: screen.height * 0.88 > 760 ? 760 : screen.height * 0.88),
         child: CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
@@ -152,20 +246,71 @@ class _SearchState extends State<_Search> {
                 _move(-1, shown.length),
           },
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            // The navy head of the card: what is being chosen, and
+            // how many accounts there are to choose from.
+            Container(
+              color: cc.ink800,
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
+              child: Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                      color: cc.gold500.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(10)),
+                  child: Icon(widget.icon, size: 20, color: cc.gold300),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.body(color: cc.onAccent).copyWith(
+                                fontSize: 16.5, fontWeight: FontWeight.w800)),
+                        Text(
+                            '${widget.options.length} accounts · search by '
+                            'name, code or phone',
+                            style: AppType.bodySmall(color: cc.ink200)
+                                .copyWith(fontSize: 12)),
+                      ]),
+                ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: Icon(Icons.close, size: 20, color: cc.onAccent),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ]),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               child: TextField(
                 key: const ValueKey('picker-search'),
                 controller: _query,
                 autofocus: true,
                 textInputAction: TextInputAction.done,
-                onChanged: (_) => setState(() => _at = 0),
+                onChanged: (t) =>
+                    setState(() => _at = t.trim().isEmpty ? _start() : 0),
                 onSubmitted: (_) {
-                  if (shown.isNotEmpty) Navigator.pop(context, shown[_at].id);
+                  if (_at >= 0 && _at < shown.length) {
+                    Navigator.pop(context, shown[_at].id);
+                  }
                 },
                 decoration: InputDecoration(
                     hintText: widget.searchHint,
-                    prefixIcon: const Icon(Icons.search, size: 20)),
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _query.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => setState(() {
+                                  _query.clear();
+                                  _at = 0;
+                                }))),
               ),
             ),
             Divider(height: 1, color: cc.line),
@@ -184,22 +329,47 @@ class _SearchState extends State<_Search> {
                       itemBuilder: (context, i) {
                         final o = shown[i];
                         final current = o.id == widget.selected;
+                        final adding = o.id == kPickerAddNew;
                         return Material(
                           color: i == _at ? cc.gold100 : Colors.transparent,
-                          child: InkWell(
+                          child: MouseRegion(
+                            onHover: (e) {
+                              if (e.delta != Offset.zero && _at != i) {
+                                setState(() => _at = i);
+                              }
+                            },
+                            child: InkWell(
                             key: ValueKey('picker-option-${o.id}'),
                             onTap: () => Navigator.pop(context, o.id),
-                            onHover: (h) {
-                              if (h && _at != i) setState(() => _at = i);
-                            },
                             child: Container(
                               constraints:
-                                  const BoxConstraints(minHeight: 48),
+                                  const BoxConstraints(minHeight: 60),
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 6),
+                                  horizontal: 16, vertical: 8),
+                              decoration: BoxDecoration(
+                                  border: Border(
+                                      bottom: BorderSide(
+                                          color: cc.line, width: .6))),
                               child: Row(children: [
-                                Icon(o.id.isEmpty ? Icons.block : widget.icon,
-                                    size: 17, color: cc.textSecondary),
+                                CircleAvatar(
+                                  radius: 19,
+                                  backgroundColor:
+                                      adding ? cc.gold100 : cc.ink100,
+                                  child: adding
+                                      ? Icon(Icons.add,
+                                          size: 18, color: cc.gold700)
+                                      : o.id.isEmpty
+                                          ? Icon(Icons.block,
+                                              size: 16,
+                                              color: cc.textSecondary)
+                                          : Text(_initials(o.title),
+                                              style: AppType.bodySmall(
+                                                      color: cc.ink800)
+                                                  .copyWith(
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          FontWeight.w800)),
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
@@ -211,32 +381,41 @@ class _SearchState extends State<_Search> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: AppType.body().copyWith(
-                                                fontSize: 13.5,
+                                                fontSize: 14.5,
                                                 fontWeight: current
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500)),
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w600)),
                                         if (o.subtitle.isNotEmpty)
                                           Text(o.subtitle,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppType.bodySmall(
-                                                      color: cc.textTertiary)
-                                                  .copyWith(fontSize: 11.5)),
+                                                      color: cc.textSecondary)
+                                                  .copyWith(fontSize: 12)),
                                       ]),
                                 ),
                                 if (o.tag.isNotEmpty)
-                                  Text(o.tag.toUpperCase(),
-                                      style: AppType.eyebrow(
-                                              color: cc.textTertiary)
-                                          .copyWith(fontSize: 10)),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                        color: cc.mist,
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                        border: Border.all(color: cc.line)),
+                                    child: Text(o.tag.toUpperCase(),
+                                        style: AppType.eyebrow(
+                                                color: cc.textSecondary)
+                                            .copyWith(fontSize: 9.5)),
+                                  ),
                                 if (current) ...[
                                   const SizedBox(width: 8),
-                                  Icon(Icons.check,
-                                      size: 16, color: cc.success),
+                                  Icon(Icons.check_circle,
+                                      size: 18, color: cc.success),
                                 ],
                               ]),
                             ),
-                          ),
+                          )),
                         );
                       }),
             ),
@@ -250,7 +429,7 @@ class _SearchState extends State<_Search> {
                       style: AppType.bodySmall(color: cc.textTertiary)
                           .copyWith(fontSize: 11.5)),
                 ),
-                Text('${shown.where((o) => o.id.isNotEmpty).length} found',
+                Text('$found found',
                     style: AppType.bodySmall(color: cc.textTertiary)
                         .copyWith(fontSize: 11.5)),
               ]),

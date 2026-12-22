@@ -18,6 +18,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 
+import 'support/test_output.dart';
+
 const _gill = Party(
     id: 'a1', name: 'Gill Travel', type: 'agent', code: 'AG-0001',
     phone: '0324 4619805');
@@ -42,7 +44,7 @@ final _txns = <FinTxn>[
       serviceLabel: 'Umrah Visa',
       currency: 'SAR', amountFx: 95, fxRate: 77,
       details: const [
-        (l: 'Travellers', v: 'Adeeba Shahzad and 2 more'),
+        (l: 'Travellers', v: 'Test Traveller One and 2 more'),
         (l: 'Calculation', v: 'SAR 95 total at 77 = Rs 7,315'),
       ],
       createdBy: 'accounts@mavensflytravel.com'),
@@ -93,12 +95,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -107,8 +104,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots').createSync(recursive: true);
-    File('../screenshots/$name')
+    testOutputFile('voucher-register/screenshots/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }

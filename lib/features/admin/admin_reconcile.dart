@@ -10,6 +10,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Bank reconciliation: pick a cash/bank account, enter the statement's
@@ -138,17 +139,15 @@ class _BankReconcileScreenState
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
-              width: 280,
-              child: DropdownButtonFormField<String>(
-                initialValue: _accountId,
-                isExpanded: true,
-                hint: const Text('Cash / bank account'),
-                items: [
+              width: 300,
+              child: SearchPickerField(
+                label: 'Cash / bank account',
+                hint: 'Choose an account',
+                icon: Icons.account_balance_outlined,
+                value: _accountId ?? '',
+                options: [
                   for (final a in accounts)
-                    DropdownMenuItem(
-                        value: a.id,
-                        child: Text(a.name,
-                            overflow: TextOverflow.ellipsis)),
+                    PickOption(a.id, a.name, subtitle: a.id, tag: 'Bank'),
                 ],
                 onChanged: (v) => setState(() => _accountId = v),
               ),

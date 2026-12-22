@@ -16,6 +16,8 @@ import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show travellerFilePickerProvider;
 
+import 'support/test_output.dart';
+
 PostingRow _posted(String id, String name, String passport,
         {bool dates = true}) =>
     PostingRow(
@@ -202,6 +204,11 @@ class _Api implements ServicePostingApi {
 
   @override
   Future<int> reconcileStuck(List<String> ids) async => 0;
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action) async =>
+      (name: '', agentName: '', invoice: '');
 }
 
 Future<void> _loadFonts() async {
@@ -219,12 +226,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -233,8 +235,8 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots').createSync(recursive: true);
-    File('../screenshots/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
+    testOutputFile('posting-entry/screenshots/$name')
+        .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
 
@@ -318,10 +320,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('posting-stuck-summary')),
+    expect(find.byKey(const ValueKey('manual-check-dialog')),
         findsOneWidget);
-    expect(find.textContaining('Check manually — not changed by this'),
-        findsOneWidget);
+    expect(find.textContaining('Need a manual check'), findsOneWidget);
+    expect(find.textContaining('Why here:'), findsWidgets);
     expect(find.byKey(const ValueKey('posting-stuck-approve')),
         findsOneWidget);
     await _shot(t, '04-stuck-rows-reconcile-preview.png');

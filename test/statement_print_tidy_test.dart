@@ -18,11 +18,11 @@ InvoiceItem _visa(String name, String passport) => InvoiceItem(
 
 void main() {
   test('a service line says each thing once', () {
-    final i = _visa('Muhammad Shafay', 'FB5188002');
-    expect(i.cleanHeading, 'Umrah Visa — Muhammad Shafay');
+    final i = _visa('Test Traveller Six', 'ZZ0000006');
+    expect(i.cleanHeading, 'Umrah Visa — Test Traveller Six');
     expect(i.cleanDetails.map((d) => d.label), ['Passport number']);
     expect(i.statementLine,
-        'Umrah Visa — Muhammad Shafay · Passport: FB5188002');
+        'Umrah Visa — Test Traveller Six · Passport: ZZ0000006');
     // Long facts go under the heading; a typed line is left as typed.
     const h = InvoiceItem(title: 'Hotel · Swissotel', qty: 2, unitPkr: 1, details: [
       ItemDetail('Hotel', 'Swissotel Makkah Clock Tower'),
@@ -38,9 +38,11 @@ void main() {
 
   test('the statement PDF builds with the services listed', () async {
     final names = [
-      ('Muhammad Shafay', 'FB5188002'), ('Almir Hassan', 'YY6801331'),
-      ('Rabia Humayun', 'AT6241911'), ('Muhammad Umer', 'CQ2229742'),
-      ('Hassan Umer', 'DX2224062'),
+      ('Test Traveller Six', 'ZZ0000006'),
+      ('Test Traveller Seven', 'ZZ0000007'),
+      ('Test Traveller Eight', 'ZZ0000008'),
+      ('Test Traveller Nine', 'ZZ0000009'),
+      ('Test Traveller Ten', 'ZZ0000010'),
     ];
     final inv = InvoiceDoc(
         number: 'MF-INV-20261218-0014',

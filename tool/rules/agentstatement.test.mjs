@@ -70,10 +70,13 @@ console.log('\n1. the statement arithmetic');
             { l: 'Passport no.', v: 'AB1234567' }, { l: 'Sector', v: 'LHE Lahore › JED Jeddah' }, { l: 'Baggage', v: '30 kg' }] },
           { title: 'Visa · Umrah · Saudi Arabia', qty: 2, unitPkr: 1 }] }],
       ['MF-RCP-1', { kind: 'receipt', relatedNumber: 'MF-INV-1', paymentMethod: 'Bank transfer' }]]) });
+  // Since 59097f60 (19 Dec, "every service shown in full") the entered
+  // wording prints too: the airline is named, and a visa reads
+  // "Visa - Umrah" like every other service.
   check('an invoice line says what it is for: traveller, passport, sector, baggage',
     JSON.stringify(withDocs.lines[0].details) === JSON.stringify(['Traveller: Ayesha Khan - Agent code: A1',
-      'Air ticket - Passenger: Ayesha Khan · Passport no.: AB1234567 · Sector: LHE Lahore › JED Jeddah · Baggage: 30 kg',
-      '2 x Visa · Umrah · Saudi Arabia']), JSON.stringify(withDocs.lines[0].details));
+      'Air ticket - Saudia · Passenger: Ayesha Khan · Passport no.: AB1234567 · Sector: LHE Lahore › JED Jeddah · Baggage: 30 kg',
+      '2 x Visa - Umrah · Saudi Arabia']), JSON.stringify(withDocs.lines[0].details));
   check('a receipt names its invoice and method; no rate or margin leaves',
     withDocs.lines[1].details.join('|') === 'Against invoice MF-INV-1|Method: Bank transfer'
     && !JSON.stringify(withDocs).includes('ROE') && !JSON.stringify(withDocs).includes('5000,'), JSON.stringify(withDocs.lines[1]));

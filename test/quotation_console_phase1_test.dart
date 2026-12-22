@@ -13,8 +13,9 @@
 ///   * item 6 — the voucher gateway wait outlasts the server's 180s;
 ///   * item 17 — a numberless voucher is a preview and carries the
 ///     PREVIEW band;
-///   * item 18 — error voice: no raw exception text reaches the
-///     operator.
+///   * item 18 — error voice: a plain sentence first; a printer's own
+///     short words may follow in brackets (owner, 20 Dec: "show the
+///     real reason"), never an exception's type, code or stack line.
 ///
 /// No network, no Firestore: fake transports/adapters throughout.
 library;
@@ -734,8 +735,9 @@ void main() {
       expect(PrintLanguagePreference.last, DocumentLanguage.urdu);
     });
 
-    testWidgets('item 18 — a failed print speaks plainly, no raw error',
-        (tester) async {
+    testWidgets(
+        'item 18 — a failed print speaks plainly: the printer message, '
+        'short, in brackets; no type, code or stack', (tester) async {
       final calls = <String>[];
       _mockPrinting(calls, fail: true);
       final fake = _Phase1FakeAdapter();
@@ -750,14 +752,21 @@ void main() {
       await tester.tap(find.text('Print PDF').last);
       await tester.pumpAndSettle();
       // One plain sentence from the guarded runner (b4968db2), in
-      // place of the builder's own message.
+      // place of the builder's own message. Since the owner's "show the
+      // real reason" (20 Dec) it ends with the printer's own short
+      // words in brackets (plan step 4, 21 Dec) — never the raw
+      // PlatformException with its code, nulls or a stack line.
       expect(
-        find.text('Could not build the PDF. Please try again.'),
+        find.text('Could not build the PDF. Please try again. '
+            '(RAW-FAIL-MARKER)'),
         findsOneWidget,
       );
       expect(calls, ['printPdf']);
-      expect(find.textContaining('RAW-FAIL-MARKER'), findsNothing);
       expect(find.textContaining('PlatformException'), findsNothing);
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(find.textContaining('no-printer'), findsNothing);
+      expect(find.textContaining('null'), findsNothing);
+      expect(find.textContaining('#0'), findsNothing);
     });
   });
 

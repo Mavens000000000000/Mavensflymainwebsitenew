@@ -238,7 +238,7 @@ void main() {
               pax: 1,
               sellPkr: 115115,
               fields: {
-                'title': 'Air ticket · Adeeba Shahzad · Airblue (PA) · '
+                'title': 'Air ticket · Test Traveller One · Airblue (PA) · '
                     'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026'
               }),
           BookingComponent(
@@ -255,7 +255,7 @@ void main() {
     expect(lines.map((l) => l.title), [
       contains('Umrah Visa'),
       contains('Badar Al Maasa'),
-      contains('Adeeba Shahzad'),
+      contains('Test Traveller One'),
       contains('Jeddah Airport'),
     ]);
     for (final l in lines) {

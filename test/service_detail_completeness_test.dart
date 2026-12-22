@@ -16,10 +16,12 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show voucherDetailLines;
 
+import 'support/test_output.dart';
+
 const _travellers =
-    'Adeeba Shahzad · Passport SP5168311 · Female\n'
-    'Rameen Shahzad · Passport VJ5169181 · Female\n'
-    'Shahzad Ahmad · Passport JW1185071 · Male';
+    'Test Traveller One · Passport ZZ0000001 · Female\n'
+    'Test Traveller Two · Passport ZZ0000002 · Female\n'
+    'Test Traveller Three · Passport ZZ0000003 · Male';
 
 InvoiceDoc _gill() => InvoiceDoc(
       id: 'inv-gill',
@@ -29,7 +31,7 @@ InvoiceDoc _gill() => InvoiceDoc(
       dept: 'accounts',
       partyType: 'b2b',
       bookingNumber: 'MF-BKG-261219-112439',
-      createdBy: 'mavensflytravelandtours@gmail.com',
+      createdBy: 'ceo@example.test',
       items: [
         visaLine(
             visaType: 'Umrah Visa',
@@ -65,14 +67,14 @@ InvoiceDoc _gill() => InvoiceDoc(
             guestNames: _travellers,
             ratePerNightPkr: 20944),
         airTicketLine(
-            passenger: 'Adeeba Shahzad',
+            passenger: 'Test Traveller One',
             airline: 'Airblue (PA)',
             from: 'LHE Lahore',
             to: 'JED Jeddah',
             depart: DateTime(2026, 12, 6),
             bookingClass: 'Economy',
             baggage: '20 kg + 7 kg cabin',
-            passport: 'SP5168311',
+            passport: 'ZZ0000001',
             gender: 'Female',
             farePkr: 115115),
         transportLine(
@@ -80,7 +82,7 @@ InvoiceDoc _gill() => InvoiceDoc(
             vehicle: 'HiAce',
             date: DateTime(2026, 12, 6),
             persons: 3,
-            passengers: 'Adeeba Shahzad, Rameen Shahzad, Shahzad Ahmad',
+            passengers: 'Test Traveller One, Test Traveller Two, Test Traveller Three',
             ratePkr: 9240),
         packageLine(
             title: 'Ramadan Umrah 21 Nights',
@@ -118,7 +120,7 @@ FinTxn _bill(InvoiceDoc inv, int line, String vendor, String service,
       vendorName: vendor,
       service: service,
       amountPkr: amount,
-      by: 'mavensflytravelandtours@gmail.com',
+      by: 'ceo@example.test',
       approved: true,
       now: _now,
       currency: currency,
@@ -134,7 +136,7 @@ void main() {
         inv.items[i].detailRows.join('\n');
     expect(facts(0), contains('Visa type: Umrah Visa'));
     expect(facts(0), contains('Country: Saudia'));
-    expect(facts(0), contains('SP5168311'));
+    expect(facts(0), contains('ZZ0000001'));
     expect(facts(2), contains('Hotel: Badar Al Maasa'));
     expect(facts(2), contains('City: Makkah'));
     expect(facts(2), contains('Room type: Double'));
@@ -174,12 +176,12 @@ void main() {
     expect(hotel.calculationLabel, contains('Badar Al Maasa'));
 
     const ticket = InvoiceItem(
-        title: 'Air ticket · Adeeba Shahzad · Airblue (PA) · '
+        title: 'Air ticket · Test Traveller One · Airblue (PA) · '
             'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026',
         unitPkr: 115115,
         details: [
-          ItemDetail('Passenger', 'Adeeba Shahzad'),
-          ItemDetail('Passport no.', 'SP5168311'),
+          ItemDetail('Passenger', 'Test Traveller One'),
+          ItemDetail('Passport no.', 'ZZ0000001'),
           ItemDetail('Gender', 'Female'),
         ]);
     expect(ticket.enteredDetailSegments.join(' · '),
@@ -228,8 +230,7 @@ void main() {
       () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final inv = _gill();
-    final dir = Directory('../vendor-cost-fix-2026-12-19')
-      ..createSync(recursive: true);
+    final dir = testOutputDir('vendor-cost-fix-2026-12-19');
     File('${dir.path}/sample-invoice-all-services.pdf')
         .writeAsBytesSync(await buildInvoicePdfBytes(inv));
 

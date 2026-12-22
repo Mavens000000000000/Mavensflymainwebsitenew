@@ -16,6 +16,8 @@ import 'package:mavensfly/data/agent_statement.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/agent_statement.dart';
 
+import 'support/test_output.dart';
+
 const _account = StatementAccount(
     id: 'party-gill',
     name: 'Gill Travel',
@@ -83,12 +85,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _settle(WidgetTester t) async {
@@ -103,7 +100,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('../costing-single-mechanism-2026-12-20/screenshots/$name')
+    testOutputFile('costing-single-mechanism-2026-12-20/screenshots/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
@@ -158,7 +155,7 @@ void main() {
     // Rendering at all is the proof: at the old 20-page cap this
     // threw PdfTooBigPageException. Keep the file as evidence.
     expect(bytes.length, greaterThan(50000));
-    File('../costing-single-mechanism-2026-12-20/screenshots/'
+    testOutputFile('costing-single-mechanism-2026-12-20/screenshots/'
             '13-agent-statement-500-lines.pdf')
         .writeAsBytesSync(bytes);
   });

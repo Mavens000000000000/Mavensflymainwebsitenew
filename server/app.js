@@ -4625,17 +4625,29 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const found = all.find((r) => r.id === d.id);
           if (!found || found.row.service !== service) continue;
           const { row } = found;
+          const accountName = row.agentName || row.customer ||
+            String((inv && (inv.customerName || inv.agencyName)) || "");
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
             passport: String((row.fields || {}).passportNumber || ""),
-            agentName: row.agentName || row.customer || "",
+            agentName: accountName,
             amountPkr: d.amountPkr || Number(row.posting.amountPkr) ||
               Number((row.fields || {}).salePkr) || 0,
             invoice: n, paidPkr: d.paidPkr,
-            reason: !inv ? "Invoice not found — check manually"
+            invoiceStatus: inv ? String(inv.status || "") : "",
+            reasonCode: d.reason || "",
+            // The card says exactly why this row is here and what
+            // its real state is (owner, 22 Dec), never just
+            // "check manually".
+            reason: !inv
+              ? `Invoice ${n} was not found in the system, but this ` +
+                `row still shows posted to ${accountName || "an account"}.`
               : inv.status === "cancelled" ? "Invoice cancelled"
                 : d.action === "manual"
-                  ? "Line cannot be identified for certain — check manually"
+                  ? `Posted to ${accountName || "the account"} on ` +
+                    `invoice ${n}, but no line on that invoice ` +
+                    "carries this traveller's name or passport — " +
+                    "the line may be grouped or renamed."
                   : "Taken off the invoice" };
           (d.action === "unpost" ? stuck : manual).push(entry);
         }
@@ -4692,6 +4704,132 @@ function createApp(db, { log, auth = null, FieldValue = null,
         manual.push(...out.manual);
       }
       res.status(200).json({ ok: true, unposted, manual });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Sort out one manual-check row inside the card itself (owner,
+   * 22 Dec): "confirm" — a person checked and it IS posted correctly
+   * on its invoice, so it leaves manual check until that invoice
+   * changes; "unpost" — it is wrong, put it back to Unposted (account
+   * cleared, selling amount retained, vendor bill voided, history
+   * kept, no money moved) ready to post to the right account.
+   */
+  app.post("/admin/posting/manual-resolve", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (!who.canPost) {
+        res.status(403).json({ error:
+          "Only Accounts staff, the Accounts Manager or the CEO can " +
+          "sort out manual-check rows." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const id = sp.clip((req.body || {}).id, 40);
+      const action = String((req.body || {}).action || "");
+      if (!id || !["confirm", "unpost"].includes(action)) {
+        res.status(400).json({ error: "Which row, and confirm or unpost?" });
+        return;
+      }
+      const at = new Date().toISOString();
+      const out = await db.runTransaction(async (tx) => {
+        const ref = db.collection("postingRows").doc(id);
+        const snap = await tx.get(ref);
+        const row = snap.exists ? snap.data() || {} : null;
+        if (!row || !row.posting || !row.posting.invoice ||
+            row.posting.reserved || !who.services.includes(row.service)) {
+          return { error: "This row is no longer posted; refresh." };
+        }
+        const number = row.posting.invoice;
+        const q = await db.collection("invoices")
+          .where("number", "==", number).limit(1).get();
+        const invRef = q.empty
+          ? db.collection("invoices").doc(number || "-") : q.docs[0].ref;
+        const invSnap = await tx.get(invRef);
+        const inv = invSnap.exists ? invSnap.data() || {} : null;
+        const name = String((row.fields || {}).name || id);
+        const wasAgent = row.agentName || row.customer ||
+          String((inv && (inv.customerName || inv.agencyName)) || "");
+        const wasAmount = Number(row.posting.amountPkr) ||
+          Number((row.fields || {}).salePkr) || 0;
+        if (action === "confirm") {
+          if (!inv || inv.status === "cancelled") {
+            return { error: `Invoice ${number} is ` +
+              `${inv ? "cancelled" : "not found"} — this cannot be ` +
+              "confirmed as posted. Unpost it instead." };
+          }
+          const reason = `Checked by ${who.name} in the manual-check ` +
+            `card: posted correctly to ${wasAgent} on invoice ` +
+            `${number}.`;
+          tx.update(ref, {
+            posting: { ...row.posting, manualConfirmed: {
+              at, by: who.email, byName: who.name,
+              fingerprint: sp.invoiceFingerprint(inv) } },
+            edits: [...(Array.isArray(row.edits) ? row.edits : []),
+              { by: who.email, byName: who.name, at, reason,
+                changed: ["Manual check"],
+                from: { agentName: wasAgent, invoice: number,
+                  amountPkr: wasAmount },
+                to: { agentName: wasAgent, invoice: number,
+                  amountPkr: wasAmount } }] });
+          tx.set(db.collection("activity").doc(), { user: who.email,
+            action: "Manual-check row confirmed posted",
+            detail: `${name}: ${wasAgent} PKR ${wasAmount} ` +
+              `(${number}). ${reason}`,
+            at, module: "posting" });
+          return { ok: true, action, name, agentName: wasAgent,
+            invoice: number, amountPkr: wasAmount };
+        }
+        const paidPkr = inv ? Number(inv.paidPkr) || 0 : 0;
+        const reason = `Sorted out by ${who.name} in the manual-check ` +
+          `card: back to Unposted from ${wasAgent || "the account"} ` +
+          `(invoice ${number}), account cleared, selling amount ` +
+          "retained." + (paidPkr > 0
+            ? ` Money had been received on ${number} (PKR ${paidPkr}); ` +
+              "Accounts must move it to the right account — this " +
+              "did not move any money."
+            : "");
+        if (row.cost && row.cost.bill) {
+          tx.update(db.collection("finTxns").doc(row.cost.bill), {
+            voided: true, voidReason: reason,
+            voidedBy: who.email, voidedAt: at });
+        }
+        const viaInvoice = row.posting.via === "invoice";
+        tx.update(ref, {
+          posting: null,
+          agentId: viaInvoice ? row.posting.prevAgentId || "" : "",
+          agentName: viaInvoice ? row.posting.prevAgentName || "" : "",
+          customer: FieldValue.delete(),
+          fields: Number((row.fields || {}).salePkr) > 0
+            ? row.fields
+            : { ...(row.fields || {}), salePkr: wasAmount },
+          ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
+          reversals: [...(Array.isArray(row.reversals)
+            ? row.reversals : []),
+            { ref: row.posting.ref || "", invoice: number,
+              amountPkr: wasAmount, postedBy: row.posting.by || "",
+              postedAt: row.posting.at || "", by: who.email,
+              byName: who.name, at, reason }],
+          edits: [...(Array.isArray(row.edits) ? row.edits : []),
+            { by: who.email, byName: who.name, at, reason,
+              changed: ["Status", "Account"],
+              from: { agentId: row.agentId || "", agentName: wasAgent,
+                invoice: number, amountPkr: wasAmount },
+              to: { agentId: "", agentName: "", invoice: "",
+                amountPkr: wasAmount } }] });
+        tx.set(db.collection("activity").doc(), { user: who.email,
+          action: "Manual-check row unposted",
+          detail: `${name}: ${wasAgent || "no account"} PKR ` +
+            `${wasAmount} (${number}) back to Unposted. ${reason}`,
+          at, module: "posting" });
+        return { ok: true, action, name, agentName: wasAgent,
+          invoice: number, amountPkr: wasAmount };
+      });
+      res.status(out.error ? 400 : 200).json(out);
     } catch (e) {
       next(e);
     }

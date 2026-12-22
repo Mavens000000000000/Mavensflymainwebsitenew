@@ -20,6 +20,8 @@ import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
 
+import 'support/test_output.dart';
+
 /// The daily rate never arrives (the screenshot): rate() fails, so
 /// the form holds no stamp at all.
 class _NoDailyRate extends FxApi {
@@ -170,8 +172,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final dir = Directory('../vendor-cost-fix-2026-12-19')
-        ..createSync(recursive: true);
+      final dir = testOutputDir('vendor-cost-fix-2026-12-19');
       File('${dir.path}/receipt-fx-conversion-after.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });

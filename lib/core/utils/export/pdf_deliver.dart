@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../app_messenger.dart';
 import 'file_ready_sheet.dart';
@@ -221,24 +222,18 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
   try {
     await body().timeout(pdfJobLimit);
     return true;
-  } on TimeoutException {
-    showRootSnack('The $label is taking too long. You can press the '
-        'button again.',
-        error: true);
-    return false;
   } on _DeliverFailed {
     // deliverPdf already showed the accurate "Could not save …"
     // message — replacing it here would blame the render for a
     // downloads failure (audit N-3).
     return false;
-  } catch (e) {
-    // The real reason, in plain words — a bare "try again" hid a
-    // 20-page PDF cap behind a dead button (owner, 20 Dec).
-    final why = e.toString().replaceAll(RegExp(r'\s+'), ' ');
-    showRootSnack(
-        'Could not build the $label: '
-        '${why.length > 180 ? '${why.substring(0, 180)}…' : why}',
-        error: true);
+  } catch (e, stack) {
+    // The job limit and every other failure: plain words on screen,
+    // with the real reason kept short (owner, 20 Dec: "show the real
+    // reason"; 21 Dec: in plain words). The whole technical error goes
+    // to the console log for whoever fixes it, never to the screen.
+    debugPrint('PDF job failed ($label): $e\n$stack');
+    showRootSnack(pdfFailureMessage(e), error: true);
     return false;
   } finally {
     // Here, not only after a success: a job that fails while its
@@ -250,6 +245,153 @@ Future<bool> runPdfGuarded(Future<void> Function() body,
     _pdfInFlight = false;
   }
 }
+
+/// What staff read when a PDF job fails. It always starts "Could not
+/// build the PDF." and goes on in plain words: the common causes say
+/// what to do about them; anything else ends "Please try again." with
+/// the error's own words, short, in brackets ([pdfFailureReason]) —
+/// unless it is a fault in the program itself ([_programFault]), whose
+/// words mean nothing to staff: then the message ends at "Please try
+/// again." and the words stay in the console log.
+///
+/// Owner, 20 Dec: show the real reason (a bare "try again" had hidden
+/// a 20-page cap behind a dead button). Plan step 4, 21 Dec: the reason
+/// in plain words, never the raw error, and the 30-minute wait
+/// ([pdfJobLimit]) kept.
+@visibleForTesting
+String pdfFailureMessage(Object error) {
+  const head = 'Could not build the PDF.';
+  if (error is TimeoutException) {
+    // The job limit ran out, or a wait inside the job did.
+    return '$head It took too long: press the button again.';
+  }
+  final text = _errorText(error).toLowerCase();
+  // The pdf package's page cap: "This widget created more than N pages".
+  if (RegExp(r'more than \d+ pages').hasMatch(text)) {
+    return '$head It is too long for one file: choose a shorter date '
+        'range and try again.';
+  }
+  // One row taller than a page: "Widget won't fit into the page as its
+  // height (…) exceed a page height (…)".
+  if (text.contains("won't fit into the page") ||
+      text.contains('exceed a page height')) {
+    return '$head One entry is too long for a page: shorten its details '
+        'and try again.';
+  }
+  if (_fontOrPicture.hasMatch(text)) {
+    return '$head A font or picture could not be loaded: check the '
+        'connection and try again.';
+  }
+  if (_noConnection.hasMatch(text)) {
+    return '$head The server could not be reached: check the connection '
+        'and try again.';
+  }
+  final why = _programFault(error, text) ? '' : pdfFailureReason(error);
+  return why.isEmpty
+      ? '$head Please try again.'
+      : '$head Please try again. ($why)';
+}
+
+/// The error's own words for the brackets of [pdfFailureMessage]: the
+/// first line only (never a stack or a dump), without the type name in
+/// front ("Exception:", "Bad state:", "[plugin/code]"), web addresses,
+/// file paths or file names, at most 80 characters. Empty when nothing
+/// plain is left. Only the line's first 300 characters are read.
+@visibleForTesting
+String pdfFailureReason(Object error) {
+  var s = error is PlatformException ? (error.message ?? error.code) : '$error';
+  s = s
+      .split('\n')
+      .map((line) => line.trim())
+      .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+  // Cut before any search below: on a very long line (a dump on one
+  // line) they took seconds, and the console froze meanwhile.
+  if (s.length > 300) s = String.fromCharCodes(s.runes.take(300));
+  // A thrown object with nothing to say ("Instance of 'Foo'").
+  if (s.startsWith('Instance of ')) return '';
+  // A stack frame run into the line.
+  s = s.replaceFirst(RegExp(r'\s#\d+\s.*$'), '');
+  for (var before = ''; before != s;) {
+    before = s;
+    s = s.replaceFirst(_typePrefix, '').trimLeft();
+  }
+  if (_bareTypeName.hasMatch(s)) return '';
+  s = s
+      .replaceAll(_webAddress, ' ')
+      .replaceAllMapped(_absolutePath, (m) => '${m[1]} ')
+      .replaceAll(_windowsPath, ' ')
+      .replaceAll(_relativePath, ' ')
+      .replaceAll(_fileName, ' ')
+      .replaceAll(RegExp(r'\b(?:uri|url)\s*[=:]\s*', caseSensitive: false), ' ')
+      // Quotes and brackets the removals left empty.
+      .replaceAll(RegExp(r'''(["'`])\s*\1'''), ' ')
+      .replaceAll(RegExp(r'\(\s*\)'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAllMapped(RegExp(r'\s+([.,:;!?])'), (m) => m[1]!)
+      .replaceAll(RegExp(r'[,:;]+(?=\.|$)'), '')
+      .trim()
+      .replaceAll(RegExp(r'^[\s,:;.\-–—]+|[\s,:;.\-–—]+$'), '');
+  final chars = s.runes.toList();
+  if (chars.length > 80) {
+    final cut = String.fromCharCodes(chars.take(79));
+    final space = cut.lastIndexOf(' ');
+    s = '${(space > 40 ? cut.substring(0, space) : cut).trimRight()}…';
+  }
+  return s;
+}
+
+String _errorText(Object error) => error is PlatformException
+    ? '${error.code} ${error.message ?? ''}'
+    : '$error';
+
+/// A fault in the program, not a cause staff can do anything about:
+/// every Error but StateError (TypeError, NoSuchMethodError, RangeError
+/// and IndexError, ArgumentError, LateInitializationError,
+/// UnsupportedError, UnimplementedError, ConcurrentModificationError,
+/// JsonUnsupportedObjectError, AssertionError, …), and the same faults
+/// when they arrive as text ([text] is lower case): passed on inside an
+/// Exception, or a browser's own TypeError. StateError is the program's
+/// own plain sentence ("The document came out empty.") and keeps it.
+bool _programFault(Object error, String text) =>
+    (error is Error && error is! StateError) ||
+    _programFaultWords.hasMatch(text);
+
+final _programFaultWords = RegExp(r'null check operator|is not a subtype of'
+    r'|was called on null|has not been initialized|cannot read properties of');
+
+/// A font, an image or the logo did not load or would not read.
+final _fontOrPicture = RegExp(
+    r'\bfonts?\b|\btypeface|\.ttf\b|\.otf\b|\bimage|\bpicture|\blogo\b'
+    r'|unable to load asset|\.png\b|\.jpe?g\b|\.webp\b');
+
+/// The browser or the server could not be reached.
+final _noConnection = RegExp(
+    r'failed to fetch|xmlhttprequest|clientexception|socketexception'
+    r'|network ?error|failed host lookup|\boffline\b'
+    r'|connection (?:refused|reset|closed|failed|timed out)'
+    r'|cloud_firestore/unavailable|service is currently unavailable');
+
+/// "Exception: ", "Bad state: ", "FormatException: ", "RangeError
+/// (index): ", "[cloud_firestore/unavailable] ", a minified type name.
+final _typePrefix = RegExp(r'^(?:\[[^\]\s]{1,80}\]\s*'
+    r'|minified:[\w$]+\s*:?\s*'
+    r'|(?:[A-Z][\w$]*)?(?:Exception|Error)(?:\s*\([^)]*\))?\s*:\s*'
+    r'|Bad state:\s*'
+    r'|Invalid argument(?:\(s\))?(?:\s*\([^)]*\))?:\s*'
+    r'|Unsupported operation:\s*'
+    r'|Assertion failed:?\s*)');
+
+/// Nothing but a type name: "Exception", "StateError", "minified:Ab".
+final _bareTypeName =
+    RegExp(r'^(?:(?:[A-Z][\w$]*)?(?:Exception|Error)|minified:[\w$]+)$');
+
+final _webAddress = RegExp(
+    r'''\b(?:https?|wss?|file|blob|package|dart|data|chrome-extension):[^\s"'()<>]+''');
+final _absolutePath = RegExp(r'''(^|[\s"'(=])/(?:[^\s/"'()]+/)+[^\s"'()]*''');
+final _windowsPath = RegExp(r'''\b[A-Za-z]:\\[^\s"']+''');
+final _relativePath = RegExp(r'\b[\w.\-]+(?:/[\w.\-]+)+\.[A-Za-z0-9]{1,5}\b');
+final _fileName = RegExp(r'\b[\w\-]+(?:\.[\w\-]+)*'
+    r'\.(?:dart|m?js|cjs|json|html?|css|ttf|otf|woff2?|png|jpe?g|webp|svg|gif)\b');
 
 /// One job's "Preparing…" message, and the one thing that knows
 /// whether it is still the message on screen.

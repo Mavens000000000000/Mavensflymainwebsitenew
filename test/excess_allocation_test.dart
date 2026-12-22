@@ -20,6 +20,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
 
+import 'support/test_output.dart';
+
 const _gill = Party(id: 'gill', name: 'Gill Travel', type: 'agent', code: 'AG-0001');
 const _other = Party(id: 'other', name: 'Al Noor Travels', type: 'agent', code: 'AG-0002');
 
@@ -82,12 +84,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 void main() {
@@ -158,7 +155,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      File('../statements-agents-2026-12-20/screenshots/'
+      testOutputFile('statements-agents-2026-12-20/screenshots/'
               '08-excess-amount-allocation.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });

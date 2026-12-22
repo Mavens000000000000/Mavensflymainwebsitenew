@@ -211,6 +211,11 @@ class _FakeApi implements ServicePostingApi {
     return ids.length;
   }
 
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action) async =>
+      (name: '', agentName: '', invoice: '');
+
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
 
@@ -388,7 +393,7 @@ void main() {
     expect(find.text('2 ticked · PKR 90,000'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(MenuItemButton, 'Al Noor Travels').last);
+    await t.tap(find.text('Al Noor Travels').last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-allocate')));
     await t.pumpAndSettle();
@@ -564,17 +569,19 @@ void main() {
     // manual row is shown apart with its paid warning.
     expect(api.calls, isEmpty,
         reason: 'preview only, nothing reconciled');
-    expect(find.byKey(const ValueKey('posting-stuck-summary')),
+    expect(find.byKey(const ValueKey('manual-check-dialog')),
         findsOneWidget);
     expect(find.textContaining('Ali Raza'), findsWidgets);
-    expect(find.textContaining('Check manually — not changed by this'),
-        findsOneWidget);
+    expect(find.textContaining('Need a manual check'), findsOneWidget);
+    expect(find.textContaining('Why here:'), findsWidgets);
     expect(find.textContaining('Money was received on this invoice'),
         findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-stuck-approve')));
     await t.pumpAndSettle();
     expect(api.calls.last, 'reconcileStuck 1');
-    expect(find.textContaining('back to Unposted'), findsOneWidget);
+    expect(find.byKey(const ValueKey('manual-check-done')),
+        findsOneWidget);
+    expect(find.textContaining('back to Unposted'), findsWidgets);
   });
 
   testWidgets('alert shows rows that came back Unposted by themselves',

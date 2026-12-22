@@ -28,13 +28,16 @@ ConfirmedBooking _booking() => ConfirmedBooking(
       stage: BookingStage.confirmed,
       pilgrims: const [
         Pilgrim(
-            name: 'Shahbaz Ali',
-            passportNumber: 'YV1812271',
+            name: 'Test Traveller Eleven',
+            passportNumber: 'ZZ0000011',
             room: '1',
             gender: 'Male',
             ageGroup: 'Adult',
             bed: 'Yes'),
-        Pilgrim(name: 'Asia Parveen', passportNumber: 'MZ3992761', room: '1'),
+        Pilgrim(
+            name: 'Test Traveller Twelve',
+            passportNumber: 'ZZ0000012',
+            room: '1'),
       ],
       components: [
         _c('f1', 'flight',
@@ -78,8 +81,8 @@ void main() {
   test('the whole trip: pilgrims, stays, transport and both flights', () {
     final v = umrahVoucherFrom(_booking());
     expect([for (final p in v.pilgrims) '${p.name}/${p.passport}/${p.pnr}'], [
-      'Shahbaz Ali/YV1812271/QX7M2K',
-      'Asia Parveen/MZ3992761/QX7M2K',
+      'Test Traveller Eleven/ZZ0000011/QX7M2K',
+      'Test Traveller Twelve/ZZ0000012/QX7M2K',
     ]);
     // A cancelled service is not on a voucher.
     expect([for (final s in v.stays) '${s.hotel} ${s.nights}'],

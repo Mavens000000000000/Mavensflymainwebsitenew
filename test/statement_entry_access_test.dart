@@ -21,6 +21,8 @@ import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 
+import 'support/test_output.dart';
+
 const _agent = Party(
     id: 'a1',
     name: 'Gill Travel',
@@ -31,7 +33,7 @@ const _agent = Party(
 const _agent2 = Party(
     id: 'a2', name: 'Al Noor Travels', type: 'agent', code: 'AG-0002');
 const _customer = Party(
-    id: 'c1', name: 'Adeeba Shahzad', type: 'customer', code: 'CU-0001');
+    id: 'c1', name: 'Test Traveller One', type: 'customer', code: 'CU-0001');
 
 final _invoice = InvoiceDoc(
   id: 'inv1',
@@ -42,11 +44,11 @@ final _invoice = InvoiceDoc(
   dept: 'visas',
   items: const [
     InvoiceItem(
-        title: 'Umrah Visa · Saudia · 15 Days · Adeeba Shahzad',
+        title: 'Umrah Visa · Saudia · 15 Days · Test Traveller One',
         qty: 3,
         unitPkr: 37730,
         details: [
-          ItemDetail('Passenger name', 'Adeeba Shahzad'),
+          ItemDetail('Passenger name', 'Test Traveller One'),
           ItemDetail('Passport number', 'AB1234567'),
           ItemDetail('Gender', 'Female'),
           ItemDetail('Visa type', 'Umrah Visa'),
@@ -154,12 +156,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -168,7 +165,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('../statements-agents-2026-12-20/screenshots/$name')
+    testOutputFile('statements-agents-2026-12-20/screenshots/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }

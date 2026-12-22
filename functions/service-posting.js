@@ -653,19 +653,32 @@ function lineForRow(id, r, invoice) {
  * Returns [{ id, action, amountPkr, paidPkr }] with action one of
  * "keep", "amount" (sync the selling amount), "unpost", "manual".
  */
+/** Fingerprint of an invoice's lines, so a person-confirmed manual
+ * row stays confirmed only while the invoice is exactly as checked;
+ * any line change brings it back for a fresh look (owner, 22 Dec). */
+function invoiceFingerprint(invoice) {
+  const inv = invoice || {};
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  return [inv.status || "", ...items.map((i) => [
+    (i && i.title) || "", Number(i && i.qty) || 1,
+    Number(i && i.unitPkr) || 0].join("|"))].join("~");
+}
+
 function syncDecisions(rows, invoice, opts) {
   const list = (Array.isArray(rows) ? rows : [])
     .filter((x) => x && x.row && x.row.posting && x.row.posting.invoice);
   const inv = invoice || null;
   const paidPkr = inv ? Number(inv.paidPkr) || 0 : 0;
-  const out = (x, action, amountPkr) => ({ id: x.id, action,
-    amountPkr: amountPkr || 0, paidPkr });
+  const out = (x, action, amountPkr, reason) => ({ id: x.id, action,
+    amountPkr: amountPkr || 0, paidPkr, reason: reason || "" });
   if (!inv) {
     // Invoice gone with no word why: manual, never a guess. But a
     // delete path that KNOWS it deleted the invoice (invoice delete,
     // booking delete) says so, and then every row certainly comes
     // back Unposted at once — no click, nothing left Posted.
-    if (!(opts && opts.deleted)) return list.map((x) => out(x, "manual"));
+    if (!(opts && opts.deleted)) {
+      return list.map((x) => out(x, "manual", 0, "invoice-missing"));
+    }
     return list.map((x) => out(x, x.row.posting.reserved ? "keep" : "unpost",
       Number(x.row.posting.amountPkr) ||
         Number((x.row.fields || {}).salePkr) || 0));
@@ -676,17 +689,59 @@ function syncDecisions(rows, invoice, opts) {
         Number((x.row.fields || {}).salePkr) || 0));
   }
   const items = Array.isArray(inv.items) ? inv.items : [];
-  const hay = items.map((i) => [i && i.title || "",
-    ...(i && Array.isArray(i.details)
-      ? i.details.map((d) => d && d.v) : [])].join(" ").toLowerCase());
-  const claimed = new Map(); // line index -> row id
+  // Every word a line carries: title, description, detail labels and
+  // values, traveller/passenger names — a traveller named anywhere on
+  // the line is on the invoice (owner, 22 Dec: rows correctly posted
+  // sat in manual check because only title + detail values were read).
+  const hay = items.map((i) => {
+    const parts = [i && i.title || "", i && i.description || "",
+      i && i.detail || "", i && i.note || ""];
+    if (i && Array.isArray(i.details)) {
+      // Values only: "Nationality" is not a traveller called Ali.
+      for (const d of i.details) parts.push(d && d.v);
+    }
+    for (const key of ["travellers", "passengers", "names", "guests"]) {
+      if (i && Array.isArray(i[key])) {
+        for (const t of i[key]) {
+          parts.push(typeof t === "string" ? t
+            : t && (t.name || t.passportNumber || t.passport));
+        }
+      }
+    }
+    return parts.join(" ").toLowerCase();
+  });
+  // The service a line's first words name, or "": a visa is never on the
+  // hotel line that lists the same guests.
+  const kinds = items.map((i) => {
+    const t = String((i && i.title) || "").trim().toLowerCase()
+      .split(/ · | — /)[0].replace(/ x ?\d+$/, "");
+    return /^visas?\b|\bvisas?$/.test(t) ? "visa"
+      : /^(air ticket|group ticket|ticket)\b/.test(t) ? "ticket"
+        : /^hotel\b/.test(t) ? "hotel" : /^transport\b/.test(t) ? "transport"
+          : /^(umrah|hajj) package\b/.test(t) ? "umrah"
+            : /^tour\b|\btour$/.test(t) ? "tour" : "";
+  });
+  const fits = (x, n) => !kinds[n] || kinds[n] === x.row.service;
+  // A grouped line (qty 3, three travellers on one line) can be
+  // claimed by that many rows; before, qty other than 1 sent every
+  // correctly-posted traveller on it to manual check forever. A hotel
+  // or transport quantity is nights, rooms or vehicles: one booking.
+  const capacity = items.map((i, n) =>
+    (["hotel", "transport"].includes(kinds[n]) ? 1
+      : Math.max(1, Math.round(Number(i && i.qty) || 1))));
+  const claimed = new Map(); // line index -> Set of row ids
   const lineOf = new Map(); // row id -> line index
   const claim = (x, idx) => {
-    if (idx < 0 || claimed.has(idx) || lineOf.has(x.id)) return false;
-    claimed.set(idx, x.id);
+    if (idx < 0 || lineOf.has(x.id)) return false;
+    const set = claimed.get(idx) || new Set();
+    if (set.size >= capacity[idx]) return false;
+    set.add(x.id);
+    claimed.set(idx, set);
     lineOf.set(x.id, idx);
     return true;
   };
+  const roomOn = (idx) =>
+    (claimed.get(idx) || new Set()).size < capacity[idx];
   // 1. The row-id stamp is proof.
   for (const x of list) {
     claim(x, items.findIndex((i) => i &&
@@ -711,24 +766,47 @@ function syncDecisions(rows, invoice, opts) {
         needleOf(y, key) === needle);
       if (rivals.length !== 1) continue;
       const hits = items.map((_, n) => n)
-        .filter((n) => !claimed.has(n) && hay[n].includes(needle));
+        .filter((n) => fits(x, n) && roomOn(n) && hay[n].includes(needle));
       if (hits.length === 1) claim(x, hits[0]);
     }
   }
-  const unclaimed = items.map((_, n) => n).filter((n) => !claimed.has(n));
+  // Named on a line of his own service: never taken off by itself.
+  const named = (x, n) => fits(x, n) && ["passport", "name"].some((k) =>
+    needleOf(x, k) && hay[n].includes(needleOf(x, k)));
+  const mayBeOn = (x) => items.some((_, n) =>
+    (fits(x, n) && roomOn(n)) || named(x, n));
+  const fingerprint = invoiceFingerprint(inv);
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
     const idx = lineOf.get(x.id);
     if (idx === undefined) {
+      // A person already checked this row in the manual-check card
+      // and confirmed it is posted correctly on this exact invoice:
+      // it stays out of manual check until the invoice changes.
+      const confirmed = x.row.posting.manualConfirmed;
+      if (confirmed && confirmed.fingerprint === fingerprint) {
+        return out(x, "keep",
+          Number(x.row.posting.amountPkr) ||
+            Number((x.row.fields || {}).salePkr) || 0, "confirmed");
+      }
       // Certainly removed only when no unclaimed line could be this
       // traveller: every line left is another row's, proven above.
-      return out(x, unclaimed.length ? "manual" : "unpost",
+      const open = mayBeOn(x);
+      return out(x, open ? "manual" : "unpost",
         Number(x.row.posting.amountPkr) ||
-          Number((x.row.fields || {}).salePkr) || 0);
+          Number((x.row.fields || {}).salePkr) || 0,
+        open ? "no-line-match" : "taken-off");
     }
     const line = items[idx] || {};
-    const qty = Number(line.qty == null ? 1 : line.qty) || 0;
-    if (qty !== 1) return out(x, "manual");
+    // What one row pays of a line with a quantity is not known here
+    // (nights? travellers?), nor on a line several travellers share: the
+    // amount it was posted at stands.
+    const onIt = list.filter((y) => named(y, idx)).length;
+    if (Number(line.qty == null ? 1 : line.qty) !== 1 || onIt > 1 ||
+        !(Number(line.unitPkr) > 0)) {
+      return out(x, "keep", Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0);
+    }
     const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
     const was = Number(x.row.posting.amountPkr) ||
       Number((x.row.fields || {}).salePkr) || 0;
@@ -810,4 +888,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
-  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow };
+  withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
+  invoiceFingerprint };

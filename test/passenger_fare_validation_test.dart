@@ -15,6 +15,8 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/features/admin/invoice_service_form.dart';
 
+import 'support/test_output.dart';
+
 final _airports = parseAirports(
   File('assets/data/airports.txt').readAsStringSync(),
 );
@@ -22,20 +24,20 @@ final _airports = parseAirports(
 const _register = [
   RegisterTraveller(
     key: 't1',
-    name: 'Adeeba Shahzad',
-    passportNumber: 'SP5168311',
+    name: 'Test Traveller One',
+    passportNumber: 'ZZ0000001',
     account: 'Gill Travel',
   ),
   RegisterTraveller(
     key: 't2',
-    name: 'Rameen Shahzad',
-    passportNumber: 'VJ5169181',
+    name: 'Test Traveller Two',
+    passportNumber: 'ZZ0000002',
     account: 'Gill Travel',
   ),
   RegisterTraveller(
     key: 't3',
-    name: 'Shahzad Ahmad',
-    passportNumber: 'JW1185071',
+    name: 'Test Traveller Three',
+    passportNumber: 'ZZ0000003',
     account: 'Gill Travel',
   ),
   RegisterTraveller(
@@ -186,7 +188,7 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(
       find.byKey(const ValueKey('svc-passenger-1')),
-      'Rameen S.',
+      'Test Traveller T.',
     );
     await _fare(t, 1, '95,000');
     expect(find.text('Total PKR 275,000'), findsOneWidget);
@@ -198,8 +200,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final dir = Directory('../vendor-cost-fix-2026-12-19')
-        ..createSync(recursive: true);
+      final dir = testOutputDir('vendor-cost-fix-2026-12-19');
       File(
         '${dir.path}/passenger-edit-remove-after.png',
       ).writeAsBytesSync(bytes!.buffer.asUint8List());
@@ -215,8 +216,8 @@ void main() {
     await t.tap(find.byKey(const ValueKey('svc-add')));
     await t.pumpAndSettle();
     expect([for (final l in lines!) l.unitPkr], [100000, 80000]);
-    expect(lines!.first.title, contains('Adeeba Shahzad'));
-    expect(lines!.last.title, contains('Shahzad Ahmad'));
+    expect(lines!.first.title, contains('Test Traveller One'));
+    expect(lines!.last.title, contains('Test Traveller Three'));
     expect(t.takeException(), isNull);
   });
 
@@ -271,8 +272,8 @@ void main() {
           )
           .controller!
           .text;
-      expect(names, contains('Rameen Shahzad'));
-      expect(names, isNot(contains('Adeeba Shahzad')));
+      expect(names, contains('Test Traveller Two'));
+      expect(names, isNot(contains('Test Traveller One')));
       expect(t.takeException(), isNull);
     });
   }

@@ -1,6 +1,7 @@
 import '../../core/debug/mobile_before.dart';
 import 'uncosted_report.dart';
 import 'widgets/profit_gate.dart';
+import 'widgets/search_picker.dart';
 import 'dashboard/accounts_queue.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -27,7 +28,9 @@ import '../../data/invoice_costs.dart'
     show
         costLineIndexOf,
         costLineIndexesOf,
+        costStatementDetails,
         kCostServices,
+        linkedInvoiceOf,
         perPersonCostWords,
         perVehicleCostWords;
 import '../../data/doc_numbers.dart';
@@ -46,6 +49,7 @@ import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
+import 'admin_journal.dart' show JournalEntryScreen;
 import 'finance_statement.dart';
 import 'service_entry_dialog.dart' show showReceivePayment;
 import '../../data/service_posting.dart' show kVendorLocations;
@@ -60,6 +64,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
+import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -1023,9 +1028,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             if (perms.can('post') && _creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
                 key: const ValueKey('voucher-new'),
-                onSelected: (t) => showDialog<void>(
-                    context: context,
-                    builder: (_) => _VoucherDialog(type: t)),
+                onSelected: (t) => showVoucherDialog(context, t),
                 itemBuilder: (context) => [
                   for (final t in _creatable)
                     PopupMenuItem(
@@ -1808,6 +1811,50 @@ void showVoucherDetail(BuildContext context, FinTxn txn) {
   );
 }
 
+/// The same entry actions from any list (Recent 10 entries, owner
+/// 22 Dec): edit on its own document where it has one, void with
+/// confirm, print the voucher. Role checks stay with the caller
+/// showing the buttons, exactly as inside the popup.
+void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final doc = linkedInvoiceOf(txn, docs) ??
+      docs.where((x) => x.number == txn.refNo).firstOrNull;
+  if (doc != null && doc.kind == 'receipt') {
+    showReceiptEditor(context, ref, doc);
+  } else if (doc != null) {
+    showInvoiceEditor(context, ProviderScope.containerOf(context),
+        existing: doc, partyType: doc.partyType);
+  } else {
+    _editVoucherEntry(context, ref, txn);
+  }
+}
+
+void voidVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) =>
+    _setVoucherVoided(context, ref, txn, true);
+
+void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+  final accounts = {
+    for (final a
+        in ref.read(finAccountsProvider).value ?? const <FinAccount>[])
+      a.id: a.name,
+  };
+  final parties = {
+    for (final p in ref.read(partiesProvider).value ?? const <Party>[])
+      p.id: p.name,
+  };
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final all = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+  runPdfGuarded(
+      () => printVoucherPdf(
+          txn: txn,
+          debitAccount: accounts[txn.debitAccountId] ?? txn.debitAccountId,
+          creditAccount:
+              accounts[txn.creditAccountId] ?? txn.creditAccountId,
+          partyName: parties[txn.partyId] ?? '',
+          details: voucherDetailLines(txn, docs, txns: all)),
+      label: 'voucher PDF');
+}
+
 class _VoucherDetailDialog extends ConsumerWidget {
   const _VoucherDetailDialog({required this.txn});
   final FinTxn txn;
@@ -1828,12 +1875,16 @@ class _VoucherDetailDialog extends ConsumerWidget {
     };
     final party = t.partyId == null ? null : parties[t.partyId];
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    InvoiceDoc? doc;
-    for (final x in docs) {
-      if ((t.invoiceId != null && x.id == t.invoiceId) ||
-          x.number == t.refNo) {
-        doc = x;
-        break;
+    // A vendor bill's reference is `<invoice>-COST-<n>`, never the
+    // invoice number: resolve the linked invoice so Costs and
+    // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
+    InvoiceDoc? doc = linkedInvoiceOf(t, docs);
+    if (doc == null) {
+      for (final x in docs) {
+        if (x.number == t.refNo) {
+          doc = x;
+          break;
+        }
       }
     }
     final perms = ref.watch(finPermsProvider);
@@ -2041,6 +2092,17 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
+                if (costStatementDetails(t, docs).isNotEmpty) ...[
+                  section('VENDOR COST — TO PAY'),
+                  for (final line in costStatementDetails(t, docs))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(line,
+                          style: AppType.bodySmall().copyWith(
+                              color: cc.textPrimary,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                ],
                 section('DETAILS'),
                 DetailRow('Voucher number', t.refNo),
                 DetailRow('Type', t.voucher.label),
@@ -2051,7 +2113,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.code.isEmpty ? '' : ' · ${party.code}'}'
                       ' · ${party.type}'
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
-                DetailRow('Narration', t.description),
+                DetailRow(
+                    'Narration',
+                    costStatementDetails(t, docs).isNotEmpty
+                        ? costStatementDetails(t, docs).join('\n')
+                        : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
                 if (t.dept != null && t.dept!.isNotEmpty)
@@ -2125,7 +2191,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
           FilledButton.icon(
             key: const ValueKey('voucher-detail-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Download voucher'),
+            label: const Text('Print voucher'),
             onPressed: () => runPdfGuarded(
                 () => printVoucherPdf(
                     txn: t,
@@ -2134,6 +2200,18 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     partyName: party?.name ?? '',
                     details: voucherDetailLines(t, docs, txns: all)),
                 label: 'voucher PDF'),
+          ),
+        // Owner, 22 Dec: the same current costing layout from a
+        // voucher as from the invoice itself.
+        if (!t.voided &&
+            doc != null &&
+            doc.kind != 'receipt' &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          FilledButton.icon(
+            key: const ValueKey('voucher-detail-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc!),
           ),
         if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(
@@ -2321,6 +2399,62 @@ Future<void> _editVoucherEntry(
 /// ('customer' B2C / 'agent' B2B receipts & sales).
 void showVoucherDialog(BuildContext context, VoucherType type,
     {String? dept, String? partyType, String? partyId}) {
+  // Journal is the general entry (owner, 22 Dec): it must open the
+  // ONE open journal system — any account (client, agent, vendor,
+  // bank, cash, expense) in one search, sub-head linked in the
+  // backend. The old two-field dialog here only offered chart
+  // sub-heads, so Gill Travel could not be found from Vouchers >
+  // New Voucher > Journal even though Journal Entry search had it.
+  if (type == VoucherType.journal) {
+    showDialog<void>(
+      context: context,
+      // A tap beside the window would throw away every line already
+      // typed. The cross closes it.
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        key: const ValueKey('voucher-journal-dialog'),
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: SizedBox(
+          width: 1180,
+          height: 860,
+          // The screen was written as a page and speaks through the
+          // page's messages ("Write a narration first", "Journal failed
+          // — nothing was posted"). In a window those appeared behind
+          // it, dimmed or covered, so a refused Post looked like
+          // nothing had happened. Its own messenger shows them here.
+          child: ScaffoldMessenger(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: LayoutBuilder(builder: (context, box) {
+                final close = IconButton(
+                  key: const ValueKey('voucher-journal-close'),
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                );
+                // On a phone the cross lay over the buttons of the line
+                // under it, so there it has a strip of its own.
+                if (box.maxWidth < 700) {
+                  return Column(children: [
+                    Align(alignment: Alignment.centerRight, child: close),
+                    const Expanded(child: JournalEntryScreen()),
+                  ]);
+                }
+                return Stack(children: [
+                  const Positioned.fill(child: JournalEntryScreen()),
+                  Positioned(top: 6, right: 6, child: close),
+                ]);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   showDialog<void>(
     context: context,
     builder: (_) => _VoucherDialog(
@@ -2679,6 +2813,29 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
+                  IconButton(
+                    key: const ValueKey('voucher-party-browse'),
+                    tooltip: 'Choose an account',
+                    icon: const Icon(Icons.manage_search_outlined),
+                    onPressed: () async {
+                      final picked = await showSearchPicker(context,
+                          title: _needsCustomer ? 'Customer' : 'Vendor',
+                          icon: Icons.business_outlined,
+                          selected: _partyId ?? '',
+                          options: [
+                            for (final p in partyList)
+                              PickOption(p.id, p.name,
+                                  subtitle: [
+                                    if (p.code.isNotEmpty) p.code,
+                                    if (p.phone.isNotEmpty) p.phone,
+                                  ].join(' · '),
+                                  tag: Party.labelFor(p.type)),
+                          ]);
+                      if (picked != null && picked.isNotEmpty) {
+                        setState(() => _partyId = picked);
+                      }
+                    },
+                  ),
                   IconButton(
                     tooltip: _needsCustomer
                         ? 'New customer'
@@ -3790,7 +3947,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     if (!bookOnly && !accountOnly)
                                       subHeadNames[subHeadIdOf(p)] ?? '',
                                     if (!bookOnly && !accountOnly)
-                                      'tap for ledger & aging',
+                                      _type == 'vendor'
+                                          ? 'tap for statement & ledger'
+                                          : 'tap for ledger & aging',
                                   ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -3836,6 +3995,27 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           .copyWith(fontSize: 10)),
                                 ],
                               ),
+                              // A labelled Statement button on every
+                              // vendor row (owner, 22 Dec): the door
+                              // was an unlabelled icon and Statements
+                              // offered no Vendors tab, so a vendor
+                              // statement/ledger could not be found.
+                              if (_type == 'vendor' && !bookOnly)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                      left: AppSpace.sm),
+                                  child: OutlinedButton.icon(
+                                    key: ValueKey(
+                                        'vendor-statement-${p.id}'),
+                                    onPressed: () =>
+                                        showPartyStatementDialog(
+                                            context, p),
+                                    icon: const Icon(
+                                        Icons.description_outlined,
+                                        size: 16),
+                                    label: const Text('Statement'),
+                                  ),
+                                ),
                               for (final a in <(
                                 String?,
                                 IconData,

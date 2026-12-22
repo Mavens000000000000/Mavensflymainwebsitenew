@@ -14,6 +14,8 @@ import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/booking_spec.dart';
 import 'package:mavensfly/features/admin/admin_booking_crm.dart';
 
+import 'support/test_output.dart';
+
 BookingComponent _c(String id, String kind, String title) => BookingComponent(
       id: id,
       kind: kind,
@@ -31,7 +33,7 @@ final _booking = ConfirmedBooking(
     _c('1', 'flight', 'Umrah Visa · Saudia · 15 Days'),
     _c('2', 'flight', 'Hotel · Badar Al Maasa, Makkah · Double'),
     _c('3', 'flight', 'Hotel · Swissotel, Madinah · Triple'),
-    _c('4', 'flight', 'Air ticket · Adeeba Shahzad · Airblue (PA)'),
+    _c('4', 'flight', 'Air ticket · Test Traveller One · Airblue (PA)'),
     _c('5', 'flight', 'Transport · Makkah to Madinah · Coaster'),
     _c('6', 'hotel', ''),
   ],
@@ -52,12 +54,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 void main() {
@@ -97,7 +94,7 @@ void main() {
     await t.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      File('../statements-agents-2026-12-20/screenshots/'
+      testOutputFile('statements-agents-2026-12-20/screenshots/'
               '07-quick-view-mixed-services.png')
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });

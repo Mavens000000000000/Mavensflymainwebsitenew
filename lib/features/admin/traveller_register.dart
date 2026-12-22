@@ -14,6 +14,7 @@ import '../../data/traveller_lists.dart';
 import 'traveller_lists.dart';
 import 'traveller_timeline.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/search_picker.dart';
 
 /// The travellers ticked; null when closed without choosing.
 Future<List<ListedTraveller>?> showTravellerRegister(BuildContext context,
@@ -440,24 +441,21 @@ Future<({String name, String passport})?> typeNewTraveller(
                         onChanged: (v) => gender = v ?? '',
                       ),
                       const SizedBox(height: AppSpace.sm),
-                      DropdownButtonFormField<String>(
+                      SearchPickerField(
                         key: const ValueKey('new-traveller-account'),
-                        initialValue: accountId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                            labelText: 'Keep under account'),
-                        items: [
+                        label: 'Keep under account',
+                        hint: 'Choose an account',
+                        icon: Icons.business_outlined,
+                        value: accountId,
+                        options: [
                           if (!accounts.any((a) => a.id == 'cash'))
-                            const DropdownMenuItem(
-                                value: 'cash',
-                                child: Text('Walk-in / cash customer')),
+                            const PickOption(
+                                'cash', 'Walk-in / cash customer',
+                                tag: 'Cash'),
                           for (final a in accounts)
-                            DropdownMenuItem(
-                                value: a.id,
-                                child: Text(a.name,
-                                    overflow: TextOverflow.ellipsis)),
+                            PickOption(a.id, a.name, tag: a.kindLabel),
                         ],
-                        onChanged: (v) => accountId = v ?? 'cash',
+                        onChanged: (v) => setD(() => accountId = v),
                       ),
                       if (error != null)
                         Padding(

@@ -15,6 +15,7 @@ import '../../core/utils/format.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/search_picker.dart';
 
 /// What the dialog hands back to be posted.
 class PostingRequest {
@@ -385,36 +386,36 @@ class _State extends State<PostToAccountDialog> {
                 runSpacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.start,
                 children: [
-                  DropdownMenu<String>(
-                    key: ValueKey('post-agent-$_b2c-$_agentId-${_customers.length}'),
-                    width: 280,
-                    enableFilter: true,
-                    requestFocusOnTap: true,
-                    initialSelection: _agentId.isEmpty ? null : _agentId,
-                    label: Text(_b2c ? 'Customer *' : 'Agent *'),
-                    hintText: 'Type a name or code',
-                    errorText: _tried &&
-                            rows.any((r) => _agentOf(r).isEmpty)
-                        ? (_b2c ? 'Choose the customer' : 'Choose the agent')
-                        : null,
-                    onSelected: (v) async {
-                      if (v == _addNew) {
-                        final made = await _add('customer');
-                        if (made != null) setState(() => _agentId = made.id);
-                        return;
-                      }
-                      setState(() => _agentId = v ?? '');
-                    },
-                    dropdownMenuEntries: [
-                      if (_b2c)
-                        const DropdownMenuEntry(
-                            value: _addNew,
-                            label: 'Add new customer…',
-                            leadingIcon: Icon(Icons.add, size: 18)),
-                      for (final a
-                          in _b2c ? _customers : widget.board.agents)
-                        DropdownMenuEntry(value: a.id, label: a.label),
-                    ],
+                  SizedBox(
+                    width: 300,
+                    child: SearchPickerField(
+                      key: ValueKey('post-agent-$_b2c'),
+                      label: _b2c ? 'Customer *' : 'Agent *',
+                      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
+                      icon: _b2c
+                          ? Icons.person_outline
+                          : Icons.business_outlined,
+                      value: _agentId,
+                      addLabel: _b2c ? 'Add new customer…' : null,
+                      errorText: _tried &&
+                              rows.any((r) => _agentOf(r).isEmpty)
+                          ? (_b2c ? 'Choose the customer' : 'Choose the agent')
+                          : null,
+                      options: [
+                        for (final a in _b2c ? _customers : widget.board.agents)
+                          PickOption(a.id, a.name,
+                              subtitle: a.code,
+                              tag: _b2c ? 'Customer' : 'Travel agent'),
+                      ],
+                      onChanged: (v) async {
+                        if (v == kPickerAddNew) {
+                          final made = await _add('customer');
+                          if (made != null) setState(() => _agentId = made.id);
+                          return;
+                        }
+                        setState(() => _agentId = v);
+                      },
+                    ),
                   ),
                   SizedBox(
                     width: 380,
@@ -444,24 +445,23 @@ class _State extends State<PostToAccountDialog> {
                 crossAxisAlignment: WrapCrossAlignment.start,
                 children: [
                   if (_costs) ...[
-                    DropdownMenu<String>(
-                      key: ValueKey('post-vendor-all-$_allVendor-${_vendors.length}'),
-                      width: 240,
-                      enableFilter: true,
-                      requestFocusOnTap: true,
-                      initialSelection: _allVendor.isEmpty ? null : _allVendor,
-                      label: const Text('Vendor for all'),
-                      hintText: 'Type a name or code',
-                      onSelected: (v) =>
-                          _pickVendor(v, (id) => _allVendor = id),
-                      dropdownMenuEntries: [
-                        const DropdownMenuEntry(
-                            value: _addNew,
-                            label: 'Add new vendor…',
-                            leadingIcon: Icon(Icons.add, size: 18)),
-                        for (final a in _vendors)
-                          DropdownMenuEntry(value: a.id, label: a.label),
-                      ],
+                    SizedBox(
+                      width: 260,
+                      child: SearchPickerField(
+                        key: const ValueKey('post-vendor-all'),
+                        label: 'Vendor for all',
+                        hint: 'Choose a vendor',
+                        icon: Icons.storefront_outlined,
+                        value: _allVendor,
+                        addLabel: 'Add new vendor…',
+                        options: [
+                          for (final a in _vendors)
+                            PickOption(a.id, a.name,
+                                subtitle: a.code, tag: 'Vendor'),
+                        ],
+                        onChanged: (v) =>
+                            _pickVendor(v, (id) => _allVendor = id),
+                      ),
                     ),
                     SizedBox(
                       width: 380,
@@ -617,31 +617,24 @@ class _State extends State<PostToAccountDialog> {
                           ),
                           if (_costs) ...[
                             const SizedBox(width: 8),
-                            DropdownMenu<String>(
-                              key: ValueKey(
-                                  'post-vendor-${r.id}-${_vendor[r.id]}-${_vendors.length}'),
-                              width: 210,
-                              enableFilter: true,
-                              requestFocusOnTap: true,
-                              initialSelection: (_vendor[r.id] ?? '').isEmpty
-                                  ? null
-                                  : _vendor[r.id],
-                              label: const Text('Vendor'),
-                              inputDecorationTheme:
-                                  const InputDecorationTheme(isDense: true),
-                              onSelected: (v) => _pickVendor(
-                                  v, (id) => _vendor[r.id] = id),
-                              dropdownMenuEntries: [
-                                const DropdownMenuEntry(
-                                    value: '', label: 'No vendor yet'),
-                                const DropdownMenuEntry(
-                                    value: _addNew,
-                                    label: 'Add new vendor…',
-                                    leadingIcon: Icon(Icons.add, size: 18)),
-                                for (final a in _vendors)
-                                  DropdownMenuEntry(
-                                      value: a.id, label: a.label),
-                              ],
+                            SizedBox(
+                              width: 220,
+                              child: SearchPickerField(
+                                key: ValueKey('post-vendor-${r.id}'),
+                                label: 'Vendor',
+                                hint: 'Choose a vendor',
+                                icon: Icons.storefront_outlined,
+                                value: _vendor[r.id] ?? '',
+                                noneLabel: 'No vendor yet',
+                                addLabel: 'Add new vendor…',
+                                options: [
+                                  for (final a in _vendors)
+                                    PickOption(a.id, a.name,
+                                        subtitle: a.code, tag: 'Vendor'),
+                                ],
+                                onChanged: (v) => _pickVendor(
+                                    v, (id) => _vendor[r.id] = id),
+                              ),
                             ),
                             const SizedBox(width: 8),
                             SizedBox(

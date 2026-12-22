@@ -8,6 +8,7 @@ import '../../data/pricing_basis.dart';
 import 'widgets/profit_gate.dart';
 import '../../data/fx_api.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/search_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1155,56 +1156,43 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                 Icons.person_outline,
                                 grid([
                                   cell(
-                                    DropdownMenu<String>(
-                                      key: ValueKey('entry-customer-$_newName'),
-                                      width: w,
-                                      menuHeight: 260,
-                                      enableFilter: true,
-                                      requestFocusOnTap: true,
-                                      label: const Text('Customer or agent *'),
-                                      hintText: 'Type to search saved names',
-                                      initialSelection: _customer.text.isEmpty
-                                          ? null
-                                          : _customer.text,
-                                      onSelected: (v) {
-                                        if (v == '+') {
+                                    SearchPickerField(
+                                      key: ValueKey(
+                                          'entry-customer-$_newName'),
+                                      label: 'Customer or agent *',
+                                      hint: 'Choose a customer or agent',
+                                      icon: Icons.business_outlined,
+                                      value: _customer.text,
+                                      addLabel:
+                                          'Add a new customer or agent…',
+                                      options: [
+                                        if (_newName.isNotEmpty)
+                                          PickOption(_newName, _newName,
+                                              tag: 'New'),
+                                        for (final p in parties)
+                                          if (p.name != _newName)
+                                            PickOption(p.name, p.name,
+                                                subtitle: [
+                                                  if (p.code.isNotEmpty)
+                                                    p.code,
+                                                  if (p.phone.isNotEmpty)
+                                                    p.phone,
+                                                ].join(' · '),
+                                                tag: p.type == 'agent'
+                                                    ? 'Agent'
+                                                    : 'Customer'),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v == kPickerAddNew) {
                                           return _addCustomer().ignore();
                                         }
                                         setState(() {
-                                          _customer.text = v ?? '';
-                                          _agent = parties.any(
-                                            (p) =>
-                                                p.name == v &&
-                                                p.type == 'agent',
-                                          );
+                                          _customer.text = v;
+                                          _agent = parties.any((p) =>
+                                              p.name == v &&
+                                              p.type == 'agent');
                                         });
                                       },
-                                      dropdownMenuEntries: [
-                                        const DropdownMenuEntry(
-                                          value: '+',
-                                          label: 'Add a new customer or agent…',
-                                          leadingIcon: Icon(
-                                            Icons.person_add_alt,
-                                            size: 18,
-                                          ),
-                                        ),
-                                        if (_newName.isNotEmpty)
-                                          DropdownMenuEntry(
-                                            value: _newName,
-                                            label: _newName,
-                                          ),
-                                        for (final p in parties)
-                                          if (p.name != _newName)
-                                            DropdownMenuEntry(
-                                              value: p.name,
-                                              label: p.name,
-                                              trailingIcon: Text(
-                                                p.type == 'agent'
-                                                    ? 'Agent'
-                                                    : 'Customer',
-                                              ),
-                                            ),
-                                      ],
                                     ),
                                   ),
                                   cell(
@@ -1433,42 +1421,28 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                       )
                                     else
                                     cell(
-                                      DropdownMenu<String>(
+                                      SearchPickerField(
                                         key: ValueKey(
                                           'entry-vendor-$_vendorId-${vendors.length}',
                                         ),
-                                        width: w,
-                                        menuHeight: 260,
-                                        enableFilter: true,
-                                        requestFocusOnTap: true,
-                                        label: const Text('Vendor'),
-                                        hintText: 'Type to search vendors',
-                                        initialSelection: _vendorId.isEmpty
-                                            ? null
-                                            : _vendorId,
-                                        onSelected: (v) {
-                                          if (v == '+') {
-                                            return _addVendor(
-                                              costService,
-                                            ).ignore();
-                                          }
-                                          setState(() => _vendorId = v ?? '');
-                                        },
-                                        dropdownMenuEntries: [
-                                          const DropdownMenuEntry(
-                                            value: '+',
-                                            label: 'Add a new vendor…',
-                                            leadingIcon: Icon(
-                                              Icons.add_business_outlined,
-                                              size: 18,
-                                            ),
-                                          ),
+                                        label: 'Vendor',
+                                        hint: 'Choose a vendor',
+                                        icon: Icons.storefront_outlined,
+                                        value: _vendorId,
+                                        addLabel: 'Add a new vendor…',
+                                        options: [
                                           for (final v in vendors)
-                                            DropdownMenuEntry(
-                                              value: v.id,
-                                              label: v.label,
-                                            ),
+                                            PickOption(v.id, v.name,
+                                                subtitle: v.code,
+                                                tag: 'Vendor'),
                                         ],
+                                        onChanged: (v) {
+                                          if (v == kPickerAddNew) {
+                                            return _addVendor(costService)
+                                                .ignore();
+                                          }
+                                          setState(() => _vendorId = v);
+                                        },
                                       ),
                                     ),
                                     cell(

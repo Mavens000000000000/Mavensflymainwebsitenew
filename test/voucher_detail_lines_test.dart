@@ -16,6 +16,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show voucherDetailLines;
 
+import 'support/test_output.dart';
+
 const _invoice = InvoiceDoc(
   id: 'inv-gill',
   number: 'MF-INV-261219-112439',
@@ -30,11 +32,11 @@ const _invoice = InvoiceDoc(
         qty: 3,
         unitPkr: 37730,
         details: [
-          ItemDetail('Traveller 1', 'Adeeba Shahzad · Passport SP5168311 '
+          ItemDetail('Traveller 1', 'Test Traveller One · Passport ZZ0000001 '
               '· Female · Pakistani'),
-          ItemDetail('Traveller 2', 'Rameen Shahzad · Passport VJ5169181 '
+          ItemDetail('Traveller 2', 'Test Traveller Two · Passport ZZ0000002 '
               '· Female · Pakistani'),
-          ItemDetail('Traveller 3', 'Shahzad Ahmad · Passport JW1185071 '
+          ItemDetail('Traveller 3', 'Test Traveller Three · Passport ZZ0000003 '
               '· Male · Pakistani'),
           ItemDetail('Duration', '15 Days'),
           ItemDetail('Calculation', 'PKR 37,730 per person × 3 persons = PKR 113,190'),
@@ -50,19 +52,19 @@ const _invoice = InvoiceDoc(
         details: [
           ItemDetail('Check-in', '6 Dec 2026'),
           ItemDetail('Check-out', '11 Dec 2026'),
-          ItemDetail('Guests', 'Adeeba Shahzad, Rameen Shahzad, '
-              'Shahzad Ahmad'),
+          ItemDetail('Guests', 'Test Traveller One, Test Traveller Two, '
+              'Test Traveller Three'),
         ]),
     InvoiceItem(
-        title: 'Air ticket · Adeeba Shahzad · Airblue (PA) · '
+        title: 'Air ticket · Test Traveller One · Airblue (PA) · '
             'Lahore (LHE) › Jeddah (JED) · Economy · 6 Dec 2026',
         unitPkr: 115115,
         details: [
-          ItemDetail('Passenger name', 'Adeeba Shahzad'),
+          ItemDetail('Passenger name', 'Test Traveller One'),
           ItemDetail('Sector', 'LHE › JED'),
         ]),
   ],
-  createdBy: 'mavensflytravelandtours@gmail.com',
+  createdBy: 'ceo@example.test',
 );
 
 final _now = DateTime.utc(2026, 12, 19, 2, 19);
@@ -74,7 +76,7 @@ FinTxn _bill() => buildCostBill(
       vendorName: 'kashif MTTL',
       service: 'visas',
       amountPkr: 108570,
-      by: 'mavensflytravelandtours@gmail.com',
+      by: 'ceo@example.test',
       approved: true,
       now: _now,
       note: costLineTag(0, _invoice.items[0].title),
@@ -94,14 +96,14 @@ void main() {
     // Owner rule: the vendor bill carries ONLY the costed service
     // line in full — passengers and facts — at the cost amount.
     // The invoice's other services never appear on this vendor's bill.
-    expect(text, contains('Adeeba Shahzad'));
-    expect(text, contains('Rameen Shahzad'));
-    expect(text, contains('Shahzad Ahmad'));
+    expect(text, contains('Test Traveller One'));
+    expect(text, contains('Test Traveller Two'));
+    expect(text, contains('Test Traveller Three'));
     // The whole register record prints on the vendor bill: passport
     // and gender, not the name alone (owner, 19 Dec evening).
-    expect(text, contains('SP5168311'));
+    expect(text, contains('ZZ0000001'));
     expect(text, contains('Female'));
-    expect(text, contains('JW1185071'));
+    expect(text, contains('ZZ0000003'));
     expect(text, contains('Male'));
     expect(text, isNot(contains('Dubai Visa')));
     expect(text, isNot(contains('Shah Sheraz')));
@@ -137,7 +139,7 @@ void main() {
       currency: 'SAR',
       fxRate: 77,
       amountFx: 1410,
-      createdBy: 'mavensflytravelandtours@gmail.com',
+      createdBy: 'ceo@example.test',
       createdAt: _now,
     );
     final text =
@@ -163,8 +165,7 @@ void main() {
       partyName: 'kashif MTTL',
       details: voucherDetailLines(bill, const [_invoice]),
     );
-    final dir = Directory('../vendor-cost-fix-2026-12-19')
-      ..createSync(recursive: true);
+    final dir = testOutputDir('vendor-cost-fix-2026-12-19');
     File('${dir.path}/sample-vendor-voucher-gill-travel.pdf')
         .writeAsBytesSync(bytes);
     expect(bytes.length, greaterThan(1000));
@@ -173,7 +174,7 @@ void main() {
   test('a new reversal carries the bill words in its own description',
       () {
     final rev = buildCostReversal(_bill(),
-        by: 'mavensflytravelandtours@gmail.com',
+        by: 'ceo@example.test',
         approved: true,
         now: _now);
     expect(rev.description,

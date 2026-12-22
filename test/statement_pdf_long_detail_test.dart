@@ -45,8 +45,13 @@ void main() {
     expect(await build([line(details)]), greaterThan(10000));
   });
   test('urdu emoji special', () async {
-    print(
-      'special: ${await build([line('Invoice\nVisa · محمد احمد · Lahore → Jeddah · ★ ₹ ✈ 😀')])}',
+    // Urdu, arrows, symbols and an emoji still make a whole document
+    // (it was a print of the size; the analyzer refuses print, 21 Dec).
+    expect(
+      await build([
+        line('Invoice\nVisa · محمد احمد · Lahore → Jeddah · ★ ₹ ✈ 😀'),
+      ]),
+      greaterThan(10000),
     );
   });
   test('empty lines', () async {

@@ -1,0 +1,8 @@
+{
+  "name": "mavensfly-ci-tools",
+  "private": true,
+  "description": "The Firestore emulator that runs the rigs in tool/rules, in the exact versions of package-lock.json",
+  "dependencies": {
+    "firebase-tools": "15.38.1"
+  }
+}

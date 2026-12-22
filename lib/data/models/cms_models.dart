@@ -798,7 +798,7 @@ class InvoiceItem {
 
   /// How the line is named in a calculation or statement list: the
   /// heading with what distinguishes it — "Hotel — Badar Al Maasa,
-  /// Makkah", "Air ticket — Adeeba Shahzad · Airblue (PA)".
+  /// Makkah", "Air ticket — Test Traveller One · Airblue (PA)".
   String get calculationLabel {
     final rest = [
       for (final s in title.split(' · ').skip(1))

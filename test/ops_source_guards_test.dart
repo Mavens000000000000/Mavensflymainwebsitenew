@@ -265,6 +265,11 @@ String _sha256(List<int> data) {
 /// `app_table.dart` re-frozen 2026-12-17 (owner: tick boxes and bulk
 /// actions on the rows of Service Rate Management). Rows can be ticked
 /// and acted on together; nothing else in the table moved.
+/// `app_table.dart` re-frozen 2026-12-21: the owner accepted (21 Dec,
+/// decision D18) the change fa75c5bb made on 20 Dec, when a long
+/// statement sat waiting — the table remembers its searched and sorted
+/// rows instead of filtering and sorting them about ten times a frame.
+/// Nothing else in the table moved, and no other frozen file changed.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -287,7 +292,7 @@ const _frozen = <String, String>{
   'lib/features/admin/booking_providers.dart':
       '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
   'lib/features/admin/widgets/app_table.dart':
-      '60b664a3f8e8e6c799752fd71822fdc67ba20ce97777e80dfe907f01973f1589',
+      '5a12191818f84f60cccf09bee592efe59f4e77adcb29261d5a79a0d77dc39d13',
 };
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};

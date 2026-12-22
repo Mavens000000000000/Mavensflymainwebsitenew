@@ -15,6 +15,7 @@ import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'admin_providers.dart';
 import 'widgets/entry_shell.dart';
+import 'widgets/search_picker.dart';
 
 const kNoteDepartments = <String, String>{
   'visas': 'Visa',
@@ -223,25 +224,26 @@ class _NoteState extends ConsumerState<NoteDialog> {
                 'ACCOUNT',
                 Icons.person_outline,
                 Wrap(spacing: gap, runSpacing: gap, children: [
-                  cell(DropdownMenu<Party>(
+                  cell(SearchPickerField(
                     key: const ValueKey('note-party'),
-                    width: w,
-                    menuHeight: 260,
-                    enableFilter: true,
-                    requestFocusOnTap: true,
-                    label: const Text('Account *'),
-                    hintText: 'Customer, agent or vendor',
-                    onSelected: (p) => setState(() {
-                      _party = p;
+                    label: 'Account *',
+                    hint: 'Customer, agent or vendor',
+                    icon: Icons.business_outlined,
+                    value: _party?.id ?? '',
+                    options: [
+                      for (final p in parties)
+                        PickOption(p.id, p.name,
+                            subtitle: [
+                              if (p.code.isNotEmpty) p.code,
+                              if (p.phone.isNotEmpty) p.phone,
+                            ].join(' · '),
+                            tag: p.type),
+                    ],
+                    onChanged: (id) => setState(() {
+                      _party =
+                          parties.where((x) => x.id == id).firstOrNull;
                       _error = '';
                     }),
-                    dropdownMenuEntries: [
-                      for (final p in parties)
-                        DropdownMenuEntry(
-                            value: p,
-                            label: p.name,
-                            trailingIcon: Text(p.type)),
-                    ],
                   )),
                   cell(DropdownMenu<String>(
                     key: const ValueKey('note-dept'),

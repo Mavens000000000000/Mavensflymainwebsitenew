@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import '../../../data/api_base.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/typography.dart';
+import 'search_picker.dart';
 
 typedef VendorName = ({String id, String name, String code, String city, List<String> services});
 
@@ -111,13 +112,8 @@ class VendorField extends ConsumerStatefulWidget {
 }
 
 class _VendorFieldState extends ConsumerState<VendorField> {
-  bool _open = false;
   bool _adding = false;
   String? _error;
-
-  /// Every vendor is shown when asked, or when none is marked for
-  /// this service yet.
-  bool _showAll = false;
 
   String get _want => vendorServiceOf(widget.service);
 
@@ -183,7 +179,6 @@ class _VendorFieldState extends ConsumerState<VendorField> {
       widget.controller.text = v.name;
       widget.onPicked(v.id);
       ref.invalidate(vendorNamesProvider);
-      if (mounted) setState(() => _open = false);
     } catch (e) {
       if (mounted) {
         setState(() => _error = e is StateError
@@ -194,27 +189,62 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     if (mounted) setState(() => _adding = false);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final all = ref.watch(vendorNamesProvider).value ?? const <VendorName>[];
-    final q = widget.controller.text.trim().toLowerCase();
-    final mayAdd =
-        widget.canAdd && (ref.watch(vendorCanAddProvider).value ?? false);
-    final ofService = [for (final v in all) if (_serves(v)) v];
-    // Only this service's vendors, unless none is marked for it yet.
-    final narrowed = _want.isNotEmpty && ofService.isNotEmpty && !_showAll;
-    final matches = [
-      for (final v in narrowed ? ofService : all)
-        if (q.isEmpty ||
-            v.name.toLowerCase().contains(q) ||
-            v.code.toLowerCase().contains(q) ||
-            v.city.toLowerCase().contains(q))
-          v,
-    ]..sort((a, b) {
+  /// The big popup card (owner, 22 Dec): every vendor in clean rows
+  /// under a search bar — code or name typed brings the vendor up.
+  /// This service's vendors come first.
+  Future<void> _browse(bool mayAdd) async {
+    final List<VendorName> all;
+    try {
+      all = await ref.read(vendorNamesProvider.future);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'The vendor list could not be loaded. '
+            'Tap the box to try again.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _error = null);
+    // What is typed and not yet a vendor goes on in the search.
+    final typed = widget.controller.text.trim();
+    final linked = all.any((v) => v.name.trim().toLowerCase() ==
+        typed.toLowerCase());
+    final sorted = [...all]..sort((a, b) {
         final sa = _serves(a) ? 0 : 1, sb = _serves(b) ? 0 : 1;
         return sa != sb ? sa - sb : a.name.compareTo(b.name);
       });
-    final exact = all.any((v) => v.name.toLowerCase() == q);
+    final picked = await showSearchPicker(context,
+        title: widget.label,
+        icon: Icons.storefront_outlined,
+        searchHint: 'Type a vendor name, code or city',
+        initialQuery: linked ? '' : typed,
+        addLabel: mayAdd ? 'Add new vendor…' : null,
+        options: [
+          for (final v in sorted)
+            PickOption(v.id, v.name,
+                subtitle: [
+                  if (v.code.isNotEmpty) v.code,
+                  if (v.city.isNotEmpty) v.city,
+                ].join(' · '),
+                tag: _serves(v)
+                    ? (_serviceWords[_want] ?? 'Vendor')
+                    : 'Vendor',
+                search: v.services.join(' ')),
+        ]);
+    if (picked == null || !mounted) return;
+    if (picked == kPickerAddNew) return _add();
+    final v = all.where((x) => x.id == picked).firstOrNull;
+    if (v == null) return;
+    widget.controller.text = v.name;
+    widget.onPicked(v.id);
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = ref.watch(vendorNamesProvider).value ?? const <VendorName>[];
+    final mayAdd =
+        widget.canAdd && (ref.watch(vendorCanAddProvider).value ?? false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -222,7 +252,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
         TextField(
           key: const ValueKey('vendor-field'),
           controller: widget.controller,
-          onTap: () => setState(() => _open = true),
+          onTap: _adding ? null : () => _browse(mayAdd),
           onChanged: (t) {
             // A name typed out in full is that vendor, tapped or not:
             // left unlinked, the booking saved with a name and no
@@ -232,82 +262,24 @@ class _VendorFieldState extends ConsumerState<VendorField> {
                     v.name.trim().toLowerCase() == t.trim().toLowerCase())
                 .toList();
             widget.onPicked(typed.length == 1 ? typed.single.id : '');
-            setState(() => _open = true);
+            setState(() {});
           },
           decoration: InputDecoration(
               labelText: widget.label,
               isDense: true,
               hintText: 'Search by vendor name or code',
-              suffixIcon: const Icon(Icons.search, size: 18)),
+              suffixIcon: IconButton(
+                key: const ValueKey('vendor-browse'),
+                tooltip: 'Choose a vendor',
+                icon: const Icon(Icons.search, size: 18),
+                onPressed: _adding ? null : () => _browse(mayAdd),
+              )),
         ),
-        if (_open)
-          Container(
-            margin: const EdgeInsets.only(top: 4),
-            constraints: const BoxConstraints(maxHeight: 190),
-            decoration: BoxDecoration(
-                color: cc.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: cc.textTertiary.withValues(alpha: .3))),
-            child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
-              for (final v in matches.take(30))
-                InkWell(
-                  key: ValueKey('vendor-option-${v.id}'),
-                  onTap: () {
-                    widget.controller.text = v.name;
-                    widget.onPicked(v.id);
-                    setState(() => _open = false);
-                  },
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    child: Text(
-                        [
-                          if (v.code.isNotEmpty) v.code,
-                          v.name,
-                          if (v.city.isNotEmpty) v.city,
-                          if (v.services.isNotEmpty) v.services.join(', '),
-                        ].join('  ·  '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: cc.textPrimary)),
-                  ),
-                ),
-              if (matches.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Text(
-                      q.isEmpty
-                          ? 'No vendor is saved yet.'
-                          : 'No vendor called "${widget.controller.text.trim()}".',
-                      style: AppType.bodySmall(color: cc.textSecondary)),
-                ),
-              if (_want.isNotEmpty && ofService.isNotEmpty)
-                TextButton(
-                    key: const ValueKey('vendor-show-all'),
-                    onPressed: () => setState(() => _showAll = !_showAll),
-                    child: Text(_showAll
-                        ? 'Show ${_serviceWords[_want]} vendors only'
-                        : 'Show every vendor (${all.length})')),
-              if (mayAdd && !exact)
-                TextButton.icon(
-                    key: const ValueKey('vendor-add-new'),
-                    onPressed: _adding ? null : _add,
-                    icon: const Icon(Icons.add, size: 16),
-                    label: Text(_adding ? 'Saving…' : 'Add new vendor'))
-              else if (!mayAdd && matches.isEmpty && q.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                  child: Text(
-                      'Ask Accounts or your manager to add this vendor.',
-                      style: AppType.bodySmall(color: cc.textSecondary)),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(_error!,
-                      style: AppType.bodySmall(color: cc.error)),
-                ),
-            ]),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(_error!,
+                style: AppType.bodySmall(color: cc.error)),
           ),
       ],
     );

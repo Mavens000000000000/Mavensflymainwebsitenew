@@ -30,6 +30,17 @@ import 'package:mavensfly/data/models/marketing_page.dart';
 
 const _preparing = 'Preparing the PDF…';
 
+/// A job that breaks for want of its fonts, in the words staff see.
+const _fontFailed = 'Could not build the PDF. A font or picture could not '
+    'be loaded: check the connection and try again.';
+
+/// No raw exception text on screen: no type name, no stack line.
+void _noRawError() {
+  for (final raw in ['Exception', 'Error', 'Bad state', '#0', 'dart:']) {
+    expect(find.textContaining(raw), findsNothing, reason: raw);
+  }
+}
+
 /// The console's messages go through the app's one root messenger, as
 /// lib/main.dart wires it.
 Future<void> _pumpConsole(WidgetTester tester) => tester.pumpWidget(
@@ -197,8 +208,10 @@ void main() {
       await _wait(tester, const Duration(seconds: 4));
       expect(finished, isFalse);
       expect(find.text(_preparing), findsNothing);
-      expect(find.text('Could not build the PDF. Please try again.'),
-          findsOneWidget);
+      // "Could not build the PDF." and the reason in plain words (plan
+      // step 4, 21 Dec); the raw error stays in the console log.
+      expect(find.text(_fontFailed), findsOneWidget);
+      _noRawError();
       expect(find.textContaining('no fonts'), findsNothing);
     });
 
@@ -217,8 +230,8 @@ void main() {
       expect(finished, isFalse);
       expect(find.text(_preparing), findsNothing,
           reason: 'the job failed 3 seconds ago');
-      expect(find.text('Could not build the PDF. Please try again.'),
-          findsOneWidget);
+      expect(find.text(_fontFailed), findsOneWidget);
+      _noRawError();
     });
 
     _bothWays('a download that fails while "Preparing" waits its turn',
