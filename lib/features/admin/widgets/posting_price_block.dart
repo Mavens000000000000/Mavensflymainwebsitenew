@@ -512,6 +512,9 @@ class RowPrice with RowMoney {
   /// Apply to all rows.
   bool byHand = false;
 
+  /// How it is charged was chosen for this row alone.
+  bool _ownWay = false;
+
   /// Before the last switch to rupees: back on it, the same price is
   /// there again.
   ({RowPriceState was, String became})? _left;
@@ -557,6 +560,16 @@ class RowPrice with RowMoney {
     _basis ??= top.basis;
   }
 
+  /// It was typed before another way to charge was chosen at the top. No
+  /// figure is multiplied by itself: somebody has to say [follow].
+  bool get behindTop =>
+      byHand &&
+      figure > 0 &&
+      !_ownWay &&
+      basis != top.basis &&
+      basis != saved?.price.basis;
+  void follow() => _basis = top.basis;
+
   /// SAR to PKR or back. The price goes along while it is the same money.
   void flip() {
     final now = state, to = foreign ? 'PKR' : other;
@@ -573,7 +586,7 @@ class RowPrice with RowMoney {
               : num.tryParse(saved!.price.roe);
       final text = sameMoney(figure, from: roe, to: toRoe);
       _left = foreign ? (was: now, became: text) : null;
-      _basis = basis;
+      if (figure > 0) _basis = basis;
       _currency = to;
       _roe = byTop ? null : toRoe;
       amount.text = text;
@@ -593,6 +606,7 @@ class RowPrice with RowMoney {
   void charge(HotelRateMode to) {
     _currency = currency;
     _basis = to;
+    _ownWay = true;
     _left = null;
     amount.clear();
     byHand = true;
@@ -603,6 +617,7 @@ class RowPrice with RowMoney {
     amount.text = top.amount.text;
     _currency = top.currency;
     _basis = top.basis;
+    _ownWay = false;
     _roe = null;
     _left = null;
     byHand = false;
@@ -616,17 +631,21 @@ class RowPrice with RowMoney {
     }
   }
 
-  /// The top has changed: an empty box goes by it again.
-  void topChanged() {
-    if (amount.text.trim().isEmpty) _currency = _basis = _roe = null;
+  /// The top has changed, its currency too: an empty box goes by it again,
+  /// but for a way to charge that was chosen for this row.
+  void topChanged({bool currency = true}) {
+    if (amount.text.trim().isNotEmpty) return;
+    if (currency) _currency = _roe = null;
+    if (!_ownWay) _basis = null;
   }
 
   RowPriceState get state => RowPriceState._(
-      amount.text, _currency, _basis, _roe, byHand);
+      amount.text, _currency, _basis, _ownWay, _roe, byHand);
   set state(RowPriceState s) {
     amount.text = s.amount;
     _currency = s.currency;
     _basis = s.basis;
+    _ownWay = s.ownWay;
     _roe = s.roe;
     byHand = s.byHand;
   }
@@ -640,13 +659,13 @@ class RowPrice with RowMoney {
 /// How one price of a row stands, to be put back by Undo.
 @immutable
 class RowPriceState {
-  const RowPriceState._(
-      this.amount, this.currency, this.basis, this.roe, this.byHand);
+  const RowPriceState._(this.amount, this.currency, this.basis, this.ownWay,
+      this.roe, this.byHand);
   final String amount;
   final String? currency;
   final HotelRateMode? basis;
   final num? roe;
-  final bool byHand;
+  final bool ownWay, byHand;
 
   @override
   bool operator ==(Object other) =>
@@ -654,10 +673,12 @@ class RowPriceState {
       other.amount == amount &&
       other.currency == currency &&
       other.basis == basis &&
+      other.ownWay == ownWay &&
       other.roe == roe &&
       other.byHand == byHand;
   @override
-  int get hashCode => Object.hash(amount, currency, basis, roe, byHand);
+  int get hashCode =>
+      Object.hash(amount, currency, basis, ownWay, roe, byHand);
 }
 
 /// The rate or the cost of one hotel stay in the pencil and in the
@@ -956,7 +977,8 @@ class PriceBasisBox extends StatelessWidget {
 
 /// A box for an amount. With [pinned] its name stands on its edge also
 /// while it is empty: a long one has no room inside. In the rows the
-/// figures stand under each other, on the [right].
+/// figures stand under each other, on the [right]. Enter goes to the next
+/// box, or does [onSubmitted].
 TextField priceAmountBox(
         {required Key key,
         required String label,
@@ -974,7 +996,8 @@ TextField priceAmountBox(
       inputFormatters: _digits,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textAlign: right ? TextAlign.right : TextAlign.start,
-      textInputAction: TextInputAction.next,
+      textInputAction:
+          onSubmitted == null ? TextInputAction.next : TextInputAction.done,
       decoration: InputDecoration(
           isDense: true,
           labelText: label,

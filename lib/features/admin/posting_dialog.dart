@@ -11,6 +11,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -170,9 +171,12 @@ class _Line {
   }
 }
 
-/// What Apply to all rows did, to be taken back in one step.
+/// What Apply to all rows did, to be taken back in one step, and what stood
+/// at the [top] then: the currency, the amount and the way to charge of
+/// both sides, and the vendor.
 typedef _Applied = ({
   String words,
+  List<Object> top,
   List<
       ({
         _Line line,
@@ -560,6 +564,15 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   // ── Apply to all rows ────────────────────────────────────────────────
 
+  List<Object> get _top => [
+        for (final p in [_rate, _cost]) ...[
+          p.currency,
+          p.figure,
+          p.basis,
+        ],
+        _allVendor,
+      ];
+
   static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
 
   Future<void> _applyAll() async {
@@ -645,6 +658,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
             ' in ${_rows(n)}'
             '${byHand == 0 ? '' : ' ($byHand ${byHand == 1 ? 'was' : 'were'} typed by hand)'}'
             '${kept == 0 ? '' : '; $kept saved ${kept == 1 ? 'price was' : 'prices were'} kept'}',
+        top: _top,
         rows: rows,
       );
       _folded = true;
@@ -1028,11 +1042,57 @@ class _State extends ConsumerState<PostToAccountDialog> {
     if (cost) {
       _costBasisChosen = true;
       _cost.charge(basis);
-      return;
+    } else {
+      LastHotelBasis.keep(basis);
+      _rate.charge(basis);
+      if (!_costBasisChosen) _cost.charge(basis);
     }
-    LastHotelBasis.keep(basis);
-    _rate.charge(basis);
-    if (!_costBasisChosen) _cost.charge(basis);
+    setState(() {
+      for (final l in _lines) {
+        for (final p in [l.rate, l.cost]) {
+          p.topChanged(currency: false);
+        }
+      }
+    });
+  }
+
+  /// Rows that were typed before the way to charge was changed at the top:
+  /// their figures stay what they were typed for until somebody says so.
+  Widget? _behind(bool phone, TextStyle style) {
+    final late = [
+      for (final l in _lines)
+        if ([l.rate, if (_costs) l.cost].any((p) => p.behindTop)) l,
+    ];
+    if (late.isEmpty) return null;
+    final one = late.length == 1;
+    final ways = {
+      for (final l in late)
+        for (final p in [l.rate, l.cost])
+          if (p.behindTop) p.top.basis,
+    };
+    final way = ways.length > 1
+        ? 'as the top says'
+        : ways.single == HotelRateMode.total
+            ? 'as a total for the stay'
+            : hotelBasisUnit(ways.single);
+    final said = Text(
+        '${_rows(late.length)} typed by hand ${one ? 'is' : 'are'} still '
+        'charged as before${phone ? '.' : ' · '}',
+        key: const ValueKey('post-behind'),
+        style: style.copyWith(color: cc.warning, fontWeight: FontWeight.w600));
+    final link = PriceLink(
+        key: const ValueKey('post-follow'),
+        text: 'Charge ${one ? 'it' : 'them'} $way too',
+        phone: phone,
+        onTap: () => setState(() {
+              for (final l in late) {
+                for (final p in [l.rate, l.cost]) {
+                  if (p.behindTop) p.follow();
+                }
+              }
+            }));
+    return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center, children: [said, link]);
   }
 
   /// One side of the price: its currency, the amount named after how it is
@@ -1052,7 +1112,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
         controller: top.amount,
         pinned: true,
         onChanged: top.typed,
-        onSubmitted: _applyAll);
+        // The key of a phone goes on to the ROE: there is more to fill in
+        // before it is applied, and the boxes fold away then.
+        onSubmitted: phone ? null : _applyAll);
     final roe = priceRoeBox(key: ValueKey('$k-roe'), price: top);
     final basis = PriceBasisBox(
         key: ValueKey('$k-basis'),
@@ -1142,7 +1204,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
             style: forgotten
                 ? style.copyWith(color: cc.error, fontWeight: FontWeight.w600)
                 : style),
-      if (_applied case final done?)
+      if (_applied case final done?) ...[
         // On a phone the words take two lines, and Undo a thumb.
         Row(children: [
           Flexible(
@@ -1156,11 +1218,20 @@ class _State extends ConsumerState<PostToAccountDialog> {
               text: 'Undo',
               phone: phone,
               onTap: _undo),
-        ])
-      else if (_undone.isNotEmpty)
+        ]),
+        // The rows keep how they were charged until it is applied again.
+        if (!listEquals(done.top, _top))
+          Text(
+              'You changed the boxes above after that. Press Apply to all '
+              'rows to use them.',
+              key: const ValueKey('post-apply-again'),
+              style: style.copyWith(
+                  color: cc.warning, fontWeight: FontWeight.w600)),
+      ] else if (_undone.isNotEmpty)
         Text(_undone,
             key: const ValueKey('post-applied'),
             style: style.copyWith(color: cc.textPrimary)),
+      ?_behind(phone, style),
     ]);
   }
 

@@ -284,6 +284,50 @@ void main() {
       expect(d.box('post-rate-2'), '475.50');
     });
 
+    testWidgets('typed before anybody said how it is charged is worked out '
+        'again by one press, and never by itself', (t) async {
+      final d = await PostingDesk.open(t, [
+        ..._stays(3),
+        // Saved as a total, and corrected here.
+        hotelRow('4', 'Traveller 4', agent: 'AG1', sale: 289520,
+            pricedAt: (currency: 'SAR', amount: '3760', rate: '77')),
+      ]);
+      await d.post();
+      expect(d.label('post-rate-1'), 'Rate (SAR)');
+      await d.text('post-rate-1', '470');
+      await d.text('post-rate-4', '3800');
+      // A total on purpose.
+      await d.text('post-rate-3', '9000');
+      await d.tap('post-sum-basis-3');
+      await d.press('Per person for the stay');
+      await d.text('post-rate-3', '900');
+      expect(d.say('post-sum-1'), startsWith('Total for the stay: SAR 470 '));
+      await d.top();
+      await d.choose('post-rate-basis', 'Per room per night');
+      expect(d.say('post-sum-1'), startsWith('Total for the stay: SAR 470 '),
+          reason: 'no figure is multiplied by itself');
+      expect(d.say('post-behind'),
+          '1 row typed by hand is still charged as before · ');
+      expect(find.text('Charge it per room per night too'), findsOneWidget);
+      await d.tap('post-follow');
+      expect(d.has('post-behind'), isFalse);
+      expect(d.say('post-sum-1'), 'SAR 470 × 2 rooms × 4 nights = SAR 3,760 '
+          'at 77 = PKR 289,520');
+      await d.see('post-sum-3');
+      expect(d.say('post-sum-3'), contains('per person for the stay'));
+      await d.see('post-sum-4');
+      expect(d.say('post-sum-4'), startsWith('Total for the stay: SAR 3,800 '));
+      // An empty box goes by the top.
+      await d.text('post-rate-2', '480');
+      expect(d.say('post-sum-2'), startsWith('SAR 480 × 2 rooms × 4 nights '));
+      await d.top();
+      await d.choose('post-rate-basis', 'Total for the stay');
+      expect(d.say('post-behind'),
+          '2 rows typed by hand are still charged as before · ');
+      expect(find.text('Charge them as a total for the stay too'),
+          findsOneWidget);
+    });
+
     testWidgets('that lacks its rooms, guests or dates is held back with the '
         'reason, and the others are posted', (t) async {
       final d = await PostingDesk.open(t, [
@@ -480,6 +524,30 @@ void main() {
           'Taken back. 1 row changed since then stays as it is.');
     });
 
+    testWidgets('says that it has to be pressed again when the top is '
+        'changed after it', (t) async {
+      final d = await PostingDesk.open(t, _stays(2));
+      await d.post();
+      await d.header(rate: 470);
+      await d.tap('post-apply-all');
+      expect(d.say('post-sum-1'), startsWith('Total for the stay: SAR 470 '));
+      expect(d.has('post-apply-again'), isFalse);
+      // It was a price for one night after all.
+      await d.choose('post-rate-basis', 'Per room per night');
+      expect(d.say('post-sum-1'), startsWith('Total for the stay: SAR 470 '),
+          reason: 'no amount moves by itself');
+      expect(d.say('post-apply-again'), 'You changed the boxes above after '
+          'that. Press Apply to all rows to use them.');
+      await d.tap('post-apply-all');
+      expect(d.has('post-apply-again'), isFalse);
+      expect(d.say('post-sum-1'), 'SAR 470 × 2 rooms × 4 nights = SAR 3,760 '
+          'at 77 = PKR 289,520');
+      // The rate of exchange needs no pressing: the rows go by it.
+      await d.text('post-rate-roe', '77.5');
+      expect(d.has('post-apply-again'), isFalse);
+      expect(d.say('post-rate-pkr-1'), '= PKR 36,425');
+    });
+
     testWidgets('asks before it replaces a price that has its sum already',
         (t) async {
       final d = await PostingDesk.open(t, [
@@ -524,6 +592,24 @@ void main() {
       await d.tap('post-apply-all');
       expect(d.box('post-rate-1'), '480');
     });
+
+    for (final size in const [Size(1280, 1000), Size(390, 844)]) {
+      final phone = size.width < 700;
+      testWidgets(phone ? 'is not pressed by the Next key of a phone'
+          : 'is pressed by Enter on a laptop', (t) async {
+        final d = await PostingDesk.open(t, _stays(1), size: size);
+        await d.post();
+        await d.choose('post-rate-currency', 'SAR');
+        await d.text('post-rate-all', '470');
+        await t.testTextInput.receiveAction(
+            phone ? TextInputAction.next : TextInputAction.done);
+        await t.pumpAndSettle();
+        expect(d.has('post-applied'), !phone);
+        expect(d.has('post-rate-all'), isTrue, reason: 'nothing folds away');
+        await d.see('post-rate-1');
+        expect(d.box('post-rate-1'), phone ? '' : '470');
+      });
+    }
 
     testWidgets('has nothing to do while nothing is typed', (t) async {
       final d = await PostingDesk.open(t,

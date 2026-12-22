@@ -142,6 +142,24 @@ void main() {
     await s.shot('10-why-this-rate-said');
   });
 
+  _each('how it is charged, chosen last', () => [
+        hotelRow('2', 'Traveller One', agent: 'AG1', agentName: _account),
+        hotelRow('4', 'Traveller Three', agent: 'AG1', agentName: _account,
+            hotel: 'Sample Plaza Madinah', checkIn: '2027-01-14',
+            checkOut: '2027-01-17', rooms: 1, guests: 2),
+      ], (s) async {
+    await s.post();
+    await s.choose('post-rate-currency', 'SAR');
+    await s.text('post-rate-2', '470');
+    await s.text('post-rate-4', '520');
+    await s.top();
+    await s.choose('post-rate-basis', 'Per room per night');
+    await s.see('post-behind');
+    await s.shot('19-chosen-last');
+    await s.tap('post-follow');
+    await s.shot('20-chosen-last-pressed');
+  });
+
   _each('the pencil on a hotel stay', () => [
         hotelRow('2', 'Traveller One', agent: 'AG1', agentName: _account, price: sar(470)),
         hotelRow('3', 'Traveller Two', agent: 'AG1', agentName: _account, rooms: 0, guests: 2,
