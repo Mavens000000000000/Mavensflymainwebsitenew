@@ -991,7 +991,12 @@ class AdminPanel extends StatelessWidget {
         // the table card. `rest` is the public site's shadow.
         boxShadow: AppShadows.e1,
       ),
-      child: child,
+      // The panel's own Material: a ListTile or an InkWell inside the
+      // panel paints its hover and pressed ink on the nearest Material,
+      // and without this that was the page under the panel's white, so
+      // a row looked dead under the pointer on every screen that lists
+      // rows in a panel (console polish audit, 22 Dec 2026).
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
