@@ -36,14 +36,13 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
-import '../../data/invoice_allocation.dart' show amountLockText;
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
-import 'excess_allocation_dialog.dart' show openAllocationsNow, refuseIfApplied;
+import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -2221,118 +2220,130 @@ Future<void> _editVoucherEntry(
   final narration = TextEditingController(text: t.description);
   final amount = TextEditingController(text: '${t.amountPkr.round()}');
   var date = t.date;
+  final scroll = ScrollController();
   String? error;
   var saving = false;
   await showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${t.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (error != null) ...[
-                  Text(error!,
-                      style: AppType.bodySmall(color: cc.error)),
-                  const SizedBox(height: AppSpace.sm),
-                ],
-                InkWell(
-                  key: const ValueKey('voucher-edit-date'),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                        context: context,
-                        initialDate: date,
-                        firstDate: DateTime(2015),
-                        lastDate:
-                            DateTime.now().add(const Duration(days: 1)));
-                    if (picked != null) setState(() => date = picked);
-                  },
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                        labelText: 'Date',
-                        isDense: true,
-                        suffixIcon:
-                            Icon(Icons.event_outlined, size: 18)),
-                    child: Text(DateFormat('d MMM yyyy').format(date)),
+      builder: (context, setState) {
+        // At the top, which a phone's keyboard may have pushed out of sight.
+        void say(String why) {
+          setState(() {
+            saving = false;
+            error = why;
+          });
+          if (scroll.hasClients) scroll.jumpTo(0);
+        }
+
+        return AlertDialog(
+          title: Text('Edit ${t.refNo}'),
+          content: SizedBox(
+            width: dialogWidth(context, 460),
+            child: SingleChildScrollView(
+              controller: scroll,
+              // Room for the label of the first field.
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (error != null) ...[
+                    Text(error!,
+                        style: AppType.bodySmall(color: cc.error)),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  InkWell(
+                    key: const ValueKey('voucher-edit-date'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                          context: context,
+                          initialDate: date,
+                          firstDate: DateTime(2015),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 1)));
+                      if (picked != null) setState(() => date = picked);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          labelText: 'Date',
+                          isDense: true,
+                          suffixIcon:
+                              Icon(Icons.event_outlined, size: 18)),
+                      child: Text(DateFormat('d MMM yyyy').format(date)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpace.smd),
-                TextField(
-                  key: const ValueKey('voucher-edit-narration'),
-                  controller: narration,
-                  decoration:
-                      const InputDecoration(labelText: 'Narration'),
-                ),
-                const SizedBox(height: AppSpace.smd),
-                TextField(
-                  key: const ValueKey('voucher-edit-amount'),
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Amount (PKR)'),
-                ),
-              ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('voucher-edit-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    // Money an invoice shows as paid stays the money it
-                    // was; the date and the narration still save.
-                    if (money2(value) != money2(t.amountPkr)) {
-                      final open = openAllocationsNow(ref, t);
-                      if (open.isNotEmpty) {
-                        setState(() => error = amountLockText(t, open));
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('voucher-edit-narration'),
+                    controller: narration,
+                    decoration:
+                        const InputDecoration(labelText: 'Narration'),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('voucher-edit-amount'),
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true),
+                    decoration: const InputDecoration(
+                        labelText: 'Amount (PKR)'),
+                  ),
+                ]),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('voucher-edit-save'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final value = double.tryParse(
+                          amount.text.replaceAll(',', '').trim());
+                      if (value == null || value <= 0) {
+                        return say('Enter an amount above zero.');
+                      }
+                      setState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      // Money an invoice shows as paid stays the money it
+                      // was; the date and the narration still save.
+                      if (money2(value) != money2(t.amountPkr) &&
+                          await refuseIfApplied(context, ref, [t],
+                              amount: true)) {
+                        if (context.mounted) setState(() => saving = false);
                         return;
                       }
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', t.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      }, logAs: 'Voucher ${t.refNo} edited');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = e is StateError
+                      try {
+                        await ref.read(adminRepoProvider).saveDoc(
+                            'finTxns', t.id, {
+                          'date': date.toIso8601String(),
+                          'description': narration.text.trim(),
+                          'amountPkr': value,
+                        }, logAs: 'Voucher ${t.refNo} edited');
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (e) {
+                        if (context.mounted) {
+                          say(e is StateError
                               ? e.message
-                              : 'Could not save: $e';
-                        });
+                              : 'Could not save: $e');
+                        }
                       }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
-          ),
-        ],
-      ),
+                    },
+              child: Text(saving ? 'Saving…' : 'Save entry'),
+            ),
+          ],
+        );
+      },
     ),
   );
   narration.dispose();
   amount.dispose();
+  scroll.dispose();
 }
 
 /// Opens the posting dialog for [type], optionally preset to a

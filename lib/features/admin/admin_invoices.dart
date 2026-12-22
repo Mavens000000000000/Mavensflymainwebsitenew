@@ -1765,14 +1765,11 @@ class _InvoiceDetailDialogState
                           remarks: payment.remarks,
                         );
                       } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            // A refusal says what to do next: time to read it.
-                            duration:
-                                Duration(seconds: e is StateError ? 10 : 4),
-                            content: Text('${doc.number}: payment not '
-                                'recorded — '
-                                '${e is StateError ? e.message : e}'),
-                            backgroundColor: cc.error));
+                        await _paymentNotRecorded(
+                            context.mounted ? context : null,
+                            messenger,
+                            doc.number,
+                            e);
                         return;
                       }
                       if (payment.attachments.isNotEmpty && context.mounted) {
@@ -1999,6 +1996,21 @@ Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
         partyName: invoice.customerName,
         paymentId: receipt.number);
 
+/// Says that a payment on [number] was not recorded, and why. A refusal in
+/// words has steps to follow, with amounts in them: it stays until it is
+/// closed. [context] is null when the screen that asked is gone by now.
+Future<void> _paymentNotRecorded(BuildContext? context,
+    ScaffoldMessengerState messenger, String number, Object e) async {
+  if (e is StateError && context != null) {
+    return showRefusal(context,
+        title: 'Payment not recorded', message: e.message);
+  }
+  messenger.showSnackBar(SnackBar(
+      duration: failureTime(e),
+      content: Text('$number: payment not recorded — ${failureText(e)}'),
+      backgroundColor: cc.error));
+}
+
 /// Receives one payment against [doc]: asks the amount, posts the
 /// receipt through the one receipt path, and says what happened.
 Future<void> receivePaymentOn(
@@ -2032,12 +2044,8 @@ Future<void> receivePaymentOn(
             '${doc.number} into ${payment.accountName}. Receipt '
             '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
   } catch (e) {
-    messenger.showSnackBar(SnackBar(
-        // A refusal says what to do next: time to read it.
-        duration: Duration(seconds: e is StateError ? 10 : 4),
-        content: Text('${doc.number}: payment not recorded — '
-            '${e is StateError ? e.message : e}'),
-        backgroundColor: cc.error));
+    await _paymentNotRecorded(
+        context.mounted ? context : null, messenger, doc.number, e);
   }
 }
 
@@ -3893,7 +3901,7 @@ Future<void> showInvoiceEditor(
                     'or less — nothing was posted.'));
                 return;
               }
-              // The same two refusals the save itself makes, said before
+              // The same refusals the save itself makes, said before
               // anything is saved or linked. What is not loaded here is
               // left to the save.
               if (existing != null) {
@@ -3903,6 +3911,13 @@ Future<void> showInvoiceEditor(
                         .where((d) => d.id == existing.id)
                         .firstOrNull
                     : null;
+                if (now != null &&
+                    now.status == 'cancelled' &&
+                    existing.status != 'cancelled') {
+                  setLocal(() =>
+                      showFormError(cancelledMeanwhileText(existing.number)));
+                  return;
+                }
                 // Paid moved while this form was open: its own Paid is
                 // out of date, whether or not it was touched.
                 if (now != null &&
@@ -3912,13 +3927,15 @@ Future<void> showInvoiceEditor(
                       existing.number, existing.paidPkr, now.paidPkr)));
                   return;
                 }
-                final applied = container.exists(finTxnsProvider)
-                    ? appliedToInvoice(existing.number,
-                        container.read(finTxnsProvider).value ?? const [])
-                    : const <AppliedMoney>[];
-                if (applied.isNotEmpty &&
-                    paidAmount < appliedTotalPkr(applied)) {
-                  setLocal(() => showFormError(paidFloorText(applied)));
+                final ledger = container.exists(finTxnsProvider)
+                    ? container.read(finTxnsProvider).value ??
+                        const <FinTxn>[]
+                    : const <FinTxn>[];
+                final refused = typedPaidError(now ?? existing, paidAmount,
+                    applied: appliedToInvoice(existing.number, ledger),
+                    own: ownMoneyOf(existing.number, ledger));
+                if (refused != null) {
+                  setLocal(() => showFormError(refused));
                   return;
                 }
               }

@@ -17,11 +17,11 @@
 /// neither voided nor changed in amount ([openAllocations]).
 library;
 
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import '../core/utils/format.dart' show money, money2;
 import 'finance_providers.dart' show isLiveTxn, partySignedAmount;
-import 'invoice_payment.dart' show statusAfterPayment;
+import 'invoice_payment.dart' show instalmentRefPrefix, statusAfterPayment;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -157,23 +157,71 @@ String statusAfterAllocation(InvoiceDoc invoice, num amountPkr) {
 /// the other two are in the ledger already, and posting them again puts
 /// the same money into the bank twice.
 ///
-/// `keep` is true when money is applied and the advance entry in the
-/// ledger is larger than the advance now worked out. That is what an
-/// invoice saved again before this release looks like: the entry may
+/// `keep` is true when money is applied, the advance entry in the ledger
+/// is larger than the advance now worked out, and the entry was not what
+/// Paid stood at before this save either ([paidBeforePkr]). That is what
+/// an invoice saved again before this release looks like: the entry may
 /// count the applied money a second time. It is never lowered or voided
-/// by a save; the CEO decides the correction.
+/// by a save; the CEO decides the correction. An entry that did agree
+/// with Paid counts nothing twice and follows Paid down as ever.
+///
+/// On an invoice whose Paid was typed down by hand before there was Take
+/// off ([_typedDown]) the applied money is not in Paid at all, and is not
+/// taken out of it here.
 ({num advancePkr, bool keep}) advanceStep({
   required num paidPkr,
   required num receiptsPkr,
   required num appliedPkr,
   required num liveAdvancePkr,
+  num? paidBeforePkr,
 }) {
-  final advance = max<num>(0, money2(paidPkr - receiptsPkr - appliedPkr));
+  final before = money2(paidBeforePkr ?? paidPkr);
+  final beside = money2(receiptsPkr + appliedPkr);
+  final byHand = _typedDown(before,
+      own: (receiptsPkr: receiptsPkr, advancePkr: liveAdvancePkr),
+      appliedPkr: appliedPkr);
+  final advance =
+      max<num>(0, money2(paidPkr - (byHand ? receiptsPkr : beside)));
+  final agreed =
+      byHand || liveAdvancePkr == max<num>(0, money2(before - beside));
   return (
     advancePkr: advance,
-    keep: appliedPkr > 0 && liveAdvancePkr > advance,
+    keep: appliedPkr > 0 && liveAdvancePkr > advance && !agreed,
   );
 }
+
+/// What an invoice's own entries hold in the ledger: its live receipts,
+/// and its live advance entry.
+typedef OwnMoney = ({num receiptsPkr, num advancePkr});
+
+/// The [OwnMoney] of [invoiceNumber] among [txns]: its receipts go by its
+/// RCP number, the instalments by that number and `-P…`.
+OwnMoney ownMoneyOf(String invoiceNumber, Iterable<FinTxn> txns) {
+  final receipt = invoiceNumber.replaceFirst('INV', 'RCP');
+  final instalment = instalmentRefPrefix(invoiceNumber);
+  num receipts = 0, advance = 0;
+  for (final t in txns) {
+    if (t.voided || t.voucher != VoucherType.receipt) continue;
+    if (t.refNo == receipt || t.refNo.startsWith(instalment)) {
+      receipts += t.amountPkr;
+    } else if (t.refNo == '$invoiceNumber-ADV') {
+      advance += t.amountPkr;
+    }
+  }
+  return (receiptsPkr: money2(receipts), advancePkr: money2(advance));
+}
+
+/// Whether Paid counts none of the money applied to the invoice.
+///
+/// Before there was Take off, a wrong allocation or a bounced cheque was
+/// put right by typing Paid down. That left the books right, and the
+/// voucher still naming the invoice. Such an invoice shows less paid than
+/// its receipts and the applied money come to, and exactly what its own
+/// entries hold.
+bool _typedDown(num paidPkr,
+        {required OwnMoney own, required num appliedPkr}) =>
+    paidPkr < money2(own.receiptsPkr + appliedPkr) &&
+    paidPkr == money2(own.receiptsPkr + own.advancePkr);
 
 // ── Money applied to an invoice ─────────────────────────────────────
 
@@ -257,15 +305,26 @@ List<OpenAllocation> openAllocationsOf(
 }
 
 /// What taking [offPkr] off [inv] leaves, when [stillAppliedPkr] of other
-/// vouchers stays on it.
+/// vouchers stays on it and its own entries hold [own].
 ///
-/// Paid was sometimes typed below the applied money before that was
-/// refused. Taking money off such an invoice must still be possible, so
-/// there Paid comes to the money that stays applied.
+/// Paid goes down by the amount, but not on an invoice that was put right
+/// by hand before there was Take off: its Paid was typed down then and does
+/// not count this money any more ([_typedDown], or all but the other
+/// vouchers' money). Lowered once more, it would ask the customer for money
+/// that was received. Nor does Paid ever go below what the invoice's own
+/// live receipts and the money still applied to it come to.
 ({num paidPkr, String status}) paidAfterTakeOff(InvoiceDoc inv, num offPkr,
-        {required num stillAppliedPkr}) =>
-    paidAfterLowering(inv, offPkr, appliedPkr: stillAppliedPkr) ??
-    _stands(inv, money2(stillAppliedPkr));
+    {required num stillAppliedPkr, required OwnMoney own}) {
+  final paid = money2(inv.paidPkr);
+  final rest = money2(own.receiptsPkr + stillAppliedPkr);
+  final uncounted = paid < money2(rest + offPkr) &&
+      (paid == money2(rest + own.advancePkr) ||
+          _typedDown(paid, own: own, appliedPkr: stillAppliedPkr + offPkr));
+  if (uncounted) return _stands(inv, paid);
+  final floor = min<num>(paid, rest);
+  return paidAfterLowering(inv, offPkr, appliedPkr: floor) ??
+      _stands(inv, floor);
+}
 
 ({num paidPkr, String status}) _stands(InvoiceDoc inv, num paidPkr) => (
       paidPkr: paidPkr,
@@ -315,17 +374,33 @@ String allocationsUnreadText(FinTxn t) =>
     'Amount, and the invoices it names could not be checked just now. Try '
     'again in a minute.';
 
-/// Why the amount of [t] cannot change yet. [open] is not empty.
-String amountLockText(FinTxn t, List<OpenAllocation> open) {
+/// The way to Take off from an invoice: the side panel has a line for the
+/// money of every voucher applied to it, and the line opens the window.
+/// (The Excess Amount button is there only while money is waiting.)
+String _wayToTakeOff(Iterable<FinTxn> applied) {
+  final lines = {
+    for (final t in applied)
+      '${t.voucher == VoucherType.receipt ? 'Applied' : 'Credited'} with '
+          'Excess Amount',
+  };
+  return 'press the line ${lines.join(' or ')}, then Take off';
+}
+
+/// Why the amount of [t] cannot change yet. [open] is not empty. The way
+/// there is left out [beside] a button that opens it.
+String amountLockText(FinTxn t, List<OpenAllocation> open,
+    {bool beside = false}) {
   final one = open.length == 1;
   final what = one
       ? '${_rs(open.single.amountPkr)} of ${voucherName(t)} is applied to '
           'invoice ${open.single.invoiceNumber}'
       : 'of ${voucherName(t)}, ${_shares(open)}';
+  final way = beside
+      ? ''
+      : ': open ${one ? 'it' : 'each one'} in Invoices, ${_wayToTakeOff([t])}';
   return 'The amount cannot change yet: $what with Excess Amount. Take it '
-      'off ${one ? 'that invoice' : 'those invoices'} first (Invoices › '
-      '${one ? open.single.invoiceNumber : 'each invoice'} › Excess Amount › '
-      'Take off). The date and narration can still be changed.';
+      'off ${one ? 'that invoice' : 'those invoices'} first$way. The date '
+      'and narration can still be changed.';
 }
 
 /// Why Paid cannot be saved below the money applied to an invoice.
@@ -334,19 +409,85 @@ String paidFloorText(List<AppliedMoney> applied) =>
     'Paid cannot be less than ${_rs(appliedTotalPkr(applied))}: that money '
     'was applied to this invoice with Excess Amount '
     '(${_list([for (final a in applied) voucherName(a.txn)])}). To take it '
-    'off, use Excess Amount › Take off.';
+    'off, open the invoice in Invoices, '
+    '${_wayToTakeOff([for (final a in applied) a.txn])}.';
+
+/// Why Paid cannot be typed up on [invoiceNumber] while it does not count
+/// the money applied to it. [applied] is not empty.
+String paidUncountedText(String invoiceNumber, List<AppliedMoney> applied) =>
+    'Paid on $invoiceNumber cannot be raised yet: it does not count the '
+    'money applied with Excess Amount (${_from(applied)}), so what is typed '
+    'here would not reach the ledger. Take that money off first: open the '
+    'invoice in Invoices, '
+    '${_wayToTakeOff([for (final a in applied) a.txn])}. Then record what '
+    'was received with Receive payment.';
+
+/// Why Paid of [inv], the invoice as it stands, cannot be typed as
+/// [paidPkr], or null. It never goes below the money applied to the
+/// invoice with Excess Amount.
+///
+/// Nor is it typed up on an invoice whose Paid does not count that money
+/// (it was put right by hand before there was Take off, [_typedDown]).
+/// Whether what is typed is new money or the applied money counted again,
+/// no save can tell, and [advanceStep] would post nothing for it. [own] is
+/// what the invoice's own entries hold.
+String? typedPaidError(InvoiceDoc inv, num paidPkr,
+    {required List<AppliedMoney> applied, required OwnMoney own}) {
+  final total = appliedTotalPkr(applied);
+  final stands = money2(inv.paidPkr);
+  final next = money2(paidPkr);
+  if (total <= 0 || next == stands) return null;
+  if (next < stands) return next < total ? paidFloorText(applied) : null;
+  return _typedDown(stands, own: own, appliedPkr: total)
+      ? paidUncountedText(inv.number, applied)
+      : null;
+}
 
 /// Why nothing can be taken off a cancelled invoice.
 String takeOffCancelledText(String invoiceNumber) =>
     '$invoiceNumber is cancelled and its money was refunded when it was '
     'cancelled, so nothing can be taken off it.';
 
+/// `Rs 150,000 from MF-VCH-A and Rs 20,000 from CN-1`.
+String _from(List<AppliedMoney> applied) => _list([
+      for (final a in applied)
+        '${_rs(a.amountPkr)} from ${voucherName(a.txn)}',
+    ]);
+
 /// Why an invoice cannot be deleted yet. [applied] is not empty.
 String deleteLockText(String invoiceNumber, List<AppliedMoney> applied) =>
-    '$invoiceNumber cannot be deleted yet: '
-    '${_list([for (final a in applied) '${_rs(a.amountPkr)} from ${voucherName(a.txn)}'])} '
+    '$invoiceNumber cannot be deleted yet: ${_from(applied)} '
     '${applied.length == 1 ? 'is' : 'are'} applied to it with Excess Amount. '
-    'Take it off first (Excess Amount › Take off), then delete.';
+    'Take it off first (${_wayToTakeOff([for (final a in applied) a.txn])}), '
+    'then delete.';
+
+/// Why an invoice cannot move to another account yet: the money of
+/// [applied] would stay on the one it leaves. [applied] is not empty.
+String accountLockText(String invoiceNumber, List<AppliedMoney> applied) =>
+    '$invoiceNumber cannot move to another account yet: ${_from(applied)} '
+    '${applied.length == 1 ? 'is' : 'are'} applied to it with Excess Amount, '
+    'and stays on the account it has now. Nothing was saved. Take it off '
+    'first (${_wayToTakeOff([for (final a in applied) a.txn])}), then change '
+    'the account.';
+
+/// Why a copy of an invoice cannot be saved: the invoice was cancelled
+/// after the copy was read.
+String cancelledMeanwhileText(String invoiceNumber) =>
+    '$invoiceNumber was cancelled while this copy was open. Nothing was '
+    'saved.';
+
+/// Why a cancellation, with the refund that goes with it, stops: Paid is
+/// not what it was asked for on.
+String cancelPaidMovedText(String invoiceNumber, num asked, num now) =>
+    'Paid on $invoiceNumber is ${_rs(now)} now, not ${_rs(asked)}. Nothing '
+    'was refunded and the invoice was not cancelled. Open the invoice and '
+    'cancel it again: the refund is then the right one.';
+
+/// Why an approved discount is not given any more.
+String discountPaidMovedText(String invoiceNumber, num asked, num now) =>
+    'The discount was not given: Paid on $invoiceNumber was ${_rs(asked)} '
+    'when it was asked for and is ${_rs(now)} now. Open the invoice, enter '
+    'the discount again and send it for approval.';
 
 /// Why a copy of an invoice cannot be saved: its Paid was read before
 /// Paid changed.

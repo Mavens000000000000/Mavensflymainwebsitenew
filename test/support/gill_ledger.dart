@@ -8,7 +8,11 @@
 ///     setUp(() => store.clear());
 library;
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -141,6 +145,26 @@ Future<String> stepsOneToFour() async {
       txn: txn('onacc1'), invoice: inv(saved.id), amountPkr: 150000);
   return saved.id;
 }
+
+/// [child] on these books, in the console's own theme: its lists follow the
+/// database, and what it writes goes through [writer], the real repository.
+Widget consoleOnLedger(Widget child, {AdminRepo? writer}) => ProviderScope(
+      overrides: [
+        staffSelfProvider.overrideWith((ref) => Stream.value(accountsMember)),
+        invoicesProvider.overrideWith((ref) => store.live(() => [
+              for (final e in store.col('invoices')) inv(e.key.split('/').last),
+            ])),
+        finTxnsProvider.overrideWith((ref) => store.live(txns)),
+        finAccountsProvider.overrideWith((ref) => Stream.value(_accounts())),
+        partiesProvider.overrideWith((ref) => Stream.value(const [gill])),
+        adminRepoProvider.overrideWithValue(writer ?? repo),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        home: Scaffold(body: child),
+      ),
+    );
 
 /// The same invoice as the editor would send it, with one field changed.
 InvoiceDoc edited(InvoiceDoc d, Map<String, dynamic> change) =>

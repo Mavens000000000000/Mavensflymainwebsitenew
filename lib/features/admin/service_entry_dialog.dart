@@ -33,6 +33,7 @@ import 'documents/document_widgets.dart';
 import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
+import 'widgets/admin_ui.dart' show runGuarded;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -2012,10 +2013,13 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
         ],
       ),
     );
-    if (ok != true) return;
-    await ref.read(adminRepoProvider).saveDoc('finTxns', t.id, {
-      'voided': true,
-    }, logAs: 'Entry ${t.refNo} voided');
+    if (ok != true || !mounted) return;
+    await runGuarded(
+      context,
+      () => ref.read(adminRepoProvider).saveDoc('finTxns', t.id, {
+        'voided': true,
+      }, logAs: 'Entry ${t.refNo} voided'),
+    );
   }
 
   Widget _row({

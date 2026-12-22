@@ -1,7 +1,9 @@
-// Receipt numbers never repeat (rule R11), on the screens: the window for
-// one payment over several invoices, what a refused payment says, and the
-// figures the Invoices list makes from the receipts' numbers.
+// Receipt numbers never repeat (rule R11), on the screens: what a refused
+// payment says, to its last word, and the figures the Invoices list makes
+// from the receipts' numbers. (One payment over several invoices, and what
+// the books hold when it stops half-way: combined_payment_window_test.dart.)
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -9,8 +11,11 @@ import 'package:mavensfly/data/invoice_payment.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
 import 'package:mavensfly/features/admin/combined_receipt_dialog.dart';
+import 'package:mavensfly/features/admin/finance_notes.dart';
 
 import 'support/excess_books.dart';
+import 'support/shots.dart' show loadConsoleFonts;
+import 'support/signed_in.dart';
 
 const _second = 'MF-INV-261220-0002';
 
@@ -31,91 +36,198 @@ class _Opens extends ConsumerWidget {
           onPressed: () => open(context, ref), child: const Text('Open')));
 }
 
-void main() {
-  group('one payment over several invoices', () {
-    ExcessBooks books() => ExcessBooks(invoices: [
-          gillInvoice(), // owes 50,000
-          gillInvoice(id: 'inv2', number: _second, paidPkr: 0, status: 'unpaid'),
-        ]);
+/// The footer of the window says [says], and all of it can be read: it is
+/// not cut off, and what is not in view can be scrolled to. Finding the
+/// words is not enough, they are found when they are not painted too.
+void _readable(WidgetTester t, String says, {bool atOnce = true}) {
+  final error = key('entry-shell-error');
+  expect(t.widget<Text>(error).data, says);
+  final painted = t.renderObject<RenderParagraph>(
+      find.descendant(of: error, matching: find.byType(RichText)));
+  expect(painted.didExceedMaxLines, isFalse, reason: 'cut off: $says');
+  final scroll = Scrollable.of(t.element(error)).position;
+  expect(scroll.viewportDimension + scroll.maxScrollExtent,
+      greaterThanOrEqualTo(painted.size.height));
+  if (atOnce) expect(scroll.maxScrollExtent, 0, reason: 'all in view: $says');
+  final free = (t.view.physicalSize.height - t.view.viewInsets.bottom) /
+      t.view.devicePixelRatio;
+  expect(scroll.viewportDimension, lessThanOrEqualTo(free / 3 + 0.5),
+      reason: 'the form keeps its room beside: $says');
+  expect(t.takeException(), isNull);
+}
 
-    Future<void> open(WidgetTester t, ExcessBooks b) async {
+void main() {
+  setUpAll(() async {
+    await installSignedIn();
+    await loadConsoleFonts();
+  });
+
+  // The sentences of rule R11, as the repository says them.
+  const receiptNo = 'MF-RCP-261219-0001-P150000';
+  final sentences = [
+    shareAlreadyPostedText(kInv, 'MF-RCP-261219-0001-P300000', 50000),
+    paidMovedText(kInv, 250000, 100000, combined: true),
+    uncountedReceiptText(receiptNo, 50000, kInv, 100000),
+    takenReceiptText(receiptNo),
+    voidedReceiptText(receiptNo),
+    combinedTooMuchText(
+        group: 'MF-CRV-261222-101500',
+        heldPkr: 50000,
+        heldOn: const [kInv],
+        sentPkr: 110000,
+        receivedPkr: 110000),
+  ];
+
+  for (final (size, keyboard) in [
+    (phone, 0.0),
+    (laptop, 0.0),
+    (const Size(360, 640), 260.0),
+  ]) {
+    final at = '${size.width.toInt()} wide'
+        '${keyboard > 0 ? ', the keyboard open' : ''}';
+
+    testWidgets('why a payment over several invoices is refused, $at',
+        (t) async {
+      final b = ExcessBooks(invoices: [
+        gillInvoice(), // owes 50,000
+        gillInvoice(id: 'inv2', number: _second, paidPkr: 0, status: 'unpaid'),
+      ]);
       await pumpConsole(
           t,
           b,
           _Opens((context, ref) =>
-              showCombinedReceipt(context, startWith: b.invoice('inv1'))));
+              showCombinedReceipt(context, startWith: b.invoice('inv1'))),
+          size: size);
       await _press(t, find.text('Open'));
       await _press(t, key('combined-tick-inv2'));
+      await t.ensureVisible(key('combined-amount'));
       await t.enterText(key('combined-amount'), '110000');
       await t.pumpAndSettle();
+      await t.ensureVisible(key('combined-reference'));
       await t.enterText(key('combined-reference'), 'HBL-22');
       await t.pumpAndSettle();
-    }
-
-    Future<void> post(WidgetTester t) async {
-      await _press(t, key('combined-post'));
-      await _press(t, key('combined-confirm'));
-    }
-
-    testWidgets('Post pressed again after a failure goes on with the same '
-        'receipt', (t) async {
-      final b = books();
-      await open(t, b);
-      b.repo.refuses = StateError('1 of 2 invoices were posted');
-      await post(t);
-      expect(find.textContaining('1 of 2 invoices were posted'), findsOneWidget);
-      // The number is made from the clock, to the second.
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 1100)));
-      await post(t);
-      expect(b.repo.calls, [
-        'share 50000 on $kInv 60000 on $_second',
-        'share 50000 on $kInv 60000 on $_second',
-      ]);
-      expect(b.repo.groups.first, matches(RegExp(r'^MF-CRV-\d{6}-\d{6}$')));
-      expect(b.repo.groups.toSet(), hasLength(1));
-      expect(find.textContaining('Receipt ${b.repo.groups.first}.'),
-          findsOneWidget);
+      for (final says in sentences) {
+        b.repo.refuses = StateError(says);
+        await _press(t, key('combined-post'));
+        await _press(t, key('combined-confirm'));
+        t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await t.pumpAndSettle();
+        _readable(t, says, atOnce: keyboard == 0);
+        t.view.viewInsets = FakeViewPadding.zero;
+        await t.pumpAndSettle();
+      }
     });
 
-    testWidgets('a window opened again starts a receipt of its own', (t) async {
-      final b = books();
-      await open(t, b);
-      await post(t);
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 1100)));
-      await open(t, b);
-      await post(t);
-      expect(b.repo.groups.toSet(), hasLength(2));
+    testWidgets('why a note with the number of an applied one is refused, '
+        '$at', (t) async {
+      const why = '$kCreditNote is applied to invoice $kInv with Excess '
+          'Amount, so its amount, account and party cannot change. Give this '
+          'note a new number, or take $kCreditNote off that invoice first.';
+      final b = ExcessBooks(txns: [creditNote(applied: 20000)]);
+      // The account is chosen on a wide window; then the window is as wide
+      // as the phone, where its menu opens differently.
+      await pumpConsole(t, b, const NoteDialog(credit: true));
+      await _press(t, key('note-party'));
+      await t.tap(find.text('Gill Travel').last);
+      await t.pumpAndSettle();
+      t.view.physicalSize = size;
+      await t.pumpAndSettle();
+      for (final (field, words) in [
+        ('note-amount', '12000'),
+        ('note-ref', kCreditNote),
+        ('note-reason', 'discount'),
+      ]) {
+        await t.ensureVisible(key(field));
+        await t.enterText(key(field), words);
+      }
+      b.repo.postRefuses = StateError(why);
+      await _press(t, key('note-post'));
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await t.pumpAndSettle();
+      _readable(t, why, atOnce: keyboard == 0);
     });
-  });
+  }
 
-  testWidgets('a refused payment stays on the screen long enough to be read',
-      (t) async {
-    final b = ExcessBooks();
-    final says = paidMovedText(kInv, 250000, 100000);
-    await pumpConsole(
-        t,
-        b,
-        _Opens((context, ref) =>
-            receivePaymentOn(context, ref, b.invoice('inv1'))));
-    await _press(t, find.text('Open'));
-    await t.enterText(key('receive-amount'), '50000');
-    await t.pumpAndSettle();
-    await t.enterText(key('receive-reference'), 'HBL-9');
-    await t.pumpAndSettle();
-    b.repo.refuses = StateError(says);
-    await t.ensureVisible(key('receive-save'));
-    await t.pumpAndSettle();
-    await t.tap(key('receive-save'));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 750));
-    expect(b.repo.calls, ['receive 50000 on $kInv']);
-    final bar = t.widget<SnackBar>(find.byType(SnackBar));
-    expect((bar.content as Text).data, '$kInv: payment not recorded — $says');
-    expect(bar.duration, const Duration(seconds: 10));
-    expect(bar.backgroundColor, cc.error);
-    await t.pumpAndSettle(const Duration(seconds: 11));
+  group('a refused payment', () {
+    Future<ExcessBooks> receive(WidgetTester t, Object refusal) async {
+      final b = ExcessBooks();
+      await pumpConsole(
+          t,
+          b,
+          _Opens((context, ref) =>
+              receivePaymentOn(context, ref, b.invoice('inv1'))),
+          size: phone);
+      await _press(t, find.text('Open'));
+      await t.enterText(key('receive-amount'), '50000');
+      await t.pumpAndSettle();
+      await t.enterText(key('receive-reference'), 'HBL-9');
+      await t.pumpAndSettle();
+      b.repo.refuses = refusal;
+      await _press(t, key('receive-save'));
+      expect(b.repo.calls, ['receive 50000 on $kInv']);
+      expect(key('receive-save'), findsNothing, reason: 'it closes first');
+      return b;
+    }
+
+    testWidgets('says why in a window that stays until it is closed: it has '
+        'steps to follow, with amounts in them', (t) async {
+      for (final says in [
+        uncountedReceiptText(receiptNo, 50000, kInv, 100000),
+        paidMovedText(kInv, 250000, 100000),
+        voidedReceiptText(receiptNo),
+        takenReceiptText(receiptNo),
+      ]) {
+        await receive(t, StateError(says));
+        expect(find.text('Payment not recorded'), findsOneWidget);
+        expect(find.text(says), findsOneWidget);
+        // That window is closed by now, so nothing sends the clerk to it.
+        expect(says, isNot(contains('lose this window')));
+        await t.pump(const Duration(minutes: 5));
+        expect(find.text(says), findsOneWidget);
+        await _press(t, find.text('Close'));
+        expect(key('refusal'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('any other failure stays the short bar it was', (t) async {
+      await receive(t, Exception('offline'));
+      expect(key('refusal'), findsNothing);
+      final bar = t.widget<SnackBar>(find.byType(SnackBar));
+      expect((bar.content as Text).data,
+          '$kInv: payment not recorded — Exception: offline');
+      expect(bar.duration, const Duration(seconds: 4));
+      expect(bar.backgroundColor, cc.error);
+      await t.pumpAndSettle(const Duration(seconds: 5));
+    });
+
+    testWidgets('and from the invoice\'s own window', (t) async {
+      final b = ExcessBooks(invoices: [gillInvoice()]);
+      await pumpConsole(t, b, const AdminInvoicesSection(),
+          size: const Size(1920, 1100));
+      await _press(t, find.text('Gill Travel').first);
+      await _press(t, find.widgetWithText(FilledButton, 'Open'));
+      await _press(t, find.widgetWithText(FilledButton, 'Receive payment'));
+      await t.enterText(key('receive-amount'), '50000');
+      await t.pumpAndSettle();
+      await t.enterText(key('receive-reference'), 'HBL-9');
+      await t.pumpAndSettle();
+      final says = paidMovedText(kInv, 250000, 100000);
+      b.repo.refuses = StateError(says);
+      await _press(t, key('receive-save'));
+      expect(find.text(says), findsOneWidget);
+      await t.tap(find.descendant(
+          of: key('refusal'), matching: find.text('Close')));
+      await t.pumpAndSettle();
+      // Back on the invoice, whose button can be pressed again.
+      expect(
+          t
+              .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Receive payment'))
+              .enabled,
+          isTrue);
+    });
   });
 
   testWidgets('a receipt numbered -2 is counted once in Collected and stands '

@@ -66,6 +66,10 @@ class FakeServer {
   /// Every request, as (path, body), in the order it came.
   final sent = <(String, Map<String, dynamic>)>[];
 
+  /// Called with the path of a request before it is answered: how a test
+  /// lets somebody else change the books in that very moment.
+  void Function(String path)? onSent;
+
   /// The history lines written, newest last.
   List<Map<String, dynamic>> get history => [
         for (final (path, body) in sent)
@@ -75,6 +79,7 @@ class FakeServer {
   http.Client _client() => MockClient((r) async {
         final body = r.body.isEmpty ? const {} : json.decode(r.body) as Map;
         sent.add((r.url.path, Map<String, dynamic>.from(body)));
+        onSent?.call(r.url.path);
         for (final e in answers.entries) {
           if (r.url.path.endsWith(e.key)) {
             return http.Response(json.encode(e.value), 200);

@@ -1,15 +1,16 @@
 /**
- * Every Firestore read and write of Excess Amount and of receiving a
- * payment, against the rules (Release 2; no rule is changed).
+ * Every Firestore read and write of Excess Amount and of what changes an
+ * invoice's Paid, against the rules (Release 2; no rule is changed).
  *
- * The console writes both in transactions: "Apply" and "Take off" change
- * the voucher and the invoice together, a payment writes the receipt
- * document and the invoice's Paid together. A login that may do one half
- * and not the other must be refused as a whole: half of it would leave an
- * invoice that shows money no voucher gives it, or the other way round.
- * The writes here are the ones lib/features/admin/admin_providers.dart
- * makes (allocateExcessAmount, takeOffExcessAllocation, _planPayment,
- * autoPost, _postPayment).
+ * The console writes each in one transaction: "Apply" and "Take off"
+ * change the voucher and the invoice together; a payment, its correction
+ * and a cancellation write the ledger, the receipt and the invoice
+ * together. A login that may do one half and not the other must be refused
+ * as a whole: half of it would leave an invoice that shows money no voucher
+ * gives it, or the other way round. The writes here are the ones
+ * lib/features/admin/admin_providers.dart makes (allocateExcessAmount,
+ * _takeOff, _planPayment, _heldUnder, _postPayment, editReceipt,
+ * _cancelInvoiceDoc, _writeOver, _postAdvance).
  *
  *   firebase emulators:exec --only firestore --project mavensfly-rules-test \
  *     "node tool/rules/excessrules.test.mjs"
@@ -146,29 +147,60 @@ const apply = (d) => runTransaction(d, async (tx) => {
   tx.update(v, { invoiceAllocations: [{ invoiceNumber: INV, amountPkr: 50000 }] });
   tx.update(i, { paidPkr: 150000, status: 'partial' });
 });
-/** The ledger entry of a new payment, under a number nobody has. */
-const NUMBER = `${RCP}-P300000`;
-const post = (d, email, extra = {}) => runTransaction(d, async (tx) => {
-  const e = doc(d, `finTxns/receipt_${NUMBER}`);
-  const there = await tx.get(e);
-  if (there.exists()) throw new Error('it is there already');
-  tx.set(e, voucher({
-    refNo: NUMBER, amountPkr: 50000, invoiceId: 'inv1', dept: 'umrah',
-    invoiceAllocations: [], createdBy: email, ...extra,
-  }));
+/** An entry of the invoice itself, as autoPost writes it. */
+const own = (email, extra) => voucher({
+  invoiceId: 'inv1', dept: 'umrah', invoiceAllocations: [], createdBy: email,
+  description: `AUTO · ${INV}`, ...extra,
 });
-/** Its receipt document and the invoice's Paid. */
-const count = (d, email) => runTransaction(d, async (tx) => {
+/** A payment: its entry under a number nobody has, the receipt and Paid. */
+const NUMBER = `${RCP}-P300000`;
+const receive = (d, email, extra = {}) => runTransaction(d, async (tx) => {
+  const e = doc(d, `finTxns/receipt_${NUMBER}`);
   const r = doc(d, `invoices/${NUMBER}`); const i = doc(d, 'invoices/inv1');
+  if ((await tx.get(e)).exists()) throw new Error('it is there already');
   await tx.get(r); await tx.get(i);
+  tx.set(e, own(email, { refNo: NUMBER, amountPkr: 50000, ...extra }));
   tx.set(r, {
     number: NUMBER, kind: 'receipt', dept: 'umrah', relatedNumber: INV,
-    paidPkr: 50000, createdBy: email,
+    paidPkr: 50000, createdBy: email, receiptGroup: 'MF-CRV-1',
   }, { merge: true });
   tx.update(i, {
     paidPkr: 300000, status: 'paid', paidAt: '2026-12-21T00:00:00.000Z',
     paymentMethod: 'Bank Transfer',
   });
+});
+/** The receipt of Rs 100,000 corrected to Rs 80,000. */
+const correct = (d) => runTransaction(d, async (tx) => {
+  const e = doc(d, 'finTxns/rcp1'); const i = doc(d, 'invoices/inv1');
+  await tx.get(e); await tx.get(i);
+  tx.update(e, { amountPkr: 80000, description: `AUTO · Payment ${INV}` });
+  tx.update(doc(d, `invoices/${RCP}-P100000`), { paidPkr: 80000, notes: '' });
+  tx.update(i, { paidPkr: 230000, status: 'partial', paymentMethod: 'Cash' });
+});
+/** The invoice cancelled with a refund: its own vouchers are voided. */
+const OWN = ['sale1', 'tax1', 'adv1', 'cost1', 'cogs1'];
+const cancel = (d, email, extra = {}) => runTransaction(d, async (tx) => {
+  const e = doc(d, `finTxns/payment_${INV}-REFUND`);
+  const i = doc(d, 'invoices/inv1');
+  await tx.get(e); await tx.get(i);
+  tx.set(e, own(email, {
+    voucher: 'payment', refNo: `${INV}-REFUND`, amountPkr: 250000,
+    debitAccountId: 'ar', creditAccountId: 'bank', ...extra,
+  }));
+  for (const id of OWN) tx.update(doc(d, `finTxns/${id}`), { voided: true });
+  tx.update(i, { status: 'cancelled' });
+});
+/** The invoice saved again: read, checked and written over. */
+const save = (d, change) => runTransaction(d, async (tx) => {
+  const i = doc(d, 'invoices/inv1');
+  const as = (await tx.get(i)).data();
+  tx.set(i, { ...as, ...change });
+});
+/** Its advance entry, written while Paid is what it was worked out from. */
+const advance = (d, email, change) => runTransaction(d, async (tx) => {
+  const e = doc(d, 'finTxns/adv1');
+  await tx.get(e); await tx.get(doc(d, 'invoices/inv1'));
+  tx.update(e, change);
 });
 
 console.log('\nexcessrules — Take off and Apply');
@@ -238,38 +270,115 @@ for (const [who, email] of [['Accounts', ACCOUNTS], ['the accounts desk', DESK],
     await assertSucceeds(getDocs(query(t, where('partyId', '==', 'AG1'))));
     await assertSucceeds(getDocs(query(collection(d, 'invoices'),
       where('number', '==', INV))));
+    // What is posted under a combined receipt already.
+    const group = await assertSucceeds(getDocs(query(collection(d, 'invoices'),
+      where('receiptGroup', '==', 'MF-CRV-1'))));
+    same(group.size, 0, 'receipts of the group');
+    await assertSucceeds(getDocs(query(t, where('refNo', '==', `${RCP}-P100000`),
+      where('voucher', '==', 'receipt'))));
     await assertSucceeds(getDocs(query(collection(d, 'parties'),
       where('nameKey', '==', 'gill travel'))));
   });
 }
 
-console.log('\nexcessrules — receiving a payment');
+console.log('\nexcessrules — receiving a payment: the entry, the receipt and '
+  + 'Paid in one step');
+const paid = async () => (await now('invoices/inv1')).paidPkr;
 for (const [who, email, extra] of [
   ['Accounts', ACCOUNTS, {}],
   ['a finance user who may not approve', POSTER, { approved: false }],
   ['the accounts desk', DESK, {}],
 ]) {
-  await check(`${who}: the entry, then the receipt and Paid`, async () => {
+  await check(`${who}: all three`, async () => {
     await seed();
-    await assertSucceeds(post(db(email), email, extra));
-    await assertSucceeds(count(db(email), email));
-    same((await now('invoices/inv1')).paidPkr, 300000, 'Paid');
+    await assertSucceeds(receive(db(email), email, extra));
+    same((await now(`finTxns/receipt_${NUMBER}`)).amountPkr, 50000,
+      'the entry');
     same((await now(`invoices/${NUMBER}`)).paidPkr, 50000, 'the receipt');
+    same(await paid(), 300000, 'Paid');
   });
 }
-await check('Accounts without "edit invoices": no receipt document without '
-  + 'Paid', async () => {
+for (const [who, email] of [
+  ['Accounts without "edit invoices"', NOEDIT], ['Sales', SALES],
+]) {
+  await check(`${who}: refused as a whole, no money in the ledger without `
+    + 'Paid', async () => {
+    await seed();
+    await assertFails(receive(db(email), email));
+    same(await now(`finTxns/receipt_${NUMBER}`), undefined, 'the entry');
+    same(await now(`invoices/${NUMBER}`), undefined, 'the receipt');
+    same(await paid(), 250000, 'Paid');
+  });
+}
+
+console.log('\nexcessrules — correcting a receipt');
+await check('Accounts: the entry, the receipt and Paid', async () => {
   await seed();
-  await assertSucceeds(post(db(NOEDIT), NOEDIT));
-  await assertFails(count(db(NOEDIT), NOEDIT));
-  same(await now(`invoices/${NUMBER}`), undefined, 'the receipt');
-  same((await now('invoices/inv1')).paidPkr, 250000, 'Paid');
+  await assertSucceeds(correct(db(ACCOUNTS)));
+  same((await now('finTxns/rcp1')).amountPkr, 80000, 'the entry');
+  same(await paid(), 230000, 'Paid');
 });
-await check('Sales: nothing at all', async () => {
+for (const [who, email, books] of [
+  ['Accounts without "edit invoices"', NOEDIT, null],
+  ['a month that is closed', ACCOUNTS,
+    { closedUntilIso: '2026-12-31T19:00:00.000Z' }],
+]) {
+  await check(`${who}: refused as a whole`, async () => {
+    await seed(books ? { books } : {});
+    await assertFails(correct(db(email)));
+    same((await now('finTxns/rcp1')).amountPkr, 100000, 'the entry');
+    same((await now(`invoices/${RCP}-P100000`)).paidPkr, 100000,
+      'the receipt');
+    same(await paid(), 250000, 'Paid');
+  });
+}
+
+console.log('\nexcessrules — cancelling with a refund');
+/** The invoice's own vouchers: the sale, its tax, an advance, costs. */
+const vouchers = Object.fromEntries(OWN.map((id, n) => [`finTxns/${id}`,
+  own(ACCOUNTS, { refNo: `${INV}-${id}`, amountPkr: 10000 * (n + 1) })]));
+await check('Accounts: the refund, five vouchers voided and the status',
+  async () => {
+    await seed(vouchers);
+    await assertSucceeds(cancel(db(ACCOUNTS), ACCOUNTS));
+    same((await now('invoices/inv1')).status, 'cancelled', 'the status');
+    for (const id of OWN) {
+      same((await now(`finTxns/${id}`)).voided, true, id);
+    }
+  });
+for (const [who, email, extra, books] of [
+  ['a finance user who may not void', POSTER, { approved: false }, null],
+  ['Accounts without "edit invoices"', NOEDIT, {}, null],
+  ['a month that is closed', ACCOUNTS, { date: '2027-01-04T00:00:00.000Z' },
+    { closedUntilIso: '2026-12-31T19:00:00.000Z' }],
+]) {
+  await check(`${who}: refused as a whole, nothing is paid out`, async () => {
+    await seed({ ...vouchers, ...(books ? { books } : {}) });
+    await assertFails(cancel(db(email), email, extra));
+    same(await now(`finTxns/payment_${INV}-REFUND`), undefined, 'the refund');
+    same((await now('invoices/inv1')).status, 'partial', 'the status');
+    same((await now('finTxns/sale1')).voided, false, 'the sale');
+  });
+}
+
+console.log('\nexcessrules — saving an invoice');
+await check('Accounts, and the desk that raised it: read and written in one '
+  + 'step', async () => {
   await seed();
-  await assertFails(post(db(SALES), SALES));
-  same(await now(`finTxns/receipt_${NUMBER}`), undefined, 'the entry');
+  await assertSucceeds(save(db(ACCOUNTS), { phone: '0300-7777778' }));
+  await seed({ 'invoices/inv1': invoice({ dept: 'sales', createdBy: SALES }) });
+  await assertSucceeds(save(db(SALES), { phone: '0300-7777778' }));
+  same((await now('invoices/inv1')).phone, '0300-7777778', 'the phone');
 });
+await check('the advance entry is written with the invoice read beside it',
+  async () => {
+    await seed(vouchers);
+    await assertSucceeds(advance(db(ACCOUNTS), ACCOUNTS, { amountPkr: 5000 }));
+    await assertSucceeds(advance(db(POSTER), POSTER, { amountPkr: 6000 }));
+    await assertFails(advance(db(POSTER), POSTER, { voided: true }));
+    await assertSucceeds(advance(db(ACCOUNTS), ACCOUNTS, { voided: true }));
+    same((await now('finTxns/adv1')).amountPkr, 6000, 'the entry');
+  });
 
 await env.cleanup();
 console.log(`\nexcessrules: ${pass} passed, ${fail} failed`);

@@ -8,9 +8,11 @@
 // read the Rs 150,000 as an advance and put it into the bank a second
 // time: Rs 400,000 in the bank for Rs 250,000 received, and a statement
 // that said the agency owed the agent Rs 100,000.
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_allocation.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -48,6 +50,35 @@ FinTxn _creditNote(
           'discount',
       invoiceAllocations: applied,
     );
+
+/// The audit's invoice, raised with [paidPkr] taken as an advance.
+Future<String> _withAdvance(num paidPkr,
+        {String? method = 'Bank Transfer'}) async =>
+    (await repo.saveInvoice(InvoiceDoc(
+      number: kInv,
+      partyType: 'b2b',
+      agentId: 'AG1',
+      customerName: 'Gill Travel',
+      agencyName: 'Gill Travel',
+      phone: '0300-7777777',
+      dept: 'umrah',
+      items: const [InvoiceItem(title: 'Umrah package x 2', unitPkr: 300000)],
+      paidPkr: paidPkr,
+      status: paidPkr > 0 ? 'partial' : 'unpaid',
+      paymentMethod: method,
+      createdAt: DateTime.utc(2026, 12, 19, 5),
+    )))
+        .id;
+
+/// The books as staff left them before there was Take off: the wrong
+/// allocation, or the bounced cheque, undone by typing Paid down to what
+/// was received. The voucher still names the invoice.
+Future<String> _putRightByHand({bool voided = false}) async {
+  final id = await stepsOneToFour();
+  store.docs['invoices/$id']!['paidPkr'] = 100000;
+  if (voided) voucher('onacc1')['voided'] = true;
+  return id;
+}
 
 void main() {
   setUpAll(installLedger);
@@ -126,6 +157,188 @@ void main() {
       expect(bank(), 250000);
     });
 
+    /// Fails one read, the [n]th of [path], and no other.
+    void failsOnce(String path, int n) {
+      var asked = 0;
+      store.readFails = (p) => p == path && ++asked == n;
+    }
+
+    test('the receipts cannot be read once: their money is not posted as an '
+        'advance', () async {
+      final id = await stepsOneToFour();
+      // The third read of the ledger: the sale, the tax, the receipts.
+      for (final n in [3, 4, 5]) {
+        failsOnce('finTxns', n);
+        final r = await resave(id);
+        expect(r.ledgerPosted, isTrue);
+        expect(
+            r.reason,
+            'What was received on $kInv could not be read, so its advance '
+            'entry was not posted or changed. Save it again in a minute.');
+        expect(txns().where((t) => t.refNo == kAdv), isEmpty);
+        expect(bank(), 250000);
+      }
+      store.readFails = null;
+      expect((await resave(id)).reason, isEmpty);
+      expect(bank(), 250000);
+    });
+
+    test('the invoice cannot be read once: nothing is saved, and an old copy '
+        'does not slip through', () async {
+      final id = await stepsOneToFour();
+      final old = edited(inv(id), {'phone': '0300-1'});
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      final before = Map.of(store.docs);
+      failsOnce('invoices/$id', 1);
+      await expectLater(
+          repo.saveInvoice(old, existingId: id, paidWhenOpened: 250000),
+          refusal('Nothing was saved: $kInv could not be read and written '
+              'just now. Try again in a minute.'));
+      expect(store.docs, before);
+      // Read again after the money: its Paid is what the advance is worked
+      // out from.
+      failsOnce('invoices/$id', 2);
+      final r = await resave(id);
+      expect(r.reason, isEmpty, reason: 'nothing beyond the receipts here');
+      store.readFails = null;
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+      failsOnce('invoices/$id', 2);
+      expect((await resave(id)).reason,
+          startsWith('$kInv could not be read again, so its advance entry'));
+      expect(bank(), 250000);
+    });
+
+    test('a Take off lands while the invoice is being saved: its money does '
+        'not come back as an advance', () async {
+      // Everywhere in the save, one read after the other. (What two people
+      // can do together: excess_amount_together_test.dart.)
+      var k = 0;
+      while (true) {
+        k++;
+        final id = await stepsOneToFour();
+        final copy = edited(inv(id), {'phone': '0300-1'});
+        var reads = 0;
+        Future<void>? off;
+        store.onRead = (_) {
+          if (++reads == k) {
+            store.onRead = null;
+            off = repo.takeOffExcessAllocation(
+                txn: txn('onacc1'), invoice: inv(id));
+          }
+        };
+        await repo.saveInvoice(copy, existingId: id, paidWhenOpened: 250000);
+        store.onRead = null;
+        if (off == null) break; // the save was over before
+        await off;
+        expect(inv(id).paidPkr, 100000, reason: 'after $k reads');
+        expect(bank(), 250000, reason: 'after $k reads');
+        expect(live(kAdv), isEmpty, reason: 'after $k reads');
+        expect(statement(), 50000, reason: 'after $k reads');
+      }
+      expect(k, greaterThan(10));
+    });
+
+    test('an advance set to 0 and typed again: the voided entry is not '
+        'posted again, and the save says so', () async {
+      seed();
+      Future<InvoiceSaveResult> typed(String id, num paidPkr) => repo
+          .saveInvoice(edited(inv(id), {'paidPkr': paidPkr}),
+              existingId: id, paidWhenOpened: inv(id).paidPkr);
+      final id = await _withAdvance(30000);
+      expect(live(kAdv).single.amountPkr, 30000);
+      expect((await typed(id, 0)).reason, isEmpty);
+      expect(live(kAdv), isEmpty);
+      final r = await typed(id, 30000);
+      expect(r.ledgerPosted, isTrue, reason: 'the sale is');
+      expect(
+          r.reason,
+          'Rs 30,000 of Paid on $kInv is not in the ledger: its advance '
+          'entry $kAdv was voided, and a voided entry is not posted again. '
+          'Set Paid back to Rs 0; if the Rs 30,000 was received, record it '
+          'with Receive payment.');
+      expect(store.docs['invoices/$id']!['ledgerPending'], isTrue);
+      expect(bank(), 0);
+      // Done as it says, the books agree.
+      expect((await typed(id, 0)).reason, isEmpty);
+      await repo.recordInvoicePayment(inv(id),
+          amountPkr: 30000,
+          method: 'Bank Transfer',
+          paidAt: DateTime(2026, 12, 21));
+      expect((await resave(id)).reason, isEmpty);
+      expect((bank(), inv(id).paidPkr, statement()), (30000, 30000, 270000));
+    });
+
+    test('the same for tax, which can be un-voided', () async {
+      final id = await stepsOneToFour();
+      await resave(id, {'taxPkr': 12000});
+      expect(statement(), 62000);
+      await resave(id, {'taxPkr': 0});
+      expect(statement(), 50000);
+      final r = await resave(id, {'taxPkr': 15000});
+      expect(r.ledgerPosted, isTrue);
+      expect(
+          r.reason,
+          'Its tax (Rs 15,000) is not in the ledger: the entry $kInv-TAX was '
+          'voided, and a voided entry is not posted again. Un-void it in '
+          'Vouchers, then save the invoice again.');
+      expect((statement(), inv(id).balancePkr), (50000, 65000));
+      final tax = txns().firstWhere((t) => t.refNo == '$kInv-TAX').id;
+      await repo.saveDoc('finTxns', tax, {'voided': false});
+      expect((await resave(id)).reason, isEmpty);
+      expect((statement(), inv(id).balancePkr), (65000, 65000));
+    });
+
+    test('an advance stays in the till or the bank it was put in, whatever '
+        'way the last payment came', () async {
+      num cash() => accountDisplayBalance(
+          const FinAccount(id: 'cash', name: 'Cash', type: AccountType.asset),
+          txns());
+      for (final (method, cashPkr, bankPkr) in [
+        (null, 30000, 10000), // as the editor raises it: cash
+        ('Bank Transfer', 10000, 30000),
+      ]) {
+        seed();
+        final id = await _withAdvance(30000, method: method);
+        await repo.recordInvoicePayment(inv(id),
+            amountPkr: 10000,
+            method: method == null ? 'Bank Transfer' : 'Cash',
+            paidAt: DateTime(2026, 12, 20));
+        expect((cash(), bank()), (cashPkr, bankPkr));
+        final r = await resave(id);
+        expect(r.reason, isEmpty);
+        expect((cash(), bank()), (cashPkr, bankPkr),
+            reason: 'only the phone number was saved');
+        // Another amount moves no money from the one to the other either.
+        await repo.saveInvoice(edited(inv(id), {'paidPkr': 35000}),
+            existingId: id);
+        expect((cash(), bank()), (
+          method == null ? 25000 : 10000,
+          method == null ? 10000 : 25000,
+        ));
+      }
+    });
+
+    test('the month of its advance is closed: the save says the entry was not '
+        'changed', () async {
+      final id = await stepsOneToFour();
+      put('adv', _advance(150000));
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      store.writeFails = (p) => p == 'finTxns/adv'
+          ? throw FirebaseException(
+              plugin: 'cloud_firestore', code: 'permission-denied')
+          : false;
+      // The server posts the sale for a login that may not post at all, and
+      // its answer was taken for this.
+      final r = await FakeServer().run(() => resave(id));
+      expect(
+          r.reason,
+          'Its advance entry $kAdv stands at Rs 150,000 and should be Rs 0, '
+          'but the database refused the change: its month may be closed, or '
+          'your login may not change it. Tell the CEO.');
+      expect(live(kAdv), hasLength(1));
+    });
+
     test('a customer invoice without an account: the money is found on the '
         'account with its phone and on the one with its name', () async {
       seed();
@@ -180,33 +393,80 @@ void main() {
       expect(bank(), 40000);
     });
 
-    test('the invoice moved to another account: its applied money is still '
-        'not an advance, on this save and on later ones', () async {
+    test('it cannot move to another account while money is applied: the money '
+        'would stay on the old one, and a later save would post it', () async {
       final id = await stepsOneToFour();
-      store.docs['parties/AG2'] =
-          const Party(name: 'Al Noor Travels', type: 'agent').toMap();
-      // The console has the ledger loaded, as it has on any screen of
-      // Accounts.
-      final open = AdminRepo(accountsMember, loadedLedger: txns);
+      store.docs['parties/AG2'] = const Party(
+              name: 'Al Noor Travels', type: 'agent', phone: '0301-2222222')
+          .toMap();
       final moved = {
         'agentId': 'AG2',
         'customerName': 'Al Noor Travels',
         'agencyName': 'Al Noor Travels',
         'phone': '0301-2222222',
       };
-      await open.saveInvoice(edited(inv(id), moved), existingId: id);
+      final before = Map.of(store.docs);
+      await expectLater(
+          repo.saveInvoice(edited(inv(id), moved), existingId: id),
+          refusal('$kInv cannot move to another account yet: Rs 150,000 from '
+              '$kOnAccount is applied to it with Excess Amount, and stays on '
+              'the account it has now. Nothing was saved. Take it off first'));
+      expect(store.docs, before);
+      // Taken off, it moves, and nothing of Gill's follows it.
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      await repo.saveInvoice(edited(inv(id), moved), existingId: id);
       expect(live(kInv).single.partyId, 'AG2');
       expect(live(kAdv), isEmpty);
-      await open.saveInvoice(edited(inv(id), {'notes': 'x'}), existingId: id);
-      expect(live(kAdv), isEmpty);
       expect(bank(), 250000);
-      // Without a loaded ledger the first save still finds it: by the
-      // account the invoice had before.
-      final other = await stepsOneToFour();
+      expect(excessTotalPkr(gill, txns()), 150000);
+    });
+
+    test('one moved before this release: its applied money is still not an '
+        'advance where the ledger is loaded', () async {
+      final id = await stepsOneToFour();
       store.docs['parties/AG2'] =
           const Party(name: 'Al Noor Travels', type: 'agent').toMap();
-      await repo.saveInvoice(edited(inv(other), moved), existingId: other);
+      store.docs['invoices/$id']!.addAll({
+        'agentId': 'AG2',
+        'customerName': 'Al Noor Travels',
+        'agencyName': 'Al Noor Travels',
+        'phone': '0301-2222222',
+      });
+      final open = AdminRepo(accountsMember, loadedLedger: txns);
+      await open.saveInvoice(edited(inv(id), {'notes': 'x'}), existingId: id);
+      expect(live(kInv).single.partyId, 'AG2');
       expect(live(kAdv), isEmpty);
+      expect(bank(), 250000);
+    });
+
+    test('a customer\'s name or phone may be put right while the money is '
+        'still found', () async {
+      seed();
+      store.docs['parties/C1'] =
+          const Party(name: 'Bilal Ahmed', phone: '0321-5555555').toMap();
+      final id = (await repo.saveInvoice(InvoiceDoc(
+        number: 'MF-INV-261219-0004',
+        customerName: 'Bilal Ahmed',
+        phone: '0321-5555555',
+        dept: 'umrah',
+        items: const [InvoiceItem(title: 'Umrah visa', unitPkr: 90000)],
+        createdAt: DateTime.utc(2026, 12, 19, 5),
+      )))
+          .id;
+      put('onacc3', FinTxn.fromMap('', {
+        ...onAccount(amountPkr: 40000).toMap(),
+        'partyId': 'C1',
+      }));
+      await repo.allocateExcessAmount(
+          txn: txn('onacc3'), invoice: inv(id), amountPkr: 40000);
+      await resave(id, {'phone': '0321-6666666'}); // the name still leads there
+      await resave(id, {'phone': '0321-5555555', 'customerName': 'B. Ahmad'});
+      expect(bank(), 40000);
+      await expectLater(
+          resave(id, {'phone': '0321-7777777'}),
+          refusal('MF-INV-261219-0004 cannot move to another account yet: '
+              'Rs 40,000'));
+      expect(live('MF-INV-261219-0004-ADV'), isEmpty);
     });
   });
 
@@ -325,9 +585,104 @@ void main() {
 
     test('a login that cannot read the ledger saves as before', () async {
       final id = await stepsOneToFour();
-      store.readFails = (p) => p == 'finTxns';
-      await resave(id, {'paidPkr': 100000});
+      store.readFails = (p) => p == 'finTxns'
+          ? throw FirebaseException(
+              plugin: 'cloud_firestore', code: 'permission-denied')
+          : false;
+      await FakeServer().run(() => resave(id, {'paidPkr': 100000}));
       expect(inv(id).paidPkr, 100000);
+    });
+
+    test('the applied money cannot be read just now: Paid is not lowered',
+        () async {
+      final id = await stepsOneToFour();
+      store.readFails = (p) => p == 'finTxns';
+      await expectLater(
+          resave(id, {'paidPkr': 100000}),
+          refusal('Nothing was saved: the money applied to $kInv with Excess '
+              'Amount could not be checked just now. Try again in a '
+              'minute.'));
+      expect(inv(id).paidPkr, 250000);
+    });
+
+    test('an invoice cancelled meanwhile does not come back', () async {
+      final id = await stepsOneToFour();
+      final copy = edited(inv(id), {'phone': '0300-1'});
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 250000);
+      expect((bank(), statement()), (0, 0));
+      final before = Map.of(store.docs);
+      await expectLater(
+          repo.saveInvoice(copy, existingId: id, paidWhenOpened: 250000),
+          refusal('$kInv was cancelled while this copy was open. Nothing was '
+              'saved.'));
+      expect(store.docs, before);
+      // A copy that knows it is cancelled saves as before.
+      await repo.saveInvoice(edited(inv(id), {'notes': 'x'}),
+          existingId: id, paidWhenOpened: 250000);
+      expect((inv(id).status, inv(id).notes), ('cancelled', 'x'));
+    });
+
+    test('a real advance beside applied money can be put right: the entry '
+        'follows, and nobody is sent to the CEO', () async {
+      seed();
+      final id = await _withAdvance(30000);
+      put('onacc1', onAccount());
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+      final r = await resave(id, {'paidPkr': 170000});
+      expect(r.reason, isEmpty);
+      expect(live(kAdv).single.amountPkr, 20000);
+      expect((bank(), statement()), (170000, inv(id).balancePkr));
+      expect((await resave(id, {'paidPkr': 150000})).reason, isEmpty);
+      expect(live(kAdv), isEmpty);
+      expect((bank(), statement()), (150000, inv(id).balancePkr));
+    });
+
+    for (final voided in [true, false]) {
+      test('an invoice put right by hand before there was Take off '
+          '(voucher ${voided ? 'void' : 'live'}): it saves, and Take off '
+          'leaves its receipt counted', () async {
+        final id = await _putRightByHand(voided: voided);
+        final books = (bank(), statement());
+        final r = await repo.saveInvoice(
+            edited(inv(id), {'phone': '0300-7777778'}),
+            existingId: id,
+            paidWhenOpened: 100000);
+        expect(r.reason, isEmpty);
+        expect(inv(id).phone, '0300-7777778');
+        // New money typed in Paid would reach no ledger, and is not taken.
+        await expectLater(resave(id, {'paidPkr': 250000}),
+            refusal('Paid on $kInv cannot be raised yet'));
+        expect((bank(), statement()), books);
+
+        await repo.takeOffExcessAllocation(
+            txn: txn('onacc1'), invoice: inv(id));
+        expect((inv(id).paidPkr, inv(id).status), (100000, 'partial'),
+            reason: 'Rs 100,000 was received and its receipt stands');
+        expect(voucher('onacc1')['invoiceAllocations'], isEmpty);
+        expect(excessTotalPkr(gill, txns()), voided ? 0 : 150000);
+        expect((bank(), statement()), books);
+        // An ordinary invoice again.
+        final paid = await resave(id, {'paidPkr': 120000});
+        expect(paid.reason, isEmpty);
+        expect(live(kAdv).single.amountPkr, 20000);
+      });
+    }
+
+    test('one put right by hand that also holds a real advance keeps it',
+        () async {
+      seed();
+      final id = await _withAdvance(30000);
+      put('onacc1', onAccount());
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+      store.docs['invoices/$id']!['paidPkr'] = 30000;
+      expect((await resave(id)).reason, isEmpty);
+      expect(live(kAdv).single.amountPkr, 30000);
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      expect(inv(id).paidPkr, 30000);
+      expect((await resave(id)).reason, isEmpty);
+      expect(live(kAdv).single.amountPkr, 30000);
     });
 
     test('an editor open across a Take off cannot save its old Paid', () async {
@@ -354,8 +709,16 @@ void main() {
       expect(bank(), 250000);
     });
 
-    testWidgets('an approved discount asked for before a Take off is refused '
-        'the same way', (t) async {
+    /// Applies an approval through the console's own path. The server
+    /// marks it as used, as functions/safeguards.js does: [used] says so.
+    Future<void> withApproval(
+        WidgetTester t,
+        String type,
+        Future<Map<String, dynamic>> Function(String id) ask,
+        Future<void> Function(
+                String id, Future<void> Function() apply, bool Function() used)
+            then,
+        {void Function(String id)? asItIsUsed}) async {
       late WidgetRef ref;
       await t.pumpWidget(ProviderScope(
         overrides: [adminRepoProvider.overrideWithValue(repo)],
@@ -366,33 +729,238 @@ void main() {
       ));
       await t.runAsync(() async {
         final id = await stepsOneToFour();
-        final asked = edited(inv(id), {'discountPkr': 10000});
-        await repo.takeOffExcessAllocation(
-            txn: txn('onacc1'), invoice: inv(id));
-        final payload = {
+        final payload = await ask(id);
+        final server =
+            FakeServer({'/admin/approvals/applied': {'payload': payload}})
+              ..onSent = (path) {
+                if (path == '/admin/approvals/applied') asItIsUsed?.call(id);
+              };
+        await server.run(() => then(
+            id,
+            () => applyApproved(
+                ref, {'id': 'ap1', 'type': type, 'payload': payload}),
+            () => server.sent.any((r) => r.$1 == '/admin/approvals/applied')));
+      });
+    }
+
+    Future<Map<String, dynamic>> askDiscount(String id) async => {
           'docId': id,
           'existingId': id,
-          'doc': asked.toMap(),
-          'paidWhenOpened': 250000,
+          'doc': edited(inv(id), {'discountPkr': 10000}).toMap(),
+          'paidWhenOpened': inv(id).paidPkr,
         };
+    Future<Map<String, dynamic>> askRefund(String id) async => {
+          'docId': id,
+          'doc': inv(id).toMap(),
+          'refundPkr': inv(id).paidPkr,
+        };
+
+    testWidgets('an approved discount is not given once Paid has changed, and '
+        'its approval is not used up', (t) async {
+      await withApproval(t, 'discount', askDiscount, (id, apply, used) async {
+        await repo.recordInvoicePayment(inv(id),
+            amountPkr: 20000,
+            method: 'Bank Transfer',
+            paidAt: DateTime(2026, 12, 21));
         await expectLater(
-            FakeServer({
-              '/admin/approvals/applied': {'payload': payload},
-            }).run(() => applyApproved(
-                ref, {'id': 'ap1', 'type': 'discount', 'payload': payload})),
-            refusal('Paid on $kInv changed while this invoice was open'));
-        expect(inv(id).paidPkr, 100000);
-        expect(inv(id).discountPkr, 0);
-        expect(bank(), 250000);
-        // An approval asked for before this release names no Paid, and is
-        // applied as it always was.
-        final old = {...payload}..remove('paidWhenOpened');
-        await FakeServer({
-          '/admin/approvals/applied': {'payload': old},
-        }).run(() => applyApproved(
-            ref, {'id': 'ap2', 'type': 'discount', 'payload': old}));
+            apply(),
+            refusal('The discount was not given: Paid on $kInv was '
+                'Rs 250,000 when it was asked for and is Rs 270,000 now. Open '
+                'the invoice, enter the discount again and send it for '
+                'approval.'));
+        expect(used(), isFalse);
+        expect((inv(id).paidPkr, inv(id).discountPkr), (270000, 0));
+        expect(bank(), 270000);
+        // Nor on one cancelled or deleted in the meantime.
+        store.docs['invoices/$id']!['status'] = 'cancelled';
+        await expectLater(
+            apply(),
+            refusal('The discount was not given: $kInv was cancelled after it '
+                'was asked for.'));
+        store.docs.remove('invoices/$id');
+        await expectLater(apply(),
+            refusal('The discount was not given: $kInv no longer exists.'));
+        expect(used(), isFalse);
+      });
+    });
+
+    testWidgets('an approved discount is given while Paid stands, and one '
+        'asked for before this release as it always was', (t) async {
+      await withApproval(t, 'discount', askDiscount, (id, apply, used) async {
+        await apply();
+        expect(used(), isTrue);
+        expect((inv(id).paidPkr, inv(id).discountPkr), (250000, 10000));
+        expect((bank(), statement()), (250000, 40000));
+      });
+      await withApproval(
+          t,
+          'discount',
+          (id) async => (await askDiscount(id))..remove('paidWhenOpened'),
+          (id, apply, used) async {
+        await repo.recordInvoicePayment(inv(id),
+            amountPkr: 20000,
+            method: 'Bank Transfer',
+            paidAt: DateTime(2026, 12, 21));
+        await apply();
         expect(inv(id).discountPkr, 10000);
       });
+    });
+
+    testWidgets('an approved refund is not paid out once money was taken off '
+        'or applied', (t) async {
+      await withApproval(t, 'refund', askRefund, (id, apply, used) async {
+        await repo.takeOffExcessAllocation(
+            txn: txn('onacc1'), invoice: inv(id));
+        final before = Map.of(store.docs);
+        await expectLater(
+            apply(),
+            refusal('Paid on $kInv is Rs 100,000 now, not Rs 250,000. Nothing '
+                'was refunded and the invoice was not cancelled. Open the '
+                'invoice and cancel it again: the refund is then the right '
+                'one.'));
+        expect(used(), isFalse);
+        expect(store.docs, before);
+        // The other way round: asked at Rs 250,000, more received since.
+        await repo.allocateExcessAmount(
+            txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+        await repo.recordInvoicePayment(inv(id),
+            amountPkr: 10000,
+            method: 'Bank Transfer',
+            paidAt: DateTime(2026, 12, 21));
+        await expectLater(
+            apply(), refusal('Paid on $kInv is Rs 260,000 now, not'));
+        expect(used(), isFalse);
+      });
+    });
+
+    testWidgets('an approved refund is paid out while Paid stands', (t) async {
+      await withApproval(t, 'refund', askRefund, (id, apply, used) async {
+        await apply();
+        expect(used(), isTrue);
+        expect(inv(id).status, 'cancelled');
+        expect((bank(), statement()), (0, 0));
+      });
+    });
+
+    testWidgets('Paid changes in the very moment an approval is used: nothing '
+        'else does, and a new approval has to be asked for', (t) async {
+      for (final (type, ask, why) in [
+        ('discount', askDiscount, 'Paid on $kInv changed while'),
+        ('refund', askRefund, 'Paid on $kInv is Rs 270,000 now, not'),
+      ]) {
+        await withApproval(t, type, ask, (id, apply, used) async {
+          Object? error;
+          try {
+            await apply();
+          } catch (e) {
+            error = e;
+          }
+          expect(
+              (error as StateError).message,
+              allOf(
+                  startsWith(why),
+                  endsWith('This approval cannot be used again: ask for a new '
+                      'one.')),
+              reason: type);
+          expect(used(), isTrue);
+          final now = inv(id);
+          expect((now.paidPkr, now.discountPkr, now.status),
+              (270000, 0, 'partial'));
+          expect(bank(), 250000);
+        }, asItIsUsed: (id) {
+          store.docs['invoices/$id'] = {
+            ...store.docs['invoices/$id']!,
+            'paidPkr': 270000,
+          };
+        });
+      }
+    });
+
+    testWidgets('a corrected receipt that was voided meanwhile: refused '
+        'before its approval is used', (t) async {
+      const number = 'MF-RCP-261219-0001-P100000';
+      await withApproval(
+          t,
+          'receipt',
+          (id) async => {
+                'docId': number,
+                'doc': inv(number).toMap(),
+                'amountPkr': 90000,
+                'method': 'Bank Transfer',
+                'paidAt': '2026-12-21T00:00:00.000Z',
+              }, (id, apply, used) async {
+        final entry = txns().firstWhere((t) => t.refNo == number).id;
+        voucher(entry)['voided'] = true;
+        await expectLater(
+            apply(), refusal('The ledger entry of $number was voided.'));
+        expect(used(), isFalse);
+        voucher(entry)['voided'] = false;
+        await apply();
+        expect(used(), isTrue);
+        expect((inv(id).paidPkr, bank()), (240000, 240000));
+      });
+    });
+  });
+
+  group('Cancelling with a refund', () {
+    test('the question was open while money was taken off: nothing is '
+        'refunded, nothing is cancelled', () async {
+      final id = await stepsOneToFour();
+      final shown = inv(id);
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      final before = Map.of(store.docs);
+      await expectLater(
+          repo.cancelInvoiceDoc(shown, refund: true, refundPkr: 250000),
+          refusal('Paid on $kInv is Rs 100,000 now, not Rs 250,000.'));
+      expect(store.docs, before);
+      // As it says: cancelled afresh, the right money goes back.
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 100000);
+      expect((bank(), statement()), (150000, -150000));
+      expect(excessTotalPkr(gill, txns()), 150000);
+    });
+
+    test('nor is an unpaid invoice that was paid meanwhile, nor one that is '
+        'cancelled already', () async {
+      seed();
+      final id = await _withAdvance(0);
+      final shown = inv(id);
+      put('onacc1', onAccount());
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+      await expectLater(repo.cancelInvoiceDoc(shown),
+          refusal('Paid on $kInv is Rs 150,000 now, not Rs 0.'));
+      expect(inv(id).status, isNot('cancelled'));
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 150000);
+      final before = Map.of(store.docs);
+      await expectLater(
+          repo.cancelInvoiceDoc(shown, refund: true, refundPkr: 150000),
+          refusal('$kInv is cancelled already. Nothing was changed.'));
+      expect(store.docs, before);
+    });
+
+    test('all of it lands or none of it: a failure pays nothing out',
+        () async {
+      final id = await stepsOneToFour();
+      final before = Map.of(store.docs);
+      store.writeFails = (p) => p == 'invoices/$id';
+      await expectLater(
+          repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 250000),
+          throwsA(isA<FirebaseException>()));
+      store.writeFails = null;
+      expect(store.docs, before);
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 250000);
+      expect((bank(), statement(), inv(id).status), (0, 0, 'cancelled'));
+    });
+
+    test('money that Paid did not count was not refunded, and may still come '
+        'off', () async {
+      final id = await _putRightByHand();
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 100000);
+      expect(bank(), 150000);
+      expect(excessTotalPkr(gill, txns()), 0);
+      await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
+      expect((inv(id).status, inv(id).paidPkr), ('cancelled', 100000));
+      expect(excessTotalPkr(gill, txns()), 150000);
     });
   });
 
@@ -565,6 +1133,8 @@ void main() {
       final id = await stepsOneToFour();
       put('cn', _creditNote(applied: [(invoiceNumber: kInv, amountPkr: 20000)]));
       store.docs['invoices/$id']!['paidPkr'] = 50000;
+      voucher(txns().firstWhere((t) => t.refNo.contains('RCP')).id)['voided'] =
+          true;
       await repo.takeOffExcessAllocation(
           txn: txn('onacc1'), invoice: inv(id));
       expect(inv(id).paidPkr, 20000);
@@ -589,9 +1159,63 @@ void main() {
           reason: 'the invoice shows what is owed again');
     });
 
-    test('the only money received comes off: the invoice is unpaid', () async {
+    test('two people take two vouchers off at once: Paid loses both', () async {
       final id = await stepsOneToFour();
-      store.docs['invoices/$id']!['paidPkr'] = 150000;
+      put('onacc2', FinTxn.fromMap('', {
+        ...onAccount(amountPkr: 40000).toMap(),
+        'refNo': 'MF-VCH-261220-000078',
+      }));
+      await repo.allocateExcessAmount(
+          txn: txn('onacc2'), invoice: inv(id), amountPkr: 40000);
+      expect(inv(id).paidPkr, 290000);
+      await Future.wait([
+        repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id)),
+        repo.takeOffExcessAllocation(txn: txn('onacc2'), invoice: inv(id)),
+      ]);
+      expect(inv(id).paidPkr, 100000);
+      expect((await resave(id)).reason, isEmpty);
+      expect((bank(), statement()), (290000, 10000));
+    });
+
+    test('a receipt is corrected while its window was open across a Take off: '
+        'Paid changes by the difference', () async {
+      final id = await stepsOneToFour();
+      const number = 'MF-RCP-261219-0001-P100000';
+      var reads = 0;
+      Future<void>? off;
+      store.onRead = (_) {
+        if (++reads == 3) {
+          store.onRead = null;
+          off = repo.takeOffExcessAllocation(
+              txn: txn('onacc1'), invoice: inv(id));
+        }
+      };
+      await repo.editReceipt(inv(number),
+          amountPkr: 90000,
+          method: 'Bank Transfer',
+          paidAt: DateTime(2026, 12, 21));
+      await off;
+      expect((inv(id).paidPkr, inv(number).paidPkr), (90000, 90000));
+      expect((await resave(id)).reason, isEmpty);
+      expect((bank(), statement()), (240000, 60000));
+      // Entry, receipt and Paid are one step: a failure changes none.
+      final before = Map.of(store.docs);
+      store.writeFails = (p) => p == 'invoices/$id';
+      await expectLater(
+          repo.editReceipt(inv(number),
+              amountPkr: 80000,
+              method: 'Cash',
+              paidAt: DateTime(2026, 12, 21)),
+          throwsA(isA<FirebaseException>()));
+      expect(store.docs, before);
+    });
+
+    test('the only money received comes off: the invoice is unpaid', () async {
+      seed();
+      final id = await _withAdvance(0);
+      put('onacc1', onAccount());
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
       await repo.takeOffExcessAllocation(
           txn: txn('onacc1'), invoice: inv(id));
       expect(inv(id).paidPkr, 0);
@@ -691,8 +1315,9 @@ void main() {
       await expectLater(
           repo.deleteInvoiceDoc(inv(id)),
           refusal('$kInv cannot be deleted yet: Rs 150,000 from $kOnAccount '
-              'is applied to it with Excess Amount. Take it off first (Excess '
-              'Amount › Take off), then delete.'));
+              'is applied to it with Excess Amount. Take it off first (press '
+              'the line Applied with Excess Amount, then Take off), then '
+              'delete.'));
       expect(store.docs, contains('invoices/$id'));
       expect(live(kInv), hasLength(1));
       store.readFails = (p) => p == 'parties';
@@ -722,6 +1347,23 @@ void main() {
       store.docs['invoices/$id']!['status'] = 'cancelled';
       await repo.deleteInvoiceDoc(inv(id));
       expect(store.docs, isNot(contains('invoices/$id')));
+    });
+
+    test('a cancelled invoice is deleted, and the money it paid back stays '
+        'paid back', () async {
+      seed();
+      final id = await _withAdvance(30000);
+      put('onacc1', onAccount());
+      await repo.allocateExcessAmount(
+          txn: txn('onacc1'), invoice: inv(id), amountPkr: 150000);
+      await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 180000);
+      expect((bank(), statement()), (0, 0));
+      final gone = await repo.deleteInvoiceDoc(inv(id));
+      expect(store.docs, isNot(contains('invoices/$id')));
+      expect(gone, 1, reason: 'the voided sale');
+      expect(live('$kInv-REFUND'), hasLength(1));
+      expect(live(kAdv), hasLength(1));
+      expect((bank(), statement()), (0, 0));
     });
   });
 

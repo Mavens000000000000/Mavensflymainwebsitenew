@@ -61,12 +61,14 @@ InvoiceDoc _invoice(String number,
 void main() {
   group('the advance an invoice save may post', () {
     ({num advancePkr, bool keep}) step(
-            num paid, num receipts, num applied, num live) =>
+            num paid, num receipts, num applied, num live,
+            {num? before}) =>
         advanceStep(
             paidPkr: paid,
             receiptsPkr: receipts,
             appliedPkr: applied,
-            liveAdvancePkr: live);
+            liveAdvancePkr: live,
+            paidBeforePkr: before);
 
     test('applied money is not an advance: the audit\'s figures', () {
       expect(step(250000, 100000, 150000, 0), (advancePkr: 0, keep: false));
@@ -81,6 +83,32 @@ void main() {
           (advancePkr: 30000, keep: false));
       expect(step(290000, 100000, 150000, 30000),
           (advancePkr: 40000, keep: false));
+    });
+    test('an entry that agreed with Paid before the save follows Paid down, '
+        'though money is applied', () {
+      // Rs 30,000 of advance beside Rs 150,000 applied, never hit: Paid is
+      // corrected by 10,000, or the advance taken out.
+      expect(step(170000, 0, 150000, 30000, before: 180000),
+          (advancePkr: 20000, keep: false));
+      expect(step(150000, 0, 150000, 30000, before: 180000),
+          (advancePkr: 0, keep: false));
+      // The cheque of a receipt came back: it was voided, a save posted its
+      // money as an advance, and now Paid is put right.
+      expect(step(150000, 0, 150000, 100000, before: 250000),
+          (advancePkr: 0, keep: false));
+      // One that did not agree is the CEO's, whatever is typed.
+      expect(step(250000, 100000, 150000, 150000, before: 250000),
+          (advancePkr: 0, keep: true));
+      expect(step(270000, 100000, 150000, 150000, before: 250000),
+          (advancePkr: 20000, keep: true));
+      expect(step(170000, 0, 150000, 180000, before: 180000),
+          (advancePkr: 20000, keep: true));
+    });
+    test('an invoice put right by hand before there was Take off: its Paid '
+        'does not count the applied money, and its entry stands', () {
+      expect(step(100000, 100000, 150000, 0), (advancePkr: 0, keep: false));
+      expect(step(130000, 100000, 150000, 30000),
+          (advancePkr: 30000, keep: false));
     });
     test('with nothing applied it is as it always was', () {
       expect(step(30000, 0, 0, 180000), (advancePkr: 30000, keep: false));
@@ -320,15 +348,101 @@ void main() {
           (paidPkr: 60000, status: 'cancelled'));
     });
 
+    /// Paid after Rs 150,000 is taken off, [still] of other vouchers staying.
+    num off(num paid, {num still = 0, num receipts = 0, num advance = 0}) =>
+        paidAfterTakeOff(at(paid), 150000,
+            stillAppliedPkr: still,
+            own: (receiptsPkr: receipts, advancePkr: advance)).paidPkr;
+
     test('Take off goes by the same rule and always works', () {
-      expect(paidAfterTakeOff(at(250000), 150000, stillAppliedPkr: 0),
+      expect(
+          paidAfterTakeOff(at(250000), 150000,
+              stillAppliedPkr: 0, own: (receiptsPkr: 100000, advancePkr: 0)),
           (paidPkr: 100000, status: 'partial'));
+      expect(off(150000), 0);
+      expect(off(200000, still: 20000, advance: 30000), 50000);
+      expect(off(290000, still: 40000, receipts: 100000), 140000);
       // Paid had been typed below the applied money: what stays applied is
       // what stays paid.
-      expect(paidAfterTakeOff(at(50000), 150000, stillAppliedPkr: 20000),
-          (paidPkr: 20000, status: 'partial'));
-      expect(paidAfterTakeOff(at(50000), 150000, stillAppliedPkr: 0),
-          (paidPkr: 0, status: 'unpaid'));
+      expect(off(50000, still: 20000), 20000);
+      expect(off(50000), 0);
+    });
+
+    test('Take off never goes below the receipts and what stays applied', () {
+      // Typed down half-way: Rs 200,000 where the books hold 250,000.
+      expect(off(200000, receipts: 100000), 100000);
+      expect(off(200000, still: 40000, receipts: 100000), 140000);
+      // And never makes Paid more than it was.
+      expect(off(60000, receipts: 100000), 60000);
+    });
+
+    test('an invoice put right by hand stays as it is: its Paid does not '
+        'count that money any more', () {
+      expect(off(100000, receipts: 100000), 100000);
+      expect(off(130000, receipts: 100000, advance: 30000), 130000,
+          reason: 'a real advance is not lost either');
+      expect(off(30000, advance: 30000), 30000);
+      expect(off(0), 0);
+      // One voucher of two was undone by hand, the other still counts.
+      expect(off(170000, still: 40000, receipts: 100000, advance: 30000),
+          170000);
+      // Not one that was hit before: there the entry counts it twice.
+      expect(off(250000, receipts: 100000, advance: 150000), 100000);
+    });
+
+    test('what Paid may be typed as while money is applied', () {
+      final applied = appliedToInvoice(
+          _inv, [_txn('r1', applied: [(invoiceNumber: _inv, amountPkr: 150000)])]);
+      String? typed(num from, num to, {num receipts = 0, num advance = 0}) =>
+          typedPaidError(at(from), to,
+              applied: applied,
+              own: (receiptsPkr: receipts, advancePkr: advance));
+      expect(typed(250000, 150000, receipts: 100000), isNull);
+      expect(typed(250000, 149999.99, receipts: 100000),
+          startsWith('Paid cannot be less than Rs 150,000: '));
+      expect(typed(250000, 280000, receipts: 100000), isNull,
+          reason: 'an advance beside it');
+      // Put right by hand on live: every other save goes through, and only
+      // new money typed here is sent to Receive payment.
+      expect(typed(100000, 100000, receipts: 100000), isNull);
+      expect(
+          typed(100000, 150000, receipts: 100000),
+          'Paid on MF-INV-261219-0001 cannot be raised yet: it does not count '
+          'the money applied with Excess Amount (Rs 150,000 from '
+          'MF-VCH-261220-000077), so what is typed here would not reach the '
+          'ledger. Take that money off first: open the invoice in Invoices, '
+          'press the line Applied with Excess Amount, then Take off. Then '
+          'record what was received with Receive payment.');
+      expect(typed(100000, 90000, receipts: 100000),
+          startsWith('Paid cannot be less than Rs 150,000: '));
+      // A receipt that Paid does not count yet is put right by typing it.
+      expect(typed(150000, 200000, receipts: 50000), isNull);
+      expect(
+          typedPaidError(at(100000), 50000,
+              applied: const [], own: (receiptsPkr: 100000, advancePkr: 0)),
+          isNull);
+    });
+  });
+
+  group('what an invoice\'s own entries hold', () {
+    test('its receipts and its live advance, and nothing of another number',
+        () {
+      const rcp = 'MF-RCP-261219-0001';
+      final txns = [
+        _txn('plain', ref: rcp, amountPkr: 1000),
+        _txn('p1', ref: '$rcp-P50000', amountPkr: 200),
+        _txn('p2', ref: '$rcp-P50000-2', amountPkr: 30.5),
+        _txn('void', ref: '$rcp-P70000', amountPkr: 9, voided: true),
+        _txn('adv', ref: '$_inv-ADV', amountPkr: 4000),
+        _txn('old', ref: '$_inv-ADV', amountPkr: 7, voided: true),
+        _txn('sale', ref: _inv, voucher: VoucherType.sale),
+        _txn('refund', ref: '$_inv-REFUND', voucher: VoucherType.payment),
+        _txn('other', ref: 'MF-RCP-261219-00010-P1'),
+        _txn('account', applied: [(invoiceNumber: _inv, amountPkr: 150000)]),
+      ];
+      expect(ownMoneyOf(_inv, txns), (receiptsPkr: 1230.5, advancePkr: 4000));
+      expect(ownMoneyOf('MF-INV-261219-0002', txns),
+          (receiptsPkr: 0, advancePkr: 0));
     });
   });
 
@@ -363,15 +477,23 @@ void main() {
           amountLockText(t, one),
           'The amount cannot change yet: Rs 150,000 of MF-VCH-261220-000077 '
           'is applied to invoice MF-INV-261219-0001 with Excess Amount. Take '
-          'it off that invoice first (Invoices › MF-INV-261219-0001 › Excess '
-          'Amount › Take off). The date and narration can still be changed.');
+          'it off that invoice first: open it in Invoices, press the line '
+          'Applied with Excess Amount, then Take off. The date and narration '
+          'can still be changed.');
       expect(
           amountLockText(t, two),
           'The amount cannot change yet: of MF-VCH-261220-000077, Rs 100,000 '
           'is applied to MF-INV-261219-0001 and Rs 50,000 to '
           'MF-INV-261219-0002 with Excess Amount. Take it off those invoices '
-          'first (Invoices › each invoice › Excess Amount › Take off). The '
-          'date and narration can still be changed.');
+          'first: open each one in Invoices, press the line Applied with '
+          'Excess Amount, then Take off. The date and narration can still be '
+          'changed.');
+      // The line says what the money is.
+      expect(
+          amountLockText(
+              _txn('cn', voucher: VoucherType.journal, ref: 'CN-1'), one),
+          contains('press the line Credited with Excess Amount, then Take '
+              'off'));
     });
 
     test('the invoices could not be read', () {
@@ -387,7 +509,8 @@ void main() {
           paidFloorText(appliedToInvoice(_inv, [t])),
           'Paid cannot be less than Rs 150,000: that money was applied to '
           'this invoice with Excess Amount (MF-VCH-261220-000077). To take it '
-          'off, use Excess Amount › Take off.');
+          'off, open the invoice in Invoices, press the line Applied with '
+          'Excess Amount, then Take off.');
       expect(
           paidChangedText(_inv, 250000, 100000),
           'Paid on MF-INV-261219-0001 changed while this invoice was open '
@@ -406,19 +529,46 @@ void main() {
           ])),
           'MF-INV-261219-0001 cannot be deleted yet: Rs 150,000 from '
           'MF-VCH-261220-000077 and Rs 20,000 from CN-1 are applied to it '
-          'with Excess Amount. Take it off first (Excess Amount › Take off), '
-          'then delete.');
+          'with Excess Amount. Take it off first (press the line Applied with '
+          'Excess Amount, then Take off), then delete.');
+      expect(
+          accountLockText(_inv, appliedToInvoice(_inv, [t])),
+          'MF-INV-261219-0001 cannot move to another account yet: Rs 150,000 '
+          'from MF-VCH-261220-000077 is applied to it with Excess Amount, and '
+          'stays on the account it has now. Nothing was saved. Take it off '
+          'first (press the line Applied with Excess Amount, then Take off), '
+          'then change the account.');
       expect(
           takeOffCancelledText(_inv),
           'MF-INV-261219-0001 is cancelled and its money was refunded when '
           'it was cancelled, so nothing can be taken off it.');
     });
 
+    test('the books changed while something waited', () {
+      expect(cancelledMeanwhileText(_inv),
+          'MF-INV-261219-0001 was cancelled while this copy was open. Nothing '
+          'was saved.');
+      expect(
+          cancelPaidMovedText(_inv, 1800000, 300000),
+          'Paid on MF-INV-261219-0001 is Rs 300,000 now, not Rs 1,800,000. '
+          'Nothing was refunded and the invoice was not cancelled. Open the '
+          'invoice and cancel it again: the refund is then the right one.');
+      expect(
+          discountPaidMovedText(_inv, 250000, 270000),
+          'The discount was not given: Paid on MF-INV-261219-0001 was '
+          'Rs 250,000 when it was asked for and is Rs 270,000 now. Open the '
+          'invoice, enter the discount again and send it for approval.');
+    });
+
     test('no arrow the console\'s fonts cannot draw', () {
+      final applied = appliedToInvoice(_inv, [t]);
       for (final s in [
         voidLockText(t, one),
         amountLockText(t, two),
-        paidFloorText(appliedToInvoice(_inv, [t])),
+        paidFloorText(applied),
+        paidUncountedText(_inv, applied),
+        deleteLockText(_inv, applied),
+        accountLockText(_inv, applied),
       ]) {
         expect(s.contains(String.fromCharCode(0x2192)), isFalse);
       }

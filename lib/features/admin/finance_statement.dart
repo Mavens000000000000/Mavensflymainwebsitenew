@@ -22,7 +22,6 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart' show costStatementDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
-import '../../data/invoice_allocation.dart' show amountLockText;
 import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/models/cms_models.dart'
     show
@@ -35,7 +34,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart';
-import 'excess_allocation_dialog.dart' show openAllocationsNow, refuseIfApplied;
+import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'invoice_posting_queue.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
@@ -2277,122 +2276,134 @@ Future<void> _editEntry(BuildContext context, WidgetRef ref,
   final amount =
       TextEditingController(text: '${txn.amountPkr.round()}');
   var date = txn.date;
+  final scroll = ScrollController();
   String? error;
   var saving = false;
   await showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${txn.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (error != null) ...[
-                Text(error!,
-                    style: AppType.bodySmall(color: cc.error)),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              InkWell(
-                key: const ValueKey('statement-entry-date'),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2015),
-                      lastDate:
-                          DateTime.now().add(const Duration(days: 1)));
-                  if (picked != null) setState(() => date = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Date',
-                      isDense: true,
-                      suffixIcon:
-                          Icon(Icons.event_outlined, size: 18)),
-                  child: Text(DateFormat('d MMM yyyy').format(date)),
-                ),
+      builder: (context, setState) {
+        // At the top, which a phone's keyboard may have pushed out of sight.
+        void say(String why) {
+          setState(() {
+            saving = false;
+            error = why;
+          });
+          if (scroll.hasClients) scroll.jumpTo(0);
+        }
+
+        return AlertDialog(
+          title: Text('Edit ${txn.refNo}'),
+          content: SizedBox(
+            width: dialogWidth(context, 460),
+            child: SingleChildScrollView(
+              controller: scroll,
+              // Room for the label of the first field.
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (error != null) ...[
+                    Text(error!,
+                        style: AppType.bodySmall(color: cc.error)),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  InkWell(
+                    key: const ValueKey('statement-entry-date'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                          context: context,
+                          initialDate: date,
+                          firstDate: DateTime(2015),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 1)));
+                      if (picked != null) setState(() => date = picked);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          labelText: 'Date',
+                          isDense: true,
+                          suffixIcon:
+                              Icon(Icons.event_outlined, size: 18)),
+                      child: Text(DateFormat('d MMM yyyy').format(date)),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('statement-entry-narration'),
+                    controller: narration,
+                    decoration:
+                        const InputDecoration(labelText: 'Narration'),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('statement-entry-amount'),
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true),
+                    decoration: const InputDecoration(
+                        labelText: 'Amount (PKR)'),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-narration'),
-                controller: narration,
-                decoration:
-                    const InputDecoration(labelText: 'Narration'),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-amount'),
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'Amount (PKR)'),
-              ),
-            ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('statement-entry-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    // Money an invoice shows as paid stays the money it
-                    // was; the date and the narration still save.
-                    if (money2(value) != money2(txn.amountPkr)) {
-                      final open = openAllocationsNow(ref, txn);
-                      if (open.isNotEmpty) {
-                        setState(() => error = amountLockText(txn, open));
+          actions: [
+            TextButton(
+                onPressed:
+                    saving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('statement-entry-save'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final value = double.tryParse(
+                          amount.text.replaceAll(',', '').trim());
+                      if (value == null || value <= 0) {
+                        return say('Enter an amount above zero.');
+                      }
+                      setState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      // Money an invoice shows as paid stays the money it
+                      // was; the date and the narration still save.
+                      if (money2(value) != money2(txn.amountPkr) &&
+                          await refuseIfApplied(context, ref, [txn],
+                              amount: true)) {
+                        if (context.mounted) setState(() => saving = false);
                         return;
                       }
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', txn.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      },
-                          logAs: 'Statement entry ${txn.refNo} '
-                              'edited for ${party.name}');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = e is StateError
+                      try {
+                        await ref.read(adminRepoProvider).saveDoc(
+                            'finTxns', txn.id, {
+                          'date': date.toIso8601String(),
+                          'description': narration.text.trim(),
+                          'amountPkr': value,
+                        },
+                            logAs: 'Statement entry ${txn.refNo} '
+                                'edited for ${party.name}');
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (e) {
+                        if (context.mounted) {
+                          say(e is StateError
                               ? e.message
-                              : 'Could not save: $e';
-                        });
+                              : 'Could not save: $e');
+                        }
                       }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
-          ),
-        ],
-      ),
+                    },
+              child: Text(saving ? 'Saving…' : 'Save entry'),
+            ),
+          ],
+        );
+      },
     ),
   );
   narration.dispose();
   amount.dispose();
+  scroll.dispose();
 }
 
 Future<void> _voidEntry(
@@ -2427,8 +2438,8 @@ Future<void> _voidEntry(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: cc.error,
-          content: Text('Could not void ${txn.refNo}: '
-              '${e is StateError ? e.message : e}')));
+          duration: failureTime(e),
+          content: Text('Could not void ${txn.refNo}: ${failureText(e)}')));
     }
   }
 }

@@ -24,7 +24,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
-import 'widgets/admin_ui.dart' show confirmDialog, rs;
+import 'widgets/admin_ui.dart' show confirmDialog, failureText, rs;
 
 /// The month-end lock, asked for when money is taken off. Swapped in
 /// tests.
@@ -42,12 +42,6 @@ bool _onPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
 String _before(BuildContext context, {String usual = ' · '}) =>
     _onPhone(context) ? '\n' : usual;
 
-/// The invoices that show money of [t] as paid, from the voucher and the
-/// invoices as they are now, not as they were when a window was opened.
-List<OpenAllocation> openAllocationsNow(WidgetRef ref, FinTxn t) =>
-    openAllocations(_now(ref, t),
-        ref.read(invoicesProvider).value ?? const <InvoiceDoc>[]);
-
 /// [t] as the ledger has it now.
 FinTxn _now(WidgetRef ref, FinTxn t) =>
     (ref.read(finTxnsProvider).value ?? const <FinTxn>[])
@@ -56,21 +50,34 @@ FinTxn _now(WidgetRef ref, FinTxn t) =>
     t;
 
 /// Voiding a ledger entry waits until its money is off every invoice that
-/// shows it as paid. [lines] are the lines of that one entry. True when it
-/// was refused; the dialog then says which invoice it is and opens the
-/// window that takes the money off.
+/// shows it as paid, and so does changing its [amount]. [lines] are the
+/// lines of that one entry. True when it was refused; the dialog then says
+/// which invoice it is and opens the window that takes the money off.
 ///
-/// Nothing is read or written here. The invoices are the ones the console
-/// has loaded, unless the caller read them itself
-/// (`AdminRepo.invoicesNamedBy`) and gives them in [invoices]. One that is
-/// older than those loaded is caught by the same check in
-/// `AdminRepo.saveDoc`.
+/// The voucher and the invoices are looked at as they are now, not as they
+/// were when a window was opened. The invoices are the ones the console has
+/// loaded, unless the caller read them itself (`AdminRepo.invoicesNamedBy`)
+/// and gives them in [invoices]. One that is older than those loaded is read
+/// here; if it cannot be, the same check in `AdminRepo.saveDoc` answers.
 Future<bool> refuseIfApplied(
     BuildContext context, WidgetRef ref, Iterable<FinTxn> lines,
-    {Iterable<InvoiceDoc>? invoices}) async {
-  final known =
-      invoices ?? ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+    {Iterable<InvoiceDoc>? invoices, bool amount = false}) async {
   final now = [for (final t in lines) _now(ref, t)];
+  var known =
+      invoices ?? ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  if (invoices == null) {
+    final loaded = {for (final d in known) d.number};
+    final named = {
+      for (final t in now)
+        if (!t.voided)
+          for (final a in t.invoiceAllocations) a.invoiceNumber,
+    };
+    if (!loaded.containsAll(named)) {
+      final read = await ref.read(adminRepoProvider).invoicesNamedBy(now);
+      if (!context.mounted) return true;
+      if (read != null) known = read;
+    }
+  }
   final open = openAllocationsOf(now, known);
   if (open.isEmpty) return false;
   final held = now.firstWhere((t) => openAllocations(t, known).isNotEmpty,
@@ -82,7 +89,10 @@ Future<bool> refuseIfApplied(
       title: const Text('Applied to an invoice'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _questionWidth),
-        child: SingleChildScrollView(child: Text(voidLockText(held, open))),
+        child: SingleChildScrollView(
+            child: Text(amount
+                ? amountLockText(held, open, beside: true)
+                : voidLockText(held, open))),
       ),
       // Stacked on a phone, the way through stays on top.
       actionsOverflowDirection: VerticalDirection.up,
@@ -193,7 +203,7 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
                   '${_named(source.txn)}.'
               : '${rs(amount)} allocated to ${invoice.number}.');
     } catch (e) {
-      _say(error: e is StateError ? e.message : '$e');
+      _say(error: failureText(e));
     }
   }
 
@@ -206,13 +216,16 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
   /// [stillAppliedPkr] is what other vouchers keep applied to it.
   Future<void> _takeOff(AppliedMoney a, InvoiceDoc invoice, String account,
       num stillAppliedPkr) async {
-    // Refused before the question: there is nothing to confirm.
-    if (invoice.status == 'cancelled') {
-      return _say(error: takeOffCancelledText(invoice.number));
-    }
     final amount = rs(a.amountPkr);
     final left = paidAfterTakeOff(invoice, a.amountPkr,
-        stillAppliedPkr: stillAppliedPkr);
+        stillAppliedPkr: stillAppliedPkr,
+        own: ownMoneyOf(invoice.number,
+            ref.read(finTxnsProvider).value ?? const <FinTxn>[]));
+    final stays = left.paidPkr == money2(invoice.paidPkr);
+    // Refused before the question: there is nothing to confirm.
+    if (invoice.status == 'cancelled' && !stays) {
+      return _say(error: takeOffCancelledText(invoice.number));
+    }
     final name = voucherName(a.txn);
     final sure = await confirmDialog(
       context,
@@ -220,8 +233,9 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
           '${invoice.number}?',
       message: '${a.txn.voided ? 'The voucher $name is void, so its $amount '
               'is not money on $account.' : '$amount from $name goes back to '
-              '$account as money not yet applied.'} ${invoice.number} will '
-          'show ${rs(left.paidPkr)} paid and '
+              '$account as money not yet applied.'} ${invoice.number} '
+          '${stays ? 'does not count it in Paid, so it stays at' : 'will show'} '
+          '${rs(left.paidPkr)} paid and '
           '${rs(money2(invoice.totalPkr - left.paidPkr))} to pay. Nothing is '
           'posted to the ledger and the statement does not change.',
       confirmLabel: 'Take off',
@@ -257,7 +271,7 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
           done: '$amount taken off ${invoice.number}.'
               '${a.txn.voided ? '' : ' It is back on $account.'}');
     } catch (e) {
-      _say(error: e is StateError ? e.message : '$e');
+      _say(error: failureText(e));
     }
   }
 

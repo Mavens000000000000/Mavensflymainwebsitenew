@@ -260,15 +260,22 @@ Future<void> showOverdue(BuildContext context,
 /// Applies an approved change with the requester's own login.
 Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   final repo = ref.read(adminRepoProvider);
-  // The imported travellers held for a discounted invoice become its
-  // own before the approval is used up: one taken meanwhile stops here.
+  final type = '${a['type']}';
   final held = a['payload'];
-  if ('${a['type']}' == 'discount' && held is Map && held['doc'] is Map) {
+  if (held is Map && held['doc'] is Map) {
     final d = InvoiceDoc.fromMap(
         '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
+    // Paid may have changed while it waited. What cannot be done any more
+    // is refused here, before the approval is used up.
+    await repo.checkApproved(type, d,
+        existingId: held['existingId'] as String?,
+        paidWhenOpened: held['paidWhenOpened'] as num?,
+        amountPkr: held['amountPkr'] as num?);
+    // The imported travellers held for a discounted invoice become its
+    // own before that too: one taken meanwhile stops here.
     final rowIds = [
       for (final i in d.items)
-        if (i.rowId.isNotEmpty) i.rowId,
+        if (type == 'discount' && i.rowId.isNotEmpty) i.rowId,
     ];
     if (rowIds.isNotEmpty) {
       await linkInvoiceTravellers(
@@ -287,22 +294,29 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   final p = await takeApproval('${a['id']}');
   final doc = InvoiceDoc.fromMap(
       '${p['docId']}', Map<String, dynamic>.from(p['doc'] as Map));
-  switch ('${a['type']}') {
-    case 'discount':
-      // The copy is from the day the discount was asked for: Paid may
-      // have changed since (none is named on an older request).
-      await repo.saveInvoice(doc,
-          existingId: p['existingId'] as String?,
-          paidWhenOpened: p['paidWhenOpened'] as num?);
-    case 'refund':
-      await repo.cancelInvoiceDoc(doc,
-          refund: true, refundPkr: (p['refundPkr'] as num));
-    case 'receipt':
-      await repo.editReceipt(doc,
-          amountPkr: (p['amountPkr'] as num),
-          method: '${p['method']}',
-          paidAt: DateTime.parse('${p['paidAt']}'),
-          reference: '${p['reference'] ?? ''}');
+  try {
+    switch (type) {
+      case 'discount':
+        // The copy is from the day the discount was asked for: Paid may
+        // have changed since (none is named on an older request).
+        await repo.saveInvoice(doc,
+            existingId: p['existingId'] as String?,
+            paidWhenOpened: p['paidWhenOpened'] as num?);
+      case 'refund':
+        await repo.cancelInvoiceDoc(doc,
+            refund: true, refundPkr: (p['refundPkr'] as num));
+      case 'receipt':
+        await repo.editReceipt(doc,
+            amountPkr: (p['amountPkr'] as num),
+            method: '${p['method']}',
+            paidAt: DateTime.parse('${p['paidAt']}'),
+            reference: '${p['reference'] ?? ''}');
+    }
+  } on StateError catch (e) {
+    // Refused all the same: the books changed in that very moment. The
+    // approval is used up by now, whatever the list says it did.
+    throw StateError('${e.message} This approval cannot be used again: ask '
+        'for a new one.');
   }
 }
 

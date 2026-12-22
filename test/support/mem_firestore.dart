@@ -41,9 +41,48 @@ class MemStore {
     readFails = null;
     writeFails = null;
     onRead = null;
+    _inTransaction = false;
+    _next.clear();
+  }
+
+  /// Transactions run one after another, as the database makes them behave:
+  /// each reads what the one before it wrote. Everyone waits on a completer
+  /// of his own: a future made under the clock of one widget test never
+  /// answers under another.
+  var _inTransaction = false;
+  final _next = <Completer<void>>[];
+
+  Future<void> _takeTurn() async {
+    while (_inTransaction) {
+      final turn = Completer<void>();
+      _next.add(turn);
+      await turn.future;
+    }
+    _inTransaction = true;
+  }
+
+  void _endTurn() {
+    _inTransaction = false;
+    if (_next.isNotEmpty) _next.removeAt(0).complete();
   }
 
   String autoId() => 'auto${(++_n).toString().padLeft(4, '0')}';
+
+  final _watchers = <void Function()>{};
+
+  /// What [read] answers now, and again after every commit: the console's
+  /// lists follow the database like this.
+  Stream<T> live<T>(T Function() read) {
+    late final StreamController<T> out;
+    void push() => out.add(read());
+    out = StreamController<T>(
+        onListen: () {
+          push();
+          _watchers.add(push);
+        },
+        onCancel: () => _watchers.remove(push));
+    return out.stream;
+  }
 
   /// The documents of one collection, not of the collections under it.
   List<MapEntry<String, Map<String, dynamic>>> col(String path) => [
@@ -95,10 +134,6 @@ class _Fs extends FirebaseFirestorePlatform {
   _Fs(this.store) : super();
   final MemStore store;
 
-  /// Transactions run one after another, as the database makes them
-  /// behave: each reads what the one before it wrote.
-  Future<void> _queue = Future.value();
-
   @override
   FirebaseFirestorePlatform delegateFor(
           {required FirebaseApp app, required String databaseId}) =>
@@ -109,31 +144,37 @@ class _Fs extends FirebaseFirestorePlatform {
   DocumentReferencePlatform doc(String p) => _Doc(this, p);
   @override
   WriteBatchPlatform batch() => _Batch(this);
+
+  /// One whose documents somebody writes meanwhile, without a transaction, is
+  /// run again.
   @override
   Future<T?> runTransaction<T>(TransactionHandler<T> transactionHandler,
       {Duration timeout = const Duration(seconds: 30),
       int maxAttempts = 5}) async {
-    final before = _queue;
-    final done = Completer<void>();
-    _queue = done.future;
-    await before;
+    await store._takeTurn();
     try {
-      final tx = _Txn(this);
-      final T? out;
-      try {
-        out = await transactionHandler(tx);
-      } catch (_) {
-        // As on the web, where the console runs: whatever the body throws
-        // comes back as an anonymous JavaScript error, its type and its
-        // words gone.
-        throw Exception('Dart exception thrown from converted Future. Use '
-            "the properties 'error' to fetch the boxed error and 'stack' to "
-            'recover the stack trace.');
+      for (var attempt = 1;; attempt++) {
+        final tx = _Txn(this);
+        final T? out;
+        try {
+          out = await transactionHandler(tx);
+        } catch (_) {
+          // As on the web, where the console runs: whatever the body throws
+          // comes back as an anonymous JavaScript error, its type and its
+          // words gone.
+          throw Exception('Dart exception thrown from converted Future. Use '
+              "the properties 'error' to fetch the boxed error and 'stack' "
+              'to recover the stack trace.');
+        }
+        if (tx.overtaken) {
+          if (attempt < maxAttempts) continue;
+          throw FirebaseException(plugin: 'fake', code: 'aborted');
+        }
+        await tx.batch.commit();
+        return out;
       }
-      await tx.batch.commit();
-      return out;
     } finally {
-      done.complete();
+      store._endTurn();
     }
   }
 }
@@ -142,9 +183,16 @@ class _Txn extends TransactionPlatform {
   _Txn(this.fs) : batch = _Batch(fs);
   final _Fs fs;
   final _Batch batch;
+
+  /// What was read, as it was stored then: every write stores a new map.
+  final _read = <String, Object?>{};
+  bool get overtaken =>
+      _read.entries.any((e) => !identical(fs.store.docs[e.key], e.value));
+
   @override
   Future<DocumentSnapshotPlatform> get(String documentPath) async {
     fs.store._read(documentPath);
+    _read.putIfAbsent(documentPath, () => fs.store.docs[documentPath]);
     return _snap(fs, documentPath);
   }
 
@@ -372,6 +420,9 @@ class _Batch extends WriteBatchPlatform {
     }
     for (final (_, apply) in _ops) {
       apply();
+    }
+    for (final tell in [...fs.store._watchers]) {
+      tell();
     }
   }
 }

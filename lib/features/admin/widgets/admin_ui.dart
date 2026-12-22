@@ -1061,6 +1061,43 @@ Future<bool> confirmDialog(BuildContext context,
   return ok ?? false;
 }
 
+/// A refusal that says what to do next, in a window that stays until it
+/// has been read: it may give amounts to type somewhere else.
+Future<void> showRefusal(BuildContext context,
+        {required String title, required String message}) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('refusal'),
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(child: Text(message)),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+
+/// What went wrong, as the operator reads it: a denial by the database as
+/// what to do about it, a refusal in its own words without Dart's "Bad
+/// state: " before it, and anything else as it came.
+String failureText(Object e, {String? denied}) =>
+    e.toString().contains('permission-denied')
+        ? denied ??
+            'Your account does not have permission for this action. '
+                'Ask an admin to grant it under User Management.'
+        : e is StateError
+            ? e.message
+            : '$e';
+
+/// How long a failure stays on the screen: a refusal says what to do next,
+/// and it takes time to read.
+Duration failureTime(Object e) => Duration(seconds: e is StateError ? 10 : 4);
+
 /// Runs a write with honest feedback: success is quiet, a permission
 /// denial names the missing right in plain words, and any other
 /// failure surfaces instead of dying as an unhandled async exception.
@@ -1089,12 +1126,9 @@ Future<bool> runGuarded(
       final isDenied = e.toString().contains('permission-denied');
       m.showSnackBar(SnackBar(
         backgroundColor: cc.error,
-        content: Text(isDenied
-            ? (denied ??
-                'Your account does not have permission for this action. '
-                'Ask an admin to grant it under User Management.')
-            // A refusal in words, without Dart's "Bad state: " before it.
-            : 'Failed: ${e is StateError ? e.message : e}'),
+        duration: failureTime(e),
+        content: Text('${isDenied ? '' : 'Failed: '}'
+            '${failureText(e, denied: denied)}'),
       ));
     }
     return false;

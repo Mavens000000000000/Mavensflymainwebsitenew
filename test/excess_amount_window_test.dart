@@ -2,6 +2,7 @@
 // taken off, what is waiting on the account and can be applied, and what
 // each kind of money is called (owner, 21 Dec: credit notes stay in the
 // list, shown as credited).
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/safeguards_api.dart';
@@ -26,6 +27,10 @@ Future<void> _press(WidgetTester t, String k) async {
 }
 
 String _line(WidgetTester t, String k) => (t.widget(key(k)) as Text).data!;
+
+/// The amount suggested for what is waiting on a voucher.
+String _suggested(WidgetTester t, String id) =>
+    t.widget<TextField>(key('excess-amount-$id')).controller!.text;
 
 void main() {
   testWidgets('money received reads received; credit notes, journals and '
@@ -82,8 +87,25 @@ void main() {
     expect(key('excess-source-onacc1'), findsOneWidget);
     expect(wordsIn(t, _window), isNot(contains('APPLIED TO THIS INVOICE')));
     expect(wordsIn(t, _window), contains('REMAINING | Rs 200,000'));
-    expect(t.widget<TextField>(key('excess-amount-onacc1')).controller!.text,
-        '150,000');
+    expect(_suggested(t, 'onacc1'), '150,000');
+  });
+
+  testWidgets('the invoice owes more after a Take off, and the amounts '
+      'suggested for the other money follow', (t) async {
+    final b = _books(more: [
+      onAccount(
+          id: 'onacc2',
+          ref: 'MF-VCH-261221-000004',
+          amountPkr: 120000,
+          applied: 0),
+    ]);
+    await _open(t, b);
+    expect(_suggested(t, 'onacc2'), '50,000', reason: 'all it owes');
+    await _press(t, 'excess-takeoff-onacc1');
+    await t.tap(find.widgetWithText(FilledButton, 'Take off'));
+    await t.pumpAndSettle();
+    expect(_suggested(t, 'onacc2'), '120,000');
+    expect(_suggested(t, 'cn1'), '20,000');
   });
 
   testWidgets('the month-end lock cannot be checked: nothing is asked of the '
@@ -103,6 +125,8 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'Take off'));
     await t.pumpAndSettle();
     expect(b.repo.calls, hasLength(1));
+    expect(b.repo.books?.closedThrough, '2026-11',
+        reason: 'the repository refuses a closed month by it');
     expect(key('excess-error'), findsNothing);
   });
 
@@ -117,6 +141,47 @@ void main() {
     await t.pumpAndSettle();
     expect(_line(t, 'excess-error'), startsWith('$kOnAccount is dated 20 Dec'));
     expect(key('excess-applied-onacc1'), findsOneWidget);
+  });
+
+  testWidgets('a login the database refuses reads what to do about it, not '
+      'the database\'s own words', (t) async {
+    const why = 'Your account does not have permission for this action. Ask '
+        'an admin to grant it under User Management.';
+    final denied = FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+        message: 'The caller does not have permission to execute the '
+            'specified operation.');
+    final b = _books()..repo.refuses = denied;
+    await _open(t, b);
+    await _press(t, 'excess-takeoff-onacc1');
+    await t.tap(find.widgetWithText(FilledButton, 'Take off'));
+    await t.pumpAndSettle();
+    expect(_line(t, 'excess-error'), why);
+    b.repo.refuses = denied;
+    await _press(t, 'excess-allocate-cn1');
+    expect(_line(t, 'excess-error'), why);
+  });
+
+  testWidgets('an invoice whose Paid was typed down by hand, before there was '
+      'Take off: the money is taken off and Paid stays', (t) async {
+    // Rs 100,000 received on it is right; the Rs 150,000 is not counted.
+    final b = _books()..change('inv1', {'paidPkr': 100000});
+    await _open(t, b);
+    await _press(t, 'excess-takeoff-onacc1');
+    expect(
+        find.text("Rs 150,000 from $kOnAccount goes back to Gill Travel's "
+            'account as money not yet applied. $kInv does not count it in '
+            'Paid, so it stays at Rs 100,000 paid and Rs 200,000 to pay. '
+            'Nothing is posted to the ledger and the statement does not '
+            'change.'),
+        findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Take off'));
+    await t.pumpAndSettle();
+    expect(b.repo.calls, ['take off onacc1 from $kInv']);
+    expect(b.invoice('inv1').paidPkr, 100000);
+    expect(wordsIn(t, _window), contains('ALLOCATED / PAID | Rs 100,000'));
+    expect(key('excess-source-onacc1'), findsOneWidget);
   });
 
   testWidgets('a credit note is applied as a credit, and taken off as one',

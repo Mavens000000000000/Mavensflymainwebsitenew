@@ -10,7 +10,10 @@
 // it. It now takes -2, -3 … behind the number.
 //
 // A payment that stopped half-way is the other case. Pressed again, it
-// must finish under the number it took, and never be posted twice.
+// must finish under the number it took, and never be posted twice. The
+// ledger entry, the receipt document and Paid are one step now; earlier
+// versions wrote the entry first, and what they left behind is still there.
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -286,28 +289,90 @@ void main() {
     test('an entry voided at that very moment stops the payment: nothing is '
         'written', () async {
       final id = await _invoice();
-      final before = store.docs.keys.toSet();
-      final blocked = _Blocked();
-      const says = ' is a voided receipt, so nothing was posted. Close this '
-          'window, open the invoice again and record the payment once more.';
-      await expectLater(
-          _receive(id, 40000, by: blocked), refusal('$_rcp-P40000$says'));
-      await expectLater(
-          blocked.markInvoicePaid(inv(id), 'Cash'), refusal('$_rcp$says'));
-      expect(inv(id).paidPkr, 0);
-      expect(_papers(), isEmpty);
-      expect(store.docs.keys.toSet(), before);
+      const says = ' is a voided receipt, so nothing was posted. Open the '
+          'invoice again and record the payment once more.';
+      for (final (number, pay) in [
+        ('$_rcp-P40000', () => _receive(id, 40000)),
+        (_rcp, () => repo.markInvoicePaid(inv(id), 'Cash')),
+      ]) {
+        final before = store.docs.keys.toSet();
+        // Posted and voided by somebody else after the number was chosen:
+        // it is there when the entry is looked at where it is written.
+        String? theirs;
+        store.onRead = (p) {
+          if (!p.startsWith('finTxns/')) return;
+          store.onRead = null;
+          theirs = p;
+          store.docs[p] = {
+            ...onAccount(amountPkr: 1).toMap(),
+            'refNo': number,
+            'invoiceId': id,
+            'voided': true,
+          };
+        };
+        await expectLater(pay(), refusal('$number$says'));
+        expect(inv(id).paidPkr, 0);
+        expect(_papers(), isEmpty);
+        expect(store.docs.keys.toSet().difference(before), {theirs});
+      }
     });
   });
 
   group('a payment that stopped half-way is finished, not posted twice', () {
-    /// Everything about the invoice fails to be written after its ledger
-    /// entry: the connection went.
+    /// Only the ledger entry of the payment is there: what an earlier
+    /// version left when the connection went after it.
     Future<void> stopsAfterTheEntry(Future<Object?> Function() pay) async {
-      store.writeFails = (p) => p.startsWith('invoices/');
-      await expectLater(pay(), throwsA(anything));
-      store.writeFails = null;
+      final before = {
+        for (final e in store.col('invoices')) e.key: Map.of(e.value),
+      };
+      await pay();
+      store.docs
+        ..removeWhere((path, _) => path.startsWith('invoices/'))
+        ..addAll(before);
     }
+
+    test('now it stops with nothing written: the entry, the receipt and Paid '
+        'are one step', () async {
+      final id = await _invoice();
+      final before = Map.of(store.docs);
+      for (final fails in <bool Function(String)>[
+        (p) => p.startsWith('finTxns/'),
+        (p) => p == 'invoices/$_rcp-P100000',
+        (p) => p == 'invoices/$id',
+      ]) {
+        store.writeFails = fails;
+        await expectLater(
+            _receive(id, 100000), throwsA(isA<FirebaseException>()));
+        expect(store.docs, before);
+      }
+      store.writeFails = null;
+      await _receive(id, 100000);
+      expect(_receipts(), ['-P100000 100000']);
+      expect(_papers(), ['-P100000']);
+      await _agrees(id, bankPkr: 100000, paidPkr: 100000);
+    });
+
+    test('cancelled or paid by somebody else at that very moment: nothing is '
+        'posted', () async {
+      for (final (change, says) in [
+        ({'status': 'cancelled'}, 'This invoice is cancelled'),
+        ({'paidPkr': 250000}, 'That is more than the amount outstanding'),
+      ]) {
+        final id = await _invoice();
+        store.onRead = (p) {
+          if (!p.startsWith('finTxns/')) return;
+          store.onRead = null;
+          store.docs['invoices/$id'] = {
+            ...store.docs['invoices/$id']!,
+            ...change,
+          };
+        };
+        await expectLater(
+            _receive(id, 100000), refusal('$kInv: $says'));
+        expect(_receipts(), isEmpty);
+        expect(_papers(), isEmpty);
+      }
+    });
 
     test('pressed again', () async {
       final id = await _invoice();
@@ -400,10 +465,7 @@ void main() {
     test('by somebody else: whoever posted the entry was not allowed to '
         'change the invoice', () async {
       final id = await _invoice();
-      // Neither a receipt document without Paid, nor the other way round.
-      store.writeFails = (p) => p == 'invoices/$id';
-      await expectLater(_receive(id, 50000), throwsA(anything));
-      store.writeFails = null;
+      await stopsAfterTheEntry(() => _receive(id, 50000));
       expect(_receipts(), ['-P50000 50000']);
       expect(_papers(), isEmpty);
       expect(inv(id).paidPkr, 0);
@@ -497,8 +559,8 @@ void main() {
               (e) => e.message,
               'message',
               'Number $_rcp-P50000 was taken by another payment a moment ago, '
-                  'so nothing was posted. Close this window, open the invoice '
-                  'again and record the payment once more.'));
+                  'so nothing was posted. Open the invoice again and record '
+                  'the payment once more.'));
       expect(txns().last.description, contains('HBL-1'));
       expect(_receipts(), ['-P50000 50000']);
       expect(inv(id).paidPkr, 50000);
@@ -582,14 +644,13 @@ void main() {
       final before = Map.of(store.docs);
       await expectLater(
           _receive(id, 50000, copy: shown),
-          refusal('Paid on $kInv changed after this window was opened (Rs '
-              '250,000 then, Rs 100,000 now), for example by Excess Amount, '
-              'Take off or another payment. Nothing was posted. Close this '
-              'window, open the invoice again and record the payment once '
-              'more.'));
+          refusal('Paid on $kInv changed after the payment window was opened '
+              '(Rs 250,000 then, Rs 100,000 now), for example by Excess '
+              'Amount, Take off or another payment. Nothing was posted. Open '
+              'the invoice again and record the payment once more.'));
       expect(store.docs, before);
       await expectLater(repo.markInvoicePaid(shown, 'Cash'),
-          refusal('Paid on $kInv changed after this window was opened'));
+          refusal('Paid on $kInv changed after the payment window was opened'));
       expect(store.docs, before);
       // Opened again, it goes through, and nothing is counted twice.
       await _receive(id, 50000);
@@ -603,7 +664,7 @@ void main() {
       final shown = inv(id);
       await _receive(id, 50000, by: _nida);
       await expectLater(_receive(id, 50000, copy: shown),
-          refusal('Paid on $kInv changed after this window was opened'));
+          refusal('Paid on $kInv changed after the payment window was opened'));
       expect(_receipts(), ['-P50000 50000']);
     });
 
@@ -617,7 +678,7 @@ void main() {
           .toIso8601String();
       final before = Map.of(store.docs);
       await expectLater(_receive(id, 50000, copy: shown),
-          refusal('Paid on $kInv changed after this window was opened'));
+          refusal('Paid on $kInv changed after the payment window was opened'));
       expect(store.docs, before);
     });
 
@@ -638,15 +699,18 @@ void main() {
 
     Future<List<InvoiceDoc>> share(Map<String, num> shares,
             {Map<String, InvoiceDoc> copies = const {},
-            String reference = 'HBL-22'}) =>
-        repo.recordCombinedPayment([
+            String reference = 'HBL-22',
+            num? received,
+            AdminRepo? by}) =>
+        (by ?? repo).recordCombinedPayment([
           for (final e in shares.entries)
             (invoice: copies[e.key] ?? inv(e.key), amountPkr: e.value),
         ],
             group: group,
             method: 'Bank Transfer',
             paidAt: _day,
-            reference: reference);
+            reference: reference,
+            receivedPkr: received);
 
     List<String> of(String rcp) => [
           for (final t in txns())
@@ -675,18 +739,30 @@ void main() {
       expect(inv(b).paidPkr, 70000);
     });
 
-    /// The first share is posted, the second stops before anything of it is
-    /// in the ledger or after its entry ([entryToo]).
+    /// The first share is posted, the second stops: with nothing of it in
+    /// the ledger, or after its entry, as an earlier version could leave it
+    /// ([entryToo]).
     Future<void> stopsAtTheSecond(String a, String b, {bool entryToo = false}) async {
-      store.writeFails = (p) =>
-          p == 'invoices/$b' ||
-          p.startsWith('invoices/$rcp2') ||
-          (!entryToo && p.contains('finTxns/') && p.contains('0002-P'));
-      await expectLater(
-          share({a: 40000, b: 70000}),
-          refusal('1 of 2 invoices were posted under $group before $second '
-              'failed'));
-      store.writeFails = null;
+      if (entryToo) {
+        final unpaid = Map.of(store.docs['invoices/$b']!);
+        await share({a: 40000, b: 70000});
+        store.docs['invoices/$b'] = unpaid;
+        store.docs.removeWhere((p, _) => p.startsWith('invoices/$rcp2'));
+      } else {
+        store.writeFails = (p) => p == 'invoices/$b';
+        await expectLater(
+            share({a: 40000, b: 70000}),
+            throwsA(isA<CombinedPaymentStopped>()
+                .having(
+                    (e) => e.message,
+                    'message',
+                    'Rs 40,000 is posted on $kInv. Rs 70,000 is not posted '
+                        'yet: the connection failed at $second. Press Post '
+                        'payment again; what is posted is not posted twice.')
+                .having((e) => [for (final r in e.posted) r.number], 'posted',
+                    ['$_rcp-P40000'])));
+        store.writeFails = null;
+      }
       expect(of(_rcp), ['-P40000 40000']);
       expect(inv(a).paidPkr, 40000);
       expect(of(rcp2), entryToo ? ['-P70000 70000'] : isEmpty);
@@ -698,9 +774,10 @@ void main() {
         final a = await _invoice();
         final b = await _invoice(number: second, fresh: false);
         final old = {a: inv(a), b: inv(b)};
+        if (entryToo) await stopsAtTheSecond(a, b, entryToo: true);
         final server = FakeServer();
         await server.run(() async {
-          await stopsAtTheSecond(a, b, entryToo: entryToo);
+          if (!entryToo) await stopsAtTheSecond(a, b);
           // The list has moved on: the first invoice shows its Rs 40,000.
           final made = await share({a: 40000, b: 70000});
           expect([for (final r in made) r.number],
@@ -717,7 +794,7 @@ void main() {
         await pumpEventQueue();
         // Each share is in the history of its invoice once.
         expect([for (final h in server.history) h['number']]..sort(),
-            [kInv, second]);
+            [if (!entryToo) kInv, second]);
       });
     }
 
@@ -743,6 +820,77 @@ void main() {
       expect(bank(), 110000);
     });
 
+    test('a share that paid its invoice in full is not in the list any more: '
+        'the payment shared out over the rest is refused', () async {
+      final a = await _invoice(total: 50000);
+      final b = await _invoice(number: second, fresh: false);
+      final shown = {a: inv(a), b: inv(b)};
+      store.writeFails = (p) => p == 'invoices/$b';
+      await expectLater(share({a: 50000, b: 60000}, received: 110000),
+          throwsA(isA<CombinedPaymentStopped>()));
+      store.writeFails = null;
+      expect((inv(a).status, bank()), ('paid', 50000));
+      final before = Map.of(store.docs);
+      await expectLater(
+          share({b: 110000}, received: 110000),
+          refusal('Rs 50,000 of receipt $group is already posted on $kInv. '
+              'With the Rs 110,000 sent now it would be more than the '
+              'Rs 110,000 received, so nothing was posted this time. Close '
+              'this window, open it again and post only what is not posted '
+              'yet.'));
+      expect(store.docs, before);
+      // The same shares carry on, from the copies they were typed on.
+      await share({a: 50000, b: 60000}, copies: shown, received: 110000);
+      expect(bank(), 110000);
+      expect((inv(a).paidPkr, inv(b).paidPkr), (50000, 60000));
+    });
+
+    test('nor is it refused for what it does not hold: the rest alone, a '
+        'voided share, somebody else\'s payment of that second', () async {
+      final a = await _invoice(total: 50000);
+      final b = await _invoice(number: second, fresh: false);
+      await share({a: 50000}, received: 110000);
+      await share({b: 60000}, received: 110000);
+      expect(bank(), 110000);
+
+      final c = await _invoice(total: 50000);
+      final d = await _invoice(number: second, fresh: false);
+      await share({c: 50000}, by: _nida);
+      await share({d: 110000}, received: 110000);
+      expect(bank(), 160000);
+
+      final e = await _invoice(total: 50000);
+      final f = await _invoice(number: second, fresh: false);
+      await share({e: 50000});
+      voucher(txns().last.id)['voided'] = true;
+      await share({f: 110000}, received: 110000);
+      expect(bank(), 110000);
+    });
+
+    test('it stops at the first invoice: nothing is said to be posted',
+        () async {
+      final a = await _invoice();
+      final b = await _invoice(number: second, fresh: false);
+      for (final (code, why) in [
+        ('unavailable', 'the connection failed'),
+        ('permission-denied', 'the database refused it'),
+      ]) {
+        store.writeFails = (p) => p == 'invoices/$a'
+            ? throw FirebaseException(plugin: 'cloud_firestore', code: code)
+            : false;
+        await expectLater(
+            share({a: 40000, b: 70000}),
+            throwsA(isA<CombinedPaymentStopped>()
+                .having(
+                    (e) => e.message,
+                    'message',
+                    'Rs 110,000 is not posted yet: $why at $kInv. Press Post '
+                        'payment again; what is posted is not posted twice.')
+                .having((e) => e.posted, 'posted', isEmpty)));
+      }
+      expect(bank(), 0);
+    });
+
     test('one share on an old Paid stops all of them before the first is '
         'posted', () async {
       final a = await _invoice();
@@ -751,7 +899,11 @@ void main() {
       await _receive(b, 10000);
       final before = Map.of(store.docs);
       await expectLater(share({a: 40000, b: 70000}, copies: {b: shown}),
-          refusal('Paid on $second changed after this window was opened'));
+          refusal('Paid on $second changed after the payment window was opened '
+              '(Rs 0 then, Rs 10,000 now), for example by Excess Amount, Take '
+              'off or another payment. Nothing was posted this time. Close '
+              'this window, open it again and post only what is not posted '
+              'yet.'));
       expect(store.docs, before);
     });
   });
@@ -795,34 +947,4 @@ void main() {
     expect(_receipts(), ['-P50000 40000', '-P50000-2 15000']);
     expect(inv(id).paidPkr, 55000);
   });
-}
-
-/// The ledger answers that the entry is voided, whatever was read before.
-class _Blocked extends AdminRepo {
-  _Blocked() : super(accountsMember);
-
-  @override
-  Future<AutoPostResult> autoPost(
-          {required VoucherType voucher,
-          required String refNo,
-          required num amountPkr,
-          String? debitAccountId,
-          String? creditAccountId,
-          String debitAccount = '',
-          AccountType debitType = AccountType.asset,
-          String creditAccount = '',
-          AccountType creditType = AccountType.income,
-          String debitGroup = '',
-          String creditGroup = '',
-          bool debitIsCash = false,
-          String description = '',
-          String? dept,
-          String? partyId,
-          String? invoiceId,
-          DateTime? date,
-          String currency = 'PKR',
-          double fxRate = 0,
-          num amountFx = 0,
-          bool onlyNew = false}) async =>
-      AutoPostResult.blockedByVoid;
 }

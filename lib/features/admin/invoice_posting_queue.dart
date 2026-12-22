@@ -139,7 +139,7 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
       final note = r.ledgerPosted && r.reason.isNotEmpty;
       messenger.showSnackBar(SnackBar(
           backgroundColor: r.ledgerPosted && !note ? cc.success : cc.error,
-          duration: Duration(seconds: note ? 10 : 4),
+          duration: Duration(seconds: r.ledgerPosted && !note ? 4 : 10),
           content: Text(r.ledgerPosted
               ? 'Invoice ${d.number} posted to the ledger.'
                   '${note ? ' ${r.reason}' : ''}'
@@ -147,6 +147,7 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
     } catch (e) {
       messenger.showSnackBar(SnackBar(
           backgroundColor: cc.error,
+          duration: failureTime(e),
           content: Text('Invoice ${d.number} was NOT posted. '
               '${e is StateError ? e.message : 'Check your connection and '
                   'try again.'}')));
@@ -261,7 +262,7 @@ class _WaitingState extends ConsumerState<PartyWaitingInvoices> {
     final plain = failed.isEmpty && notes.isEmpty;
     messenger.showSnackBar(SnackBar(
         backgroundColor: plain ? cc.success : cc.error,
-        duration: Duration(seconds: notes.isEmpty ? 4 : 10),
+        duration: Duration(seconds: plain ? 4 : 10),
         content: Text([
           failed.isEmpty
               ? '${docs.length} invoice${docs.length == 1 ? '' : 's'} posted '

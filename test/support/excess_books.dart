@@ -195,11 +195,16 @@ class ExcessBooks {
   ExcessBooks(
       {List<InvoiceDoc>? invoices,
       List<FinTxn>? txns,
+      this.older = const [],
       this.parties = const [gill]})
       : invoices = ValueNotifier(invoices ?? [gillInvoice(), receiptDoc]),
         txns = ValueNotifier(txns ?? [sale, receipt, onAccount()]);
 
   final ValueNotifier<List<InvoiceDoc>> invoices;
+
+  /// Invoices in the database that the console has not loaded: it holds the
+  /// newest 250 only.
+  final List<InvoiceDoc> older;
   final ValueNotifier<List<FinTxn>> txns;
   final List<Party> parties;
   late final repo = FakeRepo(this);
@@ -273,6 +278,9 @@ class FakeRepo implements AdminRepo {
   /// What the last write carried.
   Map<String, dynamic> written = const {};
 
+  /// The month-end lock the last Take off was handed.
+  Books? books;
+
   /// Thrown by the next call instead of doing it.
   Object? refuses;
 
@@ -296,6 +304,7 @@ class FakeRepo implements AdminRepo {
   @override
   Future<void> takeOffExcessAllocation(
       {required FinTxn txn, required InvoiceDoc invoice, Books? books}) async {
+    this.books = books;
     _ask('take off ${txn.id} from ${invoice.number}');
     final t = _books.txn(txn.id);
     final off = appliedTotalPkr(appliedToInvoice(invoice.number, [t]));
@@ -311,7 +320,8 @@ class FakeRepo implements AdminRepo {
     });
     if (_books.invoices.value.every((d) => d.id != invoice.id)) return;
     final left = paidAfterTakeOff(_books.invoice(invoice.id), off,
-        stillAppliedPkr: stays);
+        stillAppliedPkr: stays,
+        own: ownMoneyOf(invoice.number, _books.txns.value));
     _books.change(
         invoice.id, {'paidPkr': left.paidPkr, 'status': left.status});
   }
@@ -336,6 +346,22 @@ class FakeRepo implements AdminRepo {
       'paidPkr': money2(d.paidPkr + amountPkr),
       'status': statusAfterAllocation(d, amountPkr),
     });
+  }
+
+  /// False while the invoices a voucher names cannot be read.
+  bool canReadInvoices = true;
+
+  @override
+  Future<List<InvoiceDoc>?> invoicesNamedBy(Iterable<FinTxn> lines) async {
+    if (!canReadInvoices) return null;
+    final named = {
+      for (final t in lines)
+        for (final a in t.invoiceAllocations) a.invoiceNumber,
+    };
+    return [
+      for (final d in [..._books.invoices.value, ..._books.older])
+        if (named.contains(d.number)) d,
+    ];
   }
 
   @override
@@ -413,7 +439,8 @@ class FakeRepo implements AdminRepo {
       String payerName = '',
       String remarks = '',
       String currency = 'PKR',
-      double fxRate = 0}) async {
+      double fxRate = 0,
+      num? receivedPkr}) async {
     groups.add(group);
     _ask([
       'share',
