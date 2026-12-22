@@ -59,6 +59,8 @@ console.log('\n1. the cases of the audit');
   const G = hotel('h', 'Test Guest One', 30000);
   const part = ticket('part', 'Test Traveller'), whole = ticket('whole', 'Test Traveller One', 47000);
   const short = visa('short', 'Ali', 'ZZ0000009');
+  const CAR = row('c', 'transport', 'Test Traveller One', 9000, { vehicle: 'GMC', pickup: 'Jeddah', dropoff: 'Makkah' });
+  const ride = (route, unitPkr) => ({ title: `Transport · ${route} · GMC`, qty: 1, unitPkr, details: facts({ Route: route, Passengers: 'Test Traveller One' }) });
   for (const [name, rows, items, want] of [
     ['nothing changed, two visas', [ONE, TWO], [own(ONE), own(TWO)], ['keep', 'keep']],
     ['a hotel line that names both guests was added: the owner\'s everyday invoice', [ONE, TWO],
@@ -104,8 +106,13 @@ console.log('\n1. the cases of the audit');
     ['one ticket taken off, his ticket back stays', [ticket('t', 'Test Traveller One', 45000, { pnr: 'PNR001' })],
       [{ title: 'Air ticket JED-LHE — Test Traveller One', qty: 1, unitPkr: 60000, details: facts({ PNR: 'PNR002' }) }], ['manual']],
     ['one stay taken off, a hotel whose name has the other in it stays', [G], [{ title: 'Second Test Hotel, Makkah — Test Guest One', qty: 1, unitPkr: 60000 }], ['manual']],
-    ['one transfer taken off, another of his stays', [row('c', 'transport', 'Test Traveller One', 9000, { pickup: 'Jeddah', dropoff: 'Makkah' })],
-      [{ title: 'Transport · Makkah › Jeddah', qty: 1, unitPkr: 12000, details: facts({ Passengers: 'Test Traveller One' }) }], ['manual']],
+    ['the ticket back at the same price', [ticket('t', 'Test Traveller One', 45000, { pnr: 'PNR001' })],
+      [{ title: 'Air ticket JED-LHE — Test Traveller One', qty: 1, unitPkr: 45000, details: facts({ PNR: 'PNR002' }) }], ['manual']],
+    ['a Dubai visa at the same price', [ONE], [{ title: 'Dubai visa — Test Traveller One', qty: 1, unitPkr: 45000 }], ['manual']],
+    ['typed over to "Visa — Test Traveller One" at his price: his', [ONE], [{ title: 'Visa — Test Traveller One', qty: 1, unitPkr: 45000 }], ['keep']],
+    ['one transfer taken off, another of his stays, at another price or the same', [CAR], [ride('Makkah › Jeddah', 12000)], ['manual']],
+    ['the same, at the same price', [CAR], [ride('Makkah › Madinah', 9000)], ['manual']],
+    ['his own transfer as the service form writes it, at a new price', [CAR], [ride('Jeddah › Makkah', 9500)], ['amount 9500']],
     ['his line typed over by a service form, at a new price: his visa type is on it', [ONE],
       [{ title: 'Visa · Umrah · Saudi Arabia', qty: 1, unitPkr: 50000, details: listed([ONE]) }], ['amount 50000']],
     ['typed over with other words at his price: his', [ONE], [{ title: 'Visa service for Test Traveller One', qty: 1, unitPkr: 45000 }], ['keep']],
@@ -226,8 +233,9 @@ console.log('\n4. made-up invoices whose truth is known');
     if (chance(0.25)) items.push({ title: 'Transport · Jeddah Airport › Makkah · Hiace', qty: pick([1, 2]), unitPkr: 8000,
       details: facts({ Passengers: T.map((t) => t.name).join(', ') }) });
     if (chance(0.15)) items.push({ title: chance(0.5) ? 'Service fee' : `Service fee — ${T[0].name}`, qty: 1, unitPkr: 2000 });
-    if (chance(0.1)) items.push({ title: `Dubai visa — ${T[0].name}`, qty: 1, unitPkr: 60000, details: facts({ 'Passport number': T[0].pp }) });
-    if (chance(0.1)) items.push({ title: `Air ticket JED-LHE — ${T[0].name}`, qty: 1, unitPkr: 90000, details: facts({ Route: 'JED-LHE' }) });
+    // Other things of the first traveller, now and then at the same price.
+    if (chance(0.1)) items.push({ title: `Dubai visa — ${T[0].name}`, qty: 1, unitPkr: pick([45000, 60000]), details: facts({ 'Passport number': T[0].pp }) });
+    if (chance(0.1)) items.push({ title: `Air ticket JED-LHE — ${T[0].name}`, qty: 1, unitPkr: pick([90000, 110000, 120000]), details: facts({ Route: 'JED-LHE' }) });
     // What the desk changes.
     const takeOff = (id) => { items.splice(items.findIndex((i) => i.of === id), 1); truth.set(id, null); };
     const visas = rows.filter((x) => x.row.service === 'visa'), what = rnd();

@@ -434,6 +434,12 @@ console.log('\n7. the entry window finds a line as the sync does');
   items = w.get(`invoices/${INV}`).items;
   check('of two of one name the right line is corrected', r.status === 200 && same(items.map((i) => i.unitPkr), [45000, 47000]), items);
   w.close();
+  w = await typed([line('Umrah visa — Test Traveller Same', [['Passport number', 'ZZ0000012']])], twins);
+  r = await edit(w, { fields: { salePkr: '47000' } });
+  check('taken off the invoice, he does not write over the line of the other one of his name', r.status === 400
+    && r.body.error.startsWith('This entry\'s line was not found on invoice MF-INV-261220-0001. ')
+    && w.updates.length === 0, r.body);
+  w.close();
 
   w = await typed([line('Umrah visas', [['Traveller 1', 'Test Traveller One, Passport ZZ0000001'], ['Traveller 2', 'Test Traveller Two, Passport ZZ0000002']],
     { unitPkr: 90000 })]);
@@ -456,6 +462,22 @@ console.log('\n7. the entry window finds a line as the sync does');
   r = await edit(w, { agentId: 'AG2' });
   check('a line nobody can tell: the message says where to say which is his', r.status === 400 && r.body.error === 'This entry\'s line was not found '
     + 'on invoice MF-INV-261220-0001. If it has another name there, open Review in the Posting Center and say which line is his. Nothing was changed.', r.body);
+  // Confirmed there, he is not in Review any more: the invoice itself is the way.
+  await w.call(ACCOUNTS, '/admin/posting/manual-resolve', { id: 'row-one', action: 'confirm' });
+  w.updates.length = 0;
+  r = await edit(w, { agentId: 'AG2' });
+  check('one confirmed as posted: his name has to be written on his line first', r.status === 400 && r.body.error === 'This entry\'s line was '
+    + 'not found on invoice MF-INV-261220-0001. Write the traveller\'s name on his line in Invoices & Receipts first. Nothing was changed.'
+    && w.updates.length === 0, r.body);
+  const now = w.get(`invoices/${INV}`);
+  w.put(`invoices/${INV}`, { ...now, items: [{ ...now.items[0], title: 'Umrah visa for Test Traveller One' }, now.items[1]] });
+  check('with his name on it the entry can be corrected', (await edit(w, { agentId: 'AG2' })).status === 200
+    && w.get('postingRows/row-one').agentId === 'AG2');
+  w.close();
+  w = await typed([two]);
+  r = await edit(w, { agentId: 'AG2' });
+  check('one who is off the invoice: put back and posted again, not corrected', r.status === 400 && r.body.error === 'This entry is not on invoice '
+    + 'MF-INV-261220-0001 any more. Put it back to Unposted in Review and post it again. Nothing was changed.' && w.updates.length === 0, r.body);
   w.close();
 }
 

@@ -729,6 +729,16 @@ function lineService(title) {
 /** What tells one line of a traveller from another of the same service. */
 const MARKS = { visa: ["visaType"], ticket: ["pnr", "ticketNumber", "sector"],
   hotel: ["hotel"], umrah: ["package"], tour: ["destination"] };
+/** Those of one row; a transfer has its route, in either spelling. */
+function marksOf({ service, fields }) {
+  const f = fields || {};
+  const route = [flat(f.pickup), flat(f.dropoff)];
+  if (service === "transport") {
+    return route[0] && route[1]
+      ? [route.join(" to "), route.join(" › ")] : [];
+  }
+  return (MARKS[service] || []).map((k) => flat(f[k])).filter(Boolean);
+}
 
 /** [name] as whole words, in any script: "Ali" is not in "Alina". */
 const asWords = (name) => new RegExp(
@@ -814,7 +824,7 @@ function stillAsChecked(confirmed, invoice) {
  *     on the hotel line that lists the same guests: a line that names a
  *     service holds rows of that service only. And a traveller may have
  *     another line there, a second ticket or a fee: a line found by the
- *     name must have the row's price or a mark of the row ([MARKS]) too.
+ *     name must have a mark of the row ([MARKS]) or its price too.
  * A hotel or a transport line holds one booking, whatever its quantity
  * (nights, rooms, vehicles); a line of travellers holds as many as its
  * quantity, or as it names. Two rows of one name are one traveller there,
@@ -928,21 +938,26 @@ function syncDecisions(rows, invoice, opts) {
       namedOn(n)) - on[n].length);
   };
   const near = (a, b) => Math.abs(a - b) < 0.005;
-  // A name is no proof of which line of a traveller it is. The hotel
-  // must be on the line in full ("Test Hotel" is not "Second Test
-  // Hotel"); for the rest the price is as good as a mark.
+  // A name is no proof of which line of a traveller it is. A booking is
+  // told by its hotel, in full ("Test Hotel" is not "Second Test Hotel"),
+  // or by its route. For the rest the price is as good as a mark, unless
+  // the line has a mark of its own before the name ("Air ticket JED-LHE
+  // — his name"): that is something else of his.
   const sure = (x, n) => {
-    const marks = (MARKS[x.row.service] || [])
-      .map((k) => flat((x.row.fields || {})[k])).filter(Boolean);
-    if (x.row.service === "hotel" && marks.length) {
-      return said[n].some((t) => t.split(/[·,—|()]| - /)
-        .some((part) => marks.includes(part.trim())));
+    const marks = marksOf(x.row);
+    const marked = marks.some((m) => said[n].some((t) =>
+      (x.row.service === "hotel"
+        ? t.split(/[·,—|()]| - /).some((part) => part.trim() === m)
+        : t.includes(m) && asWords(m).test(t))));
+    if (marked || (marks.length && whole(x))) return marked;
+    if (near(lineTotal(items[n]), amountOf(x)) ||
+        near(cents((items[n] || {}).unitPkr), amountOf(x))) {
+      const [what, who] = flat((items[n] || {}).title).split(" — ");
+      return !marks.length || !service[n] || who !== needleOf(x, "name") ||
+        !what.replace(/\b(visas?|air|group|tickets?|tour|package)\b/g, "")
+          .trim();
     }
-    return near(lineTotal(items[n]), amountOf(x)) ||
-      near(cents((items[n] || {}).unitPkr), amountOf(x)) ||
-      (marks.length ? marks.some((m) => said[n].some((t) =>
-        t.includes(m) && asWords(m).test(t)))
-        : !!service[n] && !whole(x));
+    return !marks.length && !!service[n] && !whole(x);
   };
   const free = () => list.filter((x) => !lineOf.has(x.id));
   // 1. The row-id stamp is proof, and so is the row's own title.
@@ -1059,13 +1074,13 @@ function roomToConfirm(decisions, id) {
 
 /**
  * The index of posted row [id]'s own line, as the invoice sync finds it
- * among all [rows] of the invoice, or -1; `shared` when other rows are on
- * that line too.
+ * among all [rows] of the invoice, or -1 with the sync's `reason`;
+ * `shared` when other rows are on that line too.
  */
 function lineAmong(rows, invoice, id) {
   const all = syncDecisions(rows, invoice);
-  const { line } = all.find((d) => d.id === id) || {};
-  return { index: line === undefined ? -1 : line,
+  const { line, reason } = all.find((d) => d.id === id) || {};
+  return { index: line === undefined ? -1 : line, reason: reason || "",
     shared: line !== undefined && all.filter((d) => d.line === line).length > 1 };
 }
 

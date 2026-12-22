@@ -4393,22 +4393,31 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const items = Array.isArray(inv.items) ? inv.items : [];
         let idx = items.findIndex((i) => sp.stampedFor(i, id));
         let shared = false;
+        let why = "";
         if (idx < 0) {
           // The console's invoice editor drops the stamp. The line is
           // found then as the invoice sync finds it, with every row of
           // the invoice.
           const all = await tx.get(
             rows.where("posting.invoice", "==", invoice));
-          const his = sp.lineAmong(all.docs.map((d) =>
-            ({ id: d.id, row: d.data() || {} })), inv, id);
-          shared = his.shared;
-          idx = his.index >= 0 ? his.index : sp.lineIndexForRow(items, id,
-            sp.invoiceItem(row.service, row).title, posted.amountPkr);
+          ({ index: idx, shared, reason: why } = sp.lineAmong(
+            all.docs.map((d) => ({ id: d.id, row: d.data() || {} })),
+            inv, id));
+        }
+        if (idx < 0 && why === "taken-off") {
+          return no(`This entry is not on invoice ${invoice} any more. Put ` +
+            "it back to Unposted in Review and post it again. Nothing was " +
+            "changed.");
         }
         if (idx < 0) {
+          // Once confirmed as posted it is not in Review any more.
           return no(`This entry's line was not found on invoice ${invoice}. ` +
-            "If it has another name there, open Review in the Posting " +
-            "Center and say which line is his. Nothing was changed.");
+            (why === "confirmed"
+              ? "Write the traveller's name on his line in Invoices & " +
+                "Receipts first. "
+              : "If it has another name there, open Review in the Posting " +
+                "Center and say which line is his. ") +
+            "Nothing was changed.");
         }
         // The correction writes the line anew for this one entry, so the
         // line must charge for this entry alone, and what it charges now
