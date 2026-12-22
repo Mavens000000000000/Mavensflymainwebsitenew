@@ -582,6 +582,98 @@ void main() {
     }
   });
 
+  // A cost entered on no line is opened again to be put where it belongs.
+  // "Add cost" on the line dropped the bill that was open, and a second one
+  // was posted beside it.
+  group('a posted cost on no line, opened with Edit', () {
+    Future<void> openFree(WidgetTester t, int n) async {
+      await _open(
+          t,
+          store,
+          _invoice(n, [_hotel('Makkah'), _hotel('Madinah'), _visa(3)],
+              dept: 'umrah'));
+      await _press(t, 'cost-other');
+      await _vendor(t);
+      await _type(t, '240000');
+      await _say(t);
+      expect(_onLines(store), ['COST-1 240000 no line']);
+      await _press(t, 'cost-edit-${_number(n)}-COST-1');
+    }
+
+    testWidgets('and put on a hotel is taken back and posted there',
+        (t) async {
+      await openFree(t, 51);
+      await _press(t, 'cost-line-0');
+      expect(_box(t), '240000');
+      expect(find.widgetWithText(FilledButton, 'Save change'), findsOneWidget);
+      expect(
+          await _say(t),
+          allOf(startsWith('Change this cost?'),
+              contains('COST-1 (PKR 240,000) is taken back out')));
+      expect(_refs(store), ['COST-1', 'COST-1-REV', 'COST-2']);
+      expect(_onLines(store), ['COST-2 240000 line 1']);
+    });
+
+    testWidgets('first on the wrong hotel, with another figure, and with the '
+        'answer lost: still one bill', (t) async {
+      await openFree(t, 52);
+      await _type(t, '250000');
+      await _press(t, 'cost-line-0');
+      store.wire.addAll(noAnswer);
+      _behind = true;
+      await _say(t);
+      expect(_onLines(store), ['COST-2 250000 line 1']);
+      await _press(t, 'cost-line-1');
+      await _type(t, '250000');
+      await _catchUp(t, store);
+      expect(await _say(t), contains('COST-2 (PKR 250,000) is taken back'));
+      expect(_onLines(store), ['COST-3 250000 line 2']);
+    });
+
+    testWidgets('a line of another service takes a cost of its own, unless '
+        'the service of the open one is set to it', (t) async {
+      await openFree(t, 53);
+      await _press(t, 'cost-line-2');
+      await _type(t, '30000');
+      expect(await _say(t), startsWith('Post this cost?'));
+      expect(_onLines(store), ['COST-1 240000 no line', 'COST-2 90000 line 3']);
+
+      store.clear();
+      await openFree(t, 55);
+      await _press(t, 'cost-service');
+      await t.tap(find.text('Visa').last);
+      await _settle(t);
+      await _press(t, 'cost-line-2');
+      expect(_box(t), '', reason: 'a hotel\'s sum is no visa\'s');
+      await _type(t, '30000');
+      expect(await _say(t), startsWith('Change this cost?'));
+      expect(_onLines(store), ['COST-2 90000 line 3']);
+    });
+
+    testWidgets('the hotel got its cost meanwhile: nothing is changed',
+        (t) async {
+      await openFree(t, 54);
+      await _press(t, 'cost-line-0');
+      await _writer.post(
+          buildCostBill(
+              invoice: _invoice(54, [_hotel('Makkah')]),
+              n: 2,
+              vendorId: _desk.id,
+              vendorName: _desk.name,
+              service: 'hotels',
+              amountPkr: 200000,
+              by: 'other@example.test',
+              approved: true,
+              now: DateTime.now(),
+              note: costLineTag(0, 'Hotel')),
+          logAs: 'entered on another screen');
+      await _settle(t);
+      await _press(t, 'cost-post');
+      expect(_text(t, 'cost-error'), startsWith('Costing already added'));
+      expect(_onLines(store), ['COST-1 240000 no line', 'COST-2 200000 line 1']);
+    });
+  });
+
   // A clerk who keeps pressing, on a line where anything may happen. Every
   // seed is one cost: new, or posted already on a line or on no line. He
   // may change the figure and put a cost from no line on the hotel; the
@@ -641,7 +733,7 @@ void main() {
           await _type(t, '${amount += 1000}');
           log.add('typed $amount');
         }
-        if (!line && begins == 0 && one(3) && _has('cost-line-0')) {
+        if (!line && one(3) && _has('cost-line-0')) {
           await _press(t, 'cost-line-0');
           await t.tap(find.text('Total'));
           await _type(t, '$amount');

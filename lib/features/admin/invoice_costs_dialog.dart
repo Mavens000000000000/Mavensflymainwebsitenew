@@ -362,14 +362,18 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         : _isHotel
         ? _hotelMode
         : HotelRateMode.perPerson;
-    // A cost sent without an answer from no line is put on this line. Any
-    // other pick starts a cost of its own.
-    if (!_sent.any((b) => _lineOf(b) == null) || service != _service) {
+    // The bills behind the form: the posted one being corrected, and what
+    // was sent without an answer. One that stands on no line is put on this
+    // line: saving takes it back and posts it here, or there would be two
+    // bills for one cost. Any other pick starts a cost of its own.
+    final onNoLine =
+        [?_editing?.bill, ..._sent].any((b) => _lineOf(b) == null);
+    if (!onNoLine || service != _service) {
+      // The sum of a posted bill stays with that bill's own line.
+      if (_editing != null) _carried = null;
+      _editing = null;
       _sent.clear();
     }
-    // The sum of a posted bill stays with that bill's own line.
-    if (_editing != null) _carried = null;
-    _editing = null;
     _line = i;
     _other = false;
     _service = service;
