@@ -185,6 +185,10 @@ Future<void> _open(WidgetTester t, Size size) async {
     ),
   ));
   await t.pumpAndSettle();
+  if (size.width < 700) {
+    await t.tap(find.byKey(const ValueKey('posting-more')));
+    await t.pumpAndSettle();
+  }
   await t.ensureVisible(find.byKey(const ValueKey('posting-view-more')));
   await t.pumpAndSettle();
   await t.tap(find.byKey(const ValueKey('posting-view-more')));

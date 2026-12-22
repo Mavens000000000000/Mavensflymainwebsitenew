@@ -46,6 +46,15 @@ class _Shots {
   Finder key(String k) => find.byKey(ValueKey(k));
 
   Future<void> tap(String k) async {
+    // On a phone it may stand behind "More", or in a folded notice.
+    for (final door in ['posting-more', 'posting-sync-alert']) {
+      if (key(k).evaluate().isEmpty && key(door).evaluate().isNotEmpty) {
+        await t.ensureVisible(key(door).last);
+        await t.pumpAndSettle();
+        await t.tap(key(door).last);
+        await t.pumpAndSettle();
+      }
+    }
     await t.ensureVisible(key(k).last);
     await t.pumpAndSettle();
     await t.tap(key(k).last);
@@ -134,8 +143,11 @@ void _each(String what, Future<void> Function(_Shots s) draw,
 
 void main() {
   _each('the hotel list', (s) async {
-    await s.t.ensureVisible(s.key('posting-history-open'));
-    await s.t.pumpAndSettle();
+    if (s.phone) {
+      // The head swiped away: the list has the page to itself.
+      await s.t.dragFrom(s.size.center(Offset.zero), const Offset(0, -690));
+      await s.t.pumpAndSettle();
+    }
     await s.shot('01-hotel-list');
     // On a phone the other columns come with a swipe.
     if (!s.phone) return;
