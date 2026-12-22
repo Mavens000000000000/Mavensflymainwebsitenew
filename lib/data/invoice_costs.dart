@@ -7,7 +7,8 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
-import 'invoice_service_lines.dart' show HotelRateMode;
+import 'invoice_service_lines.dart'
+    show HotelRateMode, isHotelLine, isTransportLine;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -193,6 +194,20 @@ final _privatePart = RegExp(
 /// A part that is nothing but a passport number.
 final _passportLike = RegExp(r'^[a-z]{1,3}\d{5,}$', caseSensitive: false);
 
+/// A passport number typed inside a part: "<name> - ZZ1000001", "<name>
+/// (Passport no. ZZ1000001)". One letter and five digits is a PNR.
+final _passportInside = RegExp(
+    r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*[a-z]{0,3}'
+    r'\d{5,}|\b[a-z]\d{6,}|\b[a-z]{2,3}\d{5,})\b\)?',
+    caseSensitive: false);
+
+/// The Posting Center's visa entry: "Visa: <name>, <passport>,
+/// <nationality>, <expiry>". Its order tells the parts when the facts are
+/// gone (the invoice editor drops them when a title is typed over).
+final _visaEntry = RegExp(
+    r'^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b',
+    caseSensitive: false);
+
 /// The rate we sell at, as every line of a quotation carries it:
 /// " @ SAR 555", " @ SAR 50/night".
 final _ourRate = RegExp(r'\s*@\s*[A-Z]{3}\s*[\d,.]+(?:/night)?');
@@ -212,39 +227,70 @@ String costedLineWords(InvoiceItem item) {
         _passportLike.hasMatch(p);
   }
 
+  String open(String part) {
+    final cut = part.replaceAll(_passportInside, '');
+    return cut == part ? part : cut.replaceFirst(RegExp(r'[\s:]+$'), '');
+  }
+
+  var title = item.title
+      .replaceAll(_ourRate, '')
+      .replaceFirstMapped(_visaEntry, (m) => m[1]!);
+  // A name typed together with its passport stands the same way in the
+  // title: "Umrah visa · <name> - ZZ1000001".
+  for (final typed in _typedNames(item)) {
+    if (_passportTail.hasMatch(typed)) {
+      title = title.replaceAll(typed, _nameIn(typed));
+    }
+  }
   return [
-    for (final part in item.title.replaceAll(_ourRate, '').split(' · '))
+    for (final part in title.split(' · '))
       if (!hidden(part))
         [
           for (final p in part.split(', '))
-            if (!hidden(p)) p,
+            if (!hidden(p)) open(p),
         ].join(', '),
   ].where((part) => part.isNotEmpty).join(' · ').trim();
+}
+
+/// A fact that says who a line is for.
+final _personLabel = RegExp(r'traveller|passenger|pilgrim|guest|^\s*name\s*$',
+    caseSensitive: false);
+
+/// A passport typed after a name, in whatever form, and all that follows
+/// it: "<name> - ZZ…", "<name> ZZ…", "<name>, Passport no: ZZ…".
+final _passportTail = RegExp(
+    r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?'
+    r'\b[a-z]{0,3}\d{5,}\b.*$',
+    caseSensitive: false);
+
+/// What was typed for each traveller of [item]: one row each (a transport
+/// line keeps all its passengers in one fact), up to the first dot.
+List<String> _typedNames(InvoiceItem item) => [
+      for (final d in item.details)
+        if (_personLabel.hasMatch(d.label))
+          for (final row in d.value.split('\n')) row.split(' · ').first.trim(),
+    ];
+
+/// The name in what was typed for a traveller; '' for a passport alone and
+/// for a count ("4 adults").
+String _nameIn(String typed) {
+  final name =
+      typed.toLowerCase().startsWith(RegExp(r'passport\b')) ? '' : typed;
+  final only = name.replaceFirst(_passportTail, '').trim();
+  return only.startsWith(RegExp(r'\d')) ? '' : only;
 }
 
 /// Passenger names written on one invoice line, in entered order.
 /// A traveller fact is written "Name · Passport X · Gender" (the
 /// service form and the import both do), so only its first part is
 /// the name: a passport number or a gender is never a passenger, and
-/// neither belongs on a vendor's statement.
+/// neither belongs on a vendor's statement. A passport typed with the
+/// name in any other form is cut off as well.
 List<String> passengerNamesOnLine(InvoiceItem item) {
   final names = <String>[];
-  for (final d in item.details) {
-    final l = d.label.toLowerCase();
-    final v = d.value.split(' · ').first.trim();
-    if (v.isEmpty ||
-        int.tryParse(v) != null ||
-        v.toLowerCase().startsWith('passport')) {
-      continue;
-    }
-    if ((l.contains('traveller') ||
-            l.contains('passenger') ||
-            l.contains('pilgrim') ||
-            l.contains('guest') ||
-            l == 'name') &&
-        !names.contains(v)) {
-      names.add(v);
-    }
+  for (final typed in _typedNames(item)) {
+    final name = _nameIn(typed);
+    if (name.isNotEmpty && !names.contains(name)) names.add(name);
   }
   return names;
 }
@@ -272,15 +318,8 @@ List<String> costStatementDetails(
     if (working.isNotEmpty) return 'Cost: $working';
     // An old total-only bill: derive the per-pax figure from the
     // costed line so Riyal and PKR still stand together.
-    final persons = indexes.isEmpty
-        ? 0
-        : indexes.fold<int>(
-            0,
-            (sum, i) =>
-                sum +
-                (passengerNamesOnLine(invoice.items[i]).isNotEmpty
-                    ? passengerNamesOnLine(invoice.items[i]).length
-                    : invoice.items[i].qty));
+    final persons = indexes.fold<int>(
+        0, (sum, i) => sum + _personsSharing(invoice.items[i]));
     if (txn.currency != 'PKR' && txn.amountFx > 0) {
       final per = persons > 1
           ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
@@ -307,7 +346,7 @@ List<String> costStatementDetails(
             for (final item in invoice.items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes) _costedServiceLine(invoice.items[i], service),
+      for (final i in indexes) _costedServiceLine(invoice.items, i, service),
     costLine(),
   ];
 }
@@ -318,15 +357,38 @@ List<String> costStatementDetails(
 /// The bare heading alone ("Visa") told a visa vendor nothing about
 /// which visa it was paid for. A title with nothing left to say reads
 /// as the [service] of the cost.
-String _costedServiceLine(InvoiceItem item, String service) {
-  final words =
-      InvoiceItem(title: costedLineWords(item), unitPkr: 0).calculationLabel;
-  final label = words.isEmpty ? service : words;
+String _costedServiceLine(List<InvoiceItem> items, int i, String service) {
+  final item = items[i];
+  final words = costedLineWords(InvoiceItem(
+      title: item.title, unitPkr: 0, details: _factsBehind(items, i)));
+  final label = words.isEmpty
+      ? service
+      : InvoiceItem(title: words, unitPkr: 0).calculationLabel;
   final said = label.toLowerCase();
   return '$label${_namesSuffix([
     for (final n in passengerNamesOnLine(item))
       if (!said.contains(n.toLowerCase())) n,
   ])}';
+}
+
+/// The facts behind line [i]. A service priced by age is one line for the
+/// adults and one for the children, and only the first carries the facts.
+List<ItemDetail> _factsBehind(List<InvoiceItem> items, int i) {
+  String sold(InvoiceItem x) => x.title.split(' · ').take(2).join(' · ');
+  for (var k = i; k >= 0 && sold(items[k]) == sold(items[i]); k--) {
+    if (items[k].details.isNotEmpty) return items[k].details;
+  }
+  return const [];
+}
+
+/// The persons a cost posted as a total is shared over: the travellers
+/// [item] names, else its quantity. A transfer is charged for its vehicle
+/// and a hotel line's quantity is its room nights: 0, no share is told.
+int _personsSharing(InvoiceItem item) {
+  if (isTransportLine(item)) return 0;
+  final named = passengerNamesOnLine(item).length;
+  if (named > 0) return named;
+  return isHotelLine(item) ? 0 : item.qty;
 }
 
 String _namesSuffix(List<String> names) {

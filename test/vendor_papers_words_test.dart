@@ -23,6 +23,7 @@ import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/pilgrims.dart';
+import 'package:mavensfly/data/pricing_basis.dart';
 import 'package:mavensfly/data/service_entry_types.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart' as invoices;
 import 'package:mavensfly/features/admin/admin_providers.dart';
@@ -219,17 +220,31 @@ final _transportForm = transportLine(
     ratePkr: 30000);
 
 /// A booking's visa: its form puts the nationality in the line's title.
-final _bookingVisa = bookings
-    .bookingInvoiceLines(const ConfirmedBooking(number: 'MF-BKG-1', components: [
-  BookingComponent(id: 'c1', kind: 'visa', pax: 1, sellPkr: 50050, fields: {
-    'visaType': 'Umrah',
-    'country': 'Saudi Arabia',
-    'nationality': 'Pakistani',
-    'passportNumber': 'ZZ1000008',
-    'passportExpiry': '2031-04-04',
-    'travellers': 'Test Traveller Eight · Passport ZZ1000008 · Male',
-  }),
-])).single;
+/// Priced by age it is one line for the adult and one for the child, and
+/// only the first of them carries the facts.
+List<InvoiceItem> _bookingVisa({bool byAge = false}) => bookings
+        .bookingInvoiceLines(ConfirmedBooking(number: 'MF-BKG-1', components: [
+      BookingComponent(
+          id: 'c1',
+          kind: 'visa',
+          pax: 1,
+          sellPkr: byAge ? 80000 : 50050,
+          fields: {
+            'visaType': 'Umrah',
+            'country': 'Saudi Arabia',
+            'nationality': 'Pakistani',
+            'passportNumber': 'ZZ1000008',
+            'passportExpiry': '2031-04-04',
+            'travellers': 'Test Traveller Eight · Passport ZZ1000008 · Male',
+            if (byAge) ...{
+              'sellBasis_basis': kPaxTypeBasis.id,
+              for (final ((n, rate, _, _), many, price) in [
+                (kPaxTypes[0], '1', '50000'),
+                (kPaxTypes[1], '1', '30000'),
+              ]) ...{'sellBasis_$n': many, 'sellBasis_$rate': price},
+            },
+          }),
+    ]));
 
 Future<_Papers> _statement(
     WidgetTester t, List<InvoiceDoc> loaded, List<FinTxn> txns) async {
@@ -299,7 +314,8 @@ void main() {
       _invoice('A', [_addTravellers('Test Traveller One', 'ZZ1000001')]),
       _invoice('B', [_billTravellers('Test Traveller Two', 'ZZ1000002')]),
       _invoice('C', [_addEntry('Test Traveller Three', 'ZZ1000003')]),
-      _invoice('H', [_bookingVisa]),
+      _invoice('H', _bookingVisa()),
+      _invoice('I', _bookingVisa(byAge: true)),
     ];
     final papers = await _statement(
         t, docs, [for (final d in docs) ...await _costs(d, persons: 1)]);
@@ -310,6 +326,8 @@ void main() {
     expect(_service(excel['MF-INV-C-COST-1']!), 'Visa: Test Traveller Three');
     expect(_service(excel['MF-INV-H-COST-1']!),
         'Visa — Umrah, Saudi Arabia · 1 traveller — Test Traveller Eight');
+    expect(_service(excel['MF-INV-I-COST-2']!),
+        'Visa — Umrah, Saudi Arabia · 1 child (per child)');
     final pdf = _pdf(papers);
     for (final paper in [excel.values.join('\n'), ?pdf]) {
       for (final leak in [
@@ -344,6 +362,55 @@ void main() {
         expect(paper, isNot(contains(leak)), reason: leak);
       }
       expect(paper, contains('SAR 470 per person × 2 persons'));
+    }
+  });
+
+  testWidgets('every traveller by name, and a passport typed with a name in '
+      'any form stays off', (t) async {
+    // The form's box asks for "names and passport numbers"; only its hint
+    // shows the dot.
+    final typed = _visaForm('Test Traveller One - ZZ1000001\n'
+        'Test Traveller Two ZZ1000002\n'
+        'Test Traveller Three, Passport ZZ1000003\n'
+        'Test Traveller Four (ZZ1000004)\n'
+        'Test Traveller Five · Passport ZZ1000005 · Male');
+    // "Type the travellers" wants a comma; without one the passport is
+    // taken as part of the name, and so stands in the line's title too.
+    final [dash, digits] = invoices.parseTypedTravellers(
+        'Test Traveller Eight - ZZ1000008\nTest Traveller Nine 123456789');
+    final docs = [
+      _invoice('F', [typed]),
+      _invoice('G', [_transportForm]),
+      _invoice('J', [_addTravellers(dash.name, dash.passport)]),
+      _invoice('K', [_addEntry(digits.name, 'ZZ1000009')]),
+    ];
+    final txns = [for (final d in docs) ...await _costs(d, persons: 1)];
+    final papers = await _statement(t, docs, txns);
+    final excel = _excel(papers);
+    expect(
+        _service(excel['MF-INV-F-COST-1']!),
+        'Visa — Umrah Visa · Saudi Arabia — Test Traveller One, '
+        'Test Traveller Two, Test Traveller Three, Test Traveller Four, '
+        'Test Traveller Five');
+    expect(
+        _service(excel['MF-INV-G-COST-1']!),
+        'Transport — JED to Makkah · GMC — Test Traveller Six, '
+        'Test Traveller Seven');
+    expect(_service(excel['MF-INV-J-COST-1']!),
+        'Umrah visa — Test Traveller Eight');
+    expect(_service(excel['MF-INV-K-COST-1']!), 'Visa: Test Traveller Nine');
+    // The Passenger column of the screen says the same names.
+    expect([for (final x in txns) costPassengerNames(x, docs)], [
+      'Test Traveller One, Test Traveller Two, Test Traveller Three, '
+          'Test Traveller Four, Test Traveller Five',
+      'Test Traveller Six, Test Traveller Seven',
+      'Test Traveller Eight',
+      'Test Traveller Nine',
+    ]);
+    for (final paper in [excel.values.join('\n'), ?_pdf(papers)]) {
+      for (final leak in ['ZZ100', '123456789', 'Passport', 'Male']) {
+        expect(paper, isNot(contains(leak)), reason: leak);
+      }
     }
   });
 }

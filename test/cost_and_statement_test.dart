@@ -9,6 +9,7 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/agent_statement.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
@@ -201,6 +202,70 @@ void main() {
       ]) {
         expect(stmt, isNot(contains(leak)), reason: leak);
       }
+    });
+
+    test('a bill with only its total is shared over the travellers it '
+        'names, never over vehicles or room nights', () {
+      // Bills from before the working was written on them, and those of
+      // Posting Center's Add entry, carry the total alone.
+      String cost(InvoiceItem item, String service, num pkr) {
+        final inv = InvoiceDoc(
+            id: 'inv9',
+            number: 'MF-INV-9',
+            customerName: 'Sample Agency',
+            phone: '',
+            dept: 'umrah',
+            items: [item]);
+        final bill = buildCostBill(
+            invoice: inv,
+            n: 1,
+            vendorId: 'VE3',
+            vendorName: 'ZZ Test Desk',
+            service: service,
+            amountPkr: pkr,
+            by: 'acc@example.test',
+            approved: true,
+            now: _now,
+            note: costLineTag(0, item.title));
+        return costStatementDetails(bill, [inv]).last;
+      }
+
+      const two = 'Test Traveller One · Passport ZZ1000001 · Male\n'
+          'Test Traveller Two · Passport ZZ1000002 · Female';
+      expect(
+          cost(
+              visaLine(
+                  visaType: 'Umrah Visa',
+                  country: 'Saudi Arabia',
+                  travellers: 2,
+                  travellerNames: two,
+                  feePkr: 50000),
+              'visas',
+              72380),
+          'Cost: PKR 36,190 per person × 2 persons = PKR 72,380');
+      // A transfer is charged for its vehicle, however many ride in it.
+      expect(
+          cost(
+              transportLine(
+                  route: 'JED to Makkah',
+                  vehicle: 'GMC',
+                  passengers: two,
+                  ratePkr: 30000),
+              'transport',
+              20000),
+          'Cost: PKR 20,000');
+      InvoiceItem hotel({int children = 0}) => hotelLine(
+          hotel: 'Sample Hotel',
+          city: 'Makkah',
+          checkIn: DateTime(2027, 1, 10),
+          checkOut: DateTime(2027, 1, 20),
+          rooms: 2,
+          guests: 4,
+          children: children,
+          ratePerNightPkr: 20000);
+      // Two rooms for ten nights are not twenty persons.
+      expect(cost(hotel(), 'hotels', 240000), 'Cost: PKR 240,000');
+      expect(cost(hotel(children: 1), 'hotels', 240000), 'Cost: PKR 240,000');
     });
 
     test('a foreign bill keeps the amount, the rate and the rupees apart',
