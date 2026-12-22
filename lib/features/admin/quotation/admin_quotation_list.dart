@@ -1172,11 +1172,13 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
 
     final tiles = [
+      // The figure counts saved drafts only; the autosaved ones on this
+      // computer are said beside it, not as part of it ("0, incl. 6"
+      // was wrong: release 23 review, minor 4a).
       stat('Drafts', drafts,
           caption: _autosaves.isEmpty
               ? 'not sent'
-              : 'incl. ${_autosaves.length} autosaved '
-                  '${_autosaves.length == 1 ? 'draft' : 'drafts'}',
+              : 'and ${_autosaves.length} autosaved',
           color: cc.textSecondary,
           icon: Icons.edit_note_outlined,
           status: QuotationStatus.draft),
