@@ -4630,8 +4630,9 @@ Future<void> showInvoiceEditor(
                 // The document itself did not save. Re-arm the button —
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
-                // A refusal in words is told in its words.
-                final why = e is StateError ? e.message : '$e';
+                // A refusal in words is told in its words; a denial and
+                // a lost connection in plain words, not the database's.
+                final why = failureText(e);
                 setLocal(() {
                   saving = false;
                   showFormError(why.startsWith('Nothing was saved')

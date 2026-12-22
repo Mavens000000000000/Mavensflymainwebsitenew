@@ -2,6 +2,8 @@
 // the Invoices list and its side panel, every place a ledger entry can be
 // voided or edited, the note dialog, the posting queue and the invoice
 // editor (owner, 21 Dec).
+import 'package:cloud_firestore/cloud_firestore.dart'
+    show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,8 @@ import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/console_components.dart'
     show MoneyField;
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart'
+    show deniedWords;
 
 import 'support/excess_books.dart';
 import 'support/shots.dart' show loadConsoleFonts;
@@ -930,6 +934,44 @@ void main() {
         await confirm(t);
         expect(b.repo.calls, hasLength(2));
         expect(uses.single.single.name, 'Bilal Ahmed');
+      });
+    });
+
+    testWidgets('a save the database denies, or cannot reach, is refused in '
+        'plain words, and what was typed stays', (t) async {
+      final b = ExcessBooks();
+      await FakeServer().run(() async {
+        await open(t, b);
+        await typePaid(t, '290,000');
+        clearMessages(t);
+        await save(t);
+        b.repo.refuses = FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+            message: 'Missing or insufficient permissions.');
+        await confirm(t);
+        // Not the database's "[cloud_firestore/permission-denied] Missing
+        // or insufficient permissions." (release 24 screens review, the
+        // editor probe): the standard sentence, in the form.
+        expect(find.text('Invoice not saved: $deniedWords'), findsOneWidget);
+        expect(find.textContaining('permission-denied'), findsNothing);
+        final paid = find.descendant(
+            of: find.widgetWithText(MoneyField, 'Paid amount (advance)'),
+            matching: find.byType(TextField));
+        expect(t.widget<TextField>(paid).controller!.text, '290,000');
+        clearMessages(t);
+        await save(t);
+        b.repo.refuses = FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'unavailable',
+            message: 'The service is currently unavailable.');
+        await confirm(t);
+        expect(
+            find.text('Invoice not saved: The connection failed. Check the '
+                'connection, then look whether the change went through '
+                'before trying again.'),
+            findsOneWidget);
+        expect(t.widget<TextField>(paid).controller!.text, '290,000');
       });
     });
   });
