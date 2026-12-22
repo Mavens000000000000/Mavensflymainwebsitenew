@@ -163,6 +163,37 @@ final _riyals = <FinTxn>[
           'paid at 75.0'),
 ];
 
+// A vendor billed in riyals whose bill stands on the customer's invoice:
+// his statement printed in SAR is his paper in SAR, nothing of ours.
+const _sar = Party(
+    id: 'v4', name: 'Sample Riyal Visas', type: 'vendor', code: 'VN-9004');
+final _sarBooks = <FinTxn>[
+  _tx('q1', VoucherType.bill, 2, 'cos_visas', 'ap', 34650,
+      party: 'v4',
+      ref: '$_no-COST-2',
+      invoiceId: 'inv1',
+      desc: 'Cost of invoice $_no — Visa — Sample Riyal Visas — Line 1: '
+          'Umrah visa — Sample Traveller One — SAR 450 per person × 1 '
+          'person = SAR 450 at 77 = PKR 34,650 — customer paid 45000, '
+          'our margin 7000',
+      sar: 450,
+      rate: 77),
+  _tx('q2', VoucherType.payment, 6, 'ap', 'bank', 22500,
+      party: 'v4',
+      ref: 'MF-VPV-261206-0003',
+      desc: 'Payment to Sample Riyal Visas against $_no-COST-2 · '
+          'SAR 300 at ROE 75.0 · SAR 150 still outstanding · via JazzCash · '
+          'Ref: TX7654321',
+      sar: 300,
+      rate: 75),
+];
+
+// Money the vendor gave back: on his papers a refund received, never a
+// "Customer Receipt".
+final _refund = _tx('rf', VoucherType.receipt, 7, 'bank', 'ap', 5000,
+    ref: 'MF-RCV-261207-0001',
+    desc: 'Refund from Sample Vendor Zed · via Bank · Ref: RT998877');
+
 const _ceo = StaffMember(
     email: 'ceo@example.test', name: 'CEO', department: Department.superAdmin);
 const _fin = FinanceUser(email: 'ceo@example.test', admin: true);
@@ -192,7 +223,7 @@ Future<void> _fonts() async {
 }
 
 Future<void> _pump(WidgetTester t, Widget child, Size size,
-    {List<FinTxn>? books}) async {
+    {List<FinTxn>? books, List<Party>? parties}) async {
   await t.runAsync(_fonts);
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -203,8 +234,8 @@ Future<void> _pump(WidgetTester t, Widget child, Size size,
       finPermsProvider.overrideWithValue(_fin),
       finTxnsProvider
           .overrideWith((ref) => Stream.value(books ?? [..._books, ..._riyals])),
-      partiesProvider.overrideWith(
-          (ref) => Stream.value(const [_vendor, _long, _customer, _riyal])),
+      partiesProvider.overrideWith((ref) => Stream.value(
+          parties ?? const [_vendor, _long, _customer, _riyal])),
       invoicesProvider.overrideWith((ref) => Stream.value([_invoice])),
       finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
       docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
@@ -360,6 +391,31 @@ void main() {
         t, find.byKey(const ValueKey('statement-entry-download')));
     expect(voucher, isNot(matches(RegExp(r'\b[Gg]ain\b'))));
     expect(voucher, contains('Exchange rate difference'));
+  });
+
+  testWidgets('a vendor\'s statement printed in riyals is his paper in '
+      'riyals: no rupee figure, nothing of ours', (t) async {
+    await _pump(t, const StatementBody(fixedParty: _sar),
+        const Size(1700, 1000),
+        books: [..._books, ..._sarBooks],
+        parties: const [_vendor, _long, _customer, _riyal, _sar]);
+    // Our screen keeps the customer.
+    expect(_rows(t).map((l) => l.details).join('\n'),
+        contains('Sample Customer Xen'));
+    await t.tap(find.byKey(const ValueKey('statement-print-currency')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('SAR').last);
+    await t.pumpAndSettle();
+    final pdf = await _file(t, find.text('Download statement'));
+    for (final s in _secret) {
+      expect(pdf, isNot(contains(s)), reason: '"$s" is in the file:\n$pdf');
+    }
+    expect(pdf, contains('All amounts are in SAR'));
+    expect(pdf, contains('Umrah visa — Sample Traveller One'));
+    expect(pdf, contains('SAR 450 per person'));
+    expect(pdf, contains('via JazzCash'));
+    expect(pdf, isNot(contains('PKR')), reason: pdf);
+    expect(pdf, isNot(matches(RegExp(r'Rs\.? ?\d'))), reason: pdf);
   });
 
   testWidgets('a customer\'s statement is what it was', (t) async {
@@ -594,7 +650,8 @@ void main() {
 
   testWidgets('the ledger of one vendor as a file says what his statement '
       'says; the screen keeps the customer', (t) async {
-    await _pump(t, const GeneralLedgerScreen(), const Size(1700, 1400));
+    await _pump(t, const GeneralLedgerScreen(), const Size(1700, 1400),
+        books: [..._books, ..._riyals, _refund]);
     await _ledgerOf(t, 'v1');
     expect(find.textContaining('our margin 7000'), findsWidgets);
     final excel = await _file(t, find.byKey(const ValueKey('gl-export')));
@@ -606,6 +663,11 @@ void main() {
         expect(file, isNot(contains(s)), reason: '"$s" is in the file');
       }
       expect(file, contains('Umrah visa — Sample Traveller One'));
+      // His refund carries the statement's word, and the file names no
+      // member of our staff.
+      expect(file, contains('Refund received'));
+      expect(file, isNot(contains('Customer Receipt')));
+      expect(file, isNot(contains('by CEO')));
     }
     // A customer's ledger is ours alone, and is what it was.
     await _ledgerOf(t, 'c1');

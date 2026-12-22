@@ -27,7 +27,6 @@ import '../../data/invoice_service_lines.dart'
 import '../../data/invoice_costs.dart'
     show
         costLineIndexOf,
-        costStatementDetails,
         costWorkingWords,
         invoiceOfCost,
         kCostServices,
@@ -1889,6 +1888,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // A vendor bill's reference is `<invoice>-COST-<n>`, never the
     // invoice number: resolve the linked invoice so Costs and
     // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
+    // A vendor bill's words, read with the other costs of its invoice, as
+    // the statement and the entry window read them.
+    final costWords = VendorBook(docs, all).screenWords(t);
     InvoiceDoc? doc = linkedInvoiceOf(t, docs);
     if (doc == null) {
       for (final x in docs) {
@@ -2103,9 +2105,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (costStatementDetails(t, docs).isNotEmpty) ...[
+                if (costWords.isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in costStatementDetails(t, docs))
+                  for (final line in costWords)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2126,8 +2128,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
                 DetailRow(
                     'Narration',
-                    costStatementDetails(t, docs).isNotEmpty
-                        ? costStatementDetails(t, docs).join('\n')
+                    costWords.isNotEmpty
+                        ? costWords.join('\n')
                         : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
@@ -4925,17 +4927,23 @@ class _PartyStatementDialog extends ConsumerWidget {
               'Statement of Account — ${party.name} '
               '(${Party.labelFor(party.type)})',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              // A row is never cut by the end of a page, so a long
-              // entry takes several.
-              [
-                for (final r in fileRows)
-                  for (final (i, words)
-                      in statementBlocks(r[1], most: 1200).indexed)
-                    i == 0 ? [r[0], words, r[2], r[3]] : ['', words, '', ''],
-              ],
-              // Without them a long entry left the date and the amounts
-              // one letter wide.
-              widths: const [70, 0, 90, 90],
+              // A vendor's paper: a row is never cut by the end of a
+              // page, so a long entry takes several, and fixed widths
+              // keep the date and the amounts whole. A customer's and an
+              // agent's window prints as it did.
+              party.type == 'vendor'
+                  ? [
+                      for (final r in fileRows)
+                        for (final (i, words)
+                            in statementBlocks(r[1], most: 1200).indexed)
+                          i == 0
+                              ? [r[0], words, r[2], r[3]]
+                              : ['', words, '', ''],
+                    ]
+                  : fileRows,
+              widths: party.type == 'vendor'
+                  ? const [70, 0, 90, 90]
+                  : const [],
               note: 'Closing balance: ${_rs(balance)}',
               signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),

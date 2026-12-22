@@ -215,6 +215,15 @@ const _accounts = StaffMember(
 
 // ── A made-up server ────────────────────────────────────────────────────
 
+class _BillsApi implements BookingCostsApi {
+  @override
+  Future<List<VendorBill>> billTrail(
+          {String vendorId = '', bool open = false}) async =>
+      const [];
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 typedef _Call = ({String method, String path, Map<String, dynamic>? body});
 
 class _Server {
@@ -328,6 +337,7 @@ Future<_Server> _pump(WidgetTester t,
       bookingCostsVisibleProvider.overrideWithValue(costsVisible),
       postingSummaryProvider.overrideWith((ref) async => summary),
       costingCleanupProvider.overrideWithValue(CostingCleanupApi(s.send)),
+      bookingCostsApiProvider.overrideWithValue(_BillsApi()),
     ],
     child: MaterialApp(
       scaffoldMessengerKey: rootMessengerKey,
@@ -340,190 +350,21 @@ Future<_Server> _pump(WidgetTester t,
   return s;
 }
 
-Future<void> _standardCosts(WidgetTester t) async {
-  await t.tap(find.text('Standard costs'));
-  await t.pumpAndSettle();
-}
-
-FilledButton _confirm(WidgetTester t) =>
-    t.widget(find.byKey(const ValueKey('costing-delete-confirm')));
-
 void main() {
-  group('Standard costs', () {
-    testWidgets(
-        'the CEO sees delete, website-import and removed rows; a rate shows '
-        'its service; a hidden row is gone', (t) async {
+  group('Costing report (Standard costs system removed, owner 22 Dec)', () {
+    testWidgets('no standard costs, no website packages, report tab there',
+        (t) async {
       await _pump(t, me: _ceo());
-      await _standardCosts(t);
-      expect(t.takeException(), isNull);
-      expect(
-          find.textContaining('Standard costs is a reference price list for '
-              'website packages and rates. It does not post to the books.'),
+      expect(find.text('Standard costs'), findsNothing);
+      expect(find.text('Remove website-import rows'), findsNothing);
+      await t.tap(find.text('Costing report'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('costing-report-vendor')),
           findsOneWidget);
-      expect(find.byKey(const ValueKey('costing-delete-package-umrah-economy-15')),
+      expect(find.byKey(const ValueKey('costing-report-excel')),
           findsOneWidget);
-      expect(find.byKey(const ValueKey('costing-delete-rate-r1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('costing-delete-seed')), findsOneWidget);
-      expect(find.byKey(const ValueKey('costing-removed')), findsOneWidget);
-      // A rate is named with its service, not "Per night" alone.
-      expect(find.text('${_hotelA.name} — Per night'), findsOneWidget);
-      expect(find.text('Per night'), findsNothing);
-      // Hidden on the website, still on this list.
-      expect(find.text('Hidden on website · Website rate · Makkah'),
+      expect(find.byKey(const ValueKey('costing-report-pdf')),
           findsOneWidget);
-      // Taken off the list by the CEO: gone, and the others stay.
-      expect(find.byKey(const ValueKey('costing-row-package-umrah-vip-7')),
-          findsNothing);
-      expect(find.byKey(const ValueKey('costing-row-package-family-umrah-21')),
-          findsOneWidget);
-      // The margin is of the one costed row (285,000 less 250,000), not
-      // the selling price of every row with no cost.
-      expect(find.text('1/6 costed · margin Rs 35,000'), findsOneWidget);
-    });
-
-    testWidgets('an Accounts login sees none of the CEO controls', (t) async {
-      await _pump(t, me: _accounts);
-      await _standardCosts(t);
-      expect(t.takeException(), isNull);
-      expect(find.byKey(const ValueKey('costing-row-package-umrah-economy-15')),
-          findsOneWidget);
-      expect(find.byKey(const ValueKey('costing-delete-package-umrah-economy-15')),
-          findsNothing);
-      expect(find.byKey(const ValueKey('costing-delete-seed')), findsNothing);
-      expect(find.byKey(const ValueKey('costing-removed')), findsNothing);
-      expect(find.byIcon(Icons.delete_outline), findsNothing);
-    });
-
-    testWidgets(
-        'one row: a dry run first; Delete everywhere needs DELETE typed; the '
-        'real call carries the right body', (t) async {
-      final s = await _pump(t, me: _ceo());
-      await _standardCosts(t);
-      await t.tap(
-          find.byKey(const ValueKey('costing-delete-package-umrah-economy-15')));
-      await t.pumpAndSettle();
-      expect(s.calls, hasLength(1));
-      expect(s.calls.single.method, 'POST');
-      expect(s.calls.single.path, '/admin/costing/delete');
-      expect(s.calls.single.body, {
-        'items': [
-          {'type': 'package', 'id': 'umrah-economy-15'},
-        ],
-        'mode': 'costing',
-        'dryRun': true,
-        'reason': '',
-      });
-      // Where it is used, from the dry run.
-      for (final w in [
-        'On the website',
-        'In the invoice Umrah form',
-        'Has a Google page',
-        '2 website bookings name it',
-        '1 enquiry names it',
-      ]) {
-        expect(find.text(w), findsOneWidget, reason: w);
-      }
-      // Remove from Service Costing is the default and needs no word.
-      expect(_confirm(t).onPressed, isNotNull);
-      expect(find.text('Remove from Service Costing'), findsWidgets);
-      await t.tap(find.byKey(const ValueKey('costing-delete-everywhere')));
-      await t.pumpAndSettle();
-      expect(_confirm(t).onPressed, isNull);
-      await t.enterText(find.byKey(const ValueKey('costing-delete-word')), 'delete');
-      await t.pump();
-      expect(_confirm(t).onPressed, isNull);
-      await t.enterText(find.byKey(const ValueKey('costing-delete-word')), 'DELETE');
-      await t.enterText(
-          find.byKey(const ValueKey('costing-delete-reason')), 'Website sample');
-      await t.pump();
-      expect(_confirm(t).onPressed, isNotNull);
-      expect(s.calls, hasLength(1), reason: 'nothing sent before the press');
-      await t.tap(find.byKey(const ValueKey('costing-delete-confirm')));
-      await t.pumpAndSettle();
-      expect(s.calls, hasLength(2));
-      expect(s.calls.last.body, {
-        'items': [
-          {'type': 'package', 'id': 'umrah-economy-15'},
-        ],
-        'mode': 'everywhere',
-        'dryRun': false,
-        'confirm': 'DELETE',
-        'reason': 'Website sample',
-      });
-      expect(find.byType(CostingDeleteDialog), findsNothing);
-      expect(find.text('Deleted 1. A copy of each is kept.'), findsOneWidget);
-      await t.pump(const Duration(seconds: 4));
-    });
-
-    testWidgets(
-        'website-import rows: changed rows are listed but not ticked; the '
-        'default removes from Service Costing only', (t) async {
-      final s = await _pump(t, me: _ceo());
-      await _standardCosts(t);
-      // Economy and Executive Umrah, and two imported hotel rates. VIP is
-      // off the list already; the staff package is not the import's.
-      expect(find.text('Remove website-import rows (4)'), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('costing-delete-seed')));
-      await t.pumpAndSettle();
-      expect(
-          [for (final i in s.calls.single.body!['items'] as List) (i as Map)['id']],
-          ['umrah-economy-15', 'umrah-executive-10', 'r1', 'r2']);
-      bool? ticked(String key) =>
-          t.widget<Checkbox>(find.byKey(ValueKey('costing-delete-tick-$key'))).value;
-      expect(ticked('package-umrah-economy-15'), isTrue);
-      expect(ticked('package-umrah-executive-10'), isFalse);
-      expect(ticked('rate-r1'), isTrue);
-      expect(ticked('rate-r2'), isFalse);
-      expect(find.textContaining('Changed since the import'), findsNWidgets(2));
-      await t.tap(find.byKey(const ValueKey('costing-delete-confirm')));
-      await t.pumpAndSettle();
-      expect(s.calls.last.body, {
-        'items': [
-          {'type': 'package', 'id': 'umrah-economy-15'},
-          {'type': 'rate', 'id': 'r1'},
-        ],
-        'mode': 'costing',
-        'dryRun': false,
-        'confirm': 'DELETE',
-        'reason': '',
-      });
-      expect(find.text('Removed 2. A copy of each is kept.'), findsOneWidget);
-      await t.pump(const Duration(seconds: 4));
-    });
-
-    testWidgets('a refused delete is said in plain words and the dialog stays',
-        (t) async {
-      final s = _Server()..realStatus = 403;
-      await _pump(t, me: _ceo(), server: s);
-      await _standardCosts(t);
-      await t.tap(find.byKey(const ValueKey('costing-delete-rate-r1')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('costing-delete-confirm')));
-      await t.pumpAndSettle();
-      expect(find.byType(CostingDeleteDialog), findsOneWidget);
-      expect(find.text('Only the CEO can do this. Nothing was changed.'),
-          findsOneWidget);
-    });
-
-    testWidgets('Removed rows lists the server copies and puts one back',
-        (t) async {
-      final s = await _pump(t, me: _ceo());
-      await _standardCosts(t);
-      await t.tap(find.byKey(const ValueKey('costing-removed')));
-      await t.pumpAndSettle();
-      expect(s.calls.single.method, 'GET');
-      expect(s.calls.single.path, '/admin/costing/removed');
-      expect(find.text('VIP Umrah Package'), findsOneWidget);
-      // The day in Lahore, not the UTC day.
-      expect(find.textContaining('Removed from Service Costing · 2026-12-19'),
-          findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('costing-restore-rec-1')));
-      await t.pumpAndSettle();
-      expect(s.calls[1].path, '/admin/costing/restore');
-      expect(s.calls[1].body, {'recordId': 'rec-1'});
-      expect(find.text('Nothing has been removed.'), findsOneWidget);
-      expect(find.text('Put back: VIP Umrah Package.'), findsOneWidget);
-      await t.pump(const Duration(seconds: 4));
     });
   });
 
@@ -613,11 +454,7 @@ void main() {
     t.view.physicalSize = const Size(390, 1400);
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
-    await _standardCosts(t);
-    expect(t.takeException(), isNull);
-    await t.tap(find.byKey(const ValueKey('costing-delete-seed')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('costing-delete-everywhere')));
+    await t.tap(find.text('Costing report'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
   });

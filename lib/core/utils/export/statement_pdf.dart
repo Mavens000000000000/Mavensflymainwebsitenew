@@ -187,7 +187,6 @@ Future<void> downloadPartyStatementPdf({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
-  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -200,7 +199,6 @@ Future<void> downloadPartyStatementPdf({
     fx: fx,
     subHead: subHead,
     printCurrency: printCurrency,
-    printRate: printRate,
     docSettings: docSettings,
   );
   await deliverPdf(bytes, 'statement-${party.name}');
@@ -220,7 +218,6 @@ Future<void> openPartyStatementPdfInTab({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
-  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -233,7 +230,6 @@ Future<void> openPartyStatementPdfInTab({
     fx: fx,
     subHead: subHead,
     printCurrency: printCurrency,
-    printRate: printRate,
     docSettings: docSettings,
   );
   await previewPdf(bytes, 'statement-${party.name}');
@@ -924,6 +920,29 @@ String _groupSentence(_ServiceGroup g) {
   return parts.isEmpty ? '$head.' : '$head — ${parts.join(', ')}.';
 }
 
+
+/// The detail of an entry with every rupee figure taken out, for a
+/// statement printed in the currency the entry was recorded in: the
+/// SAR working stays ("SAR 310 x 2 = SAR 620"), the rupee equivalent
+/// and the rate it was converted at do not (owner, 22 Dec).
+String stripRupeeFigures(String details) {
+  var out = details
+      .replaceAll(
+          RegExp(r'\(?\b(?:PKR|Rs\.?)\s*[\d,]+(?:\.\d+)?\)?'), '')
+      .replaceAll(RegExp(r'@\s*[\d,]+(?:\.\d+)?'), '')
+      .replaceAll(RegExp(r'\(\s*\)'), '')
+      .replaceAll(RegExp(r'\s*=\s*(?=[\n\).,;]|$)'), '')
+      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+      .replaceAll(RegExp(r' \n'), '\n');
+  return out.trim();
+}
+
+/// The paper of a vendor's entry on a SAR print: his own words, with the
+/// rupee figures taken out as [stripRupeeFigures] takes them out of the
+/// details. Null stays null (a customer's or an agent's line).
+String Function()? _withoutRupees(String Function()? paperOf) =>
+    paperOf == null ? null : () => stripRupeeFigures(paperOf());
+
 Future<Uint8List> buildPartyStatementPdfBytes({
   required Party party,
   required DateTime from,
@@ -936,32 +955,41 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
-  double printRate = 0,
 }) async {
-  // Printed in another currency: every rupee figure is divided by the
-  // rate the operator gave. The ledger is untouched; this is a print.
-  final converted = printCurrency != 'PKR' && printRate > 0;
-  final cur = converted ? printCurrency : 'Rs';
-  if (converted) {
-    num c(num v) => money2(v / printRate);
-    opening = c(opening);
-    aging = [for (final a in aging) c(a)];
+  // Printed in the currency the entries were recorded in (owner,
+  // 22 Dec): a SAR statement shows the actual SAR amount of every
+  // SAR entry, opening to closing, and no rupee figure anywhere.
+  // Nothing is converted at a typed rate — the old "PKR per 1 SAR"
+  // option divided the rupee ledger by a rate and printed figures
+  // that were on no entry. Entries recorded in rupees only are not
+  // in this statement; the note under the heading says how many.
+  final nativeFx =
+      printCurrency != 'PKR' && fx != null && fx.currency == printCurrency;
+  final cur = nativeFx ? printCurrency : 'Rs';
+  var otherCurrencyEntries = 0;
+  if (nativeFx) {
+    otherCurrencyEntries = fx.pkrOnly;
+    opening = fx.opening;
+    var bal = opening;
     lines = [
       for (final l in lines)
-        StatementLine(
-          date: l.date,
-          voucherLabel: l.voucherLabel,
-          ref: l.ref,
-          details: l.details,
-          paperOf: l.paperOf,
-          debit: c(l.debit),
-          credit: c(l.credit),
-          balance: c(l.balance),
-          invoiceNo: l.invoiceNo,
-          passenger: l.passenger,
-          service: l.service,
-          payRef: l.payRef,
-        ),
+        if (l.fx != null && !l.fxPosting)
+          StatementLine(
+            date: l.date,
+            voucherLabel: l.voucherLabel,
+            ref: l.ref,
+            details: stripRupeeFigures(l.details),
+            // A vendor's PDF prints his paper, not [details]: on a SAR
+            // print the paper loses its rupee figures the same way.
+            paperOf: _withoutRupees(l.paperOf),
+            debit: l.fx! > 0 ? l.fx! : 0,
+            credit: l.fx! < 0 ? -l.fx! : 0,
+            balance: bal += l.fx!,
+            invoiceNo: l.invoiceNo,
+            passenger: l.passenger,
+            service: l.service,
+            payRef: l.payRef,
+          ),
     ];
     fx = null;
   }
@@ -1364,11 +1392,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ),
-        if (converted) ...[
+        if (nativeFx) ...[
           pw.SizedBox(height: 6),
           pw.Text(
-            'All amounts are shown in $printCurrency, converted from '
-            'Pakistani rupees at Rs ${printRate == printRate.roundToDouble() ? printRate.toStringAsFixed(0) : printRate} per $printCurrency 1.',
+            'All amounts are in $printCurrency, exactly as recorded '
+            'on each entry.'
+            '${otherCurrencyEntries == 0 ? '' : ' $otherCurrencyEntries ${otherCurrencyEntries == 1 ? 'entry' : 'entries'} recorded in another currency ${otherCurrencyEntries == 1 ? 'is' : 'are'} not in this statement.'}',
             style: pw.TextStyle(fontSize: 8, color: _grey),
           ),
         ],
@@ -1384,7 +1413,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             party.isReceivable ? 'RECEIVED' : 'PAID',
             '$cur ${_rs(totalCredit)}'
           ),
-          ('CLOSING', '$cur ${_rs(closing)}'),
+          // An advance is written as the heading writes it: a positive
+          // figure under its own name, not a closing in brackets.
+          (
+            advance ? 'ADVANCE' : 'CLOSING',
+            '$cur ${_rs(advance ? -closing : closing)}'
+          ),
         ]),
         if (fx != null) ...[
           pw.SizedBox(height: 10),
@@ -1397,7 +1431,13 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             if (refundedFx != 0)
               ('REFUNDED (${fx.currency})', '${fx.currency} ${_rs(refundedFx)}'),
             ('PAID (${fx.currency})', '${fx.currency} ${_rs(fx.paid)}'),
-            ('CLOSING (${fx.currency})', '${fx.currency} ${_rs(fx.closing)}'),
+            (
+              advance && fx.closing < 0
+                  ? 'ADVANCE (${fx.currency})'
+                  : 'CLOSING (${fx.currency})',
+              '${fx.currency} '
+                  '${_rs(advance && fx.closing < 0 ? -fx.closing : fx.closing)}'
+            ),
           ]),
           if (fx.pkrOnly > 0) ...[
             pw.SizedBox(height: 4),
@@ -1448,6 +1488,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ),
+        if (!nativeFx) ...[
         pw.SizedBox(height: 12),
         // Aging strip (receivables view of the closing balance).
         pw.Text(
@@ -1502,6 +1543,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               ),
           ],
         ),
+        ],
         pw.SizedBox(height: 10),
         // Terms + signature.
         pw.Row(
