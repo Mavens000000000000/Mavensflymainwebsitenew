@@ -1353,6 +1353,28 @@ void main() {
       });
     }
 
+    for (final save in ['posting-entry-save', 'posting-entry-save-only']) {
+      testWidgets('its account is not saved: the window says so and stays, '
+          'and nothing is posted ($save)', (t) async {
+        final desk = await PostingDesk.open(t, _day(),
+            size: _desk, visas: true);
+        await desk.tap('posting-view-2');
+        await desk.tap('posting-entry-edit');
+        await desk.choose('posting-entry-agent', 'Test Agent Two');
+        desk.server.skips = {'2'};
+        await desk.tap(save);
+        expect(desk.say('posting-entry-error'),
+            'The account was not saved: somebody changed this entry '
+            'meanwhile. Close it and open it again.');
+        expect(desk.has(save), isTrue);
+        expect(desk.server.calls, ['allocate 2 AG2']);
+        expect(desk.said, '');
+        final read = desk.server.boards;
+        await desk.press('Close');
+        expect(desk.server.boards, read + 1);
+      });
+    }
+
     testWidgets('while the pencil saves it stays open, and what was saved is '
         'in the list', (t) async {
       final desk =

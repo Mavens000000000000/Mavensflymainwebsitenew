@@ -466,6 +466,10 @@ class FakePostingServer
   /// for.
   Completer<void>? holdWork;
 
+  /// Rows somebody posted or deleted in the meantime: Allocate and Set
+  /// aside skip them.
+  Set<String> skips = const {};
+
   @override
   Future<PostingBoard> board(String service) async {
     boards++;
@@ -846,11 +850,12 @@ class FakePostingServer
       {bool reject = false}) async {
     calls.add('allocate ${ids.join(',')} $agentId');
     await holdWork?.future;
-    for (final id in ids) {
+    final done = [for (final id in ids) if (!skips.contains(id)) id];
+    for (final id in done) {
       rows[id] =
           rows[id]!.saved(agentId: agentId, agentName: kTestAccounts[agentId]);
     }
-    return (done: ids.length, skipped: 0);
+    return (done: done.length, skipped: ids.length - done.length);
   }
 
   /// A posted row stays; the others go.
