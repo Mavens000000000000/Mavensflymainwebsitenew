@@ -3458,6 +3458,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           description: words,
           pricing: (sum: _sale?.after(r.pricing)),
           state: failed ? 'failed' : 'imported',
+          errors: errors,
           agentId: failed ? '' : null,
           agentName: failed ? '' : null));
       _sale?.nowSaved(SavedPrice.rateOf(r), HotelStay.of(r.fields));
@@ -3581,6 +3582,36 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       );
 
   /// Why nothing here posts an entry that was set aside.
+  /// Why the entry failed its checks, or why its last posting did. The
+  /// first thing to read, in the view and in Edit.
+  List<Widget> _whyFailed() {
+    final why = [
+      ...r.errors,
+      if (r.postError.isNotEmpty) 'Not posted: ${r.postError}',
+    ];
+    return [
+      if (why.isNotEmpty && !r.posted)
+        Container(
+          key: const ValueKey('posting-entry-failed'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+              color: cc.error.withValues(alpha: cc.dark ? 0.16 : 0.08),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: cc.error)),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final w in why)
+                  Text(w,
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w700)),
+              ]),
+        ),
+    ];
+  }
+
   Widget _asideNote([String more = '']) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Text('Set aside: it is not posted.$more',
@@ -3664,6 +3695,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   List<Widget> _viewBody() {
     final b = widget.board;
     return [
+      ..._whyFailed(),
       if (_aside) _asideNote(),
       if (r.linkCheck.isNotEmpty) _sameNameNote(),
       Wrap(spacing: 6, runSpacing: 6, children: [
@@ -3803,6 +3835,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       ];
     }
     return [
+      ..._whyFailed(),
       if (_aside)
         _asideNote(' Saving takes it back into the Unposted list and does '
             'not post it.'),

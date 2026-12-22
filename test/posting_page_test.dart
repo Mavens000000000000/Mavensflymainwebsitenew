@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show PickedTravellerFile;
+import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart'
+    show MissingTravelDatesBadge;
 
 import 'support/fake_posting_server.dart';
 import 'support/posting_desk.dart';
@@ -651,6 +653,56 @@ void main() {
           desk: true, server: hotels()..services = const []);
       expect(p.say('posting-error'), 'This service is not open to your login.');
       expect(p.server.boards, 1);
+    });
+  });
+
+  group('the window of a failed entry says why, at the top', () {
+    const bad = 'Passport number "BAD" does not look like a passport number.';
+    FakePostingServer day() => FakePostingServer({
+          '1': visaRow('1', 'Test Traveller One', back: true,
+              errors: const [bad, 'Visa type is missing.']),
+          '2': visaRow('2', 'Test Traveller Two', invoice: '',
+              postError: 'The month December 2026 is closed.'),
+        });
+
+    for (final size in const [Size(1366, 768), Size(390, 664)]) {
+      testWidgets('${size.width.toInt()} wide, in the view and in Edit; a '
+          'correction that leaves another fault says that one', (t) async {
+        final p = await PostingFrame.open(t, size: size, server: day());
+        await p.tap('posting-view-failed');
+        await p.tap('posting-view-1');
+        expect(p.words('posting-entry-failed'), [bad, 'Visa type is missing.']);
+        // Before the badges and everything else.
+        final why = t.getRect(p.key('posting-entry-failed'));
+        expect(why.bottom, lessThan(t.getRect(find.text('TRAVELLER')).top));
+        expect(why.bottom, lessThanOrEqualTo(
+            t.getRect(find.byType(MissingTravelDatesBadge).last).top));
+        await p.tap('posting-entry-edit');
+        expect(p.words('posting-entry-failed').first, bad);
+        expect(p.sees('posting-entry-failed'), isTrue);
+        p.server.stillWrong = const ['Visa type is missing.'];
+        await p.text('posting-entry-passportNumber', 'ZZ1000001');
+        await p.tap('posting-entry-save');
+        expect(p.words('posting-entry-failed'), ['Visa type is missing.']);
+        p.server.stillWrong = const [];
+        await p.text('posting-entry-visaType', 'Visit');
+        await p.tap('posting-entry-save');
+        expect(p.has('posting-entry-failed'), isFalse);
+        expect(p.server.rows['1']!.failed, isFalse);
+      });
+    }
+
+    testWidgets('and why its last posting did not go through', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-view-2');
+      expect(p.words('posting-entry-failed'),
+          ['Not posted: The month December 2026 is closed.']);
+    });
+
+    testWidgets('one with nothing wrong has no such words', (t) async {
+      final p = await PostingFrame.open(t, server: _ordinary());
+      await p.tap('posting-view-6');
+      expect(p.has('posting-entry-failed'), isFalse);
     });
   });
 

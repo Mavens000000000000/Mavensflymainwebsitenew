@@ -421,6 +421,7 @@ class PostingRow {
   PostingRow saved({
     Map<String, dynamic> fields = const {},
     String? state,
+    List<String>? errors,
     String? agentId,
     String? agentName,
     String? invoice,
@@ -442,7 +443,8 @@ class PostingRow {
             'returnDate': dates.returnDate,
           },
         },
-        errors: errors,
+        // One that passed its checks has none any more.
+        errors: errors ?? (state == 'imported' ? const [] : this.errors),
         state: state ?? this.state,
         agentId: agentId ?? this.agentId,
         agentName: agentName ?? this.agentName,

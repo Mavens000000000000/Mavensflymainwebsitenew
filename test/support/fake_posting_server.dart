@@ -25,6 +25,8 @@ PostingRow visaRow(String id, String name,
         String description = '',
         num cost = 0,
         PostingFx? costFx,
+        List<String> errors = const [],
+        String postError = '',
         String linkCheck = ''}) =>
     PostingRow(
       id: id,
@@ -37,8 +39,13 @@ PostingRow visaRow(String id, String name,
         'returnDate': sheet.$2,
         'salePkr': sale,
       },
-      errors: const [],
-      state: aside ? 'rejected' : 'imported',
+      errors: errors,
+      postError: postError,
+      state: aside
+          ? 'rejected'
+          : errors.isEmpty
+              ? 'imported'
+              : 'failed',
       agentId: back ? '' : agent,
       agentName: back ? '' : agentName ?? kTestAccounts[agent]!,
       importedAt: '2026-12-20T08:00:00Z',
@@ -361,6 +368,9 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   /// Why the next posting, or the next correction, is refused.
   String? blockPost, refuseEdit;
 
+  /// What the checks still find wrong with the next row that is corrected.
+  List<String> stillWrong = const [];
+
   /// The posting is done, and its answer never comes.
   bool loseAnswer = false;
 
@@ -489,6 +499,8 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       line: r.line,
       fields: r.fields,
       errors: r.errors,
+      postError: r.postError,
+      notes: r.notes,
       missing: r.missing,
       state: r.state,
       agentId: r.agentId,
@@ -742,9 +754,11 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
     final sum = price == null ? null : workOut(price, now);
     if (sum != null) now['salePkr'] = sum.amountPkr;
     // Checked again, so one that was set aside is taken back in.
+    final wrong = stillWrong;
     rows[id] = was.saved(
         fields: now,
-        state: 'imported',
+        state: wrong.isEmpty ? 'imported' : 'failed',
+        errors: wrong,
         pricedAt: sum == null ? pricedAt : (fx: sum.fx),
         description: description,
         pricing: (
@@ -755,7 +769,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         ),
         costPricing: (sum: _holding(was.costPricing, now, was.costPkr)));
     _dates(id, fields['travelDate'], fields['returnDate'], travelSeen);
-    return const [];
+    return wrong;
   }
 
   @override
