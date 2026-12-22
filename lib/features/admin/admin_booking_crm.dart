@@ -162,8 +162,12 @@ List<ConfirmedBooking> applyLens(
     BookingLens.all => all,
     BookingLens.attention => [
       for (final b in all)
-        if (b.tierAt(now) == AlertTier.critical ||
-            b.tierAt(now) == AlertTier.high)
+        // Every live booking with something to say, in red or not: the
+        // words above this list promise the missing confirmations too.
+        if (b.stage.alertsLive &&
+            (b.tierAt(now) == AlertTier.critical ||
+                b.tierAt(now) == AlertTier.high ||
+                bookingProblems(b, now).isNotEmpty))
           b,
     ],
     BookingLens.departingToday => [
@@ -187,6 +191,7 @@ List<ConfirmedBooking> applyLens(
           if (b.components.any(
             (c) =>
                 c.kind == 'hotel' &&
+                c.status != ComponentStatus.cancelled &&
                 c.startAt != null &&
                 _sameDay(c.startAt!, now),
           ))
@@ -1122,59 +1127,61 @@ class _AdminBookingCrmSectionState
       return;
     }
     final reason = TextEditingController();
+    var empty = false;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: Text(
-          open.length == 1
-              ? 'Cancel ${open.first.number}?'
-              : 'Cancel ${open.length} bookings?',
+      barrierDismissible: false,
+      // The reason is asked for while the window is open: closed without
+      // one, everything had to be ticked again.
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: Text(
+            open.length == 1
+                ? 'Cancel ${open.first.number}?'
+                : 'Cancel ${open.length} bookings?',
+          ),
+          content: SingleChildScrollView(child: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'The booking stays on record as Cancelled. Its '
+                  'invoice, receipts and ledger entries are not '
+                  'changed: a refund or reduction is posted from '
+                  'the invoice as a credit note.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  key: const ValueKey('booking-cancel-reason'),
+                  controller: reason,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Reason *',
+                    errorText: empty ? 'Say why first.' : null,
+                  ),
+                ),
+              ],
+            ),
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Back'),
+            ),
+            FilledButton(
+              key: const ValueKey('booking-cancel-confirm'),
+              onPressed: () => reason.text.trim().isEmpty
+                  ? set(() => empty = true)
+                  : Navigator.pop(d, true),
+              child: const Text('Cancel bookings'),
+            ),
+          ],
         ),
-        content: SingleChildScrollView(child: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'The booking stays on record as Cancelled. Its '
-                'invoice, receipts and ledger entries are not '
-                'changed: a refund or reduction is posted from '
-                'the invoice as a credit note.',
-                style: AppType.bodySmall(color: cc.textSecondary),
-              ),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('booking-cancel-reason'),
-                controller: reason,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Reason *'),
-              ),
-            ],
-          ),
-        )),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            key: const ValueKey('booking-cancel-confirm'),
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Cancel bookings'),
-          ),
-        ],
       ),
     );
     if (yes != true) return;
-    if (reason.text.trim().isEmpty) {
-      messenger.showSnackBar(
-        SnackBar(
-          backgroundColor: cc.error,
-          content: const Text('Say why. Nothing was cancelled.'),
-        ),
-      );
-      return;
-    }
     var done = 0;
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(

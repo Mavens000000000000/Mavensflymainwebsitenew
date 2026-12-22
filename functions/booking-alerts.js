@@ -201,8 +201,17 @@ function bookingDueAlerts(booking, nowMs) {
   const assigned = clip(b.assignedTo, 90);
   const who = label(b);
 
-  for (const c of (b.components || [])) {
+  // Nothing is asked of a service that was cancelled, and a ticket that
+  // carries its numbers has no ticketing limit any more.
+  const cancelled = (c) => String((c || {}).status || "") === "cancelled";
+  const services = (b.components || []).filter((c) => !cancelled(c));
+  const gone = new Set((b.components || []).filter(cancelled)
+    .map((c) => String(c.id || "")).filter(Boolean));
+  const ofLiveService = (t) => !gone.has(String((t || {}).componentId || ""));
+  const issued = (c) => clip(((c || {}).fields || {}).ticketNumbers) !== "";
+  for (const c of services) {
     for (const d of ((c || {}).deadlines || [])) {
+      if (String((d || {}).kind || "") === "ticketing" && issued(c)) continue;
       const at = Date.parse(String((d || {}).at || ""));
       if (!Number.isFinite(at)) continue;
       const kind = String((d || {}).kind || "other");
@@ -237,6 +246,7 @@ function bookingDueAlerts(booking, nowMs) {
   for (const t of (b.tasks || [])) {
     const state = String((t || {}).state || "pending");
     if (state !== "pending" && state !== "blocked") continue;
+    if (!ofLiveService(t)) continue;
     const due = Date.parse(String((t || {}).dueAt || ""));
     if (!Number.isFinite(due) || due >= nowMs) continue;
     overdue.push(t);
@@ -261,8 +271,9 @@ function bookingDueAlerts(booking, nowMs) {
     const days = Math.round((start - nowMs) / DAY);
     const blocking = (b.tasks || []).filter((t) =>
       (t || {}).blocking === true &&
+      ofLiveService(t) &&
       ["pending", "blocked"].includes(String((t || {}).state || "pending")));
-    const unconfirmed = (b.components || []).filter((c) =>
+    const unconfirmed = services.filter((c) =>
       String((c || {}).status || "") !== "confirmed" ||
       !clip((c || {}).supplierRef));
     if (days >= 0 && days <= 2 && (blocking.length || unconfirmed.length)) {
@@ -335,25 +346,37 @@ async function raiseBookingAlerts(db, booking, {
 }
 
 /**
- * The timed half: sweep recent live bookings and raise what they owe.
+ * The timed half: every live booking whose travel is not over, raising
+ * what it owes.
  *
- * Bounded and ordered by `updatedAt` so it needs no composite index —
- * this project deploys them by hand and a missing one throws for every
- * user at once. Dormant bookings are filtered in JS, which is cheaper
- * than the index the alternative would need.
+ * Read by travel end date in pages, as the boards' sweeps do, so a
+ * booking nobody has touched for a month still gets its reminder; then
+ * the newest `limit`, for those that carry no travel date yet. Neither
+ * read needs a composite index: this project deploys them by hand and a
+ * missing one throws for every user at once. Dormant bookings are
+ * filtered in JS, which is cheaper than the index the alternative would
+ * need.
  */
 async function runBookingAlertSweep(db, {
   queue, limit = 120, nowMs = Date.now(), log = null,
 } = {}) {
-  let snap;
+  const found = new Map();
+  let full = false;
   try {
-    snap = await db.collection("confirmedBookings")
+    // eslint-disable-next-line global-require
+    const { pagedRange } = require("./board-alerts.js");
+    const dated = await pagedRange(db, "cron:booking-alerts",
+      new Date(nowMs - 2 * DAY).toISOString(),
+      new Date(nowMs + 730 * DAY).toISOString());
+    const recent = await db.collection("confirmedBookings")
       .orderBy("updatedAt", "desc").limit(limit).get();
+    full = dated.full;
+    for (const d of [...dated.docs, ...recent.docs]) found.set(d.id, d);
   } catch (e) {
     return { error: String(e).slice(0, 300) };
   }
   let raised = 0; let scanned = 0; let dropped = 0;
-  for (const doc of snap.docs) {
+  for (const doc of found.values()) {
     const b = doc.data() || {};
     if (!live(b)) continue;
     scanned++;
@@ -366,7 +389,10 @@ async function runBookingAlertSweep(db, {
   // all, and server/crons.js ignores the return value, so the silence
   // was total.
   if (log && (raised || dropped)) {
-    const line = { scanned, raised, ...(dropped ? { dropped } : {}) };
+    // `full`: the run stopped at the page cap and later trips were not
+    // read this time.
+    const line = { scanned, raised, ...(dropped ? { dropped } : {}),
+      ...(full ? { full } : {}) };
     if (dropped) log.error("booking alerts — some were NOT raised", line);
     else log.info("booking alerts", line);
   }

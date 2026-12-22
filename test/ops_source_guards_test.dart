@@ -279,15 +279,22 @@ String _sha256(List<int> data) {
 /// SALES-E8): a screen may hand the table the focus of its search box,
 /// so Ctrl + K puts the cursor there, and a remembered table opens in
 /// the order its screen asks for, no longer with the oldest row first.
+/// `functions/booking-alerts.js` re-frozen 2026-12-22 (audit 29,
+/// BOOKINGS-E12, E14 and E15): the sweep reads every trip that is not
+/// over and not the 120 last changed bookings alone; nothing is asked
+/// of a cancelled service, nor a ticketing limit of an issued ticket.
+/// `functions/booking-voucher.js` re-frozen 2026-12-22 (audit 29,
+/// BOOKINGS-E10): a traveller typed as "Name · Passport … · Male"
+/// prints with the name alone, never with the words after the dot.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
   'firestore.indexes.json':
       '5dc8e2074fbbd0b25c2e39fea91f6d0eb0d74b96e3e3280f22eaa175020437d9',
   'functions/booking-alerts.js':
-      '05fda9f12345e139515d268a5bfff845d35c4fcb3e2cc60b45b3c9c81281a1e3',
+      '569bf6626c85201ebfa5d9f01d4ea59da9e25b57dbd436c04a2233bb2b96c9eb',
   'functions/booking-voucher.js':
-      '8ed14aa2d2b5253fdd4e74abdc4d51c97646d5e2e3a587b1bddf3215c835e841',
+      '7782982a3a9d4f4e0089ed09e0ff07125673151141ef913f9ba09044498844f5',
   'functions/voucher-model.js':
       '3cf536c85dc6c73ec9431d3fd15d8fa1b948729dd12a9d24b9413a30a4ce4106',
   'functions/voucher-pdf.js':

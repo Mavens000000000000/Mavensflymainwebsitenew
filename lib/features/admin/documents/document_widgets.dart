@@ -20,6 +20,7 @@ import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/document_vault.dart';
 import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
+import '../widgets/file_viewer.dart' show noPicture;
 
 Color docStatusColor(String key) => switch (key) {
       'verified' => cc.success,
@@ -650,7 +651,10 @@ Future<void> openDocument(BuildContext context, DocumentVaultApi api,
               ),
               Flexible(
                   child: InteractiveViewer(
-                      child: Image.memory(bytes, fit: BoxFit.contain))),
+                      child: Image.memory(bytes,
+                          fit: BoxFit.contain,
+                          errorBuilder:
+                              noPicture(name: d.fileName, bytes: bytes)))),
             ]),
           ));
 }

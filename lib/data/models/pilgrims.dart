@@ -230,16 +230,57 @@ List<String> namesFromTravellersText(Iterable<Object?> texts) {
   ];
 }
 
+/// A line kept from the Traveller Register ("Name · Passport … · Male ·
+/// … · Passport expiry …") back in its parts. A name typed alone is the
+/// whole line.
+Pilgrim pilgrimFromLine(String line) {
+  final parts = [for (final p in line.split(' · ')) p.trim()];
+  var passport = '', expiry = '', gender = '';
+  for (final p in parts.skip(1)) {
+    if (p.startsWith('Passport expiry ')) {
+      expiry = p.substring(16).trim();
+    } else if (p.startsWith('Passport ')) {
+      passport = p.substring(9).trim();
+    } else if (kPilgrimGenders.contains(p)) {
+      gender = p;
+    }
+  }
+  return Pilgrim(
+      name: parts.first,
+      passportNumber: passport,
+      passportExpiry: expiry,
+      gender: gender);
+}
+
+/// One person: the same passport number, or the same name when either
+/// has no passport.
+bool samePilgrim(Pilgrim a, Pilgrim b) =>
+    a.passportNumber.isNotEmpty && b.passportNumber.isNotEmpty
+        ? a.passportNumber == b.passportNumber
+        : a.name.toLowerCase() == b.name.toLowerCase();
+
+/// The people named in services' "one per line" boxes, each once. A name
+/// typed alone gives way to the register line of the same person.
+List<Pilgrim> pilgrimsFromTravellersText(Iterable<Object?> texts) {
+  final out = <Pilgrim>[];
+  for (final line in namesFromTravellersText(texts)) {
+    final p = pilgrimFromLine(line);
+    final at = out.indexWhere((x) => samePilgrim(x, p));
+    if (at < 0) {
+      out.add(p);
+    } else if (out[at].passportNumber.isEmpty) {
+      out[at] = p;
+    }
+  }
+  return out;
+}
+
 /// [stored] plus those of [incoming] not already on it: the same
 /// passport number, or the same name when either has no passport.
 List<Pilgrim> mergePilgrims(List<Pilgrim> stored, List<Pilgrim> incoming) {
   final out = [...stored];
   for (final n in incoming) {
-    final same = out.any((p) =>
-        p.passportNumber.isNotEmpty && n.passportNumber.isNotEmpty
-            ? p.passportNumber == n.passportNumber
-            : p.name.toLowerCase() == n.name.toLowerCase());
-    if (!same && n.name.isNotEmpty) out.add(n);
+    if (n.name.isNotEmpty && !out.any((p) => samePilgrim(p, n))) out.add(n);
   }
   return out;
 }

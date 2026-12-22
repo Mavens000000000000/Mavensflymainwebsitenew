@@ -886,6 +886,37 @@ void main() {
       expect(decoded.height, 1200);
     });
 
+    // Audit 29, BOOKINGS-E6: a passport photo from a phone was always
+    // refused in the booking's Documents, whose files hold 700 KB.
+    test('with a limit the photo is made to fit it', () {
+      final original = makeNoiseJpeg(width: 1200, height: 900);
+      CompressedUpload under(int limit) => compressForUpload(
+          bytes: original,
+          mime: 'image/jpeg',
+          name: 'passport.jpg',
+          limit: limit);
+      // The quality goes down first, and the photo keeps its size.
+      final softer = under(800 * 1024);
+      expect(softer.bytes.lengthInBytes, lessThanOrEqualTo(800 * 1024));
+      expect(img.decodeJpg(softer.bytes)!.width, 1200);
+      // One full of fine detail gets smaller as well.
+      final smaller = under(600 * 1024);
+      expect(smaller.bytes.lengthInBytes, lessThanOrEqualTo(600 * 1024));
+      expect(img.decodeJpg(smaller.bytes)!.width, 900);
+      // The public form, which sets no limit, keeps its own quality.
+      final free = compressForUpload(
+          bytes: original, mime: 'image/jpeg', name: 'passport.jpg');
+      expect(free.bytes.lengthInBytes,
+          greaterThan(softer.bytes.lengthInBytes));
+      // One that fits already is not touched.
+      final kept = compressForUpload(
+          bytes: smaller.bytes,
+          mime: smaller.mime,
+          name: smaller.name,
+          limit: 600 * 1024);
+      expect(kept.bytes, same(smaller.bytes));
+    });
+
     test('formatUploadSize reads like a person would say it', () {
       expect(formatUploadSize(3), '3 B');
       expect(formatUploadSize(480 * 1024), '480 KB');

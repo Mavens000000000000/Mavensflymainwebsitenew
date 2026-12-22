@@ -237,6 +237,7 @@ class PilgrimsPanel extends ConsumerWidget {
                     label: Text(list.isEmpty ? 'Add travellers' : 'Edit list'),
                     onPressed: () => showDialog<void>(
                       context: context,
+                      barrierDismissible: false,
                       builder: (_) => PilgrimsEditor(booking: booking),
                     ),
                   ),
@@ -364,7 +365,7 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
   /// they post to the account, so the register says Posted.
   final _picked = <ListedTraveller>[];
 
-  List<String> get _packageNames => namesFromTravellersText([
+  List<Pilgrim> get _packagePeople => pilgrimsFromTravellersText([
         for (final c in widget.booking.components) c.fields['travellers'],
       ]);
 
@@ -480,7 +481,7 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final names = _rows.isEmpty ? _packageNames : const <String>[];
+    final named = _rows.isEmpty ? _packagePeople : const <Pilgrim>[];
     return AlertDialog(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -494,127 +495,138 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
       ),
       content: SizedBox(
         width: dialogWidth(context, 760),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                  'Names as printed in the passport. Type passport '
-                  'numbers yourself; nothing is read from a scan.',
-                  style: AppType.bodySmall(color: cc.textSecondary)),
-              const SizedBox(height: AppSpace.sm),
-              OutlinedButton.icon(
-                key: const ValueKey('pilgrims-from-register'),
-                icon: const Icon(Icons.how_to_reg_outlined, size: 16),
-                label: const Text('Pick from Traveller Register'),
-                onPressed: () async {
-                  final picked = await showTravellerRegister(context,
-                      pickFor: 'this booking');
-                  if (picked == null || !mounted) return;
-                  _picked.addAll(picked);
-                  final have = {
-                    for (final r in _rows) r.name.text.trim().toLowerCase()
-                  };
-                  setState(() => _rows.addAll([
-                        for (final t in picked)
-                          if (have.add(t.name.trim().toLowerCase()))
-                            _Row(t.toPilgrim()),
-                      ]));
-                },
-              ),
-              if (names.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.sm),
-                OutlinedButton.icon(
-                  key: const ValueKey('pilgrims-copy-names'),
-                  icon: const Icon(Icons.playlist_add, size: 16),
-                  label: Text('Start with the ${names.length} '
-                      'name${names.length == 1 ? '' : 's'} on the package'),
-                  onPressed: () => setState(() => _rows.addAll(
-                      [for (final n in names) _Row(Pilgrim(name: n))])),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        'Names as printed in the passport. Type passport '
+                        'numbers yourself; nothing is read from a scan.',
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                    const SizedBox(height: AppSpace.sm),
+                    OutlinedButton.icon(
+                      key: const ValueKey('pilgrims-from-register'),
+                      icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+                      label: const Text('Pick from Traveller Register'),
+                      onPressed: () async {
+                        final picked = await showTravellerRegister(context,
+                            pickFor: 'this booking');
+                        if (picked == null || !mounted) return;
+                        _picked.addAll(picked);
+                        setState(() {
+                          for (final t in picked) {
+                            final p = t.toPilgrim();
+                            if (!_rows.any((r) => samePilgrim(r.value, p))) {
+                              _rows.add(_Row(p));
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    if (named.isNotEmpty) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      OutlinedButton.icon(
+                        key: const ValueKey('pilgrims-copy-names'),
+                        icon: const Icon(Icons.playlist_add, size: 16),
+                        label: Text('Start with the ${named.length} '
+                            'name${named.length == 1 ? '' : 's'} on the package'),
+                        onPressed: () => setState(
+                            () => _rows.addAll([for (final p in named) _Row(p)])),
+                      ),
+                    ],
+                    for (var i = 0; i < _rows.length; i++) ...[
+                      const SizedBox(height: AppSpace.md),
+                      Row(children: [
+                        Text('TRAVELLER ${i + 1}',
+                            style: AppType.eyebrow(color: cc.textTertiary)),
+                        const Spacer(),
+                        IconButton(
+                          key: ValueKey('pilgrim-remove-$i'),
+                          tooltip: 'Remove from the list',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() => _rows.removeAt(i).dispose()),
+                        ),
+                      ]),
+                      Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+                        _field(_rows[i].name, 'Name *', ValueKey('pilgrim-name-$i'),
+                            width: 230),
+                        _field(_rows[i].passport, 'Passport number',
+                            ValueKey('pilgrim-passport-$i')),
+                        _field(_rows[i].expiry, 'Passport expiry',
+                            ValueKey('pilgrim-expiry-$i'),
+                            hint: '2031-04-18'),
+                        _choice<PilgrimVisa>(
+                            ValueKey('pilgrim-visa-$i'),
+                            'Visa',
+                            _rows[i].visa,
+                            PilgrimVisa.values,
+                            (v) => v.label,
+                            (v) => _rows[i].visa = v),
+                        _choice<PilgrimTicket>(
+                            ValueKey('pilgrim-ticket-$i'),
+                            'Ticket',
+                            _rows[i].ticket,
+                            PilgrimTicket.values,
+                            (v) => v.label,
+                            (v) => _rows[i].ticket = v),
+                        _field(_rows[i].room, 'Room', ValueKey('pilgrim-room-$i'),
+                            hint: '1', width: 90),
+                        _choice<String>(
+                            ValueKey('pilgrim-gender-$i'),
+                            'Gender',
+                            _rows[i].gender,
+                            const ['', ...kPilgrimGenders],
+                            (v) => v.isEmpty ? 'Not said' : v,
+                            (v) => _rows[i].gender = v),
+                        _choice<String>(
+                            ValueKey('pilgrim-age-$i'),
+                            'Adult or child',
+                            _rows[i].ageGroup,
+                            const ['', ...kPilgrimAgeGroups],
+                            (v) => v.isEmpty ? 'Not said' : v,
+                            (v) => _rows[i].ageGroup = v),
+                        _choice<String>(
+                            ValueKey('pilgrim-bed-$i'),
+                            'Bed',
+                            _rows[i].bed,
+                            const ['', ...kPilgrimBeds],
+                            (v) => v.isEmpty ? 'Not said' : v,
+                            (v) => _rows[i].bed = v),
+                      ]),
+                    ],
+                    const SizedBox(height: AppSpace.md),
+                    OutlinedButton.icon(
+                      key: const ValueKey('pilgrims-add'),
+                      icon: const Icon(Icons.person_add_alt, size: 16),
+                      label: const Text('Add a traveller'),
+                      onPressed: _saving
+                          ? null
+                          : () => setState(
+                              () => _rows.add(_Row(const Pilgrim(name: '')))),
+                    ),
+                  ],
                 ),
-              ],
-              for (var i = 0; i < _rows.length; i++) ...[
-                const SizedBox(height: AppSpace.md),
-                Row(children: [
-                  Text('TRAVELLER ${i + 1}',
-                      style: AppType.eyebrow(color: cc.textTertiary)),
-                  const Spacer(),
-                  IconButton(
-                    key: ValueKey('pilgrim-remove-$i'),
-                    tooltip: 'Remove from the list',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.close, size: 16),
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _rows.removeAt(i).dispose()),
-                  ),
-                ]),
-                Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-                  _field(_rows[i].name, 'Name *', ValueKey('pilgrim-name-$i'),
-                      width: 230),
-                  _field(_rows[i].passport, 'Passport number',
-                      ValueKey('pilgrim-passport-$i')),
-                  _field(_rows[i].expiry, 'Passport expiry',
-                      ValueKey('pilgrim-expiry-$i'),
-                      hint: '2031-04-18'),
-                  _choice<PilgrimVisa>(
-                      ValueKey('pilgrim-visa-$i'),
-                      'Visa',
-                      _rows[i].visa,
-                      PilgrimVisa.values,
-                      (v) => v.label,
-                      (v) => _rows[i].visa = v),
-                  _choice<PilgrimTicket>(
-                      ValueKey('pilgrim-ticket-$i'),
-                      'Ticket',
-                      _rows[i].ticket,
-                      PilgrimTicket.values,
-                      (v) => v.label,
-                      (v) => _rows[i].ticket = v),
-                  _field(_rows[i].room, 'Room', ValueKey('pilgrim-room-$i'),
-                      hint: '1', width: 90),
-                  _choice<String>(
-                      ValueKey('pilgrim-gender-$i'),
-                      'Gender',
-                      _rows[i].gender,
-                      const ['', ...kPilgrimGenders],
-                      (v) => v.isEmpty ? 'Not said' : v,
-                      (v) => _rows[i].gender = v),
-                  _choice<String>(
-                      ValueKey('pilgrim-age-$i'),
-                      'Adult or child',
-                      _rows[i].ageGroup,
-                      const ['', ...kPilgrimAgeGroups],
-                      (v) => v.isEmpty ? 'Not said' : v,
-                      (v) => _rows[i].ageGroup = v),
-                  _choice<String>(
-                      ValueKey('pilgrim-bed-$i'),
-                      'Bed',
-                      _rows[i].bed,
-                      const ['', ...kPilgrimBeds],
-                      (v) => v.isEmpty ? 'Not said' : v,
-                      (v) => _rows[i].bed = v),
-                ]),
-              ],
-              const SizedBox(height: AppSpace.md),
-              OutlinedButton.icon(
-                key: const ValueKey('pilgrims-add'),
-                icon: const Icon(Icons.person_add_alt, size: 16),
-                label: const Text('Add a traveller'),
-                onPressed: _saving
-                    ? null
-                    : () => setState(
-                        () => _rows.add(_Row(const Pilgrim(name: '')))),
               ),
-              if (_error != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(_error!,
-                    key: const ValueKey('pilgrims-error'),
-                    style: AppType.bodySmall(color: cc.error)),
-              ],
+            ),
+            // Under the list, not in it: with thirty travellers the
+            // reason stood below the last one, out of sight.
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(_error!,
+                  key: const ValueKey('pilgrims-error'),
+                  style: AppType.bodySmall(color: cc.error)
+                      .copyWith(fontWeight: FontWeight.w700)),
             ],
-          ),
+          ],
         ),
       ),
       actions: [

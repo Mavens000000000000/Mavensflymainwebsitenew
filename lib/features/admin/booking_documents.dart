@@ -168,11 +168,34 @@ List<DocSlotState> docSlots(
   return out;
 }
 
-/// Files that fill no slot — whatever the desk decided to keep.
-List<BookingDocument> looseDocuments(List<BookingDocument> documents) => [
-      for (final d in documents)
-        if (d.slot.isEmpty && d.isCurrent) d,
-    ];
+/// Files that fill no slot — whatever the desk decided to keep — and,
+/// with the [booking] given, the files of a service that was cancelled
+/// or taken off: their slots are gone, the papers are not.
+List<BookingDocument> looseDocuments(List<BookingDocument> documents,
+    [ConfirmedBooking? booking]) {
+  final live = {
+    for (final c in booking?.components ?? const <BookingComponent>[])
+      if (c.status != ComponentStatus.cancelled) c.id,
+  };
+  return [
+    for (final d in documents)
+      if (d.isCurrent &&
+          (d.slot.isEmpty ||
+              (booking != null && !live.contains(d.componentId))))
+        d,
+  ];
+}
+
+/// "Air ticket, cancelled" for a file whose service is off the booking;
+/// '' for any other.
+String documentServiceNote(ConfirmedBooking booking, BookingDocument d) {
+  if (d.slot.isEmpty) return '';
+  final c = booking.components.where((c) => c.id == d.componentId).firstOrNull;
+  if (c == null) return 'service taken off';
+  return c.status == ComponentStatus.cancelled
+      ? '${bookingSpecFor(c.kind).label}, cancelled'
+      : '';
+}
 
 /// What is still missing, in words, for the panel and the header.
 List<String> missingDocuments(
