@@ -2269,7 +2269,11 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
                 : 'unpaid',
           ),
       for (final t in txns)
+        // A sale entered before entries had an invoice. A vendor's cost
+        // bill carries its service too (since 22 Dec, for the Vendor
+        // bills sheet): it is money owed, never a sale of this list.
         if (t.service.isNotEmpty &&
+            t.voucher == VoucherType.sale &&
             hit([
               t.serviceLabel,
               names[t.partyId] ?? '',
