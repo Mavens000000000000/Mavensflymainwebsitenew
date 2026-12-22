@@ -666,7 +666,11 @@ class PostingEdit {
 class PostingBatch {
   const PostingBatch(this.source, this.by, this.at, this.total, this.valid,
       this.invalid, this.duplicates,
-      {this.id = ''});
+      {this.id = '', this.asked = 0});
+
+  /// Among [duplicates]: rows that were not stored, because nobody said
+  /// whether they are new. 0 from a server that does not tell them apart.
+  final int asked;
 
   /// The number of the import (B…), as the activity list names it.
   final String id;
@@ -1641,7 +1645,8 @@ class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
           PostingBatch('${b['source'] ?? ''}', '${b['byName'] ?? b['by'] ?? ''}',
               '${b['at'] ?? ''}', _i(b['total']), _i(b['valid']),
               _i(b['invalid']), _i(b['duplicates']),
-              id: '${b['id'] ?? ''}'),
+              id: '${b['id'] ?? ''}',
+              asked: _i(b['asked'])),
       ],
       columns: PostingColumns.fromJson(m['columns']),
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],

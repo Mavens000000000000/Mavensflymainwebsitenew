@@ -581,6 +581,24 @@ void main() {
           findsOneWidget);
     });
 
+    testWidgets('the history does not say of a row nobody answered that it is '
+        'imported', (t) async {
+      await ask(t);
+      await _tap(t, 'posting-like-fill-all');
+      await _tap(t, 'posting-preview-import');
+      // What was imported is said over that line for some seconds.
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-history-open');
+      expect([
+        for (final w in t.widgetList<Text>(find.descendant(
+            of: _key('posting-import-B20261222081500EFGH'),
+            matching: find.byType(Text))))
+          w.data ?? w.textSpan!.toPlainText(),
+      ].last, '5 rows: 1 valid, 0 failed, 2 already imported, 2 not imported, '
+          'no answer');
+    });
+
     testWidgets('a booking that was posted before the import came is named, '
         'with why it was not filled in', (t) async {
       final s = await ask(t);
