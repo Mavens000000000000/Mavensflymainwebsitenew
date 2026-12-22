@@ -33,10 +33,10 @@ import 'posting_dialog.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
+import 'posting_full_import_screen.dart' show showPostingFullImport;
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
-import 'posting_full_import_screen.dart' show showPostingFullImport;
 import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
