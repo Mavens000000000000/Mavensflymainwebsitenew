@@ -365,6 +365,102 @@ void main() {
     }
   });
 
+  testWidgets('a bill whose invoice is not in the loaded list is told from '
+      'the bill alone, never by its raw text', (t) async {
+    // The screens hold the newest 250 invoices and receipts; the statement
+    // opens on all time.
+    final docs = [
+      _invoice('OLD', [_addTravellers('Test Traveller One', 'ZZ1000001')]),
+      _invoice('OLDQ', _quotation),
+    ];
+    final txns = [for (final d in docs) ...await _costs(d)];
+    // A bill from before the working was written, and one taken back.
+    final total = buildCostBill(
+        invoice: _invoice('OLDT', [_quotation.first]),
+        n: 1,
+        vendorId: _vendor.id,
+        vendorName: _vendor.name,
+        service: 'hotels',
+        amountPkr: 240000,
+        by: 'acc@example.test',
+        approved: true,
+        now: DateTime(2026, 12, 22, 10),
+        note: costLineTag(0, _quotation.first.title));
+    final papers = await _statement(t, const [], [...txns, total]);
+    final excel = _excel(papers);
+    String bill(String ref, String service, String cost) =>
+        'Vendor bill $ref · Against invoice ${ref.split('-COST-').first}'
+        '  ·  $service  ·  Cost: $cost';
+    const forTwo =
+        'SAR 470 per person × 2 persons = SAR 940 at 77 = PKR 72,380';
+    expect(excel, {
+      'MF-INV-OLD-COST-1': bill('MF-INV-OLD-COST-1', 'Visa', forTwo),
+      'MF-INV-OLDQ-COST-1': bill('MF-INV-OLDQ-COST-1', 'Hotel', forTwo),
+      'MF-INV-OLDQ-COST-2': bill('MF-INV-OLDQ-COST-2', 'Visa', forTwo),
+      'MF-INV-OLDQ-COST-3': bill('MF-INV-OLDQ-COST-3', 'Transport',
+          'SAR 470 per vehicle × 1 vehicle = SAR 470 at 77 = PKR 36,190'),
+      'MF-INV-OLDQ-COST-4': bill('MF-INV-OLDQ-COST-4', 'Transport', forTwo),
+      'MF-INV-OLDT-COST-1':
+          bill('MF-INV-OLDT-COST-1', 'Hotel', 'PKR 240,000'),
+    });
+    final pdf = _pdf(papers);
+    for (final paper in [excel.values.join('\n'), ?pdf]) {
+      for (final leak in [
+        'Sample Agency', 'Customer', 'MF-BKG-1', 'Cost of invoice', 'Line 1',
+        'ZZ100000', 'Passport', '@ SAR', '555', '666',
+      ]) {
+        expect(paper, isNot(contains(leak)), reason: leak);
+      }
+      expect(paper, contains(forTwo));
+      expect(paper, contains('PKR 240,000'));
+    }
+  });
+
+  test('a cost taken back is told from its own entry in the same way', () {
+    final inv = _invoice('OLD', [_quotation[1]]);
+    final bill = buildCostBill(
+        invoice: inv,
+        n: 1,
+        vendorId: _vendor.id,
+        vendorName: _vendor.name,
+        service: 'visas',
+        amountPkr: 72380,
+        by: 'acc@example.test',
+        approved: true,
+        now: DateTime(2026, 12, 22),
+        currency: 'SAR',
+        fxAmount: 940,
+        fxRate: 77,
+        note: '${costLineTag(0, inv.items.single.title)} — '
+            'Customer Sample Agency');
+    final back = buildCostReversal(bill,
+        by: 'acc@example.test', approved: true, now: DateTime(2026, 12, 23));
+    for (final (loaded, service) in [
+      (const <InvoiceDoc>[], 'Visa'),
+      ([inv], 'Visa: Umrah visa - Adult x 2'),
+    ]) {
+      expect(statementEntryDetails(back, loaded, fallback: 'Journal'), [
+        'Reversal of vendor bill MF-INV-OLD-COST-1 · Against invoice '
+            'MF-INV-OLD',
+        service,
+        'Cost: SAR 940 at 77 = PKR 72,380',
+      ]);
+    }
+    // Only a cost bill is told so: what was written on any other entry is
+    // what stands.
+    final own = FinTxn(
+        voucher: VoucherType.bill,
+        date: DateTime(2026, 12, 22),
+        debitAccountId: 'cos_hotels',
+        creditAccountId: 'ap',
+        amountPkr: 5000,
+        partyId: _vendor.id,
+        refNo: 'MF-VCH-1',
+        description: 'Late check-out, room 12');
+    expect(statementEntryDetails(own, const [], fallback: 'Vendor Bill'),
+        ['Late check-out, room 12']);
+  });
+
   testWidgets('every traveller by name, and a passport typed with a name in '
       'any form stays off', (t) async {
     // The form's box asks for "names and passport numbers"; only its hint

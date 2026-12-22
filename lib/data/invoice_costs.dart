@@ -301,17 +301,25 @@ List<String> passengerNamesOnLine(InvoiceItem item) {
 /// in the vendor currency beside the actual PKR. Nothing else — no
 /// "Cost of invoice … vendor name … Line 4:" machinery, no other
 /// service of the invoice, no selling price.
+///
+/// The screens hold the newest 250 invoices and receipts. A cost bill of
+/// an older one is told from the bill alone (its number, the service of
+/// its cost account, the cost): its own text names our customer, and the
+/// line's title with a passport or the rate we sell at.
 List<String> costStatementDetails(
     FinTxn txn, Iterable<InvoiceDoc> invoices) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
   final invoice = linkedInvoiceOf(txn, invoices);
-  if (invoice == null) return const [];
+  final costAt = txn.refNo.lastIndexOf('-COST-');
+  if (invoice == null && costAt <= 0) return const [];
+  final number = invoice?.number ?? txn.refNo.substring(0, costAt);
+  final items = invoice?.items ?? const <InvoiceItem>[];
   final money = MoneyFormat();
   final indexes = [
     for (final i in costLineIndexesOf(txn.description))
-      if (i < invoice.items.length) i,
+      if (i < items.length) i,
   ];
   final working = costWorkingWords(txn);
   String costLine() {
@@ -319,7 +327,7 @@ List<String> costStatementDetails(
     // An old total-only bill: derive the per-pax figure from the
     // costed line so Riyal and PKR still stand together.
     final persons = indexes.fold<int>(
-        0, (sum, i) => sum + _personsSharing(invoice.items[i]));
+        0, (sum, i) => sum + _personsSharing(items[i]));
     if (txn.currency != 'PKR' && txn.amountFx > 0) {
       final per = persons > 1
           ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
@@ -336,17 +344,22 @@ List<String> costStatementDetails(
   }
 
   final service = kCostServices[costServiceOf(txn)] ?? 'Service';
+  // The entry that takes a bill back is not a bill.
+  final entry = txn.refNo.endsWith('-REV')
+      ? 'Reversal of vendor bill '
+          '${txn.refNo.substring(0, txn.refNo.length - 4)}'
+      : 'Vendor bill ${txn.refNo}';
   return [
-    'Vendor bill ${txn.refNo} · Against invoice ${invoice.number}',
+    '$entry · Against invoice $number',
     if (indexes.isEmpty)
       // A bill against the invoice as a whole: name its service
       // from the cost account, passengers from every line.
       '$service'
           '${_namesSuffix([
-            for (final item in invoice.items) ...passengerNamesOnLine(item),
+            for (final item in items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes) _costedServiceLine(invoice.items, i, service),
+      for (final i in indexes) _costedServiceLine(items, i, service),
     costLine(),
   ];
 }
