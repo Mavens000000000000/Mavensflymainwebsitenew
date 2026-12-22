@@ -302,6 +302,24 @@ void main() {
       ]);
     });
 
+    testWidgets('two accounts of one name: once the right one is chosen it '
+        'is not asked for any more', (t) async {
+      const twice = '2 accounts are called "Demo Travels" (AG-0008, AG-0009). '
+          'Choose the right one.';
+      const price = 'Sale amount is 77 on all 16 rows. Is this a price?';
+      final s = await _check(t,
+          server: FakeImportServer(answer: {
+            ...hotelCheckAnswer(),
+            'notes': const [twice, price],
+          }));
+      expect(_text(t, 'posting-check-note-0'), twice);
+      await _tap(t, 'posting-account-demo travels');
+      await _pick(t, 'AG8');
+      expect(find.text(twice), findsNothing);
+      expect(_text(t, 'posting-check-note-0'), price);
+      expect(s.calls, hasLength(1));
+    });
+
     testWidgets('a sheet with many names folds them; those that wait for an '
         'account stay in sight', (t) async {
       await _check(t,
@@ -339,6 +357,19 @@ void main() {
       expect(_text(t, 'posting-preview-count'),
           '16 rows: 13 valid, 2 with problems, 1 already imported.');
       expect(find.text('Import 15 rows'), findsOneWidget);
+    });
+
+    testWidgets('a sheet of one row', (t) async {
+      final answer = hotelCheckAnswer();
+      await _check(t,
+          server: FakeImportServer(answer: {
+            ...answer,
+            'count': {'total': 1, 'valid': 1, 'invalid': 0, 'duplicates': 0},
+            'rows': [(answer['rows'] as List).first],
+          }));
+      expect(_text(t, 'posting-preview-count'),
+          '1 row: 1 valid, 0 with problems, 0 already imported.');
+      expect(find.text('Import 1 row'), findsOneWidget);
     });
 
     testWidgets('every row in one line: the stay with its nights in words, '

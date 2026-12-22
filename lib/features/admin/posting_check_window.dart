@@ -218,6 +218,13 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         how: id.isEmpty ? 'none' : 'chosen');
   }
 
+  /// What the check says about the sheet, without the question which of
+  /// two accounts a name means where it was answered here.
+  Iterable<String> get _notes => _result.notes.where((n) => !_result.accounts
+      .any((a) =>
+          _chosen.containsKey(a.key) &&
+          n.contains('accounts are called "${a.sheet}"')));
+
   Iterable<PreviewRow> _rowsOf(String key) => _result.rows.where((r) =>
       SheetAccount.keyOf('${r.fields['agent'] ?? ''}') == key);
 
@@ -314,10 +321,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     };
   }
 
+  static String _rowsWord(num n) => '$n row${n == 1 ? '' : 's'}';
+
   Widget _name(SheetAccount a) {
-    final rows = a.rows == 0
-        ? ''
-        : ' · ${a.rows} row${a.rows == 1 ? '' : 's'}';
+    final rows = a.rows == 0 ? '' : ' · ${_rowsWord(a.rows)}';
     return Text.rich(
         TextSpan(children: [
           const TextSpan(text: 'Sheet says: '),
@@ -620,7 +627,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         const SizedBox(height: AppSpace.md),
       ],
       Text(
-          '${r.total} rows: ${r.valid} valid, ${r.invalid} with '
+          '${_rowsWord(r.total)}: ${r.valid} valid, ${r.invalid} with '
           'problems, ${r.duplicates} already imported.',
           key: const ValueKey('posting-preview-count'),
           style: AppType.body(color: cc.textPrimary)
@@ -633,7 +640,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       if (r.unread.isNotEmpty)
         _amber('Columns not read: ${r.unread.join(', ')}',
             key: const ValueKey('posting-check-unread')),
-      for (final (i, n) in r.notes.indexed)
+      for (final (i, n) in _notes.indexed)
         _amber(n, key: ValueKey('posting-check-note-$i')),
       const SizedBox(height: AppSpace.smd),
       Divider(height: 1, color: cc.line),
@@ -643,7 +650,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         autofocus: true,
         style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
         onPressed: going == 0 || _busy ? null : _import,
-        child: Text(_saving ? 'Importing…' : 'Import $going rows'));
+        child: Text(_saving ? 'Importing…' : 'Import ${_rowsWord(going)}'));
     // A short sheet is as high as it is; a long one scrolls in the window
     // and is drawn as it is scrolled to.
     final short = r.rows.length <= 40;
