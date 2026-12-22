@@ -5,6 +5,7 @@
 //
 // Every name, passport and account here is made up.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -13,6 +14,7 @@ import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart';
 
 import 'support/fake_posting_server.dart';
@@ -111,6 +113,39 @@ void main() {
       }
       await _tap(t, 'posting-sync-alert-view');
       expect(_key('returned-count'), findsOneWidget);
+    });
+
+    testWidgets('$w: the list has the row number, the name and the passport in '
+        'one piece; the rest is a swipe to the right', (t) async {
+      await _show(t, size, const ServicePostingScreen(), rows: [
+        for (final i in [8, 9]) visaRow('$i', 'Test Traveller $i',
+            dates: (_d, _r)),
+        visaRow('3', 'Test Traveller 3', back: true,
+            linkCheck: 'Same name as Test Traveller 3 on invoice MF-INV-7.'),
+      ]);
+      await _tap(t, 'posting-view-posted');
+      bool whole(Finder f) =>
+          !t.renderObject<RenderParagraph>(f).didExceedMaxLines;
+      for (final text in ['Row', 'Passport number', 'Test Traveller 8',
+          'ZZ0000008', 'Test Agent One']) {
+        expect(whole(find.text(text).first), isTrue, reason: text);
+      }
+      // A badge is read whole too, before the next column begins.
+      await _tap(t, 'posting-view-unallocated');
+      final badge = find.byWidgetPredicate(
+          (w) => w is StatusChip && w.text == 'Check manually');
+      expect(t.getRect(badge.first).right,
+          lessThan(t.getRect(find.text('Status')).left));
+      await _tap(t, 'posting-view-posted');
+      final open = _key('posting-view-8');
+      expect(t.getRect(open).left, greaterThan(size.width));
+      await t.ensureVisible(open);
+      await t.pumpAndSettle();
+      _inside(t, open, size);
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(_key('posting-entry-edit'), findsOneWidget);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('$w: the popup of rows back to Unposted says across the screen '

@@ -1649,9 +1649,16 @@ class _Table extends StatelessWidget {
       final base = <double>[
         44, 48, for (final _ in cols) 150, 160, 100, 260, 400, 180, 144,
       ];
-      final mins = <double>[
-        44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
-      ];
+      // A phone shows a few columns at a time, whatever their widths: a
+      // name, a passport number and a badge are read there in one piece.
+      final phone = MediaQuery.sizeOf(context).width < 700;
+      final mins = phone
+          ? <double>[
+              44, 48, for (final _ in cols) 132, 132, 76, 190, 170, 104, 108,
+            ]
+          : <double>[
+              44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
+            ];
       final total = base.fold(0.0, (a, b) => a + b) + 5;
       final w = [...base];
       if (avail >= total) {
