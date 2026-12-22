@@ -103,14 +103,12 @@ for (const [name, dept] of [
 test('Sales: the invoice goes to the ledger and its stay to the booking in one call', async (t) => {
   const { w, call, booking, stays } = await open(t);
   w.put('invoices/i1', invoice(N, [hotelLine()]));
-  w.reset();
   const r = await call('sales', '/admin/invoice-ledger', { id: 'i1' });
   assert.equal(r.status, 200);
   assert.equal(r.body.booking, B, 'the answer names the booking, as before');
   assert.equal(stays().length, 1);
   assert.equal(told(stays()[0]).in, '2027-01-10');
   assert.equal(booking().travelEndAt, '2027-01-14T19:00:00.000Z');
-  assert.equal(w.meter.reads, 16, 'sixteen reads (14 before)');
 });
 
 test('a confirmed quotation, and the same quotation changed', async (t) => {
@@ -198,17 +196,15 @@ test('an imported hotel row picked into an invoice is a stay, a picked visa is n
 
 // ── 2. Saved again, changed, taken off, put back ───────────────────────
 
-test('the same save again: nothing is written, two reads for the stays', async (t) => {
+test('the same save again: nothing is written', async (t) => {
   const { w, save, sync, history } = await open(t);
   await save(invoice(N, [hotelLine({ guests: ['Adeel Sample'], hcn: 'H-1' }), visaLine()]));
-  assert.equal(w.meter.reads, 7, 'a new invoice: seven reads (4 before)');
   const before = w.text('confirmedBookings');
   for (let i = 0; i < 3; i += 1) {
     const r = await sync(N);
     assert.equal(r.status, 200);
     assert.equal(w.text('confirmedBookings'), before, 'byte for byte the same');
     assert.equal(w.meter.writes, 0);
-    assert.equal(w.meter.reads, 6, 'six reads (4 before): two for the stays');
   }
   assert.equal(history().length, 1);
 });
@@ -234,7 +230,6 @@ for (const [name, change, want, field] of [
     assert.equal(booking().travelStartAt, stays()[0].startAt);
     assert.equal(booking().travelEndAt, stays()[0].endAt);
     assert.equal(w.meter.writes, 2, 'the booking and one entry');
-    assert.equal(w.meter.reads, 6, 'six reads (4 before)');
     assert.equal(history().length, 2);
     const [componentId, from, to] = ['inv1', field[1], field[2]];
     assert.deepEqual(history()[1].changes, [{ componentId, field: field[0], from, to }]);
@@ -268,7 +263,6 @@ test('a hotel line taken off: its stay is cancelled and readable; put back: it i
   assert.equal(stay('inv2').kind, 'visa');
   assert.equal(stay('inv2').status, 'draft', 'the visa is not touched');
   assert.equal(booking().travelStartAt, '2027-01-14T19:00:00.000Z', 'the dates are those that are left');
-  assert.equal(w.meter.reads, 8, 'eight reads (4 before): two more, for costs and bills');
   await save(invoice(N, [one, visaLine(), two]));
   assert.equal(stay('inv1').status, 'draft');
   assert.equal(link('inv1').gone, undefined);
@@ -472,14 +466,12 @@ async function posted(t, rows) {
     table: [HEAD, ...rows] });
   const ids = o.w.all('postingRows').sort((a, b) => a.line - b.line).map((r) => r.id);
   assert.equal(ids.length, rows.length, 'every row was imported');
-  o.w.reset();
   const r = await o.call('accounts', '/admin/posting/post', { ids, agentId: 'AG1',
     rates: Object.fromEntries(ids.map((i, n) => [i, 50000 + n])),
     costs: { [ids[0]]: { vendorId: 'V1', costPkr: 40000 } } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const reads = o.w.meter.reads;
   const number = r.body.postings[0].invoice;
-  return { ...o, ids, number, bk: number.replace('MF-INV', 'MF-BKG'), reads, answer: r.body };
+  return { ...o, ids, number, bk: number.replace('MF-INV', 'MF-BKG') };
 }
 const TWO = [
   ['Adeel Sample', 'Sample Towers', 'Makkah', '2027-01-10', '2027-01-15', '2', '5', 'Quad', 'HCN-9'],
@@ -487,9 +479,7 @@ const TWO = [
 
 test('two hotel rows posted from a sheet: two stays for the agent, with the supplier’s name, never the cost',
   async (t) => {
-    const { bk, number, booking, stays, history, reads, answer, ids, link } = await posted(t, TWO);
-    assert.deepEqual(Object.keys(answer).sort(), ['already', 'blocked', 'failed', 'ok', 'postings'],
-      'the answer is the one it was');
+    const { bk, number, booking, stays, history, ids, link } = await posted(t, TWO);
     assert.deepEqual(stays(bk).map((c) => [c.id, c.kind, told(c).guests, told(c).in, told(c).out, c.supplierName]), [
       ['inv1', 'hotel', 'Adeel Sample', '2027-01-10', '2027-01-15', 'Sample Supplier'],
       ['inv2', 'hotel', 'Sana Sample', '2027-01-15', '2027-01-18', '']]);
@@ -499,17 +489,14 @@ test('two hotel rows posted from a sheet: two stays for the agent, with the supp
     assert.ok(!JSON.stringify([booking(bk), history(bk)]).includes('40000'), 'no cost on the booking');
     assert.equal(history(bk).length, 1);
     assert.deepEqual([history(bk)[0].invoice, history(bk)[0].by], [number, mail('accounts')]);
-    assert.equal(reads, 25, 'twenty-five reads (20 before)');
   });
 
 test('a posted entry corrected in place: its stay follows; the other is not touched', async (t) => {
-  const { w, call, bk, ids, stay, history } = await posted(t, TWO);
+  const { call, bk, ids, stay, history } = await posted(t, TWO);
   const other = JSON.parse(JSON.stringify(stay('inv2', bk)));
-  w.reset();
   const r = await call('accounts', '/admin/posting/edit-posted', { id: ids[0],
     fields: { checkOut: '2027-01-17', name: 'Adeel Sample Khan' }, reason: 'the guest stays longer' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(w.meter.reads, 14, 'fourteen reads (12 before)');
   assert.deepEqual([told(stay('inv1', bk)).out, told(stay('inv1', bk)).guests],
     ['2027-01-17', 'Adeel Sample Khan']);
   assert.deepEqual(stay('inv2', bk), other);
@@ -533,10 +520,8 @@ test('a posted entry alone on its invoice moves to another account: the stay sta
 
 test('a posting reversed: the stays are cancelled; posted again: a stay on its own invoice, once', async (t) => {
   const { w, call, bk, ids, number, stays, stay, link, booking } = await posted(t, TWO);
-  w.reset();
   let r = await call('accounts', '/admin/posting/reverse', { invoice: number, reason: 'wrong agent' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(w.meter.reads, 16, 'sixteen reads (12 before)');
   assert.equal(stays(bk).length, 0);
   assert.equal(link('inv1', bk).gone, 'cancelled');
   assert.equal(booking(bk).stage, 'confirmed');
@@ -598,7 +583,6 @@ test('fifty hotel lines are fifty stays; the same save again changes nothing', a
   await save(invoice(N, items));
   assert.equal(stays().length, 50);
   assert.deepEqual(stays().map((c) => c.id), items.map((_, i) => `inv${i + 1}`));
-  assert.equal(w.meter.reads, 7, 'seven reads, as for one line');
   const before = JSON.stringify(booking());
   await sync(N);
   assert.equal(JSON.stringify(booking()), before);
@@ -628,10 +612,84 @@ test('a login without the right gets its 403 and nothing is written', async (t) 
   assert.equal(w.all('confirmedBookings').length, 0);
 });
 
+/**
+ * A working day through the real API, each step with its reads and its
+ * answer. Without the stays the same calls run as if this release were not
+ * there, so the difference is what the stays cost and change, whatever
+ * else a route does.
+ */
+async function workingDay(t, stays) {
+  const hc = require('../../server/hotel-checkins.js');
+  const ib = require('../../functions/invoice-booking.js');
+  const [mount, ensure] = [hc.mountHotelCheckins, ib.ensureInvoiceBooking];
+  if (!stays) {
+    hc.mountHotelCheckins = () => {};
+    ib.ensureInvoiceBooking = async () => ({ created: false });
+  }
+  try {
+    const { w, call } = await open(t);
+    const steps = {};
+    const step = async (name, who, path, body) => {
+      w.reset();
+      const r = await call(who, path, body);
+      assert.equal(r.status, 200, `${name}: ${JSON.stringify(r.body)}`);
+      steps[name] = { reads: w.meter.reads, says: Object.keys(r.body).sort(), body: r.body };
+      return r.body;
+    };
+    const save = (name, items, o) => {
+      w.put('invoices/i1', invoice(N, items, o));
+      return step(name, 'sales', '/admin/posting/sync-invoice', { number: N });
+    };
+    const garden = hotelLine({ hotel: 'Sample Garden', from: '2027-01-15', to: '2027-01-19' });
+    await save('a new invoice', [hotelLine(), garden, visaLine()]);
+    await save('the same again', [hotelLine(), garden, visaLine()]);
+    await save('a date changed', [hotelLine({ to: '2027-01-16' }), garden, visaLine()]);
+    await save('a hotel taken off', [garden, visaLine()]);
+    await save('the invoice cancelled', [garden, visaLine()], { status: 'cancelled' });
+    w.put('invoices/i2', invoice('MF-INV-20261221-0002', Array.from({ length: 50 }, (_, i) =>
+      hotelLine({ hotel: `Sample House ${i + 1}` }))));
+    await step('fifty hotels, new', 'sales', '/admin/posting/sync-invoice', { number: 'MF-INV-20261221-0002' });
+    w.put('invoices/i3', invoice('MF-INV-20261221-0003', [hotelLine()]));
+    await step('a new invoice to the ledger', 'sales', '/admin/invoice-ledger', { id: 'i3' });
+    await call('accounts', '/admin/posting/import', { service: 'hotel', source: 'stays.xlsx', table: [HEAD, ...TWO] });
+    const ids = w.all('postingRows').sort((a, b) => a.line - b.line).map((r) => r.id);
+    const { postings } = await step('two hotel rows posted', 'accounts', '/admin/posting/post', { ids,
+      agentId: 'AG1', rates: Object.fromEntries(ids.map((i) => [i, 50000])) });
+    await step('a posted entry corrected', 'accounts', '/admin/posting/edit-posted', { id: ids[0],
+      fields: { checkOut: '2027-01-17' }, reason: 'the guest stays longer' });
+    await step('a posting reversed', 'accounts', '/admin/posting/reverse',
+      { invoice: postings[0].invoice, reason: 'wrong agent' });
+    return steps;
+  } finally {
+    hc.mountHotelCheckins = mount; ib.ensureInvoiceBooking = ensure;
+  }
+}
+
+test('what the stays cost: the reads of each call beside the same call without them', async (t) => {
+  const [now, without] = [await workingDay(t, true), await workingDay(t, false)];
+  const more = Object.fromEntries(Object.entries(now)
+    .map(([k, v]) => [k, v.reads - without[k].reads]));
+  assert.deepEqual(more, {
+    'a new invoice': 3, 'the same again': 2, 'a date changed': 2,
+    // Two more: the costs and the bills of the booking.
+    'a hotel taken off': 4, 'the invoice cancelled': 4,
+    'fifty hotels, new': 3,
+    // This call made the booking before: two of the four are new.
+    'a new invoice to the ledger': 4,
+    // Two more, the first time: the supplier of each row.
+    'two hotel rows posted': 5, 'a posted entry corrected': 2, 'a posting reversed': 4 });
+});
+
 test('the console gets the answer it always got', async (t) => {
-  const { save, sync } = await open(t);
-  assert.deepEqual(await save(invoice(N, [hotelLine()])), { status: 200, body: { ok: true, invoice: N,
-    unposted: [], amountSynced: [], manual: [], kept: 0 } });
+  const [now, without] = [await workingDay(t, true), await workingDay(t, false)];
+  for (const [name, step] of Object.entries(now)) {
+    if (name === 'a new invoice to the ledger') continue; // it names the booking it made, as before
+    assert.deepEqual(step.says, without[name].says, name);
+  }
+  for (const name of ['a new invoice', 'the same again', 'a date changed', 'the invoice cancelled']) {
+    assert.deepEqual(now[name].body, without[name].body, name);
+  }
+  const { sync } = await open(t);
   assert.deepEqual((await sync('')).body, { error: 'Which invoice?' });
 });
 
