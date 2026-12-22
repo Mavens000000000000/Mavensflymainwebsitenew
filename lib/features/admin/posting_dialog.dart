@@ -4,6 +4,8 @@
 /// named with its reason and held back; the others post.
 library;
 
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -115,6 +117,13 @@ class _State extends State<PostToAccountDialog> {
 
   /// The server takes this many rows in one posting.
   static const _most = 200;
+
+  /// Accounts named in the first sentence before "and N more".
+  static const _namedMost = 3;
+
+  /// The rows keep at least this much height (the list itself 90, in
+  /// its 1 px frame); the head above them scrolls first.
+  static const _rowsLeast = 92.0;
 
   bool get _costs => widget.board.canPost;
 
@@ -266,8 +275,15 @@ class _State extends State<PostToAccountDialog> {
       return 'One invoice is raised for '
           '${n.isEmpty ? (_b2c ? 'the customer' : 'the agent') : n.keys.first}';
     }
-    return '${n.length} accounts, ${n.length} invoices: '
-        '${n.entries.map((e) => '${e.key} (${e.value})').join(', ')}; each';
+    // At most three named, then "and N more": naming thirty took the
+    // room of the rows (release 23 review, major 2).
+    final named = n.entries
+        .take(_namedMost)
+        .map((e) => '${e.key} (${e.value})')
+        .join(', ');
+    final more = n.length - _namedMost;
+    return '${n.length} accounts, ${n.length} invoices: $named'
+        '${more > 0 ? ' and $more more' : ''}; each';
   }
 
   String _agentOf(PostingRow r) =>
@@ -421,326 +437,353 @@ class _State extends State<PostToAccountDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_b2c ? 'Post to customer account' : 'Post to agent account',
-                  style: AppType.h3().copyWith(fontSize: 20)),
-              const SizedBox(height: 4),
-              Text(
-                  'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
-                  '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-                  'entry. ${_accountsHere(ok)} with a line '
-                  'per entry, and the sale is entered in the ledger.'
-                  '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
-                  style: AppType.bodySmall(color: cc.textSecondary)),
-              if (_refused.isNotEmpty)
-                Text(_refused,
-                    key: const ValueKey('post-refused'),
-                    style: AppType.body(color: cc.error)),
-              // Said at the opening, before a rate is typed.
-              if (postable > _most)
-                Text(
-                    'At most $_most rows go in one posting and $postable '
-                    'are ticked here. Close this window and untick '
-                    '${postable - _most}, then post them after these.',
-                    key: const ValueKey('post-most'),
-                    style: AppType.body(color: cc.error)),
-              const SizedBox(height: AppSpace.md),
-              if (widget.board.canPost) ...[
-                SegmentedButton<bool>(
-                  key: const ValueKey('post-party-type'),
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                        value: false,
-                        icon: Icon(Icons.business_outlined, size: 18),
-                        label: Text('B2B · Travel agent')),
-                    ButtonSegment(
-                        value: true,
-                        icon: Icon(Icons.person_outline, size: 18),
-                        label: Text('B2C · Cash sale / customer')),
-                  ],
-                  selected: {_b2c},
-                  onSelectionChanged: (v) => setState(() {
-                    _b2c = v.first;
-                    _agentId = '';
-                  }),
-                ),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 300,
-                    child: SearchPickerField(
-                      key: ValueKey('post-agent-$_b2c'),
-                      label: _b2c ? 'Customer *' : 'Agent *',
-                      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
-                      icon: _b2c
-                          ? Icons.person_outline
-                          : Icons.business_outlined,
-                      value: _agentId,
-                      addLabel: _b2c ? 'Add new customer…' : null,
-                      errorText: _tried &&
-                              rows.any((r) => _agentOf(r).isEmpty)
-                          ? (_b2c ? 'Choose the customer' : 'Choose the agent')
-                          : null,
-                      options: [
-                        for (final a in _b2c ? _customers : widget.board.agents)
-                          PickOption(a.id, a.name,
-                              subtitle: a.code,
-                              tag: _b2c ? 'Customer' : 'Travel agent'),
-                      ],
-                      onChanged: (v) async {
-                        if (v == kPickerAddNew) {
-                          final made = await _add('customer');
-                          if (made != null) setState(() => _agentId = made.id);
-                          return;
-                        }
-                        setState(() => _agentId = v);
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    width: 380,
-                    child: FxConvert(
-                        what: 'Rate',
-                        pkr: _allRate,
-                        onChanged: (fx) => _allRateFx = fx),
-                  ),
-                  SizedBox(
-                    width: 150,
-                    child: TextField(
-                      key: const ValueKey('post-rate-all'),
-                      controller: _allRate,
-                      inputFormatters: money,
-                      decoration: const InputDecoration(
-                          isDense: true, labelText: 'Rate for all (PKR)'),
-                      onSubmitted: (_) => _applyAll(),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // The cost has a line of its own under the selling rate.
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.start,
-                children: [
-                  if (_costs) ...[
-                    SizedBox(
-                      width: 260,
-                      child: SearchPickerField(
-                        key: const ValueKey('post-vendor-all'),
-                        label: 'Vendor for all',
-                        hint: 'Choose a vendor',
-                        icon: Icons.storefront_outlined,
-                        value: _allVendor,
-                        addLabel: 'Add new vendor…',
-                        options: [
-                          for (final a in _vendors)
-                            PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Vendor'),
-                        ],
-                        onChanged: (v) =>
-                            _pickVendor(v, (id) => _allVendor = id),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 380,
-                      child: FxConvert(
-                          what: 'Cost',
-                          pkr: _allCost,
-                          onChanged: (fx) => _allCostFx = fx),
-                    ),
-                    SizedBox(
-                      width: 150,
-                      child: TextField(
-                        key: const ValueKey('post-cost-all'),
-                        controller: _allCost,
-                        inputFormatters: money,
-                        decoration: const InputDecoration(
-                            isDense: true, labelText: 'Cost for all (PKR)'),
-                        onSubmitted: (_) => _applyAll(),
-                      ),
-                    ),
-                  ],
-                  OutlinedButton.icon(
-                    key: const ValueKey('post-apply-all'),
-                    onPressed: _applyAll,
-                    icon: const Icon(Icons.copy_all_outlined, size: 18),
-                    label: const Text('Apply to all rows'),
-                  ),
-                ],
-              ),
-              if (widget.board.service == 'visa') ...[
-                const SizedBox(height: AppSpace.sm),
-                Container(
-                  key: const ValueKey('post-travel-dates'),
-                  padding: const EdgeInsets.all(AppSpace.sm),
-                  decoration: BoxDecoration(
-                    color: cc.mist,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(color: cc.line),
-                  ),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Text('TRAVELLING DATES',
-                              style: AppType.bodySmall(
-                                      color: cc.textSecondary)
-                                  .copyWith(
-                                      fontSize: 10.5, letterSpacing: 0.6)),
-                          if (_departure.isEmpty || _return.isEmpty) ...[
-                            const SizedBox(width: 10),
-                            MissingTravelDatesBadge(
-                                key: const ValueKey('post-no-dates-alert'),
-                                incomplete:
-                                    _departure.isEmpty != _return.isEmpty),
-                          ],
-                        ]),
-                        const SizedBox(height: AppSpace.xs),
-                        TravelDatesEditor(
-                          departure: _departure,
-                          returnDate: _return,
-                          onChanged: (d, r) => setState(() {
-                            _departure = d;
-                            _return = r;
-                          }),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                            _departure.isEmpty && _return.isEmpty
-                                ? 'These visas will show under Missing '
-                                    'Travel Dates until dates are added.'
-                                : 'Saved on each visa posted here and shown '
-                                    'in Visa Travel & Return Tracking. They '
-                                    'can be changed later there.',
-                            key: const ValueKey('post-travel-note'),
-                            style: AppType.bodySmall(
-                                color: _departure.isEmpty && _return.isEmpty
-                                    ? cc.warning
-                                    : cc.textTertiary)),
-                      ]),
-                ),
-              ],
-              const SizedBox(height: AppSpace.md),
+              // The head (the words, the account and the "for all"
+              // boxes) gives way before the rows do: it scrolls once
+              // the rows would fall under _rowsLeast, so the rows and
+              // the buttons under them keep their place whatever the
+              // head holds (release 23 review, major 2).
               Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                      border: Border.all(color: cc.line),
-                      borderRadius: BorderRadius.circular(AppRadius.sm)),
-                  child: ListView.separated(
-                    cacheExtent: 1200,
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, color: cc.line),
-                    itemBuilder: (context, i) {
-                      final r = rows[i];
-                      final why = _why(r);
-                      return Container(
-                        color: why.isNotEmpty && _tried
-                            ? cc.error.withValues(alpha: 0.06)
-                            : null,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        child: Row(children: [
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                child: LayoutBuilder(builder: (context, box) {
+                  final headMost =
+                      max(0.0, box.maxHeight - _rowsLeast - AppSpace.md);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: headMost),
+                        child: SingleChildScrollView(
+                          key: const ValueKey('post-head'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_b2c ? 'Post to customer account' : 'Post to agent account',
+                                  style: AppType.h3().copyWith(fontSize: 20)),
+                              const SizedBox(height: 4),
+                              Text(
+                                  'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
+                                  '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
+                                  'entry. ${_accountsHere(ok)} with a line '
+                                  'per entry, and the sale is entered in the ledger.'
+                                  '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
+                                  style: AppType.bodySmall(color: cc.textSecondary)),
+                              if (_refused.isNotEmpty)
+                                Text(_refused,
+                                    key: const ValueKey('post-refused'),
+                                    style: AppType.body(color: cc.error)),
+                              // Said at the opening, before a rate is typed.
+                              if (postable > _most)
+                                Text(
+                                    'At most $_most rows go in one posting and $postable '
+                                    'are ticked here. Close this window and untick '
+                                    '${postable - _most}, then post them after these.',
+                                    key: const ValueKey('post-most'),
+                                    style: AppType.body(color: cc.error)),
+                              const SizedBox(height: AppSpace.md),
+                              if (widget.board.canPost) ...[
+                                SegmentedButton<bool>(
+                                  key: const ValueKey('post-party-type'),
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(
+                                        value: false,
+                                        icon: Icon(Icons.business_outlined, size: 18),
+                                        label: Text('B2B · Travel agent')),
+                                    ButtonSegment(
+                                        value: true,
+                                        icon: Icon(Icons.person_outline, size: 18),
+                                        label: Text('B2C · Cash sale / customer')),
+                                  ],
+                                  selected: {_b2c},
+                                  onSelectionChanged: (v) => setState(() {
+                                    _b2c = v.first;
+                                    _agentId = '';
+                                  }),
+                                ),
+                                const SizedBox(height: AppSpace.sm),
+                              ],
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                crossAxisAlignment: WrapCrossAlignment.start,
                                 children: [
-                                  Text(r.text(nameKey),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppType.body().copyWith(
-                                          fontWeight: FontWeight.w600)),
-                                  Text(
-                                      [
-                                        r.text(second),
-                                        if (third != null) r.text(third),
-                                      ].where((x) => x.isNotEmpty).join(' · '),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppType.bodySmall(
-                                          color: cc.textSecondary)),
-                                  if (r.missing.isNotEmpty)
-                                    Text(
-                                        'To fill in later: '
-                                        '${r.missing.join(', ')}',
-                                        key: ValueKey('post-later-${r.id}'),
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppType.bodySmall(
-                                            color: cc.warning)),
-                                  if (why.isNotEmpty)
-                                    Text(why,
-                                        key: ValueKey('post-why-${r.id}'),
-                                        style: AppType.bodySmall(
-                                                color: cc.error)
-                                            .copyWith(
-                                                fontWeight: FontWeight.w600)),
-                                ]),
-                          ),
-                          SizedBox(
-                            width: 130,
-                            child: TextField(
-                              key: ValueKey('post-rate-${r.id}'),
-                              controller: _rate[r.id],
-                              inputFormatters: money,
-                              textAlign: TextAlign.right,
-                              textInputAction: TextInputAction.next,
-                              decoration: InputDecoration(
-                                  isDense: true,
-                                  labelText: 'Rate (PKR)',
-                                  errorText: _tried &&
-                                          _pkr(_rate[r.id]!.text) <= 0
-                                      ? 'Required'
-                                      : null),
-                              onChanged: (_) => setState(() {}),
-                            ),
-                          ),
-                          if (_costs) ...[
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 220,
-                              child: SearchPickerField(
-                                key: ValueKey('post-vendor-${r.id}'),
-                                label: 'Vendor',
-                                hint: 'Choose a vendor',
-                                icon: Icons.storefront_outlined,
-                                value: _vendor[r.id] ?? '',
-                                noneLabel: 'No vendor yet',
-                                addLabel: 'Add new vendor…',
-                                options: [
-                                  for (final a in _vendors)
-                                    PickOption(a.id, a.name,
-                                        subtitle: a.code, tag: 'Vendor'),
+                                  SizedBox(
+                                    width: 300,
+                                    child: SearchPickerField(
+                                      key: ValueKey('post-agent-$_b2c'),
+                                      label: _b2c ? 'Customer *' : 'Agent *',
+                                      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
+                                      icon: _b2c
+                                          ? Icons.person_outline
+                                          : Icons.business_outlined,
+                                      value: _agentId,
+                                      addLabel: _b2c ? 'Add new customer…' : null,
+                                      errorText: _tried &&
+                                              rows.any((r) => _agentOf(r).isEmpty)
+                                          ? (_b2c ? 'Choose the customer' : 'Choose the agent')
+                                          : null,
+                                      options: [
+                                        for (final a in _b2c ? _customers : widget.board.agents)
+                                          PickOption(a.id, a.name,
+                                              subtitle: a.code,
+                                              tag: _b2c ? 'Customer' : 'Travel agent'),
+                                      ],
+                                      onChanged: (v) async {
+                                        if (v == kPickerAddNew) {
+                                          final made = await _add('customer');
+                                          if (made != null) setState(() => _agentId = made.id);
+                                          return;
+                                        }
+                                        setState(() => _agentId = v);
+                                      },
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 380,
+                                    child: FxConvert(
+                                        what: 'Rate',
+                                        pkr: _allRate,
+                                        onChanged: (fx) => _allRateFx = fx),
+                                  ),
+                                  SizedBox(
+                                    width: 150,
+                                    child: TextField(
+                                      key: const ValueKey('post-rate-all'),
+                                      controller: _allRate,
+                                      inputFormatters: money,
+                                      decoration: const InputDecoration(
+                                          isDense: true, labelText: 'Rate for all (PKR)'),
+                                      onSubmitted: (_) => _applyAll(),
+                                    ),
+                                  ),
                                 ],
-                                onChanged: (v) => _pickVendor(
-                                    v, (id) => _vendor[r.id] = id),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              width: 120,
-                              child: TextField(
-                                key: ValueKey('post-cost-${r.id}'),
-                                controller: _cost[r.id],
-                                inputFormatters: money,
-                                textAlign: TextAlign.right,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                    isDense: true, labelText: 'Cost (PKR)'),
-                                onChanged: (_) => setState(() {}),
+                              const SizedBox(height: 10),
+                              // The cost has a line of its own under the selling rate.
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                crossAxisAlignment: WrapCrossAlignment.start,
+                                children: [
+                                  if (_costs) ...[
+                                    SizedBox(
+                                      width: 260,
+                                      child: SearchPickerField(
+                                        key: const ValueKey('post-vendor-all'),
+                                        label: 'Vendor for all',
+                                        hint: 'Choose a vendor',
+                                        icon: Icons.storefront_outlined,
+                                        value: _allVendor,
+                                        addLabel: 'Add new vendor…',
+                                        options: [
+                                          for (final a in _vendors)
+                                            PickOption(a.id, a.name,
+                                                subtitle: a.code, tag: 'Vendor'),
+                                        ],
+                                        onChanged: (v) =>
+                                            _pickVendor(v, (id) => _allVendor = id),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 380,
+                                      child: FxConvert(
+                                          what: 'Cost',
+                                          pkr: _allCost,
+                                          onChanged: (fx) => _allCostFx = fx),
+                                    ),
+                                    SizedBox(
+                                      width: 150,
+                                      child: TextField(
+                                        key: const ValueKey('post-cost-all'),
+                                        controller: _allCost,
+                                        inputFormatters: money,
+                                        decoration: const InputDecoration(
+                                            isDense: true, labelText: 'Cost for all (PKR)'),
+                                        onSubmitted: (_) => _applyAll(),
+                                      ),
+                                    ),
+                                  ],
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('post-apply-all'),
+                                    onPressed: _applyAll,
+                                    icon: const Icon(Icons.copy_all_outlined, size: 18),
+                                    label: const Text('Apply to all rows'),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ]),
-                      );
-                    },
-                  ),
-                ),
+                              if (widget.board.service == 'visa') ...[
+                                const SizedBox(height: AppSpace.sm),
+                                Container(
+                                  key: const ValueKey('post-travel-dates'),
+                                  padding: const EdgeInsets.all(AppSpace.sm),
+                                  decoration: BoxDecoration(
+                                    color: cc.mist,
+                                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                                    border: Border.all(color: cc.line),
+                                  ),
+                                  child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(children: [
+                                          Text('TRAVELLING DATES',
+                                              style: AppType.bodySmall(
+                                                      color: cc.textSecondary)
+                                                  .copyWith(
+                                                      fontSize: 10.5, letterSpacing: 0.6)),
+                                          if (_departure.isEmpty || _return.isEmpty) ...[
+                                            const SizedBox(width: 10),
+                                            MissingTravelDatesBadge(
+                                                key: const ValueKey('post-no-dates-alert'),
+                                                incomplete:
+                                                    _departure.isEmpty != _return.isEmpty),
+                                          ],
+                                        ]),
+                                        const SizedBox(height: AppSpace.xs),
+                                        TravelDatesEditor(
+                                          departure: _departure,
+                                          returnDate: _return,
+                                          onChanged: (d, r) => setState(() {
+                                            _departure = d;
+                                            _return = r;
+                                          }),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                            _departure.isEmpty && _return.isEmpty
+                                                ? 'These visas will show under Missing '
+                                                    'Travel Dates until dates are added.'
+                                                : 'Saved on each visa posted here and shown '
+                                                    'in Visa Travel & Return Tracking. They '
+                                                    'can be changed later there.',
+                                            key: const ValueKey('post-travel-note'),
+                                            style: AppType.bodySmall(
+                                                color: _departure.isEmpty && _return.isEmpty
+                                                    ? cc.warning
+                                                    : cc.textTertiary)),
+                                      ]),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                              border: Border.all(color: cc.line),
+                              borderRadius: BorderRadius.circular(AppRadius.sm)),
+                          child: ListView.separated(
+                            cacheExtent: 1200,
+                            itemCount: rows.length,
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: cc.line),
+                            itemBuilder: (context, i) {
+                              final r = rows[i];
+                              final why = _why(r);
+                              return Container(
+                                color: why.isNotEmpty && _tried
+                                    ? cc.error.withValues(alpha: 0.06)
+                                    : null,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                child: Row(children: [
+                                  Expanded(
+                                    flex: 5,
+                                    child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(r.text(nameKey),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppType.body().copyWith(
+                                                  fontWeight: FontWeight.w600)),
+                                          Text(
+                                              [
+                                                r.text(second),
+                                                if (third != null) r.text(third),
+                                              ].where((x) => x.isNotEmpty).join(' · '),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppType.bodySmall(
+                                                  color: cc.textSecondary)),
+                                          if (r.missing.isNotEmpty)
+                                            Text(
+                                                'To fill in later: '
+                                                '${r.missing.join(', ')}',
+                                                key: ValueKey('post-later-${r.id}'),
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppType.bodySmall(
+                                                    color: cc.warning)),
+                                          if (why.isNotEmpty)
+                                            Text(why,
+                                                key: ValueKey('post-why-${r.id}'),
+                                                style: AppType.bodySmall(
+                                                        color: cc.error)
+                                                    .copyWith(
+                                                        fontWeight: FontWeight.w600)),
+                                        ]),
+                                  ),
+                                  SizedBox(
+                                    width: 130,
+                                    child: TextField(
+                                      key: ValueKey('post-rate-${r.id}'),
+                                      controller: _rate[r.id],
+                                      inputFormatters: money,
+                                      textAlign: TextAlign.right,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                          isDense: true,
+                                          labelText: 'Rate (PKR)',
+                                          errorText: _tried &&
+                                                  _pkr(_rate[r.id]!.text) <= 0
+                                              ? 'Required'
+                                              : null),
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                  if (_costs) ...[
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 220,
+                                      child: SearchPickerField(
+                                        key: ValueKey('post-vendor-${r.id}'),
+                                        label: 'Vendor',
+                                        hint: 'Choose a vendor',
+                                        icon: Icons.storefront_outlined,
+                                        value: _vendor[r.id] ?? '',
+                                        noneLabel: 'No vendor yet',
+                                        addLabel: 'Add new vendor…',
+                                        options: [
+                                          for (final a in _vendors)
+                                            PickOption(a.id, a.name,
+                                                subtitle: a.code, tag: 'Vendor'),
+                                        ],
+                                        onChanged: (v) => _pickVendor(
+                                            v, (id) => _vendor[r.id] = id),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 120,
+                                      child: TextField(
+                                        key: ValueKey('post-cost-${r.id}'),
+                                        controller: _cost[r.id],
+                                        inputFormatters: money,
+                                        textAlign: TextAlign.right,
+                                        textInputAction: TextInputAction.next,
+                                        decoration: const InputDecoration(
+                                            isDense: true, labelText: 'Cost (PKR)'),
+                                        onChanged: (_) => setState(() {}),
+                                      ),
+                                    ),
+                                  ],
+                                ]),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
               ),
               const SizedBox(height: AppSpace.sm),
               // One long row, the whole width of the popup (owner,
