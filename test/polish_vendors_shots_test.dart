@@ -584,6 +584,64 @@ void main() {
     }
   });
 
+  // The register's fixed columns took their width from the party's name.
+  testWidgets('the Voucher Register beside the side menu: the party, the '
+      'number, the type and the amount are read whole', (t) async {
+    final txns = [
+      ..._txns,
+      FinTxn(
+          id: 'b9',
+          voucher: VoucherType.bill,
+          date: DateTime(2026, 12, 19),
+          debitAccountId: 'cost_hotels',
+          creditAccountId: kAccountsPayableId,
+          amountPkr: 12345678.5,
+          partyId: 'v2',
+          refNo: 'MF-INV-20261219-0002-COST-12',
+          approved: true),
+      FinTxn(
+          id: 'r9',
+          voucher: VoucherType.receipt,
+          date: DateTime(2026, 12, 19),
+          debitAccountId: 'bank_zz',
+          creditAccountId: kAccountsReceivableId,
+          amountPkr: 100000,
+          partyId: 'c1',
+          refNo: 'MF-RCP-20261219-0001',
+          approved: true),
+    ];
+    for (final scale in [1.0, 1.3]) {
+      for (final w in [1242.0, 1280.0, 1366.0, 1440.0, 1920.0]) {
+        await _pump(t, w, const VouchersScreen(),
+            scale: scale, menu: 248, txns: txns);
+        expect(find.byKey(const ValueKey('voucher-table')), findsOneWidget);
+        void whole(String text, {int? lines}) {
+          for (var i = 0; i < find.text(text).evaluate().length; i++) {
+            final one = find.text(text).at(i);
+            expect(t.renderObject<RenderParagraph>(one).didExceedMaxLines,
+                isFalse,
+                reason: '$text at ${w.round()} px, text at $scale');
+            if (lines != null) {
+              expect(_linesOf(t, one), lines,
+                  reason: '$text at ${w.round()} px, text at $scale');
+            }
+          }
+          expect(find.text(text), findsWidgets);
+        }
+
+        whole('MF-INV-20261219-0002-COST-12');
+        whole('MF-RCP-20261219-0001');
+        whole('CUSTOMER RECEIPT');
+        whole('VENDOR PAYMENT');
+        whole('12,345,678.50', lines: 1);
+        // From 1440 px on the two accounts have columns of their own.
+        if (scale == 1 && w < 1440) whole('ZZ Makkah Towers Hotel');
+      }
+    }
+    await t.pumpWidget(const SizedBox());
+    expect(t.takeException(), isNull);
+  });
+
   group('Vendors', () {
     for (final w in _allWidths) {
       testWidgets('the vendor list at ${w.toInt()}', (t) async {

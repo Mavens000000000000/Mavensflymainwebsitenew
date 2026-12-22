@@ -1424,13 +1424,14 @@ Color _voucherColor(VoucherType t) => switch (t) {
       VoucherType.journal => cc.textTertiary,
     };
 
-// Voucher # holds a cost reference (`MF-INV-20261218-0001-COST-1`) and
-// Type holds "CUSTOMER RECEIPT" whole: at 184 / 132 both were cut with
-// an ellipsis on a 1024 px laptop, the same cut the phone card had.
+// The party's name has the width these columns leave it: 58 px more for
+// Voucher # and Type cut "ZZ Makkah Towers Hotel" on a 1280 px laptop and
+// gained nothing. A cost reference (`MF-INV-20261218-0001-COST-1`) folds in
+// either width, and the type's tag fits itself to its column.
 const kVoucherCols = [
   LedgerCol('Date', width: 88),
-  LedgerCol('Voucher #', width: 200),
-  LedgerCol('Type', width: 150),
+  LedgerCol('Voucher #', width: 184),
+  LedgerCol('Type', width: 132),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Debit', flex: 4),
   LedgerCol('Credit', flex: 4),
@@ -1443,8 +1444,8 @@ const kVoucherCols = [
 /// the narration instead of taking a column each.
 const kVoucherColsCompact = [
   LedgerCol('Date', width: 84),
-  LedgerCol('Voucher #', width: 200),
-  LedgerCol('Type', width: 150),
+  LedgerCol('Voucher #', width: 168),
+  LedgerCol('Type', width: 124),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Amount (PKR)', width: 108, right: true),
   LedgerCol('Status', width: 86),
@@ -1610,14 +1611,19 @@ class _VoucherTile extends ConsumerWidget {
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
           // A cost reference (`…-0001-COST-1`) is longer than the
-          // column: it folds onto a second line instead of ending in
-          // an ellipsis.
+          // column: it folds onto a second line, and with large text a
+          // third, instead of ending in an ellipsis.
           Text(txn.refNo,
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: moneyStyle(
                   color: cc.textSecondary, size: 12, weight: FontWeight.w500)),
-          TypeTag(txn.voucher.label, color),
+          // Whole at every text size: "CUSTOMER RECEIPT" shrinks to the
+          // column, a hair at the normal size.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: TypeTag(txn.voucher.label, color)),
           Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1637,11 +1643,17 @@ class _VoucherTile extends ConsumerWidget {
               ]),
           if (!compact) cell(debit, lines: 2),
           if (!compact) cell(credit, lines: 2),
-          Text(_n.format(txn.amountPkr),
-              style: moneyStyle(
-                      color: txn.voided ? cc.textTertiary : cc.textPrimary,
-                      weight: FontWeight.w700)
-                  .copyWith(decoration: strike)),
+          // One line at every size: "12,345,678.5" with a "0" under it is
+          // no amount.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(_n.format(txn.amountPkr),
+                  style: moneyStyle(
+                          color:
+                              txn.voided ? cc.textTertiary : cc.textPrimary,
+                          weight: FontWeight.w700)
+                      .copyWith(decoration: strike))),
           txn.voided
               ? const StatusChip.cancelled('VOID')
               : txn.approved
