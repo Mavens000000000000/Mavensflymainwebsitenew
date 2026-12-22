@@ -52,9 +52,9 @@ class _Shots {
     await t.pumpAndSettle();
   }
 
-  /// Swipes the list on top sideways, from the first name it shows.
-  Future<void> swipe(double by) async {
-    await t.timedDrag(find.text('Traveller Two').last, Offset(-by, 0),
+  /// Swipes the list on top sideways, from a cell that says [from].
+  Future<void> swipe(double by, {String from = 'Traveller Two'}) async {
+    await t.timedDrag(find.text(from).last, Offset(-by, 0),
         const Duration(milliseconds: 400));
     await t.pumpAndSettle();
   }
@@ -141,6 +141,8 @@ void main() {
     if (!s.phone) return;
     await s.swipe(300);
     await s.shot('02-hotel-list-swiped');
+    await s.swipe(320, from: 'HCN00003');
+    await s.shot('02-hotel-list-reasons');
   });
 
   _each('the top of the hotel screen', (s) async {

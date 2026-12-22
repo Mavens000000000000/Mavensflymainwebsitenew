@@ -73,6 +73,15 @@ List<String> _heads(WidgetTester t) => _texts(
 List<String> _row(WidgetTester t, String id) =>
     _texts(t, _key('posting-row-$id').last);
 
+/// True when the text [f] is not drawn to its end.
+bool _cut(WidgetTester t, Finder f) {
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: f, matching: find.byType(RichText)));
+  return p.didExceedMaxLines ||
+      !p.softWrap &&
+          p.size.width < p.getMaxIntrinsicWidth(double.infinity).floor();
+}
+
 /// Everything the entry's window says, one text after the other.
 List<String> _window(WidgetTester t) => [
       for (final w in t.widgetList<Text>(find.descendant(
@@ -241,6 +250,135 @@ void main() {
             matching: find.byType(RichText)));
         expect(invoice.didExceedMaxLines, isFalse, reason: '$width');
         await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('on a laptop the badges of a row are read whole, on two '
+        'lines', (t) async {
+      // High enough for all five of them.
+      await _open(t,
+          size: const Size(1280, 900),
+          server: FakeImportServer(
+              stays: _rows(['h2', 'h4', 'h5', 'h6', 'h7'])));
+      final cell = (
+        t.getRect(find.text('Reason for not posting')).left,
+        t.getRect(find.text('Status')).left,
+        t.getRect(find.text('Posting reference')).left,
+      );
+      void lines(String id, List<String> reason, List<String> status) {
+        for (final (all, left, right) in [
+          (reason, cell.$1, cell.$2),
+          (status, cell.$2, cell.$3),
+        ]) {
+          var over = double.negativeInfinity;
+          for (final words in all) {
+            final f = find.descendant(
+                of: _key('posting-row-$id'), matching: find.text(words));
+            expect(f.hitTestable(), findsOneWidget, reason: '$id: $words');
+            expect(_cut(t, f), isFalse, reason: '$id: $words');
+            final at = t.getRect(f);
+            expect(at.left, greaterThanOrEqualTo(left - 1), reason: words);
+            expect(at.right, lessThan(right), reason: words);
+            expect(at.top, greaterThan(over), reason: '$words has its line');
+            over = at.bottom;
+          }
+        }
+      }
+
+      lines('h2', ['RATE REQUIRED', 'TO FILL IN LATER: CITY'], ['ALLOCATED']);
+      lines('h4', ['RATE REQUIRED', 'NOT READ: GUESTS'], ['ALLOCATED']);
+      lines('h5', ['READY FOR POSTING'], ['ALLOCATED']);
+      lines('h6', ['VALIDATION REQUIRED'], ['FAILED']);
+      lines('h7', ['AGENT NOT SELECTED', 'RATE REQUIRED'], ['NOT ALLOCATED']);
+      // What is wrong with a failed row stands in red under its badge.
+      final wrong = find.text('Check-out is before check-in.');
+      expect(t.widget<Text>(wrong).style!.color, cc.error);
+      expect(t.getRect(wrong).left, cell.$1);
+      // A row is as high as before.
+      expect(t.getSize(_key('posting-row-h2')).height, 46);
+    });
+
+    testWidgets('what finds no room on two lines is counted, and named in the '
+        'tooltip', (t) async {
+      final much = stay(9, 'Traveller Eight', city: '', agent: ('', ''),
+          guests: 0, notes: const ['Guests "2 adults" not read; fill in later.']);
+      await _open(t, server: FakeImportServer(stays: [much, ..._rows(['h2'])]));
+      Finder said(String words) => find
+          .descendant(of: _key('posting-row-h9'), matching: find.text(words))
+          .hitTestable();
+      expect(said('AGENT NOT SELECTED'), findsOneWidget);
+      expect(said('RATE REQUIRED'), findsOneWidget);
+      expect(said('TO FILL IN LATER: CITY'), findsNothing);
+      expect(said('NOT READ: GUESTS'), findsNothing);
+      expect(said('+2'), findsOneWidget);
+      expect(said('+1'), findsNothing);
+      expect(
+          t.widget<Tooltip>(find
+              .ancestor(of: said('+2'), matching: find.byType(Tooltip))
+              .first)
+              .message,
+          'Agent not selected\nRate required\nTo fill in later: City\n'
+          'Guests "2 adults" not read; fill in later.');
+      // The row beside it needs no count.
+      expect(
+          find.descendant(
+              of: _key('posting-row-h2'),
+              matching: find.textContaining('+')).hitTestable(),
+          findsNothing);
+    });
+
+    testWidgets('a hotel stay that cannot be priced yet says what is missing, '
+        'in amber', (t) async {
+      Json held(int line, String why) => {
+            ...stay(line, 'Traveller $line', pricing: perRoomNight(470)),
+            'reasons': [why], 'block': why,
+          };
+      const all = {
+        'Rooms not stated — needed to price per room per night':
+            'ROOMS NOT STATED',
+        'Guests not stated — needed to price per person': 'GUESTS NOT STATED',
+        'Dates missing — needed to price per night': 'DATES MISSING',
+        'Same-day stay: 0 nights — price it as a total': 'SAME-DAY STAY',
+      };
+      await _open(t, server: FakeImportServer(stays: [
+        for (final (i, why) in all.keys.indexed) held(20 + i, why),
+      ]));
+      for (final e in all.entries) {
+        final badge = find.text(e.value);
+        expect(badge.hitTestable(), findsOneWidget);
+        expect(t.widget<Text>(badge).style!.color, cc.warning);
+        expect(
+            t.widget<Tooltip>(find
+                .ancestor(of: badge, matching: find.byType(Tooltip))
+                .first)
+                .message,
+            e.key);
+      }
+      expect(find.text('READY FOR POSTING'), findsNothing);
+    });
+
+    testWidgets('an amount and the row of the sheet are never cut short',
+        (t) async {
+      for (final size in const [_laptop, Size(390, 844)]) {
+        await _open(t,
+            size: size,
+            server: FakeImportServer(stays: [
+              stay(1999, 'Traveller One', pricing: perRoomNight(4444)),
+              stay(3, 'Traveller Two', sale: 12444444),
+            ]));
+        for (final v in ['1999', '2,737,504', '12,444,444']) {
+          expect(_cut(t, find.text(v)), isFalse, reason: '$v at ${size.width}');
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a list of what is posted gives its room to the status',
+        (t) async {
+      await _open(t, server: FakeImportServer(stays: _rows(['h8'])));
+      for (final words in ['POSTED TO AGENT ACCOUNT', 'PAYMENT PENDING']) {
+        expect(find.text(words).hitTestable(), findsOneWidget);
+        expect(_cut(t, find.text(words)), isFalse, reason: words);
       }
     });
 
