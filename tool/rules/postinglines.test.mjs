@@ -142,6 +142,10 @@ console.log('\n1. the cases of the audit');
       [{ title: `Air ticket · Test Traveller One · Test Air · LHE › JED${more.PNR ? ` · PNR ${more.PNR.toUpperCase()}` : ''}`, qty: 1, unitPkr: 145000, details: facts({ Passenger: 'Test Traveller One', 'Passport no.': 'ZZ1000001', ...more }) }], [want]]),
     ['a ticket whose number on the line is another one\'s', [ticket('t', 'Test Traveller One', 0, { passportNumber: 'ZZ1000001', ticketNumber: '1570000000001', sector: '' })],
       [{ title: 'Air ticket · Test Traveller One · Test Air', qty: 1, unitPkr: 145000, details: facts({ 'Passport no.': 'ZZ1000001', 'Ticket no.': '1570000000002' }) }], ['manual']],
+    ['his passport on the line of another hotel: his own stay was taken off', [row('h', 'hotel', 'Test Guest One', 0, { hotel: 'Second Test Hotel', city: 'Makkah', passport: 'ZZ1000001' })],
+      [{ title: 'Hotel · Test Hotel, Makkah · 3 nights × 1 room', qty: 3, unitPkr: 27000, details: [...facts({ Hotel: 'Test Hotel' }), { l: 'Traveller 1', v: 'Test Guest One, Passport ZZ1000001' }] }], ['manual']],
+    ['his passport on the line of another entry of his, now for two: his own was taken off', [visa('gone', 'Test Traveller One', 'ZZ1000001', 67000, { visaType: 'Tourist' }), visa('v', 'Test Traveller One', 'ZZ1000001', 44000)],
+      [{ title: 'Umrah visa · Test Traveller One · Passport ZZ1000001', qty: 2, unitPkr: 44000, postingRowId: 'v' }], ['manual', 'keep']],
     // Two trips of one passport, posted on one invoice and saved again in the invoice form.
     ...[['both lines are there, one of them dearer now', [0, 1], ['keep', 'amount 48000']], ['the first trip was taken off', [1], ['manual', 'amount 48000']]].map(([what, left, want]) => {
       const trip = (id, travelDate) => visa(id, 'Test Traveller One', 'ZZ1000001', 45000, { travelDate });

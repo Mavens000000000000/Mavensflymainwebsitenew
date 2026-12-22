@@ -1462,12 +1462,17 @@ function syncDecisions(rows, invoice, opts) {
   };
   // His passport on one line of the service, and on no other of it, is proof
   // without a mark: a form need not say the visa type or the PNR as the sheet
-  // does. Not when the line itself says it is something else of his.
+  // does. Not when the line itself says it is something else of his, and a
+  // line of a hotel or a transfer always says which one it is.
   const his = (x) => {
+    if (whole(x)) return null;
     const found = items.map((_, n) => n).filter((n) =>
       service[n] === x.row.service && says(x, n, "passport"));
     const [n] = found;
     if (found.length !== 1 || !room(x, n) || titledElse(x, n)) return null;
+    // It is the line of another entry of his already.
+    const passport = needleOf(x, "passport");
+    if (on[n].some((y) => needleOf(y, "passport") === passport)) return null;
     const theirs = numbersOn(items[n]);
     const other = Object.keys(theirs).some((k) => {
       const own = squeezed((x.row.fields || {})[k]);
