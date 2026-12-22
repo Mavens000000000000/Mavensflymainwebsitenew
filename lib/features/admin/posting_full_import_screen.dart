@@ -898,9 +898,14 @@ class _State extends ConsumerState<PostingFullImportScreen> {
     final whole = _whole.contains(s.tab) || rows.length <= few + 2;
     final shown = !open ? 0 : (whole ? rows.length : few);
     final rest = <FullImportStatus, int>{};
+    var restNoted = 0;
     for (final r in rows.skip(shown)) {
       rest[r.status] = (rest[r.status] ?? 0) + 1;
+      if (r.status == FullImportStatus.ready && _noted(r)) restNoted++;
     }
+    final atTotal = rows
+        .where((r) => r.notes.any((n) => n.startsWith(_atTotal)))
+        .length;
     final notes = [
       for (final n in check.notes)
         if (n.tab == s.tab) n.text,
@@ -949,6 +954,11 @@ class _State extends ConsumerState<PostingFullImportScreen> {
           ],
         ),
       for (final r in reasons) _why(r),
+      if (open && atTotal > 0)
+        _Notes([
+          '${_many(atTotal, 'row')} ${atTotal == 1 ? 'is' : 'are'} priced at '
+              'the total on the sheet, not at the working.',
+        ], loud: true, key: ValueKey('full-import-at-total-${s.tab}')),
     ];
     final more = rest.isEmpty || !open
         ? null
@@ -957,7 +967,9 @@ class _State extends ConsumerState<PostingFullImportScreen> {
             text: 'Show ${_many(rows.length - shown, 'more row')}: '
                 '${[
               for (final st in FullImportStatus.values)
-                if (rest[st] case final n?) '$n ${st.counted}',
+                if (rest[st] case final n?)
+                  '$n ${st.counted}'
+                      '${st == FullImportStatus.ready && restNoted > 0 ? ' ($restNoted with a note)' : ''}',
             ].join(', ')}',
             onTap: () => setState(() => _whole.add(s.tab)));
     final list = SliverList.builder(itemCount: shown, itemBuilder: row);
@@ -1388,6 +1400,31 @@ String fullImportRates(FullImportCheck check) {
   ].join(', ');
 }
 
+/// The accounts whose rows are too many for one invoice, so that the
+/// server splits them: "Hotel for Test Tours One, 260 rows".
+List<String> fullImportSplit(FullImportCheck check) {
+  final groups = <(String, String), int>{};
+  final names = <(String, String), String>{};
+  for (final s in check.sheets) {
+    for (final r in s.rows) {
+      if (r.status != FullImportStatus.ready) continue;
+      final group = (s.service, r.agentId);
+      groups[group] = (groups[group] ?? 0) + 1;
+      names[group] = '${kPostingServices[s.service] ?? s.tab} for '
+          '${r.agentName}';
+    }
+  }
+  if (check.invoices <= groups.length) return const [];
+  final most = groups.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return [
+    for (final (i, g) in most.indexed)
+      // An invoice takes 200 rows today; the biggest is named in any case.
+      if (i == 0 || g.value > 200)
+        '${names[g.key]}, ${_many(g.value, 'row')}',
+  ];
+}
+
 final _month = DateFormat('d MMM');
 
 /// "10 › 14 Jan 2027", "28 Dec 2026 › 2 Jan 2027", or the one day there is.
@@ -1696,8 +1733,11 @@ class _Box extends StatelessWidget {
 
 /// What was read in a way worth knowing, one line each.
 class _Notes extends StatelessWidget {
-  const _Notes(this.notes);
+  const _Notes(this.notes, {super.key, this.loud = false});
   final List<String> notes;
+
+  /// Something about the money: in amber.
+  final bool loud;
   @override
   Widget build(BuildContext context) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1709,9 +1749,13 @@ class _Notes extends StatelessWidget {
               Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Icon(Icons.info_outline,
-                      size: 15, color: cc.textTertiary)),
+                      size: 15, color: loud ? cc.warning : cc.textTertiary)),
               const SizedBox(width: 6),
-              Expanded(child: Text(n, style: _t(13, c: cc.textSecondary))),
+              Expanded(
+                  child: Text(n,
+                      style: loud
+                          ? _t(13, w: FontWeight.w600, c: cc.warning)
+                          : _t(13, c: cc.textSecondary))),
             ]),
           ),
       ]);
@@ -2192,7 +2236,7 @@ class _TotalsCard extends StatelessWidget {
         (a, _agentWords(a), check.byAgent.length == 1),
       if (check.byAgent.length > 1) (all, _agentWords(all), true),
     ];
-    final left = check.left;
+    final left = check.left, split = fullImportSplit(check);
     return _Card(
       key: const ValueKey('full-import-totals'),
       padding: const EdgeInsets.fromLTRB(0, 13, 0, 12),
@@ -2261,6 +2305,14 @@ class _TotalsCard extends StatelessWidget {
               key: const ValueKey('full-import-totals-more'),
               text: 'Show ${_many(rest, 'more account')}',
               onTap: onWhole),
+        if (split.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(phone ? 14 : 18, 9, 14, 0),
+            child: _Notes([
+              'Too many rows for one invoice, so they are split: '
+                  '${split.join('; ')}.',
+            ], key: const ValueKey('full-import-split')),
+          ),
         if (left.rows > 0)
           Padding(
             padding: EdgeInsets.fromLTRB(phone ? 14 : 18, 11, 14, 0),
@@ -2576,6 +2628,17 @@ Widget _chip(FullImportStatus s, String text) => switch (s) {
       _ => StatusChip.draft(text),
     };
 
+/// How the server words a row whose sum and total differ.
+const _atTotal = "Priced at the sheet's total";
+
+/// Only how a word was read: nothing to look into.
+bool _calm(String note) =>
+    RegExp(r'^[A-Za-z ]+ ".*" read as ').hasMatch(note);
+
+/// A row that can post and still says something in amber.
+bool _noted(FullImportRow r) =>
+    r.completes.isNotEmpty || r.notes.any((n) => !_calm(n));
+
 /// One row of the sheet: who, both sums, and where it stands.
 class _RowView extends StatelessWidget {
   const _RowView(
@@ -2589,10 +2652,6 @@ class _RowView extends StatelessWidget {
   final FullImportRow row;
   final int number;
   final List<String> about;
-
-  /// Only how a word was read: nothing to look into.
-  static bool _calm(String note) =>
-      RegExp(r'^[A-Za-z ]+ ".*" read as ').hasMatch(note);
 
   @override
   Widget build(BuildContext context) {
@@ -2668,7 +2727,7 @@ class _RowView extends StatelessWidget {
                   style: _t(15, w: FontWeight.w600, h: 1.3),
                   children: [
                     TextSpan(
-                        text: '  row $number',
+                        text: '  row\u00A0$number',
                         style: _t(12.5, c: cc.textTertiary)),
                   ])),
             ),
@@ -3020,7 +3079,8 @@ class _LeftRow extends StatelessWidget {
         style: _t(14.5, w: FontWeight.w600),
         children: [
           TextSpan(
-              text: '  $tab, row $number', style: _t(13, c: cc.textTertiary)),
+              text: '  $tab, row\u00A0$number',
+              style: _t(13, c: cc.textTertiary)),
         ]));
     final reason = Text(phone ? _ownLine(why) : why,
         style: _t(13.5, c: cc.textSecondary));

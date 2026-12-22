@@ -285,6 +285,41 @@ void main() {
       expect(p.words, contains('Skipped: Rough work (no service of this name)'));
     });
 
+    testWidgets('260 rows for one account: the page says first that they make '
+        'two invoices', (t) async {
+      final p = FullImportPage(t);
+      await p.open();
+      await p.choose(_clean(260));
+      expect(p.words, contains('2 invoices · 260 vendor bills'));
+      expect(p.words, contains('Too many rows for one invoice, so they are '
+          'split: Hotel for Test Tours One, 260 rows.'));
+      await p.tap('full-import-post');
+      await p.tap('full-import-yes');
+      expect(p.words, contains('2 invoices · 260 bills · 260 rows posted'));
+      expect(p.words, contains('Hotel · Test Tours One · 200 rows'));
+      expect(p.words, contains('Hotel · Test Tours One · 60 rows'));
+      // One account, one invoice: nothing is said.
+      await p.choose(_clean());
+      expect(p.has('full-import-split'), isFalse);
+    });
+
+    testWidgets('rows priced at the total on the sheet are counted, also when '
+        'they are folded away', (t) async {
+      final p = FullImportPage(t);
+      await p.open();
+      await p.choose(fullDetailWorkbook(hotels: [
+        for (var i = 1; i <= 20; i++)
+          hotelLine(i, 'Guest $i', total: i > 17 ? '3800' : ''),
+      ]));
+      expect(p.words, contains(
+          '3 rows are priced at the total on the sheet, not at the working.'));
+      expect(p.words,
+          contains('Show 12 more rows: 12 ready (3 with a note)'));
+      expect(p.words, isNot(contains("Priced at the sheet's total")));
+      await p.tap('full-import-strict-Hotel');
+      expect(p.has('full-import-at-total-Hotel'), isFalse);
+    });
+
     testWidgets('no profit is printed on any page of it', (t) async {
       final p = FullImportPage(t);
       Future<void> look() async {

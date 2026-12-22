@@ -413,9 +413,8 @@ class FakeFullImportServer implements FullImportApi {
     final ready = [for (final r in all) if (r['status'] == 'ready') r];
     Map<String, dynamic> sum(Iterable<Map> rows) => {
           'rows': rows.length,
-          'invoices': {
-            for (final r in rows) '${r['service']}|${r['agentId']}',
-          }.length,
+          'invoices': _groups(rows).values
+              .fold<int>(0, (a, g) => a + (g.length / _perInvoice).ceil()),
           'bills': rows.where((r) => r['cost'] != null).length,
           'sellingPkr': _total(rows, 'selling'),
           'costPkr': _total(rows, 'cost'),
@@ -465,6 +464,17 @@ class FakeFullImportServer implements FullImportApi {
       },
       'tabs': tabs, //
     };
+  }
+
+  /// One invoice takes this many rows at most.
+  static const _perInvoice = 200;
+
+  static Map<String, List<Map>> _groups(Iterable<Map> rows) {
+    final out = <String, List<Map>>{};
+    for (final r in rows) {
+      (out['${r['service']}|${r['agentId']}'] ??= []).add(r);
+    }
+    return out;
   }
 
   static num _total(Iterable<Map> rows, String side) => _r2(rows.fold<num>(
@@ -709,21 +719,25 @@ class FakeFullImportServer implements FullImportApi {
         });
         continue;
       }
-      final invoice = 'MF-INV-20261222-00${++_invoice}';
-      for (final r in e.value) {
-        stored['${(r['fields'] as Map)['name']}'] = (
-          state: post ? 'posted' : 'imported', invoice: post ? invoice : '',
-          by: 'CEO', account: agent, day: '22 Dec', //
-        );
+      for (var from = 0; from < e.value.length; from += _perInvoice) {
+        final rows = e.value.skip(from).take(_perInvoice).toList();
+        final invoice = 'MF-INV-20261222-00${++_invoice}';
+        for (final r in rows) {
+          stored['${(r['fields'] as Map)['name']}'] = (
+            state: post ? 'posted' : 'imported', invoice: post ? invoice : '',
+            by: 'CEO', account: agent, day: '22 Dec', //
+          );
+        }
+        if (!post) continue;
+        postings.add({
+          'ref': 'MF-PST-20261222-00$_invoice', 'invoice': invoice,
+          'agent': agent, 'service': service,
+          'label': kPostingServices[service], 'rows': rows.length,
+          'totalPkr': _total(rows, 'selling'),
+          'bills': rows.where((r) => r['cost'] != null).length,
+          'costPkr': _total(rows, 'cost'), //
+        });
       }
-      if (!post) continue;
-      postings.add({
-        'ref': 'MF-PST-20261222-00$_invoice', 'invoice': invoice,
-        'agent': agent, 'service': service, 'label': kPostingServices[service],
-        'rows': e.value.length, 'totalPkr': _total(e.value, 'selling'),
-        'bills': e.value.where((r) => r['cost'] != null).length,
-        'costPkr': _total(e.value, 'cost'), //
-      });
     }
     return {
       'ok': true, 'mode': post ? 'post' : 'import',
