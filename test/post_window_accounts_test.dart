@@ -141,8 +141,19 @@ void main() {
     expect(inBox(w, true, 'Test Customer One'), findsOneWidget);
     expect(find.text('Agent *'), findsNothing);
     expect(w.button, 'Post 2 to customer account');
+
+    // While an agent is looked for they are still his, and are called so.
+    await t.tap(find.text('B2B · Travel agent'));
+    await t.pumpAndSettle();
+    expect(find.text('Post to customer account: Test Customer One'),
+        findsOneWidget);
+    expect(w.button, 'Post 2 to customer account');
+    await t.tap(find.text('B2C · Cash sale / customer'));
+    await t.pumpAndSettle();
+    expect(inBox(w, true, 'Test Customer One, as allocated'), findsOneWidget);
+    expect(w.button, 'Post 2 to customer account');
     await w.tap('post-confirm');
-    expect(sent.single.agentId, 'CU1');
+    expect(sent.single.ids, ['1', '2']);
   });
 
   testWidgets('rows of two direct customers go to each, as allocated',

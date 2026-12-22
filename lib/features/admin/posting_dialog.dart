@@ -701,12 +701,14 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
 
-  /// "agent account", or "2 accounts" when the rows have their own.
-  String _accountWords(Map<String, List<_Line>> accounts) =>
-      switch (accounts.keys.where((id) => id.isNotEmpty).length) {
-        final n when n > 1 => '$n accounts',
-        _ => '${_b2c ? 'customer' : 'agent'} account',
-      };
+  /// "agent account", or "2 accounts" when the rows have their own. One
+  /// account is what it is, whichever of the two kinds is being looked for.
+  String _accountWords(Map<String, List<_Line>> accounts) {
+    final ids = accounts.keys.where((id) => id.isNotEmpty);
+    if (ids.length > 1) return '${ids.length} accounts';
+    final customer = ids.isEmpty ? _b2c : _isCustomer(ids.first);
+    return '${customer ? 'customer' : 'agent'} account';
+  }
 
   /// "rate", "rate and cost", "rate, cost and vendor".
   static String _and(List<String> all) => all.length < 2
@@ -1778,15 +1780,18 @@ class _State extends ConsumerState<PostToAccountDialog> {
         ? _nameOf(accounts.keys.single, accounts.values.single)
         : '';
     final own = {for (final l in _lines) _own(l.row)}..remove('');
-    final allocated =
-        own.length > 1 ? '${own.length} accounts, as allocated' : null;
+    final allocated = switch (own.length) {
+      0 => null,
+      1 => agentMissing ? null : '$whom, as allocated',
+      final n => '$n accounts, as allocated',
+    };
     final agent = SearchPickerField(
       key: ValueKey('post-agent-$_b2c'),
       label: _b2c ? 'Customer *' : 'Agent *',
       hint: allocated ?? (_b2c ? 'Choose a customer' : 'Choose an agent'),
       icon: _b2c ? Icons.person_outline : Icons.business_outlined,
       value: _agentId,
-      noneLabel: allocated,
+      noneLabel: own.length > 1 ? allocated : null,
       addLabel: _b2c ? 'Add new customer…' : null,
       errorText: _tried && agentMissing
           ? (_b2c ? 'Choose the customer' : 'Choose the agent')
