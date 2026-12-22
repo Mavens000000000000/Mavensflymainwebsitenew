@@ -1114,7 +1114,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                       '${entries == 1 ? 'entry' : 'entries'}',
                                   'tap for statement',
                                 ].join(' · '),
-                                maxLines: 1,
+                                // Two lines on a phone: one line cut
+                                // the count and the hint ("… 0 entries · ta…").
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.bodySmall()
                                     .copyWith(fontSize: 11)),

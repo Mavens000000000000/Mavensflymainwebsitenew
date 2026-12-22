@@ -1736,8 +1736,7 @@ class _VoucherTile extends ConsumerWidget {
                   if (partyName == null && txn.description.isEmpty)
                     '$debit ‹ $credit',
                 ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                // A narration is read whole on the card, however long.
                 style:
                     AppType.h3().copyWith(fontSize: 14, decoration: strike),
               ),
