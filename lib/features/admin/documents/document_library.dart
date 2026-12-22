@@ -399,7 +399,7 @@ class _LibraryState extends ConsumerState<DocumentLibraryScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             // Two 150 px columns left the words no width on a phone:
-            // there the time and name share a line above the words.
+            // there the time, the name and the words stack.
             child: AdaptiveRow(spacing: 0, children: [
               SizedBox(
                   width: 150,

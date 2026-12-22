@@ -55,10 +55,13 @@ class _DuplicatesDialogState extends State<_DuplicatesDialog> {
     final head = '${_status(e['voucher'])} ${_s(e['refNo'])}'.trim();
     final note = _s(e['description']);
     final record = _s(e['invoiceId']);
-    return '$head · ${formatPkr((e['amountPkr'] as num?) ?? 0)} · '
-        '${_day(e['date'])}${e['voided'] == true ? ' · VOIDED' : ''}'
-        '${note.isEmpty ? '' : ' · $note'}'
-        '\n   entry ${_s(e['id'])} · belongs to record '
+    final line = [
+      if (head.isNotEmpty) head,
+      formatPkr((e['amountPkr'] as num?) ?? 0),
+      '${_day(e['date'])}${e['voided'] == true ? ' · VOIDED' : ''}',
+      if (note.isNotEmpty) note,
+    ].join(' · ');
+    return '$line\n   entry ${_s(e['id'])} · belongs to record '
         '${record.isEmpty ? '(not recorded)' : record}';
   }
 
