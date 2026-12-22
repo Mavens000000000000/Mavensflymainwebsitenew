@@ -32,6 +32,7 @@ import '../../data/models/permissions.dart';
 import 'portal/department_portal.dart' show kOperationsDesks;
 import 'admin_providers.dart';
 import 'cost_access.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 
 /// Creates the Firebase Auth account without touching the admin's own
@@ -237,7 +238,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     // suspends or deletes the account they are signed in on either.
     final owner = u.department == Department.superAdmin;
     final self = u.email == me?.email;
-    final phone = !kMobileBefore && MediaQuery.sizeOf(context).width < 600;
+    // The console's own narrow breakpoint (640): at 600–640 the laptop
+    // row (name, pills, five icon actions) overflowed by up to 42 px.
+    final phone = !kMobileBefore && context.isNarrow;
     final pills = <Widget>[
       StatusPill(u.department.label, cc.ink500),
       if (!owner) ...[
@@ -259,7 +262,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
           '${u.phone}${u.phoneVerified ? ' (verified)' : ''}',
         if (u.reportingManager.isNotEmpty) 'reports to ${u.reportingManager}',
       ].join(' · '),
-      maxLines: 1,
+      // On a phone the line (address, title, phone, manager) wraps
+      // instead of cutting the phone number off.
+      maxLines: phone ? 4 : 1,
       overflow: TextOverflow.ellipsis,
       style: AppType.bodySmall(),
     );
@@ -285,16 +290,19 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                 overflow: TextOverflow.ellipsis,
                 style: AppType.h3().copyWith(fontSize: 15),
               )
-            : Row(
+            // A Wrap: a long name with three pills falls onto a second
+            // line instead of overflowing beside the actions.
+            : Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      u.name.isEmpty ? u.email : u.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.h3().copyWith(fontSize: 15),
-                    ),
+                  Text(
+                    u.name.isEmpty ? u.email : u.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3().copyWith(fontSize: 15),
                   ),
-                  for (final p in pills) ...[const SizedBox(width: 6), p],
+                  ...pills,
                 ],
               ),
         subtitle: phone
@@ -805,7 +813,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _section('Person', ''),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -815,7 +824,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _email,
@@ -826,7 +834,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -847,7 +856,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _jobTitle,
@@ -902,7 +910,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -912,7 +921,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _manager,
@@ -960,7 +968,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<Department>(
@@ -968,6 +977,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       // is chosen below; HR shows only on an account
                       // that is already in it.
                       key: const ValueKey('staff-department'),
+                      // Expanded: a dropdown is otherwise as wide as
+                      // its longest item, and the two together ran
+                      // 190 px past a phone-width dialog.
+                      isExpanded: true,
                       initialValue: kOperationsDesks.contains(_dept)
                           ? Department.operations
                           : _dept,
@@ -996,10 +1009,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             }),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: _role,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Role'),
                       items: [
                         for (final r in StaffRole.values)
@@ -1025,7 +1038,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             }),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   SizedBox(
                     width: 120,
                     child: SwitchListTile(
@@ -1045,10 +1057,16 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     Expanded(
                       child: TextField(
                         controller: _password,
+                        // The instruction is helper text: as part of
+                        // the label it was cut to "Temporary password
+                        // (us…" beside the two buttons on a phone.
                         decoration: const InputDecoration(
-                          labelText:
-                              'Temporary password (user must change '
-                              'it on first login)',
+                          labelText: 'Temporary password',
+                          helperText:
+                              'The user must change it on first login',
+                          // Three lines: beside the two buttons a 360
+                          // px phone leaves the helper ~110 px.
+                          helperMaxLines: 3,
                         ),
                       ),
                     ),

@@ -1131,6 +1131,21 @@ class _NotificationCentreState extends State<_NotificationCentre> {
     final unread =
         widget.items.where((n) => !n.readFor(me.email)).length;
 
+    // Mark all read sits in the footer beside Close: in the title row
+    // it left the word "Notifications" two letters wide on a phone.
+    final markAllRead = TextButton(
+      onPressed: unread == 0
+          ? null
+          : () {
+              for (final n in widget.items) {
+                if (!n.readFor(me.email)) {
+                  markNotificationRead(n.id, me.email);
+                }
+              }
+              Navigator.pop(context);
+            },
+      child: const Text('Mark all read'),
+    );
     return AlertDialog(
       title: Row(children: [
         const Expanded(child: Text('Notifications')),
@@ -1142,19 +1157,6 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             Navigator.pop(context);
             showMyNotifications(context);
           },
-        ),
-        TextButton(
-          onPressed: unread == 0
-              ? null
-              : () {
-                  for (final n in widget.items) {
-                    if (!n.readFor(me.email)) {
-                      markNotificationRead(n.id, me.email);
-                    }
-                  }
-                  Navigator.pop(context);
-                },
-          child: const Text('Mark all read'),
         ),
       ]),
       content: SizedBox(
@@ -1206,6 +1208,7 @@ class _NotificationCentreState extends State<_NotificationCentre> {
         ]),
       ),
       actions: [
+        markAllRead,
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
@@ -1270,22 +1273,25 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             ? (loud ? notifyPriorityColour(priority) : cc.gold600)
             : cc.textTertiary,
       ),
-      title: Row(children: [
-        Flexible(
-          child: Text(n.title,
-              overflow: TextOverflow.ellipsis,
-              style: AppType.bodySmall().copyWith(
-                  color: cc.textPrimary,
-                  fontWeight:
-                      unread ? FontWeight.w700 : FontWeight.w500)),
-        ),
+      // A Wrap with room for three lines, not a one-line Row: the title
+      // is the sentence that says what happened, and beside its pill a
+      // phone cut it after three words.
+      title: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+        Text(n.title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodySmall().copyWith(
+                color: cc.textPrimary,
+                fontWeight: unread ? FontWeight.w700 : FontWeight.w500)),
         // Only the loud ones are labelled. A badge on every row is a
         // badge nobody reads.
-        if (loud && unread) ...[
-          const SizedBox(width: 6),
+        if (loud && unread)
           StatusPill(priority.toUpperCase(),
               notifyPriorityColour(priority)),
-        ],
       ]),
       subtitle: Text(
           [
@@ -1299,8 +1305,8 @@ class _NotificationCentreState extends State<_NotificationCentre> {
                 n.refPath == 'quotations/work')
               'tap to open',
           ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          // No line cap: for most notifications this is the only
+          // place the sentence can be read, and a phone cut it.
           // 11.5, not 10.5: the smallest readable caption step the
           // rest of this dialog already uses for secondary text.
           style: AppType.bodySmall(color: cc.textTertiary)
