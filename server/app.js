@@ -4391,20 +4391,43 @@ function createApp(db, { log, auth = null, FieldValue = null,
             "or use Reverse posting. Nothing was saved.");
         }
         const items = Array.isArray(inv.items) ? inv.items : [];
-        const idx = sp.lineIndexForRow(items, id,
-          sp.invoiceItem(row.service, row).title, posted.amountPkr);
+        let idx = items.findIndex((i) => sp.stampedFor(i, id));
+        let shared = false;
+        if (idx < 0) {
+          // The console's invoice editor drops the stamp. The line is
+          // found then as the invoice sync finds it, with every row of
+          // the invoice.
+          const all = await tx.get(
+            rows.where("posting.invoice", "==", invoice));
+          const his = sp.lineAmong(all.docs.map((d) =>
+            ({ id: d.id, row: d.data() || {} })), inv, id);
+          shared = his.shared;
+          idx = his.index >= 0 ? his.index : sp.lineIndexForRow(items, id,
+            sp.invoiceItem(row.service, row).title, posted.amountPkr);
+        }
         if (idx < 0) {
           return no(`This entry's line was not found on invoice ${invoice}. ` +
-            "Nothing was changed.");
+            "If it has another name there, open Review in the Posting " +
+            "Center and say which line is his. Nothing was changed.");
         }
-        // The correction writes the line anew for this one entry, so a
-        // line with a quantity must charge for this entry alone.
+        // The correction writes the line anew for this one entry, so the
+        // line must charge for this entry alone, and what it charges now
+        // is never changed without a word.
         const [many, charged] = [sp.qtyOf(items[idx]), sp.lineTotal(items[idx])];
-        if (many !== 1 && Math.abs(charged -
-            (Number(posted.amountPkr) || 0)) >= 0.005) {
-          return no(`This entry's line on ${invoice} is for ${many} at ` +
-            `PKR ${Number(items[idx].unitPkr) || 0} each, more than this ` +
-            "entry alone. Change it on the invoice. Nothing was saved.");
+        const amountWas = Number(posted.amountPkr) || 0;
+        const other = Math.abs(charged - amountWas) >= 0.005;
+        if (shared || (other && many !== 1)) {
+          return no(`This entry's line on ${invoice} ("${items[idx].title}", ` +
+            `${many !== 1 ? `${many} at ${sp.pkr(items[idx].unitPkr)}`
+              : sp.pkr(charged)}) charges for more than this entry. Change ` +
+            "it on the invoice. Nothing was saved.");
+        }
+        if (other && Number(fields.salePkr) ===
+            Number((row.fields || {}).salePkr)) {
+          return no(`This entry's line on ${invoice} charges ` +
+            `${sp.pkr(charged)}, but the entry has ${sp.pkr(amountWas)}. ` +
+            "Write the right rate here, or save the invoice once more so " +
+            "that the entry follows it. Nothing was saved.");
         }
         const paid = Number(inv.paidPkr) || 0;
         const move = agent.id !== (row.agentId || "");
@@ -4468,9 +4491,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
               String(fields[f.key] ?? "")));
         // Its price in another currency stays while it comes to the rate.
         const pricedAt = sp.pricedAt({ ...row, fields }, items[idx]);
-        const line = sp.correctedLine(row.service,
-          { ...row, fields, pricedAt }, id, items[idx],
-          changed.map((f) => f.key));
+        // A line nothing on it was changed of stays as it is written.
+        const line = !changed.length
+          ? { ...items[idx], postingRowId: id }
+          : sp.correctedLine(row.service,
+            { ...row, fields, pricedAt }, id, items[idx],
+            changed.map((f) => f.key));
         const amount = sp.lineTotal(line);
         const account = { partyType: agent.b2c ? "b2c" : "b2b",
           customerName: agent.name, agencyName: agent.company,
@@ -4561,6 +4587,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           edits: [...(Array.isArray(row.edits) ? row.edits : []), edit],
           posting: { ...posted, invoice: target,
             ...(leaves ? { txn: `sale_${target}` } : {}),
+            // Written anew, the line has the entry's own title again.
+            ...(changed.length && posted.lineTitle ? { lineTitle: "" } : {}),
             amountPkr: amount } });
         tx.set(db.collection("activity").doc(), { user: who.email,
           action: "Posted entry edited",
@@ -4798,12 +4826,28 @@ function createApp(db, { log, auth = null, FieldValue = null,
   });
 
   /**
+   * The lines a row without one of its own may be on ([d] is its answer
+   * from syncDecisions), as the manual-check card shows them: those that
+   * carry its name first.
+   */
+  const linesToShow = (d) => {
+    const his = new Set((d.named || []).map((l) => l.line));
+    return (d.open || []).map(({ line, title, amountPkr, single }) =>
+      ({ line, title, amountPkr, single, named: his.has(line) }))
+      .sort((a, b) => Number(b.named) - Number(a.named) || a.line - b.line);
+  };
+
+  /**
    * One-time reconcile preview: posted rows of one service whose line
    * is no longer on their invoice (or whose invoice is cancelled) —
    * the stuck rows from before invoice sync existed. Read only;
    * nothing changes until Accounts approves the list below. In
    * `manual`, a row with `needsAccounts` is certain too, but its
    * vendor bill is paid or in a closed month, so nothing here moves it.
+   * Every row names the vendor bill that goes when it is put back
+   * (`bill`, `billPkr`, `vendorName`, and `billHold` when it is Accounts'
+   * to decide about); a row that is not certain the lines that may be
+   * its own (`openLines`), those that carry its name first.
    */
   app.get("/admin/posting/stuck-rows", async (req, res, next) => {
     try {
@@ -4867,6 +4911,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const { row } = rows.find((r) => r.id === d.id);
           if (row.service !== service) return;
           const account = sp.accountOf(row, inv).name;
+          // Its vendor bill goes with it, unless it is Accounts' to
+          // decide about: paid, or dated in a closed month.
+          const bill = await sp.vendorBillOf(db, (r) => r.get(),
+            (row.cost || {}).bill, books);
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
             passport: String((row.fields || {}).passportNumber || ""),
@@ -4875,29 +4923,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
               Number((row.fields || {}).salePkr) || 0,
             invoice: n, paidPkr: d.paidPkr,
             invoiceStatus: inv ? String(inv.status || "") : "",
-            reasonCode: d.reason };
+            reasonCode: d.reason,
+            bill: bill.standing ? bill.ref : "", billPkr: bill.amountPkr,
+            vendorName: bill.standing
+              ? String((row.cost || {}).vendorName || "") : "",
+            billHold: bill.hold ? bill.hold.words : "" };
           if (d.action === "manual") {
             // The card says exactly why this row is here and what its
             // real state is (owner, 22 Dec), never just "check
             // manually", and which lines may still charge for it.
-            manual.push({ ...entry, openLines: d.open, reason: !inv
-              ? `Invoice ${n} was not found in the system, but this ` +
-                `row still shows posted to ${account || "an account"}.`
-              : `Posted to ${account || "the account"} on ` +
-                `invoice ${n}, but no line on that invoice ` +
-                "carries this traveller's name or passport — " +
-                "the line may be grouped or renamed." });
+            manual.push({ ...entry, openLines: linesToShow(d),
+              reason: sp.manualReason(d, { account, invoice: n,
+                line: ((inv || {}).items || [])[d.line] }) });
             return;
           }
           const why = !inv ? "Invoice deleted"
             : inv.status === "cancelled" ? "Invoice cancelled"
               : "Taken off the invoice";
-          // Its vendor bill goes with it, unless it is Accounts' to
-          // decide about: paid, or dated in a closed month.
-          const bill = await sp.vendorBillOf(db, (r) => r.get(),
-            (row.cost || {}).bill, books);
           if (bill.hold) {
-            manual.push({ ...entry, needsAccounts: true, bill: bill.ref,
+            manual.push({ ...entry, needsAccounts: true,
               reason: `${why}. ${bill.hold.words}.` });
           } else {
             stuck.push({ ...entry, reason: why });
@@ -4967,7 +5011,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * on its invoice, so it leaves manual check until that invoice
    * changes; "unpost" — it is wrong, put it back to Unposted (account
    * cleared, selling amount retained, vendor bill voided, history
-   * kept, no money moved) ready to post to the right account.
+   * kept, no money moved) ready to post to the right account; "line" —
+   * `line` of the invoice is his: it is stamped with the row, so that
+   * the sync and the entry window know it from then on. `invoice` is
+   * the number the card shows: what is said about one invoice is never
+   * carried over to another.
    */
   app.post("/admin/posting/manual-resolve", async (req, res, next) => {
     try {
@@ -4981,13 +5029,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const id = sp.clip((req.body || {}).id, 40);
-      const action = String((req.body || {}).action || "");
-      if (!id || !["confirm", "unpost"].includes(action)) {
+      const body = req.body || {};
+      const id = sp.clip(body.id, 40);
+      const action = String(body.action || "");
+      if (!id || !["confirm", "unpost", "line"].includes(action)) {
         res.status(400).json({ error: "Which row, and confirm or unpost?" });
         return;
       }
-      const notOnInvoice = (req.body || {}).notOnInvoice === true;
+      const shown = sp.clip(body.invoice, 80);
       const at = new Date().toISOString();
       // eslint-disable-next-line global-require
       const books = await require("../functions/safeguards.js").readBooks(db);
@@ -5011,24 +5060,92 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const wasAgent = sp.accountOf(row, inv).name;
         const wasAmount = Number(row.posting.amountPkr) ||
           Number((row.fields || {}).salePkr) || 0;
+        const again = "Nothing was changed. Look at the list again.";
+        if (shown && shown !== number) {
+          return { error: `${name} is on ${number} now, not on ${shown}. ` +
+            again };
+        }
         // What stands on the invoice now decides, with every row on it as
         // the automatic sync reads them, not the list the card showed.
-        const all = await tx.get(rows.where("posting.invoice", "==", number));
-        const mine = sp.syncDecisions(all.docs.map((d) =>
-          ({ id: d.id, row: d.data() || {} })), inv).find((d) => d.id === id);
+        const all = (await tx.get(rows.where("posting.invoice", "==",
+          number))).docs.map((d) => ({ id: d.id, row: d.data() || {} }));
+        const decisions = sp.syncDecisions(all, inv);
+        const mine = decisions.find((d) => d.id === id) || {};
+        const items = inv && Array.isArray(inv.items) ? inv.items : [];
+        const own = items[mine.line];
         // The lines nobody else is matched to: any of them may still
         // charge for this traveller. None on a cancelled or lost invoice.
-        const open = inv && !cancelled ? (mine || {}).open || null : [];
+        const open = linesToShow(mine);
+        if (action === "line") {
+          if (!inv || cancelled) {
+            return { error: `Invoice ${number} ` +
+              `${inv ? "is cancelled" : "was not found"}. ` +
+              "Nothing was changed." };
+          }
+          if (own) {
+            return { error: `${name} has his line on ${number} already: ` +
+              `"${own.title}". ${again}` };
+          }
+          const said = body.line || {};
+          const his = open.find((l) => l.line === said.line &&
+            l.title === said.title &&
+            Math.abs(l.amountPkr - Number(said.amountPkr)) < 0.005);
+          if (!his) {
+            return { error: `That line of ${number} has changed, or it is ` +
+              `another traveller's. ${again}` };
+          }
+          if (!his.single) {
+            return { error: `"${his.title}" is not a line for one entry. ` +
+              `If ${name} is on it, press "Posted correctly" instead. ` +
+              "Nothing was changed." };
+          }
+          // The row remembers the title: the console's invoice editor
+          // drops the stamp. And its amount follows its line at once, as
+          // it does after every save of the invoice.
+          const amountPkr = his.amountPkr;
+          const follows = Math.abs(amountPkr - wasAmount) >= 0.005;
+          const reason = `${who.name} said in the manual-check card that ` +
+            `"${his.title}" on invoice ${number} is ${name}'s line.` +
+            (follows ? " The selling amount follows it: " +
+              `${sp.pkr(amountPkr)} instead of ${sp.pkr(wasAmount)}.` : "");
+          tx.update(invSnap.ref, { items: items.map((i, n) =>
+            (n === his.line ? { ...i, postingRowId: id } : i)) });
+          tx.update(ref, {
+            posting: { ...row.posting, amountPkr, lineTitle: his.title },
+            ...(follows ? { pricedAt: null,
+              fields: { ...(row.fields || {}), salePkr: amountPkr } } : {}),
+            edits: [...(Array.isArray(row.edits) ? row.edits : []),
+              { by: who.email, byName: who.name, at, reason,
+                changed: ["Invoice line",
+                  ...(follows ? ["Sale amount (PKR)"] : [])],
+                from: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr: wasAmount },
+                to: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr } }] });
+          tx.set(db.collection("activity").doc(), { user: who.email,
+            action: "Manual-check row given its invoice line",
+            detail: `${name}: ${wasAgent} PKR ${amountPkr} (${number}). ` +
+              reason, at, module: "posting" });
+          return { ok: true, action, name, agentName: wasAgent,
+            invoice: number, line: his.title, amountPkr, wasPkr: wasAmount };
+        }
         if (action === "confirm") {
           if (!inv || cancelled) {
             return { error: `Invoice ${number} is ` +
               `${inv ? "cancelled" : "not found"} — this cannot be ` +
               "confirmed as posted. Unpost it instead." };
           }
-          if (open && !open.length) {
+          if (!own && !open.length) {
             return { error: `Every line of ${number} is another ` +
               `traveller's, so ${name} is not on it. Put the entry back ` +
               "to Unposted instead." };
+          }
+          if (!own && !sp.roomToConfirm(decisions, id)) {
+            return { error: "Another entry was confirmed as posted on " +
+              `${open.length > 1 ? "each line" : "the only line"} left on ` +
+              `${number}, so ${name} cannot be on it too. Put the entry ` +
+              "back to Unposted, or add his line to the invoice. " +
+              "Nothing was changed." };
           }
           const reason = `Checked by ${who.name} in the manual-check ` +
             `card: posted correctly to ${wasAgent} on invoice ` +
@@ -5054,12 +5171,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         // Unposted while his line stays on the invoice, he would be
         // charged twice: there now, and where he is posted next.
-        if (!open) {
-          return { error: `${name} is on ${number}. Open the entry and ` +
-            "change the account, or take the line off the invoice. " +
-            "Nothing was changed." };
+        if (own) {
+          return { error: `${name} is on ${number}: "${own.title}", ` +
+            `${sp.pkr(sp.lineTotal(own))}. Open the entry and change the ` +
+            "account, or take the line off the invoice. Nothing was " +
+            "changed." };
         }
-        if (open.length && !notOnInvoice) {
+        if (mine.reason === "confirmed") {
+          return { error: `${name} was confirmed as posted correctly on ` +
+            `${number} by ${row.posting.manualConfirmed.byName}. ${again}` };
+        }
+        if (open.length && body.notOnInvoice !== true) {
           return { openLines: open, error: `Say that ${name} is not on ` +
             `${number} any more, or change the account in the entry.` };
         }
