@@ -26,6 +26,7 @@ import '../../data/models/booking_crm.dart';
 import 'admin_providers.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
+import 'cost_register.dart' show ledgerRefusedWords;
 import 'invoice_costs_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/fx_convert.dart';
@@ -459,9 +460,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     } on CostPostRefused catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = isCostPostRefusal(e)
-          ? 'Nothing was posted. Check your connection and try again.'
-          : _noAnswer;
+      // The ledger's rules refused it, or no answer came back.
+      _error = isCostPostRefusal(e) ? ledgerRefusedWords() : _noAnswer;
     }
     if (!mounted) return;
     setState(() {

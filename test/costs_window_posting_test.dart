@@ -418,16 +418,18 @@ void main() {
       await _say(t);
       await _openAgain(t);
       await enter(t, line: false);
+      // The list behind the new window still lags; the entries are read
+      // from the database after the question, and the cost sent before is
+      // found there.
       await _say(t);
-      expect(_text(t, 'cost-error'), contains('COST-1 is already in the'));
-      await _catchUp(t, store);
-      expect(await _say(t), '');
       expect(
           _text(t, 'cost-error'),
           allOf(
               contains('COST-1, sent before without an answer, is in the '
                   'ledger: PKR 240,000 to ${_desk.name}.'),
               contains('Nothing was posted now.')));
+      expect(_refs(store), ['COST-1']);
+      await _catchUp(t, store);
       expect(_refs(store), ['COST-1']);
     });
 
@@ -592,7 +594,7 @@ void main() {
       await _say(t);
       expect(_refs(store), ['COST-1']);
       expect(_standing(store), ['COST-1 240000']);
-      expect(_text(t, 'cost-error'), startsWith('Nothing was posted.'));
+      expect(_text(t, 'cost-error'), startsWith('The ledger did not take this.'));
       store.blocks = null;
       await _say(t);
       expect(_standing(store), ['COST-2 250000']);
@@ -614,7 +616,7 @@ void main() {
         for (var press = 0; press < 2; press++) {
           await _say(t);
           expect(_text(t, 'cost-error'),
-              contains('COST-1 was changed or taken back meanwhile'));
+              contains('COST-1 was changed or cancelled meanwhile'));
           expect(_refs(store), ['COST-1', 'COST-1-REV']);
         }
       });

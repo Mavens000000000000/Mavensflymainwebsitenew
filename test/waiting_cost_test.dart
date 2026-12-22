@@ -476,7 +476,7 @@ void main() {
     expect(
         _error(t),
         allOf(contains('$_number-COST-1, sent before without an answer'),
-            contains('taken back or changed since')));
+            contains('cancelled or changed since')));
     expect(_entries(store), ['COST-1', 'COST-1-REV', 'COST-2']);
     expect(_owed(store), 250000);
   });
@@ -504,7 +504,7 @@ void main() {
         await _press(t, key('approve', back: back));
         expect(
             await _answer(t, 'Approve both'),
-            allOf(contains('taken back by $_number-COST-1-REV'),
+            allOf(contains('cancelled by $_number-COST-1-REV'),
                 contains('balance does not change')));
         expect(_entries(store), ['COST-1', 'COST-1-REV']);
         expect(_owed(store), 0);
@@ -530,7 +530,7 @@ void main() {
         await _press(t, key('void'));
         expect(
             await _answer(t, 'Void both'),
-            allOf(contains('was taken back by $_number-COST-1-REV'),
+            allOf(contains('was cancelled by $_number-COST-1-REV'),
                 contains('balance does not change')));
         expect(_entries(store), ['COST-1 void', 'COST-1-REV void']);
         expect(_owed(store), 0);
@@ -702,7 +702,7 @@ void main() {
       await elsewhere(t, to: to, line: false);
       await _settle(t);
       await _press(t, 'cost-line-0');
-      expect(_error(t), contains('$_number-COST-1 was changed or taken back'));
+      expect(_error(t), contains('$_number-COST-1 was changed or cancelled'));
       await _press(t, 'cost-post');
       expect(_error(t), 'Choose the vendor.');
       expect(_entries(store).where((e) => !e.contains('REV')),
@@ -719,13 +719,13 @@ void main() {
       _behind = true;
       await elsewhere(t, to: to);
       await _correct(t, to: '65000');
-      expect(_error(t), contains('$_number-COST-1 was changed or taken back'));
+      expect(_error(t), contains('$_number-COST-1 was changed or cancelled'));
       _behind = false;
       store.changes.add(null);
       await _settle(t);
       await _press(t, 'cost-post');
       expect(_error(t),
-          '$_number-COST-1 was changed or taken back meanwhile. Nothing was '
+          '$_number-COST-1 was changed or cancelled meanwhile. Nothing was '
           'changed.');
       expect(_owed(store), to ?? 0);
     });
@@ -782,7 +782,7 @@ void main() {
           expect(
               await _answer(t, 'Approve both'),
               allOf(
-                  contains('$_number-COST-1, Rs 240,000, was taken back by '
+                  contains('$_number-COST-1, Rs 240,000, was cancelled by '
                       '$_number-COST-1-REV.'),
                   contains('$_number-COST-2, Rs 250,000, took the place of '
                       '$_number-COST-1.'),
@@ -842,7 +842,7 @@ void main() {
       hears();
       await _settle(t);
       await _press(t, 'cost-post');
-      expect(_error(t), contains('went into the ledger and was taken back'));
+      expect(_error(t), contains('went into the ledger and was cancelled'));
       expect(_entries(store), ['COST-1 void']);
       expect(_owed(store), 0);
     });

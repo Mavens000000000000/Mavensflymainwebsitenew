@@ -582,7 +582,7 @@ String _storyOf(CostStep step) {
   return [
     for (final c in costs)
       '${c.bill.refNo}, ${rs(c.bill.amountPkr)}, '
-          '${c.takenBack ? 'was taken back by ${c.back!.refNo}' : c.bill.replacesRef.isEmpty ? 'is for the same service' : 'took the place of ${c.bill.replacesRef}'}.',
+          '${c.takenBack ? 'was cancelled by ${c.back!.refNo}' : c.bill.replacesRef.isEmpty ? 'is for the same service' : 'took the place of ${c.bill.replacesRef}'}.',
   ].join(' ');
 }
 

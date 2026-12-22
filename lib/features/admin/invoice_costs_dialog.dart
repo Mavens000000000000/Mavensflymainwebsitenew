@@ -42,7 +42,7 @@ import '../../data/safeguards_api.dart'
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
-import 'cost_register.dart' show costLockFor;
+import 'cost_register.dart' show costLockFor, invoiceDeptOf, ledgerRefusedWords;
 import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
@@ -142,10 +142,10 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
           return '$refNo was voided meanwhile. Nothing was changed.';
         }
         return found['voided'] == true
-            ? '$refNo was taken back before, and ${entry.refNo}, which did '
+            ? '$refNo was cancelled before, and ${entry.refNo}, which did '
                 'that, was voided since. Un-void ${entry.refNo} in Vouchers '
-                'to take the cost out again. Nothing was changed.'
-            : '$refNo was changed or taken back meanwhile (${entry.refNo} '
+                'to cancel the cost again. Nothing was changed.'
+            : '$refNo was changed or cancelled meanwhile (${entry.refNo} '
                 'is already in the ledger). Nothing was changed.';
       }
       final settled = <DocumentReference<Map<String, dynamic>>, String>{};
@@ -214,6 +214,12 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
               'changed. Look at the costs again.';
         }
         final back = FinTxn.fromMap(cost.back!.id, out);
+        // Approved along, the two must cancel out: one of them may have
+        // been edited alone since.
+        if (!bill.approved || !back.approved) {
+          final unequal = unequalWords(CostEntries(bill, back));
+          if (unequal != null) return unequal;
+        }
         // The rules take no change of an entry of another department than
         // the invoice's, nor of one dated in a closed month. What waits of
         // the pair is approved along when they allow it.
@@ -301,7 +307,7 @@ String? costFoundSince(String number, List<FinTxn> unanswered,
     if (gone == null) return null;
     unanswered.remove(gone);
     return '${gone.refNo}, sent before without an answer, went into the '
-        'ledger and was taken back or changed since. Nothing was posted now. '
+        'ledger and was cancelled or changed since. Nothing was posted now. '
         'Look at the costs of this invoice, and press again only if this is '
         'another cost.';
   }
@@ -594,7 +600,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _other = false;
     _service = service;
     _error = gone
-        ? '${was.refNo} was changed or taken back meanwhile, so the form was '
+        ? '${was.refNo} was changed or cancelled meanwhile, so the form was '
             'emptied. Enter a cost here only if it is another one.'
         : null;
     final bill = _carriedFor(service);
@@ -1007,7 +1013,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     } on CostPostRefused catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = _refused(e) ? _nothingPosted : _noAnswer;
+      // The ledger's rules refused it, or no answer came back.
+      _error = _refused(e) ? ledgerRefusedWords() : _noAnswer;
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -1016,8 +1023,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// other error may be the loss of the answer alone.
   static bool _refused(Object e) => isCostPostRefusal(e);
 
-  static const _nothingPosted =
-      'Nothing was posted. Check your connection and try again.';
   static const _noAnswer =
       'No answer came back, so this may have gone through already. Check '
       'your connection and try again; nothing is entered twice.';
@@ -1153,6 +1158,47 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   static const _changedMeanwhile = 'What belongs to this cost changed on '
       'another desk while the question was open. Nothing was changed. Look '
       'at the costs again.';
+
+  /// The cost entries of this invoice as the database has them now, in
+  /// [list], the list behind the window, which may lag behind another
+  /// desk's write while a question was open; [list] as it is when the
+  /// database does not answer.
+  Future<List<FinTxn>> _current(List<FinTxn> list) async {
+    final from = '${widget.invoice.number}-COST-';
+    try {
+      final got = await FirebaseFirestore.instance
+          .collection('finTxns')
+          .where('refNo', isGreaterThanOrEqualTo: from)
+          .where('refNo', isLessThan: '$from\uf8ff')
+          .get();
+      return [
+        for (final x in list)
+          if (!x.refNo.startsWith(from)) x,
+        for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
+      ];
+    } catch (_) {
+      return list;
+    }
+  }
+
+  /// Why nothing can be posted after the question, or null: the invoice
+  /// has moved to another department while this window was open, so the
+  /// ledger takes no entry with the department it opened with. [old] is
+  /// the bill a change or a removal would cancel, and [todo] names what
+  /// was wanted of it ('change it'). An invoice this account cannot read
+  /// is left to the rules.
+  Future<String?> _movedMeanwhile(FinTxn? old, String todo) async {
+    final inv = widget.invoice;
+    if (inv.id.isEmpty) return null;
+    final dept = await invoiceDeptOf(inv.id);
+    if (dept == null || dept == inv.dept) return null;
+    return old != null
+        ? _movedWords(old, todo)
+        : 'The invoice has moved to another department while this window '
+            'was open, so the ledger takes no cost with the department it '
+            'opened with. Close this window and open the invoice again. '
+            'Nothing was posted.';
+  }
 
   /// What the writer approves along with [entries], for the question, and
   /// the sentence that says so; or why it will post nothing: an earlier
@@ -1292,7 +1338,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     // a correction of the posted cost, never one more.
     final old = _standing(_sent, txns) ?? _editing?.bill;
     if (old != null && _isOut(old)) {
-      return setState(() => _error = '${old.refNo} was changed or taken back '
+      return setState(() => _error = '${old.refNo} was changed or cancelled '
           'meanwhile. Nothing was changed.');
     }
     // Duplicate guard: this service already has a costing (entered
@@ -1354,15 +1400,28 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       destructive: false,
     );
     if (!sure || !mounted) return;
-    // Another desk may have worked on this service meanwhile.
-    final now = ref.read(finTxnsProvider).value ?? txns;
+    // Another desk may have worked on this service, or moved the invoice,
+    // meanwhile: the entries are read from the database, for the list
+    // behind this window may lag.
+    final moved = await _movedMeanwhile(old, 'change it');
+    if (!mounted) return;
+    if (moved != null) return setState(() => _error = moved);
+    final now = await _current(ref.read(finTxnsProvider).value ?? txns);
+    if (!mounted) return;
+    // A cost sent before without an answer may stand in the ledger after
+    // all, though the list behind the window has not shown it yet.
+    if (_heard(now, vendors)) return;
+    if (old == null) {
+      final found = _foundSince(now, vendors);
+      if (found != null) return setState(() => _error = found);
+    }
     final again = _settling([bill], now, lock);
     if (again.refused != null) return setState(() => _error = again.refused);
     if (again.also != plan.also) {
       return setState(() => _error = _changedMeanwhile);
     }
     if (old != null && _isOut(old)) {
-      return setState(() => _error = '${old.refNo} was changed or taken back '
+      return setState(() => _error = '${old.refNo} was changed or cancelled '
           'meanwhile. Nothing was changed.');
     }
     if (_line != null && (old == null || _lineOf(old) != _line)) {
@@ -1510,8 +1569,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       destructive: false,
     );
     if (!sure || !mounted) return;
-    final again =
-        _settling(bills, ref.read(finTxnsProvider).value ?? txns, lock);
+    final moved = await _movedMeanwhile(null, '');
+    if (!mounted) return;
+    if (moved != null) return setState(() => _error = moved);
+    final again = _settling(
+        bills, await _current(ref.read(finTxnsProvider).value ?? txns), lock);
+    if (!mounted) return;
     if (again.refused != null) return setState(() => _error = again.refused);
     if (again.also != plan.also) {
       return setState(() => _error = _changedMeanwhile);
@@ -1571,8 +1634,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       confirmLabel: 'Remove cost',
     );
     if (!sure || !mounted) return;
-    final again =
-        _settling([rev], ref.read(finTxnsProvider).value ?? const [], lock);
+    final moved = await _movedMeanwhile(l.bill, 'remove it');
+    if (!mounted) return;
+    if (moved != null) return setState(() => _error = moved);
+    final again = _settling([rev],
+        await _current(ref.read(finTxnsProvider).value ?? const []), lock);
+    if (!mounted) return;
     if (again.refused != null) return setState(() => _error = again.refused);
     if (again.also != plan.also) {
       return setState(() => _error = _changedMeanwhile);

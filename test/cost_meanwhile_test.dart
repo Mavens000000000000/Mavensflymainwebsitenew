@@ -413,6 +413,153 @@ void main() {
     });
   });
 
+  // The list behind the desk that asked may lag behind another desk's write
+  // while the question is open: the checks after the answer read the
+  // entries from the database, not from the list.
+  group('a question is left open while another desk acts, and the list of '
+      'the desk that asked lags:', () {
+    testWidgets('"Un-void?", and a new cost is posted on the line', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000, voided: true);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      manager = Desk('manager');
+      await office(t, [ceo, manager]);
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      expect(question(t, ceo), contains('Un-void $_n-COST-1?'));
+      ceo.behind = true;
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      await answer(t, manager, 'Post cost');
+      expect(owed(), 250000);
+      await yes(t, ceo);
+      expect(
+        told(t, ceo),
+        'Another cost of this service changed on another desk while the '
+        'question was open. $_n-COST-2, Rs 250,000, stands for the same '
+        'service as well. Nothing was changed. Look at the cost again.',
+      );
+      expect(entries(), ['COST-1 void', 'COST-2']);
+      expect(owed(), 250000);
+    });
+
+    testWidgets('"Post this cost?", and the old cost is brought back', (
+      t,
+    ) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000, voided: true);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      manager = Desk('manager');
+      await office(t, [ceo, manager]);
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      expect(question(t, manager), contains('Post this cost?'));
+      manager.behind = true;
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      await answer(t, ceo, 'Un-void entry');
+      expect(owed(), 240000);
+      await yes(t, manager);
+      expect(
+        error(t, manager),
+        'Costing already added for this service: ZZ Test Desk · PKR 240,000 '
+        'per person × 1 person = PKR 240,000. Edit that costing instead of '
+        'adding another.',
+      );
+      expect(entries(), ['COST-1']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('"Void COST-1-REV?", and a new cost is posted on the freed '
+        'line', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      manager = Desk('manager');
+      await office(t, [ceo, manager]);
+      await costsWindow(t, manager, inv);
+      await remove(t, manager, 'cost-line-remove-0');
+      expect(entries(), ['COST-1', 'COST-1-REV']);
+      expect(owed(), 0);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-void-$_n-COST-1-REV');
+      expect(question(t, ceo), contains('Void $_n-COST-1-REV?'));
+      ceo.behind = true;
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      await answer(t, manager, 'Post cost');
+      expect(owed(), 250000);
+      await answer(t, ceo, 'Void entry');
+      expect(
+        told(t, ceo),
+        'Another cost of this service changed on another desk while the '
+        'question was open. $_n-COST-2, Rs 250,000, stands for the same '
+        'service as well. Nothing was changed. Look at the cost again.',
+      );
+      expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
+      expect(owed(), 250000);
+    });
+  });
+
+  // The register's one-row editor changes a bill alone. The entry that
+  // cancels it then cancels another sum, and approved together the two
+  // would leave the vendor owed the difference (minus 40,000, unsaid).
+  group('the bill was edited in the register while its removal waited', () {
+    Future<void> removedThenEdited(WidgetTester t) async {
+      await counted(t);
+      await costsWindow(t, clerk, inv);
+      await remove(t, clerk, 'cost-line-remove-0');
+      expect(entries(), ['COST-1', 'COST-1-REV waits']);
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-edit');
+      await type(t, ceo, 'voucher-edit-amount', '200000');
+      await press(t, ceo, 'voucher-edit-save');
+      expect(owed(), 200000);
+    }
+
+    testWidgets('approving the removal in the register: refused in words', (
+      t,
+    ) async {
+      await removedThenEdited(t);
+      await register(t, manager);
+      await press(t, manager, 'voucher-approve-$_n-COST-1-REV');
+      expect(question(t, manager), '');
+      expect(
+        told(t, manager),
+        '$_n-COST-1-REV cancels $_n-COST-1 by Rs 240,000, but $_n-COST-1 is '
+        'Rs 200,000 now, so the two would not cancel out. Edit one of them '
+        'so that they agree, or void both and enter the cost anew. Nothing '
+        'was changed.',
+      );
+      expect(entries(), ['COST-1', 'COST-1-REV waits']);
+      expect(owed(), 200000);
+    });
+
+    testWidgets('a new cost on the line, which would approve the removal '
+        'along: refused in words', (t) async {
+      await removedThenEdited(t);
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      expect(question(t, manager), '');
+      expect(
+        error(t, manager),
+        '$_n-COST-1-REV cancels $_n-COST-1 by PKR 240,000, but $_n-COST-1 is '
+        'PKR 200,000 now, so the two would not cancel out. Edit one of them '
+        'so that they agree, or void both and enter the cost anew. Nothing '
+        'was changed.',
+      );
+      expect(entries(), ['COST-1', 'COST-1-REV waits']);
+      expect(owed(), 200000);
+    });
+  });
+
   group('between the reads and the commit of the writer', () {
     FinTxn two() => txns().firstWhere((x) => x.refNo == '$_n-COST-2');
 
@@ -500,9 +647,12 @@ void main() {
       expect(told(t, ceo), 'Voucher $_n-COST-1 approved.');
       expect(entries(), ['COST-1']);
       expect(owed(), 240000);
+      expect(notes(), ['Voucher $_n-COST-1 approved']);
     });
 
-    testWidgets('the line is down: said in plain words', (t) async {
+    // The write may be in the ledger all the same: the trail says that it
+    // was sent, so that nobody wonders later who approved the entry.
+    testWidgets('the line is down: said in plain words, and noted', (t) async {
       await waiting(t);
       store.wire.addAll(lineDown);
       await answer(t, ceo, 'Approve');
@@ -513,6 +663,10 @@ void main() {
       );
       expect(entries(), ['COST-1 waits']);
       expect(owed(), 0);
+      expect(notes(), [
+        'Voucher $_n-COST-1 approved? Sent, but no answer came back: the '
+            'ledger may hold it',
+      ]);
     });
   });
 }

@@ -1,0 +1,248 @@
+// The words of the Vouchers register and the costs window about a vendor
+// cost, held to what the books then show. Before this repair:
+//
+// - An un-void of a cancellation that had waited said that the bill "is
+//   owed until it is approved" while the bill waited itself and counted
+//   nowhere.
+// - A cancellation approved alone was announced as a "Journal of Rs N".
+// - The register's story said "was taken back by", the writer's refusals
+//   "taken back", the rest "cancels": one thing, three words.
+// - The costs window blamed the connection ("Check your connection and try
+//   again") when the ledger's rules had refused the write, and asked its
+//   question from the invoice as it was opened although the invoice had
+//   moved to another department since.
+//
+// The REAL costs window, the REAL cost writer and the REAL Vouchers register
+// run on every desk over an in-memory Firestore (support/cost_desks.dart).
+// Made-up names only.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/features/admin/cost_register.dart'
+    show ledgerRefusedWords;
+
+import 'support/cost_desks.dart';
+
+const _n = 'MF-INV-261222-0001';
+
+void main() {
+  setUpAll(() async => store = await installMemFirestore());
+  setUp(() => store.clear());
+
+  late Desk clerk, ceo;
+  late InvoiceDoc inv;
+
+  Future<void> desks(WidgetTester t) async {
+    houseRules();
+    clerk = Desk('clerk', approves: false, voids: false);
+    ceo = Desk('ceo', ceo: true);
+    await office(t, [clerk, ceo]);
+  }
+
+  /// COST-1 of 240,000, and its cancellation, written waiting and voided
+  /// since. [counted] says whether the bill counts.
+  Future<void> voidedCancellation(
+    WidgetTester t, {
+    required bool counted,
+  }) async {
+    inv = invoice('0001', [visa('ZZ Test One')]);
+    final bill = put(inv, '1', 240000, approved: counted);
+    final back = buildCostReversal(
+      bill,
+      by: 'clerk@example.test',
+      approved: false,
+      now: DateTime(2026, 12, 21),
+    );
+    store.docs['finTxns/$_n-COST-1-REV'] = {
+      ...back.toMap(),
+      'approved': false,
+      'voided': true,
+    };
+    await desks(t);
+  }
+
+  group('un-void of a cancellation that had waited', () {
+    testWidgets(
+      'while the bill counts: the bill is owed until it is approved',
+      (t) async {
+        await voidedCancellation(t, counted: true);
+        await entry(t, ceo, '$_n-COST-1-REV');
+        await press(t, ceo, 'voucher-detail-unvoid');
+        expect(
+          await answer(t, ceo, 'Un-void entry'),
+          'Un-void $_n-COST-1-REV? / $_n-COST-1-REV cancels $_n-COST-1, '
+          'Rs 240,000, again. It then waits for approval, and $_n-COST-1 is '
+          'owed until it is approved. The vendor\'s balance does not change. / '
+          'Cancel / Un-void entry',
+        );
+        expect(told(t, ceo), 'Voucher $_n-COST-1-REV un-voided.');
+        expect(entries(), ['COST-1', 'COST-1-REV waits']);
+        expect(owed(), 240000);
+      },
+    );
+
+    testWidgets('while the bill waits itself: the two count nowhere', (
+      t,
+    ) async {
+      await voidedCancellation(t, counted: false);
+      await entry(t, ceo, '$_n-COST-1-REV');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      expect(
+        await answer(t, ceo, 'Un-void entry'),
+        'Un-void $_n-COST-1-REV? / $_n-COST-1-REV cancels $_n-COST-1, '
+        'Rs 240,000, again. It then waits for approval, as $_n-COST-1 does: '
+        'the two count nowhere until both are approved. The vendor\'s '
+        'balance does not change. / Cancel / Un-void entry',
+      );
+      expect(told(t, ceo), 'Voucher $_n-COST-1-REV un-voided.');
+      expect(entries(), ['COST-1 waits', 'COST-1-REV waits']);
+      expect(owed(), 0);
+    });
+  });
+
+  group('the Vouchers register', () {
+    testWidgets('a cancellation approved alone is named for what it cancels', (
+      t,
+    ) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000);
+      await desks(t);
+      await costsWindow(t, clerk, inv);
+      await remove(t, clerk, 'cost-line-remove-0');
+      expect(entries(), ['COST-1', 'COST-1-REV waits']);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-approve-$_n-COST-1-REV');
+      expect(
+        await answer(t, ceo, 'Approve'),
+        'Approve voucher $_n-COST-1-REV? / $_n-COST-1-REV, which cancels '
+        '$_n-COST-1, Rs 240,000, will count in balances and reports. The '
+        'vendor is owed Rs 240,000 less. / Cancel / Approve',
+      );
+      expect(told(t, ceo), 'Voucher $_n-COST-1-REV approved.');
+      expect(entries(), ['COST-1', 'COST-1-REV']);
+      expect(owed(), 0);
+    });
+
+    testWidgets('the story of a correction says "cancelled"', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000);
+      await desks(t);
+      await costsWindow(t, clerk, inv);
+      await correct(t, clerk, 'cost-line-edit-0', '250000');
+      expect(entries(), ['COST-1', 'COST-1-REV waits', 'COST-2 waits']);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-approve-$_n-COST-2');
+      final asked = await answer(t, ceo, 'Approve both');
+      expect(
+        asked,
+        allOf(
+          startsWith('Approve $_n-COST-2 and $_n-COST-1-REV? / '),
+          contains('$_n-COST-1, Rs 240,000, was cancelled by $_n-COST-1-REV.'),
+          contains('$_n-COST-2, Rs 250,000, took the place of $_n-COST-1.'),
+          contains('The vendor is owed Rs 10,000 more.'),
+          isNot(contains('taken back')),
+        ),
+      );
+      expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
+      expect(owed(), 250000);
+    });
+  });
+
+  group('the costs window', () {
+    String carries(String todo) =>
+        '$_n-COST-1 carries the department the invoice had when it was '
+        'entered, and the invoice has moved to another department since, so '
+        'the ledger takes no change of it now. Put the department back, then '
+        '$todo. Nothing was changed.';
+
+    Future<void> counted(WidgetTester t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000);
+      await desks(t);
+    }
+
+    /// The invoice form makes the invoice Umrah while a window is open on
+    /// it as Visas.
+    void moved() => invoice('0001', [visa('ZZ Test One')], dept: 'umrah');
+
+    testWidgets('the invoice moves while "Change this cost?" is open: '
+        'refused before writing', (t) async {
+      await counted(t);
+      await costsWindow(t, ceo, inv);
+      await press(t, ceo, 'cost-line-edit-0');
+      await type(t, ceo, 'cost-amount', '260000');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), contains('Change this cost?'));
+      moved();
+      await yes(t, ceo);
+      expect(error(t, ceo), carries('change it'));
+      expect(entries(), ['COST-1']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('the invoice moves while "Remove this cost?" is open: '
+        'refused before writing', (t) async {
+      await counted(t);
+      await costsWindow(t, ceo, inv);
+      await press(t, ceo, 'cost-line-remove-0');
+      expect(question(t, ceo), contains('Remove this cost?'));
+      moved();
+      await yes(t, ceo);
+      expect(error(t, ceo), carries('remove it'));
+      expect(entries(), ['COST-1']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('the invoice moves while "Post this cost?" is open: refused '
+        'before writing', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      await desks(t);
+      await costsWindow(t, ceo, inv);
+      await fill(t, ceo, 'cost-line-0', '250000');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), contains('Post this cost?'));
+      moved();
+      await yes(t, ceo);
+      expect(
+        error(t, ceo),
+        'The invoice has moved to another department while this window was '
+        'open, so the ledger takes no cost with the department it opened '
+        'with. Close this window and open the invoice again. Nothing was '
+        'posted.',
+      );
+      expect(entries(), isEmpty);
+    });
+
+    // A desk whose account may not read the invoice cannot tell that it
+    // moved; the rules refuse, and the window names the ledger, not the
+    // connection.
+    testWidgets('a clerk who may not read the invoice: the ledger refuses, '
+        'and the window says so', (t) async {
+      await counted(t);
+      await costsWindow(t, clerk, inv);
+      await press(t, clerk, 'cost-line-edit-0');
+      await type(t, clerk, 'cost-amount', '260000');
+      await press(t, clerk, 'cost-post');
+      expect(question(t, clerk), contains('Change this cost?'));
+      moved();
+      await yes(t, clerk);
+      expect(error(t, clerk), ledgerRefusedWords());
+      expect(entries(), ['COST-1']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('the ledger refuses for a reason the window did not foresee: '
+        'the refusal is named, not the connection', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      await desks(t);
+      await costsWindow(t, ceo, inv);
+      await fill(t, ceo, 'cost-line-0', '250000');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), contains('Post this cost?'));
+      store.blocks = (path, data) => path.startsWith('finTxns/');
+      await yes(t, ceo);
+      expect(error(t, ceo), ledgerRefusedWords());
+      expect(entries(), isEmpty);
+    });
+  });
+}
