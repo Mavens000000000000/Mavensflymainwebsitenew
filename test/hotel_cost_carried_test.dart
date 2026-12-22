@@ -36,6 +36,8 @@ const _hotelDesk = Party(
     name: 'ZZ Test Hotel Desk',
     type: 'vendor',
     services: ['hotels']);
+const _visaDesk = Party(
+    id: 'VE-B', name: 'ZZ Test Visa Desk', type: 'vendor', services: ['visas']);
 const _ceo = StaffMember(
     email: 'ceo@example.test',
     name: 'CEO',
@@ -111,6 +113,7 @@ Future<void> _settle(WidgetTester t) async {
 Future<void> _pump(WidgetTester t, MemStore store, Widget child,
     {required InvoiceDoc invoice,
     List<ConfirmedBooking> bookings = const [],
+    List<Party> vendors = const [_hotelDesk],
     Map<String, BookingCosts> costs = const {}}) async {
   t.view.physicalSize = const Size(1280, 1600);
   t.view.devicePixelRatio = 1;
@@ -123,7 +126,7 @@ Future<void> _pump(WidgetTester t, MemStore store, Widget child,
           (ref) => const FinanceUser(email: 'ceo@example.test', admin: true)),
       finTxnsProvider.overrideWith((ref) => _ledger(store)),
       invoicesProvider.overrideWith((ref) => Stream.value([invoice])),
-      partiesProvider.overrideWith((ref) => Stream.value(const [_hotelDesk])),
+      partiesProvider.overrideWith((ref) => Stream.value(vendors)),
       invoiceCostWriterProvider.overrideWithValue(
           FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo)),
       bookingCostsProvider.overrideWith((ref) async => costs),
@@ -293,6 +296,50 @@ void main() {
         contains('PKR 10,000 per vehicle × 1 vehicle = PKR 10,000'));
     expect(row['description'], isNot(contains('per person')));
     expect(row['description'], isNot(contains('night')));
+  });
+
+  // A quotation's hotel line on an Umrah invoice can carry the dates of
+  // the stay and no word "hotel": the window then offers every part of a
+  // package on it. Only the hotel part is worked out by the night; the
+  // live console says so (c2f1a484) and 1df39cb5 had dropped it, so a
+  // visa of PKR 25,000 for 4 persons would have posted times the nights.
+  testWidgets('a visa costed on a line with hotel dates is never per night',
+      (t) async {
+    const stay = InvoiceItem(
+        title: 'Makkah: ZZ Test Residence - Quad - 10 nights',
+        unitPkr: 300000,
+        details: [
+          ItemDetail('Check-in', '10 Jan 2027'),
+          ItemDetail('Check-out', '20 Jan 2027'),
+          ItemDetail('Nights', '10'),
+          ItemDetail('Rooms', '1'),
+          ItemDetail('Guests', '4'),
+        ]);
+    final d = _invoice(61, [stay], dept: 'umrah');
+    await _pump(t, store, InvoiceCostsDialog(invoice: d),
+        invoice: d, vendors: const [_hotelDesk, _visaDesk]);
+
+    await _press(t, 'cost-line-0-visas');
+    await _vendor(t, _visaDesk.name);
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '25000');
+    await _settle(t);
+    expect(find.byKey(const ValueKey('cost-hotel-mode')), findsNothing,
+        reason: 'no hotel ways on a visa');
+    expect(_label(t, 'cost-amount'), 'Actual cost per person (PKR) *');
+    await _postCost(t);
+    final visa = _bills(store).single;
+    expect(visa['amountPkr'], 100000);
+    expect(visa['description'], isNot(contains('night =')));
+    expect(visa['description'],
+        contains('PKR 25,000 per person × 4 persons = PKR 100,000'));
+
+    // The hotel part of the same line keeps the hotel ways, in the words
+    // the live console uses.
+    store.clear();
+    await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
+    await _press(t, 'cost-line-0-hotels');
+    expect(find.byKey(const ValueKey('cost-hotel-mode')), findsOneWidget);
+    expect(find.text('Per person / night'), findsOneWidget);
   });
 
   // The booking's figure is its service's total. "Costs and vendors"

@@ -270,6 +270,11 @@ String _sha256(List<int> data) {
 /// statement sat waiting — the table remembers its searched and sorted
 /// rows instead of filtering and sorting them about ten times a frame.
 /// Nothing else in the table moved, and no other frozen file changed.
+/// `app_table.dart` re-frozen 2026-12-22 (owner approved the downloads
+/// repair, 22 Dec): after Export the table says "Download started",
+/// because the page cannot see whether the browser finishes a download;
+/// on a phone the "Your file is ready" sheet speaks instead. Nothing
+/// else in the table moved.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -292,7 +297,7 @@ const _frozen = <String, String>{
   'lib/features/admin/booking_providers.dart':
       '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
   'lib/features/admin/widgets/app_table.dart':
-      '5a12191818f84f60cccf09bee592efe59f4e77adcb29261d5a79a0d77dc39d13',
+      '0dc8028995ba49fe37b92debb468a319a0f9eea7c42b7449c7667eb540afc1f7',
 };
 
 const _newEvents = {'transfer.noDriver', 'stay.unmarked'};

@@ -369,8 +369,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   bool get _perVehicle =>
       _line != null && isTransportLine(widget.invoice.items[_line!]);
 
-  bool get _isHotel =>
-      _line != null && isHotelLine(widget.invoice.items[_line!]);
+  bool get _isHotel => _line != null && _hotelAt(_line!);
+
+  /// The hotel ways belong to a hotel COST on a hotel line. A visa or a
+  /// transfer costed on a line that also carries hotel dates keeps its
+  /// own rule (per person, per vehicle): it is never worked out by the
+  /// night.
+  bool _hotelAt(int i) =>
+      _service == 'hotels' && isHotelLine(widget.invoice.items[i]);
 
   int get _hotelPersons {
     if (_line == null) return 1;
@@ -388,7 +394,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
     final item = widget.invoice.items[i];
-    if (isHotelLine(item)) {
+    if (_hotelAt(i)) {
       return hotelModeTotal(_hotelMode, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
@@ -402,7 +408,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String _costWordsFor(int i, num billFx, num amountPkr) {
     final item = widget.invoice.items[i];
-    if (isHotelLine(item)) {
+    if (_hotelAt(i)) {
       final working = hotelModeCalculation(_hotelMode, _currency, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
@@ -1316,7 +1322,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       segments: const [
                         ButtonSegment(
                             value: HotelRateMode.perPerson,
-                            label: Text('Per person')),
+                            label: Text('Per person / night')),
                         ButtonSegment(
                             value: HotelRateMode.perRoomNight,
                             label: Text('Per room / night')),
