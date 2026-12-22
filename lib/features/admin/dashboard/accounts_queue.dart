@@ -222,12 +222,17 @@ class AccountsQueueDialog extends StatelessWidget {
       ]),
     );
     if (fullscreen) {
+      // A Scaffold of its own: the Posting Center says what a press did
+      // ("3 deleted.", a refusal) at the foot of the nearest one, and
+      // without this that was the dashboard's, behind this window.
       return Dialog.fullscreen(
-        child: Column(children: [
-          header,
-          const Divider(height: 1),
-          Expanded(child: child),
-        ]),
+        child: Scaffold(
+          body: Column(children: [
+            header,
+            const Divider(height: 1),
+            Expanded(child: child),
+          ]),
+        ),
       );
     }
     final screen = MediaQuery.sizeOf(context);

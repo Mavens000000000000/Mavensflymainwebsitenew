@@ -248,6 +248,40 @@ const _noDesk = DeskMetrics(
   highestQuotePkr: 0,
 );
 
+/// The Posting Center's server with nothing imported yet. Only what the
+/// screen asks for when it opens; a press that would write fails loudly.
+class _EmptyPosting implements ServicePostingApi {
+  const _EmptyPosting();
+
+  @override
+  Future<PostingBoard> board(String service) async => PostingBoard(
+        service: service,
+        fields: const [PostingField('name', 'Traveller name', 'text', true)],
+        template: const [
+          ['Traveller name'],
+        ],
+        rows: const [],
+        agents: const [PostingAgent('AG1', 'ZZ Noor Travels')],
+        batches: const [],
+        services: const ['visa', 'hotel'],
+        canImport: true,
+        canPost: true,
+      );
+
+  @override
+  Future<PostingSummary> summary() async => const PostingSummary(
+      all: PostingCount(total: 3, posted: 1), services: {}, labels: {});
+
+  @override
+  Future<({List<StuckRow> stuck, List<StuckRow> manual})> stuckRows(
+          String service) async =>
+      (stuck: const <StuckRow>[], manual: const <StuckRow>[]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
+}
+
 /// Every provider a screen in this area reads, answered from memory.
 // Riverpod does not export the overrides' type by name.
 // ignore: strict_top_level_inference
@@ -310,6 +344,7 @@ _overrides(StaffMember? me) => [
                 'left': [],
               })),
       leadLockLegacyProvider.overrideWith((ref) => Stream.value(false)),
+      servicePostingApiProvider.overrideWithValue(const _EmptyPosting()),
       postingSummaryProvider.overrideWith((ref) async => const PostingSummary(
           all: PostingCount(total: 3, posted: 1),
           services: {},
@@ -777,6 +812,34 @@ void main() {
           await _settle(t);
           expect(find.byType(AccountsQueueDialog), findsNothing);
         }
+      });
+
+      // The Posting Center in its full-screen window: what it answers to
+      // a press stands on that window, not on the dashboard behind it.
+      testWidgets('the Posting Center opened from the dashboard at $w',
+          (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant));
+        await _settle(t);
+        await t.tap(find.byKey(const ValueKey('accounts-queue-unposted')));
+        await _settle(t);
+        expect(find.byType(AccountsQueueDialog), findsOneWidget);
+        _expectWayOut('accounts queue unposted');
+        final allocate = find.byKey(const ValueKey('posting-allocate'));
+        await t.ensureVisible(allocate);
+        await _settle(t);
+        await t.tap(allocate);
+        await _settle(t);
+        await _shot(t, 'accounts-queue-unposted-dialog', w);
+        expect(find.text('Tick the rows to allocate first.').hitTestable(),
+            findsOneWidget,
+            reason: 'the answer is behind the window');
+        _check(t, 'accounts-queue-unposted-dialog-$w');
+        await t.tap(find.byKey(const ValueKey('accounts-queue-close')));
+        await _settle(t);
+        expect(find.byType(AccountsQueueDialog), findsNothing);
       });
     }
   });
