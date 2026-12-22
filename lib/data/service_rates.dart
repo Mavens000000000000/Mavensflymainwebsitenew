@@ -98,7 +98,8 @@ abstract class ServiceRatesApi {
       required List<List<String>> lines,
       required String mode,
       required bool dryRun,
-      String fileName = ''});
+      String fileName = '',
+      String category = ''});
 }
 
 class HttpServiceRatesApi implements ServiceRatesApi {
@@ -170,7 +171,8 @@ class HttpServiceRatesApi implements ServiceRatesApi {
           required List<List<String>> lines,
           required String mode,
           required bool dryRun,
-          String fileName = ''}) =>
+          String fileName = '',
+          String category = ''}) =>
       _call(const {}, {
         'kind': kind,
         'op': 'import',
@@ -179,6 +181,7 @@ class HttpServiceRatesApi implements ServiceRatesApi {
         'mode': mode,
         'dryRun': dryRun,
         'fileName': fileName,
+        if (category.isNotEmpty) 'category': category,
       });
 }
 

@@ -242,7 +242,14 @@ class _State extends State<PostToAccountDialog> {
   void initState() {
     super.initState();
     // One agent already allocated to all of them: start on that agent.
-    final agents = {for (final r in widget.rows) r.agentId};
+    // The one agent the postable rows share is pre-chosen; a held row
+    // (failed its checks, so it has no agent and cannot post anyway)
+    // does not unchoose it now that the top tick marks failed rows too
+    // (owner, 22 Dec).
+    final agents = {
+      for (final r in widget.rows)
+        if (!r.failed) r.agentId,
+    };
     if (agents.length == 1) _agentId = agents.first;
   }
 

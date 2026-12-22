@@ -520,10 +520,15 @@ class PostingBoard {
     required this.canImport,
     required this.canPost,
     this.canSetDates = false,
+    this.canDelete = false,
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
   });
+
+  /// Delete (owner, 22 Dec): only the CEO removes traveller rows from
+  /// the Posting Center; everyone else can only set a row aside.
+  final bool canDelete;
 
   /// Direct customers (B2C / cash sale); empty for a login that may
   /// not post.
@@ -783,6 +788,11 @@ abstract class ServicePostingApi {
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
 
+  /// Delete (owner, 22 Dec): removes the rows for good from the Posting
+  /// Center (the server keeps a copy in its bin). CEO only. Posted rows
+  /// are never removed: [posted] counts those among [ids] that stayed.
+  Future<({int done, int skipped, int posted})> delete(List<String> ids);
+
   /// Posts [ids]. [departure] and [returnDate] fill the travelling dates a
   /// visa does not have yet; [datesOver] ("departure", "return") names
   /// those that go on every one of them, also where it has its own, and
@@ -966,6 +976,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
       canSetDates: m['canSetDates'] == true,
+      canDelete: m['canDelete'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
@@ -1026,6 +1037,17 @@ class HttpServicePostingApi implements ServicePostingApi {
     final m = await _call('/admin/posting/allocate',
         body: {'ids': ids, 'agentId': agentId, if (reject) 'reject': true});
     return (done: _i(m['done']), skipped: _i(m['skipped']));
+  }
+
+  @override
+  Future<({int done, int skipped, int posted})> delete(
+      List<String> ids) async {
+    final m = await _call('/admin/posting/delete', body: {'ids': ids});
+    return (
+      done: _i(m['done']),
+      skipped: _i(m['skipped']),
+      posted: _i(m['posted'])
+    );
   }
 
   @override

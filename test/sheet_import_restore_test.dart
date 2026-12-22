@@ -61,6 +61,10 @@ PostingRow _row(String id, String name, {String agent = ''}) => PostingRow(
     );
 
 class _Api implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   final calls = <String>[];
   @override
   Future<PostingBoard> board(String service) async => PostingBoard(

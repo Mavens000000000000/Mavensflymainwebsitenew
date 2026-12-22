@@ -114,7 +114,8 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
       await db.runTransaction(async (tx) => {
         const data = ((await tx.get(ref(kind))).data()) || {};
         const rows = Array.isArray(data.rows) ? data.rows : [];
-        plan = sr.planImport(kind, rows, header, lines, mode, who, at);
+        plan = sr.planImport(kind, rows, header, lines, mode, who, at,
+          sr.clip(body.category, 80));
         if (body.dryRun !== true && !plan.missing.length &&
             (plan.add.length || plan.update.length)) {
           tx.set(ref(kind), { ...data, rows: plan.rows });

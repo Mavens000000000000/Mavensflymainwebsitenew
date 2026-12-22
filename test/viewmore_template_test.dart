@@ -56,6 +56,10 @@ PostingRow _row(int i) => PostingRow(
 
 class _Api implements ServicePostingApi {
   @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
+  @override
   Future<PostingBoard> board(String service) async => PostingBoard(
         service: service,
         fields: const [
@@ -258,12 +262,23 @@ void main() {
       }
     }
     // The download hand-over keeps the blob URL alive and puts the
-    // anchor in the document — revoking at once was the stuck-at-
-    // the-end fault. (A widget test cannot run the browser half.)
-    final web = File('lib/core/utils/export/csv_download_web.dart')
+    // anchor in the document — revoking at once was the fragile part.
+    // (A widget test cannot run the browser half.) Since 22 Dec the
+    // spreadsheet helper hands over through fileHandOver, and the one
+    // recipe for every file lives in pdf_open_web.dart: the address is
+    // kept for kBlobKeepAlive (at least the 30 s this test first asked
+    // for) and the link is in the document when it is clicked.
+    final csv = File('lib/core/utils/export/csv_download_web.dart')
+        .readAsStringSync();
+    expect(csv, contains('fileHandOver.download('));
+    expect(csv, isNot(contains('revokeObjectURL')));
+    final web = File('lib/core/utils/export/pdf_open_web.dart')
         .readAsStringSync();
     expect(web, contains('document.body?.append(anchor)'));
-    expect(web, contains('Duration(seconds: 30)'));
+    final keep = RegExp(r'kBlobKeepAlive\s*=\s*Duration\(minutes:\s*(\d+)\)')
+        .firstMatch(web);
+    expect(keep, isNotNull);
+    expect(int.parse(keep!.group(1)!) * 60, greaterThanOrEqualTo(30));
     expect(web, isNot(contains('anchor.click();\n  web.URL.revoke')));
   });
 }

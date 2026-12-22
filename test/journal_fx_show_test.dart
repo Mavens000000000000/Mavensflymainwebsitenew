@@ -64,21 +64,21 @@ final _accounts = <FinAccount>[
   _a('owner_capital'),
 ];
 
-const _kashif = Party(
-    id: 'party-kashif',
-    name: 'kashif MTTL',
+const _vendor = Party(
+    id: 'party-zz-vendor',
+    name: 'ZZ Test Vendor',
     type: 'vendor',
-    code: 'VN-0003',
+    code: 'VN-ZZ001',
     openingPkr: 108570);
-const _parties = [_kashif];
+const _parties = [_vendor];
 
-/// Dr kashif MTTL PKR 108,570 shown in SAR at ROE 77,
+/// Dr ZZ Test Vendor PKR 108,570 shown in SAR at ROE 77,
 /// Cr UBL Bank PKR 108,570 rupees only.
 List<FinTxn> _txns() => buildJournalTxns(
       lines: const [
         (
           accountId: kVendorsSubHeadId,
-          partyId: 'party-kashif',
+          partyId: 'party-zz-vendor',
           debit: true,
           amount: 108570,
           showCurrency: 'SAR',
@@ -99,7 +99,7 @@ List<FinTxn> _txns() => buildJournalTxns(
       refNo: 'JV-261222-001',
       approved: true,
       createdBy: 'accounts@example.test',
-      partyNames: const {'party-kashif': 'kashif MTTL'},
+      partyNames: const {'party-zz-vendor': 'ZZ Test Vendor'},
     );
 
 Future<void> _loadFonts() async {
@@ -186,12 +186,14 @@ void main() {
       expect(vendor.fxRate, 77);
       expect(vendor.amountFx, 1410);
       expect(vendor.description,
-          contains('PKR 108,570 = SAR 1,410 at ROE 77.0'));
+          contains('PKR 108,570 = SAR 1,410 at ROE 77'));
+      // As written, never "77.0".
+      expect(vendor.description, isNot(contains('77.0')));
       // The bank line stayed rupees only.
       expect(txns.last.currency, 'PKR');
       expect(txns.last.amountFx, 0);
       // Vendor ledger settled in rupees.
-      expect(partyBalance(_kashif, txns), 0);
+      expect(partyBalance(_vendor, txns), 0);
     });
 
     test('statement reads in riyals and in rupees, both right', () {
@@ -224,7 +226,7 @@ void main() {
           journalBalanced(const [
             (
               accountId: kVendorsSubHeadId,
-              partyId: 'party-kashif',
+              partyId: 'party-zz-vendor',
               debit: true,
               amount: 108570,
               showCurrency: 'SAR',
@@ -263,7 +265,7 @@ void main() {
       await _settle(t);
     }
 
-    await pick(0, 'kashif MTTL');
+    await pick(0, 'ZZ Test Vendor');
     await pick(1, 'UBL Bank');
     for (final i in [0, 1]) {
       await t.enterText(

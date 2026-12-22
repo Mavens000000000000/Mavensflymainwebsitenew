@@ -19,7 +19,9 @@ const ERASE_GROUPS = {
   // Imported travellers and the postings made from them: the rows of
   // Visa Travel Tracking and the Accounts posting queue.
   travellers: ["accountTravellers", "postingRows", "postingBatches",
-    "postingReversals"],
+    "postingReversals",
+    // Copies of traveller rows the CEO deleted (owner, 22 Dec).
+    "postingRowsBin"],
   // The hotel and vendor request pipeline of the erased bookings.
   requests: ["hotelRequests", "hotelQuotes", "hotelRequestStatus",
     "requestFanout", "quoteFallback", "vendorMessages", "vendorPulls",

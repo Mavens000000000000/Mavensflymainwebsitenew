@@ -34,7 +34,7 @@ Future<void> showFileViewer(BuildContext context,
   final pdf = _isPdf(name, mime);
   if (!pdf && !_isImage(name, mime)) {
     await downloadBytesFile(name, bytes, mime);
-    if (!savesThroughSheet) showRootSnack('$name is in your downloads.');
+    if (!savesThroughSheet) showRootSnack('Download started: $name.');
     return;
   }
   if (!context.mounted) return;
@@ -245,7 +245,7 @@ class _FileViewerState extends State<_FileViewer> {
     Future<void> download() async {
       await downloadBytesFile(widget.name, widget.bytes, widget.mime);
       if (!savesThroughSheet) {
-        showRootSnack('${widget.name} is in your downloads.');
+        showRootSnack('Download started: ${widget.name}.');
       }
     }
 

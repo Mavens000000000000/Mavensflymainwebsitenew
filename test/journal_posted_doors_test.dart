@@ -1,0 +1,663 @@
+// The doors on a posted journal after the live chain and the window repair
+// met (22 Dec): the posted card's Open, the Recent 10 row, the Statements
+// screen and the Vouchers register never edit, void or approve ONE leg of a
+// journal; a journal with one leg already voided is not edited either; a
+// vendor payment of several shares is left as it was; the card opens its
+// voucher at the first press in a fresh session; a chain of posts uses one
+// Journal Clearing; a colliding number is refused and never enters the
+// chain. The real screens run against a small ledger in memory. Made-up
+// names and addresses only.
+// ignore_for_file: depend_on_referenced_packages
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/document_email.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/features/admin/admin_finance.dart'
+    show VouchersScreen, editVoucherEntry, showVoucherDetail, showVoucherDialog;
+import 'package:mavensfly/features/admin/admin_journal.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart'
+    show
+        AdminRepo,
+        adminRepoProvider,
+        finPermsProvider,
+        invoicesProvider,
+        staffSelfProvider;
+import 'package:mavensfly/features/admin/finance_statement.dart'
+    show PartyStatementsScreen;
+import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
+
+import 'support/held_ledger.dart';
+
+const _accounts = [
+  FinAccount(id: 'bank_one', name: 'Sample Bank', type: AccountType.asset,
+      group: 'Cash & Bank', isCash: true),
+  FinAccount(id: 'rent', name: 'Office Rent', type: AccountType.expense),
+  FinAccount(id: 'clear_a', name: 'Journal Clearing',
+      type: AccountType.equity, group: 'System'),
+  FinAccount(id: kAccountsPayableId, name: 'Payable - Vendors',
+      type: AccountType.liability),
+];
+const _agent = Party(id: 'p1', name: 'Sample Agent', type: 'agent',
+    code: 'AG-9001');
+const _vendor = Party(id: 'v1', name: 'ZZ Test Vendor', type: 'vendor',
+    code: 'VN-ZZ001');
+const _ceo = StaffMember(
+    email: 'ceo@example.test',
+    name: 'Sample CEO',
+    department: Department.superAdmin);
+
+class _Repo extends AdminRepo {
+  _Repo() : super(null);
+}
+
+class _Fx extends FxApi {
+  @override
+  Future<FxStamp> rate(String currency, {String date = ''}) async =>
+      FxStamp(currency: currency, missing: true, canOverride: true);
+}
+
+late HeldLedger led;
+
+/// The numbers come from the test: two posts of one second could draw the
+/// same one, and the window would (rightly) refuse the second.
+var _drawn = 0;
+String _number(DateTime on) =>
+    'JV-${DateFormat('yyMMdd').format(on)}-${100000 + _drawn++}';
+
+List<FinTxn> get _rows => [
+      for (final e in led.col('finTxns'))
+        FinTxn.fromMap(e.key.split('/').last, e.value),
+    ];
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 120));
+  }
+}
+
+final _question = find.text('Post this journal voucher?');
+final _posted = find.textContaining(RegExp(r'^Journal JV-.* posted$'));
+final _window = find.byKey(const ValueKey('voucher-detail-dialog'));
+final _refused = find.byKey(const ValueKey('voucher-edit-refused'));
+final _narration = find
+    .descendant(
+        of: find.byKey(const ValueKey('journal-entry-header')),
+        matching: find.byType(TextField))
+    .first;
+
+Widget _app(Widget child,
+        {List<FinAccount> accounts = _accounts,
+        String Function(DateTime) number = _number}) =>
+    ProviderScope(
+      overrides: [
+        adminRepoProvider.overrideWithValue(_Repo()),
+        finPermsProvider.overrideWithValue(
+            const FinanceUser(email: 'ceo@example.test', admin: true)),
+        staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
+        finAccountsProvider.overrideWith((ref) => Stream.value(accounts)),
+        partiesProvider
+            .overrideWith((ref) => Stream.value(const [_agent, _vendor])),
+        invoicesProvider.overrideWith((ref) => Stream.value(const [])),
+        docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
+        // The ledger stream, as the console has it: whatever is in the
+        // ledger, again after every write. Nothing here listens to it
+        // until a screen does.
+        finTxnsProvider.overrideWith((ref) {
+          final c = StreamController<List<FinTxn>>();
+          c.add(_rows);
+          final sub = led.changes.stream.listen((_) => c.add(_rows));
+          ref.onDispose(() {
+            sub.cancel();
+            c.close();
+          });
+          return c.stream;
+        }),
+        journalNumberProvider.overrideWithValue(number),
+        fxApiProvider.overrideWithValue(_Fx()),
+        fxCurrenciesProvider.overrideWith((ref) async => const <FxCurrency>[]),
+      ],
+      child: MaterialApp(
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        home: Scaffold(body: child),
+      ),
+    );
+
+/// The journal in the New Voucher window.
+Future<void> _openWindow(WidgetTester t,
+    {List<FinAccount> accounts = _accounts,
+    String Function(DateTime) number = _number}) async {
+  t.view.physicalSize = const Size(1440, 1000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(_app(
+    Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showVoucherDialog(context, VoucherType.journal),
+        child: const Text('open'),
+      ),
+    ),
+    accounts: accounts,
+    number: number,
+  ));
+  await _settle(t);
+  await t.tap(find.text('open'));
+  await _settle(t);
+}
+
+Finder _amount(int i) => find.descendant(
+    of: find.byKey(ValueKey('journal-amount-$i')),
+    matching: find.byType(EditableText),
+    matchRoot: true);
+
+Future<void> _line(WidgetTester t, int i, String name, String amount) async {
+  final field = find.byKey(ValueKey('journal-account-field-$i'));
+  await t.ensureVisible(field);
+  await _settle(t);
+  await t.enterText(field, name);
+  await _settle(t);
+  await t.tap(find.text(name).last);
+  await _settle(t);
+  await t.ensureVisible(_amount(i));
+  await t.enterText(_amount(i), amount);
+  await _settle(t);
+}
+
+Future<void> _fill(WidgetTester t, String amount) async {
+  await t.enterText(_narration, 'Sample adjustment');
+  await _line(t, 0, 'Sample Agent', amount);
+  await _line(t, 1, 'Sample Bank', amount);
+}
+
+Future<void> _ctrlEnter(WidgetTester t) async {
+  await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await t.sendKeyEvent(LogicalKeyboardKey.enter);
+  await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await _settle(t);
+}
+
+Future<void> _post(WidgetTester t) async {
+  await _ctrlEnter(t);
+  if (_question.evaluate().isEmpty) return;
+  await t.tap(find.text('Post journal').last);
+  await _settle(t);
+}
+
+/// A message at the bottom goes away by itself.
+Future<void> _snackGone(WidgetTester t) async {
+  await t.pump(const Duration(seconds: 5));
+  await _settle(t);
+}
+
+/// The entry window on [txn], opened from a button, as the register's (i)
+/// and the Recent 10 row open it.
+Future<void> _openEntry(WidgetTester t, FinTxn txn) async {
+  t.view.physicalSize = const Size(1440, 1000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(_app(Builder(
+    builder: (context) => TextButton(
+      onPressed: () => showVoucherDetail(context, txn),
+      child: const Text('open'),
+    ),
+  )));
+  await _settle(t);
+  await t.tap(find.text('open'));
+  await _settle(t);
+}
+
+/// A vendor payment of several shares under one number, one `payment` row
+/// per bill, as Pay a vendor writes it: each share is its own balanced
+/// entry (Dr payable / Cr bank).
+void _seedPayment(String group, List<num> amounts) {
+  for (final (i, amount) in amounts.indexed) {
+    final id = '$group-${i + 1}';
+    led.docs['finTxns/$id'] = FinTxn(
+      id: id,
+      voucher: VoucherType.payment,
+      date: DateTime.now(),
+      debitAccountId: kAccountsPayableId,
+      creditAccountId: 'bank_one',
+      amountPkr: amount,
+      partyId: 'v1',
+      description: 'Payment to ZZ Test Vendor against BILL-ZZ${i + 1}',
+      refNo: group,
+      createdBy: 'ceo@example.test',
+      billId: 'bill-zz${i + 1}',
+      payGroup: group,
+    ).toMap();
+  }
+  led.changes.add(null);
+}
+
+/// A journal of two lines already in the ledger, as the window writes it.
+void _seedJournal(String ref, num amount, {bool approved = true}) {
+  final rows = buildJournalTxns(
+    lines: [
+      (
+        accountId: kAgentsSubHeadId,
+        partyId: 'p1',
+        debit: true,
+        amount: amount,
+        showCurrency: 'PKR',
+        showRate: 1,
+      ),
+      (
+        accountId: 'bank_one',
+        partyId: null,
+        debit: false,
+        amount: amount,
+        showCurrency: 'PKR',
+        showRate: 1,
+      ),
+    ],
+    clearingId: 'clear_a',
+    date: DateTime.now(),
+    narration: 'Sample adjustment',
+    refNo: ref,
+    approved: approved,
+    createdBy: 'ceo@example.test',
+  );
+  for (final (i, r) in rows.indexed) {
+    led.docs['finTxns/$ref-L${i + 1}-seed'] = r.toMap();
+  }
+  led.changes.add(null);
+}
+
+void main() {
+  setUpAll(() async => led = await installHeldLedger());
+  setUp(() => led.clear());
+
+  testWidgets(
+      'the posted card opens the entry window; Edit entry refuses a journal '
+      'of two lines, and Void takes both legs together in one batch',
+      (t) async {
+    await _openWindow(t);
+    await _fill(t, '45000');
+    await _post(t);
+    expect(_posted, findsOneWidget);
+    // The door promises no edit.
+    expect(find.text('Open this voucher'), findsOneWidget);
+    expect(find.textContaining('edit this voucher'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('journal-chain-edit')));
+    await _settle(t);
+    expect(_window, findsOneWidget);
+    expect(find.textContaining('Still loading'), findsNothing);
+
+    // The window's own Edit entry: the door stays, and says why not.
+    await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
+    await _settle(t);
+    expect(_refused, findsOneWidget);
+    expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
+    expect(
+        find.textContaining('A posted journal is voided or reversed as a '
+            'whole, never edited line by line'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    expect(_rows.map((r) => r.voided), everyElement(isFalse));
+
+    // The right way, offered there: every line together, in ONE batch.
+    final before = led.commits;
+    await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
+    await _settle(t);
+    expect(_refused, findsNothing);
+    expect(
+        find.textContaining(
+            'This voucher has 2 lines; they are voided together, never one '
+            'leg'),
+        findsOneWidget);
+    expect(find.textContaining('45,000 will be excluded'), findsOneWidget,
+        reason: 'one side of the entry, not both legs added up');
+    expect(find.textContaining('90,000'), findsNothing);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(find.textContaining('voided (2 lines)'), findsOneWidget);
+  });
+
+  testWidgets(
+      'the Recent 10 row: Edit refuses a journal of two lines, Void voids '
+      'both legs in one batch and the entry leaves the list whole', (t) async {
+    _seedJournal('JV-77', 45000);
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const Padding(
+        padding: EdgeInsets.all(16), child: RecentEntriesCard())));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('posting-recent-0')), findsOneWidget);
+    expect(find.text('Journal'), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('posting-recent-edit-0')));
+    await _settle(t);
+    expect(_refused, findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
+    await t.tap(find.text('Close').last);
+    await _settle(t);
+    expect(_refused, findsNothing);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    expect(_rows.map((r) => r.voided), everyElement(isFalse));
+
+    final before = led.commits;
+    await t.tap(find.byKey(const ValueKey('posting-recent-void-0')));
+    await _settle(t);
+    expect(
+        find.textContaining(
+            'This voucher has 2 lines; they are voided together'),
+        findsOneWidget);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    // Whole, so it is gone from the recent list; a half-voided journal
+    // used to stay as one leg of 45,000.
+    expect(find.byKey(const ValueKey('posting-recent-0')), findsNothing);
+    expect(find.text('Nothing posted yet.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'from the menu page in a fresh session, nothing else watching the '
+      'ledger, the first press of Open opens the voucher', (t) async {
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const JournalEntryScreen()));
+    await _settle(t);
+    await _fill(t, '1000');
+    await _post(t);
+    expect(_posted, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('journal-chain-edit')));
+    await _settle(t);
+    expect(_window, findsOneWidget, reason: 'the first press, no retry');
+    expect(find.textContaining('Still loading'), findsNothing);
+    // The window then watches the ledger and shows every leg.
+    expect(find.text('ALL LEGS OF THIS VOUCHER'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a chain of three posts with no clearing account in the chart makes '
+      'one, under a fixed id, and every post of the chain lands on it',
+      (t) async {
+    await _openWindow(t, accounts: _accounts.take(2).toList());
+    for (var i = 0; i < 3; i++) {
+      await _fill(t, '${1000 + i}');
+      await _post(t);
+      expect(_posted, findsOneWidget);
+      if (i > 0) {
+        expect(
+            find.textContaining('voucher ${i + 1} of ${i + 1} this sitting'),
+            findsOneWidget);
+      }
+      if (i < 2) {
+        await t.tap(find.byKey(const ValueKey('journal-add-another')));
+        await _settle(t);
+      }
+    }
+    expect([for (final e in led.col('finAccounts')) e.key],
+        ['finAccounts/journal_clearing']);
+    expect(_rows, hasLength(6));
+    final clearingIds = {
+      for (final r in _rows)
+        if ([r.debitAccountId, r.creditAccountId].contains('journal_clearing'))
+          'journal_clearing'
+        else
+          'another: ${r.debitAccountId} / ${r.creditAccountId}',
+    };
+    expect(clearingIds, {'journal_clearing'});
+  });
+
+  testWidgets(
+      'a colliding number is refused and never enters the chain; the card '
+      'speaks from the rows the ledger holds under each number', (t) async {
+    final numbers = ['JV-1', 'JV-1', 'JV-2'].iterator;
+    await _openWindow(t, number: (_) => (numbers..moveNext()).current);
+    await _fill(t, '7000');
+    await _post(t);
+    expect(find.text('Journal JV-1 posted'), findsOneWidget);
+    expect(find.text('Dr Sample Agent — PKR 7,000'), findsOneWidget);
+    expect(find.text('Cr Sample Bank — PKR 7,000'), findsOneWidget);
+    expect(find.textContaining('this sitting'), findsNothing,
+        reason: 'one voucher is no chain yet');
+    await t.tap(find.byKey(const ValueKey('journal-add-another')));
+    await _settle(t);
+    // The very same lines under a number another form took: refused, and
+    // not remembered as posted.
+    await _fill(t, '7000');
+    await _post(t);
+    expect(find.textContaining('JV-1 is already in the ledger'),
+        findsOneWidget);
+    expect(_posted, findsNothing);
+    expect(_rows, hasLength(2));
+    await _snackGone(t);
+    // Other amounts now; the next press draws its own number.
+    await t.enterText(_amount(0), '9000');
+    await t.enterText(_amount(1), '9000');
+    await _settle(t);
+    await _post(t);
+    expect(find.text('Journal JV-2 posted'), findsOneWidget);
+    expect(find.textContaining('voucher 2 of 2 this sitting'), findsOneWidget,
+        reason: 'the refused try is not in the chain');
+    expect(find.text('Dr Sample Agent — PKR 9,000'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('journal-chain-back')));
+    await _settle(t);
+    expect(find.text('Journal JV-1 posted'), findsOneWidget);
+    expect(find.text('Dr Sample Agent — PKR 7,000'), findsOneWidget);
+    expect([for (final r in _rows) r.refNo], ['JV-1', 'JV-1', 'JV-2', 'JV-2']);
+    expect([for (final r in _rows) r.amountPkr], [7000, 7000, 9000, 9000]);
+  });
+
+  testWidgets(
+      'the Statements screen: Edit entry on the agent leg refuses a journal '
+      'of two lines; Void entry voids both legs in one batch and closes the '
+      'entry', (t) async {
+    _seedJournal('JV-77', 45000);
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const PartyStatementsScreen()));
+    await _settle(t);
+    await t.tap(find.text('B2B Agents'));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('statement-party-p1')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('statement-open-JV-77')));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('statement-entry-dialog')),
+        findsOneWidget);
+    // The door stays (house rule), and says why not.
+    expect(find.text('Edit entry'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('statement-entry-edit')));
+    await _settle(t);
+    expect(_refused, findsOneWidget);
+    expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(find.byKey(const ValueKey('statement-entry-amount')), findsNothing);
+    await t.tap(find.text('Close').last);
+    await _settle(t);
+    expect(_refused, findsNothing);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    expect(_rows.map((r) => r.voided), everyElement(isFalse));
+
+    final before = led.commits;
+    await t.tap(find.byKey(const ValueKey('statement-entry-void')));
+    await _settle(t);
+    expect(
+        find.textContaining(
+            'This voucher has 2 lines; they are voided together, never one '
+            'leg'),
+        findsOneWidget);
+    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(find.byKey(const ValueKey('statement-entry-dialog')), findsNothing,
+        reason: 'the entry closes once the void landed, as it always did');
+  });
+
+  testWidgets(
+      'the Vouchers register row: Void voids both legs of a journal in one '
+      'batch', (t) async {
+    _seedJournal('JV-79', 45000);
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const VouchersScreen()));
+    await _settle(t);
+    final voidL1 = find.byKey(const ValueKey('voucher-void-JV-79-L1-seed'));
+    expect(voidL1, findsOneWidget);
+    final before = led.commits;
+    await t.tap(voidL1);
+    await _settle(t);
+    expect(
+        find.textContaining(
+            'This voucher has 2 lines; they are voided together, never one '
+            'leg'),
+        findsOneWidget);
+    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+    expect(find.textContaining('90,000'), findsNothing);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(led.commits - before, 1, reason: 'both legs in one batch');
+  });
+
+  testWidgets(
+      'the Vouchers register row: Approve approves both legs of a pending '
+      'journal in one batch', (t) async {
+    _seedJournal('JV-81', 45000, approved: false);
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const VouchersScreen()));
+    await _settle(t);
+    final approveL1 =
+        find.byKey(const ValueKey('voucher-approve-JV-81-L1-seed'));
+    expect(approveL1, findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-approve-JV-81-L2-seed')),
+        findsOneWidget);
+    final before = led.commits;
+    await t.tap(approveL1);
+    await _settle(t);
+    expect(
+        find.textContaining(
+            'This voucher has 2 lines; they are approved together, never '
+            'one leg'),
+        findsOneWidget);
+    expect(find.textContaining('45,000 will count'), findsOneWidget,
+        reason: 'one side of the entry, not both legs added up');
+    await t.tap(find.text('Approve').last);
+    await _settle(t);
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.approved), everyElement(isTrue));
+    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(find.byKey(const ValueKey('voucher-approve-JV-81-L1-seed')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('voucher-approve-JV-81-L2-seed')),
+        findsNothing);
+  });
+
+  testWidgets(
+      'a journal with one leg already voided: the entry window\'s Edit '
+      'entry still refuses (the live leg is not changed in place) and offers '
+      'to void the remaining line', (t) async {
+    _seedJournal('JV-80', 45000);
+    led.docs['finTxns/JV-80-L2-seed']!['voided'] = true;
+    led.changes.add(null);
+    await _openEntry(t, _rows.first);
+    expect(_window, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
+    await _settle(t);
+    expect(_refused, findsOneWidget);
+    expect(find.textContaining('This voucher has 2 lines (1 already voided)'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
+    expect(find.text('Void the remaining line'), findsOneWidget);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    // The way offered: the one live line goes, and the journal is whole
+    // again (whole-voided).
+    await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
+    await _settle(t);
+    expect(find.textContaining('voided together'), findsNothing,
+        reason: 'one live line: no "together" promise');
+    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+  });
+
+  testWidgets(
+      'a vendor payment of two shares under one number is not a journal: '
+      'Edit entry opens the one-row editor and Void entry voids the one '
+      'share, as before', (t) async {
+    _seedPayment('PAY-ZZ9', [30000, 20000]);
+    await _openEntry(t, _rows.first);
+    expect(_window, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
+    await _settle(t);
+    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+
+    final before = led.commits;
+    await t.tap(find.byKey(const ValueKey('voucher-detail-void')));
+    await _settle(t);
+    expect(find.textContaining('voided together'), findsNothing);
+    expect(find.textContaining('30,000 will be excluded'), findsOneWidget);
+    expect(find.textContaining('50,000'), findsNothing);
+    await t.tap(find.text('Void entry').last);
+    await _settle(t);
+    expect([for (final r in _rows) r.voided], [true, false]);
+    expect(led.commits, before, reason: 'one row: a single write, no batch');
+  });
+
+  testWidgets(
+      'when the other lines of a journal cannot be read, the one-row editor '
+      'still does not open on one of them, and the refusal says so in plain '
+      'words', (t) async {
+    _seedJournal('JV-82', 45000);
+    final leg = _rows.first;
+    // Nothing on this screen watches the ledger, and the look-up fails.
+    led.failLookUp = StateError('no connection');
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(Consumer(
+      builder: (context, ref, _) => TextButton(
+        onPressed: () => editVoucherEntry(context, ref, leg),
+        child: const Text('edit'),
+      ),
+    )));
+    await _settle(t);
+    await t.tap(find.text('edit'));
+    await _settle(t);
+    expect(_refused, findsOneWidget);
+    expect(find.textContaining('This voucher has more than one line'),
+        findsOneWidget);
+    expect(find.text('Void all its lines'), findsOneWidget);
+    expect(find.textContaining('several'), findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+  });
+}

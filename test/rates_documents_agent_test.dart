@@ -66,7 +66,8 @@ class _Rates implements ServiceRatesApi {
           required List<List<String>> lines,
           required String mode,
           required bool dryRun,
-          String fileName = ''}) async =>
+          String fileName = '',
+          String category = ''}) async =>
       const {};
 }
 

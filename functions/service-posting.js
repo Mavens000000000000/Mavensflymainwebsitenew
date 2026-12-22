@@ -1385,6 +1385,30 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
   };
 }
 
+/**
+ * Delete (owner, 22 Dec): the CEO removes imported traveller rows from
+ * the Posting Center in bulk. Each entry is { id, row } with row null
+ * when the document does not exist. A row posted to an account (its
+ * posting carries an invoice) never goes: the invoice line points at
+ * it, so it is reversed first, then deleted. A row of a service the
+ * caller's login does not see stays too. Returns the ids that go and,
+ * for each that stays, why.
+ */
+function deleteDecisions(entries, who) {
+  const services = (who && Array.isArray(who.services)) ? who.services : [];
+  const go = [];
+  const stay = [];
+  for (const e of entries || []) {
+    const id = String(e && e.id || "");
+    const row = e ? e.row : null;
+    if (!row) stay.push({ id, why: "not found" });
+    else if (!services.includes(row.service)) stay.push({ id, why: "service not open" });
+    else if (row.posting && row.posting.invoice) stay.push({ id, why: "posted" });
+    else go.push(id);
+  }
+  return { go, stay };
+}
+
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
@@ -1393,4 +1417,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
   stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
-  nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords };
+  nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
+  deleteDecisions };

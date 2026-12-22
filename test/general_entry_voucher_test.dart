@@ -251,6 +251,9 @@ void main() {
       }
       await t.tap(find.byKey(const ValueKey('voucher-journal-close')));
       await _settle(t);
+      // Lines are typed and not posted: it asks before it closes.
+      await t.tap(find.text('Close without posting'));
+      await _settle(t);
       expect(window, findsNothing);
     }, timeout: const Timeout(Duration(minutes: 3)));
   }

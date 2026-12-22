@@ -44,6 +44,8 @@ import '../../data/models/finance_models.dart' show FinTxn;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/quotation_agents.dart';
 import '../../data/repositories.dart'
@@ -856,6 +858,10 @@ class _AdminInvoicesSectionState
           StatusPill(
               d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
               _docColor(d)),
+          if (invoiceDaysTags(d).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(d),
+          ],
           const SizedBox(height: AppSpace.sm),
           // formatPkr, not a raw interpolation: the peek showed
           // "PKR 101000" while the table beside it showed
@@ -1067,6 +1073,26 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         flex: 3,
         text: (d) =>
             d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
+      ),
+      // The days this invoice was for (owner, 22 Dec): a small tag
+      // beside the invoice — stay days from its dates/nights, visa
+      // days from the duration entered — so costing is added
+      // knowing how many days the visa/tour was. No dates and no
+      // duration on the invoice, no tag: nothing is invented.
+      AppColumn(
+        id: 'days',
+        label: 'Days',
+        width: 138,
+        text: (d) =>
+            invoiceDaysTags(d).map((t) => t.label).join(' '),
+        sortKey: (d) {
+          final tags = invoiceDaysTags(d);
+          return tags.isEmpty ? 0 : tags.first.days;
+        },
+        cell: (context, d) => Align(
+          alignment: Alignment.centerLeft,
+          child: InvoiceDaysTags(d),
+        ),
       ),
       AppColumn(
         id: 'date',
@@ -1357,6 +1383,10 @@ class _InvoiceDetailDialogState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+              if (invoiceDaysTags(doc).isNotEmpty) ...[
+                InvoiceDaysTags(doc),
+                const SizedBox(height: AppSpace.sm),
+              ],
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),

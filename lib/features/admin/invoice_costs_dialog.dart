@@ -44,6 +44,8 @@ import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/search_picker.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 
 /// Who may allocate costs: a login that can post to the ledger and has
 /// been given costing (the CEO always).
@@ -236,9 +238,22 @@ class InvoiceCostsDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<InvoiceCostsDialog> {
   String _vendorId = '';
-  late String _service = kCostServices.containsKey(widget.invoice.dept)
-      ? widget.invoice.dept
-      : '';
+  // The line's own service first (owner, 22 Dec): a Dubai-visa line
+  // on a ticketing-department invoice is a visa cost, never Air
+  // Ticket. The department is only the fallback for a line that
+  // names no service.
+  late String _service = _initialService();
+
+  String _initialService() {
+    for (var i = 0; i < widget.invoice.items.length; i++) {
+      final choices = costChoicesForLine(widget.invoice.items[i].title,
+          fallback: widget.invoice.dept);
+      if (choices.services.length == 1) return choices.services.single;
+    }
+    return kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
+  }
   String _currency = 'PKR';
   final _amount = TextEditingController();
   final _rate = TextEditingController();
@@ -305,7 +320,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     setState(() {
       _line = i != null && i < widget.invoice.items.length ? i : null;
       _other = _line == null;
-      if (kCostServices.containsKey(service)) _service = service;
+      // The bill's own cost account first: an edit re-posts the service
+      // the cost was posted as. The line's single choice names it only
+      // for a bill whose account says nothing.
+      if (kCostServices.containsKey(service)) {
+        _service = service;
+      } else if (_line != null && _choices(_line!).services.length == 1) {
+        _service = _choices(_line!).services.single;
+      }
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
       // The bill stores its total; the box is per unit (per person,
@@ -315,6 +337,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
       if (_isHotel) {
+        // How the hotel cost was entered is read back from the bill
+        // (per person per night, per room per night) so the box shows
+        // the rate that was typed; a total, or a bill from before the
+        // hotel ways, opens as Total with the very sum — never the sum
+        // divided by persons × nights (46e73a4f).
         final entered = hotelEntryOf(l.bill);
         final same = entered != null &&
             hotelModeTotal(entered.mode, entered.rate,
@@ -346,12 +373,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   bool get _isHotel => _line != null && _hotelAt(_line!);
 
-  /// A transfer to a hotel, or a package with a hotel in its name, is
-  /// not a hotel cost: its own rule stays (per vehicle, per person).
-  bool _hotelAt(int i) {
-    final item = widget.invoice.items[i];
-    return _service == 'hotels' && isHotelLine(item);
-  }
+  /// The hotel ways belong to a hotel COST on a hotel line. A visa or a
+  /// transfer costed on a line that also carries hotel dates keeps its
+  /// own rule (per person, per vehicle): it is never worked out by the
+  /// night.
+  bool _hotelAt(int i) =>
+      _service == 'hotels' && isHotelLine(widget.invoice.items[i]);
 
   int get _hotelPersons {
     if (_line == null) return 1;
@@ -1036,6 +1063,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             'Invoice ${inv.number} · ${inv.customerName}',
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
+          // The days this invoice was for, in front of the operator
+          // while the cost is entered (owner, 22 Dec).
+          if (invoiceDaysTags(inv).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(inv),
+          ],
         ],
       ),
       content: SizedBox(

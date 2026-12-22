@@ -288,7 +288,8 @@ const invoiceOfBill = (refNo) => {
   return at > 0 ? ref.slice(0, at) : "";
 };
 
-const billStatus = (t, allocated) => (t.voided === true ? "Cancelled"
+const billStatus = (t, allocated, reversed = false) =>
+  (reversed ? "Reversed" : t.voided === true ? "Cancelled"
   : t.approved === false ? "Pending approval"
     : allocated <= 0 ? "Unallocated"
       : allocated + 0.5 >= whole(t.amountPkr) ? "Fully allocated"
@@ -298,7 +299,67 @@ const billStatus = (t, allocated) => (t.voided === true ? "Cancelled"
  * One vendor's bills from the ledger, each with what is already
  * allocated to bookings and what is left to allocate.
  */
-const billRow = (d, linkedDocs) => {
+/** The name part of a traveller fact. A fact is written "Name ·
+ * Passport X · Gender" (the service form and the import both do), so
+ * only its first part is the name: a passport number or a gender is
+ * never a passenger, and neither goes out on a vendor's sheet, report
+ * or statement (8b73a488). */
+const passengerName = (value) => {
+  const first = String(value || "").split(" · ")[0].trim();
+  if (!first || /^\d+$/.test(first) || /^passport/i.test(first)) return "";
+  return first;
+};
+
+/** Invoice facts a bill row carries so the sheet can show, in one
+ * place, whose sale it costed: account, selling amount, service and
+ * passengers (names only). Read from the invoice the bill names;
+ * never invented. */
+function invoiceFacts(t, invoices, vendorName) {
+  const own = invoiceOfBill(t.refNo);
+  const inv = own ? invoices.get(own) : null;
+  if (!inv) return { invoiceNumber: own, accountName: "",
+    accountType: "", sellingPkr: 0, invoiceTotalPkr: 0,
+    serviceTitle: "", passengers: "" };
+  const items = Array.isArray(inv.items) ? inv.items : [];
+  const i = billLine(t.description);
+  const item = i == null ? null : items[i];
+  const selling = item
+    ? whole((Number(item.qty) || 1) * (Number(item.unitPkr) || 0))
+    : items.reduce((sum, x) =>
+        sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0);
+  let passengers = "";
+  if (item && Array.isArray(item.details)) {
+    passengers = item.details
+      .filter((x) => x && /traveller|passenger|guest|name/i.test(
+        String(x.label || "")))
+      .map((x) => passengerName(x.value)).filter(Boolean).join(", ");
+  }
+  if (!passengers) {
+    // "Cost of invoice X — Line 1: Umrah Visa — Sample Person — Vendor — SAR…"
+    const parts = String(t.description || "").split(" — ");
+    const at = parts.findIndex((x) => /^Line \d+:/.test(x));
+    if (at >= 0) {
+      const rest = parts.slice(at + 1)
+        // A part written like a traveller fact keeps its name only.
+        .map((x) => (x.includes(" · ") ? passengerName(x) : x))
+        .filter((x) =>
+          x && x !== vendorName && !/^(SAR|USD|AED|PKR) [\d,]+/.test(x) &&
+          !/^Passport\b/i.test(x));
+      passengers = rest.join(" · ");
+    }
+  }
+  return { invoiceNumber: own,
+    accountName: String(inv.agencyName || inv.customerName || ""),
+    accountType: String(inv.partyType || ""),
+    sellingPkr: selling,
+    invoiceTotalPkr: items.reduce((sum, x) =>
+      sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0),
+    serviceTitle: item ? String(item.title || "") : "",
+    passengers };
+}
+
+const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
+    reversedRefs = new Set()) => {
   const t = d.data() || {};
   // A bill posted as the cost of an invoice belongs to that
   // invoice whole: it is not free to give to another booking.
@@ -315,20 +376,35 @@ const billRow = (d, linkedDocs) => {
     service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
     currency: String(t.currency || "PKR"),
     amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
+    ...invoiceFacts(t, invoices, vendorName),
     posted: t.approved !== false && t.voided !== true,
-    status: billStatus(t, allocated), allocatedPkr: allocated,
-    remainingPkr: Math.max(0, whole(t.amountPkr) - allocated),
+    status: billStatus(t, allocated,
+      reversedRefs.has(`${String(t.refNo || "")}-REV`)),
+    allocatedPkr: allocated,
+    remainingPkr: reversedRefs.has(`${String(t.refNo || "")}-REV`)
+      ? 0 : Math.max(0, whole(t.amountPkr) - allocated),
     allocations };
 };
 
 async function vendorBills(db, vendorId) {
   const id = text(vendorId, 80);
   if (!id) return [];
-  const [tx, linked] = await Promise.all([
+  const [tx, linked, inv, party, journals] = await Promise.all([
     db.collection("finTxns").where("partyId", "==", id).get(),
-    db.collection(COLLECTION).where("linkVendors", "array-contains", id).get()]);
+    db.collection(COLLECTION).where("linkVendors", "array-contains", id).get(),
+    db.collection("invoices").get(),
+    db.collection("parties").doc(id).get(),
+    db.collection("finTxns").where("voucher", "==", "journal").get()]);
+  const invoices = new Map(inv.docs.map((d) =>
+    [String((d.data() || {}).number || d.id), d.data() || {}]));
+  const vendorName = party.exists
+    ? String((party.data() || {}).name || "") : "";
+  const reversedRefs = new Set(journals.docs
+    .map((d) => String((d.data() || {}).refNo || ""))
+    .filter((r) => r.endsWith("-REV")));
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
-    .map((d) => billRow(d, linked.docs))
+    .map((d) => ({ ...billRow(d, linked.docs, invoices, vendorName,
+      reversedRefs), vendorName }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -339,18 +415,26 @@ async function vendorBills(db, vendorId) {
  */
 async function allBills(db, { vendorId = "", open = false } = {}) {
   const id = text(vendorId, 80);
-  const [tx, linked, parties] = await Promise.all([
+  const [tx, linked, parties, inv, journals] = await Promise.all([
     id ? db.collection("finTxns").where("partyId", "==", id).get()
       : db.collection("finTxns").where("voucher", "==", "bill").get(),
     db.collection(COLLECTION).get(),
-    db.collection("parties").get()]);
+    db.collection("parties").get(),
+    db.collection("invoices").get(),
+    db.collection("finTxns").where("voucher", "==", "journal").get()]);
+  const invoices = new Map(inv.docs.map((d) =>
+    [String((d.data() || {}).number || d.id), d.data() || {}]));
   const names = new Map(parties.docs.map((d) =>
     [d.id, String((d.data() || {}).name || "")]));
   const withLinks = linked.docs.filter((d) => (d.data() || {}).links);
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => {
-      const r = billRow(d, withLinks);
-      return { ...r, vendorName: names.get(r.vendorId) || "" };
+      const vendorName = names.get(String((d.data() || {}).partyId || "")) || "";
+      const reversedRefs = new Set(journals.docs
+        .map((x) => String((x.data() || {}).refNo || ""))
+        .filter((r) => r.endsWith("-REV")));
+      const r = billRow(d, withLinks, invoices, vendorName, reversedRefs);
+      return { ...r, vendorName };
     })
     .filter((r) => !open || (r.status !== "Cancelled" && r.remainingPkr > 0))
     .sort((a, b) => b.date.localeCompare(a.date));

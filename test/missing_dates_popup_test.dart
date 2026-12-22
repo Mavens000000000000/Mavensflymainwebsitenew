@@ -69,6 +69,10 @@ PostingRow _row(int i,
     );
 
 class _FakeApi implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   _FakeApi(this.rows);
   List<PostingRow> rows;
   final calls = <String>[];

@@ -18,6 +18,10 @@ const _accounts = {'AG1': 'Test Tours One', 'AG2': 'Test Tours Two'};
 /// service-posting.js does, and posts at the rate sent with the posting
 /// or, when none is sent, at the rate it has stored.
 class _Server implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   final fields = <String, dynamic>{
     'name': 'Traveller 1',
     'passportNumber': 'ZZ0000001',

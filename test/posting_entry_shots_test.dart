@@ -73,6 +73,10 @@ PostingRow _posted(String id, String name, String passport,
     );
 
 class _Api implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   final rows = [
     _posted('1', 'Ali Raza', 'AB1234567'),
     _posted('2', 'Sara Raza', 'CD7654321', dates: false),
