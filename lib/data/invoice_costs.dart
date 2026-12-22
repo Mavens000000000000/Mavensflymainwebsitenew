@@ -172,12 +172,20 @@ InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
 }
 
 /// Passenger names written on one invoice line, in entered order.
+/// A traveller fact is written "Name · Passport X · Gender" (the
+/// service form and the import both do), so only its first part is
+/// the name: a passport number or a gender is never a passenger, and
+/// neither belongs on a vendor's statement.
 List<String> passengerNamesOnLine(InvoiceItem item) {
   final names = <String>[];
   for (final d in item.details) {
     final l = d.label.toLowerCase();
-    final v = d.value.trim();
-    if (v.isEmpty || int.tryParse(v) != null) continue;
+    final v = d.value.split(' · ').first.trim();
+    if (v.isEmpty ||
+        int.tryParse(v) != null ||
+        v.toLowerCase().startsWith('passport')) {
+      continue;
+    }
     if ((l.contains('traveller') ||
             l.contains('passenger') ||
             l.contains('pilgrim') ||
