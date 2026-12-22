@@ -139,6 +139,8 @@ class ImportedTraveller {
     required this.title,
     required this.details,
     this.note = '',
+    this.linkCheck = '',
+    this.linkInvoice = '',
   });
 
   factory ImportedTraveller.fromMap(Map<String, dynamic> m) =>
@@ -162,12 +164,20 @@ class ImportedTraveller {
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map) (label: '${d['l'] ?? ''}', value: '${d['v'] ?? ''}'),
         ],
+        linkCheck: '${m['linkCheck'] ?? ''}',
+        linkInvoice: '${m['linkInvoice'] ?? ''}',
       );
 
   final String id, source, service, serviceLabel, name, passport, nationality;
   final String type, batch, importedAt, account, status, note, title;
   final num salePkr;
   final List<({String label, String value})> details;
+
+  /// The name is on an invoice already, [linkInvoice], and nothing but a
+  /// person can tell whether it is the same traveller: the whole sentence
+  /// about it, '' when there is nothing to ask.
+  final String linkCheck;
+  final String linkInvoice;
 }
 
 /// Every imported traveller still free to be invoiced.
@@ -193,6 +203,10 @@ Future<void> linkInvoiceTravellers({
   String service = '',
   Map<String, num> amounts = const {},
 
+  /// Those of [ids] that a person said are not the one of the same name on
+  /// another invoice ([ImportedTraveller.linkCheck]).
+  Iterable<String> different = const [],
+
   /// Held for an invoice waiting for discount approval, not yet saved.
   bool reserve = false,
 }) =>
@@ -206,6 +220,7 @@ Future<void> linkInvoiceTravellers({
       'customerName': customerName,
       'service': service,
       'amounts': amounts,
+      if (different.isNotEmpty) 'different': [...different],
     });
 
 /// One imported row with its four separate statuses.
@@ -886,8 +901,12 @@ final postingSummaryProvider = FutureProvider.autoDispose<PostingSummary>(
     (ref) => ref.watch(servicePostingApiProvider).summary());
 
 class PostingFailure implements Exception {
-  const PostingFailure(this.message, {this.unanswered = false});
+  const PostingFailure(this.message,
+      {this.unanswered = false, this.answer = const {}});
   final String message;
+
+  /// The whole answer of a refusal, for a window that can ask about it.
+  final Map<String, dynamic> answer;
 
   /// No answer came: the server may have done it all the same.
   final bool unanswered;
@@ -1404,7 +1423,7 @@ class HttpServicePostingApi implements PricedPostingApi {
       413 => 'The file is too large. Split it and upload each part.',
       400 || 409 when said.isNotEmpty => said,
       _ => 'That did not work. Try again.',
-    });
+    }, answer: map);
   }
 
   @override

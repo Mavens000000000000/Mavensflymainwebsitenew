@@ -6,6 +6,7 @@
 library;
 
 import 'widgets/profit_gate.dart';
+import 'widgets/same_name.dart';
 import '../../core/utils/format.dart';
 import 'daily_roe.dart';
 import '../../data/fx_api.dart';
@@ -2161,6 +2162,9 @@ Future<void> showInvoiceEditor(
   // The imported traveller record a line bills. It stays with the line
   // when its description is edited; the record itself is never changed.
   final lineRows = <TextEditingController, String>{};
+  // Those of them of whom somebody said that they are a different person
+  // from the one of the same name on another invoice.
+  final otherPeople = <String>{};
 
   // A line whose price was turned from rupees into the invoice's
   // currency keeps its rupee price, keyed by its price box: the text the
@@ -2604,6 +2608,7 @@ Future<void> showInvoiceEditor(
                     .contains(d.label))
                   ItemDetail(d.label, d.value),
             ]);
+        if (t.linkCheck.isNotEmpty) otherPeople.add(t.id);
         added++;
       }
       if (items.isEmpty) addItem();
@@ -4129,15 +4134,19 @@ Future<void> showInvoiceEditor(
               ];
               if (books.needsApproval(discountNow) && heldRows.isNotEmpty) {
                 try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: heldRows,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      reserve: true);
+                  await linkAskingWho(
+                      context,
+                      otherPeople,
+                      (different) => linkInvoiceTravellers(
+                          number: docNumber,
+                          ids: heldRows,
+                          different: heldRows.where(different.contains),
+                          partyType: doc.partyType,
+                          agentId: doc.agentId,
+                          agentName: doc.customerName,
+                          customerName: doc.customerName,
+                          service: serviceCategoryLabel(doc.dept),
+                          reserve: true));
                 } catch (e) {
                   setLocal(() {
                     saving = false;
@@ -4186,18 +4195,22 @@ Future<void> showInvoiceEditor(
                   existing?.items.any((i) => i.rowId.isNotEmpty) ?? false;
               if (rowIds.isNotEmpty || hadRows) {
                 try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: rowIds,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      amounts: {
-                        for (final i in doc.items)
-                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
-                      });
+                  await linkAskingWho(
+                      context,
+                      otherPeople,
+                      (different) => linkInvoiceTravellers(
+                          number: docNumber,
+                          ids: rowIds,
+                          different: rowIds.where(different.contains),
+                          partyType: doc.partyType,
+                          agentId: doc.agentId,
+                          agentName: doc.customerName,
+                          customerName: doc.customerName,
+                          service: serviceCategoryLabel(doc.dept),
+                          amounts: {
+                            for (final i in doc.items)
+                              if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+                          }));
                 } catch (e) {
                   setLocal(() {
                     saving = false;
