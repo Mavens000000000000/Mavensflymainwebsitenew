@@ -3368,6 +3368,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   /// Why its invoice did not open; '' when it did.
   String _noInvoice = '';
 
+  /// All that a save of a posted entry does is open to read.
+  bool _moreSaid = false;
+
   /// The invoice this entry was added on. Saved there, the list behind is
   /// read again.
   Future<void> _toInvoice() async {
@@ -3567,7 +3570,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _sale?.askWhy();
         _paid?.askWhy();
       }
-      _error = e.message;
+      _error = _refusal(e);
       _twins = e.twins;
       _behind = true;
     } on VisaTravelFailure catch (e) {
@@ -3866,7 +3869,13 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             style: AppType.eyebrow(color: cc.textTertiary)),
       );
 
-  /// Why nothing here posts an entry that was set aside.
+  /// One side of a correction: the account with its amount and invoice, or
+  /// that it was Unposted.
+  static String _stood(String agent, num pkr, String invoice) =>
+      invoice.isEmpty
+          ? 'Unposted, ${agent.isEmpty ? 'no account' : agent}'
+          : '$agent ${moneyPkr(pkr)} ($invoice)';
+
   /// Why the entry failed its checks, or why its last posting did. The
   /// first thing to read, in the view and in Edit.
   List<Widget> _whyFailed() {
@@ -3897,6 +3906,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
     ];
   }
 
+  /// Why nothing here posts an entry that was set aside.
   Widget _asideNote([String more = '']) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Text('Set aside: it is not posted.$more',
@@ -4062,9 +4072,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         for (final e in r.edits)
           _detail(
               '${e.by} · ${momentOfRaw(e.at)}',
-              '${e.fromAgent} ${moneyPkr(e.fromAmountPkr)} '
-                  '(${e.fromInvoice}) to ${e.toAgent} '
-                  '${moneyPkr(e.toAmountPkr)} (${e.toInvoice})'
+              '${_stood(e.fromAgent, e.fromAmountPkr, e.fromInvoice)} to '
+                  '${_stood(e.toAgent, e.toAmountPkr, e.toInvoice)}'
                   '${e.changed.isEmpty ? '' : ' · changed ${e.changed.join(', ')}'}'
                   '${e.reason.isEmpty ? '' : ' · ${e.reason}'}'),
       ],
@@ -4121,6 +4130,44 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         const SizedBox(height: 10),
       ];
 
+  /// What a save of a posted entry does. The rest of it is for whoever
+  /// wants to know: Edit is opened many times a day.
+  List<Widget> _savingMeans() {
+    final style = AppType.bodySmall(color: cc.textSecondary);
+    return [
+      Text(
+          'This entry is posted. What you save here also changes its invoice '
+          'and the ledger.',
+          key: const ValueKey('posting-entry-posted-note'),
+          style: style),
+      if (_moreSaid)
+        for (final s in [
+          'Another account: the entry leaves ${r.agentName} at once.',
+          'Another rate: the invoice, the statement and the balance take the '
+              'new amount.',
+          'Another vendor cost: the old vendor bill is cancelled and a new '
+              'one is raised under the invoice\'s next cost number, in the '
+              'currency you enter. A vendor bill that is paid, or dated in a '
+              'closed month, is never changed here.',
+          'Nothing is entered twice, and every correction is kept in the '
+              'history of the entry.',
+        ])
+          Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(s, style: style)),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+            key: const ValueKey('posting-entry-posted-more'),
+            onPressed: () => setState(() => _moreSaid = !_moreSaid),
+            style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(44, 44)),
+            child: Text(_moreSaid ? 'Less' : 'More')),
+      ),
+    ];
+  }
+
   List<Widget> _editBody() {
     final b = widget.board;
     final accounts = [...b.agents, ...b.customers];
@@ -4145,21 +4192,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _asideNote(' Saving takes it back into the Unposted list and does '
             'not post it.'),
       if (r.linkCheck.isNotEmpty) _sameNameNote(),
-      if (r.posted)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-              'Saving moves the invoice and ledger with this entry. '
-              'Move it to another account and it leaves '
-              '${r.agentName} at once; change the rate and the invoice, '
-              'statement and balance take the new amount. A changed '
-              'vendor cost voids the old vendor bill and raises a new '
-              'one under the invoice\'s next cost number, in the currency '
-              'you enter. A vendor bill that is paid, or dated in a closed '
-              'month, is never changed here. Nothing is duplicated, and '
-              'the correction is kept in the entry\'s history.',
-              style: AppType.bodySmall(color: cc.textSecondary)),
-        ),
+      if (r.posted) ..._savingMeans(),
       SearchPickerField(
         key: const ValueKey('posting-entry-agent'),
         label: 'Agent / customer account',
@@ -5240,8 +5273,9 @@ class _ManualCheckDialogState
   static String _titleOf(StuckLine l) =>
       l.title.isEmpty ? 'A line without a title' : l.title;
 
-  static String _billOf(StuckRow r) => 'vendor bill ${r.bill}, '
-      '${moneyPkr(r.billPkr)}${r.vendorName.isEmpty ? '' : ' (${r.vendorName})'}';
+  static String _billOf(StuckRow r) => 'vendor bill ${r.bill} of '
+      '${moneyPkr(r.billPkr)}'
+      '${r.vendorName.isEmpty ? '' : ' for ${r.vendorName}'}';
 
   /// Which line of the invoice is this traveller's: a [StuckLine], a
   /// [_NoLine], or null when it was not answered. [back]: asked before he
@@ -5305,13 +5339,15 @@ class _ManualCheckDialogState
                       children: [
                         Text(
                             back
-                                ? '${r.invoice} still charges $account for '
-                                    '${one ? 'this line' : 'these lines'} '
-                                    'nobody else is matched to:'
-                                : 'Nobody else is matched to '
+                                ? '${one ? 'This line is' : 'These lines are'} '
+                                    'still on the invoice, charged to '
+                                    '$account, and no entry is matched to '
+                                    '${one ? 'it' : 'them'}:'
+                                : 'No entry is matched to '
                                     '${one ? 'this line' : 'these lines'}. '
-                                    'The entry takes the amount of its line, '
-                                    'and can be corrected after that.',
+                                    'The entry will get the amount of '
+                                    '${one ? 'this line' : 'the line you choose'}. '
+                                    'You can correct it afterwards.',
                             key: const ValueKey('manual-line-text'),
                             style: AppType.body(color: cc.textPrimary)),
                         for (final l in r.openLines) line(context, l),
@@ -5323,8 +5359,8 @@ class _ManualCheckDialogState
                               'charged twice: say which line is his and change '
                               'the account in the entry, or take the line off '
                               'the invoice.'
-                              '${r.bill.isEmpty ? '' : ' Back to Unposted, '
-                                  '${_billOf(r)}, is voided.'}',
+                              '${r.bill.isEmpty ? '' : ' If you put it '
+                                  'back, ${_billOf(r)} is cancelled.'}',
                               key: const ValueKey('manual-back-text'),
                               style: AppType.body(color: cc.textPrimary)),
                         ],
@@ -5570,7 +5606,7 @@ class _ManualCheckDialogState
                 manual: true,
                 about: 'Put back to Unposted, the account is cleared and the '
                     'selling amount kept. The vendor bill named on the row is '
-                    'voided; it is raised again when the row is posted '
+                    'cancelled; it is raised again when the row is posted '
                     'again.'),
             ..._part('Check manually — not changed by this',
                 [for (final r in _manual) if (r.notPosted) r],
@@ -5583,7 +5619,7 @@ class _ManualCheckDialogState
                 [for (final r in _manual) if (r.needsAccounts) r],
                 key: const ValueKey('posting-stuck-accounts'),
                 about: 'The vendor bill of each row below is paid, or dated '
-                    'in a closed month, so it was not voided and the row '
+                    'in a closed month, so it was not cancelled and the row '
                     'stays Posted. Accounts decides what happens to that '
                     'bill and its payment. Once the bill is free, the row '
                     'can be put back to Unposted here.'),
@@ -5593,7 +5629,7 @@ class _ManualCheckDialogState
                 key: const ValueKey('posting-stuck-summary'),
                 about: 'Put back to Unposted, the account is cleared and the '
                     "selling amount kept. A row's vendor bill, if it has "
-                    'one, is voided; it is raised again when the row is '
+                    'one, is cancelled; it is raised again when the row is '
                     'posted again. Nothing is deleted.'),
           ];
     return _window('manual-check-dialog',
@@ -5821,6 +5857,10 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
   String _error = '';
   bool _saving = false;
 
+  /// A save was sent and did not go through as it was: the list behind may
+  /// show what was before, and is read again when this window closes.
+  bool _behind = false;
+
   /// As in the entry's window: the bookings this one looks the same as,
   /// and those a person said here are others.
   List<String> _twins = const [];
@@ -5895,14 +5935,25 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
       setState(() {
         _error = errors.join(' ');
         _saving = false;
+        _behind = true;
       });
     } on PostingFailure catch (e) {
       if (!mounted) return;
       if (e.message.startsWith(kSayWhy)) price?.askWhy();
       setState(() {
-        _error = e.message;
+        _error = _refusal(e);
         _twins = e.twins;
         _saving = false;
+        _behind = true;
+      });
+    } catch (e, trace) {
+      // Nothing the server said. The window must not stay locked.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      if (!mounted) return;
+      setState(() {
+        _error = 'That did not work. Try again.';
+        _saving = false;
+        _behind = true;
       });
     }
   }
@@ -5935,7 +5986,13 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     final price = _price;
     Widget message(String text, {Key? key}) => Text(text,
         key: key, style: AppType.bodySmall(color: cc.error));
-    return AlertDialog(
+    // However it is closed. While a save is under way it stays.
+    return PopScope<bool>(
+      canPop: !_behind && !_saving,
+      onPopInvokedWithResult: (closed, _) {
+        if (!closed && !_saving) Navigator.pop(context, true);
+      },
+      child: AlertDialog(
       title: Text('Correct row ${widget.row.line}'),
       // On a phone the boxes need the width.
       insetPadding: MediaQuery.sizeOf(context).width < 700
@@ -6001,7 +6058,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: _saving
+                ? null
+                : () => Navigator.maybePop(context, false),
             child: const Text('Cancel')),
         if (_twins.isNotEmpty)
           TextButton(
@@ -6013,12 +6072,22 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
             onPressed: _saving ? null : _save,
             child: Text(_saving ? 'Saving…' : 'Save')),
       ],
+      ),
     );
   }
 }
 
 /// What a person answers when a row looks the same as one that is there.
 const _anotherBooking = 'A different booking';
+
+/// Why a save was refused, for the window it is read in. A row that was
+/// posted meanwhile is answered with "Open View on the row and edit it
+/// there": he is in that window, and it shows what was before.
+String _refusal(PostingFailure e) =>
+    e.message.contains('Open View on the row')
+        ? 'Somebody posted this entry meanwhile. Close this window and open '
+            'it again.'
+        : e.message;
 
 /// A count of rooms or guests that nobody wrote: the box is empty, and says
 /// no 0.

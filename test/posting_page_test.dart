@@ -1298,6 +1298,79 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('a correction that took an entry off its account says where it '
+      'went', (t) async {
+    PostingEdit edit(String to, String invoice) => PostingEdit(
+        by: 'Test Accounts', at: '2026-12-21T10:00:00Z', reason: '',
+        changed: const [], fromAgent: 'Test Agent One', toAgent: to,
+        fromAmountPkr: 45000, toAmountPkr: 45000, fromInvoice: 'MF-INV-1',
+        toInvoice: invoice);
+    final desk = await PostingDesk.open(t, [
+      visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r),
+          edits: [edit('Test Agent Two', 'MF-INV-2'), edit('', '')]),
+    ], size: _desk, visas: true);
+    await desk.tap('posting-view-1');
+    expect(find.text('Test Agent One PKR 45,000 (MF-INV-1) to Test Agent Two '
+        'PKR 45,000 (MF-INV-2)'), findsOneWidget);
+    expect(find.text('Test Agent One PKR 45,000 (MF-INV-1) to Unposted, no '
+        'account'), findsOneWidget);
+  });
+
+  group('an entry that somebody posted meanwhile', () {
+    // As the server refuses it; the words send to the window he is in.
+    const refused = PostingFailure('That row is posted. Open View on the row '
+        'and edit it there.');
+    const says = 'Somebody posted this entry meanwhile. Close this window and '
+        'open it again.';
+
+    for (final (what, open, box, save, error) in const [
+      ('the pencil', ['posting-edit-2'], 'posting-edit-visaType',
+          'posting-edit-save', 'posting-edit-errors'),
+      ('Edit', ['posting-view-2', 'posting-entry-edit'],
+          'posting-entry-visaType', 'posting-entry-save-only',
+          'posting-entry-error'),
+    ]) {
+      testWidgets('$what says so, and the list is read again when it closes',
+          (t) async {
+        final desk = await PostingDesk.open(t, _day(),
+            size: _desk, visas: true);
+        for (final k in open) {
+          await desk.tap(k);
+        }
+        await desk.text(box, 'Tourist');
+        desk.server.breakSave = refused;
+        await desk.tap(save);
+        expect(desk.say(error), says);
+        // It is posted, and the page did not know.
+        desk.server.rows['2'] =
+            visaRow('2', 'Test Traveller Two', dates: (_d, _r));
+        final read = desk.server.boards;
+        await desk.press(what == 'Edit' ? 'Close' : 'Cancel');
+        expect(desk.server.boards, read + 1);
+        expect(desk.has('posting-row-2'), isFalse);
+        await desk.tap('posting-view-posted');
+        expect(desk.has('posting-row-2'), isTrue);
+      });
+    }
+
+    testWidgets('while the pencil saves it stays open, and what was saved is '
+        'in the list', (t) async {
+      final desk =
+          await PostingDesk.open(t, _day(), size: _desk, visas: true);
+      await desk.tap('posting-edit-2');
+      await desk.text('posting-edit-visaType', 'Tourist');
+      final hold = desk.server.holdSave = Completer<void>();
+      await desk.press1('posting-edit-save');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(desk.has('posting-edit-save'), isTrue);
+      await desk.answer(hold);
+      expect(desk.has('posting-edit-save'), isFalse);
+      expect(desk.server.rows['2']!.text('visaType'), 'Tourist');
+      expect(find.text('Tourist'), findsOneWidget);
+    });
+  });
+
   group('nobody is told to do what his login may not do', () {
     Future<PostingFrame> open(WidgetTester t, {required bool desk}) {
       final s = _ordinary()..canPost = false;
