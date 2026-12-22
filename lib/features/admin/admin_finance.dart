@@ -1887,8 +1887,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // the title a column 40 px wide, which wrapped letter by letter and
     // left the table no height; the two 130 px amount columns overflowed
     // the window. There the tags go under the title and each line carries
-    // its one amount under its account.
-    final phone = MediaQuery.sizeOf(context).width < 480;
+    // its one amount under its account. Up to 560 px, not only on a phone:
+    // at 480 the two amount columns left the account 18 px.
+    final phone = MediaQuery.sizeOf(context).width < 560;
     final statusChip = t.voided
         ? const StatusChip.cancelled('VOID')
         : t.approved
@@ -2017,12 +2018,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
 
     // On a phone the reference stands on its own line, so it is never
     // broken mid-token ("MF-IN / V-2026…") beside the voucher type.
-    final narrow = MediaQuery.sizeOf(context).width < 560;
     final heading = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (narrow) ...[
+          if (phone) ...[
             Text(t.voucher.label, style: AppType.h2Page()),
             Text(t.refNo,
                 key: const ValueKey('voucher-detail-ref'),
@@ -2050,7 +2050,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
       insetPadding: phone
           ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
           : null,
-      title: narrow
+      title: phone
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -2066,7 +2066,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: tags),
               ])
-          : Row(children: [
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: heading),
               tags[0],
               const SizedBox(width: 8),

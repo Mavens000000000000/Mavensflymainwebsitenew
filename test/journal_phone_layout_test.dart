@@ -35,6 +35,8 @@ import 'support/test_output.dart';
 const _accounts = [
   FinAccount(id: 'bank_one', name: 'Sample Bank', type: AccountType.asset,
       group: 'Cash & Bank', isCash: true),
+  FinAccount(id: kAgentsSubHeadId, name: 'Receivable - Travel Agents',
+      type: AccountType.asset, group: 'Receivables'),
   FinAccount(id: 'clear_a', name: 'Journal Clearing',
       type: AccountType.equity, group: 'System'),
 ];
@@ -148,24 +150,52 @@ void _insideScreen(WidgetTester t, Size size) {
   }
 }
 
+/// Opens the entry window of the journal in a window of [size].
+Future<void> _openEntry(WidgetTester t, Size size) async {
+  await _phone(t, size);
+  await t.pumpWidget(_app(Builder(
+    builder: (context) => TextButton(
+      onPressed: () => showVoucherDetail(context, _journal.first),
+      child: const Text('open'),
+    ),
+  )));
+  await _settle(t);
+  await t.tap(find.text('open'));
+  await _settle(t);
+  expect(find.byKey(const ValueKey('voucher-detail-dialog')), findsOneWidget);
+}
+
+/// On how many lines the words of [text] are drawn.
+int _linesOf(WidgetTester t, Finder text) {
+  final p = t.renderObject<RenderParagraph>(text);
+  return {
+    for (final box in p.getBoxesForSelection(TextSelection(
+        baseOffset: 0, extentOffset: p.text.toPlainText().length)))
+      box.top.round(),
+  }.length;
+}
+
+/// An account's name in the Dr / Cr table (the legs under it name the
+/// accounts again, inside longer lines).
+Finder _account(String name) => find.byWidgetPredicate(
+    (w) => w is Text && w.data == name && w.style?.fontSize == 14);
+
 void main() {
   for (final size in const [Size(360, 800), Size(390, 844)]) {
     testWidgets(
         'the entry window at ${size.width.round()} px: no overflow, the '
         'title in words, both legs and the doors on screen', (t) async {
-      await _phone(t, size);
-      await t.pumpWidget(_app(Builder(
-        builder: (context) => TextButton(
-          onPressed: () => showVoucherDetail(context, _journal.first),
-          child: const Text('open'),
-        ),
-      )));
-      await _settle(t);
-      await t.tap(find.text('open'));
-      await _settle(t);
-      expect(find.byKey(const ValueKey('voucher-detail-dialog')),
-          findsOneWidget);
-      expect(find.text('Journal · JV-261222-100000'), findsOneWidget);
+      await _openEntry(t, size);
+      // The title is two texts on a phone: what the entry is, and its
+      // number on a line of its own under it.
+      final number = find.byKey(const ValueKey('voucher-detail-ref'));
+      expect(t.widget<Text>(number).data, 'JV-261222-100000');
+      final kind = find.descendant(
+          of: find.ancestor(of: number, matching: find.byType(Column)).first,
+          matching: find.text('Journal'));
+      expect(kind, findsOneWidget);
+      expect(t.getTopLeft(number).dy,
+          greaterThanOrEqualTo(t.getBottomLeft(kind).dy));
       expect(find.text('THE ENTRY — DEBIT / CREDIT'), findsOneWidget);
       expect(find.text('Dr'), findsOneWidget);
       expect(find.text('Cr'), findsOneWidget);
@@ -177,16 +207,75 @@ void main() {
       expect(t.takeException(), isNull, reason: 'no overflow at this width');
       _insideScreen(t, size);
       // The title keeps its words: a column 40 px wide used to wrap it
-      // letter by letter.
-      final title = t.renderObject<RenderParagraph>(
-          find.text('Journal · JV-261222-100000'));
-      expect(title.size.width, greaterThan(150));
+      // letter by letter. Each of its two texts has room and stands on
+      // one line, and the tag and the status are under them, not beside.
+      for (final text in [kind, number]) {
+        expect(t.renderObject<RenderParagraph>(text).constraints.maxWidth,
+            greaterThan(150));
+        expect(_linesOf(t, text), 1,
+            reason: 'the title of the window is broken over lines');
+      }
+      expect(t.getTopLeft(find.text('POSTED')).dy,
+          greaterThanOrEqualTo(t.getBottomLeft(number).dy));
       // The doors still work here: Edit entry refuses in words.
       await t.tap(find.text('Edit entry'));
       await _settle(t);
       expect(find.byKey(const ValueKey('voucher-edit-refused')),
           findsOneWidget);
       expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      _insideScreen(t, size);
+    });
+  }
+
+  // Half a tablet's screen, or a laptop's console zoomed for reading: from
+  // 480 px up the two 130 px money columns came back and left the account
+  // 18 to 90 px, letter by letter again. The table keeps one amount under
+  // each account until both columns and the names have room.
+  for (final width in const [480.0, 500.0, 547.0, 559.0]) {
+    testWidgets(
+        'the entry window at ${width.round()} px: the accounts are read '
+        'whole, one amount under each', (t) async {
+      final size = Size(width, 900);
+      await _openEntry(t, size);
+      expect(find.text('Debit PKR 45,000'), findsOneWidget);
+      expect(find.text('Credit PKR 45,000'), findsOneWidget);
+      expect(find.text('DEBIT (PKR)'), findsNothing);
+      for (final name in ['Receivable - Travel Agents', 'Journal Clearing']) {
+        expect(_linesOf(t, _account(name).first), 1,
+            reason: '"$name" is broken over lines');
+      }
+      expect(find.byKey(const ValueKey('voucher-detail-ref')), findsOneWidget);
+      expect(t.takeException(), isNull);
+      _insideScreen(t, size);
+    });
+  }
+
+  // The laptop's window, as it was: the title in one text with the tag, the
+  // status and the cross beside its first line, and the two money columns.
+  for (final width in const [600.0, 1280.0]) {
+    testWidgets(
+        'the entry window at ${width.round()} px: the title in one text, the '
+        'tags at its top, debit and credit in their own columns', (t) async {
+      final size = Size(width, 900);
+      await _openEntry(t, size);
+      final title = find.text('Journal · JV-261222-100000');
+      expect(title, findsOneWidget);
+      expect(find.byKey(const ValueKey('voucher-detail-ref')), findsNothing);
+      expect(find.text('DEBIT (PKR)'), findsOneWidget);
+      expect(find.text('CREDIT (PKR)'), findsOneWidget);
+      // One figure and one dash on each line, and both totals.
+      expect(find.text('45,000'), findsNWidgets(4));
+      expect(find.text('—'), findsNWidgets(2));
+      for (final name in ['Receivable - Travel Agents', 'Journal Clearing']) {
+        expect(_linesOf(t, _account(name).first), lessThanOrEqualTo(2),
+            reason: '"$name" is broken letter by letter');
+      }
+      // The status and the cross stand with the first line of the title,
+      // not half way down a long one.
+      final top = t.getTopLeft(title).dy;
+      expect(t.getTopLeft(find.text('POSTED')).dy - top, lessThan(12));
+      expect(t.getTopLeft(find.byTooltip('Close')).dy - top, lessThan(12));
       expect(t.takeException(), isNull);
       _insideScreen(t, size);
     });
