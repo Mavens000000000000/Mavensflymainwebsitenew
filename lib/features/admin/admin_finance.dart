@@ -7307,6 +7307,32 @@ class _ReportTable extends StatefulWidget {
   /// never reaches this width, so figures still stand on one line.
   static const double maxWordsWidth = 360;
 
+  /// A column of words never wraps narrower than this.
+  static const double minWordsWidth = 120;
+
+  /// What a column of dates or figures is allowed: wider than this,
+  /// unwrapped, it cannot stand beside the words in a 640 px window.
+  static const double figureColumnWidth = 100;
+
+  /// A cell of words, as against a date, a figure, a dash or a short
+  /// label: it is what pushes a table past its window when left on one
+  /// line.
+  static bool isWords(String cell) =>
+      cell.length > 12 && !RegExp(r'^[\d,.\-—()%/\s]*$').hasMatch(cell);
+
+  /// How wide a column of words may be in a window [width] wide when
+  /// [columns] columns hold [wordColumns] of words: the window less a
+  /// figure column's worth for every other column, shared among the
+  /// word columns, between [minWordsWidth] and [maxWordsWidth]. A
+  /// five-column cash book (two of words) then fits a 640 px window
+  /// instead of carrying its In and Out off the right edge.
+  static double wordsWidth(double width, int columns, int wordColumns) {
+    if (!width.isFinite || wordColumns == 0) return maxWordsWidth;
+    final share = (width - (columns - wordColumns) * figureColumnWidth) /
+        wordColumns;
+    return share.clamp(minWordsWidth, maxWordsWidth).toDouble();
+  }
+
   @override
   State<_ReportTable> createState() => _ReportTableState();
 }
@@ -7327,6 +7353,10 @@ class _ReportTableState extends State<_ReportTable> {
   Widget build(BuildContext context) {
     final headers = widget.headers;
     final rows = widget.rows;
+    final wordColumns = [
+      for (var i = 0; i < headers.length; i++)
+        rows.any((r) => i < r.length && _ReportTable.isWords(r[i])),
+    ].where((w) => w).length;
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
@@ -7377,8 +7407,9 @@ class _ReportTableState extends State<_ReportTable> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 6),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                          maxWidth: _ReportTable.maxWordsWidth),
+                      constraints: BoxConstraints(
+                          maxWidth: _ReportTable.wordsWidth(
+                              box.maxWidth, headers.length, wordColumns)),
                       child: Text(i < row.length ? row[i] : '',
                           style: AppType.bodySmall(
                                   color: cc.textPrimary)
