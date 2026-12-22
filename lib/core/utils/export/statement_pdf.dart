@@ -122,12 +122,26 @@ class FxCarry {
     }
     return diff == null ? null : money2(diff);
   }
+
+  /// A bill reversed: its riyals leave at the rupees they came in at.
+  /// Nothing was settled, so nothing is gained or lost, but for what is
+  /// left over when no riyal stands open any more.
+  num? takeBack(num fx, num pkr) {
+    final units = money2(_owedFx - _advFx - fx.abs());
+    final left = _owedPkr - _advPkr - pkr;
+    _owedFx = units > 0 ? units : 0;
+    _owedPkr = units > 0 ? left : 0;
+    _advFx = units < 0 ? -units : 0;
+    _advPkr = units < 0 ? -left : 0;
+    return units == 0 && money2(left) != 0 ? money2(left) : null;
+  }
 }
 
 /// The riyal side of a vendor statement: what the vendor billed and
 /// what was paid, as recorded in that currency on each entry.
 class FxStatement {
-  FxStatement(this.currency, this.opening, List<StatementLine> lines) {
+  FxStatement(this.currency, this.opening, List<StatementLine> lines,
+      {this.otherEntries = 0, this.otherPkr = 0, this.otherOpeningPkr = 0}) {
     for (final l in lines) {
       final v = l.fx;
       if (l.fxPosting) continue;
@@ -150,6 +164,19 @@ class FxStatement {
   num billed = 0, paid = 0, pkrOnlyPkr = 0;
   int pkrOnly = 0;
   num get closing => money2(opening + billed - paid);
+
+  /// What the account holds outside [currency] up to the end of the
+  /// period, whatever the statement shows of it: entries (and their
+  /// rupees), and an opening balance, which is kept in rupees only.
+  final int otherEntries;
+  final num otherPkr;
+  final num otherOpeningPkr;
+
+  /// True while the whole account is in [currency]. Only then can a
+  /// paper of the recorded amounts close as the books do: with one
+  /// rupee payment left out, a vendor paid in full read "SAR 220
+  /// payable" (22 Dec).
+  bool get whole => pkrOnly == 0 && otherEntries == 0 && otherOpeningPkr == 0;
 }
 
 // Statement-only extras on top of the shared mf* palette.
@@ -175,6 +202,7 @@ Future<void> downloadPartyStatementPdf({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -187,6 +215,7 @@ Future<void> downloadPartyStatementPdf({
     fx: fx,
     subHead: subHead,
     printCurrency: printCurrency,
+    printRate: printRate,
     docSettings: docSettings,
   );
   await deliverPdf(bytes, 'statement-${party.name}');
@@ -206,6 +235,7 @@ Future<void> openPartyStatementPdfInTab({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -218,6 +248,7 @@ Future<void> openPartyStatementPdfInTab({
     fx: fx,
     subHead: subHead,
     printCurrency: printCurrency,
+    printRate: printRate,
     docSettings: docSettings,
   );
   await previewPdf(bytes, 'statement-${party.name}');
@@ -830,18 +861,85 @@ String _groupSentence(_ServiceGroup g) {
 /// The detail of an entry with every rupee figure taken out, for a
 /// statement printed in the currency the entry was recorded in: the
 /// SAR working stays ("SAR 310 x 2 = SAR 620"), the rupee equivalent
-/// and the rate it was converted at do not (owner, 22 Dec).
-String stripRupeeFigures(String details) {
-  var out = details
-      .replaceAll(
-          RegExp(r'\(?\b(?:PKR|Rs\.?)\s*[\d,]+(?:\.\d+)?\)?'), '')
-      .replaceAll(RegExp(r'@\s*[\d,]+(?:\.\d+)?'), '')
-      .replaceAll(RegExp(r'\(\s*\)'), '')
-      .replaceAll(RegExp(r'\s*=\s*(?=[\n\).,;]|$)'), '')
-      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
-      .replaceAll(RegExp(r' \n'), '\n');
-  return out.trim();
+/// and the rate it was converted at do not (owner, 22 Dec), nor what
+/// they leave behind: an "=", an empty bracket, "on account", a label
+/// with nothing after it. A part of the text that holds neither is not
+/// touched.
+String stripRupeeFigures(String details) => [
+      for (final line in details.split('\n')) ?_withoutRupees(line),
+    ].join('\n');
+
+/// One line of a detail, its own indent kept: that is how the compact
+/// lines know the facts of a service from the next service. Null when
+/// rupees were all it held.
+String? _withoutRupees(String line) {
+  final text = line.trimLeft();
+  final parts = [
+    for (final part in text.split(' · ')) ?_partWithoutRupees(part),
+  ];
+  return parts.isEmpty
+      ? null
+      : line.substring(0, line.length - text.length) + parts.join(' · ');
 }
+
+String? _partWithoutRupees(String part) {
+  if (_rateFact.hasMatch(part)) return null;
+  var s = part
+      .replaceAll(_rupeesPerUnit, '')
+      .replaceAll(_rupeesFirst, '')
+      .replaceAll(_rupees, '')
+      .replaceAllMapped(_amountAtRate, (m) => m[1]!)
+      .replaceAll(_rateAlone, '')
+      .replaceAllMapped(_invoiceRate, (m) => m[1]!);
+  if (s == part) return part;
+  s = s
+      .replaceAll(RegExp(r'\(\s*\)'), '')
+      .replaceAll(RegExp(r'\s*=\s*(?=[).,;—]|$)'), '')
+      .replaceAll(RegExp(r'—\s*(?=—)|^[\s—/=]+|[\s—/=]+$'), '')
+      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+      .replaceAllMapped(RegExp(r' +([).,;])'), (m) => m[1]!)
+      .trim();
+  return s.isEmpty || RegExp(r'^[^:—]{1,40}:$').hasMatch(s) ? null : s;
+}
+
+const _figure = r'\d+(?:,\d+)*(?:\.\d+)?';
+const _rupeeFigure =
+    '\\b(?:[Pp][Kk][Rr]|[Rr][Ss]\\.?)\\s*$_figure(?:\\s?/-)?';
+
+/// After a rate the number has ended: "at 77 =" and "at 77, …" are
+/// rates; "at 10:30", "at 2 hotels" and "at 14%" are not.
+const _ends = r'(?!(?:[,.]?\d)*(?:\s*[A-Za-z:%]|[/-]))';
+
+/// "Rate of exchange: SAR 1 = PKR 77 (…)": a fact of its own.
+final _rateFact = RegExp(
+    r'^\s*(?:ROE|(?:rate of )?exchange(?: rate)?)\s*:',
+    caseSensitive: false);
+
+/// "at Rs 77 per SAR 1", "1 SAR = PKR 77".
+final _rupeesPerUnit = RegExp('(?:\\bat\\s+)?(?:'
+    '$_rupeeFigure\\s*(?:per|/)\\s*(?:1\\s*)?[A-Z]{3}\\b'
+    '(?:\\s*1(?![\\d,.]))?(?!\\s*\\d)'
+    '|\\b(?:1\\s*[A-Z]{3}|[A-Z]{3}\\s*1)\\s*=\\s*$_rupeeFigure)');
+
+/// "PKR 45,000 = SAR 584.42": the riyals stay.
+final _rupeesFirst = RegExp('$_rupeeFigure\\s*=\\s*(?=[A-Z]{3}\\s*\\d)');
+
+/// "PKR 47,740", "PKR 47,740 @ 77", "at Rs 77", "PKR 93,960 on account".
+final _rupees = RegExp('(?:\\bat\\s+|@\\s*)?$_rupeeFigure'
+    '(?:\\s*(?:@|\\bat\\b)\\s*(?:ROE\\s*)?$_figure$_ends)?'
+    '(?:\\s+on account\\b(?! of))?');
+
+/// "SAR 620 at 77", "SAR 400 at ROE 77.5", "SAR 100 received at 77".
+final _amountAtRate = RegExp(
+    '(\\b[A-Z]{3}\\s?$_figure(?:\\s+[a-z]+){0,3})\\s+at\\s+'
+    '(?:(?:the\\s+)?(?:ROE|rate)(?:\\s+of)?\\s+)?$_figure$_ends');
+
+/// "at ROE 77", "ROE 77", "@ 77", wherever they stand.
+final _rateAlone =
+    RegExp('(?:\\bat\\s+)?\\bROE\\s*:?\\s*$_figure|@\\s*$_figure');
+
+/// "cleared at the invoice rate 75".
+final _invoiceRate = RegExp('(\\binvoice rate)\\s+$_figure');
 
 Future<Uint8List> buildPartyStatementPdfBytes({
   required Party party,
@@ -855,20 +953,45 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   FxStatement? fx,
   String subHead = '',
   String printCurrency = 'PKR',
+  double printRate = 0,
 }) async {
-  // Printed in the currency the entries were recorded in (owner,
-  // 22 Dec): a SAR statement shows the actual SAR amount of every
-  // SAR entry, opening to closing, and no rupee figure anywhere.
-  // Nothing is converted at a typed rate — the old "PKR per 1 SAR"
-  // option divided the rupee ledger by a rate and printed figures
-  // that were on no entry. Entries recorded in rupees only are not
-  // in this statement; the note under the heading says how many.
-  final nativeFx =
-      printCurrency != 'PKR' && fx != null && fx.currency == printCurrency;
-  final cur = nativeFx ? printCurrency : 'Rs';
-  var otherCurrencyEntries = 0;
-  if (nativeFx) {
-    otherCurrencyEntries = fx.pkrOnly;
+  // Printed in another currency at a rate the operator gave: every
+  // rupee figure is divided by it, so the paper closes as the books do.
+  // The ledger is untouched; this is a print, and the note under the
+  // heading says the rate.
+  final converted = printCurrency != 'PKR' && printRate > 0;
+  // Printed as recorded, with no rate (owner, 22 Dec): a SAR statement
+  // shows the actual SAR amount of every SAR entry, opening to closing,
+  // and no rupee figure anywhere. Only while that is the whole account:
+  // what such a paper leaves out would still be owed or paid.
+  final nativeFx = !converted &&
+      printCurrency != 'PKR' &&
+      fx != null &&
+      fx.currency == printCurrency &&
+      fx.whole;
+  final cur = converted || nativeFx ? printCurrency : 'Rs';
+  if (converted) {
+    num c(num v) => money2(v / printRate);
+    opening = c(opening);
+    aging = [for (final a in aging) c(a)];
+    lines = [
+      for (final l in lines)
+        StatementLine(
+          date: l.date,
+          voucherLabel: l.voucherLabel,
+          ref: l.ref,
+          details: l.details,
+          debit: c(l.debit),
+          credit: c(l.credit),
+          balance: c(l.balance),
+          invoiceNo: l.invoiceNo,
+          passenger: l.passenger,
+          service: l.service,
+          payRef: l.payRef,
+        ),
+    ];
+    fx = null;
+  } else if (nativeFx) {
     opening = fx.opening;
     var bal = opening;
     lines = [
@@ -1262,12 +1385,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ),
-        if (nativeFx) ...[
+        if (converted || nativeFx) ...[
           pw.SizedBox(height: 6),
           pw.Text(
-            'All amounts are in $printCurrency, exactly as recorded '
-            'on each entry.'
-            '${otherCurrencyEntries == 0 ? '' : ' $otherCurrencyEntries ${otherCurrencyEntries == 1 ? 'entry' : 'entries'} recorded in another currency ${otherCurrencyEntries == 1 ? 'is' : 'are'} not in this statement.'}',
+            nativeFx
+                ? 'All amounts are in $printCurrency, exactly as recorded '
+                    'on each entry.'
+                : 'All amounts are shown in $printCurrency, converted from '
+                    'Pakistani rupees at Rs ${printRate == printRate.roundToDouble() ? printRate.toStringAsFixed(0) : printRate} per $printCurrency 1.',
             style: pw.TextStyle(fontSize: 8, color: _grey),
           ),
         ],

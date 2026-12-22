@@ -125,10 +125,13 @@ String statementServiceOf(FinTxn t, String deptLabel) {
 /// itself: the pair nets to nothing, so a vendor statement shows
 /// only the standing entries (the pair stays in the voucher
 /// register for audit). Balance is unchanged either way.
+///
+/// [reversalRefs] names the reversals whose pair is whole; never by
+/// the reference's look alone, for a reversal whose bill was voided
+/// still counts in the ledger.
 bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
-  if (t.voucher == VoucherType.journal && t.refNo.endsWith('-REV') &&
-      t.refNo.contains('-COST-')) {
-    return true;
+  if (t.voucher == VoucherType.journal) {
+    return reversalRefs.contains(t.refNo);
   }
   return t.voucher == VoucherType.bill &&
       reversalRefs.contains(costReversalRef(t.refNo));
