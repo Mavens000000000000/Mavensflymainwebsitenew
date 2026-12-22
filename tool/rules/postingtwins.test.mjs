@@ -22,7 +22,7 @@
  */
 import { createRequire } from 'node:module';
 import { metered } from './mem-db.mjs';
-import { ACCOUNTS, postingWorld } from './posting-world.mjs';
+import { ACCOUNTS, VISA_DESK, postingWorld } from './posting-world.mjs';
 
 const require = createRequire(import.meta.url);
 const pi = require('../../functions/posting-import.js');
@@ -168,7 +168,7 @@ console.log('\n1. a row that is saved');
   const word = await w.save(tourist, { visaType: 'Umrah Visa' });
   check('"Umrah Visa" is "Umrah"', word.status === 409 && same(word.twins.map((x) => x.id), [one]), word);
   // The first one's date is moved in the tracking; its sheet still says the old one.
-  await w.call('visa.desk@example.test', '/admin/visa-travel', { id: one, op: 'dates', departure: '2027-03-01', return: '' });
+  await w.call(VISA_DESK, '/admin/visa-travel', { id: one, op: 'dates', departure: '2027-03-01', return: '' });
   const old = await w.save(second, { travelDate: '2027-01-10' });
   check('a visa is known by the date it had before the tracking moved it', old.status === 409 && same(old.twins.map((x) => x.id), [one]) && /1 Mar 2027/.test(old.error), old);
   const [pilgrim] = await w.team('umrah', ['Pilgrim name', 'Passport number', 'Package', 'Travel date'], [['Test Traveller 1', 'ZZ1000001', 'Economy Umrah', '2027-03-01']]);
@@ -189,7 +189,7 @@ console.log('\n2. no twin is missed, and few rows are read for it');
   const pick = (l) => l[Math.floor(next() * l.length)];
   const spelled = (v) => pick([v, v, v, v.toUpperCase(), v.toLowerCase()]);
   const some = (v, chance = 0.7) => (next() < chance ? v : '');
-  const names = ['Test Traveller One', 'Test Traveller Two', 'Test Traveller Three', 'علی رضا'];
+  const names = ['Test Traveller One', 'Test Traveller Two', 'Test Traveller Three', 'ٹیسٹ مسافر'];
   const days = ['2027-01-10', '2027-01-11', '2027-06-10'];
   const make = {
     visa: () => ({ name: spelled(pick(names)), passportNumber: pick(['ZZ1000001', 'ZZ1000002']), visaType: spelled(pick(['Umrah', 'Umrah Visa', 'Tourist'])), travelDate: some(pick(days)) }),
@@ -437,7 +437,7 @@ console.log('\n5. the same bookings again and again');
   // What a sheet may leave out.
   const MAY = { visa: ['nationality', 'travelDate'], ticket: ['ticketNumber', 'sector', 'airline', 'pnr'], hotel: ['confirmationNumber', 'city', 'checkIn'],
     transport: ['time', 'vehicle', 'pickup', 'dropoff'], umrah: ['roomType', 'travelDate'], tour: ['passengers', 'travelDate'] };
-  const NAMES = ['Test Traveller One', 'Test Traveller Two', 'Test Traveller Three', 'Test Traveller Four', 'علی رضا'], DAYS = ['2027-01-10', '2027-01-11', '2027-02-20', '2027-06-10'];
+  const NAMES = ['Test Traveller One', 'Test Traveller Two', 'Test Traveller Three', 'Test Traveller Four', 'ٹیسٹ مسافر'], DAYS = ['2027-01-10', '2027-01-11', '2027-02-20', '2027-06-10'];
   const WORDS = ['name', 'visaType', 'package', 'hotel', 'destination'];
   const seeds = Number(process.env.CLERKS) || 600, from = Number(process.env.SEED) || 1;
   const faults = [], done = { sheets: 0, asked: 0, corrected: 0 };
