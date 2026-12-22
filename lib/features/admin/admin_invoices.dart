@@ -873,16 +873,14 @@ class _AdminInvoicesSectionState
       // /invoices and /finTxns allow deletes for the Super Admin only.
       // Naming the signed-in account makes the fix obvious.
       final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: e is StateError ? cc.error : null,
-            duration: Duration(seconds: e is StateError ? 10 : 4),
-            content: Text(e is StateError
-                ? e.message
-                : 'Delete failed: $e — you are signed in as '
-                    '$who; deleting financial documents needs the Super '
-                    'Admin account.')));
-      }
+      await showFailure(
+          context.mounted ? context : null,
+          e is StateError
+              ? e.message
+              : 'Delete failed: ${failureText(e)} — you are signed in as '
+                  '$who; deleting financial documents needs the Super '
+                  'Admin account.',
+          duration: failureTime(e));
     }
   }
 
@@ -1418,6 +1416,12 @@ class _InvoiceDetailDialogState
   // and re-enabled Mark paid mid-write (audit P-04).
   bool _recordingPayment = false;
   bool _deleting = false;
+  bool _cancelling = false;
+
+  /// One thing at a time: while a payment is being taken, a cancellation
+  /// or a deletion runs, the other money buttons are off. A second tap on
+  /// Record payment used to land on Delete behind the closing form.
+  bool get _busy => _recordingPayment || _deleting || _cancelling;
 
   @override
   Widget build(BuildContext context) {
@@ -1830,9 +1834,10 @@ class _InvoiceDetailDialogState
             label: Text(_recordingPayment
                 ? 'Recording…'
                 : 'Receive payment'),
-            onPressed: _recordingPayment
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
                     setState(() => _recordingPayment = true);
                     try {
                       final messenger = ScaffoldMessenger.of(context);
@@ -1911,77 +1916,16 @@ class _InvoiceDetailDialogState
           TextButton.icon(
             icon: Icon(Icons.block_outlined,
                 size: 15, color: cc.error),
-            label: Text('Cancel invoice',
+            label: Text(_cancelling ? 'Cancelling…' : 'Cancel invoice',
                 style: TextStyle(color: cc.error)),
-            onPressed: () async {
-              final refundable = doc.paidPkr > 0;
-              final ok = await confirmDialog(context,
-                  title: 'Cancel ${doc.number}?',
-                  // The accounts named here must be the accounts the
-                  // posting actually uses. This said "Sales Refunds →
-                  // Cash" long after the entry stopped touching Sales
-                  // Refunds: debiting it as well as voiding the sale
-                  // voucher would reverse the revenue TWICE, so the
-                  // refund debits the RECEIVABLE instead. An accountant
-                  // reading the old wording went looking for a Sales
-                  // Refunds line that does not exist, and came away
-                  // with the wrong idea of what a cancellation does.
-                  message: refundable
-                      ? 'Its sale vouchers are voided and a refund '
-                          'of Rs ${doc.paidPkr} is posted back to '
-                          '${doc.customerName} (Accounts Receivable › '
-                          '${cashAccountNameFor(doc.paymentMethod)}), '
-                          'dated today. The receipt for the money '
-                          'received stays on the record.'
-                      : 'Its ledger vouchers are voided. The document '
-                          'stays on file marked CANCELLED.',
-                  confirmLabel: 'Cancel invoice');
-              if (!ok || !context.mounted) return;
-              if (refundable) {
-                final Books books;
-                try {
-                  books = await fetchBooks();
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Not cancelled: the approval limit '
-                            'could not be checked. $e')));
-                  }
-                  return;
-                }
-                if (!context.mounted) return;
-                if (await queueIfOverLimit(context,
-                    books: books,
-                    type: 'refund',
-                    amountPkr: doc.paidPkr,
-                    recordId: doc.id,
-                    number: doc.number,
-                    summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
-                        '${doc.number} for ${doc.customerName}',
-                    payload: {
-                      'docId': doc.id,
-                      'doc': doc.toMap(),
-                      'refundPkr': money2(doc.paidPkr),
-                    })) {
-                  return;
-                }
-                if (!context.mounted) return;
-              }
-              final done = await runGuarded(
-                  context,
-                  () => repo.cancelInvoiceDoc(doc,
-                      refund: refundable, refundPkr: doc.paidPkr),
-                  success: '${doc.number} cancelled'
-                      '${refundable ? ' — refund posted' : ''}.');
-              if (done && context.mounted) Navigator.pop(context);
-            },
+            onPressed: _busy ? null : () => _cancelInvoice(context, doc, repo),
           ),
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: _deleting
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
@@ -2012,19 +1956,21 @@ class _InvoiceDetailDialogState
                     } catch (e) {
                       // /invoices and /finTxns allow deletes for the
                       // Super Admin only. Naming the signed-in
-                      // account makes the fix obvious.
+                      // account makes the fix obvious. Said in a
+                      // window on top: this window hid the bar.
                       final who = FirebaseAuth
                               .instance.currentUser?.email ??
                           'nobody';
-                      messenger.showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: Duration(seconds: e is StateError ? 10 : 4),
-                          content: Text(e is StateError
+                      await showFailure(
+                          context.mounted ? context : null,
+                          e is StateError
                               ? e.message
-                              : 'Delete failed: $e — you are '
-                                  'signed in as $who; deleting financial '
-                                  'documents needs the Super Admin '
-                                  'account.')));
+                              : 'Delete failed: ${failureText(e)} — you '
+                                  'are signed in as $who; deleting '
+                                  'financial documents needs the Super '
+                                  'Admin account.',
+                          messenger: messenger,
+                          duration: failureTime(e));
                     } finally {
                       if (mounted) setState(() => _deleting = false);
                     }
@@ -2040,6 +1986,78 @@ class _InvoiceDetailDialogState
         ),
       ],
     );
+  }
+
+  /// Cancel invoice: asked first, then the refund waits for approval when
+  /// it is over the limit, else it is posted. Off while it works; a
+  /// refusal is said in a window on top of this one.
+  Future<void> _cancelInvoice(
+      BuildContext context, InvoiceDoc doc, AdminRepo repo) async {
+    if (_busy) return;
+    setState(() => _cancelling = true);
+    try {
+      final refundable = doc.paidPkr > 0;
+      final ok = await confirmDialog(context,
+          title: 'Cancel ${doc.number}?',
+          // The accounts named here must be the accounts the
+          // posting actually uses. This said "Sales Refunds →
+          // Cash" long after the entry stopped touching Sales
+          // Refunds: debiting it as well as voiding the sale
+          // voucher would reverse the revenue TWICE, so the
+          // refund debits the RECEIVABLE instead. An accountant
+          // reading the old wording went looking for a Sales
+          // Refunds line that does not exist, and came away
+          // with the wrong idea of what a cancellation does.
+          message: refundable
+              ? 'Its sale vouchers are voided and a refund '
+                  'of Rs ${doc.paidPkr} is posted back to '
+                  '${doc.customerName} (Accounts Receivable › '
+                  '${cashAccountNameFor(doc.paymentMethod)}), '
+                  'dated today. The receipt for the money '
+                  'received stays on the record.'
+              : 'Its ledger vouchers are voided. The document '
+                  'stays on file marked CANCELLED.',
+          confirmLabel: 'Cancel invoice');
+      if (!ok || !context.mounted) return;
+      if (refundable) {
+        final Books books;
+        try {
+          books = await fetchBooks();
+        } catch (e) {
+          await showFailure(
+              context.mounted ? context : null,
+              'Not cancelled: the approval limit could not be '
+              'checked. ${failureText(e)}');
+          return;
+        }
+        if (!context.mounted) return;
+        if (await queueIfOverLimit(context,
+            books: books,
+            type: 'refund',
+            amountPkr: doc.paidPkr,
+            recordId: doc.id,
+            number: doc.number,
+            summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
+                '${doc.number} for ${doc.customerName}',
+            payload: {
+              'docId': doc.id,
+              'doc': doc.toMap(),
+              'refundPkr': money2(doc.paidPkr),
+            })) {
+          return;
+        }
+        if (!context.mounted) return;
+      }
+      final done = await runGuarded(
+          context,
+          () => repo.cancelInvoiceDoc(doc,
+              refund: refundable, refundPkr: doc.paidPkr),
+          success: '${doc.number} cancelled'
+              '${refundable ? ' — refund posted' : ''}.');
+      if (done && context.mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
   }
 
   /// One line item: [title] with [price] beside it, or under it on a
@@ -2115,10 +2133,9 @@ Future<void> _paymentNotRecorded(BuildContext? context,
     return showRefusal(context,
         title: 'Payment not recorded', message: e.message);
   }
-  messenger.showSnackBar(SnackBar(
-      duration: failureTime(e),
-      content: Text('$number: payment not recorded — ${failureText(e)}'),
-      backgroundColor: cc.error));
+  await showFailure(
+      context, '$number: payment not recorded — ${failureText(e)}',
+      messenger: messenger, duration: failureTime(e));
 }
 
 /// Receives one payment against [doc]: asks the amount, posts the

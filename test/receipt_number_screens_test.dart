@@ -112,7 +112,10 @@ void main() {
         await _press(t, key('combined-confirm'));
         t.view.viewInsets = FakeViewPadding(bottom: keyboard);
         await t.pumpAndSettle();
-        _readable(t, says, atOnce: keyboard == 0);
+        // The window says the sentence as the repository does, with its
+        // own way out (Share again, then Post payment).
+        _readable(t, combinedRefusalWords(StateError(says)),
+            atOnce: keyboard == 0);
         t.view.viewInsets = FakeViewPadding.zero;
         await t.pumpAndSettle();
       }

@@ -546,10 +546,15 @@ void main() {
     expect(entry, findsOneWidget);
     led.refuse = HeldLedger.denied;
     await voidFromTheBox('Void entry');
+    // The refusal comes in a small window on top of the entry, with OK:
+    // a bar at the bottom of the page lay behind the open window.
+    expect(find.byKey(const ValueKey('refusal')), findsOneWidget);
+    await t.tap(find.text('OK'));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('refusal')), findsNothing);
     expect(entry, findsOneWidget);
     expect(_rows.map((r) => r.voided), everyElement(isFalse));
     led.refuse = null;
-    await _snackGone(t);
 
     await voidFromTheBox('Void entry');
     expect(_rows, hasLength(2));

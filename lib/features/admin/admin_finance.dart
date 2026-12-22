@@ -2291,13 +2291,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
             onPressed: () => _editVoucherEntry(context, ref, t),
           ),
         if (!t.voided && (canEdit || perms.can('void')))
-          TextButton.icon(
-            key: const ValueKey('voucher-detail-void'),
-            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text('Void entry',
-                style: TextStyle(color: cc.error)),
-            onPressed: () => _setVoucherVoided(context, ref, t, true),
-          ),
+          _VoidEntryButton(txn: t),
         if (t.voided && canEdit)
           FilledButton.icon(
             key: const ValueKey('voucher-detail-unvoid'),
@@ -2402,6 +2396,40 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
 }
 
 /// Void / un-void with a clear confirm either way. Un-void is the
+/// Void entry in the voucher's window. Off while it works: a second tap
+/// on a slow line asked the question twice and could void twice. The key
+/// stays the one the tests press.
+class _VoidEntryButton extends ConsumerStatefulWidget {
+  const _VoidEntryButton({required this.txn});
+  final FinTxn txn;
+
+  @override
+  ConsumerState<_VoidEntryButton> createState() => _VoidEntryButtonState();
+}
+
+class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
+  bool _busy = false;
+
+  Future<void> _void() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _setVoucherVoided(context, ref, widget.txn, true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        key: const ValueKey('voucher-detail-void'),
+        icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+        label: Text(_busy ? 'Voiding…' : 'Void entry',
+            style: TextStyle(color: cc.error)),
+        onPressed: _busy ? null : _void,
+      );
+}
+
 /// CEO / Finance Manager's correction (owner, 21 Dec): the entry
 /// comes back exactly as posted and counts everywhere again. An entry
 /// of several rows (a journal: one row per line) goes as a whole, in

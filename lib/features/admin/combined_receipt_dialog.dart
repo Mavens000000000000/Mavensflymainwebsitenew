@@ -129,6 +129,23 @@ String combinedReasonText(Object e) {
   return words.endsWith('.') ? words.substring(0, words.length - 1) : words;
 }
 
+/// The words of a refusal that posted nothing, for the foot of the window:
+/// the repository's own sentence, with the way out of this window (Share
+/// again, then Post payment) in place of the one that closed it, and
+/// "Nothing was posted" said once.
+String combinedRefusalWords(Object e) {
+  var words = failureText(e);
+  const oldWay = ' Close this window, open it again and post only what '
+      'is not posted yet.';
+  if (words.endsWith(oldWay)) {
+    words = '${words.substring(0, words.length - oldWay.length)} Press '
+        'Share again, then Post payment.';
+  }
+  return words.toLowerCase().contains('nothing was posted')
+      ? words
+      : 'Nothing was posted. $words';
+}
+
 /// What the window says when some shares are in the ledger and one stopped:
 /// `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted: <reason>.
 /// Press Post payment again to post only what is not posted yet.`
@@ -420,18 +437,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   /// by the database on a day of a closed month is the closed month, not a
   /// missing permission.
   Future<String> _refusedWords(_Payment p, String reason, Object e) async {
-    if (e is! CombinedPaymentStopped) {
-      var words = failureText(e);
-      const oldWay = ' Close this window, open it again and post only what '
-          'is not posted yet.';
-      if (words.endsWith(oldWay)) {
-        words = '${words.substring(0, words.length - oldWay.length)} Press '
-            'Share again, then Post payment.';
-      }
-      return words.toLowerCase().contains('nothing was posted')
-          ? words
-          : 'Nothing was posted. $words';
-    }
+    if (e is! CombinedPaymentStopped) return combinedRefusalWords(e);
     if (reason.startsWith('the database refused it')) {
       try {
         final books = await ref.read(booksFetchProvider)();

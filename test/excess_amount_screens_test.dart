@@ -400,14 +400,17 @@ void main() {
       await _refusedWithTheWayOut(t, b, takeOff: true);
       await _press(t, key('statement-entry-void'));
       expect(key('applied-refusal'), findsNothing);
-      // Any refusal the database still has is there to be read.
+      // Any refusal the database still has is there to be read: inside
+      // this window it comes in a small window on top, not in a bar at
+      // the bottom of the page behind it.
       b.repo.refuses = StateError('It is dated in a closed month.');
       await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
-      expect(_message(t), (
-        colour: cc.error,
-        words: 'Failed: It is dated in a closed month.',
-      ));
-      expect(_seconds(t), 10);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(wordsIn(t, key('refusal')),
+          'Not done | It is dated in a closed month. | OK');
+      await _press(t, find.widgetWithText(FilledButton, 'OK'));
+      expect(key('refusal'), findsNothing);
+      expect(key('statement-entry-void'), findsOneWidget);
     });
 
     testWidgets('the Posting Center\'s entry list', (t) async {
