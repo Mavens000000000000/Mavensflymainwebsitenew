@@ -512,6 +512,56 @@ void main() {
   });
 
   testWidgets(
+      'the Statements screen: a journal voided from the box that refuses to '
+      'edit it closes the entry too; a no, or a refused write, keeps it open',
+      (t) async {
+    _seedJournal('JV-78', 45000);
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const PartyStatementsScreen()));
+    await _settle(t);
+    await t.tap(find.text('B2B Agents'));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('statement-party-p1')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('statement-open-JV-78')));
+    await _settle(t);
+    final entry = find.byKey(const ValueKey('statement-entry-dialog'));
+    expect(entry, findsOneWidget);
+
+    // Edit entry, then "Void all 2 lines" in the box, then [answer].
+    Future<void> voidFromTheBox(String answer) async {
+      await t.tap(find.byKey(const ValueKey('statement-entry-edit')));
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
+      await _settle(t);
+      expect(_refused, findsNothing);
+      expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+      await t.tap(find.text(answer).last);
+      await _settle(t);
+    }
+
+    await voidFromTheBox('Cancel');
+    expect(entry, findsOneWidget);
+    led.refuse = HeldLedger.denied;
+    await voidFromTheBox('Void entry');
+    expect(entry, findsOneWidget);
+    expect(_rows.map((r) => r.voided), everyElement(isFalse));
+    led.refuse = null;
+    await _snackGone(t);
+
+    await voidFromTheBox('Void entry');
+    expect(_rows, hasLength(2));
+    expect(_rows.map((r) => r.voided), everyElement(isTrue));
+    expect(led.commits, 1, reason: 'both legs in one batch');
+    // It showed the entry as it was opened: "Approved", with live Edit and
+    // Void buttons, on a journal that is voided.
+    expect(entry, findsNothing);
+    expect(find.byType(PartyStatementsScreen), findsOneWidget);
+  });
+
+  testWidgets(
       'the Vouchers register row: Void voids both legs of a journal in one '
       'batch', (t) async {
     _seedJournal('JV-79', 45000);

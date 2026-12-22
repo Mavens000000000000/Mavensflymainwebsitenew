@@ -2494,7 +2494,12 @@ class _StatementEntryDialog extends ConsumerWidget {
             key: const ValueKey('statement-entry-edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text('Edit entry'),
-            onPressed: () => editVoucherEntry(context, ref, txn),
+            onPressed: () async {
+              // Voided from the box that refuses to edit a journal: the
+              // window goes with it, as after Void entry below.
+              final voided = await editVoucherEntry(context, ref, txn);
+              if (voided && context.mounted) Navigator.pop(context);
+            },
           ),
         if (canEdit && !txn.voided)
           TextButton.icon(

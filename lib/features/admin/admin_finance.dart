@@ -1779,7 +1779,12 @@ void showVoucherDetail(BuildContext context, FinTxn txn) {
 /// 22 Dec): edit on its own document where it has one, void with
 /// confirm, print the voucher. Role checks stay with the caller
 /// showing the buttons, exactly as inside the popup.
-void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+///
+/// True when the edit ended in a void: a journal of several lines is
+/// refused, and that box offers to void it (the caller may then close
+/// its own window).
+Future<bool> editVoucherEntry(
+    BuildContext context, WidgetRef ref, FinTxn txn) {
   final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
   final doc = linkedInvoiceOf(txn, docs) ??
       docs.where((x) => x.number == txn.refNo).firstOrNull;
@@ -1789,8 +1794,9 @@ void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
     showInvoiceEditor(context, ProviderScope.containerOf(context),
         existing: doc, partyType: doc.partyType);
   } else {
-    _editVoucherEntry(context, ref, txn);
+    return _editVoucherEntry(context, ref, txn);
   }
+  return Future.value(false);
 }
 
 /// True when the void landed (the caller may then close its own window).
@@ -2284,9 +2290,9 @@ Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
 /// together, then post the entry again. Release 3 edits a whole entry.
 /// [rows] are the journal's rows, or null when they could not be read; a
 /// line already voided is counted and named, and the offered void then
-/// takes the remaining line(s) only.
-Future<void> _refuseLegEdit(
-    BuildContext context, WidgetRef ref, FinTxn t, List<FinTxn>? rows) {
+/// takes the remaining line(s) only. True when that void landed.
+Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
+    List<FinTxn>? rows) async {
   final lines = rows?.length;
   final live = rows?.where((x) => !x.voided).length;
   final gone = lines == null || live == null ? 0 : lines - live;
@@ -2301,7 +2307,7 @@ Future<void> _refuseLegEdit(
       : gone > 0
           ? 'Void the remaining ${live == 1 ? 'line' : '$live lines'}'
           : 'Void all $lines lines';
-  return showDialog<void>(
+  final wanted = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       key: const ValueKey('voucher-edit-refused'),
@@ -2321,14 +2327,13 @@ Future<void> _refuseLegEdit(
             key: const ValueKey('voucher-edit-refused-void'),
             icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
             label: Text(voidLabel, style: TextStyle(color: cc.error)),
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              _setVoucherVoided(context, ref, t, true);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
           ),
       ],
     ),
   );
+  if (wanted != true || !context.mounted) return false;
+  return _setVoucherVoided(context, ref, t, true);
 }
 
 /// Void / un-void with a clear confirm either way. Un-void is the
@@ -2472,19 +2477,19 @@ Future<void> _approveVoucherEntry(
 /// CEO / Finance Manager correction of a hand-posted entry: date,
 /// narration, amount. A sale/receipt is edited on its document. A
 /// journal of several rows is never edited one row at a time (22 Dec):
-/// the door refuses with the reason and the right way.
-Future<void> _editVoucherEntry(
+/// the door refuses with the reason and the right way. True when the
+/// entry was voided from there.
+Future<bool> _editVoucherEntry(
     BuildContext context, WidgetRef ref, FinTxn t) async {
   final rows = await _entryRows(ref, t);
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   // Voided lines count: a journal with one leg voided is still an entry
   // of two lines, and the live leg changed in place moved the party's
   // balance while Journal Clearing kept the difference. When the other
   // lines of a journal could not be read, the one-row editor does not
   // open on one of them either.
   if (rows == null || rows.length > 1) {
-    await _refuseLegEdit(context, ref, t, rows);
-    return;
+    return _refuseLegEdit(context, ref, t, rows);
   }
   final narration = TextEditingController(text: t.description);
   final amount = TextEditingController(text: '${t.amountPkr.round()}');
@@ -2594,6 +2599,7 @@ Future<void> _editVoucherEntry(
     narration.dispose();
     amount.dispose();
   });
+  return false;
 }
 
 /// Opens the posting dialog for [type], optionally preset to a
