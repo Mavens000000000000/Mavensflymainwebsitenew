@@ -1690,11 +1690,14 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     missing: missingOf(r.service, r.fields), reasons: postReasons(r),
     postError: r.postError && !(r.posting && r.posting.invoice)
       ? String(r.postError.reason || "") : "",
-    cost: r.cost && r.cost.vendorId ? {
-      vendorId: r.cost.vendorId, vendorName: r.cost.vendorName || "",
-      costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "",
-      fx: r.cost.fx || null,
-      pricing: hp.shown(hp.costPricingFor(r)) } : null,
+    // The CEO's import keeps a cost whose vendor nobody named: the window
+    // shows it and asks for the vendor.
+    cost: r.cost && (r.cost.vendorId || Number(r.cost.costPkr) > 0 ||
+      hp.costPricingFor(r)) ? {
+        vendorId: r.cost.vendorId || "", vendorName: r.cost.vendorName || "",
+        costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "",
+        fx: r.cost.fx || null,
+        pricing: hp.shown(hp.costPricingFor(r)) } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),
