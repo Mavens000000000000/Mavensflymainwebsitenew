@@ -23,6 +23,15 @@ HotelSum? _sar(HotelRateMode by, num rate,
         {num? roe = 77, HotelStay stay = _stay}) =>
     hotelSum(by, rate, currency: 'SAR', roe: roe, stay: stay);
 
+/// The price of one unit in rupees, the stay in riyals and in rupees,
+/// counted in whole paisa: [cents] of the rate, [micro] of the rate of
+/// exchange. No fraction is rounded on the way.
+(num, num, num) _exactly(int cents, int micro, int qty) {
+  const million = 1000000;
+  final unit = (cents * micro * 2 + million) ~/ (2 * million);
+  return (unit / 100, cents * qty / 100, unit * qty / 100);
+}
+
 void main() {
   group('nights', () {
     int nights(String from, String to) =>
@@ -118,17 +127,17 @@ void main() {
       expect(_sar(HotelRateMode.total, 470, roe: null), isNull);
       expect(_sar(HotelRateMode.total, 470, roe: 0), isNull);
     });
-    test('is what the contract works out in whole paisa, 4,000 times', () {
+    test('is what the contract works out, 4,000 times, and what comes out in '
+        'whole paisa', () {
       final dice = Random(20261222);
       const million = 1000000;
-      var checked = 0;
+      var tied = 0;
       for (var i = 0; i < 4000; i++) {
         final by = HotelRateMode.values[dice.nextInt(4)];
         final riyals = dice.nextBool();
         final cents = 1 + dice.nextInt(500000);
-        final micro = 60 * million + dice.nextInt(30000) * 1000;
-        // Exactly half a paisa is a toss-up between two ways to count.
-        if (riyals && cents * micro % million == million ~/ 2) continue;
+        final micro =
+            riyals ? 60 * million + dice.nextInt(30000) * 1000 : million;
         final nights = 1 + dice.nextInt(20);
         final fields = {
           'checkIn': '2027-01-01',
@@ -139,16 +148,23 @@ void main() {
         final price = HotelPrice(basis: by, rate: '${cents / 100}',
             currency: riyals ? 'SAR' : 'PKR',
             roe: riyals ? '${micro / million}' : '');
+        final stay = HotelStay.of(fields);
         final ours = hotelSum(by, cents / 100, currency: price.currency,
-            roe: riyals ? micro / million : null,
-            stay: HotelStay.of(fields))!;
-        final theirs = workOut(price, fields);
-        expect((ours.unitPkr, ours.amountFx, ours.amountPkr),
-            (theirs.unitPkr, theirs.amountFx, theirs.amountPkr),
+            roe: riyals ? micro / million : null, stay: stay)!;
+        final now = (ours.unitPkr, ours.amountFx, ours.amountPkr);
+        final paper = workOut(price, fields);
+        expect(now, (paper.unitPkr, paper.amountFx, paper.amountPkr),
             reason: '$price for $fields');
-        checked++;
+        // Exactly half a paisa is up or down by how a computer keeps the
+        // figure; console and server go the same way.
+        if (cents * micro % million == million ~/ 2) {
+          tied++;
+          continue;
+        }
+        expect(now, _exactly(cents, micro, hotelUnits(by, stay)),
+            reason: '$price for $fields');
       }
-      expect(checked, greaterThan(3900));
+      expect(tied, lessThan(100));
     });
   });
 

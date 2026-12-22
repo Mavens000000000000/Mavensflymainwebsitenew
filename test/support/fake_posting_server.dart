@@ -161,8 +161,8 @@ PostingRow hotelRow(String id, String name,
 
 /// What a price comes to, by the paper that server and console are both
 /// built after (the contract of 22 December): one unit in rupees to the
-/// paisa first, then times the quantity. Counted here in whole paisa and
-/// not with the console's own sums, so that the two have to agree.
+/// paisa first, then times the quantity. Written out here and not taken
+/// from the console's own sums, so that the two have to agree.
 class WorkedOut {
   WorkedOut._(this.price, this.rooms, this.nights, this.persons, this.qty,
       this.unitPkr, this.amountFx, this.amountPkr);
@@ -188,25 +188,38 @@ class WorkedOut {
       roeReason: price.roeReason,
       words: words);
 
-  /// The sentence of the contract, written out by hand.
+  /// The sentence of the contract, written out by hand. A count that
+  /// nobody stated is not in it.
   String get words {
     String some(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
+    String also(Iterable<String> said) =>
+        said.isEmpty ? '' : ' (${said.join(', ')})';
     final c = price.currency;
+    // 76.50, and 77.355 in full.
+    final roe = !foreign
+        ? ''
+        : _round2(num.parse(price.roe)) == num.parse(price.roe)
+            ? _comma(num.parse(price.roe))
+            : price.roe;
     final sum = '$c ${_comma(amountFx)}'
-        '${foreign ? ' at ${price.roe} = PKR ${_comma(amountPkr)}' : ''}';
+        '${foreign ? ' at $roe = PKR ${_comma(amountPkr)}' : ''}';
     final rate = '$c ${_comma(num.parse(price.rate))}';
+    final size = [
+      if (nights > 0) some(nights, 'night'),
+      if (rooms > 0) some(rooms, 'room'),
+    ];
     return switch (price.basis) {
       HotelRateMode.perRoomNight => '$rate × ${some(rooms, 'room')} × '
           '${some(nights, 'night')} = $sum',
       HotelRateMode.perPerson => '$rate per person × '
-          '${some(persons, 'person')} × ${some(nights, 'night')} = $sum '
-          '(${some(rooms, 'room')})',
+          '${some(persons, 'person')} × ${some(nights, 'night')} = $sum'
+          '${also([if (rooms > 0) some(rooms, 'room')])}',
       HotelRateMode.perPersonStay => '$rate per person for the stay × '
-          '${some(persons, 'person')} = $sum '
-          '(${some(rooms, 'room')}, ${some(nights, 'night')})',
-      HotelRateMode.total => 'Total for the stay: $sum '
-          '(${some(nights, 'night')} × ${some(rooms, 'room')}, '
-          '${some(persons, 'person')})',
+          '${some(persons, 'person')} = $sum${also(size.reversed)}',
+      HotelRateMode.total => 'Total for the stay: $sum${also([
+            if (size.isNotEmpty) size.join(' × '),
+            if (persons > 0) some(persons, 'person'),
+          ])}',
     };
   }
 
@@ -217,9 +230,8 @@ class WorkedOut {
       .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 }
 
-/// The hundredths of a figure, or its [parts] of one.
-int _whole(String figure, [int parts = 100]) =>
-    (num.parse(figure.replaceAll(',', '')) * parts).round();
+/// To the paisa, as the server rounds.
+num _round2(num n) => (n * 100).round() / 100;
 
 WorkedOut workOut(HotelPrice price, Map<String, dynamic> fields) {
   final from = DateTime.tryParse('${fields['checkIn'] ?? ''}T00:00:00Z');
@@ -235,14 +247,11 @@ WorkedOut workOut(HotelPrice price, Map<String, dynamic> fields) {
     HotelRateMode.perPersonStay => persons,
     HotelRateMode.total => 1,
   };
-  final rate = _whole(price.rate);
-  const million = 1000000;
-  final roe =
-      price.currency == 'PKR' ? million : _whole(price.roe, million);
-  // Half a paisa counts as one.
-  final unit = (rate * roe * 2 + million) ~/ (2 * million);
-  return WorkedOut._(price, rooms, nights, persons, qty, unit / 100,
-      rate * qty / 100, unit * qty / 100);
+  final rate = num.parse(price.rate.replaceAll(',', ''));
+  final unitPkr =
+      _round2(rate * (price.currency == 'PKR' ? 1 : num.parse(price.roe)));
+  return WorkedOut._(price, rooms, nights, persons, qty, unitPkr,
+      _round2(rate * qty), _round2(qty * unitPkr));
 }
 
 /// What keeps a hotel price from being one, in the server's words.
@@ -868,6 +877,12 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       final why = refuseDates[id];
       if (why != null) refused.add((name: r.text('name'), reason: why));
       final vendor = costs[id]?.vendorId ?? r.costVendorId;
+      // A whole amount sent back as it was is no new price of the cost.
+      final sameCost = r.costPricing == null &&
+          cost.pricing?.basis == HotelRateMode.total &&
+          vendor == r.costVendorId &&
+          cost.pkr == r.costPkr &&
+          cost.fx == r.costFx;
       rows[id] = r.saved(
           fields: {'salePkr': sale.pkr},
           pricedAt: (fx: sale.fx),
@@ -878,7 +893,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
             pkr: cost.pkr,
             fx: cost.fx,
           ),
-          costPricing: (sum: cost.pricing),
+          costPricing: (sum: sameCost ? null : cost.pricing),
           invoice: 'MF-INV-7',
           agentId: agentId,
           agentName: kTestAccounts[agentId],
