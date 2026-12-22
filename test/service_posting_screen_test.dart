@@ -273,6 +273,47 @@ class _FakeApi implements ServicePostingApi {
   }
 }
 
+/// Answers a posting as the server does when rows changed while the
+/// posting window was open: a row the CEO deleted is in none of its
+/// lists, one that another desk posted is only counted.
+class _MeanwhileApi extends _FakeApi {
+  _MeanwhileApi(super.rows,
+      {this.deleted = const {}, this.postedElsewhere = const {}});
+  final Set<String> deleted, postedElsewhere;
+
+  @override
+  Future<PostingOutcome> post(List<String> ids,
+      {String agentId = '',
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
+      String departure = '',
+      String returnDate = '',
+      String description = ''}) async {
+    calls.add('post ${ids.join(',')}');
+    final done = [
+      for (final id in ids)
+        if (!deleted.contains(id) && !postedElsewhere.contains(id)) id,
+    ];
+    rows = [
+      for (final r in rows)
+        if (!deleted.contains(r.id))
+          ids.contains(r.id)
+              ? _row(r.id, r.text('name'),
+                  agent: r.agentName,
+                  invoice: 'MF-INV-20261222-0001',
+                  payment: 'Payment Pending')
+              : r,
+    ];
+    return PostingOutcome(postings: [
+      if (done.isNotEmpty)
+        PostingDone('MF-PST-20261222-0001', 'MF-INV-20261222-0001',
+            'Al Noor Travels', done.length, done.length * 45000),
+    ], already: ids.where(postedElsewhere.contains).length);
+  }
+}
+
 /// The visa board as the server sends it since 19 Dec: the owner's
 /// import format, Passenger name, Passport number, Visa type, Gender.
 class _VisaApi extends _FakeApi {
@@ -353,12 +394,14 @@ Future<_VisaApi> _pumpVisa(WidgetTester t, List<PostingRow> rows) async {
 Future<_FakeApi> _pump(WidgetTester t, List<PostingRow> rows,
     {bool canPost = true,
     bool canDelete = false,
+    _FakeApi? server,
     ({List<StuckRow> stuck, List<StuckRow> manual})? stuckResult}) async {
   t.view.physicalSize = const Size(1800, 1000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final api = _FakeApi(rows,
-      canPost: canPost, canDelete: canDelete, stuckResult: stuckResult);
+  final api = server ??
+      _FakeApi(rows,
+          canPost: canPost, canDelete: canDelete, stuckResult: stuckResult);
   await t.pumpWidget(ProviderScope(
     overrides: [
       servicePostingApiProvider.overrideWithValue(api),
@@ -1114,6 +1157,94 @@ void main() {
         find.text('Only failed or rejected rows are ticked: they cannot be '
             'allocated. Fix the failed ones first.'),
         findsOneWidget);
+  });
+
+  // The CEO deletes rows that Accounts has open in the posting window:
+  // the server skips them without a word, and the screen used to say
+  // they "were already posted" and open the Posted view.
+  group('rows deleted while the posting window is open', () {
+    final open = [
+      _row('1', 'Test Traveller One', agent: 'Al Noor Travels'),
+      _row('2', 'Test Traveller Two', agent: 'Al Noor Travels'),
+      _row('3', 'Test Traveller Three', agent: 'Al Noor Travels'),
+    ];
+
+    Future<void> postAll(WidgetTester t,
+        {Set<String> deleted = const {},
+        Set<String> postedElsewhere = const {}}) async {
+      final api = _MeanwhileApi(open,
+          deleted: deleted, postedElsewhere: postedElsewhere);
+      await _pump(t, open, server: api);
+      await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('posting-post')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('post-confirm')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('post 1,2,3'));
+    }
+
+    final postedView = find.text('Step 5 · Posted');
+
+    testWidgets('all of them: said so, and the Posted view stays shut',
+        (t) async {
+      await postAll(t, deleted: {'1', '2', '3'});
+      expect(
+          find.text('Nothing was posted: these rows are no longer in the '
+              'Posting Center.'),
+          findsOneWidget);
+      expect(find.textContaining('already posted'), findsNothing);
+      expect(postedView, findsNothing);
+      expect(find.text('Test Traveller One'), findsNothing);
+    });
+
+    testWidgets('one of them: the others post, and the missing one is named '
+        'as missing', (t) async {
+      await postAll(t, deleted: {'2'});
+      expect(
+          find.text('Posted: 2 to Al Noor Travels on MF-INV-20261222-0001. '
+              '1 row is no longer in the Posting Center: nothing was posted '
+              'for it.'),
+          findsOneWidget);
+      expect(postedView, findsOneWidget);
+    });
+
+    testWidgets('posted by another desk meanwhile: the old words, and the '
+        'Posted view', (t) async {
+      await postAll(t, postedElsewhere: {'1', '2', '3'});
+      expect(
+          find.text('Nothing new was posted: these rows were already posted.'),
+          findsOneWidget);
+      expect(postedView, findsOneWidget);
+    });
+
+    testWidgets('one posted elsewhere, two deleted: each is said', (t) async {
+      await postAll(t, postedElsewhere: {'1'}, deleted: {'2', '3'});
+      expect(
+          find.text('Nothing new was posted: 1 of these rows was already '
+              'posted. 2 rows are no longer in the Posting Center: nothing '
+              'was posted for them.'),
+          findsOneWidget);
+      expect(postedView, findsOneWidget);
+    });
+
+    testWidgets('one row saved and posted from its own window', (t) async {
+      final api = _MeanwhileApi(open, deleted: {'1'});
+      await _pump(t, open, server: api);
+      await t.ensureVisible(find.byKey(const ValueKey('posting-view-1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-view-1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-entry-save')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'post 1');
+      expect(
+          find.text('Saved, but not posted: it is no longer in the Posting '
+              'Center.'),
+          findsOneWidget);
+    });
   });
 
   testWidgets('the delete words count the posted rows kept and the rows '
