@@ -574,9 +574,24 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   await w.team('hotel', TEAM, [theirs(1), theirs(2)]);
   const seen = await w.look([visas(visa(1, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' }), visa(2, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' })), hotels(stay(1, { Rooms: '3', 'Check-out': '2027-01-15' }), stay(2, { Rooms: '', Guests: '4' }))]);
   const [again, open] = seen.tabs[0].rows, [more, equal] = seen.tabs[1].rows;
-  check('a second visa of one traveller is told from the posted one by its days', again.status === 'posted' && same(again.why, [`Already imported and posted (${invoice}), there with travel date 12 Jan 2027 and return date 26 Jan 2027.`]), again);
-  check('and where the sheet goes over a day or a count that is there, the check says what stood there', open.status === 'ready' && same(open.notes, ['The row that is there says travel date 10 Jan 2027; what the sheet says is taken.']) && open.fields.travelDate === '2027-06-10'
-    && same(more.notes, ['The row that is there says check-out 14 Jan 2027 and rooms 2; what the sheet says is taken.']) && more.selling.rooms === 3 && more.selling.nights === 5 && !equal.notes.length, [open.notes, more.notes, equal.notes]);
+  check('a second visa of one traveller, for another day, comes in and says which the first one is, posted or not', same([again.status, open.status], ['ready', 'ready']) && same([again.completes, open.completes], ['', ''])
+    && same([again.notes, open.notes], [[`Same passport as ${invoice}, travel 12 Jan 2027.`], ['Same passport as row 3 of team.xlsx, travel 10 Jan 2027.']])
+    && !Object.values(ids).includes(again.id) && !Object.values(ids).includes(open.id) && again.id !== open.id, [again, open]);
+  check('and where the sheet goes over a day or a count that is there, the check says what stood there', same(more.notes, ['The row that is there says check-out 14 Jan 2027 and rooms 2; what the sheet says is taken.']) && more.selling.rooms === 3 && more.selling.nights === 5 && !equal.notes.length, [more.notes, equal.notes]);
+  const known = (await w.look([visas(visa(1, { 'Travel date': '2027-01-10' }), visa(1, { 'Travel date': '2027-01-12' }))])).tabs[0].rows;
+  check('the day it had before somebody moved it, and the day it has now, are the posted one', same(known.map((r) => r.status), ['posted', 'posted'])
+    && same(known[0].why, [`Already imported and posted (${invoice}), there with travel date 12 Jan 2027 and return date 26 Jan 2027.`]), known.map((r) => r.why));
+  const none = (await w.look([visas(visa(1, { 'Travel date': '', 'Return date': '' }))])).tabs[0].rows[0];
+  check('without a day it is taken for the posted one, and the check says how to write another', none.status === 'posted'
+    && same(none.why, [`${invoice} has a row with this passport number and visa type already, and only one of the two says its travel date. If this is another booking, write that on both.`]), none.why);
+  // Two trips of one passport in one file; the third is the first once more.
+  const trips = await w.press([visas(visa(3), visa(3, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' }), visa(3))]);
+  const [first, second, third] = trips.seen.tabs[0].rows;
+  check('two trips in one file are two visas on the invoice, the second one says so; the same trip twice is not', same([first.status, second.status, third.status], ['ready', 'ready', 'twice'])
+    && !first.notes.length && same(second.notes, ['Same passport as row 2 of the Visa tab of made-up.xlsx, travel 10 Jan 2027.'])
+    && trips.postings[0].rows === 2 && w.docs('postingRows').filter((r) => r.fields.passportNumber === 'ZZ0000003' && r.posting).length === 2 && !booksOff(w), [first.notes, second.notes, third.why, trips.postings]);
+  const after = (await w.look([visas(visa(3), visa(3, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' }))])).tabs[0].rows;
+  check('the same file once more: both are posted already', same(after.map((r) => r.status), ['posted', 'posted']), after.map((r) => [r.status, r.why]));
   w.close();
 }
 {
@@ -616,10 +631,27 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   w.close();
 }
 {
+  // A passport number the team typed wrong and corrected: it belongs to somebody else.
+  for (const marked of [true, false]) {
+    const w = await world();
+    const ids = await w.team('visa', ['Passenger name', 'Passport number', 'Visa type', 'Travel date'], [['Test Visitor 1', 'ZZ0000009', 'Umrah', '2027-01-10']]);
+    const id = ids['Test Visitor 1'];
+    // One that was stored before the row kept who it was when it came in.
+    if (!marked) { const { came, ...old } = w.row(id); w.put(`postingRows/${id}`, old); }
+    await w.call(VISA_DESK, '/admin/posting/update', { id, fields: { passportNumber: 'ZZ0000001' } });
+    const [old, holder, own] = (await w.look([visas(visa(1, { 'Passport number': 'ZZ0000009' }), visa(9), visa(1))])).tabs[0].rows;
+    const alone = (await w.look([visas(visa(9))])).tabs[0].rows[0];
+    check(`the sheet that still has the wrong number is told what stands there now; the one who really holds it comes in${marked ? '' : ' (a row from before)'}`, old.status === 'error'
+      && same(old.why, ['Imported earlier and corrected since: passport number ZZ0000001. Write the same here, or delete that row if it is another booking.'])
+      && holder.status === 'ready' && holder.completes === '' && alone.status === 'ready' && alone.completes === '' && alone.id !== id && own.status === 'ready' && own.id === id, [old, holder, alone, own]);
+    w.close();
+  }
+}
+{
   // Visa dates, and a cost the team's row came back with.
   const w = await world();
   const VISA = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
-  const ids = await w.team('visa', VISA, [1, 2, 3].map((n) => [`Test Visitor ${n}`, `ZZ000000${n}`, 'Umrah', '2027-01-12']));
+  const ids = await w.team('visa', VISA, [1, 2, 3].map((n) => [`Test Visitor ${n}`, `ZZ000000${n}`, 'Umrah', n === 2 ? '2027-01-12' : '']));
   const [a, b, c] = [1, 2, 3].map((n) => ids[`Test Visitor ${n}`]);
   const went = [];
   const go = async (r) => { const x = await r; went.push(x.status); return x; };
@@ -627,16 +659,17 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   await go(w.accounts('post', { ids: [b], agentId: 'AG1', rates: { [b]: 40000 }, costs: { [b]: { vendorId: 'V1', costPkr: 30000 } }, fx: { costs: { [b]: { currency: 'SAR', amount: 389.61, rate: 77 } } } }));
   await go(w.call(VISA_DESK, '/admin/visa-travel', { id: b, op: 'dates', departure: '2027-01-15', return: '2027-01-29' }));
   await go(w.accounts('reverse', { invoice: w.row(b).posting.invoice, reason: 'wrong agent' }));
-  await go(w.accounts('update', { id: c, fields: { travelDate: '2027-01-02', returnDate: '2027-01-08' } }));
+  await go(w.accounts('update', { id: c, fields: { returnDate: '2027-01-08' } }));
   check('the team\'s work went through', same(went, [200, 200, 200, 200]) && w.row(b).travel.departure === '2027-01-15' && !w.row(b).posting && w.row(b).cost.costPkr === 30000, [went, w.row(b)]);
   const crossed = await w.look([visas(visa(3, { 'Return date': '' }))]);
   check('a travel date after the return the team has written is an error in words', crossed.tabs[0].rows[0].status === 'error' && same(crossed.tabs[0].rows[0].why, ['Return date is before the travel date.']), crossed.tabs[0].rows[0]);
-  const r = await w.press([visas(visa(1), visa(2, { 'Return date': '' }), visa(3))], { tabVendor: { Visa: 'VN9' } });
+  // The second one's sheet still says the day it had at first.
+  const r = await w.press([visas(visa(1), visa(2, { 'Travel date': '2027-01-12', 'Return date': '' }), visa(3))], { tabVendor: { Visa: 'VN9' } });
   const [one, two, three] = [a, b, c].map((x) => w.row(x));
-  check('each visa\'s own dates go to the tracking, row by row and over what stood there; a blank one leaves the date that is there', same([one, two, three].map((x) => [x.fields.travelDate, x.fields.returnDate]), [['2027-01-10', '2027-01-24'], ['2027-01-10', '2027-01-29'], ['2027-01-10', '2027-01-24']])
-    && same([two.travel.departure, two.travel.return, two.travel.history.length], ['2027-01-10', '2027-01-29', 2]) && two.travel.updatedByName === 'CEO', [one.fields, two.fields, two.travel, three.fields]);
+  check('each visa\'s own dates go to the tracking, row by row and over what stood there; a blank one leaves the date that is there', same([one, two, three].map((x) => [x.fields.travelDate, x.fields.returnDate]), [['2027-01-10', '2027-01-24'], ['2027-01-12', '2027-01-29'], ['2027-01-10', '2027-01-24']])
+    && same([two.travel.departure, two.travel.return, two.travel.history.length], ['2027-01-12', '2027-01-29', 2]) && two.travel.updatedByName === 'CEO', [one.fields, two.fields, two.travel, three.fields]);
   const report = (await w.call(VISA_DESK, '/admin/visa-travel')).body.rows.filter((x) => x.posted);
-  check('and the tracking shows them', report.length === 3 && report.every((x) => x.departure === '2027-01-10') && same(report.map((x) => x.return).sort(), ['2027-01-24', '2027-01-24', '2027-01-29']), report);
+  check('and the tracking shows them', report.length === 3 && same(report.map((x) => x.departure).sort(), ['2027-01-10', '2027-01-10', '2027-01-12']) && same(report.map((x) => x.return).sort(), ['2027-01-24', '2027-01-24', '2027-01-29']), report);
   check('a cost the row came back with stays with its own vendor, whatever is chosen for the tab, and is billed as it stands', r.seen.totals.costPkr === 30000 && r.seen.totals.bills === 1 && r.postings[0].costPkr === 30000 && two.cost.vendorId === 'V1' && two.cost.costPkr === 30000
     && w.fin(two.cost.bill).amountPkr === 30000 && w.fin(two.cost.bill).partyId === 'V1' && !booksOff(w), [r.seen.totals, two.cost, booksOff(w)]);
   w.close();

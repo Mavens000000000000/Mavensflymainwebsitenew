@@ -125,8 +125,8 @@ function differences(service, table) {
       && !(service === 'umrah' && r.errors.length && e === 'Return date is before the travel date.'));
     if (!same(then, today)) out.push(`${at}errors were ${JSON.stringify(r.errors)}, are ${JSON.stringify(n.errors)}`);
     if (!r.key || !n.key) return;
-    // Those are told apart by more than before: the trips of a pilgrim, the guests of a group.
-    const more = (service === 'umrah' && !r.fields.travelDate) || (service === 'hotel' && r.fields.confirmationNumber);
+    // Undated trips of a pilgrim are told apart by their package now.
+    const more = service === 'umrah' && !r.fields.travelDate;
     if (r.key !== n.key && !more && !(service === 'transport' && excelTime(r.fields.time))) out.push(`${at}was ${r.key}, is ${n.key}`);
     if (more && n.was.key !== r.key) out.push(`${at}its old identity ${r.key} is not known, but ${n.was.key}`);
   });
@@ -135,8 +135,8 @@ function differences(service, table) {
   again.rows.forEach((r, i) => {
     const was = old.read.rows[i];
     const is = again.sheet.rows[i];
-    // His second trip, or another guest of the group: "twice in the file" until the package or the name told them apart.
-    const trip = ['umrah', 'hotel'].includes(service) && was.duplicate && !is.duplicate;
+    // His second trip or visa, or another guest of the group: "twice in the file" until the package, the date or the name told them apart.
+    const trip = ['umrah', 'hotel', 'visa'].includes(service) && was.duplicate && !is.duplicate;
     // A row that failed for a count, or a price in riyals, alone is a good
     // row now, and comes in.
     const mended = was.errors.length > 0 && !is.errors.length;
@@ -321,6 +321,97 @@ console.log('\n2. the same row is the same row');
   const r = await w.store(HOTEL_DESK, 'hotel', sheet);
   check('imported again, the guest who was good is known, and the two who had failed as repeats come in', same(r.rows.map((x) => x.already), ['Already imported.', '', ''])
     && w.rows().filter((x) => x.state === 'imported').length === 3 && w.rows().filter((x) => x.fields.name === 'Traveller 1').length === 1, JSON.stringify(r.rows.map((x) => [x.already, x.errors])));
+  w.close();
+}
+{
+  // A visa is one trip. A second one for the same passport read "Already imported" and was never billed (audit, posting-E3).
+  const w = await world();
+  const HEAD = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
+  const [one, two] = [['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-01-10'], ['Test Traveller Two', 'ZZ1000002', 'Umrah', '2027-01-10']];
+  const on = (row, day) => [...row.slice(0, 3), day];
+  await w.store(VISA_DESK, 'visa', [HEAD, one, two]);
+  const [first, waits] = ['ZZ1000001', 'ZZ1000002'].map((n) => w.rows().find((x) => x.fields.passportNumber === n).id);
+  const p = await w.call(ACCOUNTS, '/admin/posting/post', { ids: [first], agentId: 'AG1', rates: { [first]: 45000 } });
+  const { invoice } = p.body.postings[0];
+  const second = await w.store(VISA_DESK, 'visa', [HEAD, on(one, '2027-06-10'), on(two, '2027-06-10')]);
+  check('the same passport on another travel date is a second visa: it comes in, and says which the first one is, posted or not', second.count.valid === 2 && w.rows().length === 4
+    && same(second.rows.map((r) => r.notes), [[`Same passport as ${invoice}, travel 10 Jan 2027.`], ['Same passport as row 3 of visa.xlsx, travel 10 Jan 2027.']]), JSON.stringify(second.rows));
+  check('the list shows the note, and the first visa is as it was', (await w.board('visa')).rows.filter((r) => /^Same passport as /.test(r.notes[0] || '')).length === 2
+    && w.get(`postingRows/${first}`).posting.invoice === invoice && w.get(`postingRows/${waits}`).fields.travelDate === '2027-01-10');
+  const again = await w.store(VISA_DESK, 'visa', [HEAD, one, two, on(one, '2027-06-10'), on(two, '2027-06-10')]);
+  check('both sheets once more: every visa is known', again.count.duplicates === 4 && w.rows().length === 4 && again.rows[0].already === `Already imported and posted (${invoice}).`, JSON.stringify(again.rows.map((r) => r.already)));
+  const none = await w.store(VISA_DESK, 'visa', [HEAD, on(one, ''), on(two, '')]);
+  check('without a travel date it is taken for the same one', none.count.duplicates === 2 && w.rows().length === 4, JSON.stringify(none.rows.map((r) => r.already)));
+  // Three trips in one sheet, and the first of them twice, once without its date.
+  const three = ['Test Traveller Three', 'ZZ1000003', 'Umrah'];
+  const file = await w.store(VISA_DESK, 'visa', [HEAD, [...three, '2027-01-10'], [...three, '2027-06-10'], [...three, '10/01/2027'], [...three, ''], [...three, '2027-09-10']]);
+  check('the trips of one sheet are told apart too, and a true repeat is said', same(file.rows.map((r) => [r.errors.join(), r.notes.join()]), [['', ''], ['', 'Same passport as row 2 of visa.xlsx, travel 10 Jan 2027.'],
+    ['This row is in the file twice.', ''], ['This row is in the file twice.', ''], ['', 'Same passport as row 3 of visa.xlsx, travel 10 Jun 2027.']]), JSON.stringify(file.rows.map((r) => [r.errors, r.notes])));
+  // The travel date is moved in the tracking and with the pencil; the old sheet still says the first one.
+  const moved = await w.call(VISA_DESK, '/admin/visa-travel', { id: first, op: 'dates', departure: '2027-01-15', return: '2027-01-29' });
+  const typed = await w.call(VISA_DESK, '/admin/posting/update', { id: waits, fields: { travelDate: '2027-01-20' } });
+  const old = await w.store(VISA_DESK, 'visa', [HEAD, one, two, on(one, '2027-01-15'), on(two, '2027-01-20')]);
+  check('a visa whose date was moved is not made a second time, by the old sheet or by the new one', moved.status === 200 && typed.status === 200 && old.count.duplicates === 4 && old.count.valid === 0, JSON.stringify([moved.body, typed.body, old.rows.map((r) => [r.already, r.notes])]));
+  const kind = await w.check(VISA_DESK, 'visa', [HEAD, ['Test Traveller Two', 'ZZ1000002', 'Tourist', '']]);
+  check('another kind of visa for the passport comes in as before, and says so too', kind.count.valid === 1 && same(kind.rows[0].notes, ['Same passport as row 3 of visa.xlsx, Umrah, travel 10 Jun 2027.']), JSON.stringify(kind.rows));
+  w.close();
+}
+{
+  // Stored before 22 December, the travel date moved in the tracking since.
+  const w = await world();
+  const HEAD = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
+  const sheet = [HEAD, ['Test Traveller One', 'ZZ1000001', 'Umrah', '46397'], ['Test Traveller Two', 'ZZ1000002', 'Umrah', '']];
+  const [one, two] = w.storedBefore('visa', sheet);
+  for (const [id, from] of [[one, '2027-02-01'], [two, '2027-02-01']]) {
+    await w.call(ACCOUNTS, '/admin/posting/post', { ids: [id], agentId: 'AG1', rates: { [id]: 45000 } });
+    await w.call(VISA_DESK, '/admin/visa-travel', { id, op: 'dates', departure: from, return: '' });
+    await w.call(VISA_DESK, '/admin/visa-travel', { id, op: 'dates', departure: '2027-03-01', return: '', reason: 'moved' });
+  }
+  const r = await w.store(VISA_DESK, 'visa', sheet);
+  const later = await w.store(VISA_DESK, 'visa', [HEAD, ...['2027-02-01', '2027-03-01', '2027-08-01'].map((day) => ['Test Traveller Two', 'ZZ1000002', 'Umrah', day])]);
+  check('a visa from before is known by every date the tracking gave it, and only another one is a second visa', same([...r.rows, ...later.rows].map((x) => x.already.slice(0, 27)), [...Array(4).fill('Already imported and posted'), ''])
+    && later.count.valid === 1 && /^Same passport as MF-INV-.*, travel 1 Mar 2027\.$/.test(later.rows[2].notes[0]), JSON.stringify([...r.rows, ...later.rows].map((x) => [x.already, x.notes])));
+  w.close();
+}
+{
+  // A passport number typed wrong, corrected with the pencil: the number belongs to somebody else (audit, posting-E1).
+  const HEAD = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
+  const wrong = ['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-01-10'];
+  const holder = ['Test Traveller Nine', 'ZZ1000001', 'Umrah', '2027-01-10'];
+  for (const [when, put] of [['before 22 December', async (w) => w.storedBefore('visa', [HEAD, wrong])], ['since', async (w) => w.store(VISA_DESK, 'visa', [HEAD, wrong])]]) {
+    const w = await world();
+    await put(w);
+    const [{ id }] = w.rows();
+    await w.call(VISA_DESK, '/admin/posting/update', { id, fields: { passportNumber: 'ZZ1000005' } });
+    const again = await w.store(VISA_DESK, 'visa', [HEAD, wrong]);
+    check(`imported ${when}: corrected, the old sheet does not make the traveller twice`, again.rows[0].already === 'Already imported.' && w.rows().length === 1, JSON.stringify(again.rows));
+    const real = await w.store(VISA_DESK, 'visa', [HEAD, holder]);
+    check(`imported ${when}: and the one who really holds the number comes in`, real.count.valid === 1 && w.rows().length === 2 && !real.rows[0].notes.length
+      && w.get(`postingRows/${id}`).fields.passportNumber === 'ZZ1000005', JSON.stringify([real.rows, w.rows().length]));
+    const more = [await w.store(VISA_DESK, 'visa', [HEAD, wrong, ['Test Traveller One', 'ZZ1000005', 'Umrah', '2027-01-10']]), await w.store(VISA_DESK, 'visa', [HEAD, holder])];
+    check(`imported ${when}: all of them once more: nobody is made twice`, same(more.map((x) => x.count.duplicates), [2, 1]) && w.rows().length === 2, JSON.stringify(more.map((x) => x.rows.map((y) => y.already))));
+    w.close();
+  }
+}
+{
+  // What the pencil and Edit have always refused: the details of another row.
+  const w = await world();
+  await w.store(ACCOUNTS, 'hotel', [['Guest name', 'Hotel', 'Check-in', 'Confirmation number'], ...[1, 2].map((n) => [`Test Guest ${n}`, 'Sample Tower Makkah', '2027-01-10', `HCNTEST${n}`])]);
+  await w.store(ACCOUNTS, 'visa', [['Passenger name', 'Passport number', 'Visa type', 'Travel date'], ...[3, 4].map((n) => [`Test Traveller ${n}`, `ZZ100000${n}`, 'Umrah', '2027-01-10'])]);
+  const id = (name) => w.rows().find((x) => x.fields.name === name).id;
+  const said = [];
+  for (const [name, fields] of [['Test Guest 2', { name: 'Test Guest 1', confirmationNumber: 'HCNTEST1' }], ['Test Traveller 4', { passportNumber: 'ZZ1000003' }]]) {
+    const r = await w.call(ACCOUNTS, '/admin/posting/update', { id: id(name), fields });
+    said.push([r.status, r.body.error]);
+  }
+  check('the pencil refuses to make one booking of two', same(said, Array(2).fill([400, 'Another imported row already has these details.'])), JSON.stringify(said));
+  const posted = [];
+  for (const [name, fields] of [['Test Guest 2', { name: 'Test Guest 1', confirmationNumber: 'HCNTEST1' }], ['Test Traveller 4', { passportNumber: 'ZZ1000003' }]]) {
+    await w.call(ACCOUNTS, '/admin/posting/post', { ids: [id(name)], agentId: 'AG1', rates: { [id(name)]: 45000 } });
+    const r = await w.call(ACCOUNTS, '/admin/posting/edit-posted', { id: id(name), fields });
+    posted.push([r.status, r.body.error]);
+  }
+  check('and so does Edit on a posted one', same(posted, Array(2).fill([400, 'Another imported entry already has these details.'])), JSON.stringify(posted));
   w.close();
 }
 {

@@ -480,8 +480,7 @@ function minutes(v) {
 const factOf = (fields, key) => {
   const v = clip(fields[key], 200);
   if (key === "time") return minutes(v) || squash(v);
-  return (key === "visaType" && squash(v.replace(/\bvisas?\b/gi, " "))) ||
-    squash(v);
+  return squash(key === "visaType" ? sp.visaKind(v) : v);
 };
 
 /**
@@ -491,7 +490,8 @@ const factOf = (fields, key) => {
  * and the CEO's has: raised twice, the agent would be charged twice.
  */
 const SAME = {
-  visa: [[["passportNumber", "visaType"], []]],
+  // The same passport on another day is a second visa.
+  visa: [[["passportNumber", "visaType"], ["travelDate"]]],
   ticket: [[["ticketNumber"], []],
     [["name", "pnr"], ["ticketNumber", "travelDate"]]],
   // Ten guests of a group have one confirmation number.
@@ -502,8 +502,8 @@ const SAME = {
   tour: [[["name", "destination"], ["travelDate", "passportNumber"]]],
 };
 /** One person on one day: the same on another row is worth a question. */
-const ASKED = { visa: ["passportNumber"], ticket: ["name", "travelDate"],
-  hotel: ["name", "checkIn"], transport: ["name", "date", "time"],
+const ASKED = { ticket: ["name", "travelDate"], hotel: ["name", "checkIn"],
+  transport: ["name", "date", "time"],
   umrah: ["passportNumber"], tour: ["name", "travelDate"] };
 
 /** All fields of [service], the missing ones empty, a time as a time. */
@@ -518,10 +518,24 @@ const keyOf = (service, fields) =>
   sp.serviceOf(service).key(whole(service, fields));
 
 /**
+ * Who the stored [row] is beside a row of the sheet with the fields [f]. The
+ * day of a visa is the one tracking has or, when the sheet still says one it
+ * had before, that one: it is the same visa.
+ */
+function whoIs(service, row, f = {}) {
+  const theirs = whole(service, row.fields);
+  if (service !== "visa") return theirs;
+  const days = sp.travelDates(row);
+  return { ...theirs, travelDate: days.includes(f.travelDate) ? f.travelDate
+    : days[0] || "" };
+}
+
+/**
  * Rows of one service by who they are now, whatever they were stored under:
- * `exact` finds the one of a key, `alike` those that are the same booking by
- * [SAME], and `asked` those of the same person on the same day. `under` is the
- * one that had this key when it came in.
+ * `exact` finds the one that is a row [f] of the sheet by its key, `alike`
+ * those that are the same booking by [SAME], and `asked` those of the same
+ * person on the same day. `came` is the one that said the same when it came
+ * in, and was corrected since.
  */
 function directory(service) {
   const byId = new Map();
@@ -538,28 +552,40 @@ function directory(service) {
   return {
     has: (id) => byId.has(id),
     add: (doc) => {
-      const f = whole(service, doc.row.fields);
+      const f = whoIs(service, doc.row);
       byId.set(doc.id, doc);
       file(`key|${keyOf(service, f)}`, doc);
+      if (doc.row.came) file(`came|${doc.row.came}`, doc);
       SAME[service].forEach(([must], n) => {
         const key = under(`same${n}`, f, must);
         if (key) file(key, doc);
       });
-      const who = under("asked", f, ASKED[service]);
+      const who = under("asked", f, ASKED[service] || []);
       if (who) file(who, doc);
     },
-    exact: (key) => {
-      const all = by.get(`key|${key}`) || [];
+    exact: (f) => {
+      const all = (by.get(`key|${keyOf(service, f)}`) || [])
+        .filter((d) => !sp.isApart(service, d.row, f));
       return all.find((d) => posted(d.row)) ||
         all.find((d) => d.row.state === "imported") || all[0] || null;
     },
-    under: (key) => byId.get(sp.rowId(service, key)) || null,
+    came: (f) => {
+      const [own] = by.get(`came|${sp.cameAs(service, f)}`) || [];
+      if (own) return own;
+      // Stored before `came` was: it had this key when it came in. Its name
+      // has to say so too, or somebody else really holds the number now.
+      const key = keyOf(service, f);
+      const old = byId.get(sp.rowId(service, key));
+      const name = flat(f.name);
+      return old && !old.row.came && (flat(old.row.fields.name) === name ||
+        flat(key).includes(name)) ? old : null;
+    },
     /** Best first; [n] is how many of the other facts both say alike. */
     alike: (f) => {
       const found = new Map();
       SAME[service].forEach(([must, rest], i) => {
         for (const doc of by.get(under(`same${i}`, f, must)) || []) {
-          const theirs = whole(service, doc.row.fields);
+          const theirs = whoIs(service, doc.row, f);
           const pairs = rest.map((k) => [factOf(f, k), factOf(theirs, k)]);
           if (pairs.some(([a, b]) => a && b && a !== b)) continue;
           const n = must.length + pairs.filter(([a, b]) => a && a === b).length;
@@ -570,7 +596,7 @@ function directory(service) {
       });
       return [...found.values()].sort((a, b) => b.n - a.n);
     },
-    asked: (f) => by.get(under("asked", f, ASKED[service])) || [],
+    asked: (f) => by.get(under("asked", f, ASKED[service] || [])) || [],
   };
 }
 
@@ -591,6 +617,17 @@ const identity = (service) => [...new Set(SAME[service]
 const rankOf = ({ row }) => (posted(row) ? 0 : row.state === "imported" ? 1
   : row.state === "rejected" ? 3 : 2);
 
+/** Why a posted row holds one of the sheet back when only one of the two says
+ * the facts [lacks]: they may be one booking, or two. */
+function onlyOneSays(service, { row }, lacks) {
+  const [must] = SAME[service][SAME[service].length - 1];
+  const same = must.map((k) => labelOf(service, k)).join(" and ");
+  return !lacks.length ? "" : `${row.posting.invoice} has a row with this ` +
+    `${same} already, and only one of the two says its ${orList(lacks
+      .map((k) => labelOf(service, k)))}. If this is another booking, write ` +
+    "that on both.";
+}
+
 /**
  * Finds the stored row that the row [f] of the sheet is: { doc }, or { stop }
  * in words when only a person can say, or {} for a new one. With a posted
@@ -599,21 +636,18 @@ const rankOf = ({ row }) => (posted(row) ? 0 : row.state === "imported" ? 1
  * which of two they are is not known here.
  */
 function findStored(service, f, stored, taken) {
-  const key = keyOf(service, f);
-  const exact = stored.exact(key);
-  if (exact && rankOf(exact) < 2) return { doc: exact };
+  const lacks = (doc) => telling(service, f, whoIs(service, doc.row, f));
+  const exact = stored.exact(f);
+  if (exact && rankOf(exact) < 2) {
+    // Where the day tells two bookings of one key apart, it has to be there.
+    const day = posted(exact.row) && sp.serviceOf(service).apart
+      ? lacks(exact).filter((k) => k === sp.DAY[service]) : [];
+    return { doc: exact, why: onlyOneSays(service, exact, day) };
+  }
   const all = stored.alike(f);
   const on = all.find(({ doc }) => posted(doc.row));
   if (on) {
-    const theirs = whole(service, on.doc.row.fields);
-    const apart = telling(service, f, theirs);
-    const { invoice } = on.doc.row.posting;
-    const [must] = SAME[service][SAME[service].length - 1];
-    const same = must.map((k) => labelOf(service, k)).join(" and ");
-    return { doc: on.doc, why: !apart.length ? "" : `${invoice} has a row ` +
-      `with this ${same} already, and only one of the two says its ` +
-      `${orList(apart.map((k) => labelOf(service, k)))}. If this is another ` +
-      "booking, write that on both." };
+    return { doc: on.doc, why: onlyOneSays(service, on.doc, lacks(on.doc)) };
   }
   const free = all.filter(({ doc }) => !taken.has(doc.id));
   const best = Math.min(...free.map(({ doc }) => rankOf(doc)));
@@ -622,17 +656,17 @@ function findStored(service, f, stored, taken) {
   }
   const may = free.filter(({ doc }) => rankOf(doc) === best);
   if (may.length > 1 && may[0].n === may[1].n && best < 3) {
-    const lacks = telling(service, f, whole(service, may[0].doc.row.fields));
+    const apart = lacks(may[0].doc);
     return { stop: `${may.length} rows imported earlier may be this one. ` +
-      (lacks.length ? `Write its ${orList(lacks.map((k) =>
+      (apart.length ? `Write its ${orList(apart.map((k) =>
         labelOf(service, k)))}.` : "Set aside the ones that are not needed.") };
   }
   if (may.length) return { doc: may[0].doc };
   // It came in as this one, and somebody has corrected it since: it would be
   // charged twice, or the correction be written over.
-  const was = stored.under(key);
+  const was = stored.came(f);
   if (!was) return {};
-  const theirs = whole(service, was.row.fields);
+  const theirs = whoIs(service, was.row);
   const now = listed(identity(service).filter((k) => theirs[k] &&
     factOf(f, k) !== factOf(theirs, k)).map((k) => `${labelOf(service, k)} ` +
     `${isDay(theirs[k]) ? pi.dayWords(theirs[k]) : theirs[k]}`), "and");
@@ -644,9 +678,7 @@ function findStored(service, f, stored, taken) {
 
 /**
  * What the stored [row] says of the days and the counts, where the [fields] of
- * the sheet say otherwise: "travel date 12 Jan 2027 and rooms 2", or "". One
- * passport and visa type is one visa here, and a pilgrim comes back: only the
- * days tell his second visa from the first.
+ * the sheet say otherwise: "travel date 12 Jan 2027 and rooms 2", or "".
  */
 function otherwise(service, given, row) {
   const was = sp.counted(service, row.fields);
@@ -662,13 +694,14 @@ function otherwise(service, given, row) {
       : was[key]}`), "and");
 }
 
-/** The question about another row of the same person on the same day. */
+/** The question about another row of the same person on the same day. A second
+ * visa is none: it comes in, and [pi.samePassport] says which the first is. */
 function questionFor(service, f, others) {
   const other = others.find(({ row }) => row.state !== "rejected" &&
     (service !== "umrah" || !f.travelDate || !row.fields.travelDate));
   if (!other) return "";
   const { fields = {}, posting } = other.row;
-  const what = { visa: "visaType", ticket: "sector", hotel: "hotel",
+  const what = { ticket: "sector", hotel: "hotel",
     transport: "pickup", umrah: "package", tour: "destination" }[service];
   const day = fields[service === "hotel" ? "checkIn"
     : service === "transport" ? "date" : "travelDate"];
@@ -778,7 +811,7 @@ function keptCost(service, old, fields) {
  *   invoices   Map of number to the invoice a stored row is marked with
  *   day, noRate   the rates of the day by currency (`ratesOn`), and the
  *              server's words where there is none
- *   today, at, who, nameOf
+ *   today, at, who, nameOf, source
  */
 function plan(book, ctx) {
   const rows = [];
@@ -842,7 +875,7 @@ function plan(book, ctx) {
       const mine = inFile.get(service);
       const now = whole(service, fields);
       row.key = read.errors.length ? "" : keyOf(service, fields);
-      const again = row.key && mine.exact(row.key);
+      const again = row.key && mine.exact(now);
       const [like] = row.key && !again ? mine.alike(now) : [];
       if (again || like) {
         const apart = like ? telling(service, now,
@@ -909,19 +942,24 @@ function plan(book, ctx) {
       if (marked) row.waits.push(marked);
     }
   }
-  const groups = new Map([...stored.keys()].map((service) => [service,
-    pi.groupGuests(service, ctx.stored.get(service) || [])]));
+  const others = new Map([...stored.keys()].map((service) => {
+    const docs = ctx.stored.get(service) || [];
+    return [service, { group: pi.groupGuests(service, docs),
+      visas: pi.samePassport(service, docs) }];
+  }));
   for (const row of rows) {
     if (row.status) continue;
-    const others = stored.get(row.service).asked(whole(row.service, row.fields))
-      .filter((d) => !taken.has(d.id));
-    const question = questionFor(row.service, whole(row.service, row.fields),
-      others);
-    const group = row.old ? [] : groups.get(row.service).note(row);
-    for (const n of [...(question ? [question] : []), ...group]) {
+    const f = whole(row.service, row.fields);
+    const question = questionFor(row.service, f, stored.get(row.service)
+      .asked(f).filter((d) => !taken.has(d.id)));
+    const { group, visas } = others.get(row.service);
+    for (const n of [...(question ? [question] : []),
+      ...(row.old ? [] : group.note(row)), ...visas.note(row, row.id)]) {
       row.notes.push(n);
       row.facts.push(n);
     }
+    visas.add(row.id, { fields: row.fields, state: "imported", line: row.line,
+      source: ctx.source, fullImport: { tab: row.tab } });
   }
   return withAccounts(rows, ctx);
 }
@@ -1219,6 +1257,7 @@ function toStore(r, { who, at, batch, source }) {
     ? { ...data, ...(was.postError ? { postError: null } : {}),
       editedBy: who.email, editedAt: at }
     : { service, batch, line: r.line, source, agentId: "", agentName: "",
+      came: sp.cameAs(service, whole(service, r.fields)),
       importedBy: who.email, importedAt: at, posting: null, ...data } };
 }
 

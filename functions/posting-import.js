@@ -17,7 +17,7 @@
 "use strict";
 
 const sp = require("./service-posting.js");
-const { companyToday } = require("./visa-travel.js");
+const { companyToday, datesOf } = require("./visa-travel.js");
 
 const { NOTHING, clip, flat, norm } = sp;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
@@ -153,7 +153,7 @@ const dayWas = (raw) => sp.sheetDate(raw, 1) ?? raw;
 /**
  * Who a row was until 22 December: the `key` it had when it was a good
  * one, and what it was known by when it failed its checks. Read from the
- * cells as they stand, by the columns that were read then.
+ * cells as they stand, by the columns that were read then (`facts`).
  */
 function identityWas(service, at, line, duplicate) {
   const s = sp.serviceOf(service);
@@ -165,7 +165,7 @@ function identityWas(service, at, line, duplicate) {
   // Until then a count that could not be read was a 0.
   const now = sp.counted(service, read.fields);
   const facts = Object.fromEntries(fields.map((f) => [f.key, now[f.key]]));
-  return { key: read.errors.length ? "" : (s.keyWas || s.key)(facts),
+  return { facts, key: read.errors.length ? "" : (s.keyWas || s.key)(facts),
     failed: `failed|${duplicate ? "dup|" : ""}${JSON.stringify(facts)}` };
 }
 
@@ -243,24 +243,40 @@ const posted = (row) => !!(row.posting && row.posting.invoice);
 
 /**
  * The stored rows of a service, [docs] being [{ id, row }], to find the one
- * a row of a sheet is: by the identity it has now, by the one it had until
- * 22 December, and, for one that failed its checks, by all it says. A row
- * that was corrected since is found by its present key, whatever it was
- * stored under, so the same sheet never makes it twice.
+ * a row of a sheet is: by who it is, by who it was when it came in, by the
+ * identity rows had until 22 December, and, for one that failed its checks,
+ * by all it says. A row that was corrected since is still the one its sheet
+ * made, so the same sheet never makes it twice; but it does not answer for
+ * the person who really holds the number it was typed with.
  */
 function storedRows(service, docs) {
   const s = sp.serviceOf(service);
   const byId = new Map();
-  const byKey = new Map();
+  const by = new Map();
+  const file = (kind, key, x) => key &&
+    by.set(`${kind}|${key}`, [...(by.get(`${kind}|${key}`) || []), x]);
   const add = (id, row) => {
-    byId.set(id, { id, row });
-    if (row.key && row.state === "imported") {
-      byKey.set(row.key, [...(byKey.get(row.key) || []), { id, row }]);
-    }
+    const x = { id, row };
+    byId.set(id, x);
+    file("came", row.came, x);
+    if (row.state === "imported") file("key", row.key, x);
   };
   for (const d of docs) add(d.id, d.row || {});
-  const under = (key) => (key ? [byId.get(sp.rowId(service, key)),
-    ...(byKey.get(key) || [])].filter(Boolean) : []);
+  /** The rows of [key] that are the booking [r], now or as it came in. */
+  const under = (key, r) => {
+    if (!key) return [];
+    const x = byId.get(sp.rowId(service, key));
+    const corrected = !!x && !!x.row.key && x.row.key !== key;
+    const facts = [r.fields, r.was.facts];
+    const now = [...(x && !corrected ? [x] : []),
+      ...(by.get(`key|${key}`) || [])].filter((y) =>
+      facts.some((f) => !sp.isApart(service, y.row, f)));
+    // Without `came` its name has to say so, or the name is in the key.
+    const name = flat(r.fields.name);
+    const his = corrected && !x.row.came &&
+      (flat((x.row.fields || {}).name) === name || flat(key).includes(name));
+    return [...now, ...(his ? [x] : [])];
+  };
   /** The id a row of a sheet is stored under. */
   const idOf = (r) => (r.key && !r.duplicate
     ? sp.freeId(service, r.fields, (id) => byId.has(id))
@@ -268,14 +284,49 @@ function storedRows(service, docs) {
   const find = (r) => {
     const failed = byId.get(sp.rowId(service, r.was.failed));
     // A row that is in the file twice is not the row it repeats.
-    const all = [...(r.duplicate ? [] : [...under(r.key),
-      ...(r.was.key === r.key ? [] : under(r.was.key).filter((x) =>
+    const all = [...(r.duplicate ? [] : [
+      ...(by.get(`came|${r.key && sp.cameAs(service, r.fields)}`) || []),
+      ...under(r.key, r),
+      ...(r.was.key === r.key ? [] : under(r.was.key, r).filter((x) =>
         !s.sameWas || s.sameWas(x.row.fields || {}, r.fields)))]),
     ...(failed ? [failed] : [])];
     return all.find((x) => posted(x.row)) ||
       all.find((x) => x.row.state === "imported") || all[0] || null;
   };
   return { add, find, idOf };
+}
+
+/** Where the stored [row] is found, in words: its invoice, or its sheet. */
+const whereOf = ({ posting, line, source, fullImport }) => (posting &&
+  posting.invoice) || `row ${line} of ${fullImport && fullImport.tab
+  ? `the ${clip(fullImport.tab, 40)} tab of ` : ""}${clip(source, 80) ||
+  "an earlier sheet"}`;
+
+/**
+ * A visa is one trip, so the same passport on another travel date comes in as
+ * a second visa. Which one the first is, is said on it: [docs] are the stored
+ * rows, and the rows of a sheet are added as they come.
+ */
+function samePassport(service, docs) {
+  const by = new Map(); // passport -> the rows it stands on
+  const add = (id, row) => {
+    const of = flat((row.fields || {}).passportNumber);
+    if (service !== "visa" || row.state !== "imported" || !of) return;
+    by.set(of, [...(by.get(of) || []), { id, row, date: datesOf(row).departure }]);
+  };
+  for (const d of docs) add(d.id, d.row || {});
+  /** [own] is the stored row that this one completes: no other visa. */
+  return { add, note: ({ fields: f }, own = "") => {
+    const [other] = (by.get(flat(f.passportNumber)) || [])
+      .filter(({ id }) => id !== own).sort((a, b) =>
+        posted(b.row) - posted(a.row) || (a.date < b.date ? 1 : -1));
+    if (!other) return [];
+    const { row, date } = other;
+    const type = sp.visaKind(row.fields.visaType);
+    return [`Same passport as ${whereOf(row)}, ${type === sp.visaKind(f.visaType)
+      ? "" : `${clip(row.fields.visaType, 40)}, `}${date
+      ? `travel ${dayWords(date)}` : "no travel date"}.`];
+  } };
 }
 
 /**
@@ -514,6 +565,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
   const stored = storedRows(service, docs);
   const trips = secondTrips(service, docs);
   const group = groupGuests(service, docs);
+  const visas = samePassport(service, docs);
   const [nameField] = sp.serviceOf(service).fields;
   const count = { total: sheet.rows.length, valid: 0, invalid: 0,
     duplicates: 0 };
@@ -533,7 +585,8 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     const notes = already ? [] : [...r.notes,
       ...(agencies.has(flat(r.fields.name)) ? [`${nameField.label} is an ` +
         "agent's name. Is this the traveller?"] : []),
-      ...(state === "imported" ? [...trips.note(r), ...group.note(r)] : [])];
+      ...(state === "imported" ? [...trips.note(r), ...group.note(r),
+        ...visas.note(r)] : [])];
     if (already) count.duplicates++;
     else if (errors.length) count.invalid++;
     else count.valid++;
@@ -544,6 +597,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     const mine = party && state === "imported";
     const row = { service, batch, line: r.line, key: r.key, fields: r.fields,
       errors, notes, state, source,
+      ...(state === "imported" ? { came: sp.cameAs(service, r.fields) } : {}),
       agentId: mine ? party.id : "", agentName: mine ? party.name : "",
       ...(mine ? { allocatedBy: who.email, allocatedAt: at } : {}),
       importedBy: who.email, importedAt: at, posting: null };
@@ -551,6 +605,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     // The next rows of the sheet are held against this one too.
     stored.add(id, row);
     trips.add(row);
+    visas.add(id, row);
     writes.push([id, row]);
   }
   return { count, rows, writes };
@@ -563,8 +618,8 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
 const notesNow = ({ notes, fields }) => notes.filter((n) =>
   !(Number(fields.salePkr) > 0 && String(n).startsWith("Sale ")));
 
-module.exports = { groupGuests, CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
-  unreadColumns, dayFirst,
+module.exports = { CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
+  unreadColumns, dayFirst, groupGuests, samePassport, whereOf,
   dayWords, storedRows, keyOf, codeKey, accountFinder, choicesOf, namesOthers,
   accountsNamed, publicAccount, severalNotes, readMemory, remember,
   agencyNames, importRows, notesNow };

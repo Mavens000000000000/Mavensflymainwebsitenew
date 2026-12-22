@@ -127,6 +127,8 @@ const spaced = (...parts) => parts.map((x) => clip(x, 200)).filter(Boolean)
  * `template`: the sheet staff download, in this order; Agent stands last,
  * so that nobody writes the agency into the traveller's name.
  * `need`: "To fill in later"; of a pair one is enough.
+ * `key`: what a row is known by, and stored under. `apart`: when two rows of
+ * one key are two bookings all the same.
  * `table`, `line`: what the lists show of a row (see [columnsOf]).
  */
 const SERVICES = {
@@ -170,6 +172,11 @@ const SERVICES = {
     table: ["name", "passportNumber", "visaType", "gender", "travelDate"],
     line: ["passportNumber", "visaType"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
+    // A visa is one trip: the same passport on another travel date is a second
+    // visa. Without a date it is taken for the same one. Until 22 December a
+    // second one read "Already imported".
+    apart: (a, b) => !!a.travelDate && !!b.travelDate &&
+      a.travelDate !== b.travelDate,
     // "Umrah Visa" is not "Umrah Visa visa".
     title: (f) => `${/visa\s*$/i.test(String(f.visaType)) ? f.visaType : `${f.visaType} visa`} — ${f.name}`,
   },
@@ -230,17 +237,14 @@ const SERVICES = {
     need: ["city", "checkIn", "checkOut"],
     table: ["name", "hotel", "checkIn", "checkOut", "confirmationNumber"],
     line: ["hotel", "checkIn", "checkOut", "nights", "rooms", "guests"],
-    // A group stays under one confirmation number: each guest is a row. Until
-    // 22 December the number alone was the row, and nine of ten guests were
-    // "in the file twice".
     key: (f) => f.confirmationNumber
-      ? `c:${f.confirmationNumber.toUpperCase()}|${flat(f.name)}|${f.checkIn}`
-      : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
-    keyWas: (f) => f.confirmationNumber
       ? `c:${f.confirmationNumber.toUpperCase()}`
       : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
-    sameWas: (stored, f) => flat(stored.name) === flat(f.name) &&
-      (!stored.checkIn || !f.checkIn || stored.checkIn === f.checkIn),
+    // A group stays under one confirmation number: each guest is a row, and so
+    // is each of his stays. Until 22 December nine of ten guests were "in the
+    // file twice".
+    apart: (a, b) => flat(a.name) !== flat(b.name) ||
+      (!!a.checkIn && !!b.checkIn && a.checkIn !== b.checkIn),
     title: (f) => `${[f.hotel, f.city].filter(Boolean).join(", ")} — ${f.name}`,
     // How a line without a city was written until 22 December.
     titleWas: (f) => `${f.hotel}, ${f.city} — ${f.name}`,
@@ -702,7 +706,7 @@ function parseTable(service, table, prepare) {
     return { ok: false, error:
       `The heading row has no column for: ${missing.map((f) => f.label).join(", ")}. Start from the template.` };
   }
-  const seen = new Set();
+  const seen = new Map();
   const rows = [];
   let examples = 0;
   for (let r = 1; r < t.length; r++) {
@@ -720,8 +724,10 @@ function parseTable(service, table, prepare) {
     const said = prepare ? prepare(values, line) : [];
     const { fields, errors, notes = [] } = cleanRow(service, values);
     const key = errors.length ? "" : s.key(fields);
-    const duplicate = !!key && seen.has(key);
-    if (key) seen.add(key);
+    const before = seen.get(key) || [];
+    const duplicate = !!key &&
+      before.some((f) => !isApart(service, { fields: f }, fields));
+    if (key && !duplicate) seen.set(key, [...before, fields]);
     rows.push({ line: r + 1, fields, errors, notes: [...said, ...notes],
       key, duplicate });
   }
@@ -737,22 +743,62 @@ function parseTable(service, table, prepare) {
 const rowId = (service, key) => crypto.createHash("sha1")
   .update(`${service}|${key}`).digest("hex").slice(0, 32);
 
+/** A visa type as two of them are compared: "Umrah Visa" is "Umrah". */
+const visaKind = (v) => flat(String(v == null ? "" : v)
+  .replace(/\bvisas?\b/gi, " ")) || flat(v);
+
+/** Which field says the day of a booking. */
+const DAY = { visa: "travelDate", ticket: "travelDate", hotel: "checkIn",
+  transport: "date", umrah: "travelDate", tour: "travelDate" };
+
 /**
- * The document a new row with [fields] is stored under: the one it would have
- * had until 22 December, so that every version of the server knows it again,
- * else by who it is now, and, when somebody else has that name too (the row
- * that came in under it was corrected since), by all it says. [taken] knows
- * which names are used.
+ * Every travel date the visa [row] has or had: tracking writes each change
+ * down. The sheet it came from still says the first one.
+ */
+function travelDates(row) {
+  const { fields, travel } = row;
+  const was = [((travel || {}).history || [])].flat()
+    .filter((h) => h && h.action === "dates").flatMap(({ text }) => {
+      const days = String(text).match(/\d{2} [A-Z][a-z]{2} \d{4}|—/g) || [];
+      // "Travel dates changed from 10 Jan 2027 to — to 12 Jan 2027 to —"
+      return [days[0], / changed from /.test(text) ? days[2] : ""];
+    });
+  return [...new Set([datesOf(row).departure, (fields || {}).travelDate,
+    ...was.map((d) => sheetDate(d))])].filter(Boolean);
+}
+
+/**
+ * Whether the stored [row] and one with [fields], which have one key, are two
+ * bookings all the same (`apart` of the service).
+ */
+function isApart(service, row, fields) {
+  const { apart } = serviceOf(service);
+  const had = row.fields || {};
+  const dates = service === "visa" ? travelDates(row) : [];
+  return !!apart && (dates.length ? dates : [had.travelDate]).every((d) =>
+    apart({ ...had, travelDate: d }, fields));
+}
+
+/**
+ * Who a row was when it came in, kept with it: when its sheet comes again it
+ * is known by this, whatever was corrected in it since.
+ */
+const cameAs = (service, fields) => [serviceOf(service).key(fields),
+  fields.name, fields[DAY[service]]].map(flat).join("|");
+
+/**
+ * The document a new row with [fields] is stored under: named by its key or,
+ * when another booking of that key has the name, by all it says. [taken]
+ * knows which names are used.
  */
 function freeId(service, fields, taken) {
-  const s = serviceOf(service);
-  const all = `${s.key(fields)}|${JSON.stringify(fields)}`;
-  for (const key of [(s.keyWas || s.key)(fields), s.key(fields), all]) {
-    if (!taken(rowId(service, key))) return rowId(service, key);
+  const key = serviceOf(service).key(fields);
+  const all = `${key}|${JSON.stringify(fields)}`;
+  let id = rowId(service, key);
+  for (let n = 1; taken(id); n++) {
+    id = rowId(service, n === 1 ? all : `${all}|${n}`);
   }
-  let n = 2;
-  while (taken(rowId(service, `${all}|${n}`))) n++;
-  return rowId(service, `${all}|${n}`);
+  return id;
 }
 
 /** What the customer owes on an invoice (same sum as the console). */
@@ -1901,7 +1947,8 @@ function deleteDecisions(entries, who) {
 module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   columnsOf, norm,
   sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
-  rowId, freeId, statuses, postBlock,
+  rowId, freeId, isApart, cameAs, travelDates, visaKind, DAY, statuses,
+  postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withNights, typedOver, notesLeft, marksOn, sameNote, costPricing, atNewPrice,

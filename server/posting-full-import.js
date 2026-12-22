@@ -93,7 +93,7 @@ async function look(db, who, body, { lists, isOwner }) {
     vendors: { list: vendors, remembered: memory.vendors,
       choices: pi.choicesOf(body.vendors), tabs: body.tabVendor },
     reasons: body.roeReasons, stored: new Map(stored), invoices, day, noRate,
-    today, at: new Date().toISOString(), who,
+    today, at: new Date().toISOString(), who, source: sp.clip(body.source, 120),
     nameOf: (email) => names.get(email) || email || "" });
   return planned.error ? planned : { book, planned, day, today };
 }
