@@ -62,6 +62,37 @@ class MissingTravelDatesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final button = actionLabel != null && onAction != null
+        ? FilledButton(
+            onPressed: onAction,
+            style: FilledButton.styleFrom(backgroundColor: cc.error),
+            child: Text(actionLabel!),
+          )
+        : null;
+    final words = Row(children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
+        child: const Icon(Icons.warning_amber_rounded,
+            size: 27, color: Colors.white),
+      ),
+      const SizedBox(width: 12),
+      Text('$count',
+          style: AppType.h2(color: cc.error).copyWith(
+              fontSize: 28,
+              height: 1,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()])),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(
+          message,
+          style: AppType.body(color: cc.textPrimary)
+              .copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+    ]);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
@@ -69,36 +100,24 @@ class MissingTravelDatesBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.error, width: 2),
       ),
-      child: Row(children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
-          child: const Icon(Icons.warning_amber_rounded,
-              size: 27, color: Colors.white),
-        ),
-        const SizedBox(width: 12),
-        Text('$count',
-            style: AppType.h2(color: cc.error).copyWith(
-                fontSize: 28,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()])),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            message,
-            style: AppType.body(color: cc.textPrimary)
-                .copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        if (actionLabel != null && onAction != null)
-          FilledButton(
-            onPressed: onAction,
-            style: FilledButton.styleFrom(backgroundColor: cc.error),
-            child: Text(actionLabel!),
-          ),
-      ]),
+      // On a phone the button took the width and the sentence was
+      // left one letter to a line; there it goes under the words.
+      child: LayoutBuilder(builder: (context, box) {
+        if (button == null) return words;
+        if (box.maxWidth >= 560) {
+          return Row(children: [
+            Expanded(child: words),
+            const SizedBox(width: 12),
+            button,
+          ]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              words,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: button),
+            ]);
+      }),
     );
   }
 }

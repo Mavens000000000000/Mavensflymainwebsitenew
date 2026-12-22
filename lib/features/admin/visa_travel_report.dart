@@ -267,8 +267,10 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                         height: 1.1,
                         fontFeatures: const [FontFeature.tabularFigures()])),
                 const SizedBox(height: 2),
+                // "Returning within 7 days" ended in dots in a 148 px
+                // card; two lines say it whole.
                 Text(label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.bodySmall(color: cc.textTertiary)
                         .copyWith(fontSize: 11.5)),

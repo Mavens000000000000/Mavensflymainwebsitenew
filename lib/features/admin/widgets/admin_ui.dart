@@ -483,6 +483,10 @@ class SectionToolbar extends StatelessWidget {
         Row(children: [
           Flexible(
               child: Text(title,
+                  // Two lines on a phone: with ellipsis alone the
+                  // engine keeps ONE line, and "Visa Travel & Return
+                  // Tracking" ended in dots at 390.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   // h2 is 32px — a hero size, and it sat at the top of
                   // every section in the console pushing the first row
