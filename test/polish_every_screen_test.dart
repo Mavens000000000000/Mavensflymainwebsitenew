@@ -81,6 +81,7 @@ import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 import 'support/console_look.dart';
 import 'support/made_up_bills.dart';
+import 'support/made_up_days.dart';
 import 'support/test_output.dart';
 
 // ── who is signed in ────────────────────────────────────────────────
@@ -157,7 +158,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't1',
       voucher: VoucherType.sale,
-      date: DateTime(2026, 12, 20),
+      date: madeUpDay(-2),
       debitAccountId: kAccountsReceivableId,
       creditAccountId: 'sales_visas',
       amountPkr: 215730,
@@ -168,11 +169,11 @@ final _txns = <FinTxn>[
           'Invoice MF-INV-20261220-0001 · Umrah visas x6 · ZZ Noor Travels '
           'group of six travelling 24 Dec, returning 8 Jan',
       createdBy: 'zz.accounts@example.test',
-      createdAt: DateTime(2026, 12, 20)),
+      createdAt: madeUpDay(-2)),
   FinTxn(
       id: 't2',
       voucher: VoucherType.bill,
-      date: DateTime(2026, 12, 20),
+      date: madeUpDay(-2),
       debitAccountId: 'cost_visas',
       creditAccountId: 'payable_vendors',
       amountPkr: 7315,
@@ -192,7 +193,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't3',
       voucher: VoucherType.receipt,
-      date: DateTime(2026, 12, 21),
+      date: madeUpDay(-1),
       debitAccountId: 'cash',
       creditAccountId: kAccountsReceivableId,
       amountPkr: 100000,
@@ -214,7 +215,7 @@ InvoiceDoc _invoice(String id, String number, String name,
       dept: 'sales',
       status: status,
       items: const [InvoiceItem(title: 'Hotel · Makkah · 4 nights', unitPkr: 45000)],
-      createdAt: DateTime.utc(2026, 12, 18),
+      createdAt: madeUpDay(-4),
     );
 
 final _invoices = <InvoiceDoc>[
@@ -279,7 +280,7 @@ final _groupTickets = <GroupTicket>[
       costPrice: 150000,
       sellingPrice: 185000,
       notes: 'Group departure, baggage 30 kg, meals included',
-      createdAt: DateTime(2026, 12, 1)),
+      createdAt: madeUpDay(-21)),
 ];
 
 const _staffList = <StaffMember>[
@@ -311,17 +312,15 @@ const _noDesk = DeskMetrics(
 
 Map<String, dynamic> _visaRow(String id, String name, String status,
         String label,
-        {String departure = '2026-12-24',
-        String ret = '2027-01-08',
-        int remaining = 10,
+        {int remaining = 10,
         String remainingText = '10 Days Remaining'}) =>
     {
       'id': id,
       'name': name,
       'passportNumber': 'ZZ000000$id',
       'visaType': 'Umrah',
-      'departure': departure,
-      'return': ret,
+      'departure': madeUpDate(2),
+      'return': madeUpDate(17),
       'plannedDays': 20,
       'remainingDays': remaining,
       'remaining': remainingText,
@@ -341,8 +340,8 @@ class _VisaApi implements VisaTravelApi {
               '2', 'ZZ Bina Overdue', 'overdue', 'Return Overdue',
               remaining: -3, remainingText: '3 Days Overdue')),
         ],
-        today: '2026-12-22',
-        generatedAt: '2026-12-22T05:00:00.000Z',
+        today: madeUpDate(0),
+        generatedAt: madeUpStamp(0, 5),
         canEdit: true,
         canSeePosting: false,
       );
@@ -443,7 +442,7 @@ class _RatesApi implements ServiceRatesApi {
   @override
   Future<RateSheet> sheet(String kind) async => RateSheet.fromMap({
         'canEdit': true,
-        'today': '2026-12-22',
+        'today': madeUpDate(0),
         'fields': [
           {'key': 'name', 'label': 'Hotel Name', 'type': 'text', 'required': true},
           {'key': 'city', 'label': 'City', 'type': 'text', 'required': true},
@@ -463,7 +462,7 @@ class _RatesApi implements ServiceRatesApi {
                   'b2bAdult': 380,
                   'currency': 'SAR',
                   'standing': 'Current',
-                  'rateUpdatedAt': '2026-12-12T05:00:00.000Z',
+                  'rateUpdatedAt': madeUpStamp(-10, 5),
                   'updatedByName': 'ZZ Admin',
                 },
               ],
@@ -490,9 +489,9 @@ class _RatesApi implements ServiceRatesApi {
 
 class _CatalogueApi implements CatalogueApi {
   @override
-  Future<Catalogue> load() async => const Catalogue(
-      can: {'manage': true, 'publish': true, 'upload': true},
-      today: '2026-12-22');
+  Future<Catalogue> load() async => Catalogue(
+      can: const {'manage': true, 'publish': true, 'upload': true},
+      today: madeUpDate(0));
   @override
   Future<String> save(RateContent content, {String id = ''}) async => 'x';
   @override
