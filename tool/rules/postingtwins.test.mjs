@@ -325,6 +325,13 @@ console.log('\n3. a sheet that knows more');
     && like.words === 'Looks like the booking of row 2 of ticket-dec.xlsx (Test Traveller Three, PNR ZZAAAA, 10 Feb 2027) or row 3 of ticket-dec.xlsx (Test Traveller Three, PNR ZZBBBB, 10 Feb 2027). Which one is it, or is it a new one?', like);
   const picked = await w.bring('ticket', three, { answers: { 2: b }, dryRun: true });
   check('the answer may be the second one: it is that one that is filled in', picked.rows[0].like.answer === b && picked.rows[0].already === 'Fills in row 3 of ticket-dec.xlsx.' && same(picked.fills.map((x) => x.id), [b]), picked.rows[0]);
+  const one = await w.bring('ticket', three, { answers: { 2: a }, dryRun: true });
+  // Between the check and the import somebody brings in a row that looks more like it: "fill" would mean that one now.
+  w.put('postingRows/since', { ...w.row(a), fields: { ...w.row(a).fields, sector: 'LHE-JED' }, came: [] });
+  const [word, id2] = [await w.bring('ticket', three, { answers: { 2: 'fill' }, dryRun: true }), await w.bring('ticket', three, { answers: { 2: a }, dryRun: true })];
+  w.db.store.delete('postingRows/since');
+  check('the id of the first one is an answer too, and still means that one when another row has come in since', one.rows[0].like.answer === 'fill' && same(one.fills.map((x) => x.id), [a])
+    && same(word.fills.map((x) => x.id), ['since']) && id2.rows[0].like.id === 'since' && id2.rows[0].like.answer === a && same(id2.fills.map((x) => x.id), [a]), [one.rows[0].like, word.fills, id2.rows[0].like, id2.fills]);
   const two = await w.bring('ticket', three, { answers: { 2: 'new' } });
   const made = w.rows().find((r) => r.fields.ticketNumber === '1570000000003');
   check('"A new one" beside two that may be it: it is another one than both', two.count.valid === 1 && same([...made.apart].sort(), [a, b].sort()) && / and row 3 of /.test(made.history[0].words), made);
