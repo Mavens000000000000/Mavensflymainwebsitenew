@@ -18,6 +18,7 @@ import 'package:mavensfly/data/cms_providers.dart';
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/management_reports.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
@@ -27,6 +28,7 @@ import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/admin_reconcile.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/general_ledger.dart';
+import 'package:mavensfly/features/admin/reports_hub.dart';
 
 import 'support/test_output.dart';
 
@@ -255,6 +257,46 @@ final _docSettings = <String, dynamic>{
   'signatureLabel': 'Authorised signatory',
 };
 
+/// The Reports dashboard with no server-run reports: only its own cards.
+class _NoReports implements ManagementReportsApi {
+  @override
+  Future<List<ReportInfo>> catalog() async => const [];
+  @override
+  Future<ReportResult> run(String report,
+          {Map<String, String> filters = const {},
+          String sortKey = '',
+          bool ascending = false,
+          int page = 1,
+          int pageSize = 50}) async =>
+      throw const ReportFailure('No reports in this test.');
+  @override
+  Future<(String, String)> export(String report,
+          {Map<String, String> filters = const {},
+          String sortKey = '',
+          bool ascending = false}) async =>
+      ('x.csv', '');
+  @override
+  Future<ReportResult> exportAll(String report,
+          {Map<String, String> filters = const {},
+          String sortKey = '',
+          bool ascending = false}) =>
+      run(report);
+  @override
+  Future<Map<String, dynamic>> summary() async => const {};
+  @override
+  Future<List<ReportView>> views() async => const [];
+  @override
+  Future<void> saveView(
+      {String id = '',
+      required String name,
+      required String report,
+      required Map<String, String> filters,
+      String frequency = 'none',
+      String emails = ''}) async {}
+  @override
+  Future<void> deleteView(String id) async {}
+}
+
 // ── Harness ─────────────────────────────────────────────────────────────
 
 final _stage = Platform.environment['POLISH_STAGE'] ?? 'after';
@@ -305,6 +347,7 @@ Widget _scope(Widget home) =>
         pricingSettingsProvider.overrideWith((ref) => Stream.value(_pricing)),
         docSettingsProvider
             .overrideWith((ref) => Stream.value(_docSettings)),
+        managementReportsProvider.overrideWithValue(_NoReports()),
       ],
       child: RepaintBoundary(
         key: const ValueKey('shot'),
@@ -364,6 +407,19 @@ Finder get _closeDoor => find.byWidgetPredicate((w) {
 const _widths = [1280.0, 390.0, 360.0];
 
 void main() {
+  testWidgets('voucher register at 1024: the type tag and the reference '
+      'are read in full', (t) async {
+    await _mount(t, const VouchersScreen(), 1024);
+    expect(find.byKey(const ValueKey('voucher-table')), findsOneWidget);
+    for (final text in ['CUSTOMER RECEIPT', 'MF-INV-20261218-0001-COST-1']) {
+      expect(
+          t.renderObject<RenderParagraph>(find.text(text)).didExceedMaxLines,
+          isFalse,
+          reason: '$text is cut short at 1024');
+    }
+    await _check(t, 'vouchers', 1024);
+  });
+
   for (final width in _widths) {
     final w = width.round();
 
@@ -395,7 +451,33 @@ void main() {
         expect(t.getSize(find.byKey(const ValueKey('report-table'))).width,
             lessThanOrEqualTo(640));
       }
+      // On a phone the balance sits under the account name.
+      final inDialog = find.byType(AlertDialog);
+      if (width < 560) {
+        expect(
+            t
+                .getTopLeft(find.descendant(
+                    of: inDialog, matching: find.text('Rs 2,520,000')))
+                .dy,
+            greaterThan(t
+                .getBottomLeft(find.descendant(
+                    of: inDialog, matching: find.textContaining('— Ledger')))
+                .dy));
+      }
       await _check(t, 'account-ledger-popup', width);
+      await t.tap(find.text('Close').last);
+      await _settle(t);
+
+      // The Accounts Receivable ledger carries the long narration: it
+      // wraps, and the five columns still fit the 640 px window.
+      await t.tap(find.byKey(const ValueKey('account-row-ar')));
+      await _settle(t);
+      expect(find.textContaining('passports ZZ0000001'), findsOneWidget);
+      if (width >= 1000) {
+        expect(t.getSize(find.byKey(const ValueKey('report-table'))).width,
+            lessThanOrEqualTo(640));
+      }
+      await _check(t, 'account-ledger-popup-ar', width);
       await t.tap(find.text('Close').last);
       await _settle(t);
 
@@ -444,6 +526,12 @@ void main() {
     testWidgets('statements at $w: the list, an agent statement, an entry',
         (t) async {
       await _mount(t, const PartyStatementsScreen(), width);
+      expect(
+          t
+              .renderObject<RenderParagraph>(
+                  find.textContaining('tap for statement'))
+              .didExceedMaxLines,
+          isFalse);
       await _check(t, 'statements-list', width);
       await t.tap(find.text('B2B Agents'));
       await _settle(t);
@@ -469,6 +557,26 @@ void main() {
               .renderObject<RenderParagraph>(find.text('CUSTOMER RECEIPT'))
               .didExceedMaxLines,
           isFalse);
+      // A cost reference is read whole in the register table, and a
+      // narration is read whole on a phone card.
+      if (width >= 600) {
+        expect(
+            t
+                .renderObject<RenderParagraph>(
+                    find.text('MF-INV-20261218-0001-COST-1'))
+                .didExceedMaxLines,
+            isFalse);
+      }
+      // (The table keeps a narration to one line; it opens whole in the
+      // popup. The card has no popup-sized room to hide it in.)
+      if (width < 600) {
+        expect(
+            t
+                .renderObject<RenderParagraph>(
+                    find.textContaining('passports ZZ0000001'))
+                .didExceedMaxLines,
+            isFalse);
+      }
       await _check(t, 'vouchers', width);
 
       // New Voucher first: the register scrolls as one list, toolbar
@@ -490,6 +598,8 @@ void main() {
       expect(find.byKey(const ValueKey('voucher-detail-dialog')),
           findsOneWidget);
       expect(_closeDoor, findsWidgets);
+      expect(find.byKey(const ValueKey('voucher-detail-ref')),
+          width < 560 ? findsOneWidget : findsNothing);
       await _check(t, 'voucher-view-popup', width);
       await t.tap(find.descendant(
           of: find.byKey(const ValueKey('voucher-detail-dialog')),
@@ -538,6 +648,21 @@ void main() {
           find.widgetWithText(TextField, 'Quotation terms & conditions'));
       expect(terms.decoration?.alignLabelWithHint, isTrue);
       await _check(t, 'document-branding', width);
+    });
+
+    testWidgets('reports dashboard at $w', (t) async {
+      await _mount(
+          t,
+          ReportsHubScreen(
+              onOpenSection: (_) {}, canOpenSection: (_) => true),
+          width);
+      expect(find.text('Party Statements'), findsOneWidget);
+      // Where only one card fits a row it takes the whole width.
+      final card = find.byKey(const ValueKey('report-Statements'));
+      if (width < 600) {
+        expect(t.getSize(card).width, greaterThan(width - 60));
+      }
+      await _check(t, 'reports-hub', width);
     });
 
     testWidgets('journal entry at $w (findings only)', (t) async {
