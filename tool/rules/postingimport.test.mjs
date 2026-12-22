@@ -514,6 +514,11 @@ console.log('\n4. whose account a name means');
   check('and it always fits into one record: of very long names it keeps fewer, the newest and the CEO\'s', Buffer.byteLength(JSON.stringify(full)) < 1000000
     && full.agents.length > 300 && full.agents[0].key === 'name 0' && full.agents.at(-1).key === long.at(-1).key && full.vendors.at(-1).key === long.at(-1).key,
   `${full.agents.length} and ${full.vendors.length} names, ${Buffer.byteLength(JSON.stringify(full))} bytes`);
+  // Whatever stands in it, it never stops an import.
+  w.put('postingSettings/importMap', { agents: [null, 'x', {}, { key: 'sample tours', id: 'AG7', at: 'yesterday' }, { key: 'demo travels' }], vendors: 'none' });
+  const odd = await w.store(HOTEL_DESK, 'hotel', [['Guest name', 'Hotel', 'Agent'], ['Traveller One', 'Sample Tower Makkah', 'Sample Tours'], ['Traveller Two', 'Sample Tower Makkah', 'Demo Travels']], { accounts: { 'demo travels': 'AG1' } });
+  check('a damaged entry in it stops no import, and what is whole is used', odd.status === 200 && same(odd.accounts.map((a) => [a.agentId, a.how, a.by, a.at]), [['AG7', 'remembered', '', ''], ['AG1', 'chosen', '', '']])
+    && same(w.get('postingSettings/importMap').agents.map((x) => x.key), ['sample tours', 'demo travels']), JSON.stringify([odd, w.get('postingSettings/importMap')]));
   w.close();
 }
 

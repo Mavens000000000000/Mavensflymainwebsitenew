@@ -311,6 +311,9 @@ function codeKey(raw) {
   return m ? `${m[1].toUpperCase()}${m[2]}` : flat(raw);
 }
 const plain = (v) => flat(String(v).replace(/[^\p{L}\p{N}]+/gu, " "));
+/** The day in Lahore of the moment [at]; "" when it is none. */
+const dayOf = (at) => (Number.isNaN(Date.parse(at)) ? ""
+  : companyToday(Date.parse(at)));
 
 /**
  * Finds which of [parties] a name on a sheet means: by its code, else by
@@ -341,8 +344,7 @@ function accountFinder(parties, remembered = [], others = []) {
     const m = kept.get(keyOf(sheet));
     const party = m && byId.get(m.id);
     return party ? { ...is(party, "remembered"), by: m.byName || m.by || "",
-      at: m.at ? companyToday(Date.parse(m.at)) : "" }
-      : { ...is(null, ""), several: named };
+      at: dayOf(m.at) } : { ...is(null, ""), several: named };
   };
 }
 
@@ -411,11 +413,13 @@ const MAX_KEPT = 1500;
 const MAX_BYTES = 400000;
 const importMap = (db) => db.collection("postingSettings").doc("importMap");
 const listOf = (v) => (Array.isArray(v) ? v : []);
+/** The whole ones among the stored choices [v]; a damaged one is no choice. */
+const wholeOf = (v) => listOf(v).filter((m) => m && m.key && m.id);
 
 /** What names were chosen to mean before: { agents, vendors }. */
 async function readMemory(db) {
   const d = (await importMap(db).get()).data() || {};
-  return { agents: listOf(d.agents), vendors: listOf(d.vendors) };
+  return { agents: wholeOf(d.agents), vendors: wholeOf(d.vendors) };
 }
 
 /** [list] without its oldest that are not the CEO's, until it fits. */
@@ -444,7 +448,7 @@ function remember(db, who, at, chosen) {
     const next = { ...was };
     let written = 0;
     for (const [kind, list] of given) {
-      const kept = new Map(listOf(was[kind]).map((m) => [m.key, m]));
+      const kept = new Map(wholeOf(was[kind]).map((m) => [m.key, m]));
       for (const { key, sheet, party } of list) {
         const old = kept.get(key);
         if (old && ((old.ceo && !who.owner) || old.id === party.id)) continue;
