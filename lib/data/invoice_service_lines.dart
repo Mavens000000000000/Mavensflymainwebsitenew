@@ -631,9 +631,14 @@ int vehiclesOnInvoiceLine(InvoiceItem item) {
 int costUnitsOnInvoiceLine(InvoiceItem item) =>
     isTransportLine(item) ? vehiclesOnInvoiceLine(item) : personsOnInvoiceLine(item);
 
-/// True for a hotel service line.
+/// True for a hotel service line: it carries a stay (check-in and
+/// check-out), or it says Hotel first. A transfer to a hotel, and a
+/// package with the word in its name, are not hotel lines.
 bool isHotelLine(InvoiceItem item) =>
-    item.heading.toLowerCase().contains('hotel');
+    !isTransportLine(item) &&
+    ({for (final d in item.details) d.label}
+            .containsAll(const {'Check-in', 'Check-out'}) ||
+        item.heading.toLowerCase().startsWith('hotel'));
 
 /// The travellers named on a line, in order: the Traveller N facts
 /// a service form stored, or the one Passenger of a ticket line.
@@ -675,10 +680,28 @@ int roomsOnInvoiceLine(InvoiceItem item) {
   return n < 1 ? 1 : n;
 }
 
-/// Nights a hotel line is for (1 when not stated).
+/// Nights a hotel line is for: its Nights, else the days between its
+/// Check-in and Check-out (a Posting Center line writes only those);
+/// 1 when neither is stated.
 int nightsOnInvoiceLine(InvoiceItem item) {
   final n = _factCount(item, 'Nights');
-  return n < 1 ? 1 : n;
+  if (n > 0) return n;
+  DateTime? day(String label) {
+    for (final d in item.details) {
+      if (d.label != label) continue;
+      final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(d.value.trim());
+      if (m != null) {
+        return DateTime.utc(
+            int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+      }
+    }
+    return null;
+  }
+
+  final from = day('Check-in'), to = day('Check-out');
+  if (from == null || to == null) return 1;
+  final days = to.difference(from).inDays;
+  return days < 1 ? 1 : days;
 }
 
 /// The vehicle working of a transport line:

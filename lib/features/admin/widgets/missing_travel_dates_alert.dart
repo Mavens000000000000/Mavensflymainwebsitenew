@@ -53,12 +53,17 @@ class MissingTravelDatesBanner extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.compact = false,
   });
 
   final int count;
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Sheet Import only (owner, 22 Dec): the banner was too big there
+  /// and pushed the work down. Same red alert, one slim row.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -71,16 +76,16 @@ class MissingTravelDatesBanner extends StatelessWidget {
         : null;
     final words = Row(children: [
       Container(
-        width: 42,
-        height: 42,
+        width: compact ? 30 : 42,
+        height: compact ? 30 : 42,
         decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
-        child: const Icon(Icons.warning_amber_rounded,
-            size: 27, color: Colors.white),
+        child: Icon(Icons.warning_amber_rounded,
+            size: compact ? 19 : 27, color: Colors.white),
       ),
       const SizedBox(width: 12),
       Text('$count',
           style: AppType.h2(color: cc.error).copyWith(
-              fontSize: 28,
+              fontSize: compact ? 20 : 28,
               height: 1,
               fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()])),
@@ -94,7 +99,8 @@ class MissingTravelDatesBanner extends StatelessWidget {
       ),
     ]);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: EdgeInsets.symmetric(
+          horizontal: 14, vertical: compact ? 7 : 11),
       decoration: BoxDecoration(
         color: cc.error.withValues(alpha: cc.dark ? 0.16 : 0.08),
         borderRadius: BorderRadius.circular(AppRadius.md),

@@ -13,6 +13,7 @@ import 'fx_payment_dialog.dart';
 import '../../data/traveller_lists.dart'
     show ListedTraveller, travellerListApiProvider;
 import 'traveller_register.dart';
+import 'widgets/search_picker.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
 import '../../data/document_vault.dart';
@@ -3004,28 +3005,35 @@ Future<void> showInvoiceEditor(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                        DropdownMenu<QuotationAgent>(
+                        SearchPickerField(
                           key: const ValueKey('invoice-agent-search'),
-                          expandedInsets: EdgeInsets.zero,
-                          enableFilter: true,
-                          requestFocusOnTap: true,
-                          label: const Text(
-                              'Type to find a registered travel agent'),
-                          dropdownMenuEntries: [
+                          label: 'Registered travel agent',
+                          hint: 'Choose a travel agent',
+                          icon: Icons.business_outlined,
+                          value: agentId,
+                          options: [
                             for (final a in agents)
-                              DropdownMenuEntry(
-                                  value: a,
-                                  label: a.phone.isEmpty
-                                      ? a.name
-                                      : '${a.name} · ${a.phone}'),
+                              PickOption(a.id, a.name,
+                                  subtitle: [
+                                    if (a.code.isNotEmpty) a.code,
+                                    if (a.phone.isNotEmpty) a.phone,
+                                    if (a.city.isNotEmpty) a.city,
+                                  ].join(' · '),
+                                  tag: 'Travel agent',
+                                  search: '${a.company} ${a.email}'),
                           ],
-                          onSelected: (a) {
+                          onChanged: (id) {
+                            final a = agents
+                                .where((x) => x.id == id)
+                                .firstOrNull;
                             if (a == null) return;
                             setLocal(() {
                               agentId = a.id;
                               agentLinkedName = a.name;
                               name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
+                              if (a.salesAgent.isNotEmpty) {
+                                dealtBy = a.salesAgent;
+                              }
                               if (agency.text.trim().isEmpty) {
                                 agency.text = a.name;
                               }
@@ -3074,23 +3082,26 @@ Future<void> showInvoiceEditor(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (saved.isNotEmpty)
-                                DropdownMenu<QuotationAgent>(
+                                SearchPickerField(
                                   key: const ValueKey(
                                       'invoice-customer-search'),
-                                  expandedInsets: EdgeInsets.zero,
-                                  enableFilter: true,
-                                  requestFocusOnTap: true,
-                                  label: const Text(
-                                      'Type to find a saved customer'),
-                                  dropdownMenuEntries: [
+                                  label: 'Saved customer',
+                                  hint: 'Choose a saved customer',
+                                  value: '',
+                                  options: [
                                     for (final a in saved)
-                                      DropdownMenuEntry(
-                                          value: a,
-                                          label: a.phone.isEmpty
-                                              ? a.name
-                                              : '${a.name} · ${a.phone}'),
+                                      PickOption(a.id, a.name,
+                                          subtitle: [
+                                            if (a.code.isNotEmpty) a.code,
+                                            if (a.phone.isNotEmpty) a.phone,
+                                          ].join(' · '),
+                                          tag: 'Customer',
+                                          search: a.email),
                                   ],
-                                  onSelected: (a) {
+                                  onChanged: (id) {
+                                    final a = saved
+                                        .where((x) => x.id == id)
+                                        .firstOrNull;
                                     if (a != null) pick(a);
                                   },
                                 ),
