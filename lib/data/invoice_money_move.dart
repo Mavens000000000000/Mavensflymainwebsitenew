@@ -18,10 +18,14 @@
 /// (`saveInvoiceWithMoney`).
 library;
 
-import '../core/utils/format.dart' show money, money2, moneyPkr;
+import '../core/utils/format.dart' show money, money2;
 import 'invoice_payment.dart' show statusAfterPayment;
 import 'models/cms_models.dart' show InvoiceDoc, InvoiceItem;
 import 'models/finance_models.dart' show Party;
+
+/// A figure as it is spoken on the screen and in the log: "Rs 1,30,000"
+/// style separators as the rest of the console writes them.
+String _rs(num v) => 'Rs ${money(v)}';
 
 /// Where the money received on an invoice goes when the invoice changes
 /// hands.
@@ -180,7 +184,7 @@ class InvoiceMoney {
   /// One voucher over the invoices of two accounts is a thing the books
   /// cannot hold, so its share comes off instead of being split.
   String get _vouchersStay =>
-      '${moneyPkr(allocatedPkr)} was put on this invoice with Excess Amount '
+      '${_rs(allocatedPkr)} was put on this invoice with Excess Amount '
       'from ${allocated.map((a) => a.number).join(', ')}. One voucher cannot '
       'stand on two accounts: this part comes off the invoice and stays with '
       '${from.name}.';
@@ -221,7 +225,7 @@ class InvoiceMoney {
 
   // ── The question, in words ────────────────────────────────────────────
 
-  String get title => '${moneyPkr(totalPkr)} is already received';
+  String get title => '${_rs(totalPkr)} is already received';
 
   String get lead => '$number goes from ${from.name} to ${to.name}.';
 
@@ -229,7 +233,7 @@ class InvoiceMoney {
   String get heading => 'Now on the account of ${from.name}';
 
   String get moveLabel =>
-      'Move ${moneyPkr(mayMove ? receivedPkr : totalPkr)} to ${to.name}';
+      'Move ${_rs(mayMove ? receivedPkr : totalPkr)} to ${to.name}';
   String get leaveLabel => 'Leave it with ${from.name}';
 
   String moveWords(InvoiceDoc doc) {
@@ -242,7 +246,7 @@ class InvoiceMoney {
     return [
       'The invoice was on the wrong account. The '
           '${receipts.length == 1 ? 'receipt goes' : 'receipts go'} with it, '
-          'and ${to.name} owes ${moneyPkr(due)} on it.',
+          'and ${to.name} owes ${_rs(due)} on it.',
       if (groups.isNotEmpty)
         'Of ${groups.join(', ')} only its own share goes: the other '
             'invoices of that payment stay with ${from.name}.',
@@ -253,29 +257,29 @@ class InvoiceMoney {
     if (cannotLeave.isNotEmpty) return cannotLeave;
     final due = money2(doc.totalPkr - paidAfter(doc.paidPkr, InvoiceMoneyAnswer.leave));
     return 'It is the money of ${from.name} and stays there as money on '
-        'account. ${to.name} owes ${moneyPkr(due)} on the invoice.';
+        'account. ${to.name} owes ${_rs(due)} on the invoice.';
   }
 
   /// What else has to be known before answering.
   List<String> get notes => [
         if (allocated.isNotEmpty && mayMove) _vouchersStay,
         if (voidedPkr > 0)
-          '${moneyPkr(voidedPkr)} of a voided receipt was still counted as '
+          '${_rs(voidedPkr)} of a voided receipt was still counted as '
               'paid. It comes off.',
         if (elsewherePkr > 0)
-          '${moneyPkr(elsewherePkr)} received on it stands on another account '
+          '${_rs(elsewherePkr)} received on it stands on another account '
               'already and is not touched.',
       ];
 
   /// What was decided, for the last question before saving.
   String decided(InvoiceMoneyAnswer answer) => [
         if (answer == InvoiceMoneyAnswer.move)
-          '${moneyPkr(receivedPkr)} received on it goes to ${to.name}.',
+          '${_rs(receivedPkr)} received on it goes to ${to.name}.',
         if (answer == InvoiceMoneyAnswer.leave)
-          '${moneyPkr(totalPkr)} received on it stays with ${from.name} as '
+          '${_rs(totalPkr)} received on it stays with ${from.name} as '
               'money on account.',
         if (answer == InvoiceMoneyAnswer.move && allocated.isNotEmpty)
-          '${moneyPkr(allocatedPkr)} stays with ${from.name}.',
+          '${_rs(allocatedPkr)} stays with ${from.name}.',
       ].join(' ');
 
   /// What was done, for the record and for the message after saving.
@@ -283,13 +287,13 @@ class InvoiceMoney {
     final numbers = [for (final r in receipts) r.number].join(', ');
     return [
       if (answer == InvoiceMoneyAnswer.move)
-        '${moneyPkr(receivedPkr)} received on $number moved with it from '
+        '${_rs(receivedPkr)} received on $number moved with it from '
             '${from.name} to ${to.name} ($numbers).',
       if (answer == InvoiceMoneyAnswer.leave && receipts.isNotEmpty)
-        '${moneyPkr(receivedPkr)} received on $number stays with '
+        '${_rs(receivedPkr)} received on $number stays with '
             '${from.name} as money on account ($numbers).',
       if (allocated.isNotEmpty)
-        '${moneyPkr(allocatedPkr)} of '
+        '${_rs(allocatedPkr)} of '
             '${allocated.map((a) => a.number).join(', ')} came off the '
             'invoice and stays with ${from.name}.',
     ].join(' ');
@@ -297,7 +301,7 @@ class InvoiceMoney {
 
   /// Why a save without an answer stops: another way of saving than the
   /// editor's cannot ask.
-  String get unanswered => '${moneyPkr(totalPkr)} received on $number stands '
+  String get unanswered => '${_rs(totalPkr)} received on $number stands '
       'on the account of ${from.name}, and the invoice goes to ${to.name}. '
       'Nothing was saved. Open the invoice and save it there: you are asked '
       'whether the money goes with it.';
@@ -306,14 +310,14 @@ class InvoiceMoney {
 /// Why the sale stays on its account when it was about to leave without an
 /// answer (the ledger side of [InvoiceMoney.unanswered]).
 String moneyKeepsTheSale(String number, num amountPkr) =>
-    '${moneyPkr(amountPkr)} received on $number stands on the account it was '
+    '${_rs(amountPkr)} received on $number stands on the account it was '
     'on, so its ledger entries stay there too. Open the invoice and save it '
     'once more: you are asked whether the money goes to the new account.';
 
 /// Why a login that cannot write the ledger may not take a paid invoice to
 /// another account.
 String moneyNeedsAccounts(InvoiceDoc invoice) =>
-    '${moneyPkr(invoice.paidPkr)} is already received on ${invoice.number} '
+    '${_rs(invoice.paidPkr)} is already received on ${invoice.number} '
     'and stands on the account of ${invoice.customerName.trim()}. Your login '
     'cannot move money in the ledger, so nothing was saved. Ask Accounts to '
     'change the account: they are asked whether the money goes with it.';
@@ -321,7 +325,7 @@ String moneyNeedsAccounts(InvoiceDoc invoice) =>
 /// Why an invoice of a closed month, or one with money of a closed month,
 /// stays on its account.
 String moneyMonthClosed(String month, String number, num amountPkr) =>
-    '$month is closed, so $number and the ${moneyPkr(amountPkr)} received on '
+    '$month is closed, so $number and the ${_rs(amountPkr)} received on '
     'it cannot go to another account. Nothing was saved. Ask the CEO to '
     'reopen the month.';
 
@@ -335,16 +339,16 @@ String invoiceMovedMeanwhile(InvoiceDoc now) =>
 /// money that was left there still waits as money on account.
 String moneyWaitsThere(
         String number, String account, num leftPkr, num paidPkr, num nowPkr) =>
-    '${moneyPkr(leftPkr)} received on $number earlier stands on the account '
-    'of $account as money on account. With ${moneyPkr(paidPkr)} in Paid it '
+    '${_rs(leftPkr)} received on $number earlier stands on the account '
+    'of $account as money on account. With ${_rs(paidPkr)} in Paid it '
     'would be counted twice, so nothing was saved. Set Paid to '
-    '${moneyPkr(nowPkr)}, save, and put the money on the invoice with Excess '
+    '${_rs(nowPkr)}, save, and put the money on the invoice with Excess '
     'Amount. If you did not change the account yourself, close this window '
     'and open the invoice again.';
 
 String paidChangedMeanwhile(String number, num opened, num now) =>
-    'Paid on $number changed after you opened it (${moneyPkr(opened)} then, '
-    '${moneyPkr(now)} now). Nothing was saved. Close this window and open '
+    'Paid on $number changed after you opened it (${_rs(opened)} then, '
+    '${_rs(now)} now). Nothing was saved. Close this window and open '
     'the invoice again.';
 
 String moneyChangedMeanwhile(String number) =>

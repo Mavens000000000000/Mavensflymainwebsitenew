@@ -140,7 +140,7 @@ check('and nothing in the ledger moved', JSON.stringify(await of20()) === JSON.s
   'INV-20261214-0020 agentN 490000', 'INV-20261214-0020-TAX agentN 5000',
   'RCP-20261214-0020-P20000 agentN 20000']), JSON.stringify(await of20()));
 check('the answer names the amount, the account and what to do', r.body.error ===
-  'PKR 20,000 received on MF-INV-20261214-0020 stands on the account of Sample Agency One, '
+  'Rs 20,000 received on MF-INV-20261214-0020 stands on the account of Sample Agency One, '
   + 'so the ledger entries stay there. Ask Accounts to open the invoice and save it: they '
   + 'are asked whether the money goes to the new account too.', r.body.error);
 await given({ partyId: 'agentS' });
@@ -198,7 +198,7 @@ console.log('\nMoney applied with Excess Amount is not an advance');
   r = await post(ACC, 'xs1');
   saved = await stamped('xs1');
   check('money no receipt and no voucher covers is still said to wait',
-    r.body.advancePending === true && saved.ledgerError.startsWith('PKR 150,000 received'), saved.ledgerError);
+    r.body.advancePending === true && saved.ledgerError.startsWith('Rs 150,000 received'), saved.ledgerError);
 
   // A riyal invoice: rupees applied on account, as on live (D16).
   await db.doc('invoices/xs3').set({ ...gill, number: 'MF-INV-261219-0003', currency: 'SAR', fxRate: '75',
@@ -265,7 +265,7 @@ console.log('\nThe cases the console is held to as well (excessmoney.fixtures.js
     const said = (await own.doc('invoices/i1').get()).data().ledgerError;
     const waits = c.expect.advancePkr > 0 && !(c.liveAdvancePkr > 0);
     check(c.name, applied === c.expect.appliedPkr && out.status === 200 && out.body.advancePending === waits
-      && (!waits || said.startsWith(`PKR ${c.expect.advancePkr.toLocaleString('en-US')} received`)),
+      && (!waits || said.startsWith(`Rs ${c.expect.advancePkr.toLocaleString('en-US')} received`)),
       JSON.stringify({ applied, b: out.body, said }));
     const adv = (await own.doc('finTxns/adv').get()).data();
     check('  its advance entry is not touched by the server',

@@ -454,7 +454,7 @@ void main() {
       final before = Map.of(store.docs);
       await expectLater(
           repo.saveInvoice(edited(inv(id), moved), existingId: id),
-          refusal('PKR 250,000 received on $kInv stands on the account of '
+          refusal('Rs 250,000 received on $kInv stands on the account of '
               'Gill Travel, and the invoice goes to Al Noor Travels. Nothing '
               'was saved.'));
       expect(store.docs, before);
@@ -509,7 +509,7 @@ void main() {
       // here: the editor asks what becomes of it, a plain save is refused.
       await expectLater(
           resave(id, {'phone': '0321-6666666'}),
-          refusal('PKR 40,000 received on MF-INV-261219-0005 stands on the '
+          refusal('Rs 40,000 received on MF-INV-261219-0005 stands on the '
               'account of Bilal Ahmed, and the invoice goes to Sana Tariq. '
               'Nothing was saved.'));
       expect(store.docs, before);
@@ -573,7 +573,7 @@ void main() {
       expect(bank(), 40000);
       await expectLater(
           resave(id, {'phone': '0321-7777777'}),
-          refusal('PKR 40,000 received on MF-INV-261219-0004 stands on the '
+          refusal('Rs 40,000 received on MF-INV-261219-0004 stands on the '
               'account of Bilal Ahmed, and the invoice goes to B. Ahmad.'));
       expect(live('MF-INV-261219-0004-ADV'), isEmpty);
     });

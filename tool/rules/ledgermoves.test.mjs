@@ -163,7 +163,7 @@ for (const pending of [0, 20000]) {
   const p = await il.postInvoiceSale(d, 'I', sales);
   check(`advance waiting ${pending}: refused in words, 409 moneyStays`,
     p.status === 409 && p.body.moneyStays === true &&
-      p.body.error.startsWith('PKR 50,000 received on MF-INV-1 stands on the account of Gill Travel'),
+      p.body.error.startsWith('Rs 50,000 received on MF-INV-1 stands on the account of Gill Travel'),
     JSON.stringify(p));
   check(`advance waiting ${pending}: the sale stays on Gill`, d.docs.get('finTxns/s').partyId === 'AG1');
 }
@@ -175,8 +175,8 @@ for (const pending of [0, 20000]) {
     'finTxns/r': voucher({ refNo: 'MF-RCP-1-P30000', invoiceId: 'I', amountPkr: 30000 }),
     'finTxns/v': voucher({ invoiceAllocations: [{ invoiceNumber: 'MF-INV-1', amountPkr: 50000 }] }) });
   const p = await il.postInvoiceSale(d, 'I', sales);
-  check('a receipt of its own beside the applied money: PKR 80,000 stands on Gill',
-    p.status === 409 && p.body.error.startsWith('PKR 80,000 received on MF-INV-1'), JSON.stringify(p));
+  check('a receipt of its own beside the applied money: Rs 80,000 stands on Gill',
+    p.status === 409 && p.body.error.startsWith('Rs 80,000 received on MF-INV-1'), JSON.stringify(p));
 }
 {
   // Nothing of Gill's on it: the sale follows the invoice.

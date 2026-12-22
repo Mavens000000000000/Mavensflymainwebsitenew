@@ -445,10 +445,10 @@ void main() {
       await receive('inv1', 20000);
       expect((owes(one), owes(two)), (25000, 0));
       final asked = await answer(onAnother(doc('inv1'), two), move);
-      expect(asked.title, 'PKR 20,000 is already received');
+      expect(asked.title, 'Rs 20,000 is already received');
       expect(asked.lead,
           '$_no goes from Sample Agency One to Sample Agency Two.');
-      expect(asked.moveLabel, 'Move PKR 20,000 to Sample Agency Two');
+      expect(asked.moveLabel, 'Move Rs 20,000 to Sample Agency Two');
       expect(asked.leaveLabel, 'Leave it with Sample Agency One');
       expect((owes(one), owes(two)), (0, 25000));
       expect(takenIn, 20000);
@@ -565,7 +565,7 @@ void main() {
       expect((owes(one), doc('inv1').paidPkr, takenIn), (40000, 25000, 5000));
       final asked = await answer(onAnother(doc('inv1'), two), move);
       expect(asked.receivedPkr, 5000);
-      expect(asked.notes.single, startsWith('PKR 20,000 of a voided receipt'));
+      expect(asked.notes.single, startsWith('Rs 20,000 of a voided receipt'));
       expect((owes(one), owes(two), takenIn), (0, 40000, 5000));
       expect(doc('inv1').paidPkr, 5000);
       expect(entry('$_rcp-P20000')['partyId'], 'ag-one');
@@ -596,7 +596,7 @@ void main() {
       final asked = await answer(onAnother(doc('inv1'), two), move);
       expect(asked.moveWords(doc('inv1')),
           'The invoice was on the wrong account. The receipt goes with it, and '
-          'Sample Agency Two owes PKR 15,000 on it. Of MF-CRV-20261221-0001 '
+          'Sample Agency Two owes Rs 15,000 on it. Of MF-CRV-20261221-0001 '
           'only its own share goes: the other invoices of that payment stay '
           'with Sample Agency One.');
       expect((owes(one), owes(two), takenIn), (5000, 15000, 40000));
@@ -790,7 +790,7 @@ void main() {
       expect(
           await refusal(() =>
               repo.saveInvoiceWithMoney(d, money: money, answer: move)),
-          'PKR 15,000 was put on this invoice with Excess Amount from BR-50. '
+          'Rs 15,000 was put on this invoice with Excess Amount from BR-50. '
           'One voucher cannot stand on two accounts: this part comes off the '
           'invoice and stays with Sample Agency One. Nothing was saved.');
       expect(everything, before);
@@ -890,7 +890,7 @@ void main() {
         'closedUntilIso': '2026-11-30T19:00:00.000Z',
       };
       final before = everything;
-      const words = 'November 2026 is closed, so $_no and the PKR 20,000 '
+      const words = 'November 2026 is closed, so $_no and the Rs 20,000 '
           'received on it cannot go to another account. Nothing was saved. '
           'Ask the CEO to reopen the month.';
       expect(await refusal(() => repo.moneyOnMovedInvoice(doc('inv1'), d)), words);
@@ -963,7 +963,7 @@ void main() {
       expect(
           await refusal(() => repo.saveInvoice(
               onAnother(doc('inv1'), two), existingId: 'inv1')),
-          'PKR 20,000 received on $_no stands on the account of Sample Agency '
+          'Rs 20,000 received on $_no stands on the account of Sample Agency '
           'One, and the invoice goes to Sample Agency Two. Nothing was saved. '
           'Open the invoice and save it there: you are asked whether the money '
           'goes with it.');
@@ -1014,8 +1014,8 @@ void main() {
       final money = (await repo.moneyOnMovedInvoice(opened, d))!;
       store.meanwhile = () async => receive('inv1', 5000);
       expect(await refusal(() => repo.saveInvoiceWithMoney(d, money: money, answer: move)),
-          'Paid on $_no changed after you opened it (PKR 20,000 then, '
-          'PKR 25,000 now). Nothing was saved. Close this window and open '
+          'Paid on $_no changed after you opened it (Rs 20,000 then, '
+          'Rs 25,000 now). Nothing was saved. Close this window and open '
           'the invoice again.');
       expect((owes(one), owes(two), takenIn), (20000, 0, 25000));
       agrees('inv1', one);
@@ -1161,7 +1161,7 @@ void main() {
       await receive('inv1', 20000);
       sent.clear();
       await answer(onAnother(doc('inv1'), two), move);
-      const words = 'PKR 30,000 received on $_no moved with it from Sample '
+      const words = 'Rs 30,000 received on $_no moved with it from Sample '
           'Agency One to Sample Agency Two ($_no-ADV, $_rcp-P30000).';
       final line = store.col('activity').map((e) => e.value)
           .singleWhere((a) => a['summary'] == words);
@@ -1188,7 +1188,7 @@ void main() {
       await raise(invoice());
       await receive('inv1', 20000);
       await answer(onAnother(doc('inv1'), two), leave);
-      const words = 'PKR 20,000 received on $_no stays with Sample Agency One '
+      const words = 'Rs 20,000 received on $_no stays with Sample Agency One '
           'as money on account ($_rcp-P20000).';
       expect(store.col('activity').map((e) => e.value['summary']),
           contains(words));
@@ -1217,7 +1217,7 @@ void main() {
     run('is told before anything is saved', () async {
       await given();
       final before = everything;
-      const words = 'PKR 20,000 is already received on $_no and stands on the '
+      const words = 'Rs 20,000 is already received on $_no and stands on the '
           'account of Sample Agency One. Your login cannot move money in the '
           'ledger, so nothing was saved. Ask Accounts to change the account: '
           'they are asked whether the money goes with it.';
@@ -1267,7 +1267,7 @@ void main() {
         final saved = await repo.saveInvoice(doc('inv1'), existingId: 'inv1');
         await settle();
         expect(saved.ledgerPosted, isFalse);
-        expect(saved.reason, contains('PKR 20,000 received on $_no stands on '
+        expect(saved.reason, contains('Rs 20,000 received on $_no stands on '
             'the account it was on'));
         expect(owes(walkIn), 25000);
         // The next save asks.
@@ -1416,22 +1416,22 @@ void main() {
       await tap(t, 'invoice-save');
       expect(question, findsOneWidget);
       expect(everything, before, reason: 'asked before anything is written');
-      expect(find.text('PKR 20,000 is already received'), findsOneWidget);
+      expect(find.text('Rs 20,000 is already received'), findsOneWidget);
       expect(said('goes from Sample Agency One to Sample Agency Two'),
           findsOneWidget);
       expect(find.text('Now on the account of Sample Agency One'),
           findsOneWidget);
       expect(find.text('$_rcp-P20000'), findsOneWidget);
       expect(find.text('21 Dec 2026 · Bank Transfer'), findsOneWidget);
-      expect(said('Sample Agency Two owes PKR 25,000 on it'), findsOneWidget);
-      expect(said('Sample Agency Two owes PKR 45,000 on the invoice'),
+      expect(said('Sample Agency Two owes Rs 25,000 on it'), findsOneWidget);
+      expect(said('Sample Agency Two owes Rs 45,000 on the invoice'),
           findsOneWidget);
       await tap(t, 'invoice-money-move');
-      expect(said('PKR 20,000 received on it goes to Sample Agency Two.'),
+      expect(said('Rs 20,000 received on it goes to Sample Agency Two.'),
           findsOneWidget);
       await confirm(t);
       expect(find.byKey(const ValueKey('invoice-save')), findsNothing);
-      expect(said('PKR 20,000 received on $_no moved with it'), findsOneWidget);
+      expect(said('Rs 20,000 received on $_no moved with it'), findsOneWidget);
       await t.runAsync(settle);
       expect((owes(one), owes(two), takenIn), (0, 25000, 20000));
       agrees('inv1', two);
@@ -1445,7 +1445,7 @@ void main() {
       await tap(t, 'invoice-money-leave');
       // The last look shows the invoice as it will be: nothing paid on it.
       expect(said('total PKR 45,000 will be saved'), findsOneWidget);
-      expect(said('PKR 20,000 received on it stays with Sample Agency One'),
+      expect(said('Rs 20,000 received on it stays with Sample Agency One'),
           findsOneWidget);
       await confirm(t);
       await t.runAsync(settle);
@@ -1510,7 +1510,7 @@ void main() {
       final before = everything;
       await tap(t, 'invoice-save');
       expect(question, findsNothing);
-      expect(said('December 2026 is closed, so $_no and the PKR 20,000'),
+      expect(said('December 2026 is closed, so $_no and the Rs 20,000'),
           findsOneWidget);
       expect(find.byKey(const ValueKey('invoice-save')), findsOneWidget);
       expect(everything, before);

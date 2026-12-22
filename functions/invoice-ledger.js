@@ -305,7 +305,7 @@ async function postInvoiceSaleOnce(db, id, who) {
         const from = (await tx.get(db.collection("parties").doc(held)))
           .data() || {};
         return { status: 409, body: { moneyStays: true, error:
-          `PKR ${(Math.round(got * 100) / 100).toLocaleString("en-US")} `
+          `Rs ${(Math.round(got * 100) / 100).toLocaleString("en-US")} `
           + `received on ${number} stands on the account of `
           + `${from.name || "another customer"}, so the ledger entries stay `
           + "there. Ask Accounts to open the invoice and save it: they are "
@@ -362,7 +362,7 @@ async function postInvoiceSaleOnce(db, id, who) {
   const advancePending = advance > 0 && !out.advance;
   await ref.set({ ledgerPending: advancePending,
     ledgerError: advancePending
-      ? `PKR ${advance.toLocaleString("en-US")} received with this invoice `
+      ? `Rs ${advance.toLocaleString("en-US")} received with this invoice `
         + "is waiting for Accounts to verify." : "",
     ledgerPostedBy: who.email, ledgerPostedAt: at }, { merge: true });
   return { status: 200, body: { ok: true, posted: true, advancePending,

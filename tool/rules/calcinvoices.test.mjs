@@ -127,12 +127,12 @@ console.log('\nINV-5: a payment already received is not an advance waiting for A
   r = await postInvoiceSale(db, 't1', { email: SALES, all: false });
   saved = (await db.doc('invoices/t1').get()).data();
   check('only the money no receipt covers waits (Rs 10,000)', r.body.advancePending === true
-    && saved.ledgerError.startsWith('PKR 10,000 received'), saved.ledgerError);
+    && saved.ledgerError.startsWith('Rs 10,000 received'), saved.ledgerError);
   await db.doc('finTxns/rcp1').set({ voucher: 'receipt', refNo: 'MF-RCP-20261218-0910-P40000', amountPkr: 40000,
     invoiceId: 't1', voided: true });
   r = await postInvoiceSale(db, 't1', { email: SALES, all: false });
   saved = (await db.doc('invoices/t1').get()).data();
-  check('a voided receipt settled nothing', saved.ledgerError.startsWith('PKR 50,000 received'), saved.ledgerError);
+  check('a voided receipt settled nothing', saved.ledgerError.startsWith('Rs 50,000 received'), saved.ledgerError);
 }
 
 console.log('\nINV-3: profit and margin leave out the tax collected');
