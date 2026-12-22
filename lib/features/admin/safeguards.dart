@@ -24,7 +24,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
 import '../../data/invoice_payment.dart' show receiptSeenFromMap;
-import 'widgets/admin_ui.dart' show confirmDialog, failureText;
+import 'widgets/admin_ui.dart' show confirmDialog, failureText, showFailure;
 
 void _say(BuildContext context, String text, {bool error = false}) {
   if (!context.mounted) return;
@@ -547,7 +547,11 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
       }
     } catch (e) {
       if (mounted) {
-        _say(context, e is StateError ? e.message : '$e', error: true);
+        // Inside this window a bar at the bottom of the page lies behind
+        // it, unseen on a phone and dimmed on a laptop: the refusal is
+        // said on top, in a small "Not done" window with one OK button.
+        await showFailure(
+            context, e is StateError ? e.message : failureText(e));
       }
     }
     if (mounted) {
@@ -712,7 +716,12 @@ class _BooksDialogState extends State<_BooksDialog> {
       if (mounted) _say(context, done);
       await _load();
     } catch (e) {
-      if (mounted) _say(context, '$e', error: true);
+      // Said where the person is looking: on top of this window, in plain
+      // words, never the database's own text.
+      if (mounted) {
+        await showFailure(
+            context, e is StateError ? e.message : failureText(e));
+      }
       if (showAnyway) await _load();
     }
     if (mounted) setState(() => _busy = false);

@@ -19,6 +19,7 @@ import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
+import 'package:mavensfly/features/admin/safeguards.dart' show showApprovals;
 import 'package:mavensfly/features/admin/transaction_panel.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 
@@ -172,10 +173,12 @@ void main() {
     StaffMember me = ceo,
     AdminRepo? writer,
     List overrides = const [],
+    Map<String, Map<String, dynamic>> answers = const {},
   }) async {
     windowSize(t, size);
     night(dark);
     await FakeServer({
+      ...answers,
       '/admin/books': {'approvalLimitPkr': 100000000, 'canApprove': true},
     }).run(() async {
       await t.runAsync(before);
@@ -619,4 +622,74 @@ void main() {
       },
     );
   });
+
+  // The Approvals window (safeguards.dart): Apply the change on an approved
+  // refund whose Paid moved after the approval was asked. The refusal used
+  // to be a bar at the bottom of the page, behind the window (the screens
+  // review's major for the Apply path).
+  for (final (w, size) in [('phone', phone), ('laptop', laptop)]) {
+    testWidgets(
+      '$w: Apply of an approved refund, refused, is said on top of the '
+      'Approvals window',
+      (t) async {
+        late String id;
+        final answers = <String, Map<String, dynamic>>{'/admin/approvals': {}};
+        await onBooks(
+          t,
+          size,
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showApprovals(context),
+                child: const Text('approvals'),
+              ),
+            ),
+          ),
+          answers: answers,
+          before: () async {
+            id = await stepsOneToFour();
+            final asked = inv(id).toMap();
+            // Paid moved after the approval was asked: Rs 250,000 to
+            // Rs 270,000.
+            await repo.recordInvoicePayment(
+              inv(id),
+              amountPkr: 20000,
+              method: 'Bank Transfer',
+              paidAt: DateTime(2026, 12, 21),
+            );
+            answers['/admin/approvals']!['approvals'] = [
+              {
+                'id': 'ap1',
+                'type': 'refund',
+                'status': 'approved',
+                'mine': true,
+                'canDecide': false,
+                'number': kInv,
+                'summary': 'Refund of PKR 250,000 on $kInv for Gill Travel',
+                'requestedByName': 'Nida Akram',
+                'at': '2026-12-21T08:00:00.000Z',
+                'decidedBy': 'ceo@example.test',
+                'payload': {'docId': id, 'doc': asked, 'refundPkr': 250000},
+              },
+            ];
+          },
+          body: () async {
+            await press(t, find.text('approvals'));
+            await press(t, key('apply-ap1'));
+            await settle(t, 20);
+            await seenOnTop(t, [
+              'Paid on $kInv is Rs 270,000 now, not Rs 250,000',
+              'Nothing was refunded and the invoice was not cancelled',
+            ]);
+            // The Approvals window is still there with the approval, and
+            // nothing was paid back.
+            expect(find.text('Apply the change'), findsOneWidget);
+            expect(inv(id).status, isNot('cancelled'));
+            expect(inv(id).paidPkr, 270000);
+            expect(bank(), 270000);
+          },
+        );
+      },
+    );
+  }
 }
