@@ -196,21 +196,38 @@ class _AdminWhatsAppTemplatesState
                   children: [
                     Row(children: [
                       Expanded(
-                        child: Row(children: [
-                          Flexible(
-                            child: Text(e.label,
-                                // Three lines: "Lead / customer
-                                // assigned" needs them at 390 px.
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppType.h3()
-                                    .copyWith(fontSize: 15)),
-                          ),
-                          const SizedBox(width: 8),
-                          (_enabled[e.id] ?? true)
-                              ? StatusChip.confirmed(e.id)
-                              : StatusChip.draft(e.id),
-                        ]),
+                        // Beside the switch and the reset button a
+                        // phone leaves the name ~70 px when the chip
+                        // shares its line ("Lead / / custom / er
+                        // ass…" at 360): below the narrow breakpoint
+                        // the chip goes under the name.
+                        child: context.isNarrow
+                            ? Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(e.label,
+                                      style: AppType.h3()
+                                          .copyWith(fontSize: 15)),
+                                  const SizedBox(height: 4),
+                                  (_enabled[e.id] ?? true)
+                                      ? StatusChip.confirmed(e.id)
+                                      : StatusChip.draft(e.id),
+                                ],
+                              )
+                            : Row(children: [
+                                Flexible(
+                                  child: Text(e.label,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.h3()
+                                          .copyWith(fontSize: 15)),
+                                ),
+                                const SizedBox(width: 8),
+                                (_enabled[e.id] ?? true)
+                                    ? StatusChip.confirmed(e.id)
+                                    : StatusChip.draft(e.id),
+                              ]),
                       ),
                       // No room for the words beside a name on a phone.
                       if (MediaQuery.sizeOf(context).width >= 600)
