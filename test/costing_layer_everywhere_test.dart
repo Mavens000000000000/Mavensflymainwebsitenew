@@ -185,8 +185,12 @@ void main() {
     // Which travellers the cost stands against, on the line itself.
     expect(find.byKey(const ValueKey('cost-line-travellers-0')),
         findsOneWidget);
-    expect(find.textContaining('Sample Traveller One, Sample Traveller Two, Fatima Noor'),
-        findsOneWidget);
+    // Travellers named on the costing line (and in the vendor-cost
+    // narration behind it, owner 22 Dec).
+    expect(
+        find.textContaining(
+            'Sample Traveller One, Sample Traveller Two, Fatima Noor'),
+        findsWidgets);
     await _shot(t, '02-costs-travellers.png');
 
     // Hotel line: all three modes, math by hand —

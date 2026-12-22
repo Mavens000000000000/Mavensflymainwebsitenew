@@ -697,7 +697,8 @@ function syncDecisions(rows, invoice, opts) {
     const parts = [i && i.title || "", i && i.description || "",
       i && i.detail || "", i && i.note || ""];
     if (i && Array.isArray(i.details)) {
-      for (const d of i.details) parts.push(d && d.l, d && d.v);
+      // Values only: "Nationality" is not a traveller called Ali.
+      for (const d of i.details) parts.push(d && d.v);
     }
     for (const key of ["travellers", "passengers", "names", "guests"]) {
       if (i && Array.isArray(i[key])) {
@@ -709,11 +710,25 @@ function syncDecisions(rows, invoice, opts) {
     }
     return parts.join(" ").toLowerCase();
   });
+  // The service a line's first words name, or "": a visa is never on the
+  // hotel line that lists the same guests.
+  const kinds = items.map((i) => {
+    const t = String((i && i.title) || "").trim().toLowerCase()
+      .split(/ · | — /)[0].replace(/ x ?\d+$/, "");
+    return /^visas?\b|\bvisas?$/.test(t) ? "visa"
+      : /^(air ticket|group ticket|ticket)\b/.test(t) ? "ticket"
+        : /^hotel\b/.test(t) ? "hotel" : /^transport\b/.test(t) ? "transport"
+          : /^(umrah|hajj) package\b/.test(t) ? "umrah"
+            : /^tour\b|\btour$/.test(t) ? "tour" : "";
+  });
+  const fits = (x, n) => !kinds[n] || kinds[n] === x.row.service;
   // A grouped line (qty 3, three travellers on one line) can be
   // claimed by that many rows; before, qty other than 1 sent every
-  // correctly-posted traveller on it to manual check forever.
-  const capacity = items.map((i) =>
-    Math.max(1, Math.round(Number(i && i.qty) || 1)));
+  // correctly-posted traveller on it to manual check forever. A hotel
+  // or transport quantity is nights, rooms or vehicles: one booking.
+  const capacity = items.map((i, n) =>
+    (["hotel", "transport"].includes(kinds[n]) ? 1
+      : Math.max(1, Math.round(Number(i && i.qty) || 1))));
   const claimed = new Map(); // line index -> Set of row ids
   const lineOf = new Map(); // row id -> line index
   const claim = (x, idx) => {
@@ -751,11 +766,15 @@ function syncDecisions(rows, invoice, opts) {
         needleOf(y, key) === needle);
       if (rivals.length !== 1) continue;
       const hits = items.map((_, n) => n)
-        .filter((n) => roomOn(n) && hay[n].includes(needle));
+        .filter((n) => fits(x, n) && roomOn(n) && hay[n].includes(needle));
       if (hits.length === 1) claim(x, hits[0]);
     }
   }
-  const unclaimed = items.map((_, n) => n).filter((n) => roomOn(n));
+  // Named on a line of his own service: never taken off by itself.
+  const named = (x, n) => fits(x, n) && ["passport", "name"].some((k) =>
+    needleOf(x, k) && hay[n].includes(needleOf(x, k)));
+  const mayBeOn = (x) => items.some((_, n) =>
+    (fits(x, n) && roomOn(n)) || named(x, n));
   const fingerprint = invoiceFingerprint(inv);
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
@@ -772,12 +791,22 @@ function syncDecisions(rows, invoice, opts) {
       }
       // Certainly removed only when no unclaimed line could be this
       // traveller: every line left is another row's, proven above.
-      return out(x, unclaimed.length ? "manual" : "unpost",
+      const open = mayBeOn(x);
+      return out(x, open ? "manual" : "unpost",
         Number(x.row.posting.amountPkr) ||
           Number((x.row.fields || {}).salePkr) || 0,
-        unclaimed.length ? "no-line-match" : "taken-off");
+        open ? "no-line-match" : "taken-off");
     }
     const line = items[idx] || {};
+    // What one row pays of a line with a quantity is not known here
+    // (nights? travellers?), nor on a line several travellers share: the
+    // amount it was posted at stands.
+    const onIt = list.filter((y) => named(y, idx)).length;
+    if (Number(line.qty == null ? 1 : line.qty) !== 1 || onIt > 1 ||
+        !(Number(line.unitPkr) > 0)) {
+      return out(x, "keep", Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0);
+    }
     const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
     const was = Number(x.row.posting.amountPkr) ||
       Number((x.row.fields || {}).salePkr) || 0;
