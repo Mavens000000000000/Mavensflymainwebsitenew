@@ -311,6 +311,7 @@ class FinTxn {
     this.description = '',
     this.refNo = '',
     this.replacesRef = '',
+    this.storedWithoutReplacesRef = false,
     this.currency = 'PKR',
     this.fxRate = 1,
     this.amountFx = 0,
@@ -390,6 +391,14 @@ class FinTxn {
   /// whose place it took. '' on every other entry, and on corrections made
   /// before 22 Dec 2026.
   final String replacesRef;
+
+  /// True when the stored entry has no replacesRef key at all. A vendor
+  /// bill written since release 23 always carries one ('' when the bill
+  /// takes no other bill's place); one without it was written before that,
+  /// or by the server. Only such a bill may be taken for a correction by the
+  /// moment it was written (cost_steps.dart). Not stored: read from the
+  /// document.
+  final bool storedWithoutReplacesRef;
 
   /// The currency the DOCUMENT behind this voucher was actually issued
   /// in. 'PKR' on everything the agency raises itself.
@@ -508,6 +517,7 @@ class FinTxn {
         description: m['description'] as String? ?? '',
         refNo: m['refNo'] as String? ?? '',
         replacesRef: m['replacesRef'] as String? ?? '',
+        storedWithoutReplacesRef: !m.containsKey('replacesRef'),
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
         amountFx: (m['amountFx'] as num?) ?? 0,
