@@ -32,6 +32,7 @@ PostingRow visaRow(String id, String name,
         num paid = 0,
         String ref = 'MF-PST-1',
         List<String> errors = const [],
+        List<String> notes = const [],
         String postError = '',
         String linkCheck = ''}) =>
     PostingRow(
@@ -46,6 +47,7 @@ PostingRow visaRow(String id, String name,
         'salePkr': sale,
       },
       errors: errors,
+      notes: notes,
       postError: postError,
       state: aside
           ? 'rejected'

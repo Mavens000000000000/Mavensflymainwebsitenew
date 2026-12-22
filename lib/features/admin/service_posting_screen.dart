@@ -2373,16 +2373,19 @@ List<PostingField> checkColumns(PostingBoard board) =>
         : {...keyFields(board), ...board.fields.take(4)}.take(6).toList();
 
 /// The amber badges of what a sheet said and the import could not take:
-/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests".
-/// The whole sentence stands in the tooltip and in the entry's window.
+/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests", and
+/// a second visa for a passport that is there is "Same passport". The
+/// whole sentence stands in the tooltip and in the entry's window.
 @visibleForTesting
 List<String> noteBadges(List<String> notes) {
   final unread = <String>[], other = <String>[];
   for (final n in notes) {
     final what = RegExp(r'^(.+?) ".*" not read').firstMatch(n)?.group(1);
-    what == null
-        ? other.add(n.split(RegExp(r'[.,;:](\s|$)| \(')).first)
-        : unread.add(what);
+    what != null
+        ? unread.add(what)
+        : other.add(n.startsWith('Same passport as ')
+            ? 'Same passport'
+            : n.split(RegExp(r'[.,;:](\s|$)| \(')).first);
   }
   return [
     if (unread.isNotEmpty) 'Not read: ${unread.join(', ')}',

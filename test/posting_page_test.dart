@@ -1077,6 +1077,23 @@ void main() {
     });
   });
 
+  testWidgets('a second visa for the same passport says so: a short badge in '
+      'the list, the whole sentence with it and in its window', (t) async {
+    const same = 'Same passport as MF-INV-20261222-0001, travel 10 Jan 2027.';
+    final p = await PostingFrame.open(t, server: FakePostingServer({
+      '1': visaRow('1', 'Test Traveller One', back: true, notes: const [same],
+          dates: ('2027-06-01', '2027-06-20')),
+    }));
+    final badge = find.text('SAME PASSPORT');
+    expect(badge.hitTestable(), findsOneWidget);
+    expect(t.widget<Tooltip>(find.ancestor(of: badge,
+        matching: find.byType(Tooltip)).first).message, contains(same));
+    await p.tap('posting-view-1');
+    expect(find.text(same), findsOneWidget);
+    // It holds nothing back.
+    expect(p.server.rows['1']!.failed, isFalse);
+  });
+
   test('what an answer that is no yes means', () {
     PostingFailure of(int status, Map<String, dynamic> answer,
             {bool wrote = false}) =>
