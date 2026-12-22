@@ -1841,31 +1841,28 @@ class _InvoiceDetailDialogState
                     setState(() => _recordingPayment = true);
                     try {
                       final messenger = ScaffoldMessenger.of(context);
-                      final payment = await _askPayment(context, doc);
-                      if (payment == null) return;
-                      InvoiceDoc receipt;
-                      try {
-                        receipt = await repo.recordInvoicePayment(
-                          doc,
-                          amountPkr: payment.amountPkr,
-                          currency: payment.currency,
-                          fxRate: payment.fxRate,
-                          amountFx: payment.amountFx,
-                          method: payment.method,
-                          paidAt: payment.paidAt,
-                          reference: payment.reference,
-                          accountId: payment.accountId,
-                          payerName: payment.payerName,
-                          remarks: payment.remarks,
+                      // The form posts the receipt itself and comes back
+                      // only once it is posted: refused or failed, it
+                      // stays open with everything typed and says why.
+                      InvoiceDoc? posted;
+                      final payment = await _askPayment(context, doc,
+                          post: (p, invoice) async {
+                        posted = await repo.recordInvoicePayment(
+                          invoice,
+                          amountPkr: p.amountPkr,
+                          currency: p.currency,
+                          fxRate: p.fxRate,
+                          amountFx: p.amountFx,
+                          method: p.method,
+                          paidAt: p.paidAt,
+                          reference: p.reference,
+                          accountId: p.accountId,
+                          payerName: p.payerName,
+                          remarks: p.remarks,
                         );
-                      } catch (e) {
-                        await _paymentNotRecorded(
-                            context.mounted ? context : null,
-                            messenger,
-                            doc.number,
-                            e);
-                        return;
-                      }
+                      });
+                      final receipt = posted;
+                      if (payment == null || receipt == null) return;
                       if (payment.attachments.isNotEmpty && context.mounted) {
                         final said = await attachReceiptFiles(
                             context,
@@ -2104,9 +2101,9 @@ class _InvoiceDetailDialogState
   }
 
 
-  Future<InvoicePayment?> _askPayment(
-          BuildContext context, InvoiceDoc doc) =>
-      askInvoicePayment(context, doc);
+  Future<InvoicePayment?> _askPayment(BuildContext context, InvoiceDoc doc,
+          {PostInvoicePayment? post}) =>
+      askInvoicePayment(context, doc, post: post);
 }
 
 /// `a`, `a and b`, `a, b and c`.
@@ -2201,56 +2198,43 @@ Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
         partyName: invoice.customerName,
         paymentId: receipt.number);
 
-/// Says that a payment on [number] was not recorded, and why. A refusal in
-/// words has steps to follow, with amounts in them: it stays until it is
-/// closed. [context] is null when the screen that asked is gone by now.
-Future<void> _paymentNotRecorded(BuildContext? context,
-    ScaffoldMessengerState messenger, String number, Object e) async {
-  if (e is StateError && context != null) {
-    return showRefusal(context,
-        title: 'Payment not recorded', message: e.message);
-  }
-  await showFailure(
-      context, '$number: payment not recorded — ${failureText(e)}',
-      messenger: messenger, duration: failureTime(e));
-}
-
 /// Receives one payment against [doc]: asks the amount, posts the
-/// receipt through the one receipt path, and says what happened.
+/// receipt through the one receipt path while the form is still open,
+/// and says what happened. A posting that is refused or fails is said in
+/// the form, which keeps everything typed (receive_payment_dialog.dart).
 Future<void> receivePaymentOn(
     BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
   final messenger = ScaffoldMessenger.of(context);
-  final payment = await askInvoicePayment(context, doc);
-  if (payment == null) return;
-  try {
-    final receipt = await ref.read(adminRepoProvider).recordInvoicePayment(
-          doc,
-          amountPkr: payment.amountPkr,
-          currency: payment.currency,
-          fxRate: payment.fxRate,
-          amountFx: payment.amountFx,
-          method: payment.method,
-          paidAt: payment.paidAt,
-          reference: payment.reference,
-          accountId: payment.accountId,
-          payerName: payment.payerName,
-          remarks: payment.remarks,
+  InvoiceDoc? posted;
+  final payment =
+      await askInvoicePayment(context, doc, post: (p, invoice) async {
+    posted = await ref.read(adminRepoProvider).recordInvoicePayment(
+          invoice,
+          amountPkr: p.amountPkr,
+          currency: p.currency,
+          fxRate: p.fxRate,
+          amountFx: p.amountFx,
+          method: p.method,
+          paidAt: p.paidAt,
+          reference: p.reference,
+          accountId: p.accountId,
+          payerName: p.payerName,
+          remarks: p.remarks,
         );
-    // The payment is posted. Its receipt file is a separate matter: a
-    // file that cannot be sent leaves the payment exactly as it is.
-    final files = context.mounted
-        ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
-            payment.attachments, receipt, doc)
-        : '';
-    messenger.showSnackBar(SnackBar(
-        duration: Duration(seconds: files.isEmpty ? 4 : 8),
-        content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
-            '${doc.number} into ${payment.accountName}. Receipt '
-            '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
-  } catch (e) {
-    await _paymentNotRecorded(
-        context.mounted ? context : null, messenger, doc.number, e);
-  }
+  });
+  final receipt = posted;
+  if (payment == null || receipt == null) return;
+  // The payment is posted. Its receipt file is a separate matter: a
+  // file that cannot be sent leaves the payment exactly as it is.
+  final files = context.mounted
+      ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
+          payment.attachments, receipt, doc)
+      : '';
+  messenger.showSnackBar(SnackBar(
+      duration: Duration(seconds: files.isEmpty ? 4 : 8),
+      content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
+          '${doc.number} into ${payment.accountName}. Receipt '
+          '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
 }
 
 /// Invoice editor — also used by the Leads screen (prefilled) and
