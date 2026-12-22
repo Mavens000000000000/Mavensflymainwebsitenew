@@ -30,6 +30,7 @@ import '../../data/invoice_costs.dart'
         costLineIndexOf,
         costLineIndexesOf,
         costStatementDetails,
+        enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
@@ -7645,12 +7646,18 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     ],
     // The whole working at the end, unit rate first (per person,
     // or per vehicle for transport), then the total this voucher
-    // posts — for this vendor's service only.
+    // posts — for this vendor's service only. A bill that carries the
+    // working it was entered with is told in those words: a hotel cost
+    // per room per night, or for the whole stay, is no sum per person.
     if (invoice != null &&
         (txn.voucher == VoucherType.bill ||
             txn.refNo.contains('-COST-'))) ...[
       () {
         final inv = invoice!;
+        for (final entry in [txn, ?reversedBill]) {
+          final working = enteredCostWorking(entry);
+          if (working.isNotEmpty) return 'Calculation: $working';
+        }
         final indexes = costLineIndexesOf(
             txn.description.isNotEmpty &&
                     costLineIndexOf(txn.description) != null

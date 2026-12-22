@@ -462,6 +462,21 @@ String costWorkingWords(FinTxn bill) {
   return '';
 }
 
+/// The working [bill] was entered with, for its voucher. '' when it has
+/// none, and when the words no longer come to the rupees posted: the
+/// voucher editor changes the amount and leaves the words.
+String enteredCostWorking(FinTxn bill) {
+  final money = MoneyFormat();
+  // The Posting Center writes its figures without commas.
+  final words = costWorkingWords(bill).replaceAllMapped(
+      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
+      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+  final rupees = RegExp(r'PKR (\d[\d,]*(?:\.\d+)?)').allMatches(words);
+  if (rupees.isEmpty) return '';
+  final posts = num.parse(rupees.last[1]!.replaceAll(',', ''));
+  return (posts - bill.amountPkr).abs() < 1 ? words : '';
+}
+
 /// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
 /// cost entered per room per night.
 final _roomNights = RegExp(
