@@ -29,6 +29,7 @@ import '../../data/invoice_costs.dart'
         costEntryWords,
         costLineIndexOf,
         costLineIndexesOf,
+        costStatementDetails,
         enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
@@ -5098,6 +5099,20 @@ class _PartyStatementDialog extends ConsumerWidget {
       ..sort((a, b) => a.date.compareTo(b.date));
     final aging = partyAging(party, txns, DateTime.now());
     final balance = partyBalance(party, txns);
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+
+    // Named by who is reading it (statementVoucherLabel): the PDF
+    // statement already called a customer refund "Refund" while this
+    // on-screen ledger called it "Vendor Payment". A cost bill in the
+    // words of the vendor's own statement: its raw note carries the
+    // traveller's passport and the rate we sell at, and Excel and PDF go
+    // to the vendor.
+    String said(FinTxn t) {
+      final clean = costStatementDetails(t, docs);
+      if (clean.isNotEmpty) return clean.join(' · ');
+      return '${statementVoucherLabel(party, t)}'
+          '${t.description.isEmpty ? '' : ' — ${t.description}'}';
+    }
 
     var running = party.openingPkr;
     final rows = <List<String>>[
@@ -5114,10 +5129,7 @@ class _PartyStatementDialog extends ConsumerWidget {
       running += signed;
       rows.add([
         _d(t.date),
-        // Named by who is reading it (statementVoucherLabel): the
-        // PDF statement already called a customer refund "Refund"
-        // while this on-screen ledger called it "Vendor Payment".
-        '${statementVoucherLabel(party, t)}${t.description.isEmpty ? '' : ' — ${t.description}'}',
+        said(t),
         signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
         _n.format(running),
       ]);
