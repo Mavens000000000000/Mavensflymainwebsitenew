@@ -2594,20 +2594,25 @@ class _TableState extends State<_Table> {
           41.0, board.rows.any((r) => r.line > 999) ? _fits('4444') : 0.0);
       final most = board.rows
           .fold<num>(0, (most, r) => math.max(most, r.salePkr));
-      final sale = math.max(
-          74.0, _fits(money(most).replaceAll(RegExp(r'\d'), '4')));
+      final sale = math.max(_fits('Sale (PKR)', head: true, lines: 2),
+          _fits(money(most).replaceAll(RegExp(r'\d'), '4')));
       // What is posted has no reason why not, and more to its status.
       final done = rows.isNotEmpty && rows.every((r) => r.posted);
+      // Where nothing on show is posted there is no number of an invoice.
+      final ref = rows.any((r) => r.posted)
+          ? 100.0
+          : _fits('Posting reference', head: true, lines: 2);
+      // Three buttons, and the line that sets them off. On a phone each is
+      // a finger wide, as the tick is: the eye and the bin are neighbours.
+      final edge = phone ? 44.0 : 32.0, buttons = 3 * edge + 1;
+      final tick = phone ? 44.0 : 40.0;
       double sum(Iterable<double> all) => all.fold(0.0, (a, b) => a + b);
       // The least of the columns after the names: a reason is read whole
       // there, and of the status "Not allocated".
-      // Three buttons, and the line that sets them off.
-      // On a phone each is a finger wide: the eye and the bin are neighbours.
-      final edge = phone ? 44.0 : 32.0, buttons = 3 * edge + 1;
       List<double> least({required double status}) => [
-            sale, done ? 86 : 168, status, 100, buttons,
+            sale, done ? 86 : 168, status, ref, buttons,
           ];
-      final off = 44 + line + sum([for (final n in names) n.whole]) +
+      final off = tick + line + sum([for (final n in names) n.whole]) +
           sum(least(status: done ? 203 : 133)) + 5 - avail;
       // A page of its own that has to be swiped all the same shows every
       // status whole. Beside the menu each step counts.
@@ -2615,7 +2620,7 @@ class _TableState extends State<_Table> {
       final swiped = fullPage && off > 0;
       // tick, row, fields…, agent, sale, reason, status, ref, actions
       final w = <double>[
-        44, line,
+        tick, line,
         for (final n in names) n.whole,
         ...least(
             status: phone

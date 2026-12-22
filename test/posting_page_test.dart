@@ -770,6 +770,19 @@ void main() {
       });
     }
 
+    testWidgets('a list with nothing posted in it keeps no room for the '
+        'numbers of invoices: a hotel list is read whole', (t) async {
+      final p = await PostingFrame.open(t, server: FakePostingServer({
+        for (var i = 1; i < 6; i++)
+          '$i': hotelRow('$i', 'Test Guest $i', agent: 'AG1', sale: 289520),
+      }));
+      await p.tap('posting-service-hotel');
+      final eye = t.getRect(p.key('posting-view-1'));
+      expect(t.getRect(find.text('Posting reference')).right,
+          lessThanOrEqualTo(eye.left));
+      expect(whole(p, 'posting-row-1', '289,520'), isTrue);
+    });
+
     testWidgets('a posted row has its three there too, on the page and in the '
         'full-screen list', (t) async {
       final p = await PostingFrame.open(t, server: _ordinary());
