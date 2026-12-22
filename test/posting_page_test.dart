@@ -26,6 +26,7 @@ import 'package:mavensfly/features/admin/widgets/console_components.dart'
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart'
     show MissingTravelDatesBadge;
 
+import 'support/fake_import_server.dart';
 import 'support/fake_posting_server.dart';
 import 'support/mem_firestore_costs.dart';
 import 'support/posting_desk.dart';
@@ -1277,6 +1278,57 @@ void main() {
       // A server from before.
       expect(of(null), isEmpty);
     });
+  });
+
+  group('on a phone every button is a finger wide', () {
+    void of(String what, Size size, List<String> press,
+        {FakePostingServer Function()? server}) {
+      testWidgets('$what, ${size.width.toInt()} wide', (t) async {
+        final p = await PostingFrame.open(t,
+            size: size,
+            server: server?.call() ??
+                (_ordinary()..canDelete = true..canFullImport = true),
+            file: () async => (
+                  name: 'stays.csv',
+                  bytes: Uint8List.fromList(
+                      utf8.encode('Guest name,Hotel\nTest Guest One,x\n')),
+                ));
+        for (final k in press) {
+          k.startsWith('posting-row-') ? await p.tick(k) : await p.tap(k);
+        }
+        expect(p.small, isEmpty);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    for (final size in const [Size(390, 664), Size(360, 740)]) {
+      of('the page', size, const []);
+      of('the notices', size,
+          const ['posting-missing-dates-alert', 'posting-sync-alert']);
+      of('what stands behind "More"', size, const ['posting-more']);
+      of('the window of a row', size, const ['posting-view-5']);
+      of('the list on its own', size,
+          const ['posting-more', 'posting-view-more']);
+    }
+    const phone = Size(360, 740);
+    of('what stands behind the ticks', phone,
+        const ['posting-row-6', 'posting-bar-more']);
+    of('Set aside', phone,
+        const ['posting-row-6', 'posting-bar-more', 'posting-reject']);
+    of('Delete', phone, const ['posting-delete-6']);
+    of('Edit', phone, const ['posting-view-6', 'posting-entry-edit']);
+    of('the pencil', phone, const ['posting-edit-6']);
+    of('what is posted', phone, const ['posting-view-posted']);
+    of('Reverse', phone, const ['posting-view-posted', 'posting-reverse-3']);
+    of('the import history', phone,
+        const ['posting-more', 'posting-history-open']);
+    const hotel = 'posting-service-hotel';
+    of('a list of stays', phone, const [hotel], server: FakeImportServer.new);
+    of('Edit of a stay', phone,
+        const [hotel, 'posting-view-h5', 'posting-entry-edit'],
+        server: FakeImportServer.new);
+    of('the check of a sheet', phone, const [hotel, 'posting-import'],
+        server: () => FakeImportServer(answer: likeCheckAnswer()));
   });
 
   test('what an answer that is no yes means', () {

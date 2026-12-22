@@ -1519,7 +1519,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           key: ValueKey('posting-service-$s'),
           label: Text('${kPostingServices[s]}'),
           padding: phone
-              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 12)
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 13.5)
               : null,
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           selected: _service == s,
@@ -2002,7 +2002,7 @@ class _State extends ConsumerState<ServicePostingScreen>
         for (final v in others)
           FilterChip(
             key: ValueKey('posting-view-$v'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13.5),
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             label: Text(label(v)),
             selected: _view == v,
@@ -2585,7 +2585,8 @@ class _TableState extends State<_Table> {
       // The least of the columns after the names: a reason is read whole
       // there, and of the status "Not allocated".
       // Three buttons, and the line that sets them off.
-      final edge = phone ? 36.0 : 32.0, buttons = 3 * edge + 1;
+      // On a phone each is a finger wide: the eye and the bin are neighbours.
+      final edge = phone ? 44.0 : 32.0, buttons = 3 * edge + 1;
       List<double> least({required double status}) => [
             sale, done ? 86 : 168, status, 100, buttons,
           ];
@@ -2668,10 +2669,11 @@ class _TableState extends State<_Table> {
         IconButton(
             key: ValueKey(key),
             style: IconButton.styleFrom(
-                minimumSize: Size(edge, 36),
+                minimumSize: Size(edge, phone ? edge : 36),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             padding: EdgeInsets.zero,
-            constraints: BoxConstraints.tightFor(width: edge, height: 36),
+            constraints: BoxConstraints.tightFor(
+                width: edge, height: phone ? edge : 36),
             tooltip: tip,
             icon: Icon(icon, size: 18, color: color),
             onPressed: onPressed);
@@ -2737,7 +2739,8 @@ class _TableState extends State<_Table> {
           width: width,
           child: Column(children: [
             Container(
-              height: 40,
+              // The top tick is as high as a finger, and its line under it.
+              height: phone ? 45 : 40,
               decoration: BoxDecoration(
                   color: cc.mist,
                   border: Border(bottom: BorderSide(color: cc.lineStrong))),

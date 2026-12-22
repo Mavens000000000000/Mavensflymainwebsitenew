@@ -167,6 +167,50 @@ class PostingFrame extends Desk {
     }).length;
   }
 
+  /// What can be pressed and is smaller than a finger, 44 px each way,
+  /// with its size. What a button is made of counts with it, and the tick
+  /// of a row with the row: a press anywhere on it ticks.
+  List<String> get small {
+    bool pressed(Widget w) => switch (w) {
+          final ButtonStyleButton b => b.onPressed != null,
+          final IconButton b => b.onPressed != null,
+          final RawChip b => b.onSelected != null || b.onPressed != null,
+          final Checkbox b => b.onChanged != null,
+          final InkWell b => b.onTap != null,
+          _ => false,
+        };
+    bool within(Element e) {
+      var is_ = false;
+      e.visitAncestorElements((a) {
+        is_ = pressed(a.widget) &&
+            (a.widget is! InkWell ||
+                e.widget is InkWell ||
+                e.widget is Checkbox);
+        return !is_;
+      });
+      return is_;
+    }
+
+    String named(Element e) {
+      final out = <String>['${e.widget.key ?? ''}'];
+      void read(Element x) {
+        if (x.widget case final Text w) out.add(w.data ?? '');
+        x.visitChildren(read);
+      }
+
+      read(e);
+      return out.where((s) => s.isNotEmpty).take(2).join(' ');
+    }
+
+    return [
+      for (final e in find.byWidgetPredicate(pressed).evaluate())
+        if (!within(e))
+          if (e.renderObject case final RenderBox b
+              when b.size.shortestSide < 43.9)
+            '${named(e)} ${b.size.width.round()}x${b.size.height.round()}',
+    ];
+  }
+
   /// Every text inside [k].
   List<String> words(String k) => [
         for (final w in t.widgetList<Text>(
