@@ -615,5 +615,24 @@ console.log('\n7. a line taken off the invoice after its costs were entered');
   close();
 }
 
+console.log('\n8. the costs of a cancelled invoice');
+{
+  // Cancelling voids the invoice's own entries. What a vendor is owed for
+  // it stands until Accounts takes it back.
+  const { db, call, N, close } = await office([41000, 42000], [31000, 32000]);
+  await db.doc('finTxns/WHOLE').set({ voucher: 'bill', partyId: 'V1', refNo: `${N}-COST-9`, amountPkr: 5000, approved: true, voided: false,
+    description: `Cost of invoice ${N} — Visa — Sample Vendor` });
+  const sold = async () => ((await call('/admin/booking-costs/bills')).body.bills || []).sort((x, y) => x.amountPkr - y.amountPkr)
+    .map((r) => `${r.status} ${r.amountPkr}, ${r.passengers || '-'}, sold ${r.sellingPkr} of ${r.invoiceTotalPkr}`).join(' | ');
+  const before = await sold();
+  check('while it stands, each bill carries its sale', before === 'Fully allocated 5000, -, sold 83000 of 83000 | '
+    + 'Fully allocated 31000, Test Traveller One, sold 41000 of 83000 | Fully allocated 32000, Test Traveller Two, sold 42000 of 83000', before);
+  await db.doc(`invoices/${N}`).update({ status: 'cancelled' });
+  const after = await sold();
+  check('cancelled: it sold nothing, and the costs still stand with their travellers', after === 'Fully allocated 5000, -, sold 0 of 0 | '
+    + 'Fully allocated 31000, Test Traveller One, sold 0 of 0 | Fully allocated 32000, Test Traveller Two, sold 0 of 0', after);
+  close();
+}
+
 console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

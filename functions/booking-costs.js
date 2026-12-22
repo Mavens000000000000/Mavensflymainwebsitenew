@@ -408,16 +408,15 @@ function invoiceFacts(t, invoices) {
   const items = Array.isArray(inv.items) ? inv.items : [];
   const i = lineOfBill(t, items);
   const item = i == null ? null : items[i];
-  const selling = item
-    ? whole((Number(item.qty) || 1) * (Number(item.unitPkr) || 0))
-    : items.reduce((sum, x) =>
-        sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0);
+  // A cancelled invoice sold nothing; its vendor's bill may still stand.
+  const sale = (x) => (inv.status === "cancelled" ? 0
+    : whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)));
+  const total = items.reduce((sum, x) => sum + sale(x), 0);
   return { invoiceNumber: own,
     accountName: String(inv.agencyName || inv.customerName || ""),
     accountType: String(inv.partyType || ""),
-    sellingPkr: selling,
-    invoiceTotalPkr: items.reduce((sum, x) =>
-      sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0),
+    sellingPkr: item ? sale(item) : total,
+    invoiceTotalPkr: total,
     // The line as it stands now, from 1; 0 for the whole invoice. The
     // report's total counts each line's sale once by it.
     line: item ? i + 1 : 0,
