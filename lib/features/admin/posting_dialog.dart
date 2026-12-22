@@ -61,7 +61,8 @@ class PostingRequest {
   final List<String> ids;
   final String agentId;
 
-  /// The rupees of each whole row.
+  /// The rupees of each whole row. No vendor and a cost of 0: the cost it
+  /// had is taken off.
   final Map<String, num> rates;
   final Map<String, ({String vendorId, num costPkr})> costs;
 
@@ -738,6 +739,13 @@ class _State extends ConsumerState<PostToAccountDialog> {
       {
         for (final l in costed)
           l.id: (vendorId: l.vendorId, costPkr: l.cost.pkr),
+        // A cost that was taken off here is said to be off: of a row that is
+        // not named the server posts the one it holds.
+        if (_costs)
+          for (final l in ok)
+            if (l.vendorId.isEmpty &&
+                (l.row.costVendorId.isNotEmpty || l.row.costPkr > 0))
+              l.id: (vendorId: '', costPkr: 0),
       },
       departure: _departure == _sharedDeparture ? '' : _departure,
       returnDate: _return == _sharedReturn ? '' : _return,

@@ -256,6 +256,27 @@ void main() {
       expect(d.server.rows.values.every((r) => r.posted), isTrue);
       expect(d.server.rows['1']!.salePkr, 289519.6);
     });
+
+    testWidgets('and costs nothing once its vendor and its cost are taken '
+        'off, whatever was saved with it', (t) async {
+      final d = await PostingDesk.open(t, [
+        hotelRow('1', 'Traveller One', agent: 'AG1', price: sar(470),
+            vendor: 'V1', costPrice: sar(400)),
+        hotelRow('2', 'Traveller Two', agent: 'AG1', price: sar(470)),
+      ]);
+      await d.post();
+      await d.tap('post-vendor-1');
+      await d.press('No vendor yet');
+      await d.text('post-cost-1', '');
+      final sent = await d.confirm();
+      expect(sent.costs, {'1': (vendorId: '', costPkr: 0)},
+          reason: 'of a row that is not named the server keeps its own');
+      expect(sent.costFx, isEmpty);
+      expect(sent.workings.costs, isEmpty);
+      final row = d.server.rows['1']!;
+      expect((row.posted, row.salePkr), (true, 289520));
+      expect((row.costVendorId, row.costPkr, row.costFx), ('', 0, null));
+    });
   });
 
   group('a stay', () {
