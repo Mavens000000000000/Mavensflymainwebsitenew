@@ -79,6 +79,7 @@ import 'package:mavensfly/features/admin/widgets/admin_quotation_button.dart';
 import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
+import 'support/console_look.dart';
 import 'support/made_up_bills.dart';
 import 'support/test_output.dart';
 
@@ -228,10 +229,12 @@ List<ConfirmedBooking> _bookings() {
   return [
     for (var i = 1; i <= 4; i++)
       ConfirmedBooking(
-        number: 'MF-BKG-ZZ-000$i',
+        number: 'MF-BKG-261213-12300$i',
         customerName: 'ZZ Traveller $i',
         stage: BookingStage.confirmed,
         dept: 'sales',
+        // A desk sees the bookings that are its own.
+        assignedTo: _staff.email,
         invoiceNumber: 'MF-INV-20261218-000$i',
         components: [
           BookingComponent(
@@ -239,6 +242,7 @@ List<ConfirmedBooking> _bookings() {
             kind: i.isEven ? 'hotel' : 'transport',
             status: ComponentStatus.confirmed,
             supplierRef: 'ZZREF$i',
+            sellPkr: 1130000,
             startAt: now.add(Duration(days: i)),
           ),
         ],
@@ -845,6 +849,7 @@ Widget _host(StaffMember me, Widget child) => _scope(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          builder: consoleLookBuilder,
           home: Scaffold(body: child),
         ),
       ),
@@ -1046,6 +1051,63 @@ void main() {
       testWidgets('${d.label} lays out at 360, 390 and 1280 (staff)',
           (t) => _sweep(t, d, _staff));
     }
+  }
+
+  // The Bookings table beside the open side menu, on the laptops the
+  // desks use. One line for the booking number made the table 64 px
+  // wider, and at 1536 px (full HD at 125 %) the edge cut the selling
+  // price: "Rs 1,130,".
+  for (final (w, who, me, last) in [
+    (1536.0, 'a desk', _staff, 'Selling (PKR)'),
+    (1680.0, 'the owner', _owner, 'Outstanding'),
+  ]) {
+    testWidgets('the Bookings table at ${w.toInt()} beside the side menu: '
+        '$who reads it whole up to $last', (t) async {
+      await t.runAsync(_loadFonts);
+      t.view.physicalSize = Size(w, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      portalWorkspace.value = Workspace.sales;
+      addTearDown(() => portalWorkspace.value = null);
+      await t.pumpWidget(_shell(me));
+      await _settle(t);
+      final row = find
+          .descendant(
+              of: find.byType(AdminSidebar), matching: find.text('Booking CRM'))
+          .first;
+      await t.ensureVisible(row);
+      await _settle(t);
+      await t.tap(row);
+      await _settle(t);
+      await t.tap(find.textContaining('All bookings', findRichText: true).first);
+      await _settle(t);
+      await _shot(t, 'bookings-beside-menu-${who.split(' ').last}-${w.toInt()}');
+      final header = find.text(last);
+      // The box the table scrolls sideways in: what a clerk sees of it.
+      final box = t.getRect(find
+          .ancestor(
+              of: header,
+              matching: find.byWidgetPredicate((x) =>
+                  x is Scrollable && x.axisDirection == AxisDirection.right))
+          .first);
+      expect(t.getRect(header).right, lessThanOrEqualTo(box.right));
+      final price = find.text('Rs 1,130,000');
+      expect(price, findsWidgets);
+      expect(t.getRect(price.first).right, lessThanOrEqualTo(box.right));
+      bool cut(Finder f) =>
+          t.renderObject<RenderParagraph>(f).didExceedMaxLines;
+      for (final h in ['Actions', 'Travels', 'Travel date', 'Booking']) {
+        final f = find.text(h);
+        if (f.evaluate().isNotEmpty) expect(cut(f), isFalse, reason: h);
+      }
+      final number = find.text('MF-BKG-261213-123001');
+      expect(cut(number), isFalse, reason: 'the booking number is cut');
+      // Broken after a dash, never inside its last six digits.
+      final last6 = t.renderObject<RenderParagraph>(number).getBoxesForSelection(
+          const TextSelection(baseOffset: 14, extentOffset: 20));
+      expect({for (final b in last6) b.top}.length, 1);
+      expect(t.takeException(), isNull);
+    });
   }
 
   // The owner accounts alone open the CEO and Admin doors (by e-mail

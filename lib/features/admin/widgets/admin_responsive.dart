@@ -60,6 +60,22 @@ extension AdminResponsiveContext on BuildContext {
   bool get isCompact => MediaQuery.sizeOf(this).width < AdminBreakpoints.compact;
 }
 
+/// The console's Theme for the window it stands in: [consoleTheme], and
+/// on a phone dialogs that use the screen (the default 40 px side
+/// margins left forms a strip 300 px wide).
+///
+/// One function, because the tests that draw the console's windows use
+/// it too. They had margins of their own, so they passed an Add booking
+/// form that showed no dates on a real phone (22 Dec 2026).
+ThemeData consoleLook(BuildContext context) {
+  final theme = consoleTheme(cc, Theme.of(context));
+  if (MediaQuery.sizeOf(context).width >= 600) return theme;
+  return theme.copyWith(
+      dialogTheme: theme.dialogTheme.copyWith(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 16)));
+}
+
 /// A [Row] that becomes a [Column] below the narrow breakpoint.
 ///
 /// Children written for the Row keep working in the Column: [Expanded]

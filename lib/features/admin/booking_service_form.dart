@@ -418,10 +418,12 @@ class BookingDateField extends StatelessWidget {
         if (value != null)
           IconButton(
               tooltip: 'Clear date',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.close, size: 15),
               onPressed: () => onSet(null)),
         IconButton(
           tooltip: 'Pick date',
+          visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.calendar_today_outlined, size: 15),
           onPressed: () => _pick(context),
         ),
