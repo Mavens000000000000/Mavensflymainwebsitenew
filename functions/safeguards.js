@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { NAME: BACKUP_NAME } = require("./backup-file.js");
+const { queueStaffNotification } = require("./notify-outbox.js");
 const { totals } = require("./invoice-ledger.js");
 
 const text = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
@@ -154,6 +155,18 @@ async function readHistory(db, recordId) {
 const TYPES = ["discount", "refund", "receipt"];
 const mayApprove = (who) => who.super || who.role === "systemAdmin";
 
+/**
+ * Tells the people it concerns. A notice that cannot be written is
+ * logged and never undoes what was saved before it.
+ */
+async function tell(db, notice) {
+  try {
+    await queueStaffNotification(db, notice);
+  } catch (e) {
+    console.error("approval notice not written", String(e).slice(0, 200));
+  }
+}
+
 async function requestApproval(db, who, input) {
   const type = text(input.type, 20);
   const amountPkr = Math.round((Number(input.amountPkr) || 0) * 100) / 100;
@@ -171,6 +184,14 @@ async function requestApproval(db, who, input) {
     dept: who.department, at: new Date().toISOString() });
   await note(db, who, "approval",
     `Asked for approval: ${text(input.summary, 200)}`);
+  // One notice, for the CEO and the managers: the department keeps it
+  // out of every other login's bell.
+  await tell(db, { event: "approval.requested", key: `approval_${ref.id}`,
+    title: `Approval wanted: ${type} of PKR ${
+      amountPkr.toLocaleString("en-US")}`,
+    body: `${text(input.summary, 300)} \u00b7 asked by ${
+      who.name || who.email}`,
+    dept: "super", refPath: `approvals/${ref.id}`, byEmail: who.email });
   return { status: 200, body: { ok: true, id: ref.id } };
 }
 
@@ -192,7 +213,7 @@ async function decideApproval(db, who, input) {
       "Only the CEO or the company manager approves." } };
   }
   const ref = db.collection("approvals").doc(text(input.id, 200) || "-");
-  return db.runTransaction(async (tx) => {
+  const done = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const a = snap.exists ? (snap.data() || {}) : null;
     if (!a) return { status: 404, body: { error: "Request not found." } };
@@ -208,6 +229,17 @@ async function decideApproval(db, who, input) {
       decidedAt: new Date().toISOString(), decisionNote: text(input.note, 300) });
     return { status: 200, body: { ok: true, status, approval: { id: snap.id, ...a } } };
   });
+  if (done.status === 200) {
+    const a = done.body.approval;
+    const yes = done.body.status === "approved";
+    await tell(db, { event: "approval.decided", key: `approval_${a.id}_answer`,
+      title: `${yes ? "Approved" : "Not approved"}: ${a.number || a.type}`,
+      body: [a.summary, text(input.note, 300)].filter(Boolean)
+        .join(" \u00b7 "),
+      toEmail: a.requestedBy, refPath: `approvals/${a.id}`,
+      byEmail: who.email });
+  }
+  return done;
 }
 
 /** The requester applied an approved change: it cannot be used twice. */

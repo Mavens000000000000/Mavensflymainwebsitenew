@@ -448,6 +448,7 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
                 : Image.memory(base64.decode(b.cover),
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
+                    errorBuilder: noPicture(),
                     gaplessPlayback: true),
           ),
         ),

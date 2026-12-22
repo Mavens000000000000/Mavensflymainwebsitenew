@@ -2,8 +2,11 @@ import 'vendor_bill_trail.dart';
 import 'documents/document_library.dart';
 import 'service_rate_management.dart';
 import '../../core/utils/speed_log.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import '../../core/utils/app_messenger.dart' show showRootSnack;
 import '../../core/utils/export/file_ready_sheet.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,8 +38,11 @@ import 'desktop_alerts.dart';
 import 'desktop_alerts_toggle.dart';
 import 'portal/launch_shortcut.dart';
 import 'service_posting_screen.dart';
+import 'safeguards.dart' show showApprovals;
 import 'staff_access_problem.dart';
+import 'transaction_panel.dart' show showPaymentQueue, showTransaction;
 import 'widgets/admin_ui.dart';
+import 'widgets/unsaved_work.dart';
 import 'admin_settings.dart';
 import 'admin_sheets.dart';
 import 'admin_staff.dart';
@@ -62,6 +68,7 @@ import 'service_catalogue.dart';
 import 'widgets/admin_quotation_button.dart';
 import 'quotation/quotation_adapter.dart' show warmQuotationPdf;
 import 'quotation/admin_quotation_builder.dart';
+import 'quotation/admin_quotation_list.dart' show askQuotationSearch;
 import 'quotation/quotation_detail.dart' show showQuotationWork;
 import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_sidebar.dart';
@@ -132,7 +139,9 @@ const kWebsiteRail = <(String, List<String>)>[
 /// door, staff accounts and settings behind Admin and CEO. This is
 /// what put Marketing Pages and Website Content in an Accounts menu:
 /// every door used to append the whole group.
-const kDeskSystemTools = {'Google Sheets', 'User Management', 'Documents'};
+const kDeskSystemTools = {
+  'Google Sheets', 'User Management', 'Documents', 'Service Rate Management',
+};
 
 /// The sections a department's rail offers, from the full list.
 ///
@@ -450,8 +459,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   final _back = <int>[];
   final _forward = <int>[];
 
-  void _go(int i) {
-    if (i == _index) return;
+  Future<void> _go(int i) async {
+    if (i == _index || !await mayLeaveScreen(context) || !mounted) return;
     setState(() {
       _back.add(_index);
       // A new destination ends the forward trail, exactly as a browser
@@ -461,16 +470,18 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     });
   }
 
-  void _goBack() {
-    if (_back.isEmpty) return;
+  Future<void> _goBack() async {
+    if (_back.isEmpty || !await mayLeaveScreen(context) || !mounted) return;
     setState(() {
       _forward.add(_index);
       _index = _back.removeLast();
     });
   }
 
-  void _goForward() {
-    if (_forward.isEmpty) return;
+  Future<void> _goForward() async {
+    if (_forward.isEmpty || !await mayLeaveScreen(context) || !mounted) {
+      return;
+    }
     setState(() {
       _back.add(_index);
       _index = _forward.removeLast();
@@ -521,6 +532,11 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   /// The department the trail above belongs to. Indices are positions
   /// in one department's rail, so a switch starts a fresh trail.
   Workspace? _trailWorkspace;
+
+  /// The names of the menu's screens as last built. When a login's
+  /// rights change, the places move; the open screen is found again by
+  /// its name.
+  List<String> _labels = const [];
   bool _navCollapsed = false;
   bool _remindersSent = false;
 
@@ -738,6 +754,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       // screen with an empty trail. Plain assignment — this runs during
       // build, before anything reads the index.
       _trailWorkspace = workspace;
+      _labels = const [];
       _index = 0;
       _back.clear();
       _forward.clear();
@@ -787,7 +804,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           _any,
           group: 'REPORTS'),
       _Section(Icons.flight_takeoff_outlined, 'Visa Travel Tracking',
-          () => VisaTravelReportScreen(onOpenSection: (l) {
+          () => VisaTravelReportScreen(
+              canOpenSection: canOpenSection,
+              onOpenSection: (l) {
                 if (canOpenSection(l)) openSection(l);
               }),
           (m) =>
@@ -850,6 +869,27 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     visible = _sectionsForWorkspace(allSections, workspace, me)
         .where((s) => s.allowed(me))
         .toList(growable: false);
+    final labels = [for (final s in visible) s.label];
+    if (_labels.isNotEmpty && !listEquals(labels, _labels)) {
+      int moved(int i) => i < _labels.length ? labels.indexOf(_labels[i]) : -1;
+      final open = _labels[_index.clamp(0, _labels.length - 1)];
+      final at = labels.indexOf(open);
+      final back = [for (final i in _back) if (moved(i) >= 0) moved(i)];
+      final forward = [for (final i in _forward) if (moved(i) >= 0) moved(i)];
+      _back
+        ..clear()
+        ..addAll(back);
+      _forward
+        ..clear()
+        ..addAll(forward);
+      _index = at < 0 ? 0 : at;
+      if (at < 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => showRootSnack(
+            'Your access was changed: "$open" is no longer open to you.',
+            error: true));
+      }
+    }
+    _labels = labels;
     final index = _index.clamp(0, visible.length - 1);
     // 1100 (redesign B1, matching the approved mockup): below this
     // the rail becomes a drawer so the content keeps the full width.
@@ -1006,9 +1046,12 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         );
 
     // The top bar's search pill (redesign B1): lands on Quotations,
-    // where search lives. The command palette itself is B2.
-    void openSearch() {
-      if (quotationsIndex >= 0) _go(quotationsIndex);
+    // where search lives, with the cursor in its search box, also when
+    // that list is open already. The command palette itself is B2.
+    Future<void> openSearch() async {
+      if (quotationsIndex < 0) return;
+      await _go(quotationsIndex);
+      if (mounted && _index == quotationsIndex) askQuotationSearch();
     }
 
     return Scaffold(
@@ -1072,13 +1115,22 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                       isDark: cc.dark,
                       onToggleBrightness: () =>
                           setConsoleBrightness(!cc.dark),
-                      onViewWebsite: () => context.go('/'),
+                      onViewWebsite: () async {
+                        if (await mayLeaveScreen(context) && context.mounted) {
+                          context.go('/');
+                        }
+                      },
                       showWebsite: !pwaStandalone(),
-                      onSignOut: signOutOfConsole,
+                      onSignOut: () async {
+                        if (await mayLeaveScreen(context)) signOutOfConsole();
+                      },
                       onHelp: () => showConsoleHelp(context, shortcuts),
                     ),
                     const Divider(height: 1),
-                    Expanded(child: visible[index].builder()),
+                    Expanded(
+                        child: KeyedSubtree(
+                            key: ValueKey(visible[index].label),
+                            child: visible[index].builder())),
                   ],
                 ),
               ),
@@ -1096,12 +1148,17 @@ void _openNotifications(BuildContext context, StaffMember me,
     List<AppNotification> items) {
   showDialog<void>(
     context: context,
-    builder: (context) => _NotificationCentre(me: me, items: items),
+    builder: (_) => _NotificationCentre(from: context, me: me, items: items),
   );
 }
 
 class _NotificationCentre extends StatefulWidget {
-  const _NotificationCentre({required this.me, required this.items});
+  const _NotificationCentre(
+      {required this.from, required this.me, required this.items});
+
+  /// The console behind this window. What a row opens stands on it: this
+  /// window is closed by then, and a slow read outlives it.
+  final BuildContext from;
   final StaffMember me;
   final List<AppNotification> items;
 
@@ -1220,18 +1277,23 @@ class _NotificationCentreState extends State<_NotificationCentre> {
       notifyEventById(n.event)?.group ?? 'General';
 
   Widget _tile(BuildContext context, AppNotification n, StaffMember me) {
-    final unread = !n.readFor(me.email);
+    final unread = !n.readFor(me.email) && !_justRead.contains(n.id);
     final def = notifyEventById(n.event);
     final priority = n.priority.isNotEmpty
         ? n.priority
         : (def?.priority ?? 'normal');
     final loud = priority == 'urgent' || priority == 'high';
     final opens = _opensBooking(n);
+    final door = _door(n, me);
     return ListTile(
       dense: true,
       onTap: () {
         markNotificationRead(n.id, me.email);
-        if (opens.isNotEmpty) {
+        setState(() => _justRead.add(n.id));
+        if (door != null) {
+          Navigator.pop(context);
+          door(widget.from);
+        } else if (opens.isNotEmpty) {
           Navigator.pop(context);
           showBookingDetail(context, opens);
         } else if (n.refPath == 'reports/uncosted') {
@@ -1298,7 +1360,8 @@ class _NotificationCentreState extends State<_NotificationCentre> {
             if (n.body.isNotEmpty) n.body,
             if (n.dept.isNotEmpty) Department.byId(n.dept).label,
             if (n.at != null) momentOf(n.at),
-            if (opens.isNotEmpty ||
+            if (door != null ||
+                opens.isNotEmpty ||
                 n.refPath == 'reports/uncosted' ||
                 n.refPath == 'fx/daily-roe' ||
                 n.refPath == 'vendor-bills/unallocated' ||
@@ -1321,11 +1384,65 @@ class _NotificationCentreState extends State<_NotificationCentre> {
     );
   }
 
-  /// The booking number this notification is about, or ''.
-  ///
-  /// Only bookings today: they are the records with a detail view that
-  /// opens from anywhere. A notification about something with no such
-  /// view says nothing about tapping, rather than promising it.
+  /// Read here a moment ago: the row turns quiet at once, not when the
+  /// answer comes back.
+  final _justRead = <String>{};
+
+  /// What the row of a payment, an invoice, a lead or an approval opens.
+  Future<void> Function(BuildContext)? _door(
+      AppNotification n, StaffMember me) {
+    // The CEO and the manager answer there; the person who asked reads
+    // the answer and applies the change there.
+    if (n.refPath.startsWith('approvals/')) return showApprovals;
+    final id = n.refPath.split('/').last;
+    if (n.refPath.startsWith('invoices/')) {
+      if (n.event == 'payment.submitted' && me.worksAccounts) {
+        return showPaymentQueue;
+      }
+      return (context) async {
+        final Map<String, dynamic>? m;
+        try {
+          m = (await FirebaseFirestore.instance.doc('invoices/$id').get())
+              .data();
+        } catch (e) {
+          showRootSnack(
+              '$e'.contains('permission-denied')
+                  ? 'Your login may not open this invoice. Ask Accounts.'
+                  : 'The invoice could not be read. Check your connection '
+                      'and try again.',
+              error: true);
+          return;
+        }
+        if (m == null) {
+          showRootSnack('That invoice is no longer there.', error: true);
+          return;
+        }
+        if (context.mounted) {
+          await showTransaction(context, InvoiceDoc.fromMap(id, m));
+        }
+      };
+    }
+    if (n.refPath.startsWith('inquiries/') ||
+        n.refPath.startsWith('bookings/')) {
+      return (context) async {
+        final leads = ProviderScope.containerOf(context, listen: false)
+                .read(leadsProvider)
+                .value ??
+            const <Lead>[];
+        final lead = leads.where((l) => l.id == id).firstOrNull;
+        if (lead == null) {
+          showRootSnack('That lead is not in your list.', error: true);
+          return;
+        }
+        await showDialog<void>(
+            context: context, builder: (_) => LeadDetailDialog(lead: lead));
+      };
+    }
+    return null;
+  }
+
+  /// The booking number this notification is about, or ''. A booking has
+  /// its own detail view, which opens from anywhere.
   static String _opensBooking(AppNotification n) {
     const prefix = 'confirmedBookings/';
     if (n.refPath.startsWith(prefix)) {

@@ -263,6 +263,7 @@ class AdminDashboardHome extends ConsumerWidget {
                   ref.invalidate(finTxnsProvider);
                   ref.invalidate(partiesProvider);
                   ref.invalidate(finAccountsProvider);
+                  accountsQueueAsk.value++;
                   ref.invalidate(hotelRequestsProvider);
                   ref.invalidate(hotelQuotesProvider);
                 },

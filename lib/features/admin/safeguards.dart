@@ -22,13 +22,17 @@ import '../../data/document_vault.dart' show docSize;
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart' show confirmDialog;
 
 void _say(BuildContext context, String text, {bool error = false}) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      backgroundColor: error ? cc.error : null,
-      duration: Duration(seconds: error ? 8 : 4),
-      content: Text(text)));
+  // One at a time: what was done never waits behind "Preparing…".
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+        backgroundColor: error ? cc.error : null,
+        duration: Duration(seconds: error ? 8 : 4),
+        content: Text(text)));
 }
 
 String _when(Object? iso) {
@@ -193,6 +197,31 @@ Future<void> sendOnWhatsapp(BuildContext context,
         'phone number with its country code first.', error: true);
     return;
   }
+  // One at a time: a second press while the first is on its way made a
+  // second PDF, and sent the customer a second message.
+  if (_sendingNow) {
+    _say(context, 'Already preparing: please wait.');
+    return;
+  }
+  _sendingNow = true;
+  _say(context, 'Preparing $label…');
+  try {
+    await _handOver(context,
+        phone: phone, message: message, label: label,
+        buildPdf: buildPdf, filename: filename);
+  } finally {
+    _sendingNow = false;
+  }
+}
+
+bool _sendingNow = false;
+
+Future<void> _handOver(BuildContext context,
+    {required String phone,
+    required String message,
+    required String label,
+    Future<Uint8List> Function()? buildPdf,
+    required String filename}) async {
   Uint8List? pdf;
   try {
     pdf = await buildPdf?.call();
@@ -362,18 +391,16 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   }
 }
 
-Future<void> showApprovals(BuildContext context, WidgetRef ref) =>
-    showDialog<void>(
-        context: context, builder: (_) => _ApprovalsDialog(ref));
+Future<void> showApprovals(BuildContext context) => showDialog<void>(
+    context: context, builder: (_) => const _ApprovalsDialog());
 
-class _ApprovalsDialog extends StatefulWidget {
-  const _ApprovalsDialog(this.ref);
-  final WidgetRef ref;
+class _ApprovalsDialog extends ConsumerStatefulWidget {
+  const _ApprovalsDialog();
   @override
-  State<_ApprovalsDialog> createState() => _ApprovalsDialogState();
+  ConsumerState<_ApprovalsDialog> createState() => _ApprovalsDialogState();
 }
 
-class _ApprovalsDialogState extends State<_ApprovalsDialog> {
+class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
   late Future<List<Map<String, dynamic>>> _list = fetchApprovals();
   bool _busy = false;
 
@@ -449,7 +476,7 @@ class _ApprovalsDialogState extends State<_ApprovalsDialog> {
                                 onPressed: _busy
                                     ? null
                                     : () => _do(
-                                        () => applyApproved(widget.ref, a),
+                                        () => applyApproved(ref, a),
                                         'Applied.'),
                                 child: const Text('Apply the change')),
                         ]),
@@ -595,8 +622,24 @@ class _BooksDialogState extends State<_BooksDialog> {
                               key: const ValueKey('books-close'),
                               onPressed: _busy
                                   ? null
-                                  : () => _do(() => closeMonth(lastMonth),
-                                      '${monthName(lastMonth)} is closed.'),
+                                  : () async {
+                                      final month = monthName(lastMonth);
+                                      final again = b.accountsMayReopen
+                                          ? 'It can be opened again with a '
+                                              'reason.'
+                                          : 'Only the CEO can open it again, '
+                                              'with a reason.';
+                                      final sure = await confirmDialog(context,
+                                          title: 'Close $month?',
+                                          message: 'No voucher dated in it or '
+                                              'before can be added, changed or '
+                                              'voided afterwards. $again',
+                                          confirmLabel: 'Close $month');
+                                      if (sure) {
+                                        await _do(() => closeMonth(lastMonth),
+                                            '$month is closed.');
+                                      }
+                                    },
                               child: Text('Close ${monthName(lastMonth)}')),
                         if (b.closedThrough.isNotEmpty &&
                             (b.isCeo || (b.isAccounts && b.accountsMayReopen)))

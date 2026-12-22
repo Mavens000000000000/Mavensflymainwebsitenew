@@ -236,9 +236,11 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
       _busy = true;
       _error = null;
     });
+    var changed = false;
     try {
       await FirebaseAuth.instance.currentUser!
           .updatePassword(_password.text);
+      changed = true;
       await FirebaseFirestore.instance
           .doc('staff/${widget.email}')
           .set({'mustChangePassword': false}, SetOptions(merge: true));
@@ -247,6 +249,14 @@ class _ForcePasswordChangeState extends State<_ForcePasswordChange> {
           ? 'Session expired — sign out and back in, then set your '
               'new password.'
           : (e.message ?? e.code));
+    } catch (_) {
+      // The second step failed: the new password counts already.
+      if (mounted) {
+        setState(() => _error = changed
+            ? 'Your new password is saved. Press Save & Continue once more '
+                'to finish.'
+            : 'Nothing was saved. Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

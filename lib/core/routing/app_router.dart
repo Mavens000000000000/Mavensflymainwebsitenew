@@ -839,6 +839,14 @@ class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
       _previous?.call(details);
       // Already showing an error: do not schedule another rebuild.
       if (_error != null || !mounted) return;
+      // Only a fault in building, laying out or painting the console's own
+      // screen takes its place. A press, a picture or a service that fails
+      // is reported above and leaves the console standing.
+      if (details.silent ||
+          !const {'widgets library', 'rendering library'}
+              .contains(details.library)) {
+        return;
+      }
       // The handler runs inside the failed build; defer the rebuild
       // until the frame is done.
       WidgetsBinding.instance.addPostFrameCallback((_) {

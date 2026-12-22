@@ -10,6 +10,7 @@
 /// login.
 library;
 
+import '../../core/utils/app_messenger.dart' show showRootSnack;
 import '../../core/debug/mobile_before.dart';
 import '../../data/server_status.dart';
 import 'dart:convert';
@@ -418,6 +419,7 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
   void _edit(BuildContext context, StaffMember? existing) {
     showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => _UserEditor(existing: existing),
     );
   }
@@ -1110,7 +1112,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ),
               _section(
                 'Permissions',
-                everything
+                everything || !isSuper
                     ? ''
                     : _custom
                     ? 'Changed by hand. Ticking an action also '
@@ -1119,6 +1121,16 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                           '${StaffRole.byId(_role).label}. Tick or '
                           'untick to change.',
               ),
+              if (isSuper && !everything && !_perms.values.any((v) => v))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: Text(
+                    'With nothing ticked this person gets the usual rights '
+                    'of ${_dept.label}. To stop somebody, switch Active off.',
+                    key: const ValueKey('perm-nothing'),
+                    style: AppType.body(color: cc.error),
+                  ),
+                ),
               if (everything) ...[
                 Container(
                   key: const ValueKey('perm-everything'),
@@ -1206,7 +1218,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     ),
                   ),
               ],
-              if (!isSystemAdmin)
+              if (isSuper && !isSystemAdmin)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
                   child: Text(
@@ -1227,7 +1239,9 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
         FilledButton(
           onPressed: _busy ? null : () => _save(context, me),
           child: Text(
-            _busy ? 'Creating…' : (e == null ? 'Create user' : 'Save changes'),
+            _busy
+                ? (e == null ? 'Creating…' : 'Saving…')
+                : (e == null ? 'Create user' : 'Save changes'),
           ),
         ),
       ],
@@ -1243,6 +1257,28 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
         const SnackBar(content: Text('Enter a full name and a valid email.')),
       );
       return;
+    }
+    if (isSuper &&
+        _role != StaffRole.systemAdmin.id &&
+        !_perms.values.any((v) => v)) {
+      final usual = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Nothing is ticked'),
+          content: Text('${_name.text.trim()} will get the usual rights of '
+              '${_dept.label}. To stop this person, go back and switch '
+              'Active off.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text('Back')),
+            FilledButton(
+                onPressed: () => Navigator.pop(d, true),
+                child: const Text('Give the usual rights')),
+          ],
+        ),
+      );
+      if (usual != true || !context.mounted) return;
     }
     setState(() => _busy = true);
     try {
@@ -1362,6 +1398,25 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             ),
           );
         }
+      }
+      showRootSnack('${_name.text.trim()} saved.');
+    } catch (x) {
+      if (context.mounted) {
+        await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+                  title: const Text('Not saved'),
+                  content: Text('$x'.contains('permission')
+                      ? 'You do not have permission to change this user. '
+                          'Nothing was saved.'
+                      : 'Nothing was saved. Check your connection and try '
+                          'again.'),
+                  actions: [
+                    FilledButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('Back to the form')),
+                  ],
+                ));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
