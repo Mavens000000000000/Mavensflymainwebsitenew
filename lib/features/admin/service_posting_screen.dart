@@ -2669,12 +2669,13 @@ class _MissingDatesDialogState
   /// What the page lists: the travellers a search names, else those of
   /// the open invoice, the invoices of the open account, or the accounts
   /// (owner, 22 Dec: the flat list was messy, the same agent and invoice
-  /// again and again).
-  (String, List<Widget Function()>) _listed(
+  /// again and again). With the number of travellers in it.
+  (String, int, List<Widget Function()>) _listed(
       List<PostingRow> shown, List<PostingRow> onInvoice, String q) {
     String travellers(int n) => '$n traveller${n == 1 ? '' : 's'}';
     if (_invoice.isNotEmpty) {
-      return ('list', [for (final r in onInvoice) () => _travellerRow(r)]);
+      return ('list', onInvoice.length,
+          [for (final r in onInvoice) () => _travellerRow(r)]);
     }
     final named = q.isEmpty
         ? const <PostingRow>[]
@@ -2683,13 +2684,13 @@ class _MissingDatesDialogState
               if (_has(q, [r.text('name'), r.text('passportNumber')])) r,
           ];
     if (named.isNotEmpty) {
-      return ('list', [
+      return ('list', named.length, [
         for (final r in named) () => _travellerRow(r, where: true),
       ]);
     }
     if (_account.isNotEmpty) {
       final mine = shown.where((r) => _accountOf(r) == _account);
-      return ('invoices', [
+      return ('invoices', mine.length, [
         for (final (invoice, rows)
             in _groups(mine, (r) => r.invoice, (i) => i))
           () => _groupRow(
@@ -2701,7 +2702,7 @@ class _MissingDatesDialogState
               ),
       ]);
     }
-    return ('agents', [
+    return ('agents', shown.length, [
       for (final (account, rows) in _groups(shown, _accountOf, _nameOf))
         () {
           final invoices = {for (final r in rows) r.invoice}.length;
@@ -2738,7 +2739,7 @@ class _MissingDatesDialogState
     bool onOpen(PostingRow r) =>
         _accountOf(r) == _account && r.invoice == _invoice;
     final onInvoice = shown.where(onOpen).toList();
-    final (what, list) = _listed(shown, onInvoice, q);
+    final (what, inList, list) = _listed(shown, onInvoice, q);
     final account = _nameOf(
         _account, missing.where((r) => _accountOf(r) == _account));
 
@@ -2898,7 +2899,7 @@ class _MissingDatesDialogState
           if (phone) ...said,
           const SizedBox(height: AppSpace.sm),
           Row(children: [
-            Text('Showing ${shown.length} of ${missing.length}',
+            Text('Showing $inList of ${missing.length}',
                 style: AppType.bodySmall(color: cc.textSecondary)),
             const Spacer(),
             FilledButton(

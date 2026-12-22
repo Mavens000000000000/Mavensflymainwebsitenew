@@ -1059,8 +1059,11 @@ void main() {
       expect(find.text('Showing 4 of 4'), findsOneWidget,
           reason: 'the search is cleared on the next page');
       await _tap(t, 'missing-dates-invoice-MF-INV-1');
+      expect(find.text('Showing 3 of 4'), findsOneWidget,
+          reason: 'those of the open invoice');
       await t.enterText(_key('missing-dates-search'), 'traveller 3');
       await t.pumpAndSettle();
+      expect(find.text('Showing 1 of 4'), findsOneWidget);
       expect(find.text('Apply to these 1 of 3'), findsOneWidget);
       await pickBoth(t);
       await _tap(t, 'missing-dates-apply-all');
