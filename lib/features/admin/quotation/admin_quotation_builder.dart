@@ -3486,7 +3486,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 children: [
                   Text(
                     '${draft.pax} ${_plural(draft.pax, 'guest', 'guests')} '
-                    'in $type rooms ${draft.pax == 1 ? 'needs' : 'need'} '
+                    'in ${needed == 1 ? 'a $type room' : '$type rooms'} '
+                    '${draft.pax == 1 ? 'needs' : 'need'} '
                     '$needed ${_plural(needed, 'room', 'rooms')}',
                     key: ValueKey('quote-hotel-$k-rooms-needed'),
                     style: AppType.bodySmall(color: cc.textSecondary),

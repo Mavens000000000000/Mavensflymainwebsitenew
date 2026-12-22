@@ -127,6 +127,23 @@ void main() {
           fields: const {'hotelName': 'ZZ Test Hotel', 'city': 'Makkah'})))
           .single;
       expect(bare.title, contains('4 travellers'));
+      // Rooms known before the dates: the total says the rooms and the
+      // guests, never "0 nights".
+      final undated = bookingInvoiceLines(_b(BookingComponent(
+          id: 'c1',
+          kind: 'hotel',
+          pax: 6,
+          sellPkr: 450000,
+          fields: const {
+            'hotelName': 'ZZ Test Hotel',
+            'city': 'Makkah',
+            'rooms': '3',
+            'adults': '6',
+          }))).single;
+      expect(undated.title, contains('3 rooms · 6 guests'));
+      expect(facts(undated)['Rate basis'], 'Total');
+      expect(perPersonCalculation(undated),
+          'Total for the stay: PKR 450,000 (3 rooms, 6 persons)');
     });
 
     test('per person per night: the rooms in front of the working', () {

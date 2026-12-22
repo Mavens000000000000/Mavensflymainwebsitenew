@@ -29,6 +29,7 @@ import '../../data/invoice_costs.dart'
         costLineIndexOf,
         costLineIndexesOf,
         costStatementDetails,
+        costWorkingWords,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
@@ -7434,6 +7435,17 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
             txn.refNo.contains('-COST-'))) ...[
       () {
         final inv = invoice!;
+        // The working the bill was entered with, as the costing window
+        // wrote it: a hotel's room rate × rooms × nights, a per-person
+        // stay rate, a total. The paper repeats that, never a per-person
+        // rate worked back from the sum the vendor did not quote. Only
+        // an old total-only bill has its unit rate derived below.
+        final entered = costWorkingWords(txn).isNotEmpty
+            ? costWorkingWords(txn)
+            : reversedBill == null
+                ? ''
+                : costWorkingWords(reversedBill);
+        if (entered.isNotEmpty) return 'Calculation: $entered';
         final indexes = costLineIndexesOf(
             txn.description.isNotEmpty &&
                     costLineIndexOf(txn.description) != null

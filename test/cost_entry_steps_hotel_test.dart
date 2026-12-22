@@ -167,6 +167,8 @@ void main() {
     final w = await _pump(t, _invoice([_hotel, _visa]));
     expect(_words(t, 0), contains('Rooms 15 · Nights 10 · Persons 60'));
     expect(_basisOf(t, 0), HotelRateMode.perRoomNight);
+    // The dropdown is labelled like the boxes beside it.
+    expect(find.text('Rate basis'), findsOneWidget);
     expect(_label(t, 'steps-amount-0'), 'Per room / night (PKR)');
     // The visa row is per person, as it always was.
     expect(find.byKey(const ValueKey('steps-hotel-mode-1')), findsNothing);

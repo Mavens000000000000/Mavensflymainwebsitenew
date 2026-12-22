@@ -332,7 +332,13 @@ void main() {
       expect(selected('svc-hotel-cost-mode'), {HotelRateMode.perPersonStay});
       expect(find.textContaining('Price per person for the stay'),
           findsWidgets);
-      expect(find.textContaining('Actual cost per person for the stay'),
+      // The box label says the unit short, so it stays whole; the
+      // sentences around it say "per person for the stay" in full.
+      expect(find.textContaining('Actual cost per person (stay)'),
+          findsOneWidget);
+      expect(find.textContaining('Other charges per person (stay) PKR'),
+          findsOneWidget);
+      expect(find.textContaining('actual cost per person for the stay'),
           findsOneWidget);
       await tapBasis('svc-hotel-cost-mode', 'Per room / night');
       expect(selected('svc-hotel-mode'), {HotelRateMode.perPersonStay});
@@ -411,8 +417,8 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('hotel form on a phone: no overflow, the fourth basis is a '
-        'swipe away', (t) async {
+    testWidgets('hotel form on a phone: no overflow, all four bases in '
+        'sight on both rows', (t) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -438,6 +444,27 @@ void main() {
       await t.tap(find.text('open'));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
+      // On a phone the four bases are chips that wrap, on the selling
+      // row and in the cost box alike: none sits off the right edge.
+      for (final key in ['svc-hotel-mode', 'svc-hotel-cost-mode']) {
+        final control = find.byKey(ValueKey(key));
+        await t.ensureVisible(control);
+        await t.pumpAndSettle();
+        expect(
+            find.descendant(of: control, matching: find.byType(ChoiceChip)),
+            findsNWidgets(4),
+            reason: key);
+        for (final word in [
+          'Per person / night',
+          'Per person / stay',
+          'Per room / night',
+          'Total',
+        ]) {
+          final r = t.getRect(
+              find.descendant(of: control, matching: find.text(word)));
+          expect(r.right, lessThanOrEqualTo(390), reason: '$key $word');
+        }
+      }
       final room = find.descendant(
           of: find.byKey(const ValueKey('svc-hotel-mode')),
           matching: find.text('Per room / night'));

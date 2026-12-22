@@ -465,32 +465,46 @@ String _personsWord(int persons) =>
 /// the sum (a per-person price still names the rooms), so the readers
 /// that recover a bill's working (`invoice_costs.dart`) keep matching
 /// on everything up to "= ". A count of 0 is left out of the brackets.
+/// [then] is what a foreign bill says after its sum (` at 75 = PKR
+/// 562,500`): it goes before the brackets, so they end the sentence
+/// instead of landing between the riyal sum and its rupees.
 String hotelModeCalculation(HotelRateMode mode, String currency, num rate,
-    {required int persons, required int rooms, required int nights}) {
+    {required int persons,
+    required int rooms,
+    required int nights,
+    String then = ''}) {
   final money = MoneyFormat();
   final total = hotelModeTotal(mode, rate,
       persons: persons, rooms: rooms, nights: nights);
   String also(List<String> parts) =>
       parts.isEmpty ? '' : ' (${parts.join(', ')})';
+  // What a total covers: the stay's size (nights × rooms), then the
+  // persons — each only when the line states it, so a booking priced
+  // as a total before its dates are known never says "0 nights".
+  final size = [
+    if (nights > 0) _nightsWord(nights),
+    if (rooms > 0) _roomsWord(rooms),
+  ].join(' × ');
   return switch (mode) {
     HotelRateMode.perPerson =>
       '$currency ${money.format(rate)} per person × ${_personsWord(persons)} '
-          '× ${_nightsWord(nights)} = $currency ${money.format(total)}'
+          '× ${_nightsWord(nights)} = $currency ${money.format(total)}$then'
           '${also([if (rooms > 0) _roomsWord(rooms)])}',
     HotelRateMode.perPersonStay =>
       '$currency ${money.format(rate)} per person for the stay × '
-          '${_personsWord(persons)} = $currency ${money.format(total)}'
+          '${_personsWord(persons)} = $currency ${money.format(total)}$then'
           '${also([
             if (rooms > 0) _roomsWord(rooms),
             if (nights > 0) _nightsWord(nights),
           ])}',
     HotelRateMode.perRoomNight =>
-      hotelCalculation(currency, rate, rooms, nights),
+      '${hotelCalculation(currency, rate, rooms, nights)}$then',
     HotelRateMode.total =>
-      'Total for the stay: $currency ${money.format(total)} '
-          '(${_nightsWord(nights)}'
-          '${rooms > 0 ? ' × ${_roomsWord(rooms)}' : ''}'
-          '${persons > 0 ? ', ${_personsWord(persons)}' : ''})',
+      'Total for the stay: $currency ${money.format(total)}$then'
+          '${also([
+            if (size.isNotEmpty) size,
+            if (persons > 0) _personsWord(persons),
+          ])}',
   };
 }
 
@@ -566,12 +580,13 @@ HotelRateMode? hotelModeOfInvoiceLine(InvoiceItem item) {
 
 /// The rooms, nights and persons of a hotel line as every costing
 /// surface says them: `Rooms 15 · Nights 10 · Persons 60`. A count the
-/// line does not state is said so, with the 1 the sums use instead.
+/// line does not state (0) is said so, with the 1 the sums use instead
+/// — the nights too, so a hand line never shows "Nights 1" as a fact.
 String hotelStayFacts(
         {required int rooms, required int nights, required int persons}) =>
     [
       rooms > 0 ? 'Rooms $rooms' : 'Rooms not stated (1 used)',
-      'Nights ${nights < 1 ? 1 : nights}',
+      nights > 0 ? 'Nights $nights' : 'Nights not stated (1 used)',
       persons > 0 ? 'Persons $persons' : 'Persons not stated (1 used)',
     ].join(' · ');
 
@@ -761,13 +776,22 @@ int costUnitsOnInvoiceLine(InvoiceItem item) =>
     isTransportLine(item) ? vehiclesOnInvoiceLine(item) : personsOnInvoiceLine(item);
 
 /// True for a hotel service line: it carries a stay (check-in and
-/// check-out), or it says Hotel first. A transfer to a hotel, and a
-/// package with the word in its name, are not hotel lines.
-bool isHotelLine(InvoiceItem item) =>
-    !isTransportLine(item) &&
-    ({for (final d in item.details) d.label}
-            .containsAll(const {'Check-in', 'Check-out'}) ||
-        item.heading.toLowerCase().startsWith('hotel'));
+/// check-out), it says Hotel first, or — a line priced from Service
+/// Rates, whose title is the rate's own ("ZZ Test Hotel Quad") and
+/// which has no dates — it carries a hotel rate basis, or its Rooms
+/// with its Nights. A transfer to a hotel, and a package with the word
+/// in its name, are not hotel lines.
+bool isHotelLine(InvoiceItem item) {
+  if (isTransportLine(item)) return false;
+  final labels = {for (final d in item.details) d.label};
+  if (labels.containsAll(const {'Check-in', 'Check-out'}) ||
+      item.heading.toLowerCase().startsWith('hotel')) {
+    return true;
+  }
+  final basis = _factValue(item, 'Rate basis');
+  if (basis != null && hotelModeOfLabel(basis) != null) return true;
+  return labels.containsAll(const {'Rooms', 'Nights'});
+}
 
 /// The travellers named on a line, in order: the Traveller N facts
 /// a service form stored, or the one Passenger of a ticket line.
@@ -836,10 +860,11 @@ int roomsOnInvoiceLine(InvoiceItem item) {
   return n < 1 ? 1 : n;
 }
 
-/// Nights a hotel line is for: its Nights, else the days between its
+/// Nights a hotel line states: its Nights, else the days between its
 /// Check-in and Check-out (a Posting Center line writes only those),
-/// else a `N nights` phrase in its words; 1 when none is stated.
-int nightsOnInvoiceLine(InvoiceItem item) {
+/// else a `N nights` phrase in its words; 0 when nowhere (the costing
+/// surfaces then say "Nights not stated (1 used)").
+int nightsStatedOnInvoiceLine(InvoiceItem item) {
   final n = _factCount(item, 'Nights');
   if (n > 0) return n;
   DateTime? day(String label) {
@@ -855,12 +880,15 @@ int nightsOnInvoiceLine(InvoiceItem item) {
   }
 
   final from = day('Check-in'), to = day('Check-out');
-  if (from == null || to == null) {
-    final said = _countInWords(item, 'nights?');
-    return said < 1 ? 1 : said;
-  }
+  if (from == null || to == null) return _countInWords(item, 'nights?');
   final days = to.difference(from).inDays;
   return days < 1 ? 1 : days;
+}
+
+/// Nights a hotel line is for (1 when not stated).
+int nightsOnInvoiceLine(InvoiceItem item) {
+  final n = nightsStatedOnInvoiceLine(item);
+  return n < 1 ? 1 : n;
 }
 
 /// The vehicle working of a transport line:

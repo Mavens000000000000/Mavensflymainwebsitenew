@@ -199,10 +199,18 @@ String _label(WidgetTester t, String key) =>
     '';
 String _text(WidgetTester t, String key) =>
     t.widget<Text>(find.byKey(ValueKey(key))).data ?? '';
-Set<HotelRateMode> _mode(WidgetTester t) => t
-    .widget<SegmentedButton<HotelRateMode>>(
-        find.byKey(const ValueKey('cost-hotel-mode')))
-    .selected;
+/// The chosen basis: a segmented control where the four fit, chips that
+/// wrap on a phone.
+Set<HotelRateMode> _mode(WidgetTester t) {
+  final control = find.byKey(const ValueKey('cost-hotel-mode'));
+  final w = t.widget(control);
+  if (w is SegmentedButton<HotelRateMode>) return w.selected;
+  return {
+    for (final chip in t.widgetList<ChoiceChip>(
+        find.descendant(of: control, matching: find.byType(ChoiceChip))))
+      if (chip.selected) hotelModeOfLabel((chip.label as Text).data!)!,
+  };
+}
 
 const _fromLine = ' (from the invoice line; change them on the line, not here)';
 
@@ -383,8 +391,8 @@ void main() {
     expect(_mode(t), {HotelRateMode.perPerson});
     expect(
         _text(t, 'cost-hotel-facts'),
-        'Rooms not stated (1 used) · Nights 1 · Persons not stated (1 used)'
-        '$_fromLine');
+        'Rooms not stated (1 used) · Nights not stated (1 used) · '
+        'Persons not stated (1 used)$_fromLine');
   });
 
   testWidgets(
@@ -408,13 +416,30 @@ void main() {
         'Rooms 2 · Nights 10 · Persons 4$_fromLine');
   });
 
-  testWidgets('on a phone the four bases fit and the facts wrap', (t) async {
+  testWidgets('on a phone all four bases are in sight and the facts wrap',
+      (t) async {
     await _pump(t, _invoice([_formLine(HotelRateMode.perPerson, 2500)]),
         size: const Size(390, 844));
     expect(t.takeException(), isNull);
     await _press(t, 'cost-line-0');
     expect(t.takeException(), isNull);
     expect(find.byKey(const ValueKey('cost-hotel-facts')), findsOneWidget);
+    // The four are chips that wrap: none is off the edge, so the chosen
+    // one is never hidden (a scrolled control hid two of them).
+    final control = find.byKey(const ValueKey('cost-hotel-mode'));
+    expect(find.descendant(of: control, matching: find.byType(ChoiceChip)),
+        findsNWidgets(4));
+    for (final word in [
+      'Per person / night',
+      'Per person / stay',
+      'Per room / night',
+      'Total',
+    ]) {
+      final r = t.getRect(find.descendant(of: control, matching: find.text(word)));
+      expect(r.left, greaterThanOrEqualTo(0), reason: word);
+      expect(r.right, lessThanOrEqualTo(390), reason: word);
+    }
+    expect(_mode(t), {HotelRateMode.perPerson});
     await _basis(t, 'Per person / stay');
     expect(_mode(t), {HotelRateMode.perPersonStay});
     expect(_label(t, 'cost-amount'), 'Per person for the stay (PKR) *');

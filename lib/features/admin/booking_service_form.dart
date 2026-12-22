@@ -136,7 +136,8 @@ class BookingFieldInputs {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-                '$persons guest${persons == 1 ? '' : 's'} in $type rooms '
+                '$persons guest${persons == 1 ? '' : 's'} in '
+                '${needed == 1 ? 'a $type room' : '$type rooms'} '
                 '${persons == 1 ? 'needs' : 'need'} $needed '
                 'room${needed == 1 ? '' : 's'}',
                 key: const ValueKey('booking-rooms-needed'),

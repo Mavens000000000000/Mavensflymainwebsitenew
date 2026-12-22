@@ -20,17 +20,21 @@ import 'support/test_output.dart';
 
 final _in = DateTime(2027, 1, 10), _out = DateTime(2027, 1, 20);
 
-InvoiceItem _zz(HotelRateMode mode, num rate) => hotelLine(
-    hotel: 'ZZ Test Hotel',
-    city: 'Makkah',
-    roomType: 'Quad',
-    checkIn: _in,
-    checkOut: _out,
-    rooms: 15,
-    guests: 60,
-    guestNames: 'Test Traveller One\nTest Traveller Two',
-    ratePerNightPkr: rate,
-    mode: mode);
+/// [named] adds two guest names: the vendor statement case needs them;
+/// the printed-invoice picture is made without them, like its BEFORE
+/// picture from the old code, so the two differ only in the words.
+InvoiceItem _zz(HotelRateMode mode, num rate, {bool named = true}) =>
+    hotelLine(
+        hotel: 'ZZ Test Hotel',
+        city: 'Makkah',
+        roomType: 'Quad',
+        checkIn: _in,
+        checkOut: _out,
+        rooms: 15,
+        guests: 60,
+        guestNames: named ? 'Test Traveller One\nTest Traveller Two' : '',
+        ratePerNightPkr: rate,
+        mode: mode);
 
 ConfirmedBooking _booking() => ConfirmedBooking(
         number: 'MF-BKG-261222-0003',
@@ -69,10 +73,10 @@ void main() {
   test('the invoice PDF renders the four hotel bases and a booking total, '
       'each saying its rooms', () async {
     final inv = _invoice([
-      _zz(HotelRateMode.perPerson, 2500),
-      _zz(HotelRateMode.perPersonStay, 60000),
-      _zz(HotelRateMode.perRoomNight, 9000),
-      _zz(HotelRateMode.total, 1350000),
+      _zz(HotelRateMode.perPerson, 2500, named: false),
+      _zz(HotelRateMode.perPersonStay, 60000, named: false),
+      _zz(HotelRateMode.perRoomNight, 9000, named: false),
+      _zz(HotelRateMode.total, 1350000, named: false),
       ...bookingInvoiceLines(_booking()),
     ]);
     expect(perPersonCalculation(inv.items[0]),

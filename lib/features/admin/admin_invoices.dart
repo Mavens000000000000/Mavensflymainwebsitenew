@@ -2598,8 +2598,13 @@ Future<void> showInvoiceEditor(
     final basis = r.basis;
     // The facts of the line at a price in the invoice's currency: the
     // rate, and for a hotel its rooms, nights, guests and basis.
+    final hotel = r.tab == 'hotel';
     List<ItemDetail> rateFacts(num price, String cur) => serviceRateFacts(
-        basis: basis, counts: counts, price: price, currency: cur);
+        basis: basis,
+        counts: counts,
+        price: price,
+        currency: cur,
+        hotel: hotel);
     if (r.currency != currency && currency != 'PKR') {
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
@@ -2662,6 +2667,7 @@ Future<void> showInvoiceEditor(
               counts: counts,
               price: r.rate,
               currency: r.currency,
+              hotel: hotel,
               roe: roe));
     });
   }
@@ -3399,7 +3405,7 @@ Future<void> showInvoiceEditor(
                           ? [
                               hotelStayFacts(
                                   rooms: roomsStatedOnInvoiceLine(stayLine),
-                                  nights: nightsOnInvoiceLine(stayLine),
+                                  nights: nightsStatedOnInvoiceLine(stayLine),
                                   persons: personsOnInvoiceLine(stayLine)),
                               if (hotelModeOfInvoiceLine(stayLine)
                                   case final m?)

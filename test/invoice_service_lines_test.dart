@@ -621,6 +621,113 @@ void main() {
           'Rooms not stated (1 used) · Nights 10 · Persons 60');
       expect(hotelStayFacts(rooms: 0, nights: 1, persons: 0),
           'Rooms not stated (1 used) · Nights 1 · Persons not stated (1 used)');
+      // The nights too: a hand line never shows "Nights 1" as a fact.
+      expect(hotelStayFacts(rooms: 0, nights: 0, persons: 0),
+          'Rooms not stated (1 used) · Nights not stated (1 used) · '
+          'Persons not stated (1 used)');
+    });
+
+    test('nights stated: the fact, the dates, the words, else 0 (1 used)',
+        () {
+      const dated = InvoiceItem(
+          title: 'Sample Towers, Makkah',
+          unitPkr: 1,
+          details: [
+            ItemDetail('Rooms', '2'),
+            ItemDetail('Check-in', '2027-01-10'),
+            ItemDetail('Check-out', '2027-01-20'),
+          ]);
+      expect(nightsStatedOnInvoiceLine(dated), 10);
+      const worded = InvoiceItem(
+          title: 'Hotel stay Makkah 4 nights 2 rooms', unitPkr: 1);
+      expect(nightsStatedOnInvoiceLine(worded), 4);
+      const bare = InvoiceItem(title: 'Hotel · ZZ Test Hotel', unitPkr: 1);
+      expect(nightsStatedOnInvoiceLine(bare), 0);
+      expect(nightsOnInvoiceLine(bare), 1);
+    });
+
+    test('a total priced before the dates are known never says 0 nights',
+        () {
+      expect(
+          hotelModeCalculation(HotelRateMode.total, 'PKR', 450000,
+              persons: 6, rooms: 3, nights: 0),
+          'Total for the stay: PKR 450,000 (3 rooms, 6 persons)');
+      expect(
+          hotelModeCalculation(HotelRateMode.total, 'PKR', 450000,
+              persons: 0, rooms: 0, nights: 0),
+          'Total for the stay: PKR 450,000');
+      expect(
+          hotelModeCalculation(HotelRateMode.total, 'PKR', 240000,
+              persons: 4, rooms: 2, nights: 10),
+          'Total for the stay: PKR 240,000 (10 nights × 2 rooms, 4 persons)');
+      expect(
+          hotelModeCalculation(HotelRateMode.total, 'PKR', 240000,
+              persons: 4, rooms: 0, nights: 10),
+          'Total for the stay: PKR 240,000 (10 nights, 4 persons)');
+    });
+
+    test('a foreign bill says its rupees before the brackets', () {
+      const then = ' at 75 = PKR 3,150,000';
+      expect(
+          hotelModeCalculation(HotelRateMode.perPersonStay, 'SAR', 700,
+              persons: 60, rooms: 15, nights: 10, then: then),
+          'SAR 700 per person for the stay × 60 persons = SAR 42,000 '
+          'at 75 = PKR 3,150,000 (15 rooms, 10 nights)');
+      expect(
+          hotelModeCalculation(HotelRateMode.perPerson, 'SAR', 70,
+              persons: 60, rooms: 15, nights: 10, then: then),
+          'SAR 70 per person × 60 persons × 10 nights = SAR 42,000 '
+          'at 75 = PKR 3,150,000 (15 rooms)');
+      expect(
+          hotelModeCalculation(HotelRateMode.perRoomNight, 'SAR', 50,
+              persons: 60, rooms: 15, nights: 10,
+              then: ' at 75 = PKR 562,500'),
+          'SAR 50 × 15 rooms × 10 nights = SAR 7,500 at 75 = PKR 562,500');
+      expect(
+          hotelModeCalculation(HotelRateMode.total, 'SAR', 42000,
+              persons: 60, rooms: 15, nights: 10, then: then),
+          'Total for the stay: SAR 42,000 at 75 = PKR 3,150,000 '
+          '(10 nights × 15 rooms, 60 persons)');
+    });
+
+    test('a Service Rates hotel line is a hotel line by its facts alone', () {
+      // The rate's own title: no "Hotel" heading, no dates.
+      const rated = InvoiceItem(
+          title: 'ZZ Test Hotel Quad',
+          qty: 12,
+          unitPkr: 26950,
+          details: [
+            ItemDetail('Rate',
+                '350 × 2 rooms × 6 nights = SAR 4200 (per room per night)'),
+            ItemDetail('Rooms', '2'),
+            ItemDetail('Nights', '6'),
+            ItemDetail('Rate basis', 'Per room per night'),
+          ]);
+      expect(isHotelLine(rated), isTrue);
+      const counted = InvoiceItem(
+          title: 'ZZ Test Hotel Quad',
+          unitPkr: 2100,
+          details: [ItemDetail('Rooms', '2'), ItemDetail('Nights', '6')]);
+      expect(isHotelLine(counted), isTrue);
+      const visa = InvoiceItem(
+          title: 'Umrah visa',
+          qty: 3,
+          unitPkr: 37730,
+          details: [
+            ItemDetail('Rate', '470 × 3 persons = SAR 1410 (per person)'),
+            ItemDetail('Travellers', '3'),
+          ]);
+      expect(isHotelLine(visa), isFalse);
+      const transfer = InvoiceItem(
+          title: 'Transport · Jeddah Airport › ZZ Test Hotel',
+          unitPkr: 7500,
+          details: [ItemDetail('Rate basis', 'Total')]);
+      expect(isHotelLine(transfer), isFalse);
+      const package = InvoiceItem(
+          title: 'Umrah package · ZZ Test Package · 10 nights',
+          unitPkr: 250000,
+          details: [ItemDetail('Nights', '10'), ItemDetail('Travellers', '2')]);
+      expect(isHotelLine(package), isFalse);
     });
   });
 

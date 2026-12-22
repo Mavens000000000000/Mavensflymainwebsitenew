@@ -168,7 +168,8 @@ void main() {
         basis: pricingBasis('roomNight'),
         counts: const {'rooms': 2, 'nights': 6},
         price: 350,
-        currency: 'SAR'));
+        currency: 'SAR',
+        hotel: true));
     expect(roomNight['Rate'],
         '350 × 2 rooms × 6 nights = SAR 4200 (per room per night)');
     expect(roomNight['Rooms'], '2');
@@ -180,6 +181,7 @@ void main() {
         counts: const {'persons': 60, 'nights': 10},
         price: 100,
         currency: 'SAR',
+        hotel: true,
         roe: '75'));
     expect(personNight['Guests'], '60');
     expect(personNight['Nights'], '10');
@@ -190,14 +192,28 @@ void main() {
             basis: pricingBasis('person'),
             counts: const {'persons': 60},
             price: 800,
-            currency: 'SAR'))['Rate basis'],
+            currency: 'SAR',
+            hotel: true))['Rate basis'],
         'Per person for the stay');
+    // A visa (or transport) rate per person is no stay: it carries its
+    // rate alone, as before, so no paper calls a visa "per person for
+    // the stay" and no costing window takes it for a hotel.
+    final visa = facts(serviceRateFacts(
+        basis: pricingBasis('person'),
+        counts: const {'persons': 3},
+        price: 470,
+        currency: 'SAR',
+        hotel: false));
+    expect(visa.keys, ['Rate']);
+    expect(visa['Rate'], startsWith('470 × 3 persons'));
+    expect(visa['Rate'], endsWith('(per person)'));
     // "Per room" for the stay is no hotel way: no basis is written.
     final room = facts(serviceRateFacts(
         basis: pricingBasis('room'),
         counts: const {'rooms': 2},
         price: 2100,
-        currency: 'SAR'));
+        currency: 'SAR',
+        hotel: true));
     expect(room.containsKey('Rate basis'), isFalse);
     expect(room['Rooms'], '2');
     // A total has only its rate.
@@ -206,14 +222,16 @@ void main() {
             basis: pricingBasis('total'),
             counts: const {},
             price: 12500.5,
-            currency: 'PKR'),
+            currency: 'PKR',
+            hotel: true),
         hasLength(1));
     expect(
         serviceRateFacts(
                 basis: pricingBasis('total'),
                 counts: const {},
                 price: 12500.5,
-                currency: 'PKR')
+                currency: 'PKR',
+                hotel: true)
             .single
             .value,
         'PKR 12,500.50');
@@ -227,9 +245,14 @@ void main() {
             basis: pricingBasis('roomNight'),
             counts: const {'rooms': 2, 'nights': 6},
             price: 350,
-            currency: 'SAR'));
+            currency: 'SAR',
+            hotel: true));
     expect([roomsOnInvoiceLine(line), nightsOnInvoiceLine(line)], [2, 6]);
     expect(hotelModeOfInvoiceLine(line), HotelRateMode.perRoomNight);
+    // Its title is the rate's own, with no "Hotel" heading and no
+    // dates: the facts alone make it a hotel line for the costing
+    // windows and the editor's stay helper.
+    expect(isHotelLine(line), isTrue);
   });
 
   test('sparse stored lines still print hotel, airline, visa wording',

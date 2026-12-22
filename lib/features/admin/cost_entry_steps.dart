@@ -27,6 +27,7 @@ import '../../data/invoice_service_lines.dart'
         isHotelLine,
         isTransportLine,
         nightsOnInvoiceLine,
+        nightsStatedOnInvoiceLine,
         personsOnInvoiceLine,
         roomsOnInvoiceLine,
         roomsStatedOnInvoiceLine,
@@ -58,6 +59,7 @@ class _Row {
       this.rooms = 1,
       this.roomsStated = 0,
       this.nights = 1,
+      this.nightsStated = 0,
       this.persons = 1,
       this.personsStated = 0});
   final int line;
@@ -76,14 +78,14 @@ class _Row {
   /// basis the invoice line was sold in, changed on the row when the
   /// vendor charges another way. Its rooms, nights and persons are the
   /// invoice line's (never typed here): [rooms], [nights] and
-  /// [persons] are what the sums use (at least 1), [roomsStated] and
-  /// [personsStated] what the line itself says (0 = not stated). Null
-  /// for every other row.
+  /// [persons] are what the sums use (at least 1), [roomsStated],
+  /// [nightsStated] and [personsStated] what the line itself says (0 =
+  /// not stated). Null for every other row.
   HotelRateMode? hotelMode;
-  final int rooms, roomsStated, nights, persons, personsStated;
+  final int rooms, roomsStated, nights, nightsStated, persons, personsStated;
   bool get hotel => hotelMode != null;
   String get stayFacts => hotelStayFacts(
-      rooms: roomsStated, nights: nights, persons: personsStated);
+      rooms: roomsStated, nights: nightsStated, persons: personsStated);
   String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
@@ -320,6 +322,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             rooms: hotel ? roomsOnInvoiceLine(item) : 1,
             roomsStated: hotel ? roomsStatedOnInvoiceLine(item) : 0,
             nights: hotel ? nightsOnInvoiceLine(item) : 1,
+            nightsStated: hotel ? nightsStatedOnInvoiceLine(item) : 0,
             persons: hotel ? (persons < 1 ? 1 : persons) : 1,
             personsStated: hotel ? persons : 0));
       }
@@ -353,12 +356,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   /// everything else per person.
   String _words(_Row r) {
     if (r.hotel) {
-      final working = hotelModeCalculation(r.hotelMode!, _currency, r.whole,
-          persons: r.persons, rooms: r.rooms, nights: r.nights);
-      return _currency == 'PKR'
-          ? working
-          : '$working at ${MoneyFormat().format(_fx)} '
-              '= PKR ${MoneyFormat().format(_pkr(r))}';
+      return hotelModeCalculation(r.hotelMode!, _currency, r.whole,
+          persons: r.persons,
+          rooms: r.rooms,
+          nights: r.nights,
+          then: _currency == 'PKR'
+              ? ''
+              : ' at ${MoneyFormat().format(_fx)} '
+                  '= PKR ${MoneyFormat().format(_pkr(r))}');
     }
     return r.perVehicle
         ? perVehicleCostWords(
@@ -752,21 +757,31 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 // persons stay the invoice line's.
                 if (r.hotel)
                   SizedBox(
-                    width: 170,
-                    child: DropdownButton<HotelRateMode>(
-                      key: ValueKey('steps-hotel-mode-$n'),
-                      isDense: true,
-                      isExpanded: true,
-                      value: r.hotelMode,
-                      style: AppType.bodySmall(color: cc.textPrimary),
-                      items: [
-                        for (final m in HotelRateMode.values)
-                          DropdownMenuItem(
-                              value: m, child: Text(_hotelBasisWord(m))),
-                      ],
-                      onChanged: r.on
-                          ? (m) => setState(() => r.hotelMode = m ?? r.hotelMode)
-                          : null,
+                    width: 190,
+                    // Labelled like the boxes beside it, so the row says
+                    // what the choice is.
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          isDense: true, labelText: 'Rate basis'),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<HotelRateMode>(
+                          key: ValueKey('steps-hotel-mode-$n'),
+                          isDense: true,
+                          isExpanded: true,
+                          value: r.hotelMode,
+                          style: AppType.bodySmall(color: cc.textPrimary),
+                          items: [
+                            for (final m in HotelRateMode.values)
+                              DropdownMenuItem(
+                                  value: m,
+                                  child: Text(_hotelBasisWord(m))),
+                          ],
+                          onChanged: r.on
+                              ? (m) => setState(
+                                  () => r.hotelMode = m ?? r.hotelMode)
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
                 SizedBox(
