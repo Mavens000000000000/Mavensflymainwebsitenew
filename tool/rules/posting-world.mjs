@@ -32,6 +32,29 @@ function noGaps(data, at = '') {
 }
 
 /**
+ * What Firestore does with its marks in an update: a list grows or shrinks,
+ * a field goes. The in-memory database would store the mark itself.
+ */
+class Mark { constructor(work) { this.work = work; } }
+const listOf = (v) => (Array.isArray(v) ? v : []);
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export const FieldValue = {
+  delete: () => new Mark(() => undefined),
+  arrayUnion: (...v) => new Mark((was) => [...listOf(was),
+    ...v.filter((x) => !listOf(was).some((y) => equal(x, y)))]),
+  arrayRemove: (...v) => new Mark((was) => listOf(was).filter((x) => !v.some((y) => equal(x, y)))),
+};
+/** [patch] with its marks worked out on [was], and the names of what goes. */
+function worked(patch, was) {
+  const out = {}, gone = [];
+  for (const [k, v] of Object.entries(patch)) {
+    const now = v instanceof Mark ? v.work((was || {})[k]) : v;
+    if (now === undefined) gone.push(k); else out[k] = now;
+  }
+  return { out, gone };
+}
+
+/**
  * The database with two notebooks: `seen` counts what was read the way
  * Firestore bills it (one per document, at least one per question) and
  * keeps the questions themselves (`asked`), and `updates` every change
@@ -44,7 +67,13 @@ function watched(db) {
     get: async () => { seen.queries++; seen.docs++; return ref.get(); },
     set: (data, opts) => ref.set(noGaps(data), opts),
     create: (data) => ref.create(noGaps(data)),
-    update: (patch) => { updates.push({ path, patch: clone(noGaps(patch)) }); return ref.update(patch); },
+    update: async (patch) => {
+      noGaps(patch);
+      const { out, gone } = worked(patch, db.store.get(path));
+      updates.push({ path, patch: clone({ ...out, ...Object.fromEntries(gone.map((k) => [k, null])) }) });
+      await ref.update(out);
+      for (const k of gone) delete db.store.get(path)[k];
+    },
   });
   const raw = db.collection;
   db.collection = (col) => {
@@ -75,14 +104,17 @@ function watched(db) {
   return { seen, updates };
 }
 
-/** A fresh Posting Center. `close()` it at the end. */
-export async function postingWorld() {
+/**
+ * A fresh Posting Center. `close()` it at the end. With [marks] the routes are
+ * given Firestore's own marks; without, only a stand-in for "take this field
+ * away", which leaves the field empty.
+ */
+export async function postingWorld({ marks = false } = {}) {
   const db = memDb();
   const { seen, updates } = watched(db);
   let who = ACCOUNTS;
   const app = createApp(db, { log: { info() {}, warn() {}, error() {} },
-    // Firestore's own marker for "take this field away".
-    FieldValue: { delete: () => null },
+    FieldValue: marks ? FieldValue : { delete: () => null },
     auth: { verifyIdToken: async () => ({ email: who, email_verified: true }) } });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   /** As [email]: GET [path], or POST it with [body]. */

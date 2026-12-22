@@ -1590,33 +1590,70 @@ function accountOf(row, invoice) {
       String(inv.customerName || inv.agencyName || "").trim() };
 }
 
-/** True when a line of [invoice] carries the name [name]. */
-const billsName = (invoice, name) => ((invoice || {}).items || [])
-  .some((i) => lineTexts(i).some((t) => asWords(flat(name)).test(flat(t))));
+/** What is sold by itself. A package may have any of them in it. */
+const SINGLE = ["visa", "ticket", "hotel", "transport"];
+/**
+ * True when a line of [invoice] carries the name [name]. Asked for an entry
+ * of [service], a line for something else of his is not it: his visa was
+ * billed there, and this is his ticket.
+ */
+const billsName = (invoice, name, service = "") =>
+  ((invoice || {}).items || []).some((i) => {
+    const sold = lineService((i || {}).title);
+    return (sold === service || ![sold, service].every((s) =>
+      SINGLE.includes(s))) &&
+      lineTexts(i).some((t) => asWords(flat(name)).test(flat(t)));
+  });
 
 /**
- * Why a row that is not posted waits for a person: a traveller of its
- * name is on an invoice, and only a person can say whether it is the same
- * one. The mark is written when that invoice is saved (`linkCheck`, see
- * postUseDecisions in traveller-lists.js). "" without one, for a row that
- * was set aside, and as soon as [invoice], the one it names, does not
- * bill him: cancelled, gone, or his line taken off.
+ * The mark of a row that is not posted: a traveller of its name is on an
+ * invoice, and only a person can say whether it is the same one. It is
+ * written when that invoice is saved (`linkCheck`, see postUseDecisions in
+ * traveller-lists.js). Null without one, for a row that was set aside, and
+ * for one that stands on an invoice itself.
+ */
+function sameNameMark(row) {
+  const { linkCheck: c, posting, state } = row || {};
+  return c && !(posting || {}).invoice && state !== "rejected" ? c : null;
+}
+
+/**
+ * True while [invoice], the one the mark [c] of [row] names, may bill this
+ * entry: it is not cancelled, not gone, and his line for it is there.
+ */
+const stillBills = (c, invoice, { service } = {}) => !!invoice &&
+  invoice.status !== "cancelled" &&
+  (!c.onLine || billsName(invoice, c.name, service));
+
+/** "Same name as Test Traveller One on invoice MF-INV-1 (Test Agent One)" */
+const sameNameWords = (c) => `Same name as ${c.name} on invoice ${c.invoice}` +
+  `${c.account ? ` (${c.account})` : ""}`;
+
+/**
+ * Why a row that is not posted waits for a person ([sameNameMark]), in the
+ * words of the Posting Center; "" when it does not, and as soon as
+ * [invoice], the one its mark names, does not bill him.
  */
 function linkWords(row, invoice) {
-  const { linkCheck: c, posting, state, agentId } = row || {};
-  if (!c || (posting || {}).invoice || state === "rejected" ||
-      !invoice || invoice.status === "cancelled" ||
-      (c.onLine && !billsName(invoice, c.name))) return "";
-  return `Same name as ${c.name} on invoice ${c.invoice}` +
-    `${c.account ? ` (${c.account})` : ""}, ` +
+  const c = sameNameMark(row);
+  if (!c || !stillBills(c, invoice, row)) return "";
+  return `${sameNameWords(c)}, ` +
     (c.why === "twins"
       ? "and another traveller or row has that name too, with no passport " +
         "to tell them apart. "
       : "but there is no passport to compare and this row " +
-        `${agentId ? "had no agent then" : "has no agent"}. `) +
+        `${row.agentId ? "had no agent then" : "has no agent"}. `) +
     "Post it only if it is a different person. If it is the same person, " +
     `set it aside: ${c.invoice} already bills them.`;
 }
+
+/**
+ * What persons said about a [row], with one more: that it is somebody else,
+ * or another booking. [who] is { email, name }.
+ */
+const withHistory = (row, who, at, words) =>
+  [...(Array.isArray((row || {}).history) ? row.history : []),
+    { at, by: who.email, byName: who.name || who.email, words }].slice(-50);
 
 /**
  * What the console is shown of one stored row. [marked] is the invoice
@@ -1676,6 +1713,9 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     reversals: (Array.isArray(r.reversals) ? r.reversals : []).map((x) => ({
       invoice: x.invoice || "", by: x.byName || x.by || "", at: x.at || "",
       reason: x.reason || "" })),
+    // What persons said of it: that it is somebody else, another booking.
+    history: (Array.isArray(r.history) ? r.history : []).map((x) => ({
+      at: x.at || "", by: x.byName || x.by || "", words: x.words || "" })),
     // Every correction made after posting: who, when, what changed.
     edits: (Array.isArray(r.edits) ? r.edits : []).map((x) => ({
       by: x.byName || x.by || "", at: x.at || "",
@@ -1743,4 +1783,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template, columnsOf,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
   stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
+  sameNameMark, stillBills, sameNameWords, withHistory,
   deleteDecisions };

@@ -6,6 +6,9 @@
  */
 "use strict";
 
+const sp = require("./service-posting.js");
+const { publicMark } = require("./traveller-allocation.js");
+
 const text = (v, n = 120) => String(v == null ? "" : v).trim().slice(0, n);
 const keyOf = (passport, name, account) => {
   const p = text(passport, 40).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -13,16 +16,22 @@ const keyOf = (passport, name, account) => {
     : `N:${text(name).toLowerCase()}|${text(account).toLowerCase()}`;
 };
 
-/** [listed]: accountTravellers docs; [rows]: postingRows docs. */
+/**
+ * [listed]: accountTravellers docs; [rows]: postingRows docs; [invoices]: Map
+ * of number to the invoices their marks name ([sp.sameNameMark]). A mark that
+ * is not looked up is believed: it asks once too often, and never lets a
+ * traveller be billed twice.
+ */
 function buildRegister({ listed = [], accounts = {}, rows = [],
-  labels = {} }) {
+  labels = {}, invoices = null }) {
   const out = new Map();
   const put = (k, base, link) => {
     const cur = out.get(k) || { key: k, name: "", passportNumber: "",
       passportExpiry: "", dateOfBirth: "", nationality: "", gender: "",
       account: "",
       accountType: "", services: [], batches: [], invoices: [],
-      bookings: [], status: "Saved", addedAt: "", sources: [] };
+      bookings: [], status: "Saved", addedAt: "", sources: [],
+      linkCheck: "", linkInvoice: "" };
     for (const f of ["name", "passportNumber", "passportExpiry",
       "dateOfBirth", "nationality", "gender", "account", "accountType"]) {
       if (!cur[f] && base[f]) cur[f] = base[f];
@@ -36,10 +45,15 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
     add(cur.invoices, link.invoice);
     add(cur.bookings, link.booking);
     add(cur.sources, link.source);
-    const rank = { Saved: 0, Imported: 1, "Agent linked": 2, Posted: 3 };
-    if ((rank[link.status] || 0) > (rank[cur.status] || 0)) {
-      cur.status = link.status;
+    // A name that is on an invoice already is asked about wherever he can be
+    // picked, also when another of his entries is posted.
+    if (link.mark && !cur.linkCheck) {
+      Object.assign(cur, { linkCheck: link.mark.linkCheck,
+        linkInvoice: link.mark.linkInvoice });
     }
+    const rank = (s) => ({ Saved: 0, Imported: 1, "Agent linked": 2,
+      Posted: 4 }[s] ?? 3);
+    if (rank(link.status) > rank(cur.status)) cur.status = link.status;
     out.set(k, cur);
   };
   for (const t of listed) {
@@ -75,10 +89,14 @@ function buildRegister({ listed = [], accounts = {}, rows = [],
       addedAt: text(r.importedAt, 30) };
     if (!base.name) continue;
     const inv = text((r.posting || {}).invoice, 60);
+    const c = sp.sameNameMark(r);
+    const mark = publicMark(c && (!invoices ||
+      sp.stillBills(c, invoices.get(c.invoice), r)) ? c : null);
     put(keyOf(base.passportNumber, base.name, base.account), base, {
       source: "Imported sheet", batch: text(r.source || r.batch, 80),
-      service: labels[r.service] || text(r.service, 40), invoice: inv,
-      status: inv ? "Posted" : r.agentId ? "Agent linked" : "Imported" });
+      service: labels[r.service] || text(r.service, 40), invoice: inv, mark,
+      status: inv ? "Posted" : mark ? mark.status
+        : r.agentId ? "Agent linked" : "Imported" });
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

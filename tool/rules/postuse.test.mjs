@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { ACCOUNTS, SALES, postingWorld } from './posting-world.mjs';
 
 const require = createRequire(import.meta.url);
+const ta = require('../../functions/traveller-allocation.js');
 const tl = require('../../functions/traveller-lists.js');
 const sp = require('../../functions/service-posting.js');
 
@@ -182,12 +183,17 @@ for (const [what, change] of [
 }
 {
   // Picked into another invoice from the Traveller Register's sheet rows.
+  // Whether it is a different person is asked there (postingpicker).
   const w = await world({ a: visa(ONE) }, [ONE]);
   await w.use([{ name: ONE }]);
-  const r = await w.call(SALES, '/admin/posting/link-invoice', { number: 'MF-INV-20261221-0009', kind: 'invoice', partyType: 'b2b',
-    agentId: 'AG2', agentName: 'Test Agent Two', service: 'Visa', ids: ['row:a'], amounts: {} });
-  check('picked into an invoice, the mark is gone too', r.status === 200 && w.row('a').posting.invoice === 'MF-INV-20261221-0009'
-    && w.row('a').linkCheck === null, JSON.stringify([r.body, w.row('a').linkCheck]));
+  const body = { number: 'MF-INV-20261221-0009', kind: 'invoice', partyType: 'b2b', agentId: 'AG2', agentName: 'Test Agent Two',
+    service: 'Visa', ids: ['row:a'], amounts: {} };
+  const r = await w.call(SALES, '/admin/posting/link-invoice', body);
+  check('not picked into an invoice before somebody said who he is', r.status === 409 && !w.row('a').posting && w.row('a').linkCheck.invoice === N,
+    JSON.stringify(r.body));
+  const said = await ta.link(w.db, { delete: () => null }, { ...body, different: ['row:a'], by: SALES, byName: 'Test Sales' });
+  check('picked into an invoice as a different person, the mark is gone too', said.status === 200
+    && w.row('a').posting.invoice === 'MF-INV-20261221-0009' && w.row('a').linkCheck === null, JSON.stringify([said, w.row('a').linkCheck]));
   w.close();
 }
 {

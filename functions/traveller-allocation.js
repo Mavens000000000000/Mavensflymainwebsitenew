@@ -14,12 +14,13 @@ const sp = require("./service-posting.js");
 const GRACE_MS = 3 * 60 * 1000;
 const text = (v, n = 120) => String(v == null ? "" : v).trim().slice(0, n);
 
-async function invoiceByNumber(db, number) {
+/** The invoice [number], or null; [get] reads plainly, or for a transaction. */
+async function invoiceByNumber(db, number, get = (from) => from.get()) {
   if (!number) return null;
-  const q = await db.collection("invoices")
-    .where("number", "==", number).limit(1).get();
+  const q = await get(db.collection("invoices")
+    .where("number", "==", number).limit(1));
   if (!q.empty) return q.docs[0].data() || {};
-  const d = await db.collection("invoices").doc(number).get();
+  const d = await get(db.collection("invoices").doc(number));
   return d.exists ? d.data() || {} : null;
 }
 
@@ -125,14 +126,32 @@ function freeRow(FieldValue, p, reason) {
       at: new Date().toISOString(), reason }) };
 }
 
-/** What the picker is shown of one imported row. */
-function publicRow(id, r) {
+/** Why nothing but a person can tell the two apart. */
+const noProof = (c) => (c.why === "twins"
+  ? "and another traveller or row has that name too, with no passport number " +
+    "to tell them apart" : "and there is no passport number to compare");
+/**
+ * The mark [c] of a traveller whose name is on an invoice already
+ * ([sp.sameNameMark]), as the invoice form asks about it.
+ */
+const pickWords = (c) => `${sp.sameNameWords(c)}, ${noProof(c)}. Add only a ` +
+  "different person: the same one would be charged twice.";
+/** The same for a list, null when there is nothing to ask. */
+const publicMark = (c) => (c ? { linkCheck: pickWords(c),
+  linkInvoice: c.invoice, status: `Check: same name on ${c.invoice}` } : null);
+
+/**
+ * What the picker is shown of one imported row. [invoice] is the one its
+ * mark names, for a row that has one.
+ */
+function publicRow(id, r, invoice) {
   const f = r.fields || {};
   const s = sp.serviceOf(r.service);
   // The price stands on the invoice line of the Posting Center; a line of
   // the invoice editor has a price of its own, and a quantity of one.
   const item = sp.invoiceItem(r.service,
     { ...r, pricedAt: null, pricing: null });
+  const c = sp.sameNameMark(r);
   return { id: `row:${id}`, source: "sheet", service: r.service,
     serviceLabel: s.label, name: text(f.name), passport: text(f.passportNumber, 40),
     nationality: text(f.nationality, 40),
@@ -142,7 +161,10 @@ function publicRow(id, r) {
     status: r.state && r.state !== "imported" ? "Needs checking"
       : r.agentId ? "Agent linked" : "Unallocated",
     salePkr: Number(f.salePkr) || 0, title: item.title,
-    details: item.details };
+    details: item.details, linkCheck: "", linkInvoice: "",
+    // Only the Posting Center said so, and he was billed a second time from
+    // here (22 Dec).
+    ...publicMark(c && sp.stillBills(c, invoice, r) ? c : null) };
 }
 
 /** Every traveller no invoice holds, for [services] (all when empty). */
@@ -152,13 +174,15 @@ async function eligible(db, FieldValue, { services, sees }) {
     db.collection("postingRows").get(),
     db.collection("accountTravellers").get()]);
   const out = [];
-  for (const d of rows.docs) {
-    const r = d.data() || {};
-    if (!sp.serviceOf(r.service) || !services.includes(r.service)) continue;
-    if (r.state === "failed" || r.state === "rejected") continue;
-    if (r.posting && r.posting.invoice) continue;
-    if (!text((r.fields || {}).name)) continue;
-    out.push(publicRow(d.id, r));
+  const free = rows.docs.map((d) => ({ id: d.id, r: d.data() || {} }))
+    .filter(({ r }) => sp.serviceOf(r.service) &&
+      services.includes(r.service) && r.state !== "failed" &&
+      r.state !== "rejected" && !(r.posting && r.posting.invoice) &&
+      text((r.fields || {}).name));
+  const marked = await invoicesByNumber(db, free.map(({ r }) =>
+    (sp.sameNameMark(r) || {}).invoice));
+  for (const { id, r } of free) {
+    out.push(publicRow(id, r, marked.get((r.linkCheck || {}).invoice)));
   }
   for (const d of listed.docs) {
     const t = d.data() || {};
@@ -171,7 +195,7 @@ async function eligible(db, FieldValue, { services, sees }) {
       passport: text(t.passportNumber, 40), nationality: text(t.nationality, 40),
       type: "", batch: text(t.source, 80), importedAt: text(t.addedAt, 30),
       account: text(t.accountName), note: "", status: "Saved",
-      salePkr: 0, title: "", details: [] });
+      salePkr: 0, title: "", details: [], linkCheck: "", linkInvoice: "" });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -180,12 +204,19 @@ async function eligible(db, FieldValue, { services, sees }) {
  * Makes [ids] the travellers of invoice [number], and frees any it held
  * before that are no longer on it. One transaction: a traveller another
  * invoice took in the meantime refuses the whole request.
+ *
+ * One whose name is on an invoice already ([sp.sameNameMark]) is taken only
+ * when somebody said that it is a different person: his id is in
+ * [v.different]. The answer stays with his record, and the name of who gave
+ * it.
  */
 async function link(db, FieldValue, v) {
   await releaseStale(db, FieldValue);
   const number = text(v.number, 80);
-  const ids = [...new Set((Array.isArray(v.ids) ? v.ids : [])
+  const idsIn = (list) => [...new Set((Array.isArray(list) ? list : [])
     .map((i) => text(i, 80)).filter(Boolean))].slice(0, 500);
+  const ids = idsIn(v.ids);
+  const different = new Set(idsIn(v.different));
   if (!number) return { status: 400, error: "The invoice has no number." };
   const refOf = (id) => (id.startsWith("list:")
     ? db.collection("accountTravellers").doc(id.slice(5))
@@ -197,6 +228,7 @@ async function link(db, FieldValue, v) {
   const at = new Date().toISOString();
   const b2b = v.partyType === "b2b";
   return db.runTransaction(async (tx) => {
+    const get = (from) => tx.get(from);
     const taken = [];
     const fresh = [];
     for (const id of ids) {
@@ -206,6 +238,10 @@ async function link(db, FieldValue, v) {
       const d = snap.data() || {};
       const list = id.startsWith("list:");
       const name = text(list ? d.name : (d.fields || {}).name) || id;
+      const c = list ? null : sp.sameNameMark(d);
+      const marked = !!c && sp.stillBills(c,
+        // eslint-disable-next-line no-await-in-loop
+        await invoiceByNumber(db, c.invoice, get), d);
       if (!snap.exists) {
         taken.push({ id, name, invoice: "", reason: "no longer exists" });
       } else if (list) {
@@ -219,11 +255,17 @@ async function link(db, FieldValue, v) {
         taken.push({ id, name, invoice: d.posting.invoice });
       } else if (d.state === "failed" || d.state === "rejected") {
         taken.push({ id, name, invoice: "", reason: "was set aside" });
+      } else if (marked && !different.has(id)) {
+        taken.push({ id, name, invoice: "", reason: "has the same name as a " +
+          `traveller on ${c.invoice}${c.account ? ` (${c.account})` : ""}, ` +
+          `${noProof(c)}. Pick the name again and say whether it is a ` +
+          "different person",
+        sameName: true, linkCheck: pickWords(c), linkInvoice: c.invoice });
       }
-      fresh.push({ id, ref, d, list });
+      fresh.push({ id, ref, d, list, said: marked ? c : null });
     }
     if (taken.length) return { status: 409, taken };
-    for (const { id, ref, d, list } of fresh) {
+    for (const { id, ref, d, list, said } of fresh) {
       if (list) {
         const posted = (Array.isArray(d.posted) ? d.posted : [])
           .filter((p) => p.invoice !== number);
@@ -246,6 +288,9 @@ async function link(db, FieldValue, v) {
       tx.update(ref, { posting,
         // On an invoice now: whether it was another's traveller is said.
         ...(d.linkCheck ? { linkCheck: null } : {}),
+        ...(said ? { history: sp.withHistory(d, { email: v.by,
+          name: v.byName }, at, "A different person from the one on " +
+          `${said.invoice}${said.account ? ` (${said.account})` : ""}`) } : {}),
         ...(b2b && v.agentId
           ? { agentId: text(v.agentId, 80), agentName: text(v.agentName),
             customer: FieldValue.delete() }
@@ -273,4 +318,4 @@ async function link(db, FieldValue, v) {
 }
 
 module.exports = { eligible, link, releaseStale, invoiceByNumber,
-  invoicesByNumber, inGroups, publicRow };
+  invoicesByNumber, inGroups, publicRow, publicMark };
