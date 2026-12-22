@@ -34,6 +34,8 @@ const pi = require("./posting-import.js");
 const { costRate, savedCost, sellingRate } = require("./posting-price.js");
 const roe = require("./posting-roe.js");
 const sp = require("./service-posting.js");
+const { ASKED, SAME, directory, factOf, isDay, keyOf, labelOf, listed, posted,
+  telling, whoIs, whole } = require("./posting-twins.js");
 const vt = require("./visa-travel.js");
 
 const { BASE } = fx;
@@ -464,149 +466,6 @@ function workOut(side, { service, fields, cells, basis, kept }, ctx) {
 
 // ── Which row it is ────────────────────────────────────────────────────
 
-const posted = (row) => !!(row && row.posting && row.posting.invoice);
-const isDay = (v) => /^\d{4}-\d\d-\d\d$/.test(v);
-const squash = (v) => flat(v).replace(/[^\p{L}\p{N}]+/gu, "");
-/** A time of day as minutes, however it is typed: 14:30, 14.30, 2:30 pm. */
-function minutes(v) {
-  const m = /^(\d{1,2})(?:[:.]?(\d{2}))?(?::\d{2})?\s*([ap])?\.?m?\.?$/i
-    .exec(String(v).trim());
-  if (!m || (m[2] === undefined && !m[3]) || +m[1] > 23 ||
-      +m[2] > 59) return "";
-  const hour = m[3] ? (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0) : +m[1];
-  return `${hour * 60 + (+m[2] || 0)}`;
-}
-/** One fact of a booking as two rows are compared by it. */
-const factOf = (fields, key) => {
-  const v = clip(fields[key], 200);
-  if (key === "time") return minutes(v) || squash(v);
-  return squash(key === "visaType" ? sp.visaKind(v) : v);
-};
-
-/**
- * What makes two rows one booking although one of them says more, or says it
- * with other commas: the first facts must be the same, and the others must
- * not contradict each other. The team's row has no confirmation number yet
- * and the CEO's has: raised twice, the agent would be charged twice.
- */
-const SAME = {
-  // The same passport on another day is a second visa.
-  visa: [[["passportNumber", "visaType"], ["travelDate"]]],
-  ticket: [[["ticketNumber"], []],
-    [["name", "pnr"], ["ticketNumber", "travelDate"]]],
-  // Ten guests of a group have one confirmation number.
-  hotel: [[["confirmationNumber", "name"], ["checkIn"]],
-    [["name", "hotel"], ["checkIn", "confirmationNumber"]]],
-  transport: [[["name", "pickup", "dropoff"], ["date", "time"]]],
-  umrah: [[["passportNumber", "package"], ["travelDate"]]],
-  tour: [[["name", "destination"], ["travelDate", "passportNumber"]]],
-};
-/** One person on one day: the same on another row is worth a question. */
-const ASKED = { ticket: ["name", "travelDate"], hotel: ["name", "checkIn"],
-  transport: ["name", "date", "time"],
-  umrah: ["passportNumber"], tour: ["name", "travelDate"] };
-
-/** All fields of [service], the missing ones empty, a time as a time. */
-function whole(service, fields) {
-  const f = Object.fromEntries(sp.serviceOf(service).fields.map(({ key }) =>
-    [key, String((fields || {})[key] == null ? "" : fields[key])]));
-  return "time" in f ? { ...f, time: pi.clockTime(f.time) } : f;
-}
-
-/** The key of a row, from its facts alone. */
-const keyOf = (service, fields) =>
-  sp.serviceOf(service).key(whole(service, fields));
-
-/**
- * Who the stored [row] is beside a row of the sheet with the fields [f]. The
- * day of a visa is the one tracking has or, when the sheet still says one it
- * had before, that one: it is the same visa.
- */
-function whoIs(service, row, f = {}) {
-  const theirs = whole(service, row.fields);
-  if (service !== "visa") return theirs;
-  const days = sp.travelDates(row);
-  return { ...theirs, travelDate: days.includes(f.travelDate) ? f.travelDate
-    : days[0] || "" };
-}
-
-/**
- * Rows of one service by who they are now, whatever they were stored under:
- * `exact` finds the one that is a row [f] of the sheet by its key, `alike`
- * those that are the same booking by [SAME], and `asked` those of the same
- * person on the same day. `came` is the one that said the same when it came
- * in, and was corrected since.
- */
-function directory(service) {
-  const byId = new Map();
-  const by = new Map();
-  const file = (key, doc) => by.set(key, [...(by.get(key) || []), doc]);
-  const facts = (f, keys) => {
-    const list = keys.map((k) => factOf(f, k));
-    return list.every(Boolean) ? list.join("|") : "";
-  };
-  const under = (kind, f, keys) => {
-    const said = facts(f, keys);
-    return said && `${kind}|${said}`;
-  };
-  return {
-    has: (id) => byId.has(id),
-    add: (doc) => {
-      const f = whoIs(service, doc.row);
-      byId.set(doc.id, doc);
-      file(`key|${keyOf(service, f)}`, doc);
-      if (doc.row.came) file(`came|${doc.row.came}`, doc);
-      SAME[service].forEach(([must], n) => {
-        const key = under(`same${n}`, f, must);
-        if (key) file(key, doc);
-      });
-      const who = under("asked", f, ASKED[service] || []);
-      if (who) file(who, doc);
-    },
-    exact: (f) => {
-      const all = (by.get(`key|${keyOf(service, f)}`) || [])
-        .filter((d) => !sp.isApart(service, d.row, f));
-      return all.find((d) => posted(d.row)) ||
-        all.find((d) => d.row.state === "imported") || all[0] || null;
-    },
-    came: (f) => {
-      const [own] = by.get(`came|${sp.cameAs(service, f)}`) || [];
-      if (own) return own;
-      // Stored before `came` was: it had this key when it came in. Its name
-      // has to say so too, or somebody else really holds the number now.
-      const key = keyOf(service, f);
-      const old = byId.get(sp.rowId(service, key));
-      const name = flat(f.name);
-      return old && !old.row.came && (flat(old.row.fields.name) === name ||
-        flat(key).includes(name)) ? old : null;
-    },
-    /** Best first; [n] is how many of the other facts both say alike. */
-    alike: (f) => {
-      const found = new Map();
-      SAME[service].forEach(([must, rest], i) => {
-        for (const doc of by.get(under(`same${i}`, f, must)) || []) {
-          const theirs = whoIs(service, doc.row, f);
-          const pairs = rest.map((k) => [factOf(f, k), factOf(theirs, k)]);
-          if (pairs.some(([a, b]) => a && b && a !== b)) continue;
-          const n = must.length + pairs.filter(([a, b]) => a && a === b).length;
-          if (!found.has(doc.id) || found.get(doc.id).n < n) {
-            found.set(doc.id, { doc, n });
-          }
-        }
-      });
-      return [...found.values()].sort((a, b) => b.n - a.n);
-    },
-    asked: (f) => by.get(under("asked", f, ASKED[service] || [])) || [],
-  };
-}
-
-const labelOf = (service, key) => sp.serviceOf(service).fields
-  .find((f) => f.key === key).label.toLowerCase();
-/** The facts that may tell two rows of [service] apart, one left out. */
-const telling = (service, a, b) => [...new Set(SAME[service]
-  .flatMap(([, rest]) => rest))].filter((k) => !factOf(a, k) !== !factOf(b, k));
-const listed = (list, word) => (list.length < 3 ? list.join(` ${word} `)
-  : `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`);
 const orList = (list) => listed(list, "or");
 /** What of a booking says which one it is. */
 const identity = (service) => [...new Set(SAME[service]

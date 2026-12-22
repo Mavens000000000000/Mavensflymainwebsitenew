@@ -17,14 +17,11 @@
 "use strict";
 
 const sp = require("./service-posting.js");
+const tw = require("./posting-twins.js");
 const { companyToday, datesOf } = require("./visa-travel.js");
 
 const { NOTHING, clip, flat, norm } = sp;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
-  "Oct", "Nov", "Dec"];
-/** "1 Oct 2027" for 2027-10-01. */
-const dayWords = (d) =>
-  `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+const { clockTime, dayWords, posted, whereOf } = tw;
 const cell = (line, i) => (i == null || !Array.isArray(line) ? ""
   : clip(line[i], 200));
 /** [list] by what [keyOf] gives for each; "" is no key. */
@@ -61,25 +58,6 @@ function moneySaid(raw) {
   // A number is a rate of exchange, not the name of a currency.
   if (NOTHING.test(v) || !Number.isNaN(Number(v))) return "";
   return sp.currencyIn(v) || v;
-}
-
-/**
- * The time of day in a cell Excel keeps as a part of a day: "14:30" for
- * 0.604166666666667, with or without the day's number before it. Anything
- * else stays as it was typed: "14.3" is a clerk's half past two.
- */
-function clockTime(raw) {
-  const v = clip(raw, 40);
-  const n = /^\d*\.\d+$/.test(v) ? Number(v) : NaN;
-  if (!(n > 0 && n < 1) && !(n > 10000 && n < 110000)) return raw;
-  // Written with one or two places it is a time only on a quarter of an
-  // hour (0.5 is noon): "0.30" was typed.
-  const step = /\.\d{1,2}$/.test(v) ? 900 : 1;
-  const exact = (n % 1) * 86400;
-  const seconds = Math.round(exact / step) * step;
-  if (Math.abs(exact - seconds) > 0.05) return raw;
-  const two = (x) => String(Math.floor(x)).padStart(2, "0");
-  return `${two((seconds / 3600) % 24)}:${two((seconds / 60) % 60)}`;
 }
 
 /** A, B, … Z, AA: the column [i] as Excel names it. */
@@ -239,8 +217,6 @@ function readSheet(service, table) {
 
 // ── Rows that are stored already ───────────────────────────────────────
 
-const posted = (row) => !!(row.posting && row.posting.invoice);
-
 /**
  * The stored rows of a service, [docs] being [{ id, row }], to find the one
  * a row of a sheet is: by who it is, by who it was when it came in, by the
@@ -295,12 +271,6 @@ function storedRows(service, docs) {
   };
   return { add, find, idOf };
 }
-
-/** Where the stored [row] is found, in words: its invoice, or its sheet. */
-const whereOf = ({ posting, line, source, fullImport }) => (posting &&
-  posting.invoice) || `row ${line} of ${fullImport && fullImport.tab
-  ? `the ${clip(fullImport.tab, 40)} tab of ` : ""}${clip(source, 80) ||
-  "an earlier sheet"}`;
 
 /**
  * A visa is one trip, so the same passport on another travel date comes in as
