@@ -16,7 +16,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, where, limit, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-test',
@@ -1450,6 +1450,138 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
     assertFails(getDoc(doc(umrah, 'payments/w-pay'))));
   await check('Accounts can', () =>
     assertSucceeds(getDoc(doc(acct, 'payments/w-pay'))));
+}
+
+console.log('\n── An invoice that goes to another account, with the money on it ──');
+{
+  // AdminRepo.saveInvoiceWithMoney (audit 29, invoices-E1): the invoice, its
+  // sale and tax, the receipts, their papers and the line that says who did
+  // it are ONE commit. Twelve receipts: 32 documents in it, more than the
+  // twenty look-ups one commit may make.
+  const no = 'MF-INV-20261221-0007';
+  const day = '2026-12-21T09:00:00.000Z';
+  const inv = 'invoices/mv1';
+  const sales = ['finTxns/mv-sale', 'finTxns/mv-tax'];
+  const nth = [...Array(12).keys()];
+  const receipts = nth.map((i) => `finTxns/mv-r${i}`);
+  const papers = nth.map((i) => `invoices/mv-p${i}`);
+  const invoice = { number: no, kind: 'invoice', dept: 'umrah', status: 'partial',
+    paidPkr: 12000, agentId: 'mv-one', customerName: 'Sample Agency One' };
+  const given = () => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    const entry = { dept: 'umrah', partyId: 'mv-one', invoiceId: 'mv1', date: day,
+      approved: true, voided: false };
+    await setDoc(doc(db, inv), invoice);
+    await setDoc(doc(db, 'parties/mv-one'), { name: 'Sample Agency One', type: 'agent', openingPkr: 0 });
+    await setDoc(doc(db, 'parties/mv-two'), { name: 'Sample Agency Two', type: 'agent', openingPkr: 0 });
+    await setDoc(doc(db, sales[0]), { ...entry, voucher: 'sale', refNo: no, amountPkr: 45000,
+      debitAccountId: 'ar_agents', creditAccountId: 'sales_umrah' });
+    await setDoc(doc(db, sales[1]), { ...entry, voucher: 'journal', refNo: `${no}-TAX`, amountPkr: 500,
+      debitAccountId: 'ar_agents', creditAccountId: 'taxes_payable' });
+    for (const i of nth) {
+      await setDoc(doc(db, receipts[i]), { ...entry, voucher: 'receipt', refNo: `R${i}`, amountPkr: 1000,
+        debitAccountId: 'cash', creditAccountId: 'ar_agents',
+        // One waits for approval, one was paid in riyals at its own rate.
+        ...(i === 1 ? { approved: false } : {}),
+        ...(i === 2 ? { currency: 'SAR', amountFx: 13.33, fxRate: 75 } : {}) });
+      await setDoc(doc(db, papers[i]), { number: `R${i}`, kind: 'receipt', dept: 'umrah',
+        relatedNumber: no, agentId: 'mv-one', customerName: 'Sample Agency One', paidPkr: 1000 });
+    }
+  });
+  const all = [inv, ...sales, ...receipts, ...papers, 'parties/mv-new'];
+  const stored = async () => {
+    const out = {};
+    await env.withSecurityRulesDisabled(async (c) => {
+      for (const p of all) out[p] = (await getDoc(doc(c.firestore(), p))).data() ?? null;
+    });
+    return out;
+  };
+  const accountOf = (s, paths) => [...new Set(paths.map((p) => s[p].partyId ?? s[p].agentId))].join();
+  // The writes, as the console sends them.
+  const writes = (w, db, { leave, to = 'mv-two', opens, dept, entryDept }) => {
+    const at = (p) => doc(db, p);
+    if (opens) {
+      w.set(at('finAccounts/ar_agents'), { name: 'Travel Agents', type: 'asset' });
+      w.set(at(`parties/${to}`), { name: 'Sample Agency New', type: 'agent', openingPkr: 0, salesAgent: '' });
+    }
+    const said = entryDept ? { dept: entryDept } : {};
+    w.set(at(inv), { ...invoice, agentId: to, ...(leave ? { paidPkr: 0, status: 'unpaid' } : {}),
+      ...(dept ? { dept } : {}) });
+    for (const p of sales) w.update(at(p), { partyId: to, debitAccountId: 'ar_agents', ...said });
+    for (const p of receipts) {
+      w.update(at(p), leave ? { invoiceId: '', offInvoice: no }
+        : { partyId: to, creditAccountId: 'ar_agents', ...said });
+    }
+    for (const p of papers) {
+      w.update(at(p), leave ? { relatedNumber: null, offInvoice: no } : { agentId: to });
+    }
+    w.set(doc(collection(db, 'activity')), { dept: 'accounts', action: 'finance', day: '2026-12-21' });
+  };
+  const save = (db, how = {}) => runTransaction(db, async (tx) => {
+    await Promise.all([inv, 'settings/books', 'finAccounts/ar_agents', ...sales, ...receipts, ...papers]
+      .map((p) => tx.get(doc(db, p))));
+    writes(tx, db, how);
+  });
+  // Two logins of the block above: Accounts, and a desk that edits invoices.
+  const [accounts, desk] = ['acct1', 'umrah1'].map((n) => `${n}@mavensfly.dev`);
+  const [acct, umrah] = [as(accounts), as(desk)];
+
+  await given();
+  await check('Accounts moves the invoice, its entries and its papers in one commit', async () => {
+    await assertSucceeds(save(acct));
+    const s = await stored();
+    if (accountOf(s, [inv, ...sales, ...receipts, ...papers]) !== 'mv-two') throw new Error('not all of it');
+  });
+  await given();
+  await check('…to an account that is opened in the same commit', async () => {
+    await assertSucceeds(save(acct, { to: 'mv-new', opens: true }));
+    if (accountOf(await stored(), receipts) !== 'mv-new') throw new Error('not moved');
+  });
+  await given();
+  await check('…or leaves the money behind as money on account', async () => {
+    await assertSucceeds(save(acct, { leave: true }));
+    const s = await stored();
+    if (accountOf(s, sales) !== 'mv-two' || accountOf(s, receipts) !== 'mv-one') throw new Error('wrong account');
+  });
+  await given();
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `financeUsers/${accounts}`),
+    { admin: false, enabled: true, perms: { post: true } }));
+  await check('…also a login that may not approve: nothing is approved or voided', async () => {
+    await assertSucceeds(save(acct));
+    if ((await stored())[receipts[1]].approved !== false) throw new Error('approved');
+  });
+  await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore(), `financeUsers/${accounts}`)));
+
+  await given();
+  const before = JSON.stringify(await stored());
+  const unchanged = async () => {
+    if (JSON.stringify(await stored()) !== before) throw new Error('something was written');
+  };
+  await check('a selling desk that may edit the invoice cannot send that commit', async () => {
+    await assertSucceeds(updateDoc(doc(umrah, inv), { paidPkr: 12000 }));
+    await assertFails(getDoc(doc(umrah, receipts[0])));
+    const b = writeBatch(umrah);
+    writes(b, umrah, {});
+    await assertFails(b.commit());
+    await unchanged();
+  });
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'settings/books'),
+    { closedThrough: '2026-12', closedUntilIso: '2026-12-31T19:00:00.000Z' }));
+  await check('in a closed month nothing of it is written', async () => {
+    await assertFails(save(acct));
+    await unchanged();
+  });
+  await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore(), 'settings/books')));
+  // The department of an entry is compared with the invoice as it stood
+  // BEFORE the commit, so a new desk follows in a second step.
+  await check('entries that name the new desk already are refused', async () => {
+    await assertFails(save(acct, { dept: 'hotels', entryDept: 'hotels' }));
+    await unchanged();
+  });
+  await check('…with the old desk they pass, and the new one follows', async () => {
+    await assertSucceeds(save(acct, { dept: 'hotels' }));
+    await assertSucceeds(updateDoc(doc(acct, sales[0]), { dept: 'hotels', creditAccountId: 'sales_hotels' }));
+  });
 }
 
 console.log('Website & Digital Content department');
