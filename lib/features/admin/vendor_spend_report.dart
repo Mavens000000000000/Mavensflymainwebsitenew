@@ -221,8 +221,8 @@ class _VendorSpendState extends ConsumerState<VendorSpendDialog> {
           Text(
               'Cost booked with each vendor by service, and what was '
               'paid to them, ${_d(r.from)} to ${_d(r.to)}. A payment '
-              'shows under the service chosen when it was recorded; '
-              'one recorded without a service shows under Other.',
+              'shows under the service of the bill it settles; one '
+              'without a bill under the service chosen for it, or Other.',
               style: AppType.bodySmall(color: cc.textSecondary)),
         ],
       ),
