@@ -263,7 +263,10 @@ class _ServiceFormState extends State<_ServiceForm> {
         key: ValueKey('svc-$key'),
         controller: _ctrl(key, initial),
         keyboardType: number ? TextInputType.number : null,
-        onChanged: (_) => setState(() => _error = null),
+        onChanged: (_) => setState(() {
+          _error = null;
+          _headsTyped(key);
+        }),
         decoration: InputDecoration(
             labelText: label, hintText: hint.isEmpty ? null : hint),
       );
@@ -457,21 +460,49 @@ class _ServiceFormState extends State<_ServiceForm> {
     });
   }
 
-  /// The head count follows the names when it was lower: ten names
-  /// pasted for one traveller were billed as one.
+  /// A head count that the names have raised: as it stood, and as it is.
+  ({String key, String from, String to})? _raised;
+
+  /// The head count follows the names when fewer people were counted: ten
+  /// names pasted for one traveller were billed as one. Whoever is counted
+  /// in a box of their own (the children of a hotel) counts here too, and
+  /// only who is missing is added. What the names have raised falls again
+  /// with them; a number typed by hand stays.
   void _countNames(String? countKey, int names) {
-    if (countKey == null) return;
+    // By age, the clerk says who is what: _namesOver asks for it.
+    if (countKey == null || _byAge) return;
     final count = _ctrl(countKey);
-    if ((int.tryParse(count.text.trim()) ?? 0) < names) count.text = '$names';
+    if (_raised case final was?
+        when was.key == countKey && was.to == count.text) {
+      count.text = was.from;
+    }
+    _raised = null;
+    final missing = names - _persons;
+    if (missing <= 0) return;
+    final from = count.text;
+    count.text = '${(int.tryParse(from.trim()) ?? 0) + missing}';
+    _raised = (key: countKey, from: from, to: count.text);
   }
+
+  /// Something was typed in the box [key]. The head count itself is now the
+  /// clerk's; children counted after the names take the place of adults
+  /// whom the names had added.
+  void _headsTyped(String key) {
+    final raised = _raised;
+    if (raised == null) return;
+    if (key == raised.key) {
+      _raised = null;
+    } else if (key == 'children' || key == 'infants') {
+      _countNames(raised.key, _namesIn('names'));
+    }
+  }
+
+  int _namesIn(String key) =>
+      _ctrl(key).text.split('\n').where((s) => s.trim().isNotEmpty).length;
 
   /// Why a visa or package cannot be added with more names than people.
   String? _namesOver() {
-    final names = _ctrl('names')
-        .text
-        .split('\n')
-        .where((s) => s.trim().isNotEmpty)
-        .length;
+    final names = _namesIn('names');
     return names <= _persons
         ? null
         : '$names names are written, but only $_persons '
@@ -501,10 +532,9 @@ class _ServiceFormState extends State<_ServiceForm> {
             controller: _ctrl(key),
             minLines: 2,
             maxLines: 6,
-            onChanged: (v) => setState(() {
+            onChanged: (_) => setState(() {
               _error = null;
-              _countNames(countKey,
-                  v.split('\n').where((s) => s.trim().isNotEmpty).length);
+              _countNames(countKey, _namesIn(key));
             }),
             decoration: InputDecoration(
                 labelText: label,
@@ -544,13 +574,17 @@ class _ServiceFormState extends State<_ServiceForm> {
                             final kept = [...lines]..removeAt(i);
                             _ctrl(key).text = kept.join('\n');
                             _error = null;
+                            // It was counting these very lines, and
+                            // nobody besides.
                             if (countKey != null &&
                                 kept.isNotEmpty &&
-                                (int.tryParse(
-                                            _ctrl(countKey).text.trim()) ??
-                                        0) ==
-                                    lines.length) {
+                                _persons == lines.length &&
+                                _ctrl(countKey).text.trim() ==
+                                    '${lines.length}') {
                               _ctrl(countKey).text = '${kept.length}';
+                              _raised = null;
+                            } else {
+                              _countNames(countKey, kept.length);
                             }
                           }),
                         ),
