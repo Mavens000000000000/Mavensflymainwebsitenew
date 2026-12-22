@@ -511,7 +511,8 @@ class RegisterTraveller {
       this.invoices = const [],
       this.bookings = const [],
       this.status = 'Saved',
-      this.sources = const []});
+      this.sources = const [],
+      this.linkCheck = ''});
 
   factory RegisterTraveller.fromMap(Map<String, dynamic> m) {
     List<String> l(String k) =>
@@ -531,7 +532,8 @@ class RegisterTraveller {
         invoices: l('invoices'),
         bookings: l('bookings'),
         status: '${m['status'] ?? 'Saved'}',
-        sources: l('sources'));
+        sources: l('sources'),
+        linkCheck: '${m['linkCheck'] ?? ''}');
   }
 
   final String key;
@@ -551,6 +553,10 @@ class RegisterTraveller {
   /// Saved, Imported, Agent linked or Posted.
   final String status;
   final List<String> sources;
+
+  /// The name is on an invoice already, and no passport number says whether
+  /// it is the same person: the whole sentence about it, '' for nobody else.
+  final String linkCheck;
 
   ListedTraveller toListed() => ListedTraveller(
       id: key,

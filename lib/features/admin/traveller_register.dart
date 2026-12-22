@@ -14,6 +14,8 @@ import '../../data/traveller_lists.dart';
 import 'traveller_lists.dart';
 import 'traveller_timeline.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart' show appTableOnPhone;
+import 'widgets/same_name.dart';
 import 'widgets/search_picker.dart';
 
 /// The travellers ticked; null when closed without choosing.
@@ -106,15 +108,32 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
     setState(() {
       _search.clear();
       _status = _service = _account = '';
-      if (hit != null && widget.pickFor.isNotEmpty) _ticked.add(hit.key);
     });
+    if (hit != null && widget.pickFor.isNotEmpty) await _tick(hit, true);
+  }
+
+  /// One who is on an invoice keeps that status; of any other the name is
+  /// asked about first.
+  static String _statusOf(RegisterTraveller t) =>
+      t.linkCheck.isEmpty || t.status == 'Posted' ? t.status : kSameNameStatus;
+
+  /// Ticks [t], or takes the tick away. One whose name is on an invoice
+  /// already is ticked as a different person, or not at all.
+  Future<void> _tick(RegisterTraveller t, bool on) async {
+    if (on &&
+        t.linkCheck.isNotEmpty &&
+        !await askDifferentPerson(context, t.linkCheck)) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => on ? _ticked.add(t.key) : _ticked.remove(t.key));
   }
 
   List<RegisterTraveller> get _shown {
     final q = _search.text.trim().toLowerCase();
     return [
       for (final t in _all ?? const <RegisterTraveller>[])
-        if ((_status.isEmpty || t.status == _status) &&
+        if ((_status.isEmpty || _statusOf(t) == _status) &&
             (_service.isEmpty || t.services.contains(_service)) &&
             (_account.isEmpty || t.account == _account) &&
             (q.isEmpty ||
@@ -152,19 +171,162 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
   Color _statusColor(String s) => switch (s) {
         'Posted' => cc.success,
         'Agent linked' => cc.info,
-        'Imported' => cc.warning,
+        'Imported' || kSameNameStatus => cc.warning,
         _ => cc.textSecondary,
       };
+
+  Widget _row(RegisterTraveller t, {required bool phone}) {
+    final picking = widget.pickFor.isNotEmpty;
+    final where = [
+      if (t.gender.isNotEmpty) t.gender,
+      if (t.account.isNotEmpty) t.account,
+      if (t.services.isNotEmpty) t.services.join(', '),
+      if (t.invoices.isNotEmpty) 'Invoice ${t.invoices.join(', ')}',
+      if (t.bookings.isNotEmpty) 'Booking ${t.bookings.join(', ')}',
+      if (t.batches.isNotEmpty) 'File ${t.batches.first}',
+    ].join(' · ');
+    final on = _ticked.contains(t.key);
+    final status = Text(_statusOf(t),
+        style: AppType.bodySmall(color: _statusColor(_statusOf(t)))
+            .copyWith(fontWeight: FontWeight.w700));
+    return ListTile(
+      key: ValueKey('register-row-${t.key}'),
+      dense: true,
+      contentPadding: phone ? EdgeInsets.zero : null,
+      horizontalTitleGap: phone ? AppSpace.xs : null,
+      titleAlignment: phone ? ListTileTitleAlignment.top : null,
+      onTap: !picking
+          ? () => showTravellerTimeline(context,
+              travellerKey: t.key, name: t.name)
+          : () => _tick(t, !on),
+      leading: picking
+          ? Checkbox(value: on, onChanged: (v) => _tick(t, v == true))
+          : const Icon(Icons.person_outline),
+      title: Text(
+          t.passportNumber.isEmpty
+              ? t.name
+              : '${t.name}  ·  ${t.passportNumber}',
+          style: AppType.body(color: cc.textPrimary)
+              .copyWith(fontWeight: FontWeight.w600)),
+      subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Beside the name it leaves a phone no room for the name.
+            if (phone) status,
+            if (where.isNotEmpty)
+              Text(where,
+                  // Whole on a phone: it carries the invoice and booking
+                  // numbers.
+                  maxLines: phone ? null : 1,
+                  overflow: phone ? TextOverflow.clip : TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textSecondary)),
+            if (t.linkCheck.isNotEmpty) SameNameNote(t.linkCheck),
+          ]),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (!phone) status,
+        IconButton(
+          key: ValueKey('register-history-${t.key}'),
+          tooltip: 'History',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.history, size: 18),
+          onPressed: () => showTravellerTimeline(context,
+              travellerKey: t.key, name: t.name),
+        ),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final all = _all;
     final picking = widget.pickFor.isNotEmpty;
+    final phone = appTableOnPhone(context);
     final shown = _shown;
     List<String> distinct(Iterable<String> v) =>
         ({...v}..remove('')).toList()..sort();
+
+    Widget page(List<RegisterTraveller> all) {
+      final head = [
+        Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  key: const ValueKey('register-search'),
+                  controller: _search,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search, size: 18),
+                      labelText: 'Search',
+                      hintText: 'Name, passport, agent, invoice, file'),
+                ),
+              ),
+              _filter('Agent or customer', _account,
+                  distinct(all.map((t) => t.account)), (v) => _account = v),
+              _filter('Service', _service,
+                  distinct(all.expand((t) => t.services)), (v) => _service = v),
+              _filter(
+                  'Status',
+                  _status,
+                  [
+                    'Saved',
+                    'Imported',
+                    'Agent linked',
+                    'Posted',
+                    if (all.any((t) => _statusOf(t) == kSameNameStatus))
+                      kSameNameStatus,
+                  ],
+                  (v) => _status = v),
+            ]),
+        const SizedBox(height: AppSpace.sm),
+        Text(
+            '${shown.length} of ${all.length} travellers'
+            '${picking ? ' · ${_ticked.length} chosen' : ''}',
+            key: const ValueKey('register-count'),
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: AppSpace.xs),
+      ];
+      final empty = Text(
+          all.isEmpty
+              ? 'No traveller has been saved or imported yet.'
+              : 'No traveller matches. Clear the search or the filters.',
+          style: AppType.body(color: cc.textSecondary));
+      Widget line(BuildContext _, int _) => const Divider(height: 1);
+      Widget one(BuildContext _, int i) => _row(shown[i], phone: phone);
+      // The boxes over the list fill a phone: there it is one page.
+      if (phone) {
+        return CustomScrollView(slivers: [
+          SliverList.list(children: [
+            // The label of the first box stands on its edge.
+            const SizedBox(height: AppSpace.xs),
+            ...head,
+            if (shown.isEmpty) empty,
+          ]),
+          SliverList.separated(
+              itemCount: shown.length, separatorBuilder: line, itemBuilder: one),
+        ]);
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ...head,
+        Expanded(
+          child: shown.isEmpty
+              ? Center(child: empty)
+              : ListView.separated(
+                  itemCount: shown.length,
+                  separatorBuilder: line,
+                  itemBuilder: one),
+        ),
+      ]);
+    }
+
     return AlertDialog(
       key: const ValueKey('traveller-register'),
+      insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
       title: Text(picking
           ? 'Choose travellers for ${widget.pickFor}'
           : 'Traveller Register'),
@@ -180,149 +342,7 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
               ]))
             : all == null
                 ? const Center(child: CircularProgressIndicator())
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                          spacing: AppSpace.sm,
-                          runSpacing: AppSpace.sm,
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          children: [
-                            SizedBox(
-                              width: 260,
-                              child: TextField(
-                                key: const ValueKey('register-search'),
-                                controller: _search,
-                                autofocus: true,
-                                onChanged: (_) => setState(() {}),
-                                decoration: const InputDecoration(
-                                    isDense: true,
-                                    prefixIcon: Icon(Icons.search, size: 18),
-                                    labelText: 'Search',
-                                    hintText:
-                                        'Name, passport, agent, invoice, file'),
-                              ),
-                            ),
-                            _filter(
-                                'Agent or customer',
-                                _account,
-                                distinct(all.map((t) => t.account)),
-                                (v) => _account = v),
-                            _filter(
-                                'Service',
-                                _service,
-                                distinct(all.expand((t) => t.services)),
-                                (v) => _service = v),
-                            _filter(
-                                'Status',
-                                _status,
-                                const [
-                                  'Saved',
-                                  'Imported',
-                                  'Agent linked',
-                                  'Posted'
-                                ],
-                                (v) => _status = v),
-                          ]),
-                      const SizedBox(height: AppSpace.sm),
-                      Text(
-                          '${shown.length} of ${all.length} travellers'
-                          '${picking ? ' · ${_ticked.length} chosen' : ''}',
-                          key: const ValueKey('register-count'),
-                          style: AppType.bodySmall(color: cc.textSecondary)),
-                      const SizedBox(height: AppSpace.xs),
-                      Expanded(
-                        child: shown.isEmpty
-                            ? Center(
-                                child: Text(
-                                    all.isEmpty
-                                        ? 'No traveller has been saved or '
-                                            'imported yet.'
-                                        : 'No traveller matches. Clear the '
-                                            'search or the filters.',
-                                    style: AppType.body(
-                                        color: cc.textSecondary)))
-                            : ListView.separated(
-                                itemCount: shown.length,
-                                separatorBuilder: (_, _) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (_, i) {
-                                  final t = shown[i];
-                                  final where = [
-                                    if (t.gender.isNotEmpty) t.gender,
-                                    if (t.account.isNotEmpty) t.account,
-                                    if (t.services.isNotEmpty)
-                                      t.services.join(', '),
-                                    if (t.invoices.isNotEmpty)
-                                      'Invoice ${t.invoices.join(', ')}',
-                                    if (t.bookings.isNotEmpty)
-                                      'Booking ${t.bookings.join(', ')}',
-                                    if (t.batches.isNotEmpty)
-                                      'File ${t.batches.first}',
-                                  ].join(' · ');
-                                  final on = _ticked.contains(t.key);
-                                  return ListTile(
-                                    key: ValueKey('register-row-${t.key}'),
-                                    dense: true,
-                                    onTap: !picking
-                                        ? () => showTravellerTimeline(context,
-                                            travellerKey: t.key, name: t.name)
-                                        : () => setState(() => on
-                                            ? _ticked.remove(t.key)
-                                            : _ticked.add(t.key)),
-                                    leading: picking
-                                        ? Checkbox(
-                                            value: on,
-                                            onChanged: (v) => setState(() =>
-                                                v == true
-                                                    ? _ticked.add(t.key)
-                                                    : _ticked.remove(t.key)))
-                                        : const Icon(Icons.person_outline),
-                                    title: Text(
-                                        t.passportNumber.isEmpty
-                                            ? t.name
-                                            : '${t.name}  ·  ${t.passportNumber}',
-                                        style: AppType.body(
-                                                color: cc.textPrimary)
-                                            .copyWith(
-                                                fontWeight: FontWeight.w600)),
-                                    subtitle: where.isEmpty
-                                        ? null
-                                        : Text(where,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppType.bodySmall(
-                                                color: cc.textSecondary)),
-                                    trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(t.status,
-                                              style: AppType.bodySmall(
-                                                      color: _statusColor(
-                                                          t.status))
-                                                  .copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w700)),
-                                          IconButton(
-                                            key: ValueKey(
-                                                'register-history-${t.key}'),
-                                            tooltip: 'History',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(Icons.history,
-                                                size: 18),
-                                            onPressed: () =>
-                                                showTravellerTimeline(context,
-                                                    travellerKey: t.key,
-                                                    name: t.name),
-                                          ),
-                                        ]),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
+                : page(all),
       ),
       actions: [
         // The server decides who may save one.

@@ -194,15 +194,8 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
     if (mounted) setState(() => set(picked));
   }
 
-  void _replace(VisaTraveller row) {
-    final r = _report!;
-    setState(() => _report = VisaTravelReport(
-        rows: [for (final x in r.rows) x.id == row.id ? row : x],
-        today: r.today,
-        generatedAt: r.generatedAt,
-        canEdit: r.canEdit,
-        canSeePosting: r.canSeePosting));
-  }
+  void _replace(VisaTraveller row) =>
+      setState(() => _report = _report!.withRow(row));
 
   Future<void> _open(VisaTraveller row) async {
     await showDialog<void>(

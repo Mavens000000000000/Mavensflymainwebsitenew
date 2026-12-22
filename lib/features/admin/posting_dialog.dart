@@ -11,7 +11,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,6 +25,7 @@ import 'travel_dates_editor.dart';
 import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/service_vendors.dart';
 
 /// What the dialog hands back to be posted.
 class PostingRequest {
@@ -61,8 +61,8 @@ class PostingRequest {
   final List<String> ids;
   final String agentId;
 
-  /// The rupees of each whole row. No vendor and a cost of 0: the cost it
-  /// had is taken off.
+  /// The rupees of each whole row. No vendor and a cost of 0: it has none,
+  /// and one that is saved with it is taken off.
   final Map<String, num> rates;
   final Map<String, ({String vendorId, num costPkr})> costs;
 
@@ -80,15 +80,82 @@ class PostingRequest {
           description: description);
 }
 
+/// Sends one press of Post. Throws the [PostingFailure] as the server, or
+/// the line, gave it.
+typedef PostingSender = Future<PostingOutcome> Function(PostingRequest ask);
+
+/// What the Post window did, once it is closed.
+class PostWindowResult {
+  const PostWindowResult(
+      {this.done, this.held = 0, this.gone = 0, this.tried = false});
+
+  /// What was posted, every press of Post in this window added up. Null
+  /// when nothing was answered with yes: closed without posting, refused,
+  /// or no answer.
+  final PostingOutcome? done;
+
+  /// Rows the window was opened with that are still unposted.
+  final int held;
+
+  /// Rows that are no longer in the Posting Center: somebody deleted them
+  /// while the window was open.
+  final int gone;
+
+  /// Something was sent, so the list behind may have changed, also when
+  /// [done] is null: it is read again.
+  final bool tried;
+}
+
+/// Opens the Post window over [rows] of [board]. It sends by [send] itself
+/// and stays open until the answer is there, so a refusal loses nothing that
+/// was typed. [refresh] reads the list again after no answer; null when it
+/// could not be read.
+Future<PostWindowResult> showPostWindow(
+  BuildContext context, {
+  required PostingBoard board,
+  required List<PostingRow> rows,
+  required PostingSender send,
+  Future<PostingBoard?> Function()? refresh,
+  List<PostingField>? line,
+  Future<PostingRow?> Function(PostingRow row)? correct,
+  bool showProfit = false,
+}) async {
+  var tried = false;
+  final r = await showDialog<PostWindowResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PostToAccountDialog(
+          board: board,
+          rows: rows,
+          send: (ask) {
+            tried = true;
+            return send(ask);
+          },
+          refresh: refresh,
+          line: line,
+          correct: correct,
+          showProfit: showProfit));
+  return r ?? PostWindowResult(held: rows.length, tried: tried);
+}
+
 class PostToAccountDialog extends ConsumerStatefulWidget {
   const PostToAccountDialog(
       {super.key,
       required this.board,
       required this.rows,
+      this.send,
+      this.refresh,
       this.showProfit = false,
       this.line,
       this.correct,
       this.addParty = createPostingParty});
+
+  /// Sends the posting; the window stays open until it is answered. See
+  /// [showPostWindow]. Without it the request is handed back instead.
+  final PostingSender? send;
+
+  /// Reads the list again, null when it could not be read.
+  final Future<PostingBoard?> Function()? refresh;
 
   /// Profit under the rows: the CEO only.
   final bool showProfit;
@@ -172,12 +239,19 @@ class _Line {
   }
 }
 
+/// What stands at the top for every row: the currency, the amount and the
+/// way to charge of both sides, and the vendor.
+typedef _Top = ({
+  (String, num, HotelRateMode) rate,
+  (String, num, HotelRateMode) cost,
+  String vendor,
+});
+
 /// What Apply to all rows did, to be taken back in one step, and what stood
-/// at the [top] then: the currency, the amount and the way to charge of
-/// both sides, and the vendor.
+/// at the [top] then.
 typedef _Applied = ({
   String words,
-  List<Object> top,
+  _Top top,
   List<
       ({
         _Line line,
@@ -210,7 +284,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
         basis: _stays ? LastHotelBasis.read() : HotelRateMode.total);
   }
 
-  /// The cost is charged as the rate is, until somebody says otherwise.
+  /// The cost is charged as the rate is, until somebody says otherwise or
+  /// types one.
   bool _costBasisChosen = false;
 
   late final List<_Line> _lines = [
@@ -246,17 +321,34 @@ class _State extends ConsumerState<PostToAccountDialog> {
   }
 
   /// Rows that came back from one invoice still have its Description.
-  late final _description =
-      TextEditingController(text: _shared((r) => r.description));
+  late final String _sharedDescription = _shared((r) => r.description);
+  late final _description = TextEditingController(text: _sharedDescription);
   String _agentId = '';
   String _allVendor = '';
   bool _tried = false;
+
+  /// How many rows are on their way to the server, 0 while none are, and
+  /// whether any ever were.
+  int _sending = 0;
+  bool _sent = false;
+
+  /// Why the last press of Post was refused, or did not post every row.
+  String _refused = '';
+
+  /// What this window has posted so far, and how many of its rows somebody
+  /// deleted meanwhile.
+  PostingOutcome? _done;
+  int _gone = 0;
+
+  /// The server takes this many rows in one posting.
+  static const _most = 200;
 
   /// What Apply to all rows did last, and what Undo left alone.
   _Applied? _applied;
   String _undone = '';
 
-  /// On a phone the boxes at the top are one line once they were applied.
+  /// Where there is no room for the boxes and the rows at once ([_tight]),
+  /// the boxes at the top are one line once they were applied.
   bool _folded = false;
   final _page = ScrollController();
 
@@ -272,6 +364,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// B2B posts to a travel agent; B2C to a direct customer.
   bool _b2c = false;
   late final List<PostingAgent> _vendors = [...widget.board.vendors];
+  late final _supply = ServiceVendors(widget.board.service);
   late final List<PostingAgent> _customers = [...widget.board.customers];
 
   static const _addNew = '__add__';
@@ -363,6 +456,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     setState(() {
       final list = type == 'vendor' ? _vendors : _customers;
       if (!list.any((x) => x.id == made.id)) list.add(made);
+      if (type == 'vendor') _supply.add(made.id);
     });
     return made;
   }
@@ -389,9 +483,11 @@ class _State extends ConsumerState<PostToAccountDialog> {
         if (!r.failed) r.agentId,
     };
     if (agents.length == 1) _agentId = agents.first;
+    _b2c = agents.isNotEmpty && agents.every(_isCustomer);
     for (final top in [_rate, _cost]) {
       top.addListener(_redraw);
     }
+    if (_costs) unawaited(_supply.read().then((_) => _redraw()));
   }
 
   void _redraw() {
@@ -413,8 +509,31 @@ class _State extends ConsumerState<PostToAccountDialog> {
     super.dispose();
   }
 
-  String _agentOf(PostingRow r) =>
-      _agentId.isNotEmpty ? _agentId : (_b2c ? '' : r.agentId);
+  bool _isCustomer(String id) => _customers.any((c) => c.id == id);
+
+  /// The account [r] was allocated to: a direct customer's row is one for
+  /// B2C, an agent's row is not.
+  String _own(PostingRow r) => _b2c && !_isCustomer(r.agentId) ? '' : r.agentId;
+
+  String _agentOf(PostingRow r) => _agentId.isNotEmpty ? _agentId : _own(r);
+
+  /// The rows under the account each of them is charged to; '' for those
+  /// that have none yet.
+  Map<String, List<_Line>> get _accounts {
+    final out = <String, List<_Line>>{};
+    for (final l in _lines) {
+      (out[_agentOf(l.row)] ??= []).add(l);
+    }
+    return out;
+  }
+
+  /// Who [id] is, as its [rows] know him when he is in no list any more.
+  String _nameOf(String id, List<_Line> rows) =>
+      [...widget.board.agents, ..._customers]
+          .where((a) => a.id == id)
+          .firstOrNull
+          ?.name ??
+      rows.first.row.agentName;
 
   // ── A changed rate of exchange ───────────────────────────────────────
 
@@ -456,32 +575,41 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   // ── What holds a row back ────────────────────────────────────────────
 
+  String get _nobody =>
+      _b2c ? 'Customer not selected' : 'Agent not selected';
+
   /// Why this row would be held back, nothing when it can post; and which
   /// of its two prices wait for a fact of the stay.
   ({List<String> why, List<RowPrice> waiting}) _held(_Line l) {
     final r = l.row;
     final prices = [l.rate, if (_costs) l.cost];
+    // The sheet says something about its rooms that is no number ("2
+    // rooms"): the row waits until they are typed, whatever the price is
+    // for. Pricing it as a total says nothing about them.
+    final unread = [
+      for (final x in r.reasons)
+        if (x.endsWith(' is not a whole number')) x,
+    ];
     final waiting = [
-      if (!r.failed)
+      if (!r.failed && unread.isEmpty)
         for (final p in prices)
           if (p.holds.isNotEmpty) p,
     ];
+    String byPencil(String x) =>
+        widget.correct == null ? x : '$x (use the pencil)';
     return (
       waiting: waiting,
       why: [
         if (r.failed) 'Validation required',
-        if (_agentOf(r).isEmpty)
-          _b2c ? 'Customer not selected' : 'Agent not selected',
+        if (_agentOf(r).isEmpty) _nobody,
         if (l.rate.figure <= 0) 'Rate required',
         if (_costs && (l.cost.figure > 0) != l.vendorId.isNotEmpty)
           l.vendorId.isEmpty ? 'Vendor missing' : 'Cost missing',
         if (!r.failed)
           ...{
+            for (final x in unread) byPencil(x),
             for (final p in waiting)
-              for (final x in p.holds)
-                x == kRoomsNotStated && widget.correct != null
-                    ? '$x (use the pencil)'
-                    : x,
+              for (final x in p.holds) x == kRoomsNotStated ? byPencil(x) : x,
             for (final p in prices)
               if (p.figure > 0 && p.roe == null) 'ROE of ${p.currency} missing',
             for (final p in prices)
@@ -565,16 +693,66 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   // ── Apply to all rows ────────────────────────────────────────────────
 
-  List<Object> get _top => [
-        for (final p in [_rate, _cost]) ...[
-          p.currency,
-          p.figure,
-          p.basis,
-        ],
-        _allVendor,
-      ];
+  _Top get _top => (
+        rate: (_rate.currency, _rate.figure, _rate.basis),
+        cost: (_cost.currency, _cost.figure, _cost.basis),
+        vendor: _allVendor,
+      );
 
   static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
+
+  /// "agent account", or "2 accounts" when the rows have their own. One
+  /// account is what it is, whichever of the two kinds is being looked for.
+  String _accountWords(Map<String, List<_Line>> accounts) {
+    final ids = accounts.keys.where((id) => id.isNotEmpty);
+    if (ids.length > 1) return '${ids.length} accounts';
+    final customer = ids.isEmpty ? _b2c : _isCustomer(ids.first);
+    return '${customer ? 'customer' : 'agent'} account';
+  }
+
+  /// "rate", "rate and cost", "rate, cost and vendor".
+  static String _and(List<String> all) => all.length < 2
+      ? all.join()
+      : '${all.take(all.length - 1).join(', ')} and ${all.last}';
+
+  String _vendorName(String id) =>
+      _vendors.where((v) => v.id == id).map((v) => v.name).firstOrNull ?? '';
+
+  /// What was filled in at the top for every row, was not applied since and
+  /// is not on the rows: nobody can tell whether it was meant, so nothing
+  /// is posted until it is applied or cleared. '' when there is none.
+  String get _notApplied {
+    final top = _top, then = _applied?.top;
+    final rows = [
+      for (final l in _lines)
+        if (!l.row.failed) l,
+    ];
+    bool there(PriceEntry all, RowPrice Function(_Line l) of) => rows.every((l) =>
+        of(l).figure == all.figure &&
+        of(l).currency == all.currency &&
+        (!l.stay || of(l).basis == all.basis));
+    String price(PriceEntry p) => '(${p.currency} ${money(p.figure)})';
+    final what = [
+      if (_rate.figure > 0 &&
+          then?.rate != top.rate &&
+          !there(_rate, (l) => l.rate))
+        'rate ${price(_rate)}',
+      if (_costs &&
+          _cost.figure > 0 &&
+          then?.cost != top.cost &&
+          !there(_cost, (l) => l.cost))
+        'cost ${price(_cost)}',
+      if (_costs &&
+          _allVendor.isNotEmpty &&
+          then?.vendor != top.vendor &&
+          rows.any((l) => l.vendorId != _allVendor))
+        'vendor (${_vendorName(_allVendor)})',
+    ];
+    if (what.isEmpty) return '';
+    final one = what.length == 1;
+    return 'The ${_and(what)} at the top ${one ? 'is' : 'are'} not on the '
+        'rows yet. Press Apply to all rows, or clear ${one ? 'it' : 'them'}.';
+  }
 
   Future<void> _applyAll() async {
     final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
@@ -655,8 +833,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ];
       _undone = '';
       _applied = (
-        words: 'Replaced the ${what.length == 1 ? what.single : '${what.take(what.length - 1).join(', ')} and ${what.last}'}'
-            ' in ${_rows(n)}'
+        words: 'Replaced the ${_and(what)} in ${_rows(n)}'
             '${byHand == 0 ? '' : ' ($byHand ${byHand == 1 ? 'was' : 'were'} typed by hand)'}'
             '${kept == 0 ? '' : '; $kept saved ${kept == 1 ? 'price was' : 'prices were'} kept'}',
         top: _top,
@@ -666,7 +843,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     });
     // The boxes that stood here are one line now: up to it, with what was
     // done and the first rows.
-    if (_phone) _page.jumpTo(0);
+    if (_tight) _page.jumpTo(0);
   }
 
   /// Every row that is still as Apply left it is as it was before.
@@ -686,7 +863,10 @@ class _State extends ConsumerState<PostToAccountDialog> {
   // ── Post ─────────────────────────────────────────────────────────────
 
   Future<void> _submit(List<_Line> ok) async {
+    if (_sending > 0) return;
     setState(() => _tried = true);
+    // Said over the button.
+    if (_notApplied.isNotEmpty) return;
     if (ok.isEmpty) {
       // Nothing but the reason for a changed rate is missing: to its box.
       if (_reasonBoxes.currentContext case final box?
@@ -719,7 +899,210 @@ class _State extends ConsumerState<PostToAccountDialog> {
           of: one ? 'of this row' : 'of one row');
       if (!sure || !mounted) return;
     }
-    Navigator.pop(context, _request(ok));
+    final ask = _request(ok), send = widget.send;
+    if (send == null) return Navigator.pop(context, ask);
+    setState(() {
+      _sending = ask.ids.length;
+      _sent = true;
+      _refused = '';
+    });
+    try {
+      await _answered(ask, await send(ask));
+    } on PostingFailure catch (e) {
+      if (e.unanswered) {
+        await _unanswered(ask);
+      } else {
+        _refused = '${e.message} $_kept';
+      }
+    } catch (e, trace) {
+      // Nothing the server said. The window must not stay locked.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      _refused = 'That did not work. $_kept Try again.';
+    }
+    if (mounted) setState(() => _sending = 0);
+  }
+
+  static const _kept = 'Everything typed is still here.';
+
+  /// The server has said what it did with the rows of [ask]. All of them
+  /// posted: the window has done its work. The ones it did not take stay
+  /// here, with what was typed for them and why.
+  Future<void> _answered(PostingRequest ask, PostingOutcome r) async {
+    final refused = r.blocked.length + r.failed.length;
+    final posted = r.postings.fold<int>(0, (n, p) => n + p.rows) + r.already;
+    final gone = ask.ids.length - posted - refused;
+    final before = _lines.length;
+    _count(r);
+    if (posted + gone > 0) {
+      // Which ones they are the answer does not say, but the list does.
+      final board = refused == 0 ? null : await widget.refresh?.call();
+      if (!mounted) return;
+      if (board == null) {
+        _gone += gone;
+        return _close(away: posted + gone);
+      }
+      _leaves(board);
+    }
+    final left = _left(ask);
+    if (left == 0) return _close();
+    final why = _whyNot(r).join('\n');
+    _refused = _lines.length < before
+        ? '${_rows(left)} not posted. $why'
+        : 'Nothing was posted. $why\n$_kept';
+  }
+
+  /// How many of the rows that were sent are still here.
+  int _left(PostingRequest ask) =>
+      _lines.where((l) => ask.ids.contains(l.id)).length;
+
+  /// No answer came, so nobody knows whether it was posted: the list does.
+  Future<void> _unanswered(PostingRequest ask) async {
+    final board = await widget.refresh?.call();
+    if (!mounted) return;
+    const again = 'Press Post again: nothing is charged twice.';
+    if (board == null) {
+      _refused = 'No answer came, and the list cannot be read either. It may '
+          'have been posted all the same. $_kept $again';
+      return;
+    }
+    final posted = _leaves(board), left = _left(ask);
+    _count(PostingOutcome(postings: _postingsOf(posted), already: 0));
+    if (left == 0) return _close();
+    _refused = posted.isEmpty
+        ? 'No answer came, and nothing is posted so far. $_kept Wait a '
+            'moment and press Post again: nothing is charged twice.'
+        : 'No answer came. ${_rows(left)} not posted so far. $again';
+  }
+
+  /// Adds [r] to what this window has posted.
+  void _count(PostingOutcome r) => _done = PostingOutcome(
+      postings: [...?_done?.postings, ...r.postings],
+      already: (_done?.already ?? 0) + r.already,
+      blocked: r.blocked,
+      failed: r.failed);
+
+  /// The rows that are posted on [board] now, or are no longer there, leave
+  /// the window. Hands back the posted ones.
+  List<PostingRow> _leaves(PostingBoard board) {
+    final now = {for (final r in board.rows) r.id: r};
+    final away = [
+      for (final l in _lines)
+        if (now[l.id]?.posted ?? true) l,
+    ];
+    setState(() => _lines.removeWhere(away.contains));
+    if (_applied case final done?) {
+      _applied = (
+        words: done.words,
+        top: done.top,
+        rows: [
+          for (final x in done.rows)
+            if (!away.contains(x.line)) x,
+        ],
+      );
+    }
+    // Their boxes are on the screen until the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final l in away) {
+        l.dispose();
+      }
+    });
+    final posted = [for (final l in away) ?now[l.id]];
+    _gone += away.length - posted.length;
+    return posted;
+  }
+
+  /// [rows] that turned out to be posted, as the answer would have said it.
+  static List<PostingDone> _postingsOf(List<PostingRow> rows) {
+    final by = <String, List<PostingRow>>{};
+    for (final r in rows) {
+      (by[r.invoice] ??= []).add(r);
+    }
+    num sum(List<PostingRow> all, num Function(PostingRow r) of) =>
+        money2(all.fold<num>(0, (a, r) => a + of(r)));
+    return [
+      for (final e in by.entries)
+        PostingDone(e.value.first.postingRef, e.key, e.value.first.agentName,
+            e.value.length, sum(e.value, (r) => r.salePkr),
+            costPkr: sum(e.value, (r) => r.costPkr)),
+    ];
+  }
+
+  /// Each reason once, with whose it is: "Traveller One, Traveller Two:
+  /// Rate required."
+  static List<String> _whyNot(PostingOutcome r) {
+    const most = 3;
+    final by = <String, List<String>>{};
+    for (final b in r.blocked) {
+      (by[b.reason] ??= []).add(b.name);
+    }
+    for (final why in r.failed) {
+      (by[why] ??= []).add('');
+    }
+    String who(List<String> names) {
+      final said = [
+        for (final n in names)
+          if (n.isNotEmpty) n,
+      ];
+      if (said.length < names.length) return _rows(names.length);
+      return '${said.take(most).join(', ')}'
+          '${said.length > most ? ' and ${said.length - most} more' : ''}';
+    }
+
+    return [
+      for (final e in by.entries.take(most))
+        '${who(e.value)}: ${e.key}${e.key.endsWith('.') ? '' : '.'}',
+      if (by.length > most)
+        'And ${_rows([
+              for (final e in by.entries.skip(most)) ...e.value
+            ].length)} for other reasons.',
+    ];
+  }
+
+  // ── Out of the window ────────────────────────────────────────────────
+
+  /// Hands the page what was done. [away]: rows still in the list here that
+  /// are not unposted any more.
+  void _close({int away = 0}) => Navigator.pop(
+      context,
+      widget.send == null
+          ? null
+          : PostWindowResult(
+              done: _done,
+              held: _lines.length - away,
+              gone: _gone,
+              tried: _sent));
+
+  /// Something was typed here that is lost with the window.
+  bool get _typed =>
+      _description.text.trim() != _sharedDescription ||
+      _departure != _sharedDeparture ||
+      _return != _sharedReturn ||
+      _rate.figure > 0 ||
+      _cost.figure > 0 ||
+      _lines.any((l) =>
+          l.rate.touched ||
+          l.cost.touched ||
+          l.vendorId != l.row.costVendorId);
+
+  /// Cancel, or the back key: not while an answer is awaited, and not
+  /// without a word when something was typed.
+  Future<void> _leave() async {
+    if (_sending > 0) return;
+    if (_typed) {
+      final sure = await _ask(
+          'post-leave',
+          'Close without posting?',
+          'What you typed in this window is lost.',
+          no: 'Go back',
+          yes: 'Close without posting');
+      if (sure != true || !mounted) return;
+    }
+    // A press that posted nothing has said so here already.
+    if (_done case final done?
+        when done.postings.isEmpty && done.already == 0) {
+      _done = null;
+    }
+    _close();
   }
 
   PostingRequest _request(List<_Line> ok) {
@@ -739,13 +1122,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
       {
         for (final l in costed)
           l.id: (vendorId: l.vendorId, costPkr: l.cost.pkr),
-        // A cost that was taken off here is said to be off: of a row that is
-        // not named the server posts the one it holds.
+        // No vendor yet is said of every row that has its cost boxes here,
+        // whatever was saved with it: of a row that is not named the server
+        // bills the cost it holds, and nobody has seen that one.
         if (_costs)
           for (final l in ok)
-            if (l.vendorId.isEmpty &&
-                (l.row.costVendorId.isNotEmpty || l.row.costPkr > 0))
-              l.id: (vendorId: '', costPkr: 0),
+            if (l.vendorId.isEmpty) l.id: (vendorId: '', costPkr: 0),
       },
       departure: _departure == _sharedDeparture ? '' : _departure,
       returnDate: _return == _sharedReturn ? '' : _return,
@@ -808,6 +1190,16 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   bool get _phone => MediaQuery.sizeOf(context).width < 700;
 
+  /// A phone, or a laptop whose window is low: 1366 x 768 leaves the page
+  /// 1366 x 650.
+  bool get _tight => _phone || MediaQuery.sizeOf(context).height < 800;
+
+  /// What is on its way is what stands here: while the answer is awaited
+  /// no box takes a press or a key.
+  Widget _locked(Widget boxes) => ExcludeFocus(
+      excluding: _sending > 0,
+      child: AbsorbPointer(absorbing: _sending > 0, child: boxes));
+
   @override
   Widget build(BuildContext context) {
     // On a phone the window is the whole screen. The boxes and the entries
@@ -820,6 +1212,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     // Rate, vendor and cost beside the name need this much.
     final beside = width >= 960;
     final held = {for (final l in _lines) l.id: _held(l)};
+    final accounts = _accounts;
     final ok = [
       for (final l in _lines)
         if (held[l.id]!.why.isEmpty) l,
@@ -882,19 +1275,24 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ],
     ];
     final cancel = TextButton(
-        onPressed: () => Navigator.pop(context), child: const Text('Cancel'));
+        key: const ValueKey('post-cancel'),
+        onPressed: _sending > 0 ? null : _leave,
+        child: Text(_done == null ? 'Cancel' : 'Close'));
     final post = FilledButton.icon(
       key: const ValueKey('post-confirm'),
-      onPressed: () => _submit(ok),
+      onPressed:
+          _sending > 0 || ok.length > _most ? null : () => _submit(ok),
       icon: const Icon(Icons.point_of_sale_outlined, size: 18),
-      label: Text(ok.length == _lines.length
-          ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
-          : 'Post the ${ok.length} ready'),
+      label: Text(_sending > 0
+          ? 'Posting $_sending…'
+          : ok.length == _lines.length
+              ? 'Post ${ok.length} to ${_accountWords(accounts)}'
+              : 'Post the ${ok.length} ready'),
     );
     // One long row, the whole width of the popup (owner, 21 Dec): extra
     // information about this invoice, so it is not only the names that
     // go. Optional.
-    final description = SizedBox(
+    final description = _locked(SizedBox(
       width: double.infinity,
       child: TextField(
         key: const ValueKey('post-description'),
@@ -911,7 +1309,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
           counterText: '',
         ),
       ),
-    );
+    ));
     // What keeps the button from posting, beside it: its own box may be
     // scrolled out of sight.
     final wrong = TravelDatesEditor.problem(_departure, _return);
@@ -922,7 +1320,30 @@ class _State extends ConsumerState<PostToAccountDialog> {
               style: AppType.bodySmall(color: cc.error)
                   .copyWith(fontWeight: FontWeight.w600)),
         );
+    final tooMany = _lines.where((l) => !l.row.failed).length - _most;
     final stops = [
+      // Said at the opening, before a rate is typed.
+      if (tooMany > 0)
+        stop(
+            'post-most',
+            'At most $_most rows go in one posting and ${_most + tooMany} are '
+                'ticked here. Close this window and untick $tooMany, then '
+                'post ${tooMany == 1 ? 'it' : 'them'} after these.'),
+      if (_done?.postings case final went? when went.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+              'Posted: ${[
+                for (final p in went) '${p.rows} to ${p.agent} on ${p.invoice}',
+              ].join('; ')}.',
+              key: const ValueKey('post-went'),
+              style: AppType.bodySmall(color: cc.success)
+                  .copyWith(fontWeight: FontWeight.w600)),
+        ),
+      if (_refused.isNotEmpty) stop('post-refused', _refused),
+      if (_tried)
+        if (_notApplied case final why when why.isNotEmpty)
+          stop('post-not-applied', why),
       if (_tried && wrong != null) stop('post-dates-wrong', wrong),
       for (final why in {
         for (final l in _lines)
@@ -934,6 +1355,45 @@ class _State extends ConsumerState<PostToAccountDialog> {
       })
         stop('post-why-rate', why),
     ];
+    // One account needs no heading: the top of the window names it.
+    final shown = <Object>[
+      for (final e in accounts.entries) ...[
+        if (accounts.length > 1) e,
+        ...e.value,
+      ],
+    ];
+    Widget heading(String id, List<_Line> rows) {
+      final go = [
+        for (final l in rows)
+          if (held[l.id]!.why.isEmpty) l,
+      ];
+      return Container(
+        decoration: BoxDecoration(
+            color: cc.mist,
+            // The first one lies in the round corners of the list.
+            borderRadius: id == accounts.keys.first
+                ? const BorderRadius.vertical(
+                    top: Radius.circular(AppRadius.sm))
+                : null),
+        padding: EdgeInsets.symmetric(
+            horizontal: beside ? 12 : 10, vertical: AppSpace.sm),
+        child: Text(
+            [
+              id.isEmpty ? _nobody : _nameOf(id, rows),
+              _rows(rows.length),
+              if (id.isNotEmpty) ...[
+                if (go.length < rows.length) '${go.length} ready',
+                moneyPkr(money2(go.fold<num>(0, (a, l) => a + l.rate.pkr))),
+                'own invoice',
+              ],
+            ].join(' · '),
+            key: ValueKey('post-account-$id'),
+            style: AppType.bodySmall(
+                    color: id.isEmpty ? cc.error : cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700)),
+      );
+    }
+
     final page = CustomScrollView(
       key: const ValueKey('post-page'),
       controller: _page,
@@ -952,12 +1412,16 @@ class _State extends ConsumerState<PostToAccountDialog> {
                   border: Border.all(color: cc.line),
                   borderRadius: BorderRadius.circular(AppRadius.sm)),
               sliver: SliverList.separated(
-                  itemCount: _lines.length,
+                  itemCount: shown.length,
                   separatorBuilder: (_, _) =>
                       Divider(height: 1, color: cc.line),
-                  itemBuilder: (_, i) => _entry(
-                      _lines[i], held[_lines[i].id]!,
-                      phone: phone, beside: beside)),
+                  itemBuilder: (_, i) => switch (shown[i]) {
+                        final _Line l => _entry(l, held[l.id]!,
+                            phone: phone, beside: beside),
+                        MapEntry<String, List<_Line>>(:final key, :final value)
+                          => heading(key, value),
+                        _ => const SizedBox(),
+                      }),
             ),
             if (phone)
               SliverToBoxAdapter(
@@ -1012,8 +1476,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
                   ]),
                 ]),
     );
-    final content = Column(children: [Expanded(child: page), foot]);
-    return phone
+    final content = Column(children: [Expanded(child: _locked(page)), foot]);
+    final window = phone
         ? Dialog(
             insetPadding: EdgeInsets.zero,
             // At once over the keyboard, or the box that is typed in would
@@ -1031,6 +1495,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
               child: content,
             ),
           );
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (gone, _) {
+          if (!gone) unawaited(_leave());
+        },
+        child: window);
   }
 
   // ── The top of the window ────────────────────────────────────────────
@@ -1053,7 +1523,10 @@ class _State extends ConsumerState<PostToAccountDialog> {
     } else {
       LastHotelBasis.keep(basis);
       _rate.charge(basis);
-      if (!_costBasisChosen) _cost.charge(basis);
+      // A cost that is typed already stays what it was typed for.
+      if (!_costBasisChosen && _cost.amount.text.trim().isEmpty) {
+        _cost.charge(basis);
+      }
     }
     setState(() {
       for (final l in _lines) {
@@ -1198,7 +1671,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         _rate.figure > 0 &&
         _lines.every((l) => l.rate.figure <= 0);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!_folded || !phone)
+      if (!_folded || !_tight)
         Text(
             forgotten
                 ? 'The rate above is in no row yet. Press Apply to all rows to '
@@ -1228,7 +1701,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
               onTap: _undo),
         ]),
         // The rows keep how they were charged until it is applied again.
-        if (!listEquals(done.top, _top))
+        if (done.top != _top)
           Text(
               'You changed the boxes above after that. Press Apply to all '
               'rows to use them.',
@@ -1244,7 +1717,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   }
 
   /// "SAR 470 per room per night · ROE 77 · cost SAR 400": the boxes at the
-  /// top of a phone, after they were applied.
+  /// top where there is little room, after they were applied.
   Widget _fold() {
     String price(PriceEntry p) => '${p.currency} ${money(p.figure)}';
     final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
@@ -1264,7 +1737,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         if (!sameRoe && _cost.foreign) roe(_cost),
       ],
       if (!rate && !cost)
-        'Vendor ${_vendors.where((v) => v.id == _allVendor).map((v) => v.name).firstOrNull ?? ''}',
+        'Vendor ${_vendorName(_allVendor)}',
     ].where((x) => x.isNotEmpty).join(' · ');
     return Material(
       color: cc.ink50,
@@ -1299,14 +1772,26 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// Everything over the entries: the account, the boxes that fill every
   /// row and the travelling dates. On a phone each box takes the width.
   List<Widget> _boxes(bool phone) {
-    final folded = phone && _folded;
+    final folded = _tight && _folded;
     final agentMissing = _lines.any((l) => _agentOf(l.row).isEmpty);
+    // Whom this charges is said by name, or by how many they are.
+    final accounts = _accounts..remove('');
+    final whom = accounts.length == 1
+        ? _nameOf(accounts.keys.single, accounts.values.single)
+        : '';
+    final own = {for (final l in _lines) _own(l.row)}..remove('');
+    final allocated = switch (own.length) {
+      0 => null,
+      1 => agentMissing ? null : '$whom, as allocated',
+      final n => '$n accounts, as allocated',
+    };
     final agent = SearchPickerField(
       key: ValueKey('post-agent-$_b2c'),
       label: _b2c ? 'Customer *' : 'Agent *',
-      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
+      hint: allocated ?? (_b2c ? 'Choose a customer' : 'Choose an agent'),
       icon: _b2c ? Icons.person_outline : Icons.business_outlined,
       value: _agentId,
+      noneLabel: own.length > 1 ? allocated : null,
       addLabel: _b2c ? 'Add new customer…' : null,
       errorText: _tried && agentMissing
           ? (_b2c ? 'Choose the customer' : 'Choose the agent')
@@ -1325,17 +1810,18 @@ class _State extends ConsumerState<PostToAccountDialog> {
         setState(() => _agentId = v);
       },
     );
+    final suppliers = _supply.offer(_vendors, _allVendor);
     final vendor = SearchPickerField(
       key: const ValueKey('post-vendor-all'),
       label: 'Vendor for all',
       hint: 'Choose a vendor',
       icon: Icons.storefront_outlined,
       value: _allVendor,
+      noneLabel: 'No vendor for all',
       addLabel: 'Add new vendor…',
-      options: [
-        for (final a in _vendors)
-          PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
-      ],
+      options: suppliers.own,
+      more: suppliers.others,
+      moreLabel: kEveryVendor,
       onChanged: (v) => _pickVendor(v, (id) => _allVendor = id),
     );
     final apply = OutlinedButton.icon(
@@ -1346,14 +1832,20 @@ class _State extends ConsumerState<PostToAccountDialog> {
     );
     final changed = _changedRoes;
     return [
-      Text(_b2c ? 'Post to customer account' : 'Post to agent account',
+      Text.rich(
+          TextSpan(text: 'Post to ${_accountWords(accounts)}', children: [
+            if (whom.isNotEmpty) ...[
+              const TextSpan(text: ': '),
+              TextSpan(text: whom, style: TextStyle(color: cc.gold600)),
+            ],
+          ]),
           style: AppType.h3().copyWith(fontSize: 20)),
       if (folded) ...[
         const SizedBox(height: AppSpace.sm),
         // Without an account nothing posts: it is asked for in sight.
         if (agentMissing) ...[
           const SizedBox(height: 6),
-          agent,
+          phone ? agent : SizedBox(width: 300, child: agent),
           const SizedBox(height: 10),
         ],
         _fold(),
@@ -1362,10 +1854,14 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ] else ...[
         const SizedBox(height: 4),
         Text(
-            'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
+            '${agentMissing ? 'Choose ${_b2c ? 'the customer' : 'the agent'} and enter' : 'Enter'} '
+            'the selling rate of each '
             '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-            'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
-            'per entry, and the sale is entered in the ledger.'
+            'entry. One invoice is raised for ${switch (accounts.length) {
+              0 => _b2c ? 'the customer' : 'the agent',
+              1 => whom,
+              final n => 'each of the $n accounts',
+            }} with a line per entry, and the sale is entered in the ledger.'
             '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
             style: AppType.bodySmall(color: cc.textSecondary)),
         const SizedBox(height: AppSpace.md),
@@ -1451,9 +1947,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// The travelling dates of the ticked visas: how many of them have
   /// none, and what becomes of a date picked here.
   Widget _dates(bool phone) {
-    final n = widget.rows.length;
+    final n = _lines.length;
     final left = [
-      for (final r in widget.rows)
+      for (final _Line(row: r) in _lines)
         (
           departure: _after(
               r.shown('travelDate'), _departure, _sharedDeparture),
@@ -1517,7 +2013,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: heading)
             : Row(children: heading),
-        SizedBox(height: phone ? AppSpace.sm : AppSpace.xs),
+        const SizedBox(height: AppSpace.sm),
         TravelDatesEditor(
           departure: _departure,
           returnDate: _return,
@@ -1789,6 +2285,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         ]);
     final rate = _price(l, l.rate, _rate, phone: !beside);
     final cost = _price(l, l.cost, _cost, phone: !beside);
+    final suppliers = _supply.offer(_vendors, l.vendorId);
     final vendor = SearchPickerField(
       key: ValueKey('post-vendor-${r.id}'),
       label: 'Vendor',
@@ -1797,10 +2294,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
       value: l.vendorId,
       noneLabel: 'No vendor yet',
       addLabel: 'Add new vendor…',
-      options: [
-        for (final a in _vendors)
-          PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
-      ],
+      options: suppliers.own,
+      more: suppliers.others,
+      moreLabel: kEveryVendor,
       onChanged: (v) => _pickVendor(v, (id) => l.vendorId = id),
     );
     void charge(RowPrice p, HotelRateMode to) {

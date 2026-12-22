@@ -907,7 +907,13 @@ String priceUnit([HotelRateMode? basis]) =>
         ? 'per row'
         : hotelBasisUnit(basis);
 
-final _digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
+/// An amount as it is typed, or pasted from a message: "Rs. 45,000", "PKR
+/// 45,000/-". A word goes with the full stop behind it, which would be the
+/// decimal point otherwise: Rs 0.45.
+final _digits = [
+  FilteringTextInputFormatter.deny(RegExp(r'[^0-9,.\s]+[,.\s]*')),
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
+];
 
 /// The small grey line under a box.
 TextStyle priceNoteStyle({bool wrong = false}) =>

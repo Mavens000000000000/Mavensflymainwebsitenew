@@ -33,20 +33,23 @@ Future<Map<String, dynamic>> _call(String path, {Object? body}) async {
   return m;
 }
 
-/// The Vendor Master by name. Tests override it.
-final vendorNamesProvider =
-    FutureProvider.autoDispose<List<VendorName>>((ref) async => [
-          for (final v
-              in ((await _call('/admin/vendor-names'))['vendors'] as List? ??
-                  const []))
-            (
-              id: '${v['id'] ?? ''}',
-              name: '${v['name'] ?? ''}',
-              code: '${v['code'] ?? ''}',
-              city: '${v['city'] ?? ''}',
-              services: [for (final s in (v['services'] as List? ?? const [])) '$s'],
-            ),
-        ]);
+/// The Vendor Master by name.
+Future<List<VendorName>> fetchVendorNames() async => [
+      for (final v in ((await _call('/admin/vendor-names'))['vendors']
+              as List? ??
+          const []))
+        (
+          id: '${v['id'] ?? ''}',
+          name: '${v['name'] ?? ''}',
+          code: '${v['code'] ?? ''}',
+          city: '${v['city'] ?? ''}',
+          services: [for (final s in (v['services'] as List? ?? const [])) '$s'],
+        ),
+    ];
+
+/// The same, watched by the forms. Tests override it.
+final vendorNamesProvider = FutureProvider.autoDispose<List<VendorName>>(
+    (ref) => fetchVendorNames());
 
 /// May this login add a vendor? Accounts, the vendor desk, an admin and
 /// the CEO; the server decides and is asked again when one is added.

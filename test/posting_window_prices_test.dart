@@ -103,6 +103,48 @@ void main() {
           "below and worked out with each row's rooms, nights and guests.");
     });
 
+    // As on the invoice form (screens 1 of the review of 22 December): by
+    // hand SAR 400 x 2 rooms x 4 nights = SAR 3,200, at 77 = PKR 246,400.
+    testWidgets('keeps a cost that was typed as it was typed when the way '
+        'the rate is charged is chosen after it', (t) async {
+      final d = await PostingDesk.open(t, _stays(1));
+      await d.post();
+      await d.choose('post-rate-basis', 'Per room per night');
+      await d.header(cost: 400);
+      expect(d.label('post-cost-all'), 'Cost per room per night (SAR)');
+      await d.choose('post-rate-basis', 'Per person per night');
+      expect(d.label('post-rate-all'), 'Rate per person per night (PKR)');
+      expect(d.label('post-cost-all'), 'Cost per room per night (SAR)');
+      await d.header(rate: 150);
+      await d.tap('post-apply-all');
+      final sent = await d.confirm();
+      expect(sent.costs, {'1': (vendorId: 'V1', costPkr: 246400)});
+      // SAR 150 x 4 persons x 4 nights = SAR 2,400, at 77.
+      expect(sent.rates, {'1': 184800});
+    });
+
+    // The full stop of "Rs." was read as the decimal point, and Rs 0.45 was
+    // charged (posting-E5 of the audit of 22 December).
+    for (final (pasted, box, figure) in [
+      ('Rs. 45,000', '45,000', 45000),
+      ('Rs.45,000/-', '45,000', 45000),
+      ('PKR 45,000', '45,000', 45000),
+      ('45,000.50 rupees.', '45,000.50', 45000.5),
+    ]) {
+      testWidgets('takes "$pasted" as it is pasted from a message', (t) async {
+        final d = await PostingDesk.open(t, _stays(2));
+        await d.post();
+        await d.text('post-rate-all', pasted);
+        await d.text('post-cost-all', pasted);
+        expect((d.box('post-rate-all'), d.box('post-cost-all')), (box, box));
+        await d.text('post-cost-all', '');
+        await d.tap('post-apply-all');
+        await d.text('post-rate-2', pasted);
+        expect(d.box('post-rate-2'), box);
+        expect((await d.confirm()).rates, {'1': figure, '2': figure});
+      });
+    }
+
     testWidgets('remembers on this computer how a price was charged last',
         (t) async {
       final d = await PostingDesk.open(t, _stays(1));
@@ -217,7 +259,8 @@ void main() {
           'at 77 = PKR 434,280');
       final sent = await d.confirm();
       expect(sent.rates, {'1': 434280, '2': 289520});
-      expect(sent.costs, {'2': (vendorId: 'V1', costPkr: 246400)});
+      expect(sent.costs, {'1': (vendorId: '', costPkr: 0),
+          '2': (vendorId: 'V1', costPkr: 246400)});
     });
 
     testWidgets('in riyals when that is the one currency they are priced in',
@@ -249,7 +292,8 @@ void main() {
       expect(sent.rateFx['1'], (currency: 'SAR', amount: '3760', rate: '77'));
       expect(sent.workings.rates.keys, ['2', '3'],
           reason: 'a sum that is not its own rupees is not sent');
-      expect(sent.costs, {'2': (vendorId: 'V1', costPkr: 30000),
+      expect(sent.costs, {'1': (vendorId: '', costPkr: 0),
+          '2': (vendorId: 'V1', costPkr: 30000),
           '3': (vendorId: 'V2', costPkr: 240000)});
       expect(sent.workings.roeReasons, isEmpty,
           reason: 'a stored price is never asked about');
@@ -269,13 +313,42 @@ void main() {
       await d.press('No vendor yet');
       await d.text('post-cost-1', '');
       final sent = await d.confirm();
-      expect(sent.costs, {'1': (vendorId: '', costPkr: 0)},
+      expect(sent.costs, {'1': (vendorId: '', costPkr: 0),
+          '2': (vendorId: '', costPkr: 0)},
           reason: 'of a row that is not named the server keeps its own');
       expect(sent.costFx, isEmpty);
       expect(sent.workings.costs, isEmpty);
       final row = d.server.rows['1']!;
       expect((row.posted, row.salePkr), (true, 289520));
       expect((row.costVendorId, row.costPkr, row.costFx), ('', 0, null));
+    });
+  });
+
+  // Money 6 of the review of 22 December: a row that is not named among the
+  // costs keeps the cost the server holds, so what is posted is what the
+  // window shows only when every row with cost boxes is named.
+  group('no vendor yet', () {
+    testWidgets('is said of every row that has none, so a cost the window '
+        'does not show is not billed', (t) async {
+      final d = await PostingDesk.open(t, [
+        hotelRow('1', 'Traveller One', agent: 'AG1', price: sar(470)),
+        hotelRow('2', 'Traveller Two', agent: 'AG1', price: sar(470)),
+        hotelRow('3', 'Traveller Three', agent: 'AG1', price: sar(470),
+            vendor: 'V2', costPrice: sar(400)),
+      ]);
+      await d.post();
+      // A colleague saves a vendor and a cost on the first one meanwhile.
+      d.server.rows['1'] = hotelRow('1', 'Traveller One', agent: 'AG1',
+          price: sar(470), vendor: 'V1', costPrice: sar(400));
+      expect(d.say('post-vendor-cost'), 'PKR 246,400');
+      final sent = await d.confirm();
+      expect(sent.costs, {
+        '1': (vendorId: '', costPkr: 0),
+        '2': (vendorId: '', costPkr: 0),
+        '3': (vendorId: 'V2', costPkr: 246400),
+      });
+      final row = d.server.rows['1']!;
+      expect((row.posted, row.costVendorId, row.costPkr), (true, '', 0));
     });
   });
 
@@ -518,6 +591,26 @@ void main() {
       expect(sent.workings.rates['1'].toString(), 'perRoomNight PKR 30000');
     });
 
+    testWidgets('of a visa sends its rupees, and no riyals behind them',
+        (t) async {
+      final d = await PostingDesk.open(t, [
+        for (final i in [1, 2]) visaRow('$i', 'Test Traveller $i',
+            back: true, sale: 0),
+      ], visas: true);
+      await d.tap('posting-view-unallocated');
+      await d.post();
+      await d.tap('post-agent-false');
+      await d.press('Test Agent One');
+      await d.header(rate: 470);
+      await d.tap('post-apply-all');
+      await d.tap('post-rate-switch-1');
+      await d.text('post-rate-1', '30000');
+      expect(d.say('post-total'), 'PKR 66,190', reason: '30,000 + 470 × 77');
+      final sent = await d.confirm();
+      expect(sent.rates, {'1': 30000, '2': 36190});
+      expect(sent.rateFx.keys, ['2']);
+    });
+
     testWidgets('keeps the currency and the rate it was typed in when the top '
         'is changed', (t) async {
       final d = await PostingDesk.open(t, _stays(2),
@@ -680,6 +773,93 @@ void main() {
       await d.top();
       expect(d.say('post-apply-words'), 'The rate above is in no row yet. '
           'Press Apply to all rows to copy it into them.');
+    });
+  });
+
+  // Screens 6 of the review of 22 December: 52,000 typed for all, Apply not
+  // pressed, and three visas went out at the 45,000 of the sheet.
+  group('a box for every row that was filled in and not applied', () {
+    List<PostingRow> visas() => [
+          for (final i in [1, 2, 3])
+            visaRow('$i', 'Test Traveller $i', back: true),
+        ];
+    Future<PostingDesk> open(WidgetTester t, List<PostingRow> rows,
+        {bool visas = true}) async {
+      final d = await PostingDesk.open(t, rows, visas: visas);
+      if (visas) await d.tap('posting-view-unallocated');
+      await d.post();
+      if (visas) {
+        await d.tap('post-agent-false');
+        await d.press('Test Agent Two');
+      }
+      return d;
+    }
+
+    testWidgets('stops the posting with a sentence; applied, its rate is the '
+        'one that is posted', (t) async {
+      final d = await open(t, visas());
+      await d.text('post-rate-all', '52000');
+      expect(d.has('post-not-applied'), isFalse, reason: 'he is still typing');
+      await d.tap('post-confirm');
+      expect(d.server.posts, isEmpty);
+      expect(d.say('post-not-applied'), 'The rate (PKR 52,000) at the top is '
+          'not on the rows yet. Press Apply to all rows, or clear it.');
+      await d.tap('post-apply-all');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).rates, {'1': 52000, '2': 52000, '3': 52000});
+    });
+
+    testWidgets('cleared, the rows post at their own', (t) async {
+      final d = await open(t, visas());
+      await d.text('post-rate-all', '52000');
+      await d.tap('post-confirm');
+      await d.text('post-rate-all', '');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).rates, {'1': 45000, '2': 45000, '3': 45000});
+    });
+
+    testWidgets('is a cost or a vendor too, and the vendor can be taken off '
+        'again', (t) async {
+      final d = await open(t, visas());
+      await d.tap('post-vendor-all');
+      await d.press('Test Vendor One');
+      await d.tap('post-confirm');
+      expect(d.say('post-not-applied'), 'The vendor (Test Vendor One) at the '
+          'top is not on the rows yet. Press Apply to all rows, or clear it.');
+      await d.text('post-cost-all', '30000');
+      expect(d.say('post-not-applied'), 'The cost (PKR 30,000) and vendor '
+          '(Test Vendor One) at the top are not on the rows yet. Press Apply '
+          'to all rows, or clear them.');
+      expect(d.server.posts, isEmpty);
+      await d.text('post-cost-all', '');
+      await d.tap('post-vendor-all');
+      await d.press('No vendor for all');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).costs.values.toSet(),
+          {(vendorId: '', costPkr: 0)});
+    });
+
+    testWidgets('is not one that every row has, nor one that was applied and '
+        'then corrected on a row; changed after that, it is', (t) async {
+      final d = await open(t, _stays(2), visas: false);
+      await d.header(basis: 'Per room per night', rate: 470);
+      await d.text('post-rate-1', '470');
+      await d.text('post-rate-2', '470');
+      await d.tap('post-confirm');
+      expect(d.server.posts, hasLength(1), reason: 'typed row by row');
+
+      final again = await open(t, _stays(2), visas: false);
+      await again.header(basis: 'Per room per night', rate: 470);
+      await again.tap('post-apply-all');
+      await again.text('post-rate-2', '480');
+      await again.top();
+      await again.choose('post-rate-basis', 'Per person per night');
+      await again.tap('post-confirm');
+      expect(again.server.posts, isEmpty);
+      expect(again.say('post-not-applied'), startsWith('The rate (SAR 470) '));
+      await again.choose('post-rate-basis', 'Per room per night');
+      // SAR 470 and 480 x 2 rooms x 4 nights, at 77.
+      expect((await again.confirm()).rates, {'1': 289520, '2': 295680});
     });
   });
 
@@ -857,7 +1037,8 @@ void main() {
       expect(d.say('post-vendor-cost-small'), 'SAR 6,400');
       final sent = await d.confirm();
       expect(sent.rates, {'2': 289520, '4': 50000, '5': 285760});
-      expect(sent.costs.keys, ['2', '5']);
+      expect({for (final e in sent.costs.entries) e.key: e.value.vendorId},
+          {'2': 'V1', '5': 'V1', '4': ''});
       expect(money2(sent.rates.values.reduce((a, b) => a + b)), 625280);
       expect(money2([for (final c in sent.costs.values) c.costPkr]
           .reduce((a, b) => a + b)), 492800);

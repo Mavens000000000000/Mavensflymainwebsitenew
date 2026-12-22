@@ -13,6 +13,8 @@ import '../../data/service_posting.dart';
 import '../../data/traveller_lists.dart';
 import 'traveller_register.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart' show appTableOnPhone;
+import 'widgets/same_name.dart';
 
 /// The sheet-import service an invoice category bills.
 const kServiceOfInvoiceDept = <String, String>{
@@ -67,7 +69,7 @@ class _State extends State<ImportedTravellerPicker> {
   List<ImportedTraveller>? _all;
   String? _error;
   String _q = '';
-  late String _service = widget.service;
+  late String _service = widget.service.isEmpty ? '*' : widget.service;
   String _status = '';
   final _ticked = <String>{};
   bool _review = false;
@@ -104,13 +106,13 @@ class _State extends State<ImportedTravellerPicker> {
                 ? t.passport.toUpperCase() == typed.passport
                 : t.name.toLowerCase() == typed.name.toLowerCase()))
         .firstOrNull;
-    setState(() {
-      if (hit != null && !widget.alreadyOn.contains(hit.id)) {
-        _ticked.add(hit.id);
+    if (hit != null && !widget.alreadyOn.contains(hit.id)) {
+      setState(() {
         _service = '*';
         _status = '';
-      }
-    });
+      });
+      await _tick(hit, true);
+    }
     if (hit == null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Saved, but that traveller is already on an '
@@ -119,6 +121,21 @@ class _State extends State<ImportedTravellerPicker> {
   }
 
   String _day(String iso) => iso.length >= 10 ? iso.substring(0, 10) : '';
+
+  static String _statusOf(ImportedTraveller t) =>
+      t.linkCheck.isEmpty ? t.status : kSameNameStatus;
+
+  /// Ticks [t], or takes the tick away. One whose name is on an invoice
+  /// already is ticked as a different person, or not at all.
+  Future<void> _tick(ImportedTraveller t, bool on) async {
+    if (on &&
+        t.linkCheck.isNotEmpty &&
+        !await askDifferentPerson(context, t.linkCheck)) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => on ? _ticked.add(t.id) : _ticked.remove(t.id));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,17 +146,23 @@ class _State extends State<ImportedTravellerPicker> {
         if ((_service == '*' ||
                 t.service == _service ||
                 (_service == 'list' && t.source == 'list')) &&
-            (_status.isEmpty || t.status == _status) &&
+            (_status.isEmpty || _statusOf(t) == _status) &&
             (q.isEmpty ||
                 '${t.name} ${t.passport} ${t.batch} ${t.account} ${t.type}'
                     .toLowerCase()
                     .contains(q)))
           t,
     ];
+    // One tick for all of them is no answer about a name that is on an
+    // invoice already: those are ticked one by one.
     final free = [
       for (final t in shown)
-        if (!widget.alreadyOn.contains(t.id)) t,
+        if (!widget.alreadyOn.contains(t.id) && t.linkCheck.isEmpty) t,
     ];
+    final asked = shown
+        .where((t) =>
+            t.linkCheck.isNotEmpty && !widget.alreadyOn.contains(t.id))
+        .length;
     final chosen = [
       for (final t in all)
         if (_ticked.contains(t.id)) t,
@@ -153,100 +176,179 @@ class _State extends State<ImportedTravellerPicker> {
         if (e.key != widget.service) e.key: e.value,
       'list': 'Saved lists (no service)',
     };
-    final statuses = {for (final t in all) t.status}.toList()..sort();
+    final statuses = {for (final t in all) _statusOf(t)}.toList()..sort();
 
+    final phone = appTableOnPhone(context);
     Widget row(ImportedTraveller t, {bool review = false}) {
       final on = widget.alreadyOn.contains(t.id);
+      final status = Text(on ? 'On this invoice' : _statusOf(t),
+          style: AppType.bodySmall(color: on ? cc.success : cc.warning));
+      List<Widget> small(List<String> words, Color color, {int? lines}) => [
+            if (words.any((w) => w.isNotEmpty))
+              Text(words.where((w) => w.isNotEmpty).join(' · '),
+                  maxLines: phone ? null : lines,
+                  overflow:
+                      phone || lines == null ? null : TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: color)),
+          ];
+      final who = [
+        Text(t.name,
+            style: AppType.bodySmall(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700)),
+        ...small([
+          if (t.passport.isNotEmpty) 'Passport ${t.passport}',
+          t.nationality,
+        ], cc.textSecondary),
+      ];
+      final what = [
+        ...small([t.serviceLabel, t.type], cc.textPrimary),
+        ...small([
+          if (_day(t.importedAt).isNotEmpty) 'Imported ${_day(t.importedAt)}',
+          t.batch,
+        ], cc.textTertiary, lines: 1),
+      ];
+      final where = [
+        status,
+        ...small(['Not posted', t.account], cc.textTertiary, lines: 1),
+      ];
+      Widget column(List<Widget> texts) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: texts);
+      final note = t.linkCheck.isNotEmpty && !on;
       return InkWell(
         key: ValueKey('imported-row-${t.id}'),
-        onTap: on
-            ? null
-            : () => setState(() => _ticked.contains(t.id)
-                ? _ticked.remove(t.id)
-                : _ticked.add(t.id)),
+        onTap: on ? null : () => _tick(t, !_ticked.contains(t.id)),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
           decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: cc.line))),
-          child: Row(children: [
-            SizedBox(
-              width: 40,
-              child: review
-                  ? IconButton(
-                      tooltip: 'Take off the selection',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.close, size: 16),
-                      onPressed: () => setState(() => _ticked.remove(t.id)),
-                    )
-                  : Checkbox(
-                      value: on || _ticked.contains(t.id),
-                      onChanged: on
-                          ? null
-                          : (v) => setState(() => v == true
-                              ? _ticked.add(t.id)
-                              : _ticked.remove(t.id)),
-                    ),
-            ),
-            Expanded(
-              flex: 5,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t.name,
-                        style: AppType.bodySmall(color: cc.textPrimary)
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    Text(
-                        [
-                          if (t.passport.isNotEmpty) 'Passport ${t.passport}',
-                          if (t.nationality.isNotEmpty) t.nationality,
-                        ].join(' · '),
-                        style: AppType.bodySmall(color: cc.textSecondary)),
-                  ]),
-            ),
-            Expanded(
-              flex: 4,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        [t.serviceLabel, if (t.type.isNotEmpty) t.type]
-                            .join(' · '),
-                        style: AppType.bodySmall(color: cc.textPrimary)),
-                    Text(
-                        [
-                          if (_day(t.importedAt).isNotEmpty)
-                            'Imported ${_day(t.importedAt)}',
-                          if (t.batch.isNotEmpty) t.batch,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: cc.textTertiary)),
-                  ]),
-            ),
-            Expanded(
-              flex: 3,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(on ? 'On this invoice' : t.status,
-                        style: AppType.bodySmall(
-                            color: on ? cc.success : cc.warning)),
-                    Text(
-                        [
-                          'Not posted',
-                          if (t.account.isNotEmpty) t.account,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: cc.textTertiary)),
-                  ]),
-            ),
-          ]),
+          child: Row(
+              crossAxisAlignment: phone || note
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: review
+                      ? IconButton(
+                          tooltip: 'Take off the selection',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: () => _tick(t, false),
+                        )
+                      : Checkbox(
+                          value: on || _ticked.contains(t.id),
+                          onChanged: on ? null : (v) => _tick(t, v == true),
+                        ),
+                ),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // The name beside its tick.
+                        if (phone) const SizedBox(height: AppSpace.md),
+                        if (phone)
+                          column([...who, ...what, ...where])
+                        else
+                          Row(children: [
+                            Expanded(flex: 5, child: column(who)),
+                            Expanded(flex: 4, child: column(what)),
+                            Expanded(flex: 3, child: column(where)),
+                          ]),
+                        if (note) SameNameNote(t.linkCheck),
+                      ]),
+                ),
+              ]),
         ),
       );
     }
 
+    final list = _review ? chosen : shown;
+    final head = [
+      if (!_review) ...[
+        Text(
+            'Travellers already imported and not yet on any invoice or '
+            'account. They are linked to this invoice when it is saved, and '
+            'leave this list.',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: AppSpace.sm),
+        Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 320,
+                child: TextField(
+                  key: const ValueKey('imported-search'),
+                  autofocus: true,
+                  onChanged: (v) => setState(() => _q = v),
+                  decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'Name, passport, import or agent',
+                      prefixIcon: Icon(Icons.search, size: 18)),
+                ),
+              ),
+              FilterDropdown<String>(
+                label: 'Service',
+                value: _service,
+                items: services.keys.toList(),
+                display: (k) => services[k] ?? k,
+                onChanged: (v) => setState(() => _service = v),
+              ),
+              FilterDropdown<String>(
+                label: 'Status',
+                value: _status,
+                items: ['', ...statuses],
+                display: (k) => k.isEmpty ? 'All' : k,
+                onChanged: (v) => setState(() => _status = v),
+              ),
+            ]),
+        const SizedBox(height: AppSpace.sm),
+        Row(children: [
+          Checkbox(
+            key: const ValueKey('imported-all'),
+            value: allTicked,
+            onChanged: free.isEmpty
+                ? null
+                : (v) => setState(() => v == true
+                    ? _ticked.addAll(free.map((t) => t.id))
+                    : _ticked.removeAll(shown.map((t) => t.id))),
+          ),
+          Expanded(
+              child: Text('Select all ${free.length} shown',
+                  style: AppType.bodySmall(color: cc.textSecondary))),
+          Text('${chosen.length} selected',
+              key: const ValueKey('imported-count'),
+              style: AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ]),
+        if (asked > 0)
+          Text(
+              asked == 1
+                  ? '1 more has a name that is on an invoice already: tick '
+                      'that one by itself.'
+                  : '$asked more have a name that is on an invoice already: '
+                      'tick them one by one.',
+              key: const ValueKey('imported-asked'),
+              style: AppType.bodySmall(color: cc.warning)),
+      ] else
+        Text(
+            '${chosen.length} traveller${chosen.length == 1 ? '' : 's'} will '
+            'be added, one invoice line each. The price is asked next; each '
+            'description can be edited on the invoice.',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+      Divider(height: 12, color: cc.lineStrong),
+    ];
+    final empty = Text(
+        all.isEmpty
+            ? 'No imported traveller is waiting. Type a new traveller below, '
+                'or import a sheet in the Posting Center.'
+            : 'No free traveller matches. Change the service or the search.',
+        style: AppType.bodySmall(color: cc.textSecondary));
+    final rows = [for (final t in list) row(t, review: _review)];
+
     return AlertDialog(
+      insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
       title: Text(_review
           ? 'Check the travellers to add'
           : 'Select imported travellers'),
@@ -260,108 +362,22 @@ class _State extends State<ImportedTravellerPicker> {
               ])
             : _all == null
                 ? const Center(child: CircularProgressIndicator())
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                        if (!_review) ...[
-                          Text(
-                              'Travellers already imported and not yet on '
-                              'any invoice or account. They are linked to '
-                              'this invoice when it is saved, and leave '
-                              'this list.',
-                              style:
-                                  AppType.bodySmall(color: cc.textSecondary)),
-                          const SizedBox(height: AppSpace.sm),
-                          Wrap(
-                              spacing: AppSpace.sm,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 320,
-                                  child: TextField(
-                                    key: const ValueKey('imported-search'),
-                                    autofocus: true,
-                                    onChanged: (v) => setState(() => _q = v),
-                                    decoration: const InputDecoration(
-                                        isDense: true,
-                                        hintText:
-                                            'Name, passport, import or agent',
-                                        prefixIcon:
-                                            Icon(Icons.search, size: 18)),
-                                  ),
-                                ),
-                                FilterDropdown<String>(
-                                  label: 'Service',
-                                  value: _service.isEmpty ? '*' : _service,
-                                  items: services.keys.toList(),
-                                  display: (k) => services[k] ?? k,
-                                  onChanged: (v) =>
-                                      setState(() => _service = v),
-                                ),
-                                FilterDropdown<String>(
-                                  label: 'Status',
-                                  value: _status,
-                                  items: ['', ...statuses],
-                                  display: (k) => k.isEmpty ? 'All' : k,
-                                  onChanged: (v) =>
-                                      setState(() => _status = v),
-                                ),
-                              ]),
-                          const SizedBox(height: AppSpace.sm),
-                          Row(children: [
-                            Checkbox(
-                              key: const ValueKey('imported-all'),
-                              value: allTicked,
-                              onChanged: free.isEmpty
-                                  ? null
-                                  : (v) => setState(() {
-                                        for (final t in free) {
-                                          v == true
-                                              ? _ticked.add(t.id)
-                                              : _ticked.remove(t.id);
-                                        }
-                                      }),
+                // The boxes over the list fill a phone: there it is one page.
+                : phone
+                    ? ListView(children: [
+                        ...head,
+                        if (list.isEmpty) empty else ...rows,
+                      ])
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                            ...head,
+                            Expanded(
+                              child: list.isEmpty
+                                  ? Center(child: empty)
+                                  : ListView(children: rows),
                             ),
-                            Text('Select all ${free.length} shown',
-                                style: AppType.bodySmall(
-                                    color: cc.textSecondary)),
-                            const Spacer(),
-                            Text('${chosen.length} selected',
-                                key: const ValueKey('imported-count'),
-                                style: AppType.bodySmall(color: cc.textPrimary)
-                                    .copyWith(fontWeight: FontWeight.w700)),
                           ]),
-                        ] else
-                          Text(
-                              '${chosen.length} traveller'
-                              '${chosen.length == 1 ? '' : 's'} will be '
-                              'added, one invoice line each. The price is '
-                              'asked next; each description can be edited '
-                              'on the invoice.',
-                              style:
-                                  AppType.bodySmall(color: cc.textSecondary)),
-                        Divider(height: 12, color: cc.lineStrong),
-                        Expanded(
-                          child: (_review ? chosen : shown).isEmpty
-                              ? Center(
-                                  child: Text(
-                                      all.isEmpty
-                                          ? 'No imported traveller is '
-                                              'waiting. Type a new traveller '
-                                              'below, or import a sheet in '
-                                              'the Posting Center.'
-                                          : 'No free traveller matches. '
-                                              'Change the service or the '
-                                              'search.',
-                                      style: AppType.bodySmall(
-                                          color: cc.textSecondary)))
-                              : ListView(children: [
-                                  for (final t in _review ? chosen : shown)
-                                    row(t, review: _review),
-                                ]),
-                        ),
-                      ]),
       ),
       actions: [
         if (!_review)

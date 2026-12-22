@@ -716,9 +716,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               final words = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // A stay is known by its dates, which end the title.
                   Text(r.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: r.hotel ? null : 2,
+                      overflow: r.hotel ? null : TextOverflow.ellipsis,
                       style: AppType.bodySmall(color: cc.textPrimary)
                           .copyWith(fontWeight: FontWeight.w600)),
                   if (r.travellers.isNotEmpty)
@@ -785,7 +786,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     ),
                   ),
                 SizedBox(
-                  width: r.hotel ? 170 : 130,
+                  // Wide enough for "Per room / night (SAR)", whole.
+                  width: r.hotel ? 210 : 130,
                   child: TextField(
                     key: ValueKey('steps-amount-$n'),
                     controller: r.amount,
@@ -805,8 +807,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 onChanged: (v) => setState(() => r.on = v ?? false),
               );
               // A phone has no room for the words and the boxes side by
-              // side: the boxes go under the words and wrap.
-              if (box.maxWidth < 720) {
+              // side, and no laptop for the words of a hotel beside its
+              // three boxes: the boxes go under the words and wrap.
+              if (r.hotel || box.maxWidth < 720) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -816,7 +819,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           words,
-                          const SizedBox(height: AppSpace.xs),
+                          const SizedBox(height: AppSpace.sm),
                           Wrap(
                               spacing: AppSpace.sm,
                               runSpacing: AppSpace.sm,
