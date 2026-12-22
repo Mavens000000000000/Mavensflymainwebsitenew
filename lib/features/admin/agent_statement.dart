@@ -187,8 +187,8 @@ class _State extends ConsumerState<AgentStatementView> {
         final result = await sharePdf(bytes, title, text: text);
         if (result != PdfShareResult.unsupported) return;
         await deliverPdf(bytes, title);
-        showRootSnack('The statement PDF is in your downloads. Attach it '
-            'in the WhatsApp chat that is opening.');
+        showRootSnack('The statement PDF download has started. Attach it '
+            'from your downloads in the WhatsApp chat that is opening.');
         await launchUrl(
             Uri.parse(
                 quotationWhatsAppUrl(phone: s.account.phone, text: text)),

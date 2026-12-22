@@ -311,7 +311,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
         if (result != PdfShareResult.unsupported) return;
         await deliverPdf(bytes, title);
         showRootSnack(
-          'PDF saved to your downloads — attach it in '
+          'PDF download started — attach it from your downloads in '
           '${channel == 'whatsapp' ? 'WhatsApp' : 'your email'}.',
         );
         if (channel == 'whatsapp') {

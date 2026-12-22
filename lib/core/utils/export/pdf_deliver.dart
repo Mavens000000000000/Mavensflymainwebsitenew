@@ -78,17 +78,20 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
     return;
   }
   try {
-    await downloadPdfBytes(bytes, name);
+    await fileHandOver.download(bytes, name, _pdf);
   } catch (_) {
-    // A download that fails does so silently in the browser; without this the
-    // press is indistinguishable from a working one. Plain words only —
-    // no raw exception text for the operator (Console UX Phase 1, item 18).
+    // A download that fails to start does so silently in the browser;
+    // without this the press is indistinguishable from a working one.
+    // Plain words only, no raw exception text.
     showRootSnack('Could not save $name to your downloads. Try again.',
         error: true);
     throw const _DeliverFailed();
   }
-  // Every document can be read at once: the saved message opens it.
-  showRootSnack('Saved $name to your downloads.',
+  // The page cannot see whether the browser finishes a download: say what
+  // is true, and offer the document at once.
+  showRootSnack(
+      "Download started: $name. Your browser's downloads list shows when "
+      'it is complete.',
       actionLabel: 'Open', onAction: () => openPdfInNewTab(bytes, name));
 }
 

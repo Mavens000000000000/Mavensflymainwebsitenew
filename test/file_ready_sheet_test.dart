@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
+import 'package:mavensfly/core/utils/export/csv_download_stub.dart';
+import 'package:mavensfly/core/utils/export/exporter.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/pdf_deliver.dart';
 import 'package:mavensfly/core/utils/export/share_outcome.dart';
@@ -19,9 +21,12 @@ class _FakeHandOver extends FileHandOver {
   final bool homeScreen;
   ShareOutcome shareAnswer = ShareOutcome.shared;
   bool openAnswer = true;
+  bool downloadFails = false;
   final shares = <String>[];
   final opens = <String>[];
   final saves = <String>[];
+  final downloads = <String>[];
+  Uint8List? lastBytes;
 
   @override
   bool get needsFreshTap => phone;
@@ -42,6 +47,13 @@ class _FakeHandOver extends FileHandOver {
 
   @override
   void save(Uint8List bytes, String name, String mime) => saves.add(name);
+
+  @override
+  Future<void> download(Uint8List bytes, String name, String mime) async {
+    if (downloadFails) throw StateError('no downloads');
+    lastBytes = bytes;
+    downloads.add('$name|$mime|${bytes.length}');
+  }
 }
 
 /// A share whose answer comes later, as a phone's share screen does.
@@ -181,19 +193,169 @@ void main() {
     expect(find.text('2 KB'), findsOneWidget);
   });
 
-  testWidgets('computer: one click, no sheet', (t) async {
+  // The owner, 22 Dec: "nothing downloads from the console; it goes into
+  // the downloads tab but at the end it stops." On a computer every file
+  // now goes through one hand-over (fileHandOver.download), and the
+  // console says only what it can know: that the download started.
+  testWidgets('computer: a PDF goes to the download list and the words '
+      'say so', (t) async {
     fake = _FakeHandOver(phone: false);
     fileHandOver = fake;
     await t.pumpWidget(_app());
-    // Outside a browser the stub download hands the file to the
-    // platform sheet, which never answers in a test: the job limit
-    // gives the button back, and no ready sheet ever appears.
-    pdfJobLimit = const Duration(seconds: 1);
-    final job = runPdfGuarded(() => deliverPdf(_pdfBytes, 'Statement'));
-    await t.pump(const Duration(seconds: 2));
-    await job;
-    await t.pump();
+    final ok = await runPdfGuarded(
+        () => deliverPdf(_pdfBytes, 'Statement — Gill Travel'));
+    await t.pumpAndSettle();
+    expect(ok, isTrue);
+    expect(fake.downloads, ['Statement-Gill-Travel.pdf|application/pdf|2048']);
+    expect(find.textContaining('Download started: Statement-Gill-Travel.pdf'),
+        findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.textContaining('Saved'), findsNothing);
     expect(find.byKey(const ValueKey('file-ready-sheet')), findsNothing);
+  });
+
+  testWidgets('a download that cannot start says so', (t) async {
+    fake = _FakeHandOver(phone: false)..downloadFails = true;
+    fileHandOver = fake;
+    await t.pumpWidget(_app());
+    final ok = await runPdfGuarded(() => deliverPdf(_pdfBytes, 'Statement'));
+    await t.pumpAndSettle();
+    expect(ok, isFalse);
+    expect(
+        find.text('Could not save Statement.pdf to your downloads. Try again.'),
+        findsOneWidget);
+    expect(find.textContaining('Download started'), findsNothing);
+  });
+
+  testWidgets('Excel on a computer: an .xlsx into the download list',
+      (t) async {
+    fake = _FakeHandOver(phone: false);
+    fileHandOver = fake;
+    await t.pumpWidget(_app());
+    await exportSheet('mavensfly-vouchers.csv', ['A', 'B'], [
+      ['1', '2']
+    ]);
+    await t.pumpAndSettle();
+    expect(
+        fake.downloads.single,
+        startsWith('mavensfly-vouchers.xlsx|application/vnd.openxmlformats-'
+            'officedocument.spreadsheetml.sheet|'));
+    expect(find.textContaining('Download started: mavensfly-vouchers.xlsx'),
+        findsOneWidget);
+    expect(find.textContaining('Saved'), findsNothing);
+    // A real .xlsx is a zip.
+    expect(fake.lastBytes!.sublist(0, 2), [0x50, 0x4B]);
+  });
+
+  testWidgets('Excel on a phone: the sheet, no download', (t) async {
+    await t.pumpWidget(_app());
+    await exportSheet('mavensfly-vouchers.csv', ['A', 'B'], [
+      ['1', '2']
+    ]);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('file-ready-sheet')), findsOneWidget);
+    expect(find.text('mavensfly-vouchers.xlsx'), findsOneWidget);
+    expect(fake.downloads, isEmpty);
+    expect(find.textContaining('Download started'), findsNothing);
+    expect(find.textContaining('Saved'), findsNothing);
+  });
+
+  test('a CSV gets exactly one byte-order mark', () async {
+    fake = _FakeHandOver(phone: false);
+    fileHandOver = fake;
+    const marked = [0xEF, 0xBB, 0xBF, 0x61, 0x2C, 0x62];
+    await downloadTextFile('x.csv', '\uFEFFa,b', 'text/csv');
+    expect(fake.lastBytes, marked);
+    await downloadTextFile('y.csv', 'a,b', 'text/csv');
+    expect(fake.lastBytes, marked);
+    expect(fake.downloads, ['x.csv|text/csv|6', 'y.csv|text/csv|6']);
+  });
+
+  testWidgets('computer: a second PDF right after the first is not told '
+      'to wait', (t) async {
+    fake = _FakeHandOver(phone: false);
+    fileHandOver = fake;
+    await t.pumpWidget(_app());
+    expect(await runPdfGuarded(() => deliverPdf(_pdfBytes, 'Invoice 7')),
+        isTrue);
+    await t.pumpAndSettle();
+    expect(await runPdfGuarded(() => deliverPdf(_pdfBytes, 'Invoice 8')),
+        isTrue);
+    await t.pumpAndSettle();
+    expect(fake.downloads, [
+      'Invoice-7.pdf|application/pdf|2048',
+      'Invoice-8.pdf|application/pdf|2048',
+    ]);
+    expect(find.textContaining('already being prepared'), findsNothing);
+  });
+
+  testWidgets('a spreadsheet whose download cannot start frees the next one',
+      (t) async {
+    fake = _FakeHandOver(phone: false)..downloadFails = true;
+    fileHandOver = fake;
+    await t.pumpWidget(_app());
+    await expectLater(
+        exportSheet('x.csv', ['A'], [
+          ['1']
+        ]),
+        throwsA(anything));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Could not'), findsOneWidget);
+    fake.downloadFails = false;
+    await exportSheet('y.csv', ['A'], [
+      ['1']
+    ]);
+    await t.pumpAndSettle();
+    expect(fake.downloads.single, startsWith('y.xlsx|'));
+    expect(find.textContaining('already being prepared'), findsNothing);
+  });
+
+  testWidgets('the "Your file is ready" sheet keeps its 19 Dec design',
+      (t) async {
+    await t.pumpWidget(_app());
+    unawaited(showFileReady(
+        bytes: _pdfBytes, name: 'Statement.pdf', mime: 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Your file is ready'), findsOneWidget);
+    expect(find.text('Statement.pdf'), findsOneWidget);
+    expect(find.text('2 KB'), findsOneWidget);
+    expect(find.text('Share sends it to WhatsApp, Mail or Files.'),
+        findsOneWidget);
+    const buttons = [
+      ('file-ready-close', 'Close'),
+      ('file-ready-save', 'Save'),
+      ('file-ready-open', 'Open'),
+      ('file-ready-share', 'Share'),
+    ];
+    var left = -1.0;
+    for (final (key, label) in buttons) {
+      final button = find.byKey(ValueKey(key));
+      expect(button, findsOneWidget, reason: key);
+      expect(find.descendant(of: button, matching: find.text(label)),
+          findsOneWidget);
+      // Left to right in this order.
+      final x = t.getTopLeft(button).dx;
+      expect(x, greaterThan(left), reason: '$label after the one before');
+      left = x;
+    }
+  });
+
+  testWidgets('Save on the sheet hands the file over inside the tap',
+      (t) async {
+    await t.pumpWidget(_app());
+    unawaited(showFileReady(
+        bytes: _pdfBytes, name: 'Statement.pdf', mime: 'application/pdf'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('file-ready-save')));
+    await t.pump();
+    // Before anything settles the browser already has the file.
+    expect(fake.saves, ['Statement.pdf']);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('file-ready-sheet')), findsNothing);
+    expect(
+        find.text(
+            'Saving Statement.pdf. On an iPhone it goes to Files › Downloads.'),
+        findsOneWidget);
   });
 
   testWidgets('a job that never finishes gives the button back', (t) async {

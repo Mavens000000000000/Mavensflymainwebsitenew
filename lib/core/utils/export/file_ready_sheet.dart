@@ -34,6 +34,11 @@ class FileHandOver {
 
   void save(Uint8List bytes, String name, String mime) =>
       io.saveBytesNow(bytes, name, mime);
+
+  /// The one-step download on a computer: straight into the browser's
+  /// download list. Awaitable so a caller can say when it could not start.
+  Future<void> download(Uint8List bytes, String name, String mime) =>
+      io.downloadBytesNow(bytes, name, mime);
 }
 
 /// The hand-over in use. Tests replace it.

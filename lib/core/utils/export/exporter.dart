@@ -75,8 +75,13 @@ Future<void> exportSheet(
   } finally {
     _sheetInFlight = false;
   }
-  // On an iPhone the file waits in the "Your file is ready" sheet.
-  if (!savesThroughSheet) showRootSnack('Saved $name to your downloads.');
+  // On an iPhone the file waits in the "Your file is ready" sheet. On a
+  // computer the page cannot see whether the browser finishes the
+  // download, so it says only what is true.
+  if (!savesThroughSheet) {
+    showRootSnack("Download started: $name. Your browser's downloads list "
+        'shows when it is complete.');
+  }
 }
 
 /// `mavensfly-leads-2026-08-24` → `Leads`. A tab called

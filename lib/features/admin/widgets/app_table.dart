@@ -45,6 +45,8 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/exporter.dart';
+import '../../../core/utils/export/file_ready_sheet.dart'
+    show savesThroughSheet;
 
 /// One column: how to render it, how to sort it, and what it is worth
 /// as plain text (which is what search and export both need).
@@ -479,8 +481,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
       appTableCsvRows(cols, rows),
     );
     if (!mounted) return;
+    // On a phone the "Your file is ready" sheet speaks; on a computer the
+    // page cannot see whether the browser finishes the download.
+    if (savesThroughSheet) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Exported ${rows.length} '
+        content: Text('Download started: ${rows.length} '
             'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
             'column${cols.length == 1 ? '' : 's'} — exactly what is on '
             'screen, not the whole list.')));
