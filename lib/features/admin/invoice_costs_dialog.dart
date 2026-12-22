@@ -619,13 +619,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   String _bookingSource = '';
   String _bookingCost = '';
 
-  /// The service that cost is for, '' when it names none.
-  String _bookingService = '';
+  /// The cost the booking filled in; its service is '' when it names none.
+  ({String service, String currency, num amount})? _booked;
 
   /// The form is on the service the booking's cost is for.
   bool get _onBooking =>
       _bookingSource.isNotEmpty &&
-      (_bookingService.isEmpty || _bookingService == _service);
+      (_booked!.service.isEmpty || _booked!.service == _service);
+
+  /// The booking's own figure stands in the box: not typed over, not in
+  /// another currency, and not the sum of a posted bill.
+  bool get _filledIn =>
+      _onBooking &&
+      _editing == null &&
+      _carried == _booked &&
+      _carriedFor(_service) != null;
 
   /// Opened without a prefill on an invoice raised from a booking: the
   /// vendor and purchase cost entered on that booking fill the form, so
@@ -677,7 +685,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           lineTitle: '',
         ));
         _bookingSource = number;
-        _bookingService = _carried!.service;
+        _booked = _carried;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
                 '${moneyPkr(costs.components[c.id]!)}'
@@ -1472,8 +1480,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                         'Entered on booking $_bookingSource: $_bookingCost. '
-                        'Not yet posted to the vendor. It is filled in '
-                        'below: check it and post, nothing is typed again.',
+                        'Not yet posted to the vendor.'
+                        '${_filledIn ? ' It is filled in below: check it and '
+                            'post, nothing is typed again.' : ''}',
                         key: const ValueKey('cost-entered-on-booking'),
                         style: AppType.bodySmall(color: cc.success)
                             .copyWith(fontWeight: FontWeight.w700)),
@@ -1786,7 +1795,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
-                      if (_onBooking)
+                      if (_filledIn)
                         SizedBox(
                           width: double.infinity,
                           child: Text(
