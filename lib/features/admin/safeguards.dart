@@ -380,7 +380,8 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
       await repo.checkApproved(type, d,
           existingId: held['existingId'] as String?,
           paidWhenOpened: held['paidWhenOpened'] as num?,
-          amountPkr: held['amountPkr'] as num?);
+          amountPkr: held['amountPkr'] as num?,
+          paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'));
     }
     // The imported travellers held for a discounted invoice become its
     // own before that too: one taken meanwhile stops here.

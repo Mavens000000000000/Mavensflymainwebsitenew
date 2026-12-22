@@ -1168,8 +1168,12 @@ void main() {
             context: c,
             builder: (_) => ReceiptEditDialog(
                 receipt: _receipt,
-                load: () async =>
-                    (amountPkr: 185000, totalPkr: 185000, paidPkr: 185000),
+                load: () async => (
+                      amountPkr: 185000,
+                      totalPkr: 185000,
+                      paidPkr: 185000,
+                      fixed: null
+                    ),
                 save: (
                     {required amountPkr,
                     required method,

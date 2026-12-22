@@ -438,3 +438,104 @@ String combinedTooMuchText(
     'be more than the Rs ${money(receivedPkr)} received, so nothing was '
     'posted this time. Close this window, open it again and post only what '
     'is not posted yet.';
+
+// ── What a corrected receipt says ─────────────────────────────────────────
+
+const _refMark = 'Ref: ';
+
+/// `SAR 500 at 76`: the riyals or dollars a payment came in, at the rate it
+/// was taken at.
+final _inCurrency = RegExp(r'\b([A-Z]{3}) [\d.,]+(?= at [\d.]+$)');
+
+/// The words of a payment in the ledger after its receipt was corrected:
+/// paid another way, under another [reference], in another amount of its
+/// currency ([amountFx]).
+///
+/// The rest stays as the payment wrote it. The words used to be written
+/// afresh from those three, and the combined receipt, who paid and the
+/// riyals were gone from the statement, which reads them here.
+String correctedPaymentWords(String words,
+    {required String method, required String reference, num? amountFx}) {
+  final parts = words.split(' · ');
+  if (parts.first == 'AUTO') parts.removeAt(0);
+  // `Payment MF-INV-… — name via Cash`, and from the server `… via Cash: SAR
+  // 400 received at 76, …`. The name may hold anything.
+  final how = parts.indexWhere((p) => p.contains(' via '));
+  if (how < 0) {
+    parts.first = '${parts.first} via $method';
+  } else {
+    final said = parts[how];
+    final via = said.lastIndexOf(' via ');
+    final more = said.indexOf(': ', via);
+    parts[how] = '${said.substring(0, via)} via $method'
+        '${more < 0 ? '' : said.substring(more)}';
+  }
+  if (amountFx != null) {
+    for (final (i, p) in parts.indexed) {
+      parts[i] = withAmountFx(p, amountFx);
+    }
+  }
+  parts.removeWhere((p) => p.startsWith(_refMark));
+  if (reference.isNotEmpty) {
+    final at = parts.indexWhere(
+        (p) => p.startsWith('Paid by ') || p.startsWith('was on '));
+    parts.insert(at < 0 ? parts.length : at, '$_refMark$reference');
+  }
+  return parts.join(' · ');
+}
+
+/// [text] with [amountFx] in the place of the riyals or dollars at its end
+/// (`Payment against MF-INV-…: SAR 500 at 76`); unchanged when it says none.
+String withAmountFx(String text, num amountFx) =>
+    text.replaceFirstMapped(_inCurrency, (m) => '${m[1]} $amountFx');
+
+/// The bank or cheque reference a receipt's notes say, or ''.
+String referenceInNotes(String notes) =>
+    notes
+        .split(' · ')
+        .where((p) => p.startsWith(_refMark))
+        .firstOrNull
+        ?.substring(_refMark.length) ??
+    '';
+
+/// [notes] with [reference] in place of the one they say. The combined
+/// receipt, who paid and the remarks beside it stay.
+String notesWithReference(String notes, String reference) {
+  final parts = [
+    for (final p in notes.split(' · '))
+      if (p.isNotEmpty) p,
+  ];
+  var at = parts.indexWhere((p) => p.startsWith(_refMark));
+  if (at >= 0) {
+    parts.removeAt(at);
+  } else {
+    at = parts.isNotEmpty && parts.first.startsWith('Combined receipt ')
+        ? 1
+        : 0;
+  }
+  if (reference.isNotEmpty) parts.insert(at, '$_refMark$reference');
+  return parts.join(' · ');
+}
+
+/// [amountPkr] in a currency at [rate]: to two decimals, as money is
+/// counted out, or to four where two no longer come to [amountPkr]. An entry
+/// must agree with itself to a rupee, and half a cent is worth more.
+num amountInCurrency(num amountPkr, num rate) {
+  final fx = money2(amountPkr / rate);
+  return (fx * rate - amountPkr).abs() < 1
+      ? fx
+      : (amountPkr / rate * 10000).round() / 10000;
+}
+
+/// Whether a receipt's ledger [entry] was cleared at the rate of its
+/// invoice (a riyal invoice paid in riyals, functions/fx-ledger.js): the
+/// exchange difference beside it was worked out from its amount.
+bool isSettledAtInvoiceRate(Map<String, dynamic> entry) =>
+    entry['rateSource'] == 'invoice' && '${entry['currency'] ?? ''}' != 'PKR';
+
+/// Why the amount of such a receipt cannot be corrected.
+String settledAmountText(String receipt, String currency) =>
+    '$receipt was received in $currency and cleared at the rate of the '
+    'invoice, with an exchange difference posted beside it, so its amount '
+    'cannot be corrected. Ask the CEO to delete it, then record the payment '
+    'again. The method, the date and the reference can be corrected here.';

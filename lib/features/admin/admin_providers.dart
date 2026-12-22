@@ -1930,6 +1930,11 @@ class AdminRepo {
       if ((existing['amountPkr'] as num? ?? 0) != amountPkr) {
         updates['amountPkr'] = amountPkr;
       }
+      if (currency != 'PKR' && amountFx > 0 && fxRate > 0) {
+        set('currency', currency);
+        set('fxRate', fxRate);
+        set('amountFx', amountFx);
+      }
       set('partyId', partyId);
       set('dept', dept);
       set('invoiceId', invoiceId);
@@ -3647,7 +3652,10 @@ class AdminRepo {
   /// waited, and a change that was refused only afterwards was gone, while
   /// the Approvals window called it applied.
   Future<void> checkApproved(String type, InvoiceDoc doc,
-      {String? existingId, num? paidWhenOpened, num? amountPkr}) async {
+      {String? existingId,
+      num? paidWhenOpened,
+      num? amountPkr,
+      DateTime? paidAt}) async {
     final invoices = _db.collection('invoices');
     switch (type) {
       case 'discount':
@@ -3686,6 +3694,11 @@ class AdminRepo {
         if (error != null) {
           throw StateError('${doc.number}: $error Nothing was changed.');
         }
+        if (amountPkr != null && amountPkr != now.amountPkr) {
+          _refuseSettledAmount(doc, now.entry);
+        }
+        _checkReceiptMonth(
+            doc, await _db.doc('settings/books').get(), now.entry, paidAt);
         if (now.invoice == null) {
           await _refuseWhileApplied(
               now.id, {'amountPkr': amountPkr ?? now.amountPkr});
@@ -4319,6 +4332,28 @@ class AdminRepo {
     );
   }
 
+  void _refuseSettledAmount(InvoiceDoc receipt, Map<String, dynamic> entry) {
+    if (!isSettledAtInvoiceRate(entry)) return;
+    throw StateError(settledAmountText(receipt.number, '${entry['currency']}'));
+  }
+
+  /// Stops a correction of a receipt out of a closed month, or into one
+  /// ([paidAt]): the database refuses it, and says no more than that.
+  void _checkReceiptMonth(
+      InvoiceDoc receipt,
+      DocumentSnapshot<Map<String, dynamic>> books,
+      Map<String, dynamic> entry,
+      DateTime? paidAt) {
+    final closed = _closedMonth(books.data(), [
+      '${entry['date'] ?? ''}',
+      if (paidAt != null) paidAt.toUtc().toIso8601String(),
+    ]);
+    if (closed != null) {
+      throw StateError('${receipt.number} was not corrected: $closed is '
+          'closed. Ask the CEO to reopen the month.');
+    }
+  }
+
   /// Corrects a receipt: amount, method, date and reference. The
   /// ledger entry, the receipt and the invoice's paid figure change in
   /// one step, and Paid by the difference to what the receipt stood at:
@@ -4347,8 +4382,11 @@ class AdminRepo {
     }
 
     check(now.amountPkr, invoice);
-    if (invoice == null && amountPkr != now.amountPkr) {
-      await _refuseWhileApplied(now.id, {'amountPkr': amountPkr});
+    if (amountPkr != now.amountPkr) {
+      _refuseSettledAmount(receipt, now.entry);
+      if (invoice == null) {
+        await _refuseWhileApplied(now.id, {'amountPkr': amountPkr});
+      }
     }
     final ref = reference.trim();
     final sameMethod = method == (receipt.paymentMethod ?? '');
@@ -4356,34 +4394,72 @@ class AdminRepo {
     final receiptRef = _db.collection('invoices').doc(receipt.id);
     final invoiceRef =
         invoice == null ? null : _db.collection('invoices').doc(invoice.id);
+    // The account the money was put in stays unless the method moved.
+    final wasIn = '${now.entry['debitAccountId'] ?? ''}';
+    final into = sameMethod && wasIn.isNotEmpty
+        ? wasIn
+        : cashName == 'Bank Account'
+            ? kBankId
+            : kCashId;
+    // Money that came in riyals or dollars: its amount there follows the
+    // rupees at the rate it was taken at, or the database refuses the two.
+    final currency = '${now.entry['currency'] ?? 'PKR'}';
+    final rate = ((now.entry['fxRate'] as num?) ?? 0).toDouble();
+    final amountFx = currency == 'PKR' || rate <= 0 || amountPkr == now.amountPkr
+        ? null
+        : amountInCurrency(amountPkr, rate);
+    // The exchange difference beside a receipt cleared at the invoice's
+    // rate went into the same account on the same day.
+    final beside = !isSettledAtInvoiceRate(now.entry)
+        ? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]
+        : [
+            for (final d in (await _db
+                    .collection('finTxns')
+                    .where('refNo', isEqualTo: 'FXD-${receipt.number}')
+                    .get())
+                .docs)
+              if (d.data()['voided'] != true &&
+                  d.data()['invoiceId'] == now.entry['invoiceId'])
+                d,
+          ];
     final posted = await _autoPost(
       invoiceId: invoice?.id,
       voucher: VoucherType.receipt,
       refNo: receipt.number,
       amountPkr: amountPkr,
-      // The account the money was put in stays unless the method moved.
-      debitAccountId: sameMethod &&
-              '${now.entry['debitAccountId'] ?? ''}'.isNotEmpty
-          ? '${now.entry['debitAccountId']}'
-          : cashName == 'Bank Account'
-              ? kBankId
-              : kCashId,
+      debitAccountId: into,
       creditAccountId: kAccountsReceivableId,
-      description: 'Payment ${invoice?.number ?? 'on account'} — '
-          '${(invoice ?? receipt).customerName} via $method'
-          '${ref.isEmpty ? '' : ' · Ref: $ref'}'
-          '${invoice == null ? ' · was on ${now.entry['offInvoice']}' : ''}',
+      description: correctedPaymentWords(
+          invoice == null
+              ? '${now.entry['description'] ?? ''}'
+              : withAccountName('${now.entry['description'] ?? ''}',
+                  invoiceNumber: invoice.number,
+                  oldName: receipt.customerName,
+                  newName: invoice.customerName),
+          method: method,
+          reference: ref,
+          amountFx: amountFx),
+      currency: amountFx == null ? 'PKR' : currency,
+      fxRate: rate,
+      amountFx: amountFx ?? 0,
       dept: invoice?.dept,
       partyId: '${now.entry['partyId'] ?? ''}'.isEmpty
           ? await _invoicePartyId(invoice ?? receipt)
           : '${now.entry['partyId']}',
       date: paidAt,
       along: (tx, entry) async {
-        final snap = invoiceRef == null ? null : await tx.get(invoiceRef);
-        if (entry == null || (snap != null && !snap.exists)) {
+        final [paper, books, ...on] = await Future.wait([
+          tx.get(receiptRef),
+          tx.get(_db.doc('settings/books')),
+          if (invoiceRef != null) tx.get(invoiceRef),
+        ]);
+        final snap = on.firstOrNull;
+        if (entry == null || !paper.exists || (snap != null && !snap.exists)) {
           throw StateError('${receipt.number} was deleted in the meantime. '
               'Nothing was changed.');
         }
+        _checkReceiptMonth(receipt, books, entry, paidAt);
+        final said = InvoiceDoc.fromMap(paper.id, paper.data()!);
         // Both as they stand now: somebody else may have corrected the
         // receipt, or changed Paid, since they were read above.
         final stood = (entry['amountPkr'] as num?) ?? 0;
@@ -4397,22 +4473,39 @@ class AdminRepo {
         }
         check(stood, live);
         final changed = amountPkr != stood;
+        // Its amount in riyals was worked out from what it stood at.
+        if (stood != now.amountPkr && currency != 'PKR') {
+          throw StateError('${receipt.number} changed just now. Nothing was '
+              'corrected. Close this window and open the receipt again.');
+        }
         return () {
+          for (final d in beside) {
+            tx.update(d.reference, {
+              'date': paidAt.toUtc().toIso8601String(),
+              // The database holds an entry against its invoice's department.
+              if (snap != null) 'dept': snap.data()!['dept'],
+              for (final side in ['debitAccountId', 'creditAccountId'])
+                if (d.data()[side] == wasIn) side: into,
+            });
+          }
           tx.update(receiptRef, {
             'paymentMethod': method,
             'paidAt': paidAt.toUtc().toIso8601String(),
-            'notes': ref.isEmpty ? '' : 'Ref: $ref',
+            'notes': notesWithReference(said.notes, ref),
             // A corrected amount is printed as what it is: one payment
             // line.
             if (changed) ...{
               'items': [
                 InvoiceItem(
-                        title: invoice == null
-                            ? 'Payment on account'
-                            : 'Payment against ${invoice.number}',
+                        title: amountFx != null && said.items.length == 1
+                            ? withAmountFx(said.items.single.title, amountFx)
+                            : invoice == null
+                                ? 'Payment on account'
+                                : 'Payment against ${invoice.number}',
                         unitPkr: amountPkr)
                     .toMap(),
               ],
+              'totalFx': ?amountFx,
               'discountPkr': 0,
               'discountPct': 0,
               'marginPkr': 0,
@@ -4443,13 +4536,17 @@ class AdminRepo {
         'payment',
         '${receipt.number} corrected: PKR ${now.amountPkr} to '
             'PKR $amountPkr, $method');
+    String day(DateTime d) => DateFormat('d MMM yyyy').format(d.toLocal());
+    final paidOn = day(receipt.paidAt ?? paidAt);
     final change = <FieldChange>[
       if (changed)
         (field: 'Amount', from: 'Rs ${now.amountPkr}', to: 'Rs $amountPkr'),
       if (!sameMethod)
         (field: 'Method', from: receipt.paymentMethod ?? '', to: method),
-      if ((receipt.notes) != (ref.isEmpty ? '' : 'Ref: $ref'))
-        (field: 'Reference', from: receipt.notes, to: ref),
+      if (paidOn != day(paidAt))
+        (field: 'Paid on', from: paidOn, to: day(paidAt)),
+      if (referenceInNotes(receipt.notes) != ref)
+        (field: 'Reference', from: referenceInNotes(receipt.notes), to: ref),
     ];
     for (final (rid, num, kind) in [
       (receipt.id, receipt.number, 'receipt'),

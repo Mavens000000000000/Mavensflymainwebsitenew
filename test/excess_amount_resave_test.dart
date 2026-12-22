@@ -1414,8 +1414,8 @@ void main() {
       expect(store.docs, isNot(contains('invoices/$id')));
     });
 
-    test('a receipt document is not checked, nor a cancelled invoice: its '
-        'money was refunded and cannot be taken off', () async {
+    test('a receipt is not deleted while what else is on its invoice cannot '
+        'be read', () async {
       final id = await stepsOneToFour();
       final receipt = store
           .col('invoices')
@@ -1423,10 +1423,27 @@ void main() {
           .key
           .split('/')
           .last;
+      final before = '${store.docs}';
       store.readFails = (p) => p == 'parties';
+      await expectLater(
+          repo.deleteInvoiceDoc(inv(receipt)),
+          refusal('Not deleted: what else was received on '
+              '${inv(id).number} could not be read just now. Try again in a '
+              'minute.'));
+      expect('${store.docs}', before);
+      store.readFails = null;
+      final paid = inv(id).paidPkr;
+      final amount = inv(receipt).paidPkr;
       await repo.deleteInvoiceDoc(inv(receipt));
       expect(store.docs, isNot(contains('invoices/$receipt')));
+      expect(inv(id).paidPkr, paid - amount);
+    });
+
+    test('a cancelled invoice is not checked: its money was refunded and '
+        'cannot be taken off', () async {
+      final id = await stepsOneToFour();
       store.docs['invoices/$id']!['status'] = 'cancelled';
+      store.readFails = (p) => p == 'parties';
       await repo.deleteInvoiceDoc(inv(id));
       expect(store.docs, isNot(contains('invoices/$id')));
     });

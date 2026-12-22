@@ -343,11 +343,17 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
     /isGreaterThanOrEqualTo: doc\.number/.test(del) &&
     /isLessThan: '\$\{doc\.number\}\\uf8ff'/.test(del),
     'the -ADV advance voucher would be orphaned');
-  check('only AUTO-stamped vouchers are deleted',
-    /startsWith\('AUTO ·'\)/.test(del),
+  // What the invoice posted for itself is told in one place, for the
+  // cancel too: the stamp 'AUTO ·', and what the server posts, which has
+  // none (test/cancel_and_delete_test.dart holds both against the books).
+  const OWN = /bool isInvoicesOwnEntry\([\s\S]*?\n(?=\n)/
+    .exec(read('lib/data/invoice_cancel.dart'))?.[0] ?? '';
+  check('only the entries the invoice posted for itself are deleted',
+    /if \(!isInvoicesOwnEntry\(t,[\s\S]{0,80}?\{\s*continue;/.test(del) &&
+    /startsWith\('AUTO ·'\)/.test(OWN),
     "an accountant's hand-posted entry against the same ref must stay");
   check('document and vouchers go in ONE batch',
-    /batch\.delete\(t\.reference\)/.test(del) &&
+    /batch\.delete\(d\.reference\)/.test(del) &&
     /batch\.delete\(_db\.collection\('invoices'\)\.doc\(doc\.id\)\)/.test(del),
     'a partial delete is corrupted books');
 

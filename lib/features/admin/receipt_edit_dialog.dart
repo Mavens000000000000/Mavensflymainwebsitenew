@@ -21,8 +21,14 @@ import 'widgets/entry_shell.dart' show kPaymentMethods;
 
 /// What the form needs of the ledger: the amount the receipt stands
 /// at, and the invoice's total and paid figure (null for money on
-/// account, which is on no invoice).
-typedef ReceiptFacts = ({num amountPkr, num? totalPkr, num? paidPkr});
+/// account, which is on no invoice). [fixed] says why the amount cannot
+/// be corrected, null when it can.
+typedef ReceiptFacts = ({
+  num amountPkr,
+  num? totalPkr,
+  num? paidPkr,
+  String? fixed
+});
 
 typedef ReceiptSave = Future<void> Function(
     {required num amountPkr,
@@ -44,7 +50,11 @@ Future<bool> showReceiptEditor(
                   return (
                     amountPkr: r.amountPkr,
                     totalPkr: r.invoice?.totalPkr,
-                    paidPkr: r.invoice?.paidPkr
+                    paidPkr: r.invoice?.paidPkr,
+                    fixed: isSettledAtInvoiceRate(r.entry)
+                        ? settledAmountText(
+                            receipt.number, '${r.entry['currency']}')
+                        : null
                   );
                 },
                 save: (
@@ -58,6 +68,12 @@ Future<bool> showReceiptEditor(
                     throw StateError('The month of this receipt is closed, '
                         'so it cannot be corrected. Ask the CEO to reopen '
                         'the month.');
+                  }
+                  if (books.isClosed(paidAt)) {
+                    throw StateError('${monthName(monthKey(paidAt))} is '
+                        'closed, so the receipt cannot be dated there. '
+                        'Choose another day, or ask the CEO to reopen the '
+                        'month.');
                   }
                   final by = (amountPkr - now.amountPkr).abs();
                   if (books.needsApproval(by)) {
@@ -108,10 +124,8 @@ class ReceiptEditDialog extends StatefulWidget {
 
 class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
   final _amount = TextEditingController();
-  late final _reference = TextEditingController(
-      text: widget.receipt.notes.startsWith('Ref: ')
-          ? widget.receipt.notes.substring(5)
-          : '');
+  late final _reference =
+      TextEditingController(text: referenceInNotes(widget.receipt.notes));
   late String _method = kPaymentMethods.contains(widget.receipt.paymentMethod)
       ? widget.receipt.paymentMethod!
       : kPaymentMethods.first;
@@ -209,6 +223,7 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                     TextField(
                       key: const ValueKey('receipt-edit-amount'),
                       controller: _amount,
+                      enabled: f.fixed == null,
                       keyboardType: const TextInputType.numberWithOptions(
                           decimal: true),
                       inputFormatters: [
@@ -217,6 +232,14 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                       decoration: const InputDecoration(
                           labelText: 'Amount received (PKR)'),
                     ),
+                    if (f.fixed != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpace.sm),
+                        child: Text(f.fixed!,
+                            key: const ValueKey('receipt-edit-fixed'),
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
+                      ),
                     const SizedBox(height: AppSpace.md),
                     DropdownButtonFormField<String>(
                       key: const ValueKey('receipt-edit-method'),

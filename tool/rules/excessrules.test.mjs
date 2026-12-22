@@ -336,6 +336,57 @@ for (const [who, email, books] of [
   });
 }
 
+// Rs 100,000 that came in as riyals (at 80). The rules hold the rupees and
+// the riyals of an entry against each other, so a correction of the amount
+// that leaves the riyals as they were is refused; the console's writes both.
+const riyals = { 'finTxns/rcp1': own(ACCOUNTS, {
+  refNo: `${RCP}-P100000`, amountPkr: 100000, currency: 'SAR', fxRate: 80,
+  amountFx: 1250 }) };
+const correctTo = (d, change) => runTransaction(d, async (tx) => {
+  const e = doc(d, 'finTxns/rcp1'); const i = doc(d, 'invoices/inv1');
+  await tx.get(e); await tx.get(doc(d, `invoices/${RCP}-P100000`));
+  await tx.get(doc(d, 'settings/books')); await tx.get(i);
+  tx.update(e, change);
+  tx.update(doc(d, `invoices/${RCP}-P100000`), { paidPkr: 80000 });
+  tx.update(i, { paidPkr: 230000, status: 'partial' });
+});
+await check('a payment that came in riyals: corrected with its riyals, not '
+  + 'without', async () => {
+  await seed(riyals);
+  await assertFails(correctTo(db(ACCOUNTS), { amountPkr: 80000 }));
+  same(await paid(), 250000, 'Paid');
+  await assertSucceeds(correctTo(db(ACCOUNTS),
+    { amountPkr: 80000, currency: 'SAR', fxRate: 80, amountFx: 1000 }));
+  same((await now('finTxns/rcp1')).amountFx, 1000, 'the riyals');
+  same(await paid(), 230000, 'Paid');
+});
+/** Method and date of a receipt cleared at the invoice's rate: its entry and
+ * the exchange difference beside it, [difference] being what is written
+ * there. */
+const settled = {
+  'finTxns/rcp1': own(ACCOUNTS, { refNo: `${RCP}-F1`, amountPkr: 100000,
+    currency: 'SAR', fxRate: 80, amountFx: 1250, rateSource: 'invoice' }),
+  'finTxns/fxd1': own(ACCOUNTS, { refNo: `FXD-${RCP}-F1`, amountPkr: 1250,
+    voucher: 'journal', creditAccountId: 'fx_gain', partyId: null }),
+  'invoices/inv1': invoice({ dept: 'visas' }),
+};
+const moveSettled = (d, difference) => runTransaction(d, async (tx) => {
+  await tx.get(doc(d, 'finTxns/rcp1')); await tx.get(doc(d, 'invoices/inv1'));
+  await tx.get(doc(d, 'settings/books'));
+  const at = { date: '2026-12-21T05:00:00.000Z', debitAccountId: 'cash' };
+  tx.update(doc(d, 'finTxns/rcp1'), { ...at, dept: 'visas' });
+  tx.update(doc(d, 'finTxns/fxd1'), { ...at, ...difference });
+  tx.update(doc(d, 'invoices/inv1'), { paymentMethod: 'Cash' });
+});
+await check('a riyal receipt and its exchange difference move together, with '
+  + 'the department the invoice has now', async () => {
+  await seed(settled);
+  await assertFails(moveSettled(db(ACCOUNTS), {}));
+  same((await now('finTxns/rcp1')).debitAccountId, 'bank', 'the entry');
+  await assertSucceeds(moveSettled(db(ACCOUNTS), { dept: 'visas' }));
+  same((await now('finTxns/fxd1')).debitAccountId, 'cash', 'the difference');
+});
+
 console.log('\nexcessrules — cancelling with a refund');
 /** The invoice's own vouchers: the sale, its tax, an advance, costs. */
 const vouchers = Object.fromEntries(OWN.map((id, n) => [`finTxns/${id}`,
