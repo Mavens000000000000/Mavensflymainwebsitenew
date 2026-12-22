@@ -894,6 +894,26 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The per-unit amount box (rupees, or riyals/dollars).
   num get _whole => money2(_num(_amount));
 
+  /// The scrolling form with the error text under it, in front of the
+  /// buttons. It used to be the last line of the form, and after a press
+  /// on a tall form the window did not move to it: the clerk saw a press
+  /// without an answer (release 23 review).
+  Widget _errorBelow(Widget form) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(child: form),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Text(
+              _error!,
+              key: const ValueKey('cost-error'),
+              style: AppType.bodySmall(color: cc.error),
+            ),
+          ],
+        ],
+      );
+
   Future<void> _guard(Future<void> Function() work, String done) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
@@ -1569,7 +1589,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       ),
       content: SizedBox(
         width: dialogWidth(context, 760),
-        child: SingleChildScrollView(
+        child: _errorBelow(SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -2109,17 +2129,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     ),
                 ],
               ],
-              if (_error != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  _error!,
-                  key: const ValueKey('cost-error'),
-                  style: AppType.bodySmall(color: cc.error),
-                ),
-              ],
             ],
           ),
-        ),
+        )),
       ),
       actions: [
         TextButton(
