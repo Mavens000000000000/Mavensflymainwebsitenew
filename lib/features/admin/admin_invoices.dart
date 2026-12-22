@@ -4156,11 +4156,14 @@ Future<void> showInvoiceEditor(
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
                 // no money. A failure is said out loud; the invoice
-                // itself is saved either way.
-                if (pickedTravellers.isNotEmpty) {
+                // itself is saved either way. One whose line was
+                // deleted before the save is not used by it.
+                final used =
+                    travellersStillOnLines(pickedTravellers, doc.items);
+                if (used.isNotEmpty) {
                   try {
                     await container.read(travellerListApiProvider).postUse(
-                          pickedTravellers,
+                          used,
                           invoice: docNumber,
                           booking: doc.bookingNumber,
                           service: serviceCategoryLabel(doc.dept),
@@ -4427,6 +4430,33 @@ bool travellerAlreadyBilled(
     return parts.contains(n) &&
         (p.isEmpty || !parts.any((x) => x.startsWith('passport ')));
   });
+}
+
+/// Those of [picked] who are still on a line of the invoice, each once:
+/// in its title, or in what the form or the pick wrote under it. A line
+/// that was deleted, or written over without him, does not bill him.
+List<ListedTraveller> travellersStillOnLines(
+    Iterable<ListedTraveller> picked, List<InvoiceItem> items) {
+  final words = <String>[];
+  for (final i in items) {
+    // The line of one traveller has his passport on a row of its own: it
+    // goes with his name, so that nobody of the same name is taken for him.
+    final passport = [
+      for (final d in i.details)
+        if (d.label == 'Passport no.') ' · Passport ${d.value}',
+    ].join();
+    // A box of names has one on each line.
+    for (final text in [i.title, for (final d in i.details) d.value]) {
+      words.addAll([for (final x in text.split('\n')) '$x$passport']);
+    }
+  }
+  final told = <String>{};
+  return [
+    for (final t in picked)
+      if (travellerAlreadyBilled(words, t.name, t.passportNumber) &&
+          told.add(t.id))
+        t,
+  ];
 }
 
 /// "Name, passport" on each line, as typed by staff.
