@@ -299,6 +299,13 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
           if (profit || i != _sellingColumn) _headers[i],
       ];
 
+  /// The bills the Total adds up. A bill that was corrected or voided
+  /// stays in the list, but the vendor is no longer owed it.
+  static List<VendorBill> _standing(List<VendorBill> rows) => [
+        for (final v in rows)
+          if (v.status != 'Reversed' && v.status != 'Cancelled') v,
+      ];
+
   List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
         for (final row in [
           for (final v in rows)
@@ -312,11 +319,17 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
             ],
           [
             'Total', '', '',
-            '${sellingOnce(rows)}',
-            '', profit ? kSellingTotalNote : '', '', '', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '${sellingOnce(_standing(rows))}',
+            '',
+            [
+              if (profit) kSellingTotalNote,
+              if (_standing(rows).length < rows.length)
+                'Reversed and cancelled bills left out',
+            ].join('. '),
+            '', '', '', '',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.remainingPkr)}',
             '', '', '',
           ],
         ])

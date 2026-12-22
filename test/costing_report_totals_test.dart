@@ -281,4 +281,28 @@ void main() {
     expect(x.total['Selling (PKR)'], 940000);
     expect(x.total['Service'], 'Selling: each sale once, before discount');
   });
+
+  // Every correction of a cost leaves the old bill in the ledger as
+  // Reversed: added up, the vendor is owed the same money twice.
+  for (final (who, me, rows) in [
+    ('the CEO', _ceo, [..._standing, ..._gone]),
+    ('a costing clerk', _clerk,
+        [for (final r in [..._standing, ..._gone]) _withoutSale(r)]),
+  ]) {
+    testWidgets('$who: the bills sheet lists reversed and cancelled bills, '
+        'its Total leaves them out', (t) async {
+      await show(t, const VendorBillTrailDialog(), me, rows);
+      final x = await excel(t, 'bill-trail-excel');
+      expect([for (final r in x.rows) r['Status']],
+          containsAll(['Reversed', 'Cancelled']));
+      expect(x.rows, hasLength(11));
+      expect(x.total['Cost (PKR)'], 720000);
+      expect(x.total['Allocated (PKR)'], 716000);
+      expect(x.total['Left (PKR)'], 4000);
+      expect(x.total['Selling (PKR)'], me == _ceo ? 940000 : null);
+      expect(x.total['Service'],
+          '${me == _ceo ? 'Selling: each sale once, before discount. ' : ''}'
+          'Reversed and cancelled bills left out');
+    });
+  }
 }
