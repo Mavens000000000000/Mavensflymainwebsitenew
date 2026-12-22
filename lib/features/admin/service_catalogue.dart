@@ -126,8 +126,8 @@ class _State extends ConsumerState<ServiceCatalogueSection> {
         final result = await sharePdf(bytes, title, text: text);
         if (result != PdfShareResult.unsupported) return;
         await deliverPdf(bytes, title);
-        showRootSnack('The brochure PDF is in your downloads. Attach it in '
-            'the WhatsApp chat that is opening.');
+        showRootSnack('The brochure PDF download has started. Attach it '
+            'from your downloads in the WhatsApp chat that is opening.');
         await launchUrl(Uri.parse(quotationWhatsAppUrl(text: text)),
             mode: LaunchMode.externalApplication);
       }, label: 'brochure');

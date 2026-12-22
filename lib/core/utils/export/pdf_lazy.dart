@@ -89,8 +89,9 @@ abstract final class LazyPdf {
   /// A press that silently does nothing for a second reads as a broken
   /// button, and on a slow connection the deferred part file is not instant.
   ///
-  /// `deliverPdf` replaces "Preparing…" with "Saved …" the moment the file
-  /// lands, so the happy path needs nothing here. The failure path does: a
+  /// `deliverPdf` replaces "Preparing…" with "Download started …" the moment
+  /// the browser has the file, so the happy path needs nothing here. The
+  /// failure path does: a
   /// `loadLibrary()` that cannot reach the part file used to leave
   /// "Preparing the PDF…" sitting there for its full twenty seconds and then
   /// vanish, with no document and no explanation.

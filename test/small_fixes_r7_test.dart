@@ -143,8 +143,9 @@ void main() {
       expect(find.text(_preparing), findsNothing);
     });
 
-    _bothWays('a download keeps "Saved …" with Open for its own six seconds',
-        (tester) async {
+    _bothWays(
+        'a download keeps "Download started …" with Open for its own six '
+        'seconds', (tester) async {
       _downloads(tester, work: true);
       final job = Completer<void>();
       bool? finished;
@@ -159,8 +160,10 @@ void main() {
       await _wait(tester, const Duration(seconds: 1));
       expect(finished, isTrue);
       expect(find.text(_preparing), findsNothing);
-      const saved =
-          'Saved Quotation-MFLY-UMR-2026-0007.pdf to your downloads.';
+      // The page cannot see whether the browser finishes a download, so
+      // the words say only that it started (22 Dec).
+      const saved = "Download started: Quotation-MFLY-UMR-2026-0007.pdf. Your "
+          "browser's downloads list shows when it is complete.";
       expect(find.text(saved), findsOneWidget);
       await _wait(tester, const Duration(milliseconds: 1500));
       expect(find.text(saved), findsOneWidget,
@@ -221,7 +224,8 @@ void main() {
     // not come up afterwards for 20 seconds with them held back.
     _bothWays('a job that breaks while "Preparing" waits its turn',
         (tester) async {
-      showRootSnack('Saved Quotation-1.pdf to your downloads.');
+      showRootSnack("Download started: Quotation-1.pdf. Your browser's "
+          'downloads list shows when it is complete.');
       await _wait(tester, const Duration(seconds: 1));
       bool? finished;
       unawaited(runPdfGuarded(() async => throw StateError('no fonts'))
@@ -237,7 +241,8 @@ void main() {
     _bothWays('a download that fails while "Preparing" waits its turn',
         (tester) async {
       _downloads(tester, work: false);
-      showRootSnack('Saved Quotation-1.pdf to your downloads.');
+      showRootSnack("Download started: Quotation-1.pdf. Your browser's "
+          'downloads list shows when it is complete.');
       await _wait(tester, const Duration(seconds: 1));
       bool? finished;
       unawaited(runPdfGuarded(

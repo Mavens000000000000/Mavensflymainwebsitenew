@@ -223,7 +223,7 @@ Future<void> sendOnWhatsapp(BuildContext context,
       context,
       '${why == null ? '' : '$why '}'
       '${opened ? 'WhatsApp is open with the message ready' : 'WhatsApp could not be opened'}'
-      '${pdf == null ? '.' : savesThroughSheet ? '; send $filename from the "Your file is ready" box.' : '; $filename is in your downloads to attach.'}',
+      '${pdf == null ? '.' : savesThroughSheet ? '; send $filename from the "Your file is ready" box.' : '; $filename is being downloaded: attach it from your downloads.'}',
       error: !opened);
 }
 
