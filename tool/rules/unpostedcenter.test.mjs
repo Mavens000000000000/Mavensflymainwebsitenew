@@ -27,16 +27,18 @@ await db.doc('parties/AG1').set({ name: 'Al Noor Travels', type: 'agent', enable
 await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enabled: true });
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
-console.log('\n1. templates carry only what identifies the record');
+console.log('\n1. templates carry what identifies the record and, last, whose account it goes to');
 // Travel and return dates joined the owner's format with the visa
-// travelling dates (owner, 21 Dec, 7af12b1c).
-check('visa: the owner\'s format: name, passport, visa type, gender, travel and return dates', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender', 'Travel date', 'Return date'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male', '2027-01-15', '2027-01-15']]), JSON.stringify(sp.template('visa')));
+// travelling dates (owner, 21 Dec, 7af12b1c). Agent joined every template
+// as its last column, so that nobody writes the agency into the
+// traveller's name (owner, 22 Dec).
+check('visa: the owner\'s format: name, passport, visa type, gender, travel and return dates, and the agent behind them', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender', 'Travel date', 'Return date', 'Agent'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male', '2027-01-15', '2027-01-15', 'AG-0007 or the exact account name']]), JSON.stringify(sp.template('visa')));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
   const own = t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v));
   const read = sp.parseTable(s, [t[0], t[1], own]);
-  check(`${s}: no agent, rate or note column; the example row is filled in, never imported, and a real row under it reads back`,
-    !t[0].some((h) => /agent|sale|amount|note/i.test(h)) && t[1].every((v) => String(v).trim())
+  check(`${s}: no rate or note column, the agent last; the example row is filled in, never imported, and a real row under it reads back`,
+    !t[0].some((h) => /sale|amount|note/i.test(h)) && t[0].indexOf('Agent') === t[0].length - 1 && t[1].every((v) => String(v).trim())
     && read.ok === true && read.rows.length === 1 && read.rows[0].fields.name === 'Zainab Bibi' && !read.rows[0].errors.length,
     JSON.stringify([t, read]).slice(0, 400));
   check(`${s}: a file with only the example row says so`, /only has the template's example row/.test(sp.parseTable(s, [t[0], t[1]]).error || ''));

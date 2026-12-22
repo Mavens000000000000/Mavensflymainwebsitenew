@@ -3242,7 +3242,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, service, label: s.label,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
           type: f.type, required: f.required,
-          need: s.need.includes(f.key) })),
+          need: s.need.flat().includes(f.key) })),
+        // What the lists show, whatever the template carries.
+        columns: sp.columnsOf(service),
         template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
@@ -3473,7 +3475,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /**
    * Checks a sheet and, unless `dryRun`, stores it. A row that fails
    * its checks is stored as Failed with its reasons; a row already
-   * imported is not stored twice.
+   * imported is not stored twice. `accounts` says which account an agent
+   * name on the sheet means ("" for none yet); a real import remembers
+   * it. A name nobody knows, a column nobody reads and whatever else looks
+   * wrong is said in the answer and stops nothing
+   * (functions/posting-import.js).
    */
   app.post("/admin/posting/import", async (req, res, next) => {
     try {
@@ -3488,64 +3494,55 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const parsed = sp.parseTable(service, body.table);
-      if (!parsed.ok) {
-        res.status(400).json({ error: parsed.error });
+      // eslint-disable-next-line global-require
+      const pi = require("../functions/posting-import.js");
+      const sheet = pi.readSheet(service, body.table);
+      if (!sheet.ok) {
+        res.status(400).json({ error: sheet.error });
         return;
       }
-      const [existing, agents] = await Promise.all([
+      const [existing, agents, memory] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
-        postingAgents()]);
-      const have = new Map(existing.docs.map((d) => [d.id, d.data() || {}]));
-      const agentByName = new Map(agents.map((a) => [a.name.toLowerCase(), a]));
+        postingAgents(), pi.readMemory(db)]);
+      // Whose account each name means. Chosen by hand it may be a direct
+      // customer's too, as when rows are allocated; those are read only
+      // when it is.
+      const names = sheet.rows.map((r) => r.fields.agent);
+      const choices = pi.choicesOf(body.accounts);
+      const others = pi.namesOthers(names, { parties: agents,
+        remembered: memory.agents, choices }) ? await postingCustomers() : [];
+      const accounts = pi.accountsNamed(names, { choices,
+        parties: [...agents, ...others],
+        find: pi.accountFinder(agents, memory.agents, others) });
+      const chosen = [...accounts.values()].filter((a) => a.how === "chosen");
+      const gone = chosen.find((a) => !a.party);
+      if (gone) {
+        res.status(400).json({ error: `The account chosen for "${gone.sheet}" ` +
+          "is not on the list any more. Choose it again." });
+        return;
+      }
       const at = new Date().toISOString();
       const batch = `B${at.replace(/\D/g, "").slice(0, 14)}${
         Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const source = sp.clip(body.source, 120);
-      const preview = [];
-      const writes = [];
-      const count = { total: parsed.rows.length, valid: 0, invalid: 0,
-        duplicates: 0 };
-      for (const r of parsed.rows) {
-        const errors = [...r.errors];
-        if (r.duplicate) errors.push("This row is in the file twice.");
-        let already = "";
-        // A failed row is the same row when the same sheet comes again.
-        const id = r.key && !r.duplicate ? sp.rowId(service, r.key)
-          : sp.rowId(service, `failed|${r.duplicate ? "dup|" : ""}${
-            JSON.stringify(r.fields)}`);
-        if (have.has(id)) {
-          const old = have.get(id);
-          already = old.posting && old.posting.invoice
-            ? `Already imported and posted (${old.posting.invoice}).`
-            : old.state === "imported" ? "Already imported."
-              : "Already imported, and still failed.";
-        }
-        have.set(id, { state: errors.length ? "failed" : "imported" });
-        const agent = agentByName.get(String(r.fields.agent || "").toLowerCase());
-        const state = errors.length ? "failed" : "imported";
-        if (already) count.duplicates++;
-        else if (errors.length) count.invalid++;
-        else count.valid++;
-        preview.push({ line: r.line, fields: r.fields, errors, already,
-          agentName: agent ? agent.name : "" });
-        if (already) continue;
-        writes.push([db.collection("postingRows").doc(id), {
-          service, batch, line: r.line, key: r.key, fields: r.fields,
-          errors, state, source,
-          agentId: agent && state === "imported" ? agent.id : "",
-          agentName: agent && state === "imported" ? agent.name : "",
-          ...(agent && state === "imported"
-            ? { allocatedBy: who.email, allocatedAt: at } : {}),
-          importedBy: who.email, importedAt: at, posting: null }]);
-      }
+      const { count, rows, writes } = pi.importRows({ service, sheet,
+        docs: existing.docs.map((d) => ({ id: d.id, row: d.data() || {} })),
+        accounts, agencies: pi.agencyNames(agents, accounts, memory.agents),
+        who, at, batch, source });
+      const answer = { count,
+        accounts: [...accounts.values()].map(pi.publicAccount),
+        unread: sheet.unread,
+        notes: [...pi.severalNotes(accounts), ...sheet.notes],
+        columns: sp.columnsOf(service).table, rows };
       if (body.dryRun === true) {
-        res.status(200).json({ ok: true, dryRun: true, count, rows: preview });
+        res.status(200).json({ ok: true, dryRun: true, ...answer });
         return;
       }
       for (let i = 0; i < writes.length; i += 400) {
         const b = db.batch();
-        for (const [ref, data] of writes.slice(i, i + 400)) b.set(ref, data);
+        for (const [id, data] of writes.slice(i, i + 400)) {
+          b.set(db.collection("postingRows").doc(id), data);
+        }
         // eslint-disable-next-line no-await-in-loop
         await b.commit();
       }
@@ -3554,10 +3551,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         by: who.email, byName: who.name, at, ...count });
       b.set(db.collection("activity").doc(), { user: who.email,
         action: `${sp.serviceOf(service).label} sheet imported`,
-        detail: `${source || "file"}: ${count.valid} valid, ${count.invalid} failed, ${count.duplicates} already imported (${batch})`,
+        detail: `${source || "file"}: ${count.valid} valid, ${count.invalid} failed, ${count.duplicates} already imported (${batch})${
+          chosen.length ? `; chosen by hand: ${chosen.slice(0, 20).map((a) =>
+            `"${a.sheet}" is ${a.party.name}`).join(", ")}` : ""}`,
         at, module: "posting" });
       await b.commit();
-      res.status(200).json({ ok: true, batch, count, rows: preview });
+      // The rows are stored: a memory that cannot be written now is only
+      // asked for again on the next sheet.
+      await pi.remember(db, who, at, { agents: chosen }).catch((e) =>
+        log.warn("posting import: the chosen accounts were not remembered",
+          { batch, error: String((e && e.message) || e) }));
+      res.status(200).json({ ok: true, batch, ...answer });
     } catch (e) {
       next(e);
     }

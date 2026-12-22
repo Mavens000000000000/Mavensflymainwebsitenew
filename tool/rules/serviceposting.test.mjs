@@ -241,9 +241,10 @@ console.log('\n2. import, allocate, post, pay');
   check('an Umrah sheet is read: one good pilgrim, one refused for no package',
     good.length === 1 && (u.rows || []).length === 2, JSON.stringify(u).slice(0, 300));
   const t = sp.parseTable('tour', [sp.template('tour')[0],
-    ['Sana Rauf', 'Turkey', '2027-02-01', '2027-02-08', '2', '', '', 'Al Noor Travels', '380000', '']]);
+    ['Sana Rauf', 'ZZ0000001', 'Turkey', '2027-02-01', '2027-02-08', '2', 'Al Noor Travels']]);
   check('a tour row under the template headings reads with no error',
-    (t.rows || []).length === 1 && !((t.rows[0].errors || []).length), JSON.stringify(t).slice(0, 300));
+    (t.rows || []).length === 1 && !((t.rows[0].errors || []).length) && t.rows[0].fields.destination === 'Turkey'
+      && t.rows[0].fields.passengers === 2 && t.rows[0].fields.agent === 'Al Noor Travels', JSON.stringify(t).slice(0, 300));
   check('both post to their own sales account',
     sp.SERVICES.umrah.dept === 'umrah' && sp.SERVICES.tour.dept === 'tours');
 }
@@ -278,8 +279,8 @@ console.log('\ngender in the visa import (owner format, 19 Dec)');
   const keep = sp.parseTable('visa', [t[0], t[1], ['Sara Khan', 'CD7654321', 'Visit', 'F']]);
   check('the example row left in the sheet is not imported; the real row is',
     keep.ok && keep.rows.length === 1 && keep.rows[0].fields.name === 'Sara Khan' && keep.rows[0].fields.gender === 'Female');
-  const real = sp.parseTable('transport', [sp.template('transport')[0], ['Muhammad Ali', 'Jeddah Airport', 'Makkah hotel', '2027-01-15']]);
-  check('a real Muhammad Ali on the same transfer as the example is imported (the example is marked "(example)")', real.ok && real.rows.length === 1);
+  const real = sp.parseTable('transport', [sp.template('transport')[0], ['Muhammad Ali', '2027-01-15', '14:30', 'Jeddah Airport', 'Makkah hotel', 'Bus', '4', '']]);
+  check('a real Muhammad Ali on the same transfer as the example is imported (the example is marked "(example)")', real.ok && real.rows.length === 1 && !real.rows[0].errors.length);
   const tk = sp.template('ticket');
   check('the example is still skipped when Excel rewrote its ticket number as 1.57235E+12',
     /only has the template's example row/.test(sp.parseTable('ticket', [tk[0], [tk[1][0], tk[1][1], tk[1][2], '1.57235E+12', tk[1][4]]]).error || ''));

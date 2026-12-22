@@ -66,6 +66,34 @@ function money(raw) {
   return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) / 100 : null;
 }
 
+/** Rupees as a sheet writes them; then other money, by its code. */
+const RUPEES = /(^|[^a-z])(pkr|rs|rupees?)([^a-z]|$)|₨|روپ/i;
+const OTHER_MONEY = [
+  ["INR", /(^|[^a-z])(inr|indian)([^a-z]|$)|₹/i],
+  ["SAR", /(^|[^a-z])(sar|sr|riyals?)([^a-z]|$)|﷼|ر\.\s?س|ریال|ريال/i],
+  ["AED", /(^|[^a-z])(aed|dhs?|dirhams?)([^a-z]|$)|د\.\s?إ/i],
+  ["USD", /(^|[^a-z])(usd|dollars?)([^a-z]|$)|\$/i],
+  ["EUR", /(^|[^a-z])(eur|euros?)([^a-z]|$)|€/i],
+  ["GBP", /(^|[^a-z])(gbp|pounds?)([^a-z]|$)|£/i],
+  ...["QAR", "OMR", "KWD", "BHD", "TRY", "MYR", "THB", "CNY", "CAD", "AUD",
+    "SGD", "IDR", "EGP", "JOD", "AZN", "GEL", "LKR", "BDT", "JPY", "CHF"]
+    .map((c) => [c, new RegExp(`(^|[^a-z])${c}([^a-z]|$)`, "i")])];
+
+/** The currency a cell names: "SAR", "PKR", or "" when it names none. */
+function currencyIn(raw) {
+  const s = clip(raw, 200);
+  const [code] = OTHER_MONEY.find(([, says]) => says.test(s)) || [];
+  return code || (RUPEES.test(s) ? "PKR" : "");
+}
+
+/** Why the cell [v] of [label] is no rupee amount, in words. */
+function notRupees(label, v) {
+  const c = currencyIn(v);
+  return !c || c === "PKR" ? `${label} "${v}" is not an amount.`
+    : `${label.replace(" (PKR)", "")} "${v}" is not a rupee amount. Write ` +
+      `rupees only here; a price in ${c} is typed when posting.`;
+}
+
 const F = (key, label, type, aliases, required = false) =>
   ({ key, label, type, required, aliases: [norm(label), ...aliases] });
 
@@ -75,7 +103,22 @@ const SALE = F("salePkr", "Sale amount (PKR)", "money", ["sale", "saleamount",
   "amount", "price", "sellingprice", "salepkr", "fare", "total", "rate"]);
 const NOTE = F("note", "Note", "text", ["notes", "remarks", "remark"]);
 
-/** Each service: its ledger department, its columns, what makes a row unique. */
+/** The parts that are there, with one space between them. */
+const spaced = (...parts) => parts.map((x) => clip(x, 200)).filter(Boolean)
+  .join(" ");
+
+/**
+ * Each service: its ledger department, its columns, what makes a row unique.
+ *
+ * `fields`: every column that is read, whatever the sheet calls it. Their
+ * order is part of the identity of a Failed row (posting-import.js), so a
+ * new one is marked `added` and never changes who an old row is.
+ * `compared`: read as well, but only to check the others.
+ * `template`: the sheet staff download, in this order; Agent stands last,
+ * so that nobody writes the agency into the traveller's name.
+ * `need`: "To fill in later"; of a pair one is enough.
+ * `table`, `line`: what the lists show of a row (see [columnsOf]).
+ */
 const SERVICES = {
   visa: {
     label: "Visa", dept: "visas", category: "Visa", noun: "traveller",
@@ -111,9 +154,11 @@ const SERVICES = {
     // visa, male or female. Nationality, expiry and country are still
     // read when a sheet carries them, and otherwise filled in later.
     template: ["name", "passportNumber", "visaType", "gender",
-      "travelDate", "returnDate"],
+      "travelDate", "returnDate", "agent"],
     need: ["nationality", "passportExpiry", "country", "gender",
       "travelDate"],
+    table: ["name", "passportNumber", "visaType", "gender", "travelDate"],
+    line: ["passportNumber", "visaType"],
     key: (f) => `${f.passportNumber}|${f.visaType.toLowerCase()}`,
     // "Umrah Visa" is not "Umrah Visa visa".
     title: (f) => `${/visa\s*$/i.test(String(f.visaType)) ? f.visaType : `${f.visaType} visa`} — ${f.name}`,
@@ -139,12 +184,15 @@ const SERVICES = {
       F("baggage", "Baggage", "text", ["luggage"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "passportNumber", "pnr", "ticketNumber", "sector"],
-    need: ["pnr", "airline", "sector", "travelDate"],
+    template: ["name", "passportNumber", "pnr", "ticketNumber", "airline",
+      "sector", "travelDate", "agent"],
+    need: [["pnr", "ticketNumber"], "airline", "sector", "travelDate"],
+    table: ["name", "passportNumber", "pnr", "ticketNumber", "sector"],
+    line: ["pnr", "ticketNumber", "sector", "travelDate"],
     key: (f) => f.ticketNumber
       ? `t:${f.ticketNumber.replace(/\s/g, "")}`
       : `${f.pnr.toUpperCase()}|${f.name.toLowerCase()}|${f.travelDate}`,
-    title: (f) => `Air ticket ${f.sector} — ${f.name}`,
+    title: (f) => `${spaced("Air ticket", f.sector)} — ${f.name}`,
   },
   hotel: {
     label: "Hotel", dept: "hotels", category: "Hotel", noun: "booking",
@@ -162,12 +210,21 @@ const SERVICES = {
         "confirmationno", "hcn", "bookingreference"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "hotel", "checkIn", "checkOut", "confirmationNumber"],
+    // Nights follow from the two dates. A sheet's own figure is only held
+    // against them, so it is no field of its own.
+    compared: [F("nights", "Nights", "int", ["night", "noofnights",
+      "numberofnights", "totalnights"])],
+    template: ["name", "hotel", "city", "checkIn", "checkOut", "rooms",
+      "guests", "roomType", "confirmationNumber", "agent"],
     need: ["city", "checkIn", "checkOut"],
+    table: ["name", "hotel", "checkIn", "checkOut", "confirmationNumber"],
+    line: ["hotel", "checkIn", "checkOut", "nights", "rooms", "guests"],
     key: (f) => f.confirmationNumber
       ? `c:${f.confirmationNumber.toUpperCase()}`
       : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
-    title: (f) => `${f.hotel}, ${f.city} — ${f.name}`,
+    title: (f) => `${[f.hotel, f.city].filter(Boolean).join(", ")} — ${f.name}`,
+    // How a line without a city was written until 22 December.
+    titleWas: (f) => `${f.hotel}, ${f.city} — ${f.name}`,
   },
   transport: {
     label: "Transport", dept: "transport", category: "Transport",
@@ -186,11 +243,17 @@ const SERVICES = {
       F("supplier", "Supplier", "text", ["vendor", "transporter"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "pickup", "dropoff", "date"],
+    template: ["name", "date", "time", "pickup", "dropoff", "vehicle",
+      "passengers", "agent"],
     need: ["pickup", "dropoff", "vehicle", "date"],
+    table: ["name", "date", "time", "pickup", "dropoff"],
+    line: ["date", "time", "pickup", "dropoff"],
     key: (f) => [f.name, f.date, f.time, f.pickup, f.dropoff]
       .map((s) => String(s).toLowerCase()).join("|"),
-    title: (f) => `${f.vehicle} ${f.pickup} to ${f.dropoff} — ${f.name}`,
+    title: (f) => `${spaced(f.vehicle, f.pickup, f.dropoff && "to",
+      f.dropoff) || "Transport"} — ${f.name}`,
+    // How a line with a gap in its route was written until 22 December.
+    titleWas: (f) => `${f.vehicle} ${f.pickup} to ${f.dropoff} — ${f.name}`,
   },
   umrah: {
     label: "Umrah & Hajj", dept: "umrah", category: "Umrah & Hajj",
@@ -204,6 +267,7 @@ const SERVICES = {
         "hajjpackage", "group"], true),
       F("travelDate", "Travel date", "date", ["departure", "departuredate",
         "date"]),
+      { ...F("returnDate", "Return date", "date", ["return"]), added: true },
       F("nights", "Nights", "int", ["days", "duration"]),
       F("makkahHotel", "Makkah hotel", "text", ["makkah", "hotelmakkah"]),
       F("madinahHotel", "Madinah hotel", "text", ["madinah", "madina",
@@ -212,8 +276,20 @@ const SERVICES = {
       F("supplier", "Supplier", "text", ["vendor"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "passportNumber", "package"], need: ["travelDate"],
-    key: (f) => `${String(f.passportNumber).toUpperCase()}|${f.travelDate}`,
+    template: ["name", "passportNumber", "package", "travelDate",
+      "returnDate", "nights", "makkahHotel", "madinahHotel", "roomType",
+      "agent"],
+    example: { returnDate: "2027-01-29" },
+    need: ["travelDate"],
+    table: ["name", "passportNumber", "package", "travelDate", "nights"],
+    line: ["package", "travelDate"],
+    // Without a travel date the package tells one trip of a pilgrim from
+    // the next. Until 22 December nothing did, and his second trip read
+    // "Already imported": [keyWas] is how those rows are found again.
+    key: (f) => `${String(f.passportNumber).toUpperCase()}|${f.travelDate ||
+      `p:${flat(f.package)}`}`,
+    keyWas: (f) => `${String(f.passportNumber).toUpperCase()}|${f.travelDate}`,
+    sameWas: (stored, f) => flat(stored.package) === flat(f.package),
     title: (f) => `${f.package} — ${f.name}`,
   },
   tour: {
@@ -232,8 +308,13 @@ const SERVICES = {
       F("supplier", "Supplier", "text", ["vendor"]),
       AGENT, SALE, NOTE,
     ],
-    template: ["name", "passportNumber", "destination"],
+    template: ["name", "passportNumber", "destination", "travelDate",
+      "returnDate", "passengers", "agent"],
+    example: { returnDate: "2027-01-22" },
     need: ["travelDate"],
+    table: ["name", "passportNumber", "destination", "travelDate",
+      "passengers"],
+    line: ["destination", "travelDate"],
     key: (f) => [f.name, f.destination, f.travelDate]
       .map((x) => String(x).toLowerCase()).join("|"),
     title: (f) => `${f.destination} tour — ${f.name}`,
@@ -254,24 +335,50 @@ const EXAMPLE = {
   checkIn: "2027-01-15", checkOut: "2027-01-20",
   pickup: "Jeddah Airport", dropoff: "Makkah hotel",
   package: "15 days Umrah", destination: "Turkey",
+  airline: "Sample Air", city: "Makkah", rooms: "2", guests: "4",
+  roomType: "Double", time: "14:30", vehicle: "Bus", passengers: "4",
+  nights: "14", makkahHotel: "Sample Tower Makkah",
+  madinahHotel: "Sample Plaza Madinah",
+  agent: "AG-0007 or the exact account name",
 };
 const EXAMPLE_BY_TYPE = { text: "", passport: "AB1234567",
   date: "2027-01-15", money: "45000", int: "1", gender: "Male" };
-const exampleOf = (f) => EXAMPLE[f.key] != null ? EXAMPLE[f.key]
-  : EXAMPLE_BY_TYPE[f.type];
+const exampleOf = (s, f) => [(s.example || {})[f.key], EXAMPLE[f.key],
+  EXAMPLE_BY_TYPE[f.type]].find((x) => x != null);
 
 /**
- * The header row and one example row of a service's template: only
- * what identifies the record. Rates, agents, vendors and the rest are
- * completed in the console before posting; a sheet that carries more
- * columns is still read. The example row is never imported (see
- * [isExampleRow]), so a sheet that keeps it imports only its own rows.
+ * The header row and one example row of a service's template: what
+ * identifies the record and, last, whose account it goes to. Rates,
+ * vendors and costs are completed in the console before posting; a sheet
+ * that carries more columns is still read. The example row is never
+ * imported (see [isExampleRow]), so a sheet that keeps it imports only its
+ * own rows.
  */
 function template(service) {
   const s = serviceOf(service);
   if (!s) return [];
   const cols = s.template.map((k) => s.fields.find((f) => f.key === k));
-  return [cols.map((f) => f.label), cols.map(exampleOf)];
+  return [cols.map((f) => f.label), cols.map((f) => exampleOf(s, f))];
+}
+
+/**
+ * What the lists show of a row of [service], each { key, label, type }:
+ * `table` in the main table and the check window, `wide` on View More,
+ * `line` in the second line of a row in the posting window. Not the
+ * template: a longer sheet does not make a longer table. The nights of a
+ * stay are shown, but never typed.
+ */
+function columnsOf(service) {
+  const s = serviceOf(service);
+  if (!s) return { table: [], wide: [], line: [] };
+  const known = [...s.fields, ...(s.compared || [])];
+  const show = (keys) => keys.map((k) => known.find((f) => f.key === k))
+    .map((f) => ({ key: f.key, label: f.label, type: f.type }));
+  // Agent has a column of its own on every list.
+  const wide = s.template.filter((k) => k !== "agent");
+  const out = wide.indexOf("checkOut") + 1;
+  if (out) wide.splice(out, 0, "nights");
+  return { table: show(s.table), wide: show(wide), line: show(s.line) };
 }
 
 /**
@@ -286,18 +393,25 @@ function isExampleRow(service, fields) {
   if (!s) return false;
   const name = String(f.name == null ? "" : f.name).trim().toLowerCase();
   if (name) return name === EXAMPLE_NAME.toLowerCase();
-  const filled = s.fields.map((x) => String(f[x.key] == null ? "" : f[x.key]).trim())
+  // Those templates had no column that was added since.
+  const filled = s.fields.filter((x) => !x.added)
+    .map((x) => String(f[x.key] == null ? "" : f[x.key]).trim())
     .filter((v) => v && v !== "0");
   return filled.length > 0 &&
     filled.every((v) => v === "AB1234567" || v === "2027-01-15");
 }
 
-/** Labels of what must still be filled in before a row can be posted. */
+/**
+ * Labels of what is still to be filled in on a row; it never holds a
+ * posting back. Of a pair one is enough: "PNR or Ticket number".
+ */
 function missingOf(service, fields) {
   const s = serviceOf(service);
   const f = fields || {};
-  return s ? s.need.filter((k) => !String(f[k] == null ? "" : f[k]).trim())
-    .map((k) => s.fields.find((x) => x.key === k).label) : [];
+  return s ? s.need.map((k) => [k].flat())
+    .filter((keys) => keys.every((k) => !clip(f[k], 200)))
+    .map((keys) => keys.map((k) => s.fields.find((x) => x.key === k).label)
+      .join(" or ")) : [];
 }
 
 const GENDER = {
@@ -331,7 +445,7 @@ function cleanField(field, raw) {
   if (field.type === "money") {
     const n = money(v);
     return n == null
-      ? { value: 0, error: `${field.label} "${v}" is not an amount.` }
+      ? { value: 0, error: notRupees(field.label, v) }
       : { value: n };
   }
   if (field.type === "int") {
@@ -373,12 +487,32 @@ function cleanRow(service, values) {
   return { fields, errors };
 }
 
+/** Every column a sheet of service [s] may have, by any of its names. */
+const columnsRead = (s) => [...s.fields, ...(s.compared || [])];
+
+/** Which column of the heading row [head] is which: { key: index }. */
+function headingsAt(service, head) {
+  const at = {};
+  (Array.isArray(head) ? head : []).forEach((h, i) => {
+    const n = norm(h);
+    for (const f of columnsRead(serviceOf(service))) {
+      if (at[f.key] == null && f.aliases.includes(n)) at[f.key] = i;
+    }
+  });
+  return at;
+}
+
 /**
  * Reads a sheet (first row = column names) for [service]. Every row
- * comes back, valid or not, with its sheet row number and its errors;
- * a row repeated inside the file is marked `duplicate`.
+ * comes back, valid or not, with its sheet row number, its errors and its
+ * notes (what is worth a look and holds nothing back); a row repeated
+ * inside the file is marked `duplicate`. `at` is where each column stood.
+ *
+ * [prepare] is an import's own reading of a row, before it is checked:
+ * it is given the cells by name and the whole line, may change the cells,
+ * and returns its notes.
  */
-function parseTable(service, table) {
+function parseTable(service, table, prepare) {
   const s = serviceOf(service);
   if (!s) return { ok: false, error: "Unknown service." };
   const t = Array.isArray(table) ? table : [];
@@ -389,13 +523,7 @@ function parseTable(service, table) {
     return { ok: false, error:
       `At most ${MAX_ROWS} rows in one file. Split the file.` };
   }
-  const at = {};
-  (Array.isArray(t[0]) ? t[0] : []).forEach((h, i) => {
-    const n = norm(h);
-    for (const f of s.fields) {
-      if (at[f.key] == null && f.aliases.includes(n)) at[f.key] = i;
-    }
-  });
+  const at = headingsAt(service, t[0]);
   const missing = s.fields.filter((f) => f.required && at[f.key] == null);
   if (missing.length) {
     return { ok: false, error:
@@ -408,25 +536,28 @@ function parseTable(service, table) {
     const line = Array.isArray(t[r]) ? t[r] : [];
     if (!line.some((c) => clip(c, 5))) continue;
     const values = {};
-    for (const f of s.fields) {
+    for (const f of columnsRead(s)) {
       values[f.key] = at[f.key] == null ? "" : line[at[f.key]];
     }
-    const { fields, errors } = cleanRow(service, values);
-    if (isExampleRow(service, fields)) {
+    // The example is known by what stands in it, whatever is made of that.
+    if (isExampleRow(service, cleanRow(service, values).fields)) {
       examples++;
       continue;
     }
+    const said = prepare ? prepare(values, line) : [];
+    const { fields, errors, notes = [] } = cleanRow(service, values);
     const key = errors.length ? "" : s.key(fields);
     const duplicate = !!key && seen.has(key);
     if (key) seen.add(key);
-    rows.push({ line: r + 1, fields, errors, key, duplicate });
+    rows.push({ line: r + 1, fields, errors, notes: [...said, ...notes],
+      key, duplicate });
   }
   if (!rows.length) {
     return { ok: false, error: examples
       ? "The file only has the template's example row. Add your own rows under the heading row."
       : "The file has no rows." };
   }
-  return { ok: true, rows,
+  return { ok: true, rows, at,
     columns: s.fields.filter((f) => at[f.key] != null).map((f) => f.key) };
 }
 
@@ -992,8 +1123,10 @@ function syncDecisions(rows, invoice, opts) {
   }
   const titlesOf = (x) => {
     const s = serviceOf(x.row.service);
-    return [s ? String(s.title(x.row.fields || {})).slice(0, 200) : "",
-      x.row.posting.lineTitle].map(flat).filter(Boolean);
+    // Its title now, and as it was written on lines posted before.
+    return [...(s ? [s.title, s.titleWas] : []).filter(Boolean)
+      .map((title) => title(x.row.fields || {}).slice(0, 200)),
+    x.row.posting.lineTitle].map(flat).filter(Boolean);
   };
   for (const x of free()) {
     for (const title of titlesOf(x)) {
@@ -1340,6 +1473,10 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     travel: { ...datesOf(r),
       returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
+    // Worth a look since the import; never a reason to hold it back. That
+    // the sheet's price was not taken is settled by a price.
+    notes: (Array.isArray(r.notes) ? r.notes : [])
+      .filter((n) => !(rate > 0 && /^Sale /.test(n))),
     // For the next posting of an entry that is not posted: the price in
     // another currency behind its rate, and its Description.
     pricedAt: pricedAt(r), description: r.posting ? "" : r.description || "",
@@ -1409,8 +1546,10 @@ function deleteDecisions(entries, who) {
   return { go, stay };
 }
 
-module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
-  sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
+module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template, columnsOf,
+  norm,
+  sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
+  rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withOverrides, summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
