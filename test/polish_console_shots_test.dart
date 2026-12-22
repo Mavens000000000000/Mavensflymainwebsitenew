@@ -1,0 +1,751 @@
+// Console polish audit, area 5 (22 Dec 2026): the entrance, the shell,
+// the dashboard, Settings, User Management, notifications, Website
+// Leads and CRM Insights, each on a laptop (1280) and a phone (390),
+// with their dialogs, in pictures.
+//
+// Every scene is pumped with fake providers and made-up people (ZZ
+// names, example.test addresses), laid out in the real Inter, and must
+// finish with no layout exception. Pictures go under
+// build/test-output/polish/area5/<scene>-<stage>-<width>.png, where
+// <stage> is POLISH_STAGE (default 'after'). With POLISH_STAGE=before
+// the pictures are taken and the overflow check is only reported, so
+// the broken state can be photographed before it is fixed.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/currency/app_currency.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/net/online_status.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/widgets/offline_bar.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/models/fx.dart';
+import 'package:mavensfly/data/models/rate_table.dart';
+import 'package:mavensfly/data/models/sheet_connection.dart';
+import 'package:mavensfly/data/notifications.dart';
+import 'package:mavensfly/data/rate_table_repo.dart';
+import 'package:mavensfly/data/repositories.dart';
+import 'package:mavensfly/data/sheets/sheets_sync.dart';
+import 'package:mavensfly/features/admin/admin_crm_insights.dart';
+import 'package:mavensfly/features/admin/admin_dashboard.dart';
+import 'package:mavensfly/features/admin/admin_email_ai.dart';
+import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
+import 'package:mavensfly/features/admin/admin_leads.dart';
+import 'package:mavensfly/features/admin/admin_logs.dart';
+import 'package:mavensfly/features/admin/admin_notify_matrix.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/admin_settings.dart';
+import 'package:mavensfly/features/admin/admin_sheets.dart';
+import 'package:mavensfly/features/admin/admin_staff.dart';
+import 'package:mavensfly/features/admin/admin_twilio.dart';
+import 'package:mavensfly/features/admin/admin_wa_vendor_templates.dart';
+import 'package:mavensfly/features/admin/admin_whatsapp_templates.dart';
+import 'package:mavensfly/features/admin/backup_card.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
+import 'package:mavensfly/features/admin/console_help.dart';
+import 'package:mavensfly/features/admin/department_records_card.dart';
+import 'package:mavensfly/features/admin/erase_data_card.dart';
+import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
+import 'package:mavensfly/features/admin/portal/department_portal.dart';
+import 'package:mavensfly/features/admin/staff_access_problem.dart';
+import 'package:mavensfly/features/procurement/desk_metrics.dart';
+
+import 'support/ops_sample_days.dart';
+import 'support/test_output.dart';
+
+// ── People and records: all made up ───────────────────────────────────
+
+final _owner = StaffMember(
+  email: kSuperAdminEmails.first,
+  name: 'ZZ Owner',
+  department: Department.superAdmin,
+  role: 'systemAdmin',
+);
+const _accountant = StaffMember(
+  email: 'zz.accounts@example.test',
+  name: 'ZZ Amna Test',
+  department: Department.accounts,
+);
+
+final _now = DateTime(2026, 12, 22, 11);
+
+List<Lead> _leads() => [
+      for (var i = 0; i < 5; i++)
+        Lead(
+          id: 'zz-lead-$i',
+          kind: i.isEven ? LeadKind.inquiry : LeadKind.booking,
+          name: 'ZZ Lead Person $i',
+          phone: '+92 300 000000$i',
+          summary: 'Umrah, 4 travellers, 14 nights, Makkah and Madinah '
+              'hotels near the Haram, with transport between the cities',
+          dept: i.isEven ? 'sales' : 'umrah',
+          status: LeadStatus.values[i % LeadStatus.values.length],
+          createdAt: _now.subtract(Duration(hours: 3 * i + 1)),
+          raw: {
+            'source': i.isEven ? 'microsoft-ads' : 'excel-import',
+            if (i == 0) 'campaign': 'Ramadan family packages 2027',
+            'service': 'Umrah package with transport',
+            'email': 'zz.lead$i@example.test',
+            'city': 'Lahore',
+            'message': 'We are a family of four. Please quote a 14 night '
+                'package in Ramadan with a hotel close to the Haram and '
+                'airport transfers. Travelling from Lahore.',
+          },
+        ),
+    ];
+
+List<AppNotification> _notifications() => [
+      AppNotification(
+        id: 'n1',
+        title: 'New website lead: ZZ Lead Person 0',
+        body: 'Umrah package with transport, 4 travellers, from Lahore.',
+        type: 'lead',
+        dept: 'sales',
+        at: _now.subtract(const Duration(minutes: 20)),
+        event: 'lead.new',
+        priority: 'high',
+      ),
+      AppNotification(
+        id: 'n2',
+        title: 'Invoice MF-INV-ZZ-0001 is overdue by 12 days',
+        body: 'ZZ Noor Travels owes Rs 250,000 on this invoice.',
+        type: 'invoice',
+        at: _now.subtract(const Duration(hours: 5)),
+        event: 'invoice.overdue',
+        priority: 'urgent',
+      ),
+      AppNotification(
+        id: 'n3',
+        title: 'Backup completed',
+        body: 'The nightly backup finished with 1,204 records.',
+        type: 'system',
+        at: _now.subtract(const Duration(days: 1)),
+        event: 'system.backup',
+        priority: 'normal',
+        readBy: [kSuperAdminEmails.first],
+      ),
+    ];
+
+List<ActivityEntry> _activity() => [
+      for (var i = 0; i < 4; i++)
+        ActivityEntry(
+          id: 'a$i',
+          byEmail: 'zz.sales@example.test',
+          dept: 'sales',
+          action: i.isEven ? 'lead.status' : 'lead.note',
+          summary: 'ZZ Sales marked ZZ Lead Person $i as contacted',
+          at: _now.subtract(Duration(hours: i + 1)),
+        ),
+    ];
+
+Map<String, dynamic> _logRow(int i, {bool failed = false}) => {
+      'id': 'row$i',
+      'at': _now.subtract(Duration(minutes: 7 * i)).toIso8601String(),
+      'deliveredAt': _now.subtract(Duration(minutes: 7 * i)).toIso8601String(),
+      'to': 'zz.person$i@example.test',
+      'subject': 'Your MavensFLY quotation MF-QT-ZZ-000$i',
+      'title': 'Quotation MF-QT-ZZ-000$i sent',
+      'body': 'The quotation was emailed to the customer.',
+      'action': 'sendQuotation',
+      'event': 'quotation.sent',
+      'type': 'quotation',
+      'dept': 'sales',
+      'by': 'zz.sales@example.test',
+      'status': failed ? 'failed' : 'sent',
+      'ok': !failed,
+      'sent': !failed,
+      'failed': failed,
+      'delivered': !failed,
+      'error': failed ? 'Mailbox unavailable (550)' : '',
+      'priority': 'normal',
+      'whatsapp': false,
+      'push': true,
+      'attempts': failed ? 3 : 1,
+    };
+
+List<Map<String, dynamic>> _logRows() =>
+    [for (var i = 0; i < 6; i++) _logRow(i, failed: i == 2)];
+
+List<SheetConnection> _sheets() => [
+      SheetConnection(
+        id: 's1',
+        name: 'ZZ Ramadan leads sheet',
+        sheetUrl: 'https://docs.google.com/spreadsheets/d/zz-sheet-1/edit',
+        sheetId: 'zz-sheet-1',
+        tabName: 'Leads',
+        campaign: 'Ramadan family packages 2027',
+        dept: 'sales',
+        headers: const ['Name', 'Phone', 'Service'],
+        mapping: const {'name': 'Name', 'phone': 'Phone'},
+        lastSyncAt: _now.subtract(const Duration(hours: 2)),
+        importedCount: 42,
+        lastImported: 3,
+        lastSkipped: 1,
+        status: 'ok',
+      ),
+      SheetConnection(
+        id: 's2',
+        name: 'ZZ Visa enquiries',
+        sheetUrl: 'https://docs.google.com/spreadsheets/d/zz-sheet-2/edit',
+        sheetId: 'zz-sheet-2',
+        dept: 'visas',
+        lastError: 'The sheet could not be read: it is not shared with '
+            'the service account.',
+        enabled: false,
+      ),
+    ];
+
+List<Map<String, dynamic>> _vendorTemplates() => [
+      {
+        'id': 't1',
+        'service': 'hotel',
+        'event': 'quoteRequest',
+        'name': 'Hotel quote request',
+        'sid': 'HX000000000000000000000000000000zz',
+        'enabled': true,
+        'check': {'status': 'approved'},
+      },
+      {
+        'id': 't2',
+        'service': 'transport',
+        'event': 'confirmation',
+        'name': 'Transport confirmation',
+        'sid': '',
+        'enabled': false,
+        'check': <String, dynamic>{},
+      },
+    ];
+
+const _notifySettings = <String, dynamic>{
+  'whatsappEnabled': true,
+  'pushEnabled': true,
+  'emailEnabled': true,
+  'ceoWhatsApp': '+92 300 0000000',
+  'mutedTypes': <String>['sheet'],
+  'events': <String, dynamic>{},
+};
+
+const _noDesk = DeskMetrics(
+  byStatus: {},
+  total: 0,
+  quotesReceived: 0,
+  awaitingVendors: 0,
+  available: 0,
+  notAvailable: 0,
+  responseRate: null,
+  medianResponse: null,
+  lowestQuotePkr: 0,
+  highestQuotePkr: 0,
+);
+
+/// Every provider a screen in this area reads, answered from memory.
+// Riverpod does not export the overrides' type by name.
+// ignore: strict_top_level_inference
+_overrides(StaffMember? me) => [
+      staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+      // The sample list minus the record that carries an owner's real
+      // address: nothing real goes into a picture.
+      staffListProvider.overrideWith((ref) => Stream.value([
+            for (final s in sampleStaff())
+              if (!kSuperAdminEmails.contains(s.email)) s
+          ])),
+      confirmedBookingsProvider
+          .overrideWith((ref) => Stream.value(<ConfirmedBooking>[])),
+      invoicesProvider.overrideWith((ref) => Stream.value(<InvoiceDoc>[])),
+      leadsProvider.overrideWith((ref) => AsyncValue.data(_leads())),
+      leadNotesProvider
+          .overrideWith((ref, key) => Stream.value(const <LeadNote>[])),
+      activityProvider.overrideWith((ref) => Stream.value(_activity())),
+      notificationsProvider
+          .overrideWith((ref, me) => Stream.value(_notifications())),
+      notificationSettingsProvider
+          .overrideWith((ref) => Stream.value(_notifySettings)),
+      myNotifyPrefsProvider
+          .overrideWith((ref) => Stream.value(const <String, dynamic>{})),
+      waTemplatesProvider
+          .overrideWith((ref) => Stream.value(const <String, dynamic>{})),
+      vendorWaTemplatesProvider
+          .overrideWith((ref) => Stream.value(_vendorTemplates())),
+      sheetConnectionsProvider.overrideWith((ref) => Stream.value(_sheets())),
+      integrationSettingsProvider
+          .overrideWith((ref) => Stream.value(const <String, dynamic>{})),
+      emailLogProvider.overrideWith((ref) => Stream.value(_logRows())),
+      gatewayJobsProvider.overrideWith((ref) => Stream.value(_logRows())),
+      notificationOutboxProvider
+          .overrideWith((ref) => Stream.value(_logRows())),
+      internalQueueProvider.overrideWith((ref) => Stream.value(_logRows())),
+      deskMetricsProvider.overrideWith((ref) => _noDesk),
+      finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
+      partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+      finAccountsProvider.overrideWith((ref) => Stream.value(<FinAccount>[])),
+      rateTableProvider.overrideWith((ref) => Stream.value(RateTable.empty)),
+      rateHistoryProvider
+          .overrideWith((ref) => Stream.value(const <RateLogEntry>[])),
+      legacyDeskRatesProvider
+          .overrideWith((ref) => Stream.value(FxRates.empty)),
+      paymentSettingsProvider
+          .overrideWith((ref) => Stream.value(const <String, dynamic>{})),
+      currencyRatesProvider
+          .overrideWith((ref) => Stream.value(const <String, double>{})),
+      backupFetchProvider.overrideWithValue(() async => const <int>[]),
+      backupSaveProvider.overrideWithValue((name, bytes) async {}),
+      eraseTradingDataProvider
+          .overrideWithValue(({bool restartNumbers = false}) async => 0),
+      stampRecordDepartmentsProvider.overrideWithValue(
+          ({required bool apply}) async => DeptRecordsReport.fromMap(const {
+                'stamped': 0,
+                'setCount': 0,
+                'leftCount': 0,
+                'set': [],
+                'left': [],
+              })),
+      leadLockLegacyProvider.overrideWith((ref) => Stream.value(false)),
+    ];
+
+// ── The harness ───────────────────────────────────────────────────────
+
+String get _stage => Platform.environment['POLISH_STAGE'] ?? 'after';
+
+Future<void> _loadFonts() async {
+  Future<void> load(String family, String file) async {
+    final loader = FontLoader(family)
+      ..addFont(File('assets/google_fonts/$file')
+          .readAsBytes()
+          .then((b) => ByteData.view(b.buffer)));
+    await loader.load();
+  }
+
+  await load('Inter', 'Inter-Regular.ttf');
+  await load('Roboto', 'Inter-Regular.ttf');
+  await load('Inter_w400', 'Inter-Regular.ttf');
+  await load('Inter_w500', 'Inter-Medium.ttf');
+  await load('Inter_w600', 'Inter-SemiBold.ttf');
+  await load('Inter_w700', 'Inter-Bold.ttf');
+  await loadMaterialIconsFont();
+}
+
+/// Layout exceptions raised while a scene was pumped, by scene.
+final _problems = <String, List<String>>{};
+
+void _window(WidgetTester t, double width, double height) {
+  t.view.physicalSize = Size(width, height);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  // Installed here, inside the test body: the test binding sets its
+  // own handler after setUp has run, so a handler set there is lost.
+  final previous = FlutterError.onError;
+  FlutterError.onError = (details) {
+    _errors.add(details.toString());
+    previous?.call(details);
+  };
+  addTearDown(() {
+    FlutterError.onError = previous;
+    _errors.clear();
+  });
+}
+
+Future<void> _settle(WidgetTester t) async {
+  await t.pump();
+  for (var i = 0; i < 8; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _shot(WidgetTester t, String scene, double width) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')));
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    testOutputFile('polish/area5/$scene-$_stage-${width.toInt()}.png')
+        .writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+/// Every error Flutter reported while the current scene was pumped,
+/// in full (the overflowing widget and the tree it sits in), for the
+/// audit list.
+final _errors = <String>[];
+
+/// Collects the errors of the pumps so far under [scene], writes them
+/// to `build/test-output/polish/area5/log/<scene>.txt` and clears them,
+/// so the next scene starts clean. In the 'before' stage the problems
+/// are only reported; otherwise they fail the test.
+void _check(WidgetTester t, String scene) {
+  final seen = <String>[];
+  for (var e = t.takeException(); e != null; e = t.takeException()) {
+    seen.add(e.toString().split('\n').first);
+  }
+  if (_errors.isNotEmpty) {
+    testOutputFile('polish/area5/log/$scene.txt')
+        .writeAsStringSync(_errors.join('\n\n'));
+  }
+  // Two reports are not layout faults: the debug-only note that a
+  // ListTile inside a decorated panel paints its ink under the panel
+  // (every console list, pre-existing, invisible to staff), and the
+  // Settings tracking card reading Firestore directly, which has no
+  // provider to answer from in a test.
+  final heads = [
+    for (final e in _errors)
+      if (!e.contains('ListTile background color or ink splashes') &&
+          !e.contains('[core/no-app]'))
+        e.split('\n').first.replaceFirst('══╡ ', ''),
+  ];
+  final unknown = heads.isNotEmpty ||
+      (seen.isNotEmpty && _errors.isEmpty);
+  _errors.clear();
+  if (!unknown) return;
+  _problems.putIfAbsent(scene, () => []).addAll(heads);
+  // ignore: avoid_print
+  print('POLISH $scene: ${heads.isEmpty ? seen.join(' | ') : heads.join(' | ')}');
+  if (_stage != 'before') {
+    fail('$scene raised a layout exception: '
+        '${heads.isEmpty ? seen.first : heads.first}');
+  }
+}
+
+Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
+      overrides: _overrides(me ?? _owner),
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: home,
+        ),
+      ),
+    );
+
+/// A page of this area inside a bare console body, as the shell shows it.
+Widget _section(Widget body, {StaffMember? me}) =>
+    _app(Scaffold(body: body), me: me);
+
+/// Opens [open] from a button on an empty page, so a dialog can be
+/// photographed on its own.
+Future<void> _openDialog(WidgetTester t, double width, double height,
+    Future<void> Function(BuildContext) open,
+    {StaffMember? me}) async {
+  _window(t, width, height);
+  await t.pumpWidget(_app(
+    Scaffold(
+      body: Center(
+        child: Builder(
+          builder: (c) => TextButton(
+              onPressed: () => open(c), child: const Text('open')),
+        ),
+      ),
+    ),
+    me: me,
+  ));
+  await t.tap(find.text('open'));
+  await _settle(t);
+}
+
+/// Every dialog has a labelled way out: a Close/Cancel/Done button or
+/// a close icon with a tooltip.
+void _expectWayOut(String scene) {
+  final buttons = find.byWidgetPredicate((w) =>
+      (w is TextButton || w is OutlinedButton || w is FilledButton) &&
+      w is ButtonStyleButton &&
+      w.child is Text &&
+      const ['Close', 'Cancel', 'Done', 'Back']
+          .contains(((w.child as Text).data ?? '').trim()));
+  final icons = find.byWidgetPredicate((w) =>
+      w is IconButton &&
+      (w.tooltip == 'Close' || w.tooltip == 'Cancel'));
+  expect(buttons.evaluate().isNotEmpty || icons.evaluate().isNotEmpty,
+      isTrue,
+      reason: '$scene has no labelled Close');
+}
+
+/// Whether a text was cut short with an ellipsis. [text] is a string or
+/// a finder.
+bool _cut(WidgetTester t, Object text) => t
+    .renderObject<RenderParagraph>(
+        text is Finder ? text : find.text(text as String))
+    .didExceedMaxLines;
+
+const _widths = [1280.0, 390.0];
+double _height(double width) => width > 600 ? 800 : 844;
+
+void main() {
+  setUpAll(() async {
+    await _loadFonts();
+  });
+
+  tearDownAll(() {
+    if (_problems.isEmpty) return;
+    // ignore: avoid_print
+    print('POLISH SUMMARY: ${_problems.length} scene(s) with problems: '
+        '${_problems.keys.join(', ')}');
+  });
+
+  tearDown(() => portalWorkspace.value = null);
+
+  group('entrance', () {
+    for (final w in _widths) {
+      testWidgets('department gateway at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_app(const DepartmentGateway()));
+        await _settle(t);
+        expect(find.text('Choose your department'), findsOneWidget);
+        await _shot(t, 'entrance', w);
+        _check(t, 'entrance-$w');
+      });
+
+      testWidgets('sign-in dialog at $w', (t) async {
+        await _openDialog(
+            t,
+            w,
+            _height(w),
+            (c) => showDialog<void>(
+                context: c,
+                builder: (_) => const DepartmentSignInDialog(
+                    workspace: Workspace.finance)));
+        expect(find.byType(DepartmentSignInDialog), findsOneWidget);
+        await _shot(t, 'entrance-sign-in-dialog', w);
+        _expectWayOut('sign-in dialog');
+        _check(t, 'entrance-sign-in-dialog-$w');
+      });
+
+      testWidgets('department chooser at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(
+            _app(DepartmentChooser(me: _owner, onSignOut: () {})));
+        await _settle(t);
+        expect(find.text('Welcome, ZZ Owner'), findsOneWidget);
+        await _shot(t, 'department-chooser', w);
+        _check(t, 'department-chooser-$w');
+      });
+
+      testWidgets('wrong department at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_app(WrongDepartment(
+            me: _accountant, asked: Workspace.sales, onSignOut: () {})));
+        await _settle(t);
+        await _shot(t, 'wrong-department', w);
+        _check(t, 'wrong-department-$w');
+      });
+
+      testWidgets('staff access problem at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_app(StaffAccessProblem(
+          error: const StaffAccessError('unverified'),
+          email: 'zz.new@example.test',
+          onRetry: () {},
+          sendVerification: () async {},
+          onSignOut: () {},
+        )));
+        await _settle(t);
+        await _shot(t, 'staff-access-problem', w);
+        _check(t, 'staff-access-problem-$w');
+      });
+    }
+  });
+
+  group('shell and dashboard', () {
+    for (final w in _widths) {
+      testWidgets('CEO console at $w', (t) async {
+        _window(t, w, w > 600 ? 800 : 1400);
+        portalWorkspace.value = Workspace.ceo;
+        await t.pumpWidget(_app(const AdminDashboard()));
+        await _settle(t);
+        expect(find.text('Dashboard'), findsWidgets);
+        await _shot(t, 'console-dashboard', w);
+        _check(t, 'console-dashboard-$w');
+
+        if (w <= 600) {
+          // The menu drawer.
+          await t.tap(find.byTooltip('Open navigation'));
+          await _settle(t);
+          await _shot(t, 'console-drawer', w);
+          _check(t, 'console-drawer-$w');
+          await t.tapAt(const Offset(370, 400));
+          await _settle(t);
+        }
+
+        // The notification centre from the bell.
+        await t.tap(find.byTooltip('2 unread notifications'));
+        await _settle(t);
+        const long = 'Invoice MF-INV-ZZ-0001 is overdue by 12 days';
+        expect(find.text(long), findsOneWidget);
+        await _shot(t, 'notification-centre', w);
+        _expectWayOut('notification centre');
+        // The word "Notifications" on one line (it was two letters wide
+        // on a phone), the sentence of a notification not cut short,
+        // and Mark all read still offered.
+        expect(t.getSize(find.text('Notifications')).height, lessThan(32));
+        expect(_cut(t, long), isFalse, reason: 'the title is cut');
+        expect(find.widgetWithText(TextButton, 'Mark all read'),
+            findsOneWidget);
+        _check(t, 'notification-centre-$w');
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(t);
+        _check(t, 'notification-centre-close-$w');
+      });
+
+      testWidgets('shortcuts and updates at $w', (t) async {
+        await _openDialog(t, w, _height(w),
+            (c) => showConsoleHelp(c, const <ConsoleShortcut>[]));
+        expect(find.text('Shortcuts & updates'), findsOneWidget);
+        await _shot(t, 'console-help', w);
+        _expectWayOut('console help');
+        _check(t, 'console-help-$w');
+      });
+
+      testWidgets('offline bar at $w', (t) async {
+        _window(t, w, _height(w));
+        addTearDown(() => onlineStatus.value = true);
+        await t.pumpWidget(RepaintBoundary(
+          key: const ValueKey('shot'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+            builder: (context, child) =>
+                OfflineBarHost(probe: () async => false, child: child!),
+            home: const Scaffold(body: Center(child: Text('page'))),
+          ),
+        ));
+        onlineStatus.value = false;
+        await _settle(t);
+        expect(find.textContaining('You are offline'), findsOneWidget);
+        await _shot(t, 'offline-bar', w);
+        _check(t, 'offline-bar-$w');
+      });
+    }
+  });
+
+  group('settings', () {
+    for (final w in _widths) {
+      testWidgets('Settings at $w', (t) async {
+        _window(t, w, w > 600 ? 2600 : 4200);
+        await t.pumpWidget(_section(const AdminSettingsSection()));
+        await _settle(t);
+        expect(find.text('Settings'), findsWidgets);
+        await _shot(t, 'settings', w);
+        // A card title on one line beside or above its Save button.
+        for (final title in [
+          'Bank Transfer Details',
+          'WhatsApp & Push Notifications',
+          'Website display rates',
+        ]) {
+          expect(t.getSize(find.text(title)).height, lessThan(32),
+              reason: '$title wraps');
+        }
+        _check(t, 'settings-$w');
+      });
+
+      testWidgets('notification matrix at $w', (t) async {
+        await _openDialog(t, w, _height(w), showNotifyMatrix);
+        await _shot(t, 'notify-matrix', w);
+        _expectWayOut('notify matrix');
+        _check(t, 'notify-matrix-$w');
+      });
+
+      testWidgets('my notifications at $w', (t) async {
+        await _openDialog(t, w, _height(w), showMyNotifications);
+        await _shot(t, 'my-notifications', w);
+        _expectWayOut('my notifications');
+        _check(t, 'my-notifications-$w');
+      });
+
+      testWidgets('erase data confirmation at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_section(const SingleChildScrollView(
+            child: EraseDataCard())));
+        await _settle(t);
+        await t.tap(find.byKey(const ValueKey('erase-data-open')));
+        await _settle(t);
+        await _shot(t, 'erase-data-dialog', w);
+        _expectWayOut('erase data');
+        _check(t, 'erase-data-dialog-$w');
+      });
+    }
+  });
+
+  group('system screens', () {
+    final screens = <String, Widget>{
+      'system-logs': const AdminSystemLogs(),
+      'google-sheets': const AdminSheetsSection(),
+      'twilio-setup': const AdminTwilioSetup(),
+      'email-ai-setup': const AdminEmailAiSetup(),
+      'whatsapp-templates': const AdminWhatsAppTemplates(),
+      'vendor-wa-templates': const AdminVendorWaTemplates(),
+      'crm-insights': const AdminCrmInsights(),
+    };
+    for (final w in _widths) {
+      for (final e in screens.entries) {
+        testWidgets('${e.key} at $w', (t) async {
+          _window(t, w, w > 600 ? 1400 : 2400);
+          await t.pumpWidget(_section(e.value));
+          await _settle(t);
+          await _shot(t, e.key, w);
+          // Sentences a phone used to cut short.
+          if (e.key == 'twilio-setup') {
+            expect(_cut(t, find.textContaining('Try WhatsApp')), isFalse,
+                reason: 'the sender helper text is cut');
+          }
+          if (e.key == 'whatsapp-templates') {
+            expect(_cut(t, 'Lead / customer assigned'), isFalse,
+                reason: 'the event name is cut');
+          }
+          _check(t, '${e.key}-$w');
+        });
+      }
+    }
+  });
+
+  group('user management', () {
+    for (final w in _widths) {
+      testWidgets('User Management at $w', (t) async {
+        _window(t, w, w > 600 ? 1200 : 2400);
+        await t.pumpWidget(_section(const AdminStaffSection()));
+        await _settle(t);
+        expect(find.text('User Management'), findsWidgets);
+        await _shot(t, 'user-management', w);
+        _check(t, 'user-management-$w');
+
+        await t.tap(find.text('Create User'));
+        await _settle(t);
+        await _shot(t, 'user-create-dialog', w);
+        _expectWayOut('create user');
+        _check(t, 'user-create-dialog-$w');
+      });
+    }
+  });
+
+  group('website leads', () {
+    for (final w in _widths) {
+      testWidgets('Website Leads at $w', (t) async {
+        _window(t, w, w > 600 ? 1000 : 1800);
+        await t.pumpWidget(_section(const AdminLeadsSection()));
+        await _settle(t);
+        expect(find.text('ZZ Lead Person 0'), findsWidgets);
+        await _shot(t, 'website-leads', w);
+        _check(t, 'website-leads-$w');
+      });
+
+      testWidgets('lead detail at $w', (t) async {
+        final lead = _leads().first;
+        await _openDialog(
+            t,
+            w,
+            _height(w),
+            (c) => showDialog<void>(
+                context: c, builder: (_) => LeadDetailDialog(lead: lead)));
+        expect(find.text('ZZ Lead Person 0'), findsWidgets);
+        await _shot(t, 'lead-detail-dialog', w);
+        _expectWayOut('lead detail');
+        _check(t, 'lead-detail-dialog-$w');
+      });
+    }
+  });
+}
