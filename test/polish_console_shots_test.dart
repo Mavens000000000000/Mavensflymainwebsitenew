@@ -33,6 +33,7 @@ import 'package:mavensfly/data/models/sheet_connection.dart';
 import 'package:mavensfly/data/notifications.dart';
 import 'package:mavensfly/data/rate_table_repo.dart';
 import 'package:mavensfly/data/repositories.dart';
+import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/sheets/sheets_sync.dart';
 import 'package:mavensfly/features/admin/admin_crm_insights.dart';
 import 'package:mavensfly/features/admin/admin_dashboard.dart';
@@ -51,6 +52,7 @@ import 'package:mavensfly/features/admin/admin_whatsapp_templates.dart';
 import 'package:mavensfly/features/admin/backup_card.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/console_help.dart';
+import 'package:mavensfly/features/admin/dashboard/accounts_queue.dart';
 import 'package:mavensfly/features/admin/department_records_card.dart';
 import 'package:mavensfly/features/admin/erase_data_card.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
@@ -308,6 +310,10 @@ _overrides(StaffMember? me) => [
                 'left': [],
               })),
       leadLockLegacyProvider.overrideWith((ref) => Stream.value(false)),
+      postingSummaryProvider.overrideWith((ref) async => const PostingSummary(
+          all: PostingCount(total: 3, posted: 1),
+          services: {},
+          labels: {})),
     ];
 
 // ── The harness ───────────────────────────────────────────────────────
@@ -473,8 +479,8 @@ bool _cut(WidgetTester t, Object text) => t
         text is Finder ? text : find.text(text as String))
     .didExceedMaxLines;
 
-const _widths = [1280.0, 390.0];
-double _height(double width) => width > 600 ? 800 : 844;
+const _widths = [1280.0, 390.0, 360.0];
+double _height(double width) => width > 600 ? 800 : (width > 380 ? 844 : 800);
 
 void main() {
   setUpAll(() async {
@@ -568,7 +574,7 @@ void main() {
           await _settle(t);
           await _shot(t, 'console-drawer', w);
           _check(t, 'console-drawer-$w');
-          await t.tapAt(const Offset(370, 400));
+          await t.tapAt(Offset(w - 10, 400));
           await _settle(t);
         }
 
@@ -584,6 +590,8 @@ void main() {
         // and Mark all read still offered.
         expect(t.getSize(find.text('Notifications')).height, lessThan(32));
         expect(_cut(t, long), isFalse, reason: 'the title is cut');
+        expect(_cut(t, find.textContaining('ZZ Noor Travels owes')), isFalse,
+            reason: 'the body is cut');
         expect(find.widgetWithText(TextButton, 'Mark all read'),
             findsOneWidget);
         _check(t, 'notification-centre-$w');
@@ -647,6 +655,15 @@ void main() {
         await _openDialog(t, w, _height(w), showNotifyMatrix);
         await _shot(t, 'notify-matrix', w);
         _expectWayOut('notify matrix');
+        // The footer sentence on at most four lines (it was one word a
+        // line beside the buttons, some twenty lines tall), and the
+        // event descriptions whole.
+        expect(
+            t.getSize(find.textContaining('event(s) overridden')).height,
+            lessThan(100));
+        expect(_cut(t, find.textContaining('A lead nobody answers')),
+            isFalse,
+            reason: 'the event description is cut');
         _check(t, 'notify-matrix-$w');
       });
 
@@ -717,7 +734,49 @@ void main() {
         await _settle(t);
         await _shot(t, 'user-create-dialog', w);
         _expectWayOut('create user');
+        expect(find.text('Temporary password'), findsOneWidget);
+        expect(find.text('The user must change it on first login'),
+            findsOneWidget);
+        expect(_cut(t, 'The user must change it on first login'), isFalse,
+            reason: 'the password helper is cut');
         _check(t, 'user-create-dialog-$w');
+      });
+    }
+
+    // Between 600 and 640 the rows used to keep the laptop layout and
+    // overflow beside the five icon actions.
+    testWidgets('User Management at 620', (t) async {
+      _window(t, 620, 1200);
+      await t.pumpWidget(_section(const AdminStaffSection()));
+      await _settle(t);
+      await _shot(t, 'user-management', 620);
+      _check(t, 'user-management-620');
+    });
+  });
+
+  group('accounts queue', () {
+    for (final w in _widths) {
+      testWidgets('the queues opened from the dashboard at $w', (t) async {
+        _window(t, w, _height(w));
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant));
+        await _settle(t);
+        for (final (key, title) in const [
+          ('ledger', 'Invoices not in the ledger'),
+          ('bookings', 'Bookings without an invoice'),
+        ]) {
+          await t.tap(find.byKey(ValueKey('accounts-queue-$key')));
+          await _settle(t);
+          expect(find.byType(AccountsQueueDialog), findsOneWidget);
+          expect(find.text(title), findsWidgets);
+          await _shot(t, 'accounts-queue-$key-dialog', w);
+          _expectWayOut('accounts queue $key');
+          _check(t, 'accounts-queue-$key-dialog-$w');
+          await t.tap(find.byKey(const ValueKey('accounts-queue-close')));
+          await _settle(t);
+          expect(find.byType(AccountsQueueDialog), findsNothing);
+        }
       });
     }
   });
