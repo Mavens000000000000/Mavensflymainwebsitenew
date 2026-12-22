@@ -217,7 +217,10 @@ void main() {
       expect(live(n).single.voided, isFalse);
       expect(txn('nov2').voided, isFalse);
       // Lines of an open month pass as before.
-      expect(await _said(() => repo.refuseVoidWhileApplied([txn('dec2')])), 'ok');
+      expect(
+        await _said(() => repo.refuseVoidWhileApplied([txn('dec2')])),
+        'ok',
+      );
     });
   });
 

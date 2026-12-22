@@ -929,11 +929,10 @@ void main() {
           server.sent.any((r) => r.$1 == '/admin/approvals/applied'),
           isFalse,
         );
-        expect((inv(id).agentId, inv(id).paidPkr, inv(id).discountPkr), (
-          'AG1',
-          80000,
-          0,
-        ));
+        expect(
+          (inv(id).agentId, inv(id).paidPkr, inv(id).discountPkr),
+          ('AG1', 80000, 0),
+        );
         expect(live('$kRcp-P80000').single.partyId, 'AG1');
       });
     });
