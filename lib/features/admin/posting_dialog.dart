@@ -80,15 +80,82 @@ class PostingRequest {
           description: description);
 }
 
+/// Sends one press of Post. Throws the [PostingFailure] as the server, or
+/// the line, gave it.
+typedef PostingSender = Future<PostingOutcome> Function(PostingRequest ask);
+
+/// What the Post window did, once it is closed.
+class PostWindowResult {
+  const PostWindowResult(
+      {this.done, this.held = 0, this.gone = 0, this.tried = false});
+
+  /// What was posted, every press of Post in this window added up. Null
+  /// when nothing was answered with yes: closed without posting, refused,
+  /// or no answer.
+  final PostingOutcome? done;
+
+  /// Rows the window was opened with that are still unposted.
+  final int held;
+
+  /// Rows that are no longer in the Posting Center: somebody deleted them
+  /// while the window was open.
+  final int gone;
+
+  /// Something was sent, so the list behind may have changed, also when
+  /// [done] is null: it is read again.
+  final bool tried;
+}
+
+/// Opens the Post window over [rows] of [board]. It sends by [send] itself
+/// and stays open until the answer is there, so a refusal loses nothing that
+/// was typed. [refresh] reads the list again after no answer; null when it
+/// could not be read.
+Future<PostWindowResult> showPostWindow(
+  BuildContext context, {
+  required PostingBoard board,
+  required List<PostingRow> rows,
+  required PostingSender send,
+  Future<PostingBoard?> Function()? refresh,
+  List<PostingField>? line,
+  Future<PostingRow?> Function(PostingRow row)? correct,
+  bool showProfit = false,
+}) async {
+  var tried = false;
+  final r = await showDialog<PostWindowResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PostToAccountDialog(
+          board: board,
+          rows: rows,
+          send: (ask) {
+            tried = true;
+            return send(ask);
+          },
+          refresh: refresh,
+          line: line,
+          correct: correct,
+          showProfit: showProfit));
+  return r ?? PostWindowResult(held: rows.length, tried: tried);
+}
+
 class PostToAccountDialog extends ConsumerStatefulWidget {
   const PostToAccountDialog(
       {super.key,
       required this.board,
       required this.rows,
+      this.send,
+      this.refresh,
       this.showProfit = false,
       this.line,
       this.correct,
       this.addParty = createPostingParty});
+
+  /// Sends the posting; the window stays open until it is answered. See
+  /// [showPostWindow]. Without it the request is handed back instead.
+  final PostingSender? send;
+
+  /// Reads the list again, null when it could not be read.
+  final Future<PostingBoard?> Function()? refresh;
 
   /// Profit under the rows: the CEO only.
   final bool showProfit;
@@ -251,6 +318,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
   String _agentId = '';
   String _allVendor = '';
   bool _tried = false;
+
+  /// How many rows are on their way to the server, 0 while none are.
+  int _sending = 0;
+
+  /// Why the last press of Post was refused.
+  String _refused = '';
 
   /// What Apply to all rows did last, and what Undo left alone.
   _Applied? _applied;
@@ -686,6 +759,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   // ── Post ─────────────────────────────────────────────────────────────
 
   Future<void> _submit(List<_Line> ok) async {
+    if (_sending > 0) return;
     setState(() => _tried = true);
     if (ok.isEmpty) {
       // Nothing but the reason for a changed rate is missing: to its box.
@@ -719,7 +793,34 @@ class _State extends ConsumerState<PostToAccountDialog> {
           of: one ? 'of this row' : 'of one row');
       if (!sure || !mounted) return;
     }
-    Navigator.pop(context, _request(ok));
+    final ask = _request(ok), send = widget.send;
+    if (send == null) return Navigator.pop(context, ask);
+    setState(() {
+      _sending = ask.ids.length;
+      _refused = '';
+    });
+    try {
+      final r = await send(ask);
+      if (!mounted) return;
+      final posted = r.postings.fold<int>(0, (n, p) => n + p.rows) + r.already;
+      final refused = r.blocked.length + r.failed.length;
+      Navigator.pop(
+          context,
+          PostWindowResult(
+              done: r,
+              held: _lines.length - ask.ids.length + refused,
+              gone: ask.ids.length - posted - refused,
+              tried: true));
+      return;
+    } on PostingFailure catch (e) {
+      _refused = '${e.message} Everything typed is still here.';
+    } catch (e, trace) {
+      // Nothing the server said. The window must not stay locked.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      _refused = 'That did not work. Everything typed is still here. Try '
+          'again.';
+    }
+    if (mounted) setState(() => _sending = 0);
   }
 
   PostingRequest _request(List<_Line> ok) {
@@ -882,14 +983,18 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ],
     ];
     final cancel = TextButton(
-        onPressed: () => Navigator.pop(context), child: const Text('Cancel'));
+        key: const ValueKey('post-cancel'),
+        onPressed: _sending > 0 ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'));
     final post = FilledButton.icon(
       key: const ValueKey('post-confirm'),
-      onPressed: () => _submit(ok),
+      onPressed: _sending > 0 ? null : () => _submit(ok),
       icon: const Icon(Icons.point_of_sale_outlined, size: 18),
-      label: Text(ok.length == _lines.length
-          ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
-          : 'Post the ${ok.length} ready'),
+      label: Text(_sending > 0
+          ? 'Posting $_sending…'
+          : ok.length == _lines.length
+              ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
+              : 'Post the ${ok.length} ready'),
     );
     // One long row, the whole width of the popup (owner, 21 Dec): extra
     // information about this invoice, so it is not only the names that
@@ -923,6 +1028,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
                   .copyWith(fontWeight: FontWeight.w600)),
         );
     final stops = [
+      if (_refused.isNotEmpty) stop('post-refused', _refused),
       if (_tried && wrong != null) stop('post-dates-wrong', wrong),
       for (final why in {
         for (final l in _lines)
