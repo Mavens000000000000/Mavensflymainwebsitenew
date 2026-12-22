@@ -255,11 +255,23 @@ List<String> costStatementDetails(
             for (final item in invoice.items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes)
-        '${invoice.items[i].cleanHeading}'
-            '${_namesSuffix(passengerNamesOnLine(invoice.items[i]))}',
+      for (final i in indexes) _costedServiceLine(invoice.items[i]),
     costLine(),
   ];
+}
+
+/// One costed service as the vendor reads it: the line's name with
+/// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
+/// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
+/// The bare heading alone ("Visa") told a visa vendor nothing about
+/// which visa it was paid for.
+String _costedServiceLine(InvoiceItem item) {
+  final label = item.calculationLabel;
+  final said = label.toLowerCase();
+  return '$label${_namesSuffix([
+    for (final n in passengerNamesOnLine(item))
+      if (!said.contains(n.toLowerCase())) n,
+  ])}';
 }
 
 String _namesSuffix(List<String> names) {
