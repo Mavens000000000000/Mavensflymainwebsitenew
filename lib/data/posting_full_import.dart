@@ -16,7 +16,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/utils/export/xlsx_read.dart';
+import '../core/utils/format.dart' show moneyPkr;
 import 'api_base.dart';
+import 'hotel_pricing.dart' show HotelRateMode, hotelRateWords;
 import 'server_status.dart';
 import 'service_posting.dart';
 
@@ -239,6 +241,8 @@ class FullImportFx {
 class FullImportPrice {
   const FullImportPrice(
       {required this.currency,
+      this.basis,
+      this.rate = 0,
       required this.roe,
       required this.roeSource,
       required this.amountPkr,
@@ -247,12 +251,20 @@ class FullImportPrice {
       ? null
       : FullImportPrice(
           currency: _s(v['currency']),
+          basis: [
+            for (final b in HotelRateMode.values)
+              if (b.name == _s(v['basis'])) b,
+          ].firstOrNull,
+          rate: _n(v['rate']),
           roe: _n(v['roe']),
           roeSource: _s(v['roeSource']),
           amountPkr: _n(v['amountPkr']),
           words: _s(v['words']));
   final String currency;
-  final num roe;
+
+  /// How a stay is charged; null for a row of another service.
+  final HotelRateMode? basis;
+  final num rate, roe;
 
   /// "daily", "standing", "typed", or '' for rupees.
   final String roeSource;
@@ -260,6 +272,15 @@ class FullImportPrice {
 
   /// The whole sum in words, as the invoice line will say it.
   final String words;
+
+  /// What stands on the row: the sum, or the rate alone while a count of
+  /// the stay is missing, never a sum that comes to nothing.
+  String get shown => amountPkr <= 0
+      ? hotelRateWords(basis ?? HotelRateMode.total, rate,
+          currency: currency, roe: roe)
+      : words.isEmpty
+          ? moneyPkr(amountPkr)
+          : words;
 
   /// The key its reason goes by, "SAR|78".
   String get roeKey => PostingWorkings.key(currency, roe);

@@ -269,10 +269,11 @@ class PostingRow {
 
   /// A hotel row's price and its vendor cost with their sums, in the
   /// server's words ("SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77 =
-  /// PKR 289,520"). '' when there is none, or when it does not come to
-  /// the row's rupees any more.
-  String get saleWords => pricing?.words ?? '';
-  String get costWords => costPricing?.words ?? '';
+  /// PKR 289,520"); the rate alone while its rooms or guests are missing.
+  /// '' when there is none, or when it does not come to the row's rupees
+  /// any more.
+  String get saleWords => pricing?.wordsOf(salePkr) ?? '';
+  String get costWords => costPricing?.wordsOf(costPkr) ?? '';
 
   /// The vendor bill the posting raised, '' for none.
   final String costBill;

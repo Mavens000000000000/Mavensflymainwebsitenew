@@ -249,7 +249,8 @@ void main() {
       await p.open(size: const Size(1280, 4000));
       await p.choose(fullDetailWorkbook(hotels: [
         hotelLine(1, 'Guest Ready'),
-        hotelLine(2, 'Guest Wrong', rooms: '0'),
+        hotelLine(8, 'Guest Wrong', rate: ''),
+        hotelLine(2, 'Guest Waiting', rooms: '0'),
         hotelLine(3, 'Guest Held', roe: '78'),
         hotelLine(4, 'Guest Unknown', agent: 'Nobody Travels'),
         hotelLine(5, 'Guest Aside'),
@@ -260,36 +261,49 @@ void main() {
       final words = p.words;
       for (final (label, why) in const [
         ('READY', 'The 2 rows that will post'),
-        ('ERROR', 'Rooms not stated'),
+        ('ERROR', 'Selling rate is missing.'),
+        ('HELD BACK', 'Rooms not stated — needed to price per room per night'),
         ('HELD BACK', "Say why the rate was changed: SAR 78, today's Daily ROE is 77."),
-        ('ACCOUNT MISSING', 'Nobody Travels: choose its account above.'),
-        ('SET ASIDE', 'Set aside earlier by Hotel Desk.'),
+        ('ACCOUNT MISSING', 'No agent account is chosen for "Nobody Travels".'),
+        ('SET ASIDE', 'Set aside on 20 Dec by Hotel Desk.'),
         ('ALREADY POSTED', 'MF-INV-20261222-0003'),
         ('TWICE IN THE FILE', 'This row is in the file twice.'),
       ]) {
         expect(words, contains(label));
         expect(words, contains(why));
       }
-      expect(words, contains('Left out: 6 rows (1 with an error, 1 held back, '
+      expect(words, contains('Left out: 7 rows (1 with an error, 2 held back, '
           '1 already posted, 1 without an account, 1 set aside earlier, 1 in '
           'the file twice)'));
+      // Without its rooms a stay has a rate and no sum yet.
+      expect(words, contains('SAR 470 per room per night at 77\n'
+          'Cost: SAR 400 per room per night at 77'));
+      expect(words, isNot(contains('0 rooms')));
     });
 
     testWidgets('columns not read, hidden tabs and strange tabs are named',
         (t) async {
       final p = FullImportPage(t);
       await p.open();
-      final rows = [
-        [...hotelLine(1, 'Guest 1'), '99'],
-      ];
-      await p.choose(buildXlsxBook([
-        XlsxSheet(name: 'Hotel', headers: [...hotelHeadings, 'Rate'], rows: rows),
-        const XlsxSheet(name: 'Rough work', headers: ['A'], rows: [['1']]),
-      ]));
+      Uint8List book(List<String> headings) => buildXlsxBook([
+            XlsxSheet(name: 'Hotel', headers: headings, rows: [
+              [
+                ...hotelLine(1, 'Guest 1'),
+                if (headings.length > hotelHeadings.length) '99',
+              ],
+            ]),
+            const XlsxSheet(name: 'Rough work', headers: ['A'], rows: [['1']]),
+          ]);
+      await p.choose(book([...hotelHeadings, 'Rate']));
       expect(p.words, contains('One column was not read'));
+      expect(p.words, contains('Hotel: column "Rate" was not read.\n'),
+          reason: 'the selling rate has a column of its own there');
+      expect(p.words, contains('Skipped: Rough work (its name is no service)'));
+      await p.choose(book([
+        for (final h in hotelHeadings) h == 'Selling rate' ? 'Rate' : h,
+      ]));
       expect(p.words, contains(
           'Hotel: column "Rate" was not read. Did you mean "Selling rate"?'));
-      expect(p.words, contains('Skipped: Rough work (no service of this name)'));
     });
 
     testWidgets('260 rows for one account: the page says first that they make '
@@ -640,7 +654,8 @@ void main() {
       expect(p.server.body['settings']['Hotel'],
           {'currency': '', 'strictTotals': true, 'includeSetAside': true});
       expect(p.words, contains('Import and post 2 ready'));
-      expect(p.words, contains('The sheet says SAR 3,800, the working gives SAR 3,760.'));
+      expect(p.words, contains('Selling total on the sheet is SAR 3,800, and '
+          'the working gives SAR 3,760.'));
       await p.tap('full-import-strict-Hotel');
       expect(p.words, contains('Import and post 3 ready'));
     });

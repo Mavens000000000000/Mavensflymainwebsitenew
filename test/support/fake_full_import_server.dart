@@ -175,12 +175,15 @@ const _columns = {
   'hotel': [
     ('name', 'Guest name', 'text'), ('hotel', 'Hotel', 'text'),
     ('checkIn', 'Check-in', 'date'), ('checkOut', 'Check-out', 'date'),
-    ('nights', 'Nights', 'int'), //
+    ('confirmationNumber', 'Confirmation number', 'text'),
+    ('nights', 'Nights', 'int'), ('rooms', 'Rooms', 'int'),
+    ('guests', 'Guests', 'int'), //
   ],
   'visa': [
     ('name', 'Passenger name', 'text'),
     ('passportNumber', 'Passport number', 'passport'),
-    ('visaType', 'Visa type', 'text'), ('travelDate', 'Travel date', 'date'), //
+    ('visaType', 'Visa type', 'text'), ('gender', 'Gender', 'gender'),
+    ('travelDate', 'Travel date', 'date'), //
   ],
   'transport': [
     ('name', 'Passenger name', 'text'), ('date', 'Date', 'date'),
@@ -188,6 +191,8 @@ const _columns = {
     ('dropoff', 'Drop-off', 'text'), //
   ],
 };
+
+const _whichCurrency = 'Say which currency the rates of this tab are in.';
 
 num _r2(num v) => money2(v);
 String _keyOf(String sheet) => sheet.trim().toLowerCase();
@@ -336,13 +341,13 @@ class FakeFullImportServer implements FullImportApi {
           wrote: true);
     }
     if (stopRun) {
-      _store(now, post: false);
+      store(now, post: false);
       throw fullImportRefusal(500, const {
         'error': 'The import stopped halfway, and nothing was posted. Import '
             'the same file again: no row comes in twice.',
       }, wrote: true);
     }
-    final done = _store(now, post: post);
+    final done = store(now, post: post);
     if (loseAnswer) {
       throw const PostingFailure(
           'Could not reach the server. Check your connection and try again.',
@@ -367,7 +372,7 @@ class FakeFullImportServer implements FullImportApi {
       ];
       final service = _services[tab.toLowerCase()];
       if (service == null) {
-        skipped.add({'tab': tab, 'why': 'no service of this name'});
+        skipped.add({'tab': tab, 'why': 'its name is no service'});
         continue;
       }
       final head = table.isEmpty ? const <String>[] : table.first;
@@ -394,7 +399,8 @@ class FakeFullImportServer implements FullImportApi {
         if (_known.contains(h) || _keys.containsKey(h)) continue;
         unread.add({
           'tab': tab, 'column': h,
-          'hint': h == 'Rate' ? 'Did you mean "Selling rate"?' : '', //
+          'hint': h == 'Rate' && !head.contains('Selling rate')
+              ? 'Did you mean "Selling rate"?' : '', //
         });
       }
       final how = (m['settings'] as Map)[tab] as Map;
@@ -403,12 +409,23 @@ class FakeFullImportServer implements FullImportApi {
         for (final (line, cells) in lines)
           _row(m, tab, service, line, cells, how, agents, vendors, reasons, seen),
       ];
+      // How a basis was read is said once for the tab, too.
+      for (final n in {for (final r in rows) ...r['notes'] as List<String>}) {
+        if (n.contains('" read as ')) notes.add({'tab': tab, 'text': n});
+      }
+      final asks = rows.any((r) => (r['why'] as List).contains(_whichCurrency));
+      final used = {
+        for (final r in rows)
+          for (final side in ['selling', 'cost'])
+            if (r[side] case {'currency': final String c}) c,
+      };
       tabs.add({
-        'tab': tab, 'service': service, 'currency': how['currency'],
-        'currencyAsk': how['currency'] == '' &&
-            lines.any((l) =>
-                (l.$2['Selling currency'] ?? '').isEmpty &&
-                (_figure(l.$2['Selling rate'] ?? '') ?? 5000) < 5000),
+        'tab': tab, 'service': service,
+        // The one that was chosen, or the only one there is.
+        'currency': how['currency'] != ''
+            ? how['currency']
+            : !asks && used.length == 1 ? used.single : '',
+        'currencyAsk': asks,
         'columns': [
           for (final (key, label, type) in _columns[service] ??
               [('name', 'Name', 'text')])
@@ -425,22 +442,21 @@ class FakeFullImportServer implements FullImportApi {
     final ready = [for (final r in all) if (r['status'] == 'ready') r];
     Map<String, dynamic> sum(Iterable<Map> rows) => {
           'rows': rows.length,
-          'invoices': _groups(rows).values
-              .fold<int>(0, (a, g) => a + (g.length / _perInvoice).ceil()),
           'bills': rows.where((r) => r['cost'] != null).length,
           'sellingPkr': _total(rows, 'selling'),
           'costPkr': _total(rows, 'cost'),
-          'sellingFx': _fx(rows, 'selling'),
-          'costFx': _fx(rows, 'cost'),
         };
-    List<Map> by(String key, String name, Map<String, dynamic> Function(Map) more) {
+    int invoices(Iterable<Map> rows) => _groups(rows).values
+        .fold<int>(0, (a, g) => a + (g.length / _perInvoice).ceil());
+    List<Map> by(
+        String key, String name, Map<String, dynamic> Function(List<Map>) more) {
       final out = <String, List<Map>>{};
       for (final r in ready) {
         if ('${r[key]}'.isNotEmpty) (out['${r[key]}'] ??= []).add(r);
       }
       return [
         for (final e in out.entries)
-          {...sum(e.value), name: e.key, ...more(e.value.first)},
+          {...sum(e.value), name: e.key, ...more(e.value)},
       ];
     }
 
@@ -462,10 +478,20 @@ class FakeFullImportServer implements FullImportApi {
       'reasons': [for (final r in reasons.values) {...r}..remove('of')],
       'totals': {
         ...sum(ready),
-        'services': by('service', 'service',
-            (r) => {'label': kPostingServices[r['service']]}),
-        'agents': by('agentId', 'id', (r) => {'name': r['agentName']}),
-        'vendors': by('vendorId', 'id', (r) => {'name': r['vendorName']}),
+        'invoices': invoices(ready),
+        'services': by('service', 'service', (rows) => {
+              'label': kPostingServices[rows.first['service']],
+              'sellingFx': _fx(rows, 'selling'), 'costFx': _fx(rows, 'cost'), //
+            }),
+        'agents': by('agentId', 'id', (rows) => {
+              'name': rows.first['agentName'], 'invoices': invoices(rows), //
+            }),
+        'vendors': [
+          for (final v in by('vendorId', 'id', (rows) => {
+                'name': rows.first['vendorName'], 'costFx': _fx(rows, 'cost'), //
+              }))
+            {...v}..remove('sellingPkr'),
+        ],
         'left': {
           'rows': all.length - ready.length,
           for (final s in const [
@@ -507,12 +533,15 @@ class FakeFullImportServer implements FullImportApi {
 
   /// The account of a name, and the line it takes in the answer's list.
   Map<String, dynamic>? _account(Map m, String what, String sheet, String tab,
-      Map<String, Map<String, dynamic>> list, {required bool vendor}) {
+      Map<String, Map<String, dynamic>> list,
+      {required bool vendor, required bool counts}) {
     if (sheet.isEmpty) {
       final id = '${(m[vendor ? 'tabVendor' : 'tabAgent'] as Map)[tab] ?? ''}';
       return id.isEmpty ? null : {'id': id, 'name': parties[id]!.name};
     }
     final key = _keyOf(sheet);
+    // A row nothing is done with asks for no account.
+    if (!counts) return list[key];
     final line = list.putIfAbsent(key, () {
       final chosen = (m[what] as Map)[key] as String?;
       final (String id, String how, String by, String at) = chosen != null
@@ -560,6 +589,7 @@ class FakeFullImportServer implements FullImportApi {
     if (service == 'hotel' && nights < 0) {
       errors.add('Check-out is before check-in.');
     }
+    var asks = false;
     Map<String, dynamic>? side(String what) {
       String cell(String h) => (cells['$what $h'] ?? '').trim();
       final rate = _figure(cell('rate'));
@@ -567,8 +597,10 @@ class FakeFullImportServer implements FullImportApi {
         if (what == 'Selling') errors.add('Selling rate is missing.');
         return null;
       }
-      final currency = [cell('currency'), '${how['currency']}', 'PKR']
-          .firstWhere((c) => c.isNotEmpty);
+      final written = [cell('currency'), '${how['currency']}']
+          .firstWhere((c) => c.isNotEmpty, orElse: () => '');
+      final currency = written.isEmpty ? 'PKR' : written;
+      asks |= written.isEmpty && rate < 5000;
       final typed = _figure(cell('ROE'));
       final today = daily[currency];
       final roe = currency == 'PKR' ? 1 : typed ?? today;
@@ -576,6 +608,7 @@ class FakeFullImportServer implements FullImportApi {
         errors.add('There is no $currency to PKR rate for 2026-12-22. Add it '
             'in Daily ROE Management, or enter an approved rate for this '
             'transaction.');
+        return null;
       }
       final changed = currency != 'PKR' &&
           typed != null && today != null && typed != today;
@@ -604,7 +637,7 @@ class FakeFullImportServer implements FullImportApi {
               ? HotelRateMode.perRoomNight
               : hotelModeOfLabel(said) ?? HotelRateMode.total;
       if (said == 'room/night' && what == 'Selling') {
-        notes.add('Basis "room/night" read as Per room per night');
+        notes.add('Basis "room/night" read as Per room per night.');
       }
       final rooms = int.tryParse('${fields['rooms'] ?? ''}') ?? 0;
       final persons = int.tryParse('${fields['guests'] ?? ''}') ?? 0;
@@ -613,7 +646,7 @@ class FakeFullImportServer implements FullImportApi {
             'price of the whole stay.');
       }
       if (mode == HotelRateMode.perRoomNight && rooms == 0) {
-        errors.add('Rooms not stated: needed to price per room per night.');
+        held.add('Rooms not stated — needed to price per room per night');
       }
       var used = rate;
       final worked = hotelModeTotal(mode, rate,
@@ -621,8 +654,8 @@ class FakeFullImportServer implements FullImportApi {
       final total = _figure(cell('total (check)'));
       if (total != null && total != worked) {
         if (how['strictTotals'] == true) {
-          errors.add('The sheet says $currency ${money(total)}, the working '
-              'gives $currency ${money(worked)}.');
+          errors.add('$what total on the sheet is $currency ${money(total)}, '
+              'and the working gives $currency ${money(worked)}.');
         } else {
           notes.add("Priced at the sheet's total $currency ${money(total)} "
               '(the working gives $currency ${money(worked)})');
@@ -630,19 +663,34 @@ class FakeFullImportServer implements FullImportApi {
           used = total;
         }
       }
-      final unit = _r2(used * (roe ?? 0));
+      final unit = _r2(used * roe);
       final fx = hotelModeTotal(mode, used,
           persons: persons, rooms: rooms, nights: nights);
       final qty = used == 0 ? 0 : (fx / used).round();
       final pkr = _r2(qty * unit);
-      final then = currency == 'PKR' || roe == null
+      final then = currency == 'PKR'
           ? '' : ' at ${fxRateText(roe)} = PKR ${money(pkr)}';
+      if (pkr > 0 && pkr < 1000) {
+        final thing = what == 'Cost' ? 'cost' : 'price';
+        notes.add(daily.containsValue(rate)
+            ? '$what rate ${fxRateText(rate)} is the rate of exchange. Is it '
+                'really the $thing?'
+            : 'PKR ${money(pkr)} is a very small $thing. Is it right?');
+      }
       return {
-        'basis': mode.name, 'rate': used, 'currency': currency,
-        'roe': roe ?? 0,
-        'roeSource': currency == 'PKR' ? '' : changed ? 'typed' : 'daily',
-        'roeDate': '2026-12-22', 'roeReason': reason, 'amountFx': fx,
-        'amountPkr': pkr,
+        if (service == 'hotel') ...{
+          'basis': mode.name, 'rooms': rooms, 'nights': nights,
+          'persons': persons, 'qty': qty, 'unitPkr': unit, //
+        },
+        'rate': used, 'currency': currency, 'roe': roe,
+        // Nothing is said of a changed rate before somebody says why.
+        if (currency == 'PKR' || changed && reason.length < 3) ...{
+          'roeSource': '', 'roeDate': '', 'roeReason': '', //
+        } else ...{
+          'roeSource': changed ? 'typed' : 'daily',
+          'roeDate': '2026-12-22', 'roeReason': reason, //
+        },
+        'amountFx': fx, 'amountPkr': pkr,
         'words': service == 'hotel'
             ? hotelModeCalculation(mode, currency, used,
                 persons: persons, rooms: rooms, nights: nights, then: then)
@@ -653,67 +701,89 @@ class FakeFullImportServer implements FullImportApi {
     final selling = side('Selling'), cost = side('Cost');
     final agentSheet = (cells['Agent account'] ?? '').trim();
     final vendorSheet = (cells['Vendor account'] ?? '').trim();
-    final agent = _account(m, 'agents', agentSheet, tab, agents, vendor: false);
-    final vendor = cost == null && vendorSheet.isEmpty
-        ? null
-        : _account(m, 'vendors', vendorSheet, tab, vendors, vendor: true);
     if (vendorSheet.isNotEmpty && cost == null) {
       errors.add('Write the vendor cost, or take the vendor off.');
     }
+    if (asks) held.insert(0, _whichCurrency);
     final had = stored[name];
-    final twice = !seen.add('$name|${fields['confirmationNumber']}');
-    final noAgent = '${agent?['id'] ?? ''}'.isEmpty;
-    final noVendor = cost != null && '${vendor?['id'] ?? ''}'.isEmpty;
-    final (status, why) = had?.state == 'posted'
-        ? ('posted', ['Already imported and posted (${had!.invoice}).'])
-        : twice
-            ? ('twice', ['This row is in the file twice.'])
-            : had?.state == 'rejected' && how['includeSetAside'] != true
-                ? ('setAside', ['Set aside earlier by ${had!.by}.'])
-                : errors.isNotEmpty
-                    ? ('error', errors)
-                    : noAgent || noVendor
-                        ? ('noAccount', const <String>[])
-                        : held.isNotEmpty
-                            ? ('held', held)
-                            : ('ready', const <String>[]);
+    final done = had?.state == 'posted'
+        ? 'posted'
+        : had?.state == 'rejected' && how['includeSetAside'] != true
+            ? 'setAside'
+            : seen.add('$name|${fields['confirmationNumber']}') ? '' : 'twice';
+    final agent = _account(m, 'agents', agentSheet, tab, agents,
+        vendor: false, counts: done.isEmpty);
+    final vendor = cost == null && vendorSheet.isEmpty
+        ? null
+        : _account(m, 'vendors', vendorSheet, tab, vendors,
+            vendor: true, counts: done.isEmpty);
+    String missing(String sheet, String what) => sheet.isEmpty
+        ? 'No $what account is named on the row or chosen for the tab.'
+        : 'No $what account is chosen for "$sheet".';
+    final lost = [
+      if ('${agent?['id'] ?? ''}'.isEmpty) missing(agentSheet, 'agent'),
+      if (cost != null && '${vendor?['id'] ?? ''}'.isEmpty)
+        missing(vendorSheet, 'vendor'),
+    ];
+    final (status, why) = switch (done) {
+      'posted' => (done, ['Already imported and posted (${had!.invoice}).']),
+      'setAside' => (done, ['Set aside on ${had!.day} by ${had.by}.']),
+      'twice' => (done, ['This row is in the file twice.']),
+      _ when errors.isNotEmpty => ('error', {...errors}.toList()),
+      _ when lost.isNotEmpty => ('noAccount', [...lost, ...{...held}]),
+      _ when held.isNotEmpty => ('held', {...held}.toList()),
+      _ => ('ready', const <String>[]),
+    };
+    // Nothing is said of the prices of a row nothing is done with.
+    final open = done.isEmpty;
     return {
       'line': line, 'id': '$tab-$line-$name', 'status': status, 'why': why,
-      'notes': status == 'posted' ? const <String>[] : notes,
-      'fields': fields, 'agentSheet': agentSheet,
+      'notes': open ? notes : const <String>[],
+      'fields': {
+        for (final e in fields.entries)
+          if (e.key != 'description' && !const ['', '0', 0].contains(e.value))
+            e.key: const ['rooms', 'guests'].contains(e.key)
+                ? int.tryParse('${e.value}') ?? e.value : e.value,
+        if (done != 'posted' && done != 'setAside' && agentSheet.isNotEmpty)
+          'agent': agentSheet,
+        if (open && selling != null && selling['amountPkr'] != 0)
+          'salePkr': selling['amountPkr'],
+      },
+      'agentSheet': agentSheet,
       'agentId': agent?['id'] ?? '', 'agentName': agent?['name'] ?? '',
-      'vendorSheet': vendorSheet, 'vendorId': vendor?['id'] ?? '',
-      'vendorName': vendor?['name'] ?? '',
-      'selling': status == 'posted' ? null : selling,
-      'cost': status == 'posted' ? null : cost,
-      'completes': had?.state == 'imported' && status != 'posted'
-          ? 'Completes a row imported on ${had!.day} by ${had.by}; allocated '
-              'there to ${had.account}'
-          : '',
-      'invoice': had?.invoice ?? '', //
+      'vendorSheet': vendorSheet,
+      'vendorId': !open || cost == null ? '' : vendor?['id'] ?? '',
+      'vendorName': !open || cost == null ? '' : vendor?['name'] ?? '',
+      'selling': open ? selling : null, 'cost': open ? cost : null,
+      'completes': !open || errors.isNotEmpty || had == null
+          ? ''
+          : 'Completes a row imported on ${had.day} by ${had.by}'
+              '${had.state == 'rejected' ? '; it was set aside there' : ''}'
+              '${had.account.isEmpty || had.account == agent?['name']
+                  ? '' : '; allocated there to ${had.account}'}.',
+      'invoice': had?.state == 'posted' ? had!.invoice : '', //
     };
   }
 
   /// Stores what [now] calls ready, and with [post] raises the invoices.
-  Map<String, dynamic> _store(Map<String, dynamic> now, {required bool post}) {
+  Map<String, dynamic> store(Map<String, dynamic> now, {required bool post}) {
     final groups = <(String, String), List<Map>>{};
     final left = <Map>[];
     var imported = 0, completed = 0;
     for (final t in now['tabs'] as List) {
       for (final r in (t as Map)['rows'] as List) {
         final row = r as Map;
+        // One whose currency or whose reason nobody said is not stored.
         final keeps = post
             ? row['status'] == 'ready'
-            : const ['ready', 'held', 'noAccount'].contains(row['status']);
+            : const ['ready', 'held', 'noAccount'].contains(row['status']) &&
+                !(row['why'] as List).any((w) =>
+                    w == _whichCurrency || '$w'.startsWith('Say why the rate'));
         if (!keeps) {
           left.add({
             'tab': t['tab'], 'line': row['line'],
             'name': (row['fields'] as Map)['name'], 'status': row['status'],
-            'why': [
-              ...row['why'] as List,
-              if (row['status'] == 'noAccount')
-                '${row['agentSheet']} has no account.',
-            ].join(' '), //
+            'why': (row['why'] as List).join(' '), //
           });
           continue;
         }

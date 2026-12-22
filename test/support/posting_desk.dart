@@ -25,54 +25,14 @@ HotelPrice sar(num rate,
 HotelPrice pkr(num rate, {HotelRateMode by = HotelRateMode.total}) =>
     HotelPrice(basis: by, rate: '$rate');
 
-class PostingDesk {
-  PostingDesk._(this.t, this.size, this.server, this.fx);
+/// The Posting Center on a test screen, driven by the keys of its boxes,
+/// whatever server stands behind it.
+class Desk {
+  Desk(this.t, this.size);
   final WidgetTester t;
   final Size size;
-  final FakePostingServer server;
-  final FakeFxApi fx;
 
   bool get phone => size.width < 700;
-
-  /// Opens the Posting Center on the list of the hotel stays, or of the
-  /// visas.
-  static Future<PostingDesk> open(WidgetTester t, List<PostingRow> rows,
-      {Size size = const Size(1280, 1000),
-      double pixels = 1,
-      bool visas = false,
-      bool profit = false,
-      FakeFxApi? fx,
-      void Function(FakePostingServer server)? before}) async {
-    await t.runAsync(loadConsoleFonts);
-    t.view.physicalSize = size * pixels;
-    t.view.devicePixelRatio = pixels;
-    addTearDown(t.view.reset);
-    LastHotelBasis.forget();
-    final server = FakePostingServer({for (final r in rows) r.id: r});
-    before?.call(server);
-    final rates = fx ?? FakeFxApi(server.roe);
-    await t.pumpWidget(ProviderScope(
-      overrides: [
-        servicePostingApiProvider.overrideWithValue(server),
-        visaTravelApiProvider.overrideWithValue(server),
-        fxApiProvider.overrideWithValue(rates),
-        fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
-        profitVisibleProvider.overrideWithValue(profit),
-      ],
-      child: RepaintBoundary(
-        key: const ValueKey('shot'),
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
-          home: const Scaffold(body: SafeArea(child: ServicePostingScreen())),
-        ),
-      ),
-    ));
-    await t.pumpAndSettle();
-    final desk = PostingDesk._(t, size, server, rates);
-    if (!visas) await desk.tap('posting-service-hotel');
-    return desk;
-  }
 
   Finder key(String k) => find.byKey(ValueKey(k));
   bool has(String k) => key(k).evaluate().isNotEmpty;
@@ -149,6 +109,53 @@ class PostingDesk {
       await choose('post-cost-currency', 'SAR');
       await text('post-cost-all', '$cost');
     }
+  }
+}
+
+/// With the fake server and the fake Daily ROE behind it.
+class PostingDesk extends Desk {
+  PostingDesk._(super.t, super.size, this.server, this.fx);
+  final FakePostingServer server;
+  final FakeFxApi fx;
+
+  /// Opens the Posting Center on the list of the hotel stays, or of the
+  /// visas.
+  static Future<PostingDesk> open(WidgetTester t, List<PostingRow> rows,
+      {Size size = const Size(1280, 1000),
+      double pixels = 1,
+      bool visas = false,
+      bool profit = false,
+      FakeFxApi? fx,
+      void Function(FakePostingServer server)? before}) async {
+    await t.runAsync(loadConsoleFonts);
+    t.view.physicalSize = size * pixels;
+    t.view.devicePixelRatio = pixels;
+    addTearDown(t.view.reset);
+    LastHotelBasis.forget();
+    final server = FakePostingServer({for (final r in rows) r.id: r});
+    before?.call(server);
+    final rates = fx ?? FakeFxApi(server.roe);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(server),
+        visaTravelApiProvider.overrideWithValue(server),
+        fxApiProvider.overrideWithValue(rates),
+        fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+        profitVisibleProvider.overrideWithValue(profit),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: const Scaffold(body: SafeArea(child: ServicePostingScreen())),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    final desk = PostingDesk._(t, size, server, rates);
+    if (!visas) await desk.tap('posting-service-hotel');
+    return desk;
   }
 
   /// Presses Post and hands back what was sent.

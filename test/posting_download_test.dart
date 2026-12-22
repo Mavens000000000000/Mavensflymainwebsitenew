@@ -189,6 +189,24 @@ void main() {
     expect(f.rows[0]['Cost (PKR)'], '');
   });
 
+  testWidgets('a price that waits for its rooms is its rate, and no amount',
+      (t) async {
+    final waits = perRoomNight(470, rooms: 0);
+    final b = await _open(t, profit: true, server: FakeImportServer(stays: [
+      stay(9, 'Traveller Eight', rooms: 0, pricing: waits, cost: {
+        'vendorId': 'VN3', 'vendorName': 'Test Vendor One', 'costPkr': 0,
+        'pricing': perRoomNight(400, rooms: 0),
+      }),
+    ]));
+    await _tap(t, 'posting-download');
+    final r = _read(b).rows.single;
+    expect(waits['words'], contains('0 rooms'));
+    expect((r['Sale amount (PKR)'], r['Priced at']),
+        ('', 'SAR 470 per room per night at 77'));
+    expect((r['Cost (PKR)'], r['Cost priced at']),
+        ('', 'SAR 400 per room per night at 77'));
+  });
+
   testWidgets('shown profit, but not a login that may post: no cost column, '
       'the server sends it none', (t) async {
     final b = await _open(t,

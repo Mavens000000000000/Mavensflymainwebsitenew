@@ -3133,9 +3133,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   String _fxWords(PostingFx fx) =>
       '${fx.currency} ${fx.amount} at ROE ${fx.rate}';
 
-  /// "PKR 289,520 · SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77".
-  static String _with(String amount, String sum) =>
-      sum.isEmpty ? amount : '$amount · $sum';
+  /// "PKR 289,520 · SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77". A
+  /// price that waits for its rooms or guests comes to nothing yet, and is
+  /// its rate.
+  String _priced(num pkr, HotelPricing? pricing) {
+    if (pkr <= 0 && pricing != null) return pricing.wordsOf(pkr);
+    final sum = savedSumWords(r, pricing, pkr);
+    return sum.isEmpty ? moneyPkr(pkr) : '${moneyPkr(pkr)} · $sum';
+  }
 
   /// Counted from the two dates; '' while one of them is missing.
   String get _nights {
@@ -3195,9 +3200,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       _detail('Account', r.agentName),
       _detail(
           'Selling rate',
-          r.salePkr > 0
-              ? _with(moneyPkr(r.salePkr),
-                  savedSumWords(r, r.pricing, r.salePkr))
+          r.salePkr > 0 || r.pricing != null
+              ? _priced(r.salePkr, r.pricing)
               : ''),
       // The sum of a stay says both already.
       if (r.pricedAt case final fx? when r.pricing == null)
@@ -3207,10 +3211,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       if (r.costVendor.isNotEmpty || r.costPkr > 0) ...[
         _detail(
             'Vendor cost',
-            _with(
-                '${r.costVendor.isEmpty ? 'Vendor missing' : r.costVendor} · '
-                '${moneyPkr(r.costPkr)}',
-                savedSumWords(r, r.costPricing, r.costPkr))),
+            '${r.costVendor.isEmpty ? 'Vendor missing' : r.costVendor} · '
+                '${_priced(r.costPkr, r.costPricing)}'),
         if (r.costFx case final fx? when r.costPricing == null)
           _detail('Cost priced at', _fxWords(fx)),
       ],

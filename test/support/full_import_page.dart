@@ -184,8 +184,14 @@ class FullImportPage {
   /// until it is there.
   Future<void> reveal(String k, {bool settle = true}) async {
     if (!has(k)) {
-      final page =
-          t.state<ScrollableState>(find.byType(Scrollable).first).position;
+      // Of the import itself: the Posting Center may stand behind it.
+      final page = t
+          .state<ScrollableState>(find
+              .descendant(
+                  of: key('full-import-page-body'),
+                  matching: find.byType(Scrollable))
+              .first)
+          .position;
       page.jumpTo(0);
       await t.pump();
       while (!has(k) && page.pixels < page.maxScrollExtent) {

@@ -1601,9 +1601,9 @@ List<XlsxSheet> resultSheets(
               [
                 s.tab, '${file.tab(s.tab)?.rowOf(r.line) ?? r.line}', r.name,
                 _plain(fullImportAbout(s, r).join(' · ')), r.agentName,
-                r.selling?.words ?? '',
+                r.selling?.shown ?? '',
                 amount(r.selling?.amountPkr ?? 0), r.vendorName,
-                r.cost?.words ?? '', amount(r.cost?.amountPkr ?? 0),
+                r.cost?.shown ?? '', amount(r.cost?.amountPkr ?? 0),
                 standing(s, r), //
               ],
       ],
@@ -2713,12 +2713,10 @@ class _RowView extends StatelessWidget {
     ];
     final sums = [
       if (r.selling case final p?)
-        Text(_whole(p.words.isEmpty ? moneyPkr(p.amountPkr) : p.words),
+        Text(_whole(p.shown),
             style: _t(13.5, w: FontWeight.w600, h: 1.45)),
       if (r.cost case final p?)
-        Text(
-            _whole('Cost: '
-                '${p.words.isEmpty ? moneyPkr(p.amountPkr) : p.words}'),
+        Text(_whole('Cost: ${p.shown}'),
             style: _t(13.5, h: 1.45, c: cc.textSecondary)),
     ];
     final chip = _chip(s, s.label);

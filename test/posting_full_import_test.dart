@@ -324,7 +324,8 @@ void main() {
     expect(rows.first, contains('Selling working'));
     final one = rows.singleWhere((r) => r.contains('Traveller One'));
     expect(one, containsAll([
-      'Hotel', '2', 'Sample Tower Makkah · 10 › 14 Jan 2027 · 4 nights',
+      'Hotel', '2', 'Sample Tower Makkah · HCN00001 · 10 › 14 Jan 2027 · '
+          '4 nights · 2 rooms · 4 guests',
       'SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77 = PKR 289,520',
       '289520', 'Test Vendor One', '246400', 'MF-INV-20261222-0011', //
     ]));

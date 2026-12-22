@@ -118,6 +118,17 @@ int hotelUnits(HotelRateMode basis, HotelStay stay) =>
 String roeWords(num roe) =>
     money2(roe) == roe ? money(roe) : fxRateText(roe);
 
+/// The rate of a price alone, "SAR 470 per room per night at 78": what is
+/// said of one that comes to nothing yet, because the rooms, the guests or
+/// the nights it needs are missing.
+String hotelRateWords(HotelRateMode basis, num rate,
+        {String currency = 'PKR', num roe = 1}) =>
+    [
+      '$currency ${money(rate)}',
+      if (basis != HotelRateMode.total) hotelBasisUnit(basis),
+      if (currency != 'PKR') 'at ${roeWords(roe)}',
+    ].join(' ');
+
 /// A price worked out for one stay.
 class HotelSum {
   const HotelSum._(this.basis, this.rate, this.currency, this.roe, this.stay,
@@ -268,6 +279,12 @@ class HotelPricing {
 
   /// The sum in the server's words.
   final String words;
+
+  /// The same for a price of [amountPkr] rupees: while it is none, for a
+  /// count is missing, the rate alone.
+  String wordsOf(num amountPkr) => amountPkr > 0
+      ? words
+      : hotelRateWords(basis, rate, currency: currency, roe: roe);
 
   /// As it would be typed.
   HotelPrice get typed => HotelPrice(
