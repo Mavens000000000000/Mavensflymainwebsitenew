@@ -1,0 +1,59 @@
+{
+  "about": "The vendor bill the Posting Center raises when a posted entry's cost is changed, or when its line leaves the invoice. Read by tool/rules/postingedit.test.mjs (the server writes exactly this) and by test/posting_center_bills_test.dart (Costs and vendors, profit and the vendor's statement read it). Change both together. Every name is made up.",
+  "cases": [
+    {
+      "name": "a cost changed in rupees, on the same invoice",
+      "invoice": "MF-INV-9",
+      "used": ["MF-INV-9-COST-1"],
+      "line": 1,
+      "title": "Umrah visa — Test Traveller One",
+      "cost": { "vendorId": "V1", "vendorName": "Test Vendor One", "costPkr": 32000, "billRef": "", "fx": null },
+      "bill": {
+        "refNo": "MF-INV-9-COST-2",
+        "debitAccountId": "cos_visas",
+        "amountPkr": 32000,
+        "currency": "PKR",
+        "fxRate": 1,
+        "amountFx": 0,
+        "description": "Cost of invoice MF-INV-9 — Line 1: Umrah visa — Test Traveller One — Test Vendor One — PKR 32000 per person × 1 person = PKR 32000"
+      },
+      "working": "PKR 32000 per person × 1 person = PKR 32000"
+    },
+    {
+      "name": "a cost changed in riyals, on the same invoice",
+      "invoice": "MF-INV-9",
+      "used": ["MF-INV-9-COST-1", "MF-INV-9-COST-2"],
+      "line": 1,
+      "title": "Umrah visa — Test Traveller One",
+      "cost": { "vendorId": "V1", "vendorName": "Test Vendor One", "costPkr": 30750, "billRef": "", "fx": { "currency": "SAR", "amount": 410, "rate": 75 } },
+      "bill": {
+        "refNo": "MF-INV-9-COST-3",
+        "debitAccountId": "cos_visas",
+        "amountPkr": 30750,
+        "currency": "SAR",
+        "fxRate": 75,
+        "amountFx": 410,
+        "description": "Cost of invoice MF-INV-9 — Line 1: Umrah visa — Test Traveller One — Test Vendor One — SAR 410 per person × 1 person = SAR 410 at 75 = PKR 30750"
+      },
+      "working": "SAR 410 per person × 1 person = SAR 410 at 75 = PKR 30750"
+    },
+    {
+      "name": "a riyal cost that goes with its line to a new invoice",
+      "invoice": "MF-INV-10",
+      "used": [],
+      "line": 1,
+      "title": "Umrah visa — Test Traveller Two",
+      "cost": { "vendorId": "V1", "vendorName": "Test Vendor One", "costPkr": 30000, "billRef": "", "fx": { "currency": "SAR", "amount": 400, "rate": 75 } },
+      "bill": {
+        "refNo": "MF-INV-10-COST-1",
+        "debitAccountId": "cos_visas",
+        "amountPkr": 30000,
+        "currency": "SAR",
+        "fxRate": 75,
+        "amountFx": 400,
+        "description": "Cost of invoice MF-INV-10 — Line 1: Umrah visa — Test Traveller Two — Test Vendor One — SAR 400 per person × 1 person = SAR 400 at 75 = PKR 30000"
+      },
+      "working": "SAR 400 per person × 1 person = SAR 400 at 75 = PKR 30000"
+    }
+  ]
+}

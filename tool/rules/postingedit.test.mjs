@@ -168,6 +168,19 @@ const done = (w, name) => {
   w.close();
 };
 const total = (inv) => sp.invoiceTotal(inv);
+/** The vendor bills both languages read (postingbill.fixtures.json). */
+const BILLS = JSON.parse(readFileSync(new URL('./postingbill.fixtures.json', import.meta.url), 'utf8')).cases;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The bill of fixture [c] as it must stand on [invoice]. */
+const billOn = (c, invoice) => Object.fromEntries(Object.entries(c.bill).map(([k, v]) =>
+  [k, typeof v === 'string' ? v.replaceAll(c.invoice, invoice) : v]));
+/** Those facts of the bill that stands in the books. */
+const asKept = (bill, want) => Object.fromEntries(Object.keys(want).map((k) => [k, (bill || {})[k]]));
+const riyals = (amount, rate = 75) => ({ costPkr: amount * rate, fx: { currency: 'SAR', amount, rate } });
+/** A bill entered in Costs and vendors for line [k]. */
+const consoleBill = (w, n, k, extra = {}) => w.bill(`${w.invoice}-COST-${n}`, { amountPkr: 28000, invoiceId: w.invoice,
+  description: `Cost of invoice ${w.invoice} — Visa — Test Vendor Two — Line ${k}: Umrah visa — PKR 28,000 per person × 1 person = PKR 28,000`,
+  ...extra });
 
 console.log('\n3. a rate correction');
 {
@@ -324,24 +337,136 @@ console.log('\n5. a vendor bill that is paid, or of a closed month');
   done(w, 'a closed month');
 }
 {
-  const w = await posting({ one: [45000, 30000] });
-  const bill = `${w.invoice}-COST-1`;
-  let r = await w.edit('one', { cost: { vendorId: 'V2', costPkr: '32000' }, reason: 'wrong vendor' });
-  const now = w.row('one').cost;
-  check('an open bill is voided and the new cost is raised, as before', r.status === 200 && w.fin(bill).voided === true
-    && /wrong vendor/.test(w.fin(bill).voidReason) && w.fin(now.bill).amountPkr === 32000 && w.fin(now.bill).partyId === 'V2'
-    && w.fin(now.bill).invoiceId === w.invoice && now.vendorName === 'Test Vendor Two', JSON.stringify(now));
-  check('the correction says so', last(w.row('one')).changed.join() === 'Vendor cost');
+  const w = await posting({ One: [45000, 30000] });
+  const N = w.invoice, old = `${N}-COST-1`, want = billOn(BILLS[0], N);
+  const posted = Object.keys(w.fin(old)).sort();
+  const r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '32000' }, costFx: null, reason: 'agreed with the vendor' });
+  const now = w.fin(want.refNo);
+  check('a changed cost takes the next cost number of the invoice, and names its line, the vendor and the working',
+    r.status === 200 && same(asKept(now, want), want), JSON.stringify([r.body, now]));
+  check('it is a bill as Post writes one, on the same invoice', same(Object.keys(now || {}).sort(), posted)
+    && now.voucher === 'bill' && now.creditAccountId === 'ap' && now.partyId === 'V1' && now.dept === 'visas'
+    && now.invoiceId === N && now.approved === true && now.voided === false, JSON.stringify(now));
+  check('the old bill is voided, not changed, and says which one took its place', w.fin(old).voided === true
+    && w.fin(old).amountPkr === 30000 && w.fin(old).voidReason
+      === `Posted entry edited by Test Accounts: agreed with the vendor — replaced by ${want.refNo}`, w.fin(old).voidReason);
+  check('the entry holds the new one, and the correction names the cost alone', w.row('One').cost.bill === want.refNo
+    && w.row('One').cost.costPkr === 32000 && last(w.row('One')).changed.join() === 'Vendor cost', JSON.stringify(w.row('One').cost));
+  check('and the answer names both, for the green line', r.body.bill === want.refNo && r.body.billPkr === 32000
+    && r.body.vendorName === 'Test Vendor One' && r.body.voidedBill === old, JSON.stringify(r.body));
+  // Again, and to another vendor: voided numbers are never used twice.
+  await w.edit('One', { cost: { vendorId: 'V2', costPkr: '32000' } });
+  check('the next change takes the number after it, also with only the vendor changed', w.row('One').cost.bill === `${N}-COST-3`
+    && w.fin(`${N}-COST-3`).partyId === 'V2' && w.fin(want.refNo).voided === true && /Test Vendor Two/.test(w.fin(`${N}-COST-3`).description));
+  const off = await w.edit('One', { cost: null });
+  check('a cost taken off voids its bill and raises none', off.status === 200 && w.row('One').cost === null
+    && w.fin(`${N}-COST-3`).voidReason === 'Posted entry edited by Test Accounts — vendor cost taken off'
+    && w.bills().every((b) => b.voided) && !off.body.bill && off.body.voidedBill === `${N}-COST-3`, JSON.stringify(off.body));
+  check('no bill got a number of the old kind (COST-E…), which no cost window reads', !w.bills().some((b) => !/-COST-\d+$/.test(b.id)),
+    w.bills().map((b) => b.id).join());
   done(w, 'an open bill');
+}
+{
+  // Entered in riyals, corrected in riyals.
+  const w = await posting({ One: [45000, riyals(400)], Two: [45000, riyals(400)] });
+  const N = w.invoice, want = billOn(BILLS[1], N);
+  let r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '30750' }, costFx: { currency: 'SAR', amount: '410', rate: '75' } });
+  check('a riyal cost stays in riyals at its rate, on the bill and on the entry', r.status === 200
+    && same(asKept(w.fin(want.refNo), want), want) && same(w.row('One').cost.fx, { currency: 'SAR', amount: 410, rate: 75 }),
+    JSON.stringify([r.body, w.fin(want.refNo), w.row('One').cost]));
+  const shown = async (as) => (await w.call(as, '/admin/posting/rows?service=visa')).body.rows.find((x) => x.id === 'One').cost;
+  check('the window is told the riyals; a desk that may not post sees no cost at all', same((await shown(ACCOUNTS)).fx,
+    { currency: 'SAR', amount: 410, rate: 75 }) && (await shown(VISA_DESK)) === null);
+  check('the bill of the other traveller is not touched', w.fin(`${N}-COST-2`).voided === false
+    && !w.updates.some((u) => u.path.endsWith('COST-2')));
+  w.updates.length = 0;
+  r = await w.edit('One', { fields: { salePkr: '46000' }, cost: { vendorId: 'V1', costPkr: '30750' },
+    costFx: { currency: 'SAR', amount: 410, rate: 75 } });
+  check('the same vendor, rupees and riyals sent back are no change of the cost', r.status === 200 && !w.updates.some((u) => /COST/.test(u.path))
+    && w.row('One').cost.bill === want.refNo && !last(w.row('One')).changed.includes('Vendor cost'), JSON.stringify(r.body));
+  // SAR 615 at 50 comes to the same rupees.
+  r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '30750' }, costFx: { currency: 'SAR', amount: '615', rate: '50' } });
+  let now = w.fin(w.row('One').cost.bill);
+  check('another riyal amount and rate that come to the same rupees are a change', r.status === 200 && w.row('One').cost.bill === `${N}-COST-4`
+    && now.amountFx === 615 && now.fxRate === 50 && now.amountPkr === 30750, JSON.stringify(now));
+  r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '30750' }, costFx: null });
+  now = w.fin(w.row('One').cost.bill);
+  check('so is a riyal cost made a rupee cost on purpose', now.currency === 'PKR' && now.fxRate === 1 && now.amountFx === 0
+    && w.row('One').cost.fx === null && w.row('One').cost.bill === `${N}-COST-5`, JSON.stringify(now));
+  r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '40000' }, costFx: { currency: 'SAR', amount: 410, rate: 75 } });
+  now = w.fin(w.row('One').cost.bill);
+  check('riyals that do not come to the rupees are not kept: a rupee bill', r.status === 200 && now.currency === 'PKR'
+    && now.amountPkr === 40000 && / — PKR 40000 per person × 1 person = PKR 40000$/.test(now.description), JSON.stringify(now));
+  done(w, 'riyals');
+}
+{
+  // One cost for a service, as Costs and vendors keeps it.
+  const w = await posting({ One: [45000, 0], Two: [45000, 0] });
+  const N = w.invoice;
+  consoleBill(w, 1, 1);
+  const before = JSON.stringify([w.inv(), w.row('One'), w.bills()]);
+  const twice = `This service already has a vendor cost on invoice ${N}: ${N}-COST-1, PKR 28,000. Change it in Costs and vendors. Nothing was saved.`;
+  let r = await w.edit('One', { fields: { salePkr: '46000' }, cost: { vendorId: 'V1', costPkr: '30000' }, costFx: null });
+  check('no second cost on a line that has one from Costs and vendors: refused in words, nothing saved',
+    r.status === 400 && r.body.error === twice && JSON.stringify([w.inv(), w.row('One'), w.bills()]) === before, JSON.stringify(r.body));
+  r = await w.edit('One', { fields: { salePkr: '46000' } });
+  check('the rate alone is saved', r.status === 200 && w.line('One').unitPkr === 46000 && w.bills().length === 1, JSON.stringify(r.body));
+  r = await w.edit('Two', { cost: { vendorId: 'V1', costPkr: '30000' }, costFx: null });
+  check('the bill of another line does not count', r.status === 200 && w.row('Two').cost.bill === `${N}-COST-2`
+    && / — Line 2: Umrah visa — Test Traveller Two — /.test(w.fin(`${N}-COST-2`).description), JSON.stringify(r.body));
+  w.put(`finTxns/${N}-COST-1`, { ...w.fin(`${N}-COST-1`), debitAccountId: 'cos_hotels' });
+  r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '30000' }, costFx: null });
+  check('nor one of another service on the line', r.status === 200 && w.row('One').cost.bill === `${N}-COST-3`, JSON.stringify(r.body));
+  done(w, 'one cost for a service');
+}
+{
+  // The entry's own bill was replaced in Costs and vendors.
+  const w = await posting({ One: [45000, 30000] });
+  const N = w.invoice;
+  w.reversal(`${N}-COST-1`);
+  consoleBill(w, 2, 1);
+  let r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '32000' }, costFx: null });
+  check('a cost corrected in Costs and vendors is not entered a second time here', r.status === 400 && w.bills().length === 2
+    && r.body.error.startsWith(`This service already has a vendor cost on invoice ${N}: ${N}-COST-2,`), JSON.stringify(r.body));
+  w.reversal(`${N}-COST-2`);
+  r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '32000' }, costFx: null });
+  check('once it is taken off there, it can be entered here', r.status === 200 && w.row('One').cost.bill === `${N}-COST-3`, JSON.stringify(r.body));
+  done(w, 'replaced elsewhere');
+}
+{
+  // A cost from before costs had bills: the save that finds it raises
+  // the bill, as before, but never a second one for the line.
+  const w = await posting({ One: [45000, 0], Two: [45000, 0] });
+  const N = w.invoice;
+  const cost = { vendorId: 'V1', vendorName: 'Test Vendor One', costPkr: 30000, billRef: '', fx: null, bill: '' };
+  for (const id of ['One', 'Two']) w.put(`postingRows/${id}`, { ...w.row(id), cost });
+  consoleBill(w, 1, 1);
+  const r = [await w.edit('One', { fields: { salePkr: '46000' } }), await w.edit('Two', { fields: { salePkr: '46000' } })];
+  check('a cost without a bill gets one with the next save, unless its line has a cost already', r.every((x) => x.status === 200)
+    && !w.row('One').cost.bill && w.row('Two').cost.bill === `${N}-COST-2` && w.bills().length === 2, JSON.stringify(r.map((x) => x.body)));
+  done(w, 'a cost without a bill');
+}
+{
+  const w = await posting({ One: [45000, 30000] });
+  const N = w.invoice;
+  w.put(`finTxns/${N}-COST-2`, { voucher: 'journal', refNo: 'something else' });
+  const before = JSON.stringify([w.inv(), w.row('One'), w.fin(`${N}-COST-1`)]);
+  const r = await w.edit('One', { cost: { vendorId: 'V1', costPkr: '32000' }, costFx: null });
+  check('a bill number that is taken after all is refused, never written over', r.status === 400 && r.body.error
+    === `Vendor bill number ${N}-COST-2 is already used. Nothing was saved. Save again to take the next number.`
+    && JSON.stringify([w.inv(), w.row('One'), w.fin(`${N}-COST-1`)]) === before, JSON.stringify(r.body));
+  done(w, 'a taken number');
 }
 {
   // Accounts took the cost out in Costs and vendors (a -REV entry).
   const w = await posting({ one: [45000, 30000] });
   const bill = `${w.invoice}-COST-1`;
   w.reversal(bill);
+  w.payment('pay1', bill);
   const r = await w.edit('one', { cost: { vendorId: 'V1', costPkr: '32000' } });
-  check('a bill already reversed is not voided on top of it', r.status === 200 && w.fin(bill).voided === false
-    && w.fin(w.row('one').cost.bill).amountPkr === 32000, JSON.stringify(r.body));
+  check('a bill already reversed is not voided on top of it, and holds nothing', r.status === 200 && w.fin(bill).voided === false
+    && w.row('one').cost.bill === `${w.invoice}-COST-2` && w.fin(w.row('one').cost.bill).amountPkr === 32000
+    && !r.body.voidedBill, JSON.stringify(r.body));
   done(w, 'a reversed bill');
 }
 
@@ -373,26 +498,105 @@ console.log('\n6. another account');
   done(w, 'a move');
 }
 {
+  // The vendor bill goes with its line.
+  const w = await posting({ One: [45000, riyals(400)], Two: [45000, riyals(400)] }, { description: 'Hotel near Haram' });
+  const N = w.invoice, [b1, b2] = [`${N}-COST-1`, `${N}-COST-2`];
+  const first = JSON.stringify(w.fin(b1));
+  const r = await w.edit('Two', { agentId: 'AG2', reason: 'wrong agent' });
+  const to = (w.row('Two').posting || {}).invoice, want = billOn(BILLS[2], to);
+  check('a visa with a vendor bill moves off an invoice of several', r.status === 200 && to !== N
+    && w.inv().items.length === 1 && w.sale().amountPkr === 45000 && w.line('Two', to).unitPkr === 45000, JSON.stringify(r.body));
+  check('its bill moves with it: a normal bill of the new invoice, in the same riyals at the same rate',
+    same(asKept(w.fin(want.refNo), want), want) && w.fin(want.refNo).invoiceId === to && w.fin(want.refNo).partyId === 'V1',
+    JSON.stringify(w.fin(want.refNo)));
+  check('the old one is voided and says where it went; the vendor is owed the same', w.fin(b2).voided === true
+    && w.fin(b2).voidReason === `Posted entry edited by Test Accounts: wrong agent — replaced by ${want.refNo}`
+    && w.bills().filter((b) => !b.voided).reduce((a, b) => a + b.amountPkr, 0) === 60000, w.fin(b2).voidReason);
+  check('the entry holds the new bill and still says the riyals', w.row('Two').cost.bill === want.refNo
+    && same(w.row('Two').cost.fx, { currency: 'SAR', amount: 400, rate: 75 }) && last(w.row('Two')).changed.join() === 'Account',
+    JSON.stringify(w.row('Two').cost));
+  check('the bill of the visa that stays is not touched', JSON.stringify(w.fin(b1)) === first);
+  check('and the answer names both bills', r.body.bill === want.refNo && r.body.voidedBill === b2 && r.body.billPkr === 30000, JSON.stringify(r.body));
+  done(w, 'a move with its bill');
+}
+for (const [why, hold, words] of [
+  ['paid', (w, bill) => w.payment('pay1', bill), 'is paid (MF-PV-261225-0001, PKR 30,000)'],
+  ['of a closed month', (w, bill) => { w.put(`finTxns/${bill}`, { ...w.fin(bill), date: '2026-11-20T10:00:00.000Z' }); w.closeNovember(); },
+    'is dated in November 2026, which is closed'],
+]) {
+  const w = await posting({ one: [45000, 0], two: [45000, 30000] });
+  const bill = `${w.invoice}-COST-2`;
+  hold(w, bill);
+  const before = JSON.stringify([w.inv(), w.sale(), w.row('two'), w.bills()]);
+  const r = await w.edit('two', { agentId: 'AG2' });
+  check(`a bill that is ${why} cannot go with its line: the move is refused before a number is taken`, r.status === 400
+    && r.body.error === `Vendor bill ${bill} ${words}, so this entry cannot move to another invoice from here: the bill would `
+      + `stay on ${w.invoice}. Nothing was saved.` && w.numbers() === 1
+    && JSON.stringify([w.inv(), w.sale(), w.row('two'), w.bills()]) === before, JSON.stringify([r.body, w.numbers()]));
+  done(w, `a move, a bill that is ${why}`);
+}
+{
   // The vendor bills find their line by its number. While one stands on
-  // the line that would leave, or after it, the entry cannot go alone.
-  const w = await posting({ one: [45000, 0], two: [45000, 30000], three: [38000, 25000] });
-  const [b2, b3] = [`${w.invoice}-COST-2`, `${w.invoice}-COST-3`];
-  const same = JSON.stringify([w.inv(), w.sale(), w.row('two'), w.bills()]);
+  // a line after the one that would leave, the entry cannot go alone.
+  const w = await posting({ one: [45000, 30000], two: [45000, 30000], three: [38000, 25000] });
+  const [b1, b2, b3] = [1, 2, 3].map((k) => `${w.invoice}-COST-${k}`);
+  const now = () => JSON.stringify([w.inv(), w.sale(), w.row('two'), w.bills()]);
+  const before = now();
   let r = await w.edit('two', { agentId: 'AG2' });
-  check('an entry with vendor bills on its line and after it does not move on its own', r.status === 400 && r.body.error ===
-    `Line 2 of ${w.invoice} cannot move on its own: the vendor bills ${b2} and ${b3} are tagged to that line or the lines after it, `
-    + `and they would end up on the wrong lines. Nothing was saved. Reverse posting ${w.invoice} and post its entries again to the `
+  check('an entry with a vendor bill on a line after it does not move on its own', r.status === 400 && r.body.error ===
+    `Line 2 of ${w.invoice} cannot move on its own: the vendor bill ${b3} is tagged to that line or a line after it, `
+    + `and it would end up on the wrong line. Nothing was saved. Reverse posting ${w.invoice} and post its entries again to the `
     + 'right accounts.', JSON.stringify(r.body));
-  check('nothing was written and no invoice number was used up', w.updates.length === 0 && w.numbers() === 1
-    && JSON.stringify([w.inv(), w.sale(), w.row('two'), w.bills()]) === same, String(w.numbers()));
+  check('nothing was written and no invoice number was used up', w.updates.length === 0 && w.numbers() === 1 && now() === before,
+    String(w.numbers()));
   r = await w.edit('one', { agentId: 'AG2' });
-  check('nor does one whose own line has no bill but a later line has', r.status === 400 && w.numbers() === 1
-    && r.body.error.startsWith(`Line 1 of ${w.invoice} cannot move on its own: the vendor bills`), JSON.stringify(r.body));
+  check('two of them are said in the plural', r.status === 400 && w.numbers() === 1 && r.body.error.startsWith(
+    `Line 1 of ${w.invoice} cannot move on its own: the vendor bills ${b2} and ${b3} are tagged to that line or the lines after it, `
+    + 'and they would end up on the wrong lines.'), JSON.stringify(r.body));
   r = await w.edit('three', { agentId: 'AG2' });
-  check('one bill is said in the singular', r.status === 400 && r.body.error.startsWith(
-    `Line 3 of ${w.invoice} cannot move on its own: the vendor bill ${b3} is tagged to that line or a line after it, `
-    + 'and it would end up on the wrong line. Nothing was saved.'), JSON.stringify(r.body));
-  done(w, 'a move with bills');
+  const to = w.row('three').posting.invoice;
+  check('the last line goes, and takes its bill along', r.status === 200 && w.fin(b3).voided === true
+    && / — Line 1: /.test(w.fin(`${to}-COST-1`).description) && w.fin(`${to}-COST-1`).amountPkr === 25000, JSON.stringify(r.body));
+  check('the bills of the lines that stay are where they were', [b1, b2].every((b) => w.fin(b).voided === false)
+    && !w.updates.some((u) => u.path.endsWith(b1) || u.path.endsWith(b2)));
+  done(w, 'a move with bills after it');
+}
+{
+  // A bill from Costs and vendors on the leaving line, for another
+  // service, would be left behind on a line that is not its own.
+  const w = await posting({ one: [45000, 0], two: [45000, 30000] });
+  consoleBill(w, 3, 2, { debitAccountId: 'cos_hotels' });
+  const r = await w.edit('two', { agentId: 'AG2' });
+  check('nor does an entry whose line has another bill from Costs and vendors', r.status === 400 && w.numbers() === 1
+    && r.body.error.startsWith(`Line 2 of ${w.invoice} cannot move on its own: the vendor bill ${w.invoice}-COST-3 is tagged`),
+    JSON.stringify(r.body));
+  done(w, 'a move, a bill from Costs and vendors');
+}
+{
+  const w = await posting({ one: [45000, 30000], two: [45000, 30000] });
+  const r = await w.edit('two', { agentId: 'AG2', cost: { vendorId: 'V2', costPkr: '33750' }, costFx: { currency: 'SAR', amount: '450', rate: '75' } });
+  const to = w.row('two').posting.invoice, bill = w.fin(`${to}-COST-1`);
+  check('another account and another cost in one save: one new bill, at the new cost, on the new invoice', r.status === 200
+    && bill.partyId === 'V2' && bill.amountPkr === 33750 && bill.amountFx === 450 && bill.invoiceId === to
+    && w.fin(`${w.invoice}-COST-2`).voided === true && w.bills().length === 3
+    && last(w.row('two')).changed.join() === 'Account,Vendor cost', JSON.stringify([r.body, bill]));
+  done(w, 'a move and a new cost');
+}
+{
+  // What the vendor is owed is what stands in the books, not what the
+  // entry said: the amount was corrected on the voucher, and an older
+  // correction left the entry without its riyals.
+  const w = await posting({ one: [45000, 0], two: [45000, riyals(400)] });
+  const old = `${w.invoice}-COST-2`;
+  w.put(`finTxns/${old}`, { ...w.fin(old), amountPkr: 30400, amountFx: 400, fxRate: 76 });
+  w.put('postingRows/two', { ...w.row('two'), cost: { ...w.row('two').cost, fx: null } });
+  const r = await w.edit('two', { agentId: 'AG2' });
+  const bill = w.fin(`${w.row('two').posting.invoice}-COST-1`);
+  check('a bill corrected on its voucher moves as it stands there', r.status === 200 && bill.amountPkr === 30400
+    && bill.currency === 'SAR' && bill.amountFx === 400 && bill.fxRate === 76 && / at 76 = PKR 30400$/.test(bill.description), JSON.stringify(bill));
+  check('and the entry says the same from then on', w.row('two').cost.costPkr === 30400
+    && same(w.row('two').cost.fx, { currency: 'SAR', amount: 400, rate: 76 }), JSON.stringify(w.row('two').cost));
+  done(w, 'a move, a corrected bill');
 }
 {
   // An earlier line's bill does not hold a later line back.
@@ -410,7 +614,8 @@ console.log('\n6. another account');
   w.payment('pay1', bill);
   const r = await w.edit('two', { agentId: 'AG2' });
   check('a bill already reversed neither holds the entry nor comes back with it', r.status === 200
-    && w.bills().length === 1 && w.fin(bill).voided === false && w.row('two').cost.bill === bill, JSON.stringify([r.body, w.bills().map((b) => b.id)]));
+    && w.bills().length === 1 && w.fin(bill).voided === false && w.row('two').cost.bill === bill
+    && !r.body.bill && !r.body.voidedBill, JSON.stringify([r.body, w.bills().map((b) => b.id)]));
   done(w, 'a move, reversed bill');
 }
 {
@@ -522,6 +727,35 @@ console.log('\n8. which vendor bills a leaving line would leave on the wrong lin
     { id: 'x', refNo: `${N}-COST-3-REV`, voucher: 'journal', voided: true }], 2) === `${N}-COST-3`);
   check('not the bill that goes with the line', refs([bill(2, 2), bill(3, 3)], 2, `${N}-COST-2`) === `${N}-COST-3`);
   check('nor a bill of another invoice', refs([{ ...bill(2, 2), refNo: 'MF-INV-10-COST-2' }], 2) === '');
+}
+
+console.log('\n9. the words, the number and the riyals of a vendor bill');
+{
+  for (const c of BILLS) {
+    const bill = sp.costBill ? sp.costBill({ invoice: c.invoice, n: sp.nextCostNo(c.used.map((refNo) => ({ refNo })), c.invoice),
+      line: c.line, title: c.title, dept: 'visas', cost: c.cost, by: ACCOUNTS, at: '2026-12-22T10:00:00.000Z' }) : {};
+    check(c.name, same(asKept(bill, c.bill), c.bill), JSON.stringify(bill));
+  }
+  const N = 'MF-INV-1';
+  const next = (...refs) => (sp.nextCostNo ? sp.nextCostNo(refs.map((r) => ({ refNo: `${N}-COST-${r}` })), N) : 0);
+  check('the next number is one after the highest used, voided ones too', next() === 1 && next('1') === 2 && next('2', '11', '3') === 12);
+  check('a reversal and the old kind of number do not count', next('Emxxq0i5u', '1-REV', 'E9', '3-REV') === 1 && next('2', '7-REV') === 3);
+  check('nor do the bills of another invoice', sp.nextCostNo && sp.nextCostNo([{ refNo: 'MF-INV-10-COST-4' }, { refNo: null }, null], N) === 1);
+  const fx = (raw, pkr) => (sp.fxForPkr ? sp.fxForPkr(raw, pkr) : 'missing');
+  check('a price in riyals is kept while it comes to the rupees, to the rupee',
+    same(fx({ currency: 'sar', amount: '1,000', rate: '75.5' }, 75500), { currency: 'SAR', amount: 1000, rate: 75.5 })
+    && fx({ currency: 'SAR', amount: 400, rate: 75 }, 30001) === null && fx({ currency: 'SAR', amount: 400, rate: 0 }, 0) === null
+    && fx({ currency: 'PKR', amount: 30000, rate: 1 }, 30000) === null && fx(null, 30000) === null);
+  const bill = (n, k, extra = {}) => ({ id: `${N}-COST-${n}`, refNo: `${N}-COST-${n}`, voucher: 'bill', debitAccountId: 'cos_visas',
+    description: `Cost of invoice ${N} — Line ${k}: Umrah visa — Test Vendor One — PKR 1 per person × 1 person = PKR 1`, ...extra });
+  const on = (entries, line, except) => ((sp.standingCostOnLine ? sp.standingCostOnLine(entries, N, line, 'cos_visas', except)
+    : { refNo: 'missing' }) || {}).refNo || '';
+  check('the cost a line has already', on([bill(1, 1), bill(2, 2)], 2) === `${N}-COST-2` && on([bill(1, 1)], 2) === '' && on([bill(1, 12)], 1) === '');
+  check('a bill that covers several lines is on each of them', on([bill(1, 1, {
+    description: `Cost of invoice ${N} — Line 1: Umrah visa — Line 3: Umrah visa — Test Vendor One` })], 3) === `${N}-COST-1`);
+  check('not a voided one, one that was reversed, one of another service, or the one being replaced',
+    on([bill(1, 1, { voided: true }), bill(2, 1, { debitAccountId: 'cos_hotels' }), bill(3, 1), bill(4, 1),
+      { id: 'x', refNo: `${N}-COST-3-REV`, voucher: 'journal' }], 1, `${N}-COST-4`) === '');
 }
 
 console.log(`\npostingedit: ${pass} passed, ${fail} failed`);

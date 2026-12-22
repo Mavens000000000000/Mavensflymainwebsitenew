@@ -519,6 +519,16 @@ function cleanFx(raw) {
     rate: Math.round(rate * 1e6) / 1e6 };
 }
 
+/**
+ * The same, while it comes to the rupees [pkr]; null when it does not:
+ * the rupees were changed since.
+ */
+function fxForPkr(raw, pkr) {
+  const fx = cleanFx(raw);
+  return fx && Math.abs(fx.amount * fx.rate - (Number(pkr) || 0)) < 1
+    ? fx : null;
+}
+
 /** "SAR 470 at ROE 77" for an amount typed in another currency. */
 function fxNote(fx) {
   return fx && fx.currency
@@ -540,9 +550,8 @@ function lineFx(item) {
  * the rate: the rupees were changed since.
  */
 function pricedAt(row, line) {
-  const pkr = Number(((row || {}).fields || {}).salePkr) || 0;
-  return [cleanFx((row || {}).pricedAt), lineFx(line)].find((f) =>
-    f && Math.abs(f.amount * f.rate - pkr) < 1) || null;
+  const pkr = ((row || {}).fields || {}).salePkr;
+  return fxForPkr((row || {}).pricedAt, pkr) || fxForPkr(lineFx(line), pkr);
 }
 
 /**
@@ -558,6 +567,19 @@ function keptOnReturn(row, line) {
     ...(price ? { pricedAt: price } : {}) };
 }
 
+/**
+ * True when a window sent back the cost [was] as the entry has it: the
+ * same vendor and the same rupees, and the same price in another
+ * currency when the window says one ([fx] undefined: it shows rupees
+ * alone). Such a cost keeps the currency it was entered in.
+ */
+function sameCost(was, vendorId, costPkr, fx) {
+  const key = (f) => (f ? `${f.currency}|${f.amount}|${f.rate}` : "");
+  return !!was && was.vendorId === vendorId &&
+    (Number(was.costPkr) || 0) === costPkr &&
+    (fx === undefined || key(fx) === key(was.fx));
+}
+
 /** One row as it would be posted with what the posting screen entered. */
 function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
   const out = { ...row, fields: { ...(row.fields || {}) } };
@@ -567,7 +589,10 @@ function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
   }
   if (ratePkr !== undefined) out.fields.salePkr = ratePkr;
   if (saleFx) out.pricedAt = saleFx;
-  if (cost !== undefined) out.cost = cost;
+  if (cost !== undefined) {
+    out.cost = cost && sameCost(row.cost, cost.vendorId, cost.costPkr,
+      cost.fx || undefined) ? row.cost : cost;
+  }
   return out;
 }
 
@@ -1145,7 +1170,8 @@ function billHold(billId, bill, payments, closedLabel, reversed) {
 /**
  * The vendor bill of a posting row as the books have it now: `standing`
  * while it still counts (not voided, not taken out by its `-REV` entry,
- * which carries the bill's NUMBER), and `hold` (see [billHold]).
+ * which carries the bill's NUMBER), then `entry` as it is written, and
+ * `hold` (see [billHold]).
  * [get] reads a document or a query: plainly, or for a transaction.
  */
 async function vendorBillOf(db, get, billId, books) {
@@ -1161,7 +1187,7 @@ async function vendorBillOf(db, get, billId, books) {
   if (rev.exists && (rev.data() || {}).voided !== true) return { ...none, ref };
   const pays = await get(fin.where("billId", "==", billId));
   return { id: billId, ref, amountPkr: Number(bill.amountPkr) || 0,
-    standing: true,
+    standing: true, entry: bill,
     hold: billHold(billId, bill, pays.docs.map((d) =>
       ({ id: d.id, ...(d.data() || {}) })),
     isClosed(books, bill.date) ? monthLabel(monthOf(bill.date)) : "",
@@ -1169,25 +1195,79 @@ async function vendorBillOf(db, get, billId, books) {
 }
 
 /**
- * The vendor bills that hold line [fromLine] of [invoice], and the lines
- * after it, in their places: every standing cost bill whose note names
- * one of them (" — Line 3: "). A bill finds its line by that number
- * alone, so when a line leaves the invoice the bills after it would
- * point at the wrong travellers. [entries] are the invoice's cost
- * entries, reversals included; [exceptId] is a bill that goes with the
- * line.
+ * The vendor bills of [invoice] that still count: not voided, and not
+ * taken out by their `-REV` entry. [entries] are the invoice's cost
+ * entries, reversals included.
  */
-function laterLineBills(entries, invoice, fromLine, exceptId) {
+function standingCosts(entries, invoice) {
   const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
   const reversed = new Set(list
     .filter((t) => t.voucher === "journal" && t.voided !== true)
     .map((t) => String(t.refNo || "")));
   return list.filter((t) => t.voucher === "bill" && t.voided !== true &&
-    t.id !== exceptId &&
     String(t.refNo || "").startsWith(`${invoice}-COST-`) &&
-    !reversed.has(`${t.refNo}-REV`) &&
-    [...String(t.description || "").matchAll(/ — Line (\d+): /g)]
-      .some((m) => Number(m[1]) >= fromLine));
+    !reversed.has(`${t.refNo}-REV`));
+}
+
+/** The lines a cost bill is for, by its note alone (" — Line 3: "). */
+const linesOf = (bill) => [...String(bill.description || "")
+  .matchAll(/ — Line (\d+): /g)].map((m) => Number(m[1]));
+
+/**
+ * The vendor bills that hold line [fromLine] of [invoice], and the lines
+ * after it, in their places. A bill finds its line by the number in its
+ * note alone, so when a line leaves the invoice the bills after it would
+ * point at the wrong travellers. [exceptId] is a bill that goes with the
+ * line.
+ */
+const laterLineBills = (entries, invoice, fromLine, exceptId) =>
+  standingCosts(entries, invoice).filter((t) => t.id !== exceptId &&
+    linesOf(t).some((k) => k >= fromLine));
+
+/**
+ * The cost line [line] of [invoice] has already on cost account
+ * [account], or null. A service has one cost, wherever it was entered:
+ * Costs and vendors refuses a second one by the same rule. [exceptId] is
+ * the bill that is being replaced.
+ */
+const standingCostOnLine = (entries, invoice, line, account, exceptId) =>
+  standingCosts(entries, invoice).find((t) => t.id !== exceptId &&
+    t.debitAccountId === account && linesOf(t).includes(line)) || null;
+
+/** The next free cost number of [invoice]: voided ones are used too. */
+function nextCostNo(entries, invoice) {
+  const prefix = `${invoice}-COST-`;
+  return 1 + Math.max(0, ...(Array.isArray(entries) ? entries : [])
+    .map((t) => String((t || {}).refNo || ""))
+    .filter((ref) => ref.startsWith(prefix) &&
+      /^\d+$/.test(ref.slice(prefix.length)))
+    .map((ref) => Number(ref.slice(prefix.length))));
+}
+
+/**
+ * The vendor bill of line [line] of [invoice]: cost of sales up, payable
+ * to the vendor up. Named and worded as the console names a cost line,
+ * so Costs and vendors, profit and the vendor's statement read it. Post
+ * raises it, and so does a correction of a posted entry; [n] is its cost
+ * number there ([nextCostNo]).
+ */
+function costBill({ invoice, n, line, title, dept, cost, by, at }) {
+  const { costPkr, fx } = cost;
+  // Per-pax working on the bill, as everywhere: one posting row is one
+  // traveller.
+  const each = fx ? `${fx.currency} ${fx.amount}` : `PKR ${costPkr}`;
+  const working = `${each} per person × 1 person = ${each}` +
+    `${fx ? ` at ${fx.rate} = PKR ${costPkr}` : ""}`;
+  return { voucher: "bill", date: at,
+    debitAccountId: `cos_${dept}`, creditAccountId: "ap",
+    amountPkr: costPkr, partyId: cost.vendorId, dept, invoiceId: invoice,
+    description: `Cost of invoice ${invoice} — Line ${line}: ${title} — ` +
+      `${cost.vendorName} — ${working}` +
+      `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
+    refNo: `${invoice}-COST-${n}`, currency: fx ? fx.currency : "PKR",
+    fxRate: fx ? fx.rate : 1, amountFx: fx ? fx.amount : 0,
+    createdBy: by, createdAt: at, voided: false, approved: true,
+    reconciled: false, attachmentData: "", attachmentName: "" };
 }
 
 /**
@@ -1264,7 +1344,8 @@ function publicRow(id, d, invoice, submittedPkr) {
       ? String(r.postError.reason || "") : "",
     cost: r.cost && r.cost.vendorId ? {
       vendorId: r.cost.vendorId, vendorName: r.cost.vendorName || "",
-      costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "" } : null,
+      costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "",
+      fx: r.cost.fx || null } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),
@@ -1276,7 +1357,8 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
-  withOverrides, summarise, cleanFx, fxNote, pricedAt, keptOnReturn,
+  withOverrides, summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
-  stampedFor, billHold, vendorBillOf, laterLineBills };
+  stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
+  nextCostNo, costBill, sameCost };

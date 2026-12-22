@@ -153,6 +153,30 @@ console.log('\n2. posted again');
     !('Priced at' in details(w, no)) && w.get('postingRows/one').pricedAt === null,
     JSON.stringify(details(w, no)));
   w.close();
+
+  // The vendor cost too. The Post window shows its rupees alone, and
+  // sends back the vendor and the rupees it found in its boxes.
+  const riyal = { vendorId: 'V1', vendorName: 'Test Vendor One', costPkr: 30000, billRef: '', bill: '',
+    fx: { currency: 'SAR', amount: 400, rate: 75 } };
+  for (const [name, body, want] of [
+    ['from its window: the vendor bill is raised in the riyals it was entered in', {}, ['SAR', 400, 75, 30000]],
+    ['from the Post window, the same vendor and rupees: in riyals too',
+      { costs: { one: { vendorId: 'V1', costPkr: 30000 } } }, ['SAR', 400, 75, 30000]],
+    ['from the Post window, other rupees: a rupee bill', { costs: { one: { vendorId: 'V1', costPkr: 31000 } } }, ['PKR', 0, 1, 31000]],
+    ['from the Post window, another vendor: a rupee bill', { costs: { one: { vendorId: 'V2', costPkr: 30000 } } }, ['PKR', 0, 1, 30000]],
+    ['from the Post window, new riyals: those', { costs: { one: { vendorId: 'V1', costPkr: 30000 } },
+      fx: { costs: { one: { currency: 'SAR', amount: '375', rate: '80' } } } }, ['SAR', 375, 80, 30000]],
+  ]) {
+    w = await back();
+    w.put('postingRows/one', { ...w.get('postingRows/one'), cost: riyal });
+    no = await post(w, body);
+    const bill = w.get(`finTxns/${no}-COST-1`);
+    const kept = w.get('postingRows/one').cost;
+    check(name, same([bill.currency, bill.amountFx, bill.fxRate, bill.amountPkr], want)
+      && same([(kept.fx || {}).currency || 'PKR', kept.costPkr, kept.bill], [want[0], want[3], `${no}-COST-1`]),
+    JSON.stringify([bill, kept]));
+    w.close();
+  }
 }
 
 console.log('\n3. changed before it is posted again');

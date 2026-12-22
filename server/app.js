@@ -3785,17 +3785,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const fxRates = fxIn.rates && typeof fxIn.rates === "object" ? fxIn.rates : {};
       const fxCosts = fxIn.costs && typeof fxIn.costs === "object" ? fxIn.costs : {};
       const overridesOf = (id) => {
-        // Kept only while it still comes to the rupees being posted.
-        const fxOf = (raw, pkr) => {
-          const f = sp.cleanFx(raw);
-          return f && Math.abs(f.amount * f.rate - (Number(pkr) || 0)) < 1
-            ? f : null;
-        };
         const o = { agent: pickAgent || undefined };
         if (rates[id] !== undefined) {
           const n = sp.money(rates[id]);
           o.ratePkr = n == null ? 0 : n;
-          o.saleFx = fxOf(fxRates[id], n);
+          o.saleFx = sp.fxForPkr(fxRates[id], n);
         }
         if (costs[id] !== undefined) {
           const c = costs[id] || {};
@@ -3804,7 +3798,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           o.cost = v || n ? { vendorId: v ? v.id : "",
             vendorName: v ? v.name : "", costPkr: n == null ? 0 : n,
             billRef: sp.clip(c.billRef, 60),
-            fx: fxOf(fxCosts[id], n) } : null;
+            fx: sp.fxForPkr(fxCosts[id], n) } : null;
         }
         return o;
       };
@@ -3914,23 +3908,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
               const c = row.cost && row.cost.vendorId ? row.cost : null;
               const bill = c ? `${number}-COST-${n + 1}` : "";
               if (c) {
-                // The vendor's bill for this line: cost of sales up,
-                // payable to the vendor up. Named as the console names
-                // a cost line, so profit and "no vendor cost" read it.
-                tx.create(db.collection("finTxns").doc(bill), {
-                  voucher: "bill", date: at,
-                  debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
-                  amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
-                  invoiceId: number,
-                  // Per-pax working on the bill, as everywhere: one
-                  // posting row is one traveller.
-                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName} — ${c.fx ? `${c.fx.currency} ${c.fx.amount} per person × 1 person = ${c.fx.currency} ${c.fx.amount} at ${c.fx.rate} = PKR ${c.costPkr}` : `PKR ${c.costPkr} per person × 1 person = PKR ${c.costPkr}`}${c.billRef ? ` — Bill ${c.billRef}` : ""}`,
-                  refNo: bill, currency: c.fx ? c.fx.currency : "PKR",
-                  fxRate: c.fx ? c.fx.rate : 1,
-                  amountFx: c.fx ? c.fx.amount : 0,
-                  createdBy: who.email, createdAt: at, voided: false,
-                  approved: true, reconciled: false, attachmentData: "",
-                  attachmentName: "" });
+                // The vendor's bill for this line.
+                tx.create(db.collection("finTxns").doc(bill), sp.costBill({
+                  invoice: number, n: n + 1, line: n + 1,
+                  title: items[n].title, dept: s.dept, cost: c,
+                  by: who.email, at }));
                 costPkr += c.costPkr;
                 costRows++;
               }
@@ -4257,12 +4239,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
    *    and its sale voucher change party, same number;
    *  - another account, other rows on the invoice: the line leaves
    *    the old invoice (its total and sale voucher drop) and a new
-   *    invoice on the new account carries it. Not while a vendor bill
-   *    stands on that line or a later one: a bill finds its line by
-   *    the line's number;
-   *  - the vendor bill is left alone, unless the vendor or the cost
-   *    itself changed: then it is voided and a new one is raised. One
-   *    that is paid, or dated in a closed month, is never voided here.
+   *    invoice on the new account carries it, with its vendor bill. Not
+   *    while another bill stands on that line or a later one: a bill
+   *    finds its line by the line's number;
+   *  - the vendor bill is left alone, unless its line left or the vendor
+   *    or the cost itself changed: then it is voided, and a new one is
+   *    raised under the next cost number of the invoice, in the currency
+   *    it was entered in. One that is paid, or dated in a closed month,
+   *    is never voided here, and a line never gets a second cost.
    * What nobody changed stays as it is now: the Description written at
    * posting, the currency of the cost, a travel date.
    * Moving accounts is refused once money has been received on the
@@ -4350,9 +4334,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
             return no("Another imported entry already has these details.");
           }
         }
-        // Vendor cost: absent keeps it, null takes it off. The vendor and
-        // the rupees it has already are no change: the cost keeps the
-        // currency it was entered in, and its bill.
+        // Vendor cost: absent keeps it, null takes it off. `costFx` is
+        // its price in another currency, null for a cost in rupees; an
+        // older console does not say. A cost sent back as it was is no
+        // change: it keeps the currency it was entered in, and its bill.
         const oldCost = row.cost && row.cost.vendorId ? row.cost : null;
         let cost = oldCost;
         if (body.cost === null) cost = null;
@@ -4360,8 +4345,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const c = body.cost || {};
           const vendorId = sp.clip(c.vendorId, 80);
           const n = sp.money(c.costPkr) || 0;
-          if (!oldCost || oldCost.vendorId !== vendorId ||
-              (Number(oldCost.costPkr) || 0) !== n) {
+          const fx = body.costFx === undefined ? undefined
+            : sp.fxForPkr(body.costFx, n);
+          if (!sp.sameCost(oldCost, vendorId, n, fx)) {
             const v = vendors.get(vendorId);
             if ((n > 0) !== !!v) {
               return no(v
@@ -4369,7 +4355,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 : "Choose the vendor for this cost, or clear the cost.");
             }
             cost = v ? { vendorId: v.id, vendorName: v.name, costPkr: n,
-              billRef: sp.clip(c.billRef, 60), fx: null } : null;
+              billRef: sp.clip(c.billRef, 60), fx: fx || null } : null;
           }
         }
         const costChanged = cost !== oldCost;
@@ -4450,24 +4436,38 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // On another account now, and others stay on this invoice.
         const leaves = move && items.length > 1;
 
-        // 3. The vendor bills that stand in the way.
+        // 3. The vendor bills. The entry's own is voided and raised anew
+        //    when the cost changed, and when its line leaves the invoice.
+        const billWas = (oldCost || {}).bill || "";
         const bill = await sp.vendorBillOf(db, (r) => tx.get(r),
-          costChanged || leaves ? (oldCost || {}).bill : "", books);
-        if (costChanged && bill.hold) {
-          return no(`${bill.hold.words}, so its cost cannot be changed here. ` +
-            "Nothing was saved. To save your other changes, leave the " +
-            "vendor and the cost as they are.");
+          costChanged || leaves ? billWas : "", books);
+        if (bill.hold) {
+          return no(leaves
+            ? `${bill.hold.words}, so this entry cannot move to another ` +
+              `invoice from here: the bill would stay on ${invoice}. ` +
+              "Nothing was saved."
+            : `${bill.hold.words}, so its cost cannot be changed here. ` +
+              "Nothing was saved. To save your other changes, leave the " +
+              "vendor and the cost as they are.");
         }
+        if (leaves && !costChanged && bill.standing) {
+          // It goes along as it stands in the books: its amount may have
+          // been corrected on the voucher.
+          cost = { ...oldCost, costPkr: bill.amountPkr,
+            fx: sp.cleanFx({ currency: bill.entry.currency,
+              amount: bill.entry.amountFx, rate: bill.entry.fxRate }) };
+        }
+        // A bill Accounts took out does not come back with the line. A
+        // cost that never had one gets it with this save.
+        let raise = !!cost && (costChanged || !billWas || bill.standing);
+        const costsOn = async (number) => (await tx.get(fin
+          .where("refNo", ">=", `${number}-COST-`)
+          .where("refNo", "<", `${number}-COST-\uf8ff`))).docs
+          .map((d) => ({ id: d.id, ...(d.data() || {}) }));
+        let costs = leaves || raise ? await costsOn(invoice) : [];
         if (leaves) {
-          const costs = await tx.get(fin
-            .where("refNo", ">=", `${invoice}-COST-`)
-            .where("refNo", "<", `${invoice}-COST-\uf8ff`));
-          const stay = [...new Set([
-            // Its own bill first: that one may not name its line.
-            ...(bill.standing && !costChanged ? [bill.ref] : []),
-            ...sp.laterLineBills(costs.docs.map((d) =>
-              ({ id: d.id, ...(d.data() || {}) })), invoice, idx + 1, bill.id)
-              .map((b) => String(b.refNo))])];
+          const stay = sp.laterLineBills(costs, invoice, idx + 1, bill.id)
+            .map((b) => String(b.refNo));
           if (stay.length) {
             const many = stay.length > 1;
             const names = stay.slice(0, 3);
@@ -4490,6 +4490,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
             return no(`Invoice number ${newNumber} is already used. Nothing ` +
               "was changed. Save again to take the next number.");
           }
+          if (raise) costs = await costsOn(newNumber);
+        }
+        // The invoice and the line it stands on after this save.
+        const target = leaves ? newNumber : invoice;
+        const lineNo = leaves ? 1 : idx + 1;
+        const twice = raise && sp.standingCostOnLine(costs, target, lineNo,
+          `cos_${s.dept}`, bill.id);
+        if (twice && (costChanged || billWas)) {
+          return no("This service already has a vendor cost on invoice " +
+            `${target}: ${twice.refNo}, ${sp.pkr(twice.amountPkr)}. Change ` +
+            "it in Costs and vendors. Nothing was saved.");
+        }
+        if (twice) raise = false;
+        const billNo = raise ? sp.nextCostNo(costs, target) : 0;
+        const billRef = raise ? `${target}-COST-${billNo}` : "";
+        if (raise && await read(fin.doc(billRef))) {
+          return no(`Vendor bill number ${billRef} is already used. Nothing ` +
+            "was saved. Save again to take the next number.");
         }
 
         // 4. Nothing stands in the way: write. First the invoice it stood
@@ -4530,7 +4548,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
             ...(move && !leaves
               ? { partyId: agent.id, description: saleWords(invoice) } : {}) });
         }
-        const target = leaves ? newNumber : invoice;
         if (leaves) {
           // Raised as Post raises it. Whose it was, and why it moved, is
           // in the entry's history: these notes print for the customer.
@@ -4555,32 +4572,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
             voided: false, approved: true, reconciled: false,
             attachmentData: "", attachmentName: "" });
         }
-        // Then the vendor bill, only when the cost changed: the old one
-        // is voided while it still stands, and a new one raised.
-        let billId = (oldCost || {}).bill || "";
-        if (costChanged || (cost && !billId)) {
-          if (bill.standing) {
-            tx.update(fin.doc(bill.id), { voided: true,
-              voidReason: `Posted entry edited by ${who.name}` +
-                `${reason ? `: ${reason}` : ""}`,
-              voidedBy: who.email, voidedAt: at });
-          }
-          billId = cost ? `${target}-COST-E${Date.now().toString(36)}` : "";
-          if (cost) {
-            tx.create(fin.doc(billId), {
-              voucher: "bill", date: at,
-              debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
-              amountPkr: cost.costPkr, partyId: cost.vendorId,
-              dept: s.dept, invoiceId: target,
-              description: `Cost of invoice ${target} — ${line.title} — ` +
-                `${cost.vendorName} — PKR ${cost.costPkr} per person ` +
-                `× 1 person = PKR ${cost.costPkr}` +
-                `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
-              refNo: billId, currency: "PKR", fxRate: 1, amountFx: 0,
-              createdBy: who.email, createdAt: at, voided: false,
-              approved: true, reconciled: false, attachmentData: "",
-              attachmentName: "" });
-          }
+        // Then the vendor bill: the old one is voided while it still
+        // stands, never changed, and the new one is a bill like any other.
+        if (bill.standing) {
+          tx.update(fin.doc(bill.id), { voided: true,
+            voidReason: `Posted entry edited by ${who.name}` +
+              `${reason ? `: ${reason}` : ""} — ` +
+              (raise ? `replaced by ${billRef}` : "vendor cost taken off"),
+            voidedBy: who.email, voidedAt: at });
+        }
+        if (raise) {
+          tx.create(fin.doc(billRef), sp.costBill({ invoice: target,
+            n: billNo, line: lineNo, title: line.title, dept: s.dept, cost,
+            by: who.email, at }));
         }
         // And the entry itself, with the correction in its history.
         const edit = { by: who.email, byName: who.name, at, reason,
@@ -4595,7 +4599,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           ...(dates && dates.travel ? { travel: dates.travel } : {}),
           pricedAt, agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,
-          cost: cost ? { ...cost, bill: billId } : null,
+          cost: cost ? { ...cost, bill: raise ? billRef : billWas } : null,
           edits: [...(Array.isArray(row.edits) ? row.edits : []), edit],
           posting: { ...posted, invoice: target,
             ...(leaves ? { txn: `sale_${target}` } : {}),
@@ -4615,7 +4619,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
           agentName: agent.name, amountPkr: amount,
           oldTotalPkr: leaves ? total : sp.invoiceTotal(inv),
           newTotalPkr: leaves ? amount : total,
-          changed: edit.changed };
+          changed: edit.changed,
+          // The vendor bill this save raised, and the one it voided.
+          bill: billRef, billPkr: raise ? cost.costPkr : 0,
+          vendorName: raise ? cost.vendorName : "",
+          voidedBill: bill.standing ? bill.ref : "" };
       });
       // An invoice number is taken only for a line that leaves, and only
       // when nothing stands in its way: the number of a refused save
