@@ -1055,6 +1055,25 @@ void main() {
     expect(edge(), 1);
   });
 
+  testWidgets('a two-line StatCard never breaks one long word', (t) async {
+    // The Accounts tile on a 360 px phone read "OUTSTANDIN" over a "G".
+    const word = TextSelection(baseOffset: 0, extentOffset: 11);
+    for (final w in [190.0, 130.0, 110.0, 95.0]) {
+      await t.pumpWidget(_app(Center(
+        child: StatCard(
+            width: w, label: 'Outstanding', value: 'Rs 45,000', textLines: 2),
+      )));
+      final p = _paragraphs(t, 'OUTSTANDING').single;
+      expect({for (final b in p.getBoxesForSelection(word)) b.top},
+          hasLength(1),
+          reason: 'at $w');
+      expect(p.didExceedMaxLines, isFalse, reason: 'at $w');
+      final card = t.getRect(find.byType(StatCard)).deflate(16);
+      final label = t.getRect(find.text('OUTSTANDING'));
+      expect(card.expandToInclude(label), card, reason: 'at $w');
+    }
+  });
+
   testWidgets('OpsDetailRow draws a styled value, in DetailRow\'s look (S20)',
       (t) async {
     await t.pumpWidget(_app(Column(
