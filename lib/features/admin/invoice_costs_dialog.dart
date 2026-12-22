@@ -1049,6 +1049,24 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// From the answer to a question to the end of the write the window is
+  /// busy: the buttons take no second press, and the clerk sees it working
+  /// while the entries are read afresh, also on a slow line (release 23,
+  /// round 3: the buttons stayed live during those reads, and a second
+  /// press asked the same question again). Every way out of [work], a
+  /// refusal as well as the write's end, leaves the window free again.
+  Future<void> _working(Future<void> Function() work) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await work();
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
   /// True when [e] is an answer: the ledger did not take the entry. Any
   /// other error may be the loss of the answer alone.
   static bool _refused(Object e) => isCostPostRefusal(e);
@@ -1169,9 +1187,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// The answer that was lost is read from the list: the cost stands in
   /// the ledger, and the form, when it still holds that very cost, closes
-  /// as after any other. True when it did.
-  bool _heard(List<FinTxn>? txns, List<Party> vendors) {
-    final there = _busy || txns == null ? null : _standing(_sent, txns);
+  /// as after any other. True when it did. Not while a write is under way,
+  /// unless [txns] was read [afresh] after a question, in the window's own
+  /// busy time.
+  bool _heard(List<FinTxn>? txns, List<Party> vendors, {bool afresh = false}) {
+    final there =
+        (_busy && !afresh) || txns == null ? null : _standing(_sent, txns);
     final vendor = vendors.where((v) => v.id == _vendorId).firstOrNull;
     if (there == null ||
         vendor == null ||
@@ -1434,64 +1455,70 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       destructive: false,
     );
     if (!sure || !mounted) return;
-    // Another desk may have worked on this service, or moved the invoice,
-    // meanwhile: the entries are read from the database, for the list
-    // behind this window may lag.
-    final moved = await _movedMeanwhile(old, 'change it');
-    if (!mounted) return;
-    if (moved != null) return setState(() => _error = moved);
-    final now = await _current(ref.read(finTxnsProvider).value ?? txns);
-    if (!mounted) return;
-    if (now == null) return setState(() => _error = _unread);
-    // A cost sent before without an answer may stand in the ledger after
-    // all, though the list behind the window has not shown it yet.
-    if (_heard(now, vendors)) return;
-    if (old == null) {
-      final found = _foundSince(now, vendors);
-      if (found != null) return setState(() => _error = found);
-    }
-    final again = _settling([bill], now, lock);
-    if (again.refused != null) return setState(() => _error = again.refused);
-    if (again.also != plan.also) {
-      return setState(() => _error = _changedMeanwhile);
-    }
-    if (old != null && _isOut(old)) {
-      return setState(() => _error = '${old.refNo} was changed or cancelled '
-          'meanwhile. Nothing was changed.');
-    }
-    if (_line != null && (old == null || _lineOf(old) != _line)) {
-      final standing = _costingOn(_line!, now, vendors);
-      if (standing != null) {
-        return setState(() => _error =
-            'Costing already added for this service: ${standing.summary}. '
-                'Edit that costing instead of adding another.');
+    await _working(() async {
+      // Another desk may have worked on this service, or moved the
+      // invoice, meanwhile: the entries are read from the database, for
+      // the list behind this window may lag.
+      final moved = await _movedMeanwhile(old, 'change it');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now = await _current(ref.read(finTxnsProvider).value ?? txns);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      // A cost sent before without an answer may stand in the ledger after
+      // all, though the list behind the window has not shown it yet.
+      if (_heard(now, vendors, afresh: true)) return;
+      if (old == null) {
+        final found = _foundSince(now, vendors);
+        if (found != null) return setState(() => _error = found);
       }
-    }
-    final unanswered = _unanswered;
-    await _guard(
-      () async {
-        // Noted before it goes out: the window may be closed meanwhile.
-        _sent.add(bill);
-        unanswered.add(bill);
-        try {
-          await ref.read(invoiceCostWriterProvider).post(
-                bill,
-                logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                    '${vendor.name}',
-              );
-        } catch (e) {
-          if (_refused(e)) {
-            _sent.remove(bill);
-            unanswered.remove(bill);
-          }
-          rethrow;
+      final again = _settling([bill], now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
+      }
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      if (old != null && _isOut(old)) {
+        return setState(() => _error = '${old.refNo} was changed or '
+            'cancelled meanwhile. Nothing was changed.');
+      }
+      if (_line != null && (old == null || _lineOf(old) != _line)) {
+        final standing = _costingOn(_line!, now, vendors);
+        if (standing != null) {
+          return setState(() => _error =
+              'Costing already added for this service: ${standing.summary}. '
+                  'Edit that costing instead of adding another.');
         }
-      },
-      _done(bill, vendor),
-    );
-    if (!mounted) return;
-    if (_error == null) return _close();
-    if (_error == _noAnswer) _heard(ref.read(finTxnsProvider).value, vendors);
+      }
+      final unanswered = _unanswered;
+      await _guard(
+        () async {
+          // Noted before it goes out: the window may be closed meanwhile.
+          _sent.add(bill);
+          unanswered.add(bill);
+          try {
+            await ref.read(invoiceCostWriterProvider).post(
+                  bill,
+                  logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} '
+                      'to ${vendor.name}',
+                );
+          } catch (e) {
+            if (_refused(e)) {
+              _sent.remove(bill);
+              unanswered.remove(bill);
+            }
+            rethrow;
+          }
+        },
+        _done(bill, vendor),
+      );
+      if (!mounted) return;
+      if (_error == null) return _close();
+      if (_error == _noAnswer) {
+        _heard(ref.read(finTxnsProvider).value, vendors);
+      }
+    });
   }
 
   /// The lines of the same service that have no cost yet, other than
@@ -1604,44 +1631,49 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       destructive: false,
     );
     if (!sure || !mounted) return;
-    final moved = await _movedMeanwhile(null, '');
-    if (!mounted) return;
-    if (moved != null) return setState(() => _error = moved);
-    final now = await _current(ref.read(finTxnsProvider).value ?? txns);
-    if (!mounted) return;
-    if (now == null) return setState(() => _error = _unread);
-    final again = _settling(bills, now, lock);
-    if (again.refused != null) return setState(() => _error = again.refused);
-    if (again.also != plan.also) {
-      return setState(() => _error = _changedMeanwhile);
-    }
-    final unanswered = _unanswered;
-    var done = 0;
-    await _guard(() async {
-      for (final bill in bills) {
-        // Noted before it goes out: the answer may be lost, and the next
-        // press must know what was sent. Not in [_sent]: one bill of the
-        // group that is heard of must not close the form as if all were in.
-        unanswered.add(bill);
-        try {
-          await ref.read(invoiceCostWriterProvider).post(bill,
-              logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                  '${vendor.name}');
-        } catch (e) {
-          if (_refused(e)) unanswered.remove(bill);
-          rethrow;
-        }
-        unanswered.remove(bill);
-        done++;
+    await _working(() async {
+      final moved = await _movedMeanwhile(null, '');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now = await _current(ref.read(finTxnsProvider).value ?? txns);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      final again = _settling(bills, now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
       }
-    }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.');
-    if (!mounted) return;
-    if (_error != null && done > 0) {
-      setState(() => _error = '$done of $n were posted, then: $_error'
-          '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
-              'entered twice.'}');
-    }
-    if (_error == null) _close();
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      final unanswered = _unanswered;
+      var done = 0;
+      await _guard(() async {
+        for (final bill in bills) {
+          // Noted before it goes out: the answer may be lost, and the next
+          // press must know what was sent. Not in [_sent]: one bill of the
+          // group that is heard of must not close the form as if all were
+          // in.
+          unanswered.add(bill);
+          try {
+            await ref.read(invoiceCostWriterProvider).post(bill,
+                logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                    '${vendor.name}');
+          } catch (e) {
+            if (_refused(e)) unanswered.remove(bill);
+            rethrow;
+          }
+          unanswered.remove(bill);
+          done++;
+        }
+      }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.');
+      if (!mounted) return;
+      if (_error != null && done > 0) {
+        setState(() => _error = '$done of $n were posted, then: $_error'
+            '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
+                'entered twice.'}');
+      }
+      if (_error == null) _close();
+    });
   }
 
   Future<void> _reverse(InvoiceCostLine l, String vendorName) async {
@@ -1670,33 +1702,38 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       confirmLabel: 'Remove cost',
     );
     if (!sure || !mounted) return;
-    final moved = await _movedMeanwhile(l.bill, 'remove it');
-    if (!mounted) return;
-    if (moved != null) return setState(() => _error = moved);
-    final now = await _current(ref.read(finTxnsProvider).value ?? const []);
-    if (!mounted) return;
-    if (now == null) return setState(() => _error = _unread);
-    final again = _settling([rev], now, lock);
-    if (again.refused != null) return setState(() => _error = again.refused);
-    if (again.also != plan.also) {
-      return setState(() => _error = _changedMeanwhile);
-    }
-    await _guard(
-      () => ref.read(invoiceCostWriterProvider).post(
-            rev,
-            logAs: 'Cost ${l.bill.refNo} reversed: '
-                '${moneyPkr(l.bill.amountPkr)} from $vendorName',
-          ),
-      approver
-          ? '${l.bill.refNo} reversed.'
-          : 'Removal of ${l.bill.refNo} saved. ${_removalWaits(l.bill)}',
-    );
-    // It was open in the form: there is nothing left to change.
-    if (mounted &&
-        _error == null &&
-        _editing?.bill.refNo == l.bill.refNo) {
-      _close();
-    }
+    await _working(() async {
+      final moved = await _movedMeanwhile(l.bill, 'remove it');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now =
+          await _current(ref.read(finTxnsProvider).value ?? const []);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      final again = _settling([rev], now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
+      }
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      await _guard(
+        () => ref.read(invoiceCostWriterProvider).post(
+              rev,
+              logAs: 'Cost ${l.bill.refNo} reversed: '
+                  '${moneyPkr(l.bill.amountPkr)} from $vendorName',
+            ),
+        approver
+            ? '${l.bill.refNo} reversed.'
+            : 'Removal of ${l.bill.refNo} saved. ${_removalWaits(l.bill)}',
+      );
+      // It was open in the form: there is nothing left to change.
+      if (mounted &&
+          _error == null &&
+          _editing?.bill.refNo == l.bill.refNo) {
+        _close();
+      }
+    });
   }
 
   /// One line of the invoice with what has been entered against it. A

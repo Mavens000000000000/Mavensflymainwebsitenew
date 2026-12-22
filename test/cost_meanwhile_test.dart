@@ -30,7 +30,10 @@
 // The REAL costs window, the REAL cost writer and the REAL Vouchers register
 // run on every desk over an in-memory Firestore (support/cost_desks.dart);
 // every case reads back finTxns. Made-up names only.
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/cost_steps.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
@@ -599,6 +602,63 @@ void main() {
       );
       expect(entries(), ['COST-1 void', 'COST-2']);
       expect(owed(), 250000);
+    });
+
+    // On a slow line the clerk saw nothing happen after the answer: the
+    // buttons stayed live until the write began, and a second press asked
+    // the same question again.
+    testWidgets('is slow: the window is busy from the answer to the end of '
+        'the write, and takes no second press', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      await office(t, [ceo]);
+      final gate = Completer<void>();
+      var asked = 0;
+      store.onRead = (kind, path) async {
+        if (kind == 'query' && path == 'finTxns') {
+          asked++;
+          await gate.future;
+        }
+      };
+      await costsWindow(t, ceo, inv);
+      await fill(t, ceo, 'cost-line-0', '250000');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), contains('Post this cost?'));
+      await yes(t, ceo);
+      // The read is under way: the window says it is working, and its
+      // buttons take no press.
+      expect(asked, 1);
+      final post = byKey(ceo, 'cost-post');
+      expect(t.widget<FilledButton>(post).onPressed, isNull);
+      expect(
+        t
+            .widget<Text>(
+              find.descendant(of: post, matching: find.byType(Text)),
+            )
+            .data,
+        'Posting…',
+      );
+      expect(error(t, ceo), '');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), '');
+      expect(asked, 1);
+      // The line answers: one bill, said once, and the window is free.
+      gate.complete();
+      await settle(t);
+      await settle(t);
+      expect(told(t, ceo), 'Cost posted to ZZ Test Desk.');
+      expect(error(t, ceo), '');
+      expect(entries(), ['COST-1']);
+      expect(owed(), 250000);
+      expect(
+        t
+            .widget<TextButton>(
+              on(ceo, find.widgetWithText(TextButton, 'Close')),
+            )
+            .onPressed,
+        isNotNull,
+      );
     });
   });
 
