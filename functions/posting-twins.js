@@ -98,6 +98,9 @@ const LIKE = { ...SAME,
   transport: [...SAME.transport,
     [["name", "date"], ["time", "pickup", "dropoff"]]],
 };
+/** Every fact those rules go by, and the name. */
+const FACTS = Object.fromEntries(Object.entries(LIKE).map(([service, rules]) =>
+  [service, [...new Set(["name", ...rules.flat(2)])]]));
 /** One person on one day: the same on another row is worth a question. */
 const ASKED = { ticket: ["name", "travelDate"], hotel: ["name", "checkIn"],
   transport: ["name", "date", "time"],
@@ -146,11 +149,33 @@ function agree(rules, service, f, theirs) {
 }
 
 /**
+ * Who a sheet's row with [fields] is: its facts, the empty ones left out. A
+ * stored row keeps this of every sheet it was on (`came`). When one of them
+ * comes again it is known by it, whatever was corrected in the row since.
+ */
+const cameAs = (service, fields) => {
+  const f = whole(service, fields);
+  return Object.fromEntries(FACTS[service].filter((k) => f[k])
+    .map((k) => [k, f[k]]));
+};
+const cameKey = (service, facts) => FACTS[service].map((k) =>
+  factOf(facts, k)).join("|");
+/** What the [row] keeps of its sheets, with one more of them. */
+const cameToo = (row, fields) => {
+  const more = cameAs(row.service, fields);
+  const came = Array.isArray(row.came) ? row.came : [];
+  const key = (c) => cameKey(row.service, c);
+  return came.some((c) => key(c) === key(more)) ? came
+    : [...came, more].slice(-12);
+};
+
+/**
  * Rows of one service by who they are now, whatever they were stored under:
  * `exact` finds the one that is a row [f] of the sheet by its key, `alike`
  * those that are the same booking by [rules], and `asked` those of the same
- * person on the same day. `came` is the one that said the same when it came
- * in, and was corrected since.
+ * person on the same day. `came` is the one a sheet said the same of, and that
+ * was corrected since. `was` are those that would be alike if nobody had
+ * corrected them: what was filled in since still tells them apart.
  */
 function directory(service, rules = SAME) {
   const byId = new Map();
@@ -170,10 +195,14 @@ function directory(service, rules = SAME) {
       const f = whoIs(service, doc.row);
       byId.set(doc.id, doc);
       file(`key|${keyOf(service, f)}`, doc);
-      if (doc.row.came) file(`came|${doc.row.came}`, doc);
+      const came = Array.isArray(doc.row.came) ? doc.row.came : [];
+      for (const c of came) file(`came|${cameKey(service, c)}`, doc);
       rules[service].forEach(([must], n) => {
-        const key = under(`same${n}`, f, must);
-        if (key) file(key, doc);
+        for (const [kind, x] of [["same", f],
+          ...came.map((c) => ["was", { ...f, ...c }])]) {
+          const key = under(`${kind}${n}`, x, must);
+          if (key) file(key, doc);
+        }
       });
       const who = under("asked", f, ASKED[service] || []);
       if (who) file(who, doc);
@@ -185,7 +214,7 @@ function directory(service, rules = SAME) {
         all.find((d) => d.row.state === "imported") || all[0] || null;
     },
     came: (f) => {
-      const [own] = by.get(`came|${sp.cameAs(service, f)}`) || [];
+      const [own] = by.get(`came|${cameKey(service, f)}`) || [];
       if (own) return own;
       // Stored before `came` was: it had this key when it came in. Its name
       // has to say so too, or somebody else really holds the number now.
@@ -206,6 +235,10 @@ function directory(service, rules = SAME) {
       });
       return [...found.values()].sort((a, b) => b.n - a.n);
     },
+    was: (f) => [...new Set(rules[service].flatMap(([must], i) =>
+      by.get(under(`was${i}`, f, must)) || []))].filter((doc) =>
+      doc.row.came.some((c) => factOf(c, "name") === factOf(f, "name") &&
+        agree(rules, service, f, { ...whoIs(service, doc.row), ...c }))),
     asked: (f) => by.get(under("asked", f, ASKED[service] || [])) || [],
   };
 }
@@ -270,39 +303,58 @@ const shownFact = ({ key, label }, fields) => ({ key, label,
   value: isDay(String(fields[key])) ? dayWords(fields[key])
     : clip(fields[key], 200) });
 
-/**
- * The question about a row of a sheet with the [fields] that looks like the
- * stored booking [doc]: what the check window is told. `answer` is what was
- * said: "" by nobody yet, "fill" (it is that one) or "new". `adds` is what
- * the stored row would get; on an invoice it gets nothing from a sheet, and
- * the words say what is written there with Edit.
- */
-function questionOf({ id, row }, fields, answer = "") {
+/** One booking that is there, as the check window is told of it: `adds` is
+ * what the sheet would give it, and `more` what it says of one on an invoice,
+ * which gets nothing from a sheet. */
+function choiceOf({ id, row }, fields) {
   const lacks = lackingIn(row, fields).map((f) => shownFact(f, fields));
-  const adds = posted(row) ? [] : lacks;
-  // Its account and its price are the invoice's, whatever the sheet says.
-  const other = lacks.filter((f) => !["agent", "salePkr"].includes(f.key));
-  const more = posted(row) && other.length ? ` The sheet also says ${
-    listed(other.map((f) => `${f.label} ${f.value}`), "and")
-  }: that is written there with Edit.` : "";
-  return { id, line: row.line || 0, source: row.source || "",
+  return { shown: { id, line: row.line || 0, source: row.source || "",
     name: clip((row.fields || {}).name, 200),
-    invoice: posted(row) ? row.posting.invoice : "", adds, answer,
-    words: `Looks like the booking of ${rowWords(row)}. ${adds.length
-      ? "Fill it in" : "The same one"}, or a new one?${more}` };
+    invoice: posted(row) ? row.posting.invoice : "",
+    adds: posted(row) ? [] : lacks }, words: rowWords(row),
+  // Its account and its price are the invoice's, whatever the sheet says.
+  more: posted(row) ? lacks.filter((f) =>
+    !["agent", "salePkr"].includes(f.key)) : [] };
 }
 
 /**
- * What the stored [row] becomes when a sheet's [fields] fill in what it
- * lacks: { patch, words }, or { error } when it would not be a good row. What
- * stands in it is never written over, a price that waited is worked out, and
- * a row without an account goes to [party], the sheet's agent. `patch` is
- * null when there is nothing to fill in, and for a row on an invoice.
+ * The question about a row of a sheet with the [fields] that looks like the
+ * stored bookings [docs], the best first: what the check window is told.
+ * `answer` is what was said: "" by nobody yet, "fill" (it is the first of
+ * them), the id of one of the `others`, or "new". One of several that is asked
+ * about alone would be called another booking, and a third row made of one
+ * that is there: they are all named.
+ */
+function questionOf(docs, fields, answer = "") {
+  const [first, ...rest] = docs.slice(0, 5).map((d) => choiceOf(d, fields));
+  const written = first.more.map((f) => `${f.label} ${f.value}`);
+  const words = rest.length ? `Looks like the booking of ${listed([first,
+    ...rest].map((c) => c.words), "or")}. Which one is it, or is it a new one?`
+    : `Looks like the booking of ${first.words}. ${first.shown.adds.length
+      ? "Fill it in" : "The same one"}, or a new one?${written.length
+      ? ` The sheet also says ${listed(written, "and")}: that is written ` +
+        "there with Edit." : ""}`;
+  return { ...first.shown, answer, words, ...(rest.length
+    ? { others: rest.map((c) => ({ ...c.shown, words: c.words })) } : {}) };
+}
+
+/**
+ * What the stored [row] becomes when somebody says that a sheet's row with
+ * the [fields] is this booking: { patch, fills }, or { error } when it would
+ * not be a good row. It gets what it lacks (`fills` is how many facts): what
+ * stands in it is never written over, a price that waited is worked out, and a
+ * row without an account goes to [party], the sheet's agent. A row on an
+ * invoice, and one that lacks nothing, only keeps what was said, so that the
+ * same sheet is not asked about again.
  */
 function fillIn(row, fields, { who, at, from, party }) {
   const { service } = row;
-  const lacks = lackingIn(row, fields);
-  if (posted(row) || !lacks.length) return { patch: null, words: "" };
+  const lacks = posted(row) ? [] : lackingIn(row, fields);
+  const came = cameToo(row, fields);
+  if (!lacks.length) {
+    return { fills: 0, patch: { came, history: sp.withHistory(row, who, at,
+      `The same booking as ${from}`) } };
+  }
   const given = Object.fromEntries(lacks.map(({ key }) => [key, fields[key]]));
   const cleaned = sp.cleanRow(service, sp.typedOver(row, given));
   if (cleaned.errors.length) return { error: cleaned.errors.join(" ") };
@@ -315,7 +367,8 @@ function fillIn(row, fields, { who, at, from, party }) {
   const words = `Filled in from ${from}: ${listed(lacks.map((f) =>
     f.label), "and")}`;
   const stays = (k) => row[k] !== undefined || price[k];
-  return { words, patch: { fields: now, key: sp.serviceOf(service).key(now),
+  return { fills: lacks.length, patch: { fields: now, came,
+    key: sp.serviceOf(service).key(now),
     notes: sp.notesLeft(row, now, cleaned.notes),
     ...(stays("pricing") ? { pricing: price.pricing } : {}),
     ...(stays("pricedAt") ? { pricedAt: price.pricedAt } : {}),
@@ -329,20 +382,22 @@ function fillIn(row, fields, { who, at, from, party }) {
 
 /**
  * Fills in the stored rows a person said a sheet's rows are: [fills] as
- * `importRows` gives them, [{ id, line, fields, party }]. Each is read again
- * in its own transaction, so nothing that was typed since is lost. Answers
- * { filled: [id], left: [{ id, line, why }] }.
+ * `importRows` gives them, [{ id, line, fields, fills, party }]. Each is read
+ * again in its own transaction, so nothing that was typed since is lost.
+ * Answers { filled: [id], left: [{ id, line, why }] }.
  */
 async function fillRows(db, fills, { who, at, source }) {
   const list = fills || [];
   const whys = [];
-  const fill = ({ id, line, fields, party }) => db.runTransaction(
+  const fill = ({ id, line, fields, fills: some, party }) => db.runTransaction(
     async (tx) => {
       const ref = db.collection("postingRows").doc(id);
       const snap = await tx.get(ref);
       const row = snap.exists ? snap.data() || {} : null;
       if (!row) return "That row was deleted meanwhile.";
-      if (posted(row)) return `It was posted meanwhile (${row.posting.invoice}).`;
+      if (some && posted(row)) {
+        return `It was posted meanwhile (${row.posting.invoice}).`;
+      }
       if (row.state !== "imported") return "That row is not imported any more.";
       const done = fillIn(row, fields, { who, at, party,
         from: sheetRow({ line, source }) });
@@ -441,6 +496,6 @@ const apartFrom = (row, others, who, at) => ({
     listed(others.slice(0, 3).map((o) => rowWords(o.row)), "and")}`) });
 
 module.exports = { SAME, LIKE, ASKED, dayWords, isDay, posted, listed,
-  clockTime, factOf, whole, keyOf, whoIs, agree, directory, labelOf, telling,
-  sheetRow, whereOf, rowWords, lackingIn, questionOf, fillIn, fillRows,
-  twinsAtSave, apartFrom };
+  clockTime, factOf, whole, keyOf, whoIs, cameAs, cameKey, cameToo, agree,
+  directory, labelOf, telling, sheetRow, whereOf, rowWords, lackingIn,
+  questionOf, fillIn, fillRows, twinsAtSave, apartFrom };

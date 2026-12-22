@@ -34,8 +34,8 @@ const pi = require("./posting-import.js");
 const { costRate, savedCost, sellingRate } = require("./posting-price.js");
 const roe = require("./posting-roe.js");
 const sp = require("./service-posting.js");
-const { ASKED, SAME, directory, factOf, isDay, keyOf, labelOf, listed, posted,
-  telling, whoIs, whole } = require("./posting-twins.js");
+const { ASKED, SAME, cameAs, cameToo, directory, factOf, isDay, keyOf, labelOf,
+  listed, posted, telling, whoIs, whole } = require("./posting-twins.js");
 const vt = require("./visa-travel.js");
 
 const { BASE } = fx;
@@ -523,7 +523,7 @@ function findStored(service, f, stored, taken) {
   if (may.length) return { doc: may[0].doc };
   // It came in as this one, and somebody has corrected it since: it would be
   // charged twice, or the correction be written over.
-  const was = stored.came(f);
+  const was = stored.came(f) || stored.was(f).find((d) => !taken.has(d.id));
   if (!was) return {};
   const theirs = whoIs(service, was.row);
   const now = listed(identity(service).filter((k) => theirs[k] &&
@@ -700,6 +700,7 @@ function plan(book, ctx) {
         completes: "", invoice: "", old: null };
       rows.push(row);
       const f = whole(service, r.fields);
+      row.said = f;
       const found = findStored(service, f, stored.get(service), taken);
       const { doc } = found;
       const there = doc ? otherwise(service, r.fields, doc.row) : "";
@@ -1114,10 +1115,10 @@ function toStore(r, { who, at, batch, source }) {
       byName: who.name, ...r.sums } };
   return { id: r.id, old, data: old
     ? { ...data, ...(was.postError ? { postError: null } : {}),
-      editedBy: who.email, editedAt: at }
+      came: cameToo(was, r.said), editedBy: who.email, editedAt: at }
     : { service, batch, line: r.line, source, agentId: "", agentName: "",
-      came: sp.cameAs(service, whole(service, r.fields)),
-      importedBy: who.email, importedAt: at, posting: null, ...data } };
+      came: [cameAs(service, r.said)], importedBy: who.email, importedAt: at,
+      posting: null, ...data } };
 }
 
 /** One row that was left out, for the result and the record. */

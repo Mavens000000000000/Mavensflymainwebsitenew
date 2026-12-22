@@ -236,7 +236,9 @@ function storedRows(service, docs) {
   const add = (id, row) => {
     const x = { id, row };
     byId.set(id, x);
-    file("came", row.came, x);
+    for (const c of Array.isArray(row.came) ? row.came : []) {
+      file("came", tw.cameKey(service, c), x);
+    }
     if (row.state === "imported") file("key", row.key, x);
   };
   for (const d of docs) add(d.id, d.row || {});
@@ -265,8 +267,8 @@ function storedRows(service, docs) {
   const find = (r) => {
     const failed = byId.get(sp.rowId(service, r.was.failed));
     // A row that is in the file twice is not the row it repeats.
-    const came = r.duplicate ? []
-      : by.get(`came|${r.key && sp.cameAs(service, r.fields)}`) || [];
+    const came = r.duplicate || !r.key ? []
+      : by.get(`came|${tw.cameKey(service, r.fields)}`) || [];
     const all = r.duplicate ? [] : [...under(r.key, r),
       ...(r.was.key === r.key ? [] : under(r.was.key, r).filter((x) =>
         !s.sameWas || s.sameWas(x.row.fields || {}, r.fields)))];
@@ -552,17 +554,22 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
   for (const { id, row } of docs) {
     if ((row || {}).state === "imported") known.add({ id, row });
   }
-  const said = (r) => {
+  /** What was said of the row [r] that may be one of [docs]. */
+  const said = (r, docs) => {
     const a = answers && typeof answers === "object" &&
       Object.prototype.hasOwnProperty.call(answers, r.line)
       ? answers[r.line] : "";
-    return a === "fill" || a === "new" ? a : "";
+    return a === docs[0].id ? "fill" : a === "fill" || a === "new" ||
+      docs.slice(0, 5).some((d) => d.id === a) ? a : "";
   };
   /** The bookings that are there and may be the good row [r], best first. */
   const likeFor = (r, old) => {
-    if (old) return old.loose && r.fields[sp.DAY[service]] ? [old] : [];
-    return known.alike(tw.whole(service, r.fields)).sort((a, b) =>
+    if (old && !(old.loose && r.fields[sp.DAY[service]])) return [];
+    const f = tw.whole(service, r.fields);
+    const now = known.alike(f).sort((a, b) =>
       b.n - a.n || posted(b.doc.row) - posted(a.doc.row)).map((x) => x.doc);
+    // One that said so when it came in, and was corrected since.
+    return [...new Set([...now, ...known.was(f)])];
   };
   const trips = secondTrips(service, docs);
   const group = groupGuests(service, docs);
@@ -587,12 +594,12 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     const old = stored.find(r);
     const others = state === "imported" ? likeFor(r, old) : [];
     const like = others.length
-      ? tw.questionOf(others[0], r.fields, said(r)) : null;
+      ? tw.questionOf(others, r.fields, said(r, others)) : null;
     let already = old ? there(old.row) : "";
     if (like && like.answer === "new") already = "";
     else if (like) {
-      const [doc] = others;
-      const done = like.answer !== "fill" ? {} : tw.fillIn(doc.row, r.fields,
+      const doc = others.find((d) => d.id === like.answer) || others[0];
+      const done = !like.answer ? {} : tw.fillIn(doc.row, r.fields,
         { who, at, party, from: tw.sheetRow({ line: r.line, source }) });
       if (done.error) {
         like.answer = "";
@@ -602,17 +609,15 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
         already = like.words;
         also("asked");
       } else {
-        already = !done.patch ? there(doc.row)
+        already = !done.fills ? there(doc.row)
           : `Fills in ${tw.sheetRow(doc.row)}.`;
         also("filled");
-        if (done.patch) {
-          fills.push({ id: doc.id, line: r.line, fields: r.fields,
-            party: party || null });
-          // The next rows of the sheet are held against what it says now.
-          doc.row = { ...doc.row, ...done.patch };
-          known.add(doc);
-          stored.add(doc.id, doc.row);
-        }
+        fills.push({ id: doc.id, line: r.line, fields: r.fields,
+          fills: done.fills, party: party || null });
+        // The next rows of the sheet are held against what it says now.
+        doc.row = { ...doc.row, ...done.patch };
+        known.add(doc);
+        stored.add(doc.id, doc.row);
       }
     }
     // Nothing is done with a row that is stored: nothing is said of it.
@@ -632,7 +637,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     const mine = party && state === "imported";
     const row = { service, batch, line: r.line, key: r.key, fields: r.fields,
       errors, notes, state, source,
-      ...(state === "imported" ? { came: sp.cameAs(service, r.fields) } : {}),
+      ...(state === "imported" ? { came: [tw.cameAs(service, r.fields)] } : {}),
       agentId: mine ? party.id : "", agentName: mine ? party.name : "",
       ...(mine ? { allocatedBy: who.email, allocatedAt: at } : {}),
       importedBy: who.email, importedAt: at, posting: null,

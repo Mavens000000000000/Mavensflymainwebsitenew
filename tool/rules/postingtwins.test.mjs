@@ -7,7 +7,10 @@
  *  2. no twin is missed: held against every row of the service, one by one;
  *  3. a sheet that knows more of a booking which is there is a question, in
  *     every service: fill it in, or a new one?
- *  4. and what is filled in is what the row lacked, and nothing else.
+ *  4. and what is filled in is what the row lacked, and nothing else;
+ *  5. clerks who import the same bookings again and again, on fuller and on
+ *     poorer sheets, and correct rows in between: nobody is there twice, and
+ *     nobody is lost.
  *
  * The routes call these functions of functions/posting-twins.js and
  * posting-import.js; what stands under [save] and [bring] here is what a
@@ -71,6 +74,8 @@ async function world() {
     } };
 }
 const VISA = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
+/** [v] as somebody may write it: mostly as it is, or in capitals, or in small letters. */
+const spelledAs = (v, chance) => (chance < 0.6 ? v : chance < 0.8 ? v.toUpperCase() : v.toLowerCase());
 const visa = (n, day = '2027-01-10', type = 'Umrah') => [`Test Traveller ${n}`, `ZZ10000${String(n).padStart(2, '0')}`, type, day];
 
 console.log('\n1. a row that is saved');
@@ -299,21 +304,32 @@ console.log('\n3. a sheet that knows more');
     && asked.rows[0].already === `Looks like the booking of row 2 of ticket-dec.xlsx (Test Traveller One, PNR ZZTEST, LHE-JED, 10 Jan 2027), posted on ${invoice}. The same one, or a new one? The sheet also says Ticket number 1570000000001: that is written there with Edit.`, asked.rows[0]);
   const posted = w.row(id);
   const mine = await w.bring('ticket', full, { answers: { 2: 'fill' } });
-  check('"The same one": nothing is written, and nobody is billed twice', same(w.row(id), posted) && w.rows().length === 1 && mine.rows[0].already === `Already imported and posted (${invoice}).` && same(mine.done, { filled: [], left: [] }), mine.rows[0]);
+  const { came, history, ...rest } = w.row(id);
+  const { came: once, ...before } = posted;
+  check('"The same one": the entry stays as it is, but for who said so, and nobody is billed twice', same(rest, before) && once.length === 1 && came.length === 2 && w.rows().length === 1 && mine.rows[0].already === `Already imported and posted (${invoice}).`
+    && same(history, [{ at: AT, by: ACCOUNTS, byName: 'Test Accounts', words: 'The same booking as row 2 of ticket-jan.xlsx' }]) && same(mine.done, { filled: [id], left: [] }), [mine.rows[0], w.row(id)]);
+  const quiet = await w.bring('ticket', full, { source: 'ticket-feb.xlsx' });
+  check('and that sheet is not asked about again', quiet.rows[0].already === `Already imported and posted (${invoice}).` && !quiet.rows[0].like && w.row(id).history.length === 1, quiet.rows[0]);
   // A poorer sheet of a booking that is there.
   const [rich] = await w.team('ticket', TICKET, [['Test Traveller Two', 'ZZTEST', '1570000000002', 'LHE-JED', '2027-01-10']]);
   const poor = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']]);
   check('a sheet that knows less is asked about too, and has nothing to add', poor.rows[0].like.id === rich && same(poor.rows[0].like.adds, []) && poor.rows[0].already.endsWith('The same one, or a new one?') && w.rows().length === 2, poor.rows[0]);
   const same1 = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']], { answers: { 2: 'fill' } });
-  check('"The same one" of it stores nothing', w.rows().length === 2 && same1.rows[0].already === 'Already imported.' && !w.row(rich).history, same1.rows[0]);
+  const same2 = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']]);
+  check('"The same one" of it makes no row, and is remembered', w.rows().length === 2 && same1.rows[0].already === 'Already imported.' && w.row(rich).history.length === 1 && !same2.rows[0].like && same2.rows[0].already === 'Already imported.', [same1.rows[0], same2.rows[0]]);
   // Two rows of the team may be the one.
   const [a, b] = await w.team('ticket', TICKET, [['Test Traveller Three', 'ZZAAAA', '', '', '2027-02-10'], ['Test Traveller Three', 'ZZBBBB', '', '', '2027-02-10']]);
   const three = [TICKET, ['Test Traveller Three', '', '1570000000003', 'LHE-JED', '2027-02-10']];
+  const { like } = (await w.bring('ticket', three)).rows[0];
+  check('two rows may be the one: both are named, for asked about one alone a clerk would make a third', like.id === a && same(like.others.map((o) => [o.id, o.line, o.words, o.adds.map((x) => x.key)]), [[b, 3, 'row 3 of ticket-dec.xlsx (Test Traveller Three, PNR ZZBBBB, 10 Feb 2027)', ['ticketNumber', 'sector']]])
+    && like.words === 'Looks like the booking of row 2 of ticket-dec.xlsx (Test Traveller Three, PNR ZZAAAA, 10 Feb 2027) or row 3 of ticket-dec.xlsx (Test Traveller Three, PNR ZZBBBB, 10 Feb 2027). Which one is it, or is it a new one?', like);
+  const picked = await w.bring('ticket', three, { answers: { 2: b }, dryRun: true });
+  check('the answer may be the second one: it is that one that is filled in', picked.rows[0].like.answer === b && picked.rows[0].already === 'Fills in row 3 of ticket-dec.xlsx.' && same(picked.fills.map((x) => x.id), [b]), picked.rows[0]);
   const two = await w.bring('ticket', three, { answers: { 2: 'new' } });
   const made = w.rows().find((r) => r.fields.ticketNumber === '1570000000003');
   check('"A new one" beside two that may be it: it is another one than both', two.count.valid === 1 && same([...made.apart].sort(), [a, b].sort()) && / and row 3 of /.test(made.history[0].words), made);
-  for (const [what, answers] of [['another word', { 2: 'yes' }], ['a list', ['fill']], ['text', 'fill'], ['another row\'s answer', { 3: 'fill' }], ['nothing', null], ['a word every object has', { constructor: 'fill' }]]) {
-    const r = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']], { answers, dryRun: true });
+  for (const [what, answers] of [['another word', { 2: 'yes' }], ['a row it is not like', { 2: id }], ['a list', ['fill']], ['text', 'fill'], ['another row\'s answer', { 3: 'fill' }], ['nothing', null], ['a word every object has', { constructor: 'fill' }]]) {
+    const r = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', 'LHE-JED', '']], { answers, dryRun: true });
     check(`  ${what} is no answer`, r.rows[0].like.answer === '' && r.count.asked === 1, r.rows[0].like);
   }
   w.close();
@@ -331,7 +347,26 @@ console.log('\n3. a sheet that knows more');
   const second = await w.bring('visa', [VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-06-10']], { answers: { 2: 'new' } });
   check('a second visa beside a posted one without a date: "A new one" lets it in, with the note that says which the first is', second.count.valid === 1 && same(second.rows[0].notes, [`Same passport as ${invoice}, no travel date.`]), second.rows[0]);
   const kind = await w.bring('visa', [VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah Visa', '2027-06-10']], { dryRun: true });
-  check('"Umrah Visa" for the same day is that one too', /^Looks like the booking of row 2 of visa-jan\.xlsx \(Test Traveller One, ZZ1000001, Umrah, 10 Jun 2027\)\. The same one, or a new one\?$/.test(kind.rows[0].already), kind.rows[0]);
+  check('"Umrah Visa" for the same day is that one, without a question', kind.rows[0].already === 'Already imported.' && !kind.rows[0].like, kind.rows[0]);
+  w.close();
+}
+
+{
+  // The name was typed wrong and corrected here; the sheet still has it, and more columns by now (audit, posting-E1).
+  const w = await world();
+  const TICKET = ['Passenger name', 'PNR', 'Ticket number', 'Travel date'];
+  const [id] = await w.team('ticket', TICKET, [['Test Traveler One', 'ZZTEST', '', '2027-01-10']]);
+  await w.save(id, { name: 'Test Traveller One' });
+  const full = [TICKET, ['Test Traveler One', 'ZZTEST', '1570000000001', '2027-01-10']];
+  const asked = await w.bring('ticket', full);
+  check('a fuller sheet with the old name is asked about, and the words say how he is called now', asked.rows[0].already === 'Looks like the booking of row 2 of ticket-dec.xlsx (Test Traveller One, PNR ZZTEST, 10 Jan 2027). Fill it in, or a new one?', asked.rows[0]);
+  await w.bring('ticket', full, { answers: { 2: 'fill' } });
+  await w.save(id, { name: 'Test Traveller Uno' });
+  const again = [await w.bring('ticket', full), await w.bring('ticket', [TICKET, ['Test Traveler One', 'ZZTEST', '', '2027-01-10']])];
+  check('every sheet it was on is known again, whatever is corrected later; the name stays as it was corrected', again.every((x) => x.rows[0].already === 'Already imported.' && !x.rows[0].like) && w.rows().length === 1 && w.row(id).fields.name === 'Test Traveller Uno' && w.row(id).fields.ticketNumber === '1570000000001', again.map((x) => x.rows[0]));
+  // What was filled in since is no correction: another number is another ticket.
+  const other = await w.bring('ticket', [TICKET, ['Test Traveler One', 'ZZTEST', '1570000000002', '2027-01-10']], { dryRun: true });
+  check('another ticket number is another ticket all the same', other.count.valid === 1 && !other.rows[0].like, other.rows[0]);
   w.close();
 }
 
@@ -373,7 +408,7 @@ console.log('\n4. what is filled in');
   const at = w.row(two);
   const done = await tw.fillRows(w.db, [...seen.fills, { id: four, line: 5, fields: seen.fills[0].fields }], { who: WHO, at: AT, source: 'ticket-jan.xlsx' });
   check('posted, corrected or deleted since the check: only what is still open is filled in', same(done.filled, [one, three]) && same(done.left.map((x) => [x.id, x.line, x.why]), [[two, 3, `It was posted meanwhile (${at.posting.invoice}).`], [four, 5, 'That row was deleted meanwhile.']])
-    && same(w.row(two), at) && w.row(three).fields.ticketNumber === '1570000000099' && !w.row(three).history, [done, w.row(three)]);
+    && same(w.row(two), at) && w.row(three).fields.ticketNumber === '1570000000099' && same(w.row(three).history.map((h) => h.words), ['The same booking as row 4 of ticket-jan.xlsx']), [done, w.row(three)]);
   check('nothing that stands there is written over', w.row(one).fields.ticketNumber === '1570000000001' && w.row(one).fields.airline === 'Test Air', w.row(one).fields);
   w.close();
 }
@@ -388,6 +423,84 @@ console.log('\n4. what is filled in');
   const r = await w.bring('ticket', [TICKET, ['Test Traveller One', 'ZZTEST', '', '', '2027-01-10'], ['Test Traveller One', 'ZZTEST', '1570000000001', '', '2027-01-10']]);
   check('two rows of one sheet stay two rows, as they were written', r.count.valid === 2 && !r.rows.some((x) => x.like) && w.rows().filter((x) => x.service === 'ticket').length === 2, r.rows);
   w.close();
+}
+
+console.log('\n5. the same bookings again and again');
+{
+  const HEADS = {
+    visa: { name: 'Passenger name', passportNumber: 'Passport number', visaType: 'Visa type', travelDate: 'Travel date', nationality: 'Nationality' },
+    ticket: { name: 'Passenger name', pnr: 'PNR', ticketNumber: 'Ticket number', sector: 'Route', travelDate: 'Travel date', airline: 'Airline' },
+    hotel: { name: 'Guest name', hotel: 'Hotel', checkIn: 'Check-in', confirmationNumber: 'Confirmation number', city: 'City' },
+    transport: { name: 'Passenger name', date: 'Date', time: 'Pickup time', pickup: 'Pickup', dropoff: 'Drop-off', vehicle: 'Vehicle or service' },
+    umrah: { name: 'Pilgrim name', passportNumber: 'Passport number', package: 'Package', travelDate: 'Travel date', roomType: 'Room type' },
+    tour: { name: 'Traveller name', destination: 'Destination', travelDate: 'Travel date', passengers: 'Passengers' } };
+  // What a sheet may leave out.
+  const MAY = { visa: ['nationality', 'travelDate'], ticket: ['ticketNumber', 'sector', 'airline', 'pnr'], hotel: ['confirmationNumber', 'city', 'checkIn'],
+    transport: ['time', 'vehicle', 'pickup', 'dropoff'], umrah: ['roomType', 'travelDate'], tour: ['passengers', 'travelDate'] };
+  const NAMES = ['Test Traveller One', 'Test Traveller Two', 'Test Traveller Three', 'Test Traveller Four', 'علی رضا'], DAYS = ['2027-01-10', '2027-01-11', '2027-02-20', '2027-06-10'];
+  const WORDS = ['name', 'visaType', 'package', 'hotel', 'destination'];
+  const seeds = Number(process.env.CLERKS) || 600, from = Number(process.env.SEED) || 1;
+  const faults = [], done = { sheets: 0, asked: 0, corrected: 0 };
+  for (let seed = from; seed < from + seeds; seed++) {
+    let t = (seed * 7919) >>> 0;
+    const r = () => { t = (t + 0x6d2b79f5) >>> 0; let x = t; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+    const pick = (l) => l[Math.floor(r() * l.length)], n = () => Math.floor(r() * 5);
+    const service = Object.keys(HEADS)[seed % 6], keys = Object.keys(HEADS[service]);
+    const of = (i) => ({ name: NAMES[i], passportNumber: `ZZ100000${i + 1}`, travelDate: pick(DAYS), checkIn: pick(DAYS), date: pick(DAYS), nationality: 'Testland', visaType: pick(['Umrah', 'Tourist']), pnr: pick(['ZZTEST', 'ZZBACK', 'ZZMORE']),
+      ticketNumber: `157${1000000000 + Math.floor(r() * 1e6)}`, sector: pick(['LHE-JED', 'JED-LHE']), airline: 'Test Air', hotel: pick(['Sample Tower Makkah', 'Sample Plaza Madinah']), confirmationNumber: pick(['HCNTEST1', 'HCNTEST2', 'HCNTEST3']), city: 'Makkah',
+      time: pick(['08:00', '14:30', '21:15']), pickup: pick(['Jeddah Airport', 'Makkah']), dropoff: pick(['Madinah', 'Taif']), vehicle: 'GMC', package: pick(['Economy Umrah', 'Hajj 2027']), roomType: 'Quad', destination: pick(['Sampleland', 'Testland']), passengers: '2' });
+    const own = { visa: ['passportNumber', 'visaType', 'travelDate'], ticket: ['name', 'pnr', 'travelDate'], hotel: ['name', 'hotel', 'checkIn'], transport: ['name', 'date', 'time', 'pickup', 'dropoff'], umrah: ['passportNumber', 'travelDate'], tour: ['name', 'destination', 'travelDate'] }[service];
+    const bookings = [];
+    for (let i = 0; i < 4 + n() + n(); i++) { const b = of(n()); if (!bookings.some((o) => own.every((k) => o[k] === b[k]))) bookings.push(b); }
+    const store = new Map(), isOf = new Map(), sheets = []; // the rows, and which booking each of them is
+    const fault = (what) => faults.push([seed, service, what]);
+    const bring = ([table, truth, source]) => {
+      const args = { service, docs: [...store].map(([id, row]) => ({ id, row })), accounts: new Map(), agencies: new Set(), who: WHO, at: AT, batch: 'B1', source };
+      const answers = {};
+      for (const x of pi.importRows({ ...args, sheet: pi.readSheet(service, table) }).rows) {
+        if (!x.like) continue;
+        const it = [x.like, ...(x.like.others || [])].find((o) => isOf.get(o.id) === truth[x.line]);
+        answers[x.line] = !it ? 'new' : it === x.like ? 'fill' : it.id;
+        done.asked++;
+      }
+      const out = pi.importRows({ ...args, sheet: pi.readSheet(service, table), answers });
+      if (out.rows.some((x) => x.like && !x.like.answer)) fault('an answer was not taken');
+      for (const [id, row] of out.writes) { if (store.has(id)) fault('one document for two rows'); store.set(id, row); isOf.set(id, truth[row.line]); }
+      for (const f of out.fills) {
+        const row = store.get(f.id), { patch } = tw.fillIn(row, f.fields, { who: WHO, at: AT, from: 'row' });
+        if (patch.fields && keys.some((k) => row.fields[k] && patch.fields[k] !== row.fields[k])) fault('written over');
+        store.set(f.id, { ...row, ...patch });
+      }
+    };
+    for (let step = 0; step < 7; step++) {
+      const what = pick(['sheet', 'sheet', 'again', 'correct', 'correct']);
+      if (what === 'sheet') {
+        const cols = keys.filter((k) => !MAY[service].includes(k) || r() < 0.65), has = (k) => cols.includes(k);
+        // A booking which these columns do not tell from another one is not on the sheet: nobody could say which it is.
+        const tell = service === 'ticket' && !has('pnr') && !has('ticketNumber') ? ['name', 'travelDate'] : service === 'hotel' && has('confirmationNumber') ? ['name', 'confirmationNumber', ...(has('checkIn') ? ['checkIn'] : [])]
+          : service === 'umrah' && has('travelDate') ? ['passportNumber', 'travelDate'] : cols.filter((k) => k !== 'nationality');
+        const on = bookings.filter((b) => r() < 0.7 && !bookings.some((o) => o !== b && tell.every((k) => o[k] === b[k])));
+        if (!on.length) continue;
+        sheets.push([[cols.map((k) => HEADS[service][k]), ...on.map((b) => cols.map((k) => (WORDS.includes(k) ? spelledAs(b[k], r()) : b[k])))], Object.fromEntries(on.map((b, i) => [i + 2, b])), `sheet-${sheets.length + 1}.xlsx`]);
+        bring(sheets.at(-1));
+        done.sheets++;
+      } else if (what === 'again' && sheets.length) {
+        const before = store.size;
+        bring(pick(sheets));
+        if (store.size !== before) fault('a sheet once more made a row');
+      } else if (what === 'correct' && store.size) {
+        const [id, row] = pick([...store]);
+        const { fields } = sp.cleanRow(service, sp.typedOver(row, { name: `${row.fields.name} Corrected` }));
+        store.set(id, { ...row, fields, key: sp.SERVICES[service].key(fields) });
+        done.corrected++;
+      }
+    }
+    const there = [...store].filter(([, x]) => x.state === 'imported').map(([id]) => isOf.get(id));
+    if (new Set(there).size !== there.length) fault('a booking is there twice');
+    if (sheets.some(([, truth]) => Object.values(truth).some((b) => !there.includes(b)))) fault('a booking is lost');
+  }
+  check(`${seeds} clerks, ${done.sheets} sheets, ${done.corrected} corrections, ${done.asked} questions answered as it is: nobody is there twice, nobody is lost, nothing is written over`,
+    !faults.length && done.asked > seeds && done.corrected > seeds / 2, `${faults.length} faults, the first: ${JSON.stringify(faults.slice(0, 3))}`);
 }
 
 console.log(`\npostingtwins: ${pass} passed, ${fail} failed`);

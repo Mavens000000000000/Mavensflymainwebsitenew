@@ -780,13 +780,6 @@ function isApart(service, row, fields) {
 }
 
 /**
- * Who a row was when it came in, kept with it: when its sheet comes again it
- * is known by this, whatever was corrected in it since.
- */
-const cameAs = (service, fields) => [serviceOf(service).key(fields),
-  fields.name, fields[DAY[service]]].map(flat).join("|");
-
-/**
  * The document a new row with [fields] is stored under: named by its key or,
  * when another booking of that key has the name, by all it says. [taken]
  * knows which names are used.
@@ -2004,7 +1997,7 @@ function deleteDecisions(entries, who) {
 module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   columnsOf, norm,
   sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
-  rowId, freeId, isApart, cameAs, travelDates, visaKind, DAY, statuses,
+  rowId, freeId, isApart, travelDates, visaKind, DAY, statuses,
   postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
