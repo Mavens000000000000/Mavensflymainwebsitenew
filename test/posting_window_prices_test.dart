@@ -123,6 +123,28 @@ void main() {
       expect(sent.rates, {'1': 184800});
     });
 
+    // The full stop of "Rs." was read as the decimal point, and Rs 0.45 was
+    // charged (posting-E5 of the audit of 22 December).
+    for (final (pasted, box, figure) in [
+      ('Rs. 45,000', '45,000', 45000),
+      ('Rs.45,000/-', '45,000', 45000),
+      ('PKR 45,000', '45,000', 45000),
+      ('45,000.50 rupees.', '45,000.50', 45000.5),
+    ]) {
+      testWidgets('takes "$pasted" as it is pasted from a message', (t) async {
+        final d = await PostingDesk.open(t, _stays(2));
+        await d.post();
+        await d.text('post-rate-all', pasted);
+        await d.text('post-cost-all', pasted);
+        expect((d.box('post-rate-all'), d.box('post-cost-all')), (box, box));
+        await d.text('post-cost-all', '');
+        await d.tap('post-apply-all');
+        await d.text('post-rate-2', pasted);
+        expect(d.box('post-rate-2'), box);
+        expect((await d.confirm()).rates, {'1': figure, '2': figure});
+      });
+    }
+
     testWidgets('remembers on this computer how a price was charged last',
         (t) async {
       final d = await PostingDesk.open(t, _stays(1));
