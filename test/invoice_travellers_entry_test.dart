@@ -48,7 +48,9 @@ void main() {
     expect(lines.length, 1);
     expect(lines.first.unitPkr, 90000);
     expect(lines.first.title, contains('10 Jan 2027 to 15 Jan 2027'));
-    expect(lines.first.title, contains('2 travellers'));
+    // Rooms everywhere (22 Dec): the title says the stay's nights and
+    // guests (and its rooms when the booking states them).
+    expect(lines.first.title, contains('5 nights · 2 guests'));
     // The whole service is on the paper, not only the names: a hotel shows
     // its guests, each by name, and what the price is for.
     expect({for (final d in lines.first.details) d.label: d.value}, {
@@ -58,6 +60,8 @@ void main() {
       'Guests': '2',
       'Traveller 1': 'Ali Raza',
       'Traveller 2': 'Sara Raza',
+      // A booking priced as one sum carries its basis as a fact (22 Dec).
+      'Rate basis': 'Total',
       'Calculation': 'PKR 90,000 for the whole stay: 5 nights',
     });
   });
