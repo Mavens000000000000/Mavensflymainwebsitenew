@@ -524,7 +524,14 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
   return { count, rows, writes };
 }
 
+/**
+ * What is still worth saying of a row as the board has it: that the
+ * sheet's price was not taken is settled once the row has a price.
+ */
+const notesNow = ({ notes, fields }) => notes.filter((n) =>
+  !(Number(fields.salePkr) > 0 && String(n).startsWith("Sale ")));
+
 module.exports = { CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
   dayWords, storedRows, keyOf, codeKey, accountFinder, choicesOf, namesOthers,
   accountsNamed, publicAccount, severalNotes, readMemory, remember,
-  agencyNames, importRows };
+  agencyNames, importRows, notesNow };

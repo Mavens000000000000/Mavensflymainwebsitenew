@@ -3194,6 +3194,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const pi = require("../functions/posting-import.js");
       const [rowSnap, agents, customers, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
@@ -3232,6 +3234,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const pub = sp.publicRow(d.id, r, invoices[inv] || null,
           waiting[inv] || 0, invoices[(r.linkCheck || {}).invoice]);
         if (!who.canPost) pub.cost = null;
+        pub.notes = pi.notesNow(pub);
         return pub;
       }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
         a.line - b.line);

@@ -1473,10 +1473,8 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     travel: { ...datesOf(r),
       returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
-    // Worth a look since the import; never a reason to hold it back. That
-    // the sheet's price was not taken is settled by a price.
-    notes: (Array.isArray(r.notes) ? r.notes : [])
-      .filter((n) => !(rate > 0 && /^Sale /.test(n))),
+    // Worth a look since the import; never a reason to hold it back.
+    notes: Array.isArray(r.notes) ? r.notes : [],
     // For the next posting of an entry that is not posted: the price in
     // another currency behind its rate, and its Description.
     pricedAt: pricedAt(r), description: r.posting ? "" : r.description || "",
