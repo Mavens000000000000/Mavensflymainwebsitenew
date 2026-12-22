@@ -7,6 +7,7 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
+import 'invoice_service_lines.dart' show HotelRateMode;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -122,40 +123,133 @@ List<int> costLineIndexesOf(String description) => [
         if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
     ];
 
-/// The service detail a vendor's ledger / statement line carries for
-/// a cost bill (or its reversal): ONLY the costed service line(s),
-/// whole — hotel name, airline, visa type, travellers — never the
-/// invoice's other services and never a selling price. Empty for
-/// anything that is not a cost entry.
+/// The invoice a ledger entry belongs to: a sale's own invoice, a
+/// vendor bill's linked invoice (`<invoice>-COST-<n>`), or the
+/// invoice named by [FinTxn.invoiceId]. Every click door (statement,
+/// General Ledger, voucher popup, recent entries) resolves through
+/// this one rule, so a vendor bill never opens as a bare entry with
+/// only the selling side behind it (owner, 22 Dec).
+InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
+  for (final d in invoices) {
+    if (d.kind != 'invoice') continue;
+    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) return d;
+    if (d.number.isNotEmpty &&
+        (txn.refNo == d.number || txn.refNo.startsWith('${d.number}-COST-'))) {
+      return d;
+    }
+  }
+  return null;
+}
+
+/// Passenger names written on one invoice line, in entered order.
+/// A traveller fact is written "Name · Passport X · Gender" (the
+/// service form and the import both do), so only its first part is
+/// the name: a passport number or a gender is never a passenger, and
+/// neither belongs on a vendor's statement.
+List<String> passengerNamesOnLine(InvoiceItem item) {
+  final names = <String>[];
+  for (final d in item.details) {
+    final l = d.label.toLowerCase();
+    final v = d.value.split(' · ').first.trim();
+    if (v.isEmpty ||
+        int.tryParse(v) != null ||
+        v.toLowerCase().startsWith('passport')) {
+      continue;
+    }
+    if ((l.contains('traveller') ||
+            l.contains('passenger') ||
+            l.contains('pilgrim') ||
+            l.contains('guest') ||
+            l == 'name') &&
+        !names.contains(v)) {
+      names.add(v);
+    }
+  }
+  return names;
+}
+
+/// The clean vendor-statement narration of a cost bill (owner,
+/// 22 Dec): vendor bill number, linked invoice number, the costed
+/// service with its passengers, and the per-service per-pax costing
+/// in the vendor currency beside the actual PKR. Nothing else — no
+/// "Cost of invoice … vendor name … Line 4:" machinery, no other
+/// service of the invoice, no selling price.
 List<String> costStatementDetails(
     FinTxn txn, Iterable<InvoiceDoc> invoices) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
-  InvoiceDoc? invoice;
-  for (final d in invoices) {
-    if (d.kind != 'invoice') continue;
-    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
-      invoice = d;
-      break;
-    }
-    if (d.number.isNotEmpty && txn.refNo.startsWith('${d.number}-COST-')) {
-      invoice = d;
-      break;
-    }
-  }
+  final invoice = linkedInvoiceOf(txn, invoices);
   if (invoice == null) return const [];
-  return [
-    'Against invoice ${invoice.number}'
-        '${invoice.customerName.isEmpty ? '' : ' · ${invoice.customerName}'}'
-        '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
+  final money = MoneyFormat();
+  final indexes = [
     for (final i in costLineIndexesOf(txn.description))
-      if (i < invoice.items.length) invoice.items[i].statementLine,
-    // The vendor ledger never shows a bare total: the per-pax (or
-    // per-vehicle / hotel-mode) working stands with the amount.
-    if (costWorkingWords(txn) case final String w when w.isNotEmpty)
-      'Cost: $w',
+      if (i < invoice.items.length) i,
   ];
+  final working = costWorkingWords(txn);
+  String costLine() {
+    if (working.isNotEmpty) return 'Cost: $working';
+    // An old total-only bill: derive the per-pax figure from the
+    // costed line so Riyal and PKR still stand together.
+    final persons = indexes.isEmpty
+        ? 0
+        : indexes.fold<int>(
+            0,
+            (sum, i) =>
+                sum +
+                (passengerNamesOnLine(invoice.items[i]).isNotEmpty
+                    ? passengerNamesOnLine(invoice.items[i]).length
+                    : invoice.items[i].qty));
+    if (txn.currency != 'PKR' && txn.amountFx > 0) {
+      final per = persons > 1
+          ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
+              'per person × $persons persons = '
+          : '';
+      return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
+          'at ${money.format(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
+    }
+    final per = persons > 1
+        ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
+            '× $persons persons = '
+        : '';
+    return 'Cost: ${per}PKR ${money.format(txn.amountPkr)}';
+  }
+
+  return [
+    'Vendor bill ${txn.refNo} · Against invoice ${invoice.number}',
+    if (indexes.isEmpty)
+      // A bill against the invoice as a whole: name its service
+      // from the cost account, passengers from every line.
+      '${kCostServices[costServiceOf(txn)] ?? 'Service'}'
+          '${_namesSuffix([
+            for (final item in invoice.items) ...passengerNamesOnLine(item),
+          ])}'
+    else
+      for (final i in indexes) _costedServiceLine(invoice.items[i]),
+    costLine(),
+  ];
+}
+
+/// One costed service as the vendor reads it: the line's name with
+/// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
+/// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
+/// The bare heading alone ("Visa") told a visa vendor nothing about
+/// which visa it was paid for.
+String _costedServiceLine(InvoiceItem item) {
+  final label = item.calculationLabel;
+  final said = label.toLowerCase();
+  return '$label${_namesSuffix([
+    for (final n in passengerNamesOnLine(item))
+      if (!said.contains(n.toLowerCase())) n,
+  ])}';
+}
+
+String _namesSuffix(List<String> names) {
+  final unique = <String>[];
+  for (final n in names) {
+    if (!unique.contains(n)) unique.add(n);
+  }
+  return unique.isEmpty ? '' : ' — ${unique.join(', ')}';
 }
 
 /// The cost working written on a bill — `SAR 470 per person × 3
@@ -168,11 +262,38 @@ String costWorkingWords(FinTxn bill) {
     if (p.contains(' per person × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
+        _roomNights.hasMatch(p) ||
+        p.startsWith('Total for the stay') ||
         p.startsWith('Total cost')) {
       return p;
     }
   }
   return '';
+}
+
+/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
+/// cost entered per room per night.
+final _roomNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
+
+final _personNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
+
+/// How a hotel cost was entered, read back from its bill; null for a
+/// total and for a bill from before the hotel ways.
+({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
+  for (final part in bill.description.split(' — ')) {
+    final p = part.trim();
+    for (final (mode, words) in [
+      (HotelRateMode.perRoomNight, _roomNights),
+      (HotelRateMode.perPerson, _personNights),
+    ]) {
+      final rate = num.tryParse(
+          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
+      if (rate != null) return (mode: mode, rate: rate);
+    }
+  }
+  return null;
 }
 
 /// The one costing of one service line, wherever it was entered:

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/quotation_agents.dart';
@@ -157,5 +158,73 @@ void main() {
         (c) => showRecordHistory(c,
             recordId: 'x', number: 'MF-INV-2', load: (_) async => []));
     expect(find.byKey(const ValueKey('history-empty')), findsOneWidget);
+  });
+
+  group('the automatic copies in the month-end window', () {
+    const shared = 'The folder “MavensFLY backups (private)” in Google Drive '
+        'is shared with other people. Stop sharing it.';
+    Map<String, dynamic> copies(String driveError) => {
+          'configured': true,
+          'files': [
+            {'name': 'x', 'at': '2026-12-20T21:20:00.000Z', 'bytes': 2048}
+          ],
+          'drive': {
+            'connected': true,
+            'folder': 'MavensFLY backups (private)',
+            'at': '2026-12-21T21:20:00.000Z',
+            'records': 5,
+            'bytes': 2048,
+            'error': driveError,
+          },
+        };
+    Text line(WidgetTester t, String key) =>
+        t.widget<Text>(find.byKey(ValueKey(key)));
+
+    testWidgets('a place without a good copy is red, the other is not',
+        (t) async {
+      await _open(
+          t,
+          (c) => showBooks(c,
+              load: () async => const Books(isCeo: true),
+              loadBackups: () async => copies(shared)));
+      expect(line(t, 'books-backup').data, endsWith(shared));
+      expect(line(t, 'books-backup').style?.color, cc.error);
+      expect(line(t, 'books-backup-1').data,
+          startsWith('Every night a full copy is kept on the server'));
+      expect(line(t, 'books-backup-1').style?.color, isNot(cc.error));
+    });
+
+    testWidgets('after a press that failed the window shows how it stands now',
+        (t) async {
+      var asked = 0;
+      await _open(
+          t,
+          (c) => showBooks(c,
+              load: () async => const Books(isCeo: true),
+              loadBackups: () async => copies(asked++ == 0 ? '' : shared),
+              backUp: () async => throw const SafeguardRefused(
+                  'The copy is on the server, but not in Google Drive.', 503)));
+      expect(line(t, 'books-backup').data, contains('Last copy: '));
+      await t.ensureVisible(find.byKey(const ValueKey('books-backup-run')));
+      await t.tap(find.byKey(const ValueKey('books-backup-run')));
+      await t.pumpAndSettle();
+      expect(find.text('The copy is on the server, but not in Google Drive.'),
+          findsOneWidget);
+      expect(find.text('Backup made.'), findsNothing);
+      expect(line(t, 'books-backup').data, endsWith(shared));
+      expect(line(t, 'books-backup').style?.color, cc.error);
+      expect(asked, 2);
+    });
+
+    testWidgets('nobody but the CEO is shown them, and nobody else asks',
+        (t) async {
+      await _open(
+          t,
+          (c) => showBooks(c,
+              load: () async => const Books(isAccounts: true),
+              loadBackups: () async => throw StateError('asked')));
+      expect(find.text('Automatic daily backup'), findsNothing);
+      expect(find.byKey(const ValueKey('books-closed')), findsOneWidget);
+    });
   });
 }

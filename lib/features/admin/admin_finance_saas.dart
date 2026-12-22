@@ -44,6 +44,7 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/recent_entries.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
 /// from departments), tax & charges, document branding, and finance
@@ -356,6 +357,11 @@ class _SingleEntries extends ConsumerWidget {
                 color: pending.isEmpty ? cc.success : cc.warning,
                 id: 'kpi-approval'),
           ]),
+          const SizedBox(height: AppSpace.md),
+          // Recent 10 entries live here, in Bookings & payments
+          // (owner, 22 Dec) — never in Sheet import, whose pinned
+          // header they pushed off the screen.
+          const RecentEntriesCard(),
           const SizedBox(height: AppSpace.md),
           // The work queue beside everything else Accounts records.
           LayoutBuilder(builder: (context, box) {

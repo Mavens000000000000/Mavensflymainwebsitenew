@@ -6,7 +6,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-const zlib = require("zlib");
+const { NAME: BACKUP_NAME } = require("./backup-file.js");
 const { totals } = require("./invoice-ledger.js");
 
 const text = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
@@ -255,66 +255,38 @@ async function overdue(db, { days = 7, now = new Date() } = {}) {
     invoices: list.reduce((n, p) => n + p.invoices.length, 0) };
 }
 
-// ── Nightly backup, on the server's own disk ──────────────────────
+// ── The backups in the server's own folder ────────────────────────
+// Made together with the copy in the company Drive (offsite-backup.js).
 const backupDir = () => text(process.env.BACKUP_DIR, 500);
-const BACKUP_NAME = /^mavensfly-backup-\d{4}-\d{2}-\d{2}T\d{4}\.json\.gz$/;
 
-async function collectionNames(db) {
-  return typeof db.listCollections === "function"
-    ? (await db.listCollections()).map((c) => c.id).sort()
-    : ["staff", "parties", "invoices", "finTxns", "finAccounts", "settings",
-      "activity", "counters", "recordHistory", "approvals"];
-}
-
+/** The copies in the folder, newest first; `at` is when each was made. */
 async function listBackups() {
   const dir = backupDir();
   if (!dir) return { configured: false, files: [] };
   let names = [];
   try { names = await fs.promises.readdir(dir); } catch (e) {
-    return { configured: true, files: [], error:
-      "The backup folder cannot be read on the server." };
+    // The folder is made with the first copy.
+    return { configured: true, files: [], ...(e.code === "ENOENT" ? {} : { error:
+      "The backup folder on the server cannot be read. Tell the developer." }) };
   }
   const files = [];
   for (const name of names.filter((n) => BACKUP_NAME.test(n)).sort().reverse()) {
     // eslint-disable-next-line no-await-in-loop
-    const st = await fs.promises.stat(path.join(dir, name));
-    files.push({ name, bytes: st.size, at: st.mtime.toISOString() });
+    const st = await fs.promises.stat(path.join(dir, name)).catch(() => null);
+    if (!st) continue; // it went while the folder was being read
+    const [day, time] = name.slice("mavensfly-backup-".length).split(/[T.]/);
+    files.push({ name, bytes: st.size,
+      at: `${day}T${time.slice(0, 2)}:${time.slice(2)}:00.000Z` });
   }
   return { configured: true, files };
 }
 
-async function runBackup(db, { by = "nightly", keep = 30, now = new Date() } = {}) {
-  const dir = backupDir();
-  if (!dir) return { ok: false, error: "No backup folder is set on the server." };
-  await fs.promises.mkdir(dir, { recursive: true });
-  const at = now.toISOString();
-  const name = `mavensfly-backup-${at.slice(0, 10)}T${at.slice(11, 16).replace(":", "")}.json.gz`;
-  const tmp = path.join(dir, `${name}.part`);
-  const gz = zlib.createGzip();
-  const out = fs.createWriteStream(tmp);
-  gz.pipe(out);
-  const write = (s) => new Promise((r) => (gz.write(s) ? r() : gz.once("drain", r)));
-  let records = 0;
-  const names = await collectionNames(db);
-  await write(`{"meta":${JSON.stringify({ at, by, format: "mavensfly-backup-1" })},"data":{`);
-  for (const [i, n] of names.entries()) {
+/** The newest `keep` stay; every older one of these files goes. */
+async function pruneBackups(keep = 30) {
+  for (const f of (await listBackups()).files.slice(keep)) {
     // eslint-disable-next-line no-await-in-loop
-    const snap = await db.collection(n).get();
-    records += snap.docs.length;
-    // eslint-disable-next-line no-await-in-loop
-    await write(`${i ? "," : ""}${JSON.stringify(n)}:{${snap.docs.map((d) =>
-      `${JSON.stringify(d.id)}:${JSON.stringify(d.data() || {})}`).join(",")}}`);
+    await fs.promises.unlink(path.join(backupDir(), f.name)).catch(() => {});
   }
-  await write("}}");
-  await new Promise((res, rej) => { out.on("finish", res); out.on("error", rej); gz.end(); });
-  // Complete files only: the name appears when the write has finished.
-  await fs.promises.rename(tmp, path.join(dir, name));
-  const all = (await listBackups()).files;
-  for (const f of all.slice(keep)) {
-    // eslint-disable-next-line no-await-in-loop
-    await fs.promises.unlink(path.join(dir, f.name)).catch(() => {});
-  }
-  return { ok: true, name, records, collections: names.length };
 }
 
 const backupPath = (name) => (BACKUP_NAME.test(name) && backupDir()
@@ -397,5 +369,5 @@ async function sendWhatsapp({ to, message, pdfBase64 = "", filename = "document.
 
 module.exports = { readBooks, monthOf, isClosed, monthLabel, closeMonth,
   reopenMonth, saveBooksSettings, addHistory, readHistory, requestApproval,
-  listApprovals, decideApproval, markApplied, overdue, listBackups, runBackup,
+  listApprovals, decideApproval, markApplied, overdue, listBackups, pruneBackups,
   backupPath, backupDir, whatsappConfigured, waNumber, sendWhatsapp };

@@ -354,7 +354,7 @@ void main() {
       // The last one is dated back, which the next one must not keep.
       if (i == 2) await _date(t, _others.first);
       await _post(t);
-      await t.tap(find.text('New journal voucher'));
+      await t.tap(find.byKey(const ValueKey('journal-add-another')));
       await _settle(t);
     }
     expect(led.col('finAccounts'), isEmpty,
@@ -488,7 +488,7 @@ void main() {
     led.hold();
     await _post(t);
     // The date is changed while the entry is on its way. The entry keeps
-    // its own, and the rate that comes after "New journal voucher" is not
+    // its own, and the rate that comes after "Add another voucher" is not
     // for the new form.
     fx.slow[_iso(_others.last)] = Completer<void>();
     await _date(t, _others.last);
@@ -496,7 +496,7 @@ void main() {
     await _settle(t);
     expect(fx.kept.single, contains('${_iso(day)} 74 "bank rate"'));
     expect([for (final r in _rows) _iso(r.date)], [_iso(day), _iso(day)]);
-    await t.tap(find.text('New journal voucher'));
+    await t.tap(find.byKey(const ValueKey('journal-add-another')));
     await _settle(t);
     await _fill(t);
     await _ctrlEnter(t);
@@ -576,7 +576,7 @@ void main() {
     await _open(t, number: (_) => (numbers..moveNext()).current);
     await _fill(t);
     await _post(t);
-    await t.tap(find.text('New journal voucher'));
+    await t.tap(find.byKey(const ValueKey('journal-add-another')));
     await _settle(t);
     // The very same lines, so only the row itself tells the two apart.
     await _fill(t);

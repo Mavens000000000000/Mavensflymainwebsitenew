@@ -103,9 +103,9 @@ List<FinTxn> _refundTxns() => buildJournalTxns(
           accountId: kAgentsSubHeadId,
           partyId: 'party-gill',
           debit: true,
-          amount: 50000
+          amount: 50000, showCurrency: 'PKR', showRate: 1
         ),
-        (accountId: 'ubl_bank', partyId: null, debit: false, amount: 50000),
+        (accountId: 'ubl_bank', partyId: null, debit: false, amount: 50000, showCurrency: 'PKR', showRate: 1),
       ],
       clearingId: 'clearing',
       date: DateTime(2026, 12, 20),
@@ -242,17 +242,17 @@ void main() {
       expect(
           journalBalanced(const [
             (accountId: kAgentsSubHeadId, partyId: 'party-gill',
-                debit: true, amount: 50000),
+                debit: true, amount: 50000, showCurrency: 'PKR', showRate: 1),
             (accountId: 'ubl_bank', partyId: null,
-                debit: false, amount: 50000),
+                debit: false, amount: 50000, showCurrency: 'PKR', showRate: 1),
           ]),
           isTrue);
       expect(
           journalBalanced(const [
             (accountId: kAgentsSubHeadId, partyId: 'party-gill',
-                debit: true, amount: 50000),
+                debit: true, amount: 50000, showCurrency: 'PKR', showRate: 1),
             (accountId: 'ubl_bank', partyId: null,
-                debit: false, amount: 49000),
+                debit: false, amount: 49000, showCurrency: 'PKR', showRate: 1),
           ]),
           isFalse);
       // Control line without the client/agent/vendor named: refused,
@@ -260,9 +260,9 @@ void main() {
       expect(
           journalBalanced(const [
             (accountId: kAgentsSubHeadId, partyId: null,
-                debit: true, amount: 50000),
+                debit: true, amount: 50000, showCurrency: 'PKR', showRate: 1),
             (accountId: 'ubl_bank', partyId: null,
-                debit: false, amount: 50000),
+                debit: false, amount: 50000, showCurrency: 'PKR', showRate: 1),
           ]),
           isFalse);
     });
@@ -289,9 +289,9 @@ void main() {
       final txns = buildJournalTxns(
         lines: const [
           (accountId: kVendorsSubHeadId, partyId: 'party-kashif',
-              debit: true, amount: 108570),
+              debit: true, amount: 108570, showCurrency: 'PKR', showRate: 1),
           (accountId: 'ubl_bank', partyId: null,
-              debit: false, amount: 108570),
+              debit: false, amount: 108570, showCurrency: 'PKR', showRate: 1),
         ],
         clearingId: 'clearing',
         date: DateTime(2026, 12, 20),
@@ -309,9 +309,9 @@ void main() {
       final txns = buildJournalTxns(
         lines: const [
           (accountId: 'loss_adjustment', partyId: null,
-              debit: true, amount: 25000),
+              debit: true, amount: 25000, showCurrency: 'PKR', showRate: 1),
           (accountId: kCustomersSubHeadId, partyId: 'party-customer',
-              debit: false, amount: 25000),
+              debit: false, amount: 25000, showCurrency: 'PKR', showRate: 1),
         ],
         clearingId: 'clearing',
         date: DateTime(2026, 12, 20),

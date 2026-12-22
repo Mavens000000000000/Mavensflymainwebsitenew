@@ -153,7 +153,7 @@ function isQuotaExhausted(e) {
   return s.includes("RESOURCE_EXHAUSTED") || s.includes("Quota exceeded");
 }
 
-function startCrons(db, { log, messaging = null }) {
+function startCrons(db, { log, messaging = null, driveBackup = null }) {
   let lastPull = 0;
   let fastReminderGate = 0;
   let quoteFallbackGate = 0;
@@ -507,17 +507,19 @@ function startCrons(db, { log, messaging = null }) {
         quotationIntegrityRunning = false;
       }
     }),
-    // The nightly backup, 02:10 Pakistan time, on the server's own
-    // disk (BACKUP_DIR). Silent when no folder is set.
-    cron.schedule("10 2 * * *", async () => {
+    // The nightly copy (functions/offsite-backup.js), for the company
+    // Google Drive and for the server's own folder (BACKUP_DIR). It
+    // reads the database once a night: the later tries are for a night
+    // that could not start, because Drive did not answer or the server
+    // was restarting, and end before the office opens.
+    cron.schedule("20 2-6 * * *", async () => {
+      if (!driveBackup || Date.now() < quotaHoldUntil) return;
       try {
-        // eslint-disable-next-line global-require
-        const { backupDir, runBackup } = require("../functions/safeguards.js");
-        if (!backupDir()) return;
-        const out = await runBackup(db);
-        log.info("nightly backup", out);
+        const out = await driveBackup();
+        if (out.skipped !== "done") log.info("nightly backup", out);
       } catch (e) {
-        log.error("nightly backup failed", { error: String(e) });
+        if (isQuotaExhausted(e)) quotaHold("nightly backup", e);
+        else log.error("nightly backup failed", { error: String(e).slice(0, 400) });
       }
     }, { timezone: "Asia/Karachi" }),
   ];

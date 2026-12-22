@@ -22,9 +22,11 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/general_ledger.dart';
 
+import 'support/test_output.dart';
+
 const _vendor = Party(
-    id: 'v1', name: 'kashif MTTL', type: 'vendor', code: 'VN-0001');
-const _agent = Party(id: 'a1', name: 'Gill Travel', type: 'agent');
+    id: 'v1', name: 'Test Vendor One', type: 'vendor', code: 'VN-0001');
+const _agent = Party(id: 'a1', name: 'Test Tours One', type: 'agent');
 
 final _txns = <FinTxn>[
   FinTxn(
@@ -76,7 +78,7 @@ const _invoice = InvoiceDoc(
   id: 'inv1',
   number: 'MF-INV-261219-112439',
   partyType: 'b2b',
-  customerName: 'Gill Travel',
+  customerName: 'Test Tours One',
   phone: '0300 1234567',
   dept: 'visas',
   items: [
@@ -86,8 +88,8 @@ const _invoice = InvoiceDoc(
         unitPkr: 37730,
         details: [
           ItemDetail('Travellers', '3'),
-          ItemDetail('Traveller 1', 'Adeeba Shahzad'),
-          ItemDetail('Traveller 2', 'Bilal Hussain'),
+          ItemDetail('Traveller 1', 'Sample Traveller One'),
+          ItemDetail('Traveller 2', 'Sample Traveller Two'),
           ItemDetail('Traveller 3', 'Fatima Noor'),
         ]),
     InvoiceItem(
@@ -98,8 +100,8 @@ const _invoice = InvoiceDoc(
           ItemDetail('Guests', '4'),
           ItemDetail('Nights', '4'),
           ItemDetail('Rooms', '1'),
-          ItemDetail('Traveller 1', 'Adeeba Shahzad'),
-          ItemDetail('Traveller 2', 'Bilal Hussain'),
+          ItemDetail('Traveller 1', 'Sample Traveller One'),
+          ItemDetail('Traveller 2', 'Sample Traveller Two'),
         ]),
   ],
 );
@@ -119,12 +121,7 @@ Future<void> _loadFonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(File(
-            '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf')
-        .readAsBytes()
-        .then((b) => ByteData.view(b.buffer)));
-  await icons.load();
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -133,9 +130,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots')
-        .createSync(recursive: true);
-    File('../costing-layer-2026-12-22/screenshots/$name')
+    testOutputFile('costing_layer/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
@@ -175,7 +170,7 @@ void main() {
     await _pump(t, const GeneralLedgerScreen());
     await t.tap(find.byKey(const ValueKey('gl-party')));
     await t.pumpAndSettle();
-    await t.tap(find.text('kashif MTTL').last);
+    await t.tap(find.text('Test Vendor One').last);
     await t.pumpAndSettle();
     await t.tap(find.textContaining('COST-8').first);
     await t.pumpAndSettle();
@@ -190,8 +185,12 @@ void main() {
     // Which travellers the cost stands against, on the line itself.
     expect(find.byKey(const ValueKey('cost-line-travellers-0')),
         findsOneWidget);
-    expect(find.textContaining('Adeeba Shahzad, Bilal Hussain, Fatima Noor'),
-        findsOneWidget);
+    // Travellers named on the costing line (and in the vendor-cost
+    // narration behind it, owner 22 Dec).
+    expect(
+        find.textContaining(
+            'Sample Traveller One, Sample Traveller Two, Fatima Noor'),
+        findsWidgets);
     await _shot(t, '02-costs-travellers.png');
 
     // Hotel line: all three modes, math by hand —
