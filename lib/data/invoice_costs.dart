@@ -1169,42 +1169,61 @@ FinTxn buildCostBill({
 
 /// The entry that takes [bill] back out: Dr payable, Cr the same cost
 /// account, same vendor, same amount and currency.
-FinTxn buildCostReversal(FinTxn bill,
+CostReversal buildCostReversal(FinTxn bill,
         {required String by,
         required bool approved,
         required DateTime now,
         String reason = ''}) =>
-    FinTxn(
-      voucher: VoucherType.journal,
-      date: now,
-      debitAccountId: kAccountsPayableId,
-      creditAccountId: bill.debitAccountId,
-      amountPkr: bill.amountPkr,
-      partyId: bill.partyId,
-      dept: bill.dept,
-      invoiceId: bill.invoiceId,
-      // Carry the bill's own words (invoice, service, vendor, the
-      // entered line) so the reversal voucher shows what it reverses,
-      // not only the reference it takes back.
-      description: [
-        'Reversal of ${bill.refNo}',
-        if (bill.description.trim().isNotEmpty) bill.description.trim(),
-        if (reason.trim().isNotEmpty) reason.trim(),
-      ].join(' — '),
-      refNo: costReversalRef(bill.refNo),
-      currency: bill.currency,
-      fxRate: bill.fxRate,
-      amountFx: bill.amountFx,
-      createdBy: by,
-      approved: approved,
-    );
+    CostReversal(bill, by: by, byApprover: approved, now: now, reason: reason);
+
+/// The entry that takes [bill] back out of the vendor ledger. A bill that
+/// waits for approval counts nowhere, and then its reversal waits with it:
+/// approved by itself it took 240,000 off a vendor who had never been owed
+/// them.
+class CostReversal extends FinTxn {
+  CostReversal(this.bill,
+      {required String by,
+      required this.byApprover,
+      required DateTime now,
+      String reason = ''})
+      : super(
+          voucher: VoucherType.journal,
+          date: now,
+          debitAccountId: kAccountsPayableId,
+          creditAccountId: bill.debitAccountId,
+          amountPkr: bill.amountPkr,
+          partyId: bill.partyId,
+          dept: bill.dept,
+          invoiceId: bill.invoiceId,
+          // Carry the bill's own words (invoice, service, vendor, the
+          // entered line) so the reversal voucher shows what it reverses,
+          // not only the reference it takes back.
+          description: [
+            'Reversal of ${bill.refNo}',
+            if (bill.description.trim().isNotEmpty) bill.description.trim(),
+            if (reason.trim().isNotEmpty) reason.trim(),
+          ].join(' — '),
+          refNo: costReversalRef(bill.refNo),
+          currency: bill.currency,
+          fxRate: bill.fxRate,
+          amountFx: bill.amountFx,
+          createdBy: by,
+          approved: byApprover && bill.approved,
+        );
+
+  final FinTxn bill;
+
+  /// True when whoever takes the bill back may approve entries.
+  final bool byApprover;
+}
 
 /// A corrected cost in the place of [replaces], a bill in the ledger. The
 /// writer puts it in together with [reversal]: the old bill is out and the
 /// new one in, or nothing has changed. Two separate writes left the vendor
 /// with no bill at all when the second one was lost.
 class CorrectedCost extends FinTxn {
-  CorrectedCost(FinTxn bill, {required this.replaces})
+  CorrectedCost(FinTxn bill,
+      {required this.replaces, this.reason = '', this.now})
       : super(
           voucher: bill.voucher,
           date: bill.date,
@@ -1227,9 +1246,16 @@ class CorrectedCost extends FinTxn {
 
   final FinTxn replaces;
 
-  /// Takes the old bill out, dated the moment it is asked for.
-  late final FinTxn reversal = buildCostReversal(replaces,
-      by: createdBy, approved: approved, now: DateTime.now());
+  /// Why, on the reversal; '' says nothing.
+  final String reason;
+  final DateTime? now;
+
+  /// Takes the old bill out, dated [now] or the moment it is asked for.
+  late final CostReversal reversal = buildCostReversal(replaces,
+      by: createdBy,
+      approved: approved,
+      now: now ?? DateTime.now(),
+      reason: reason);
 }
 
 /// True when [a] and [b] are one and the same entry: all that was entered

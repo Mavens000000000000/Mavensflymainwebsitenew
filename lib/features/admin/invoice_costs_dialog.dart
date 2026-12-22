@@ -65,8 +65,9 @@ class CostPostRefused implements Exception {
 
 abstract interface class InvoiceCostWriter {
   /// Posts [txn] once. Refused when its reference is already in the
-  /// ledger. A [CorrectedCost] also takes the bill it replaces out: both
-  /// entries are written, or neither.
+  /// ledger, or when it takes back a bill that has been voided. A
+  /// [CorrectedCost] also takes the bill it replaces out: both entries
+  /// are written, or neither.
   Future<void> post(FinTxn txn, {required String logAs});
 }
 
@@ -103,9 +104,24 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
               'was posted again.';
         }
       }
+      // The bill as it is now, not as the list showed it. Voided meanwhile
+      // it is out already: taken back as well, it left the vendor at minus
+      // its sum. Approved meanwhile it counts, and so does its reversal.
+      final approved = <int, bool>{};
+      for (final (i, (entry, _)) in entries.indexed) {
+        if (entry is! CostReversal || entry.bill.id.isEmpty) continue;
+        final bill =
+            (await tx.get(_db.collection('finTxns').doc(entry.bill.id))).data();
+        if (bill == null || bill['voided'] == true) {
+          return '${entry.bill.refNo} was voided meanwhile. Nothing was '
+              'changed.';
+        }
+        approved[i] = entry.byApprover && (bill['approved'] as bool? ?? true);
+      }
       for (final (i, (entry, log)) in entries.indexed) {
         tx.set(refs[i], {
           ...entry.toMap()..['attachmentData'] = null,
+          'approved': approved[i] ?? entry.approved,
           'createdAt': DateTime.now().toUtc().toIso8601String(),
         });
         tx.set(
@@ -170,8 +186,8 @@ Future<List<String>> postServiceCostLinks({
     }
     // One costing per service line, wherever it was entered: a
     // standing bill for this line and service is EDITED (reversed
-    // and reposted at the new vendor/amount), never joined by a
-    // second bill. This is the duplicate the owner saw when the
+    // and reposted at the new vendor/amount, in one write), never
+    // joined by a second bill. This is the duplicate the owner saw when the
     // same service was costed on the invoice and again elsewhere.
     final standing = costingForLine(
       invoice,
@@ -181,14 +197,6 @@ Future<List<String>> postServiceCostLinks({
       vendorNameOf: (_) => '',
       personsOf: (_) => 0,
     );
-    if (standing != null) {
-      await writer.post(
-        buildCostReversal(standing.bill,
-            by: by, approved: approved, now: now ?? DateTime.now(),
-            reason: 'Costing changed on the invoice'),
-        logAs: 'Cost ${standing.bill.refNo} reversed: costing changed',
-      );
-    }
     final title = c.lineIndex < invoice.items.length
         ? invoice.items[c.lineIndex].title
         : '';
@@ -230,7 +238,13 @@ Future<List<String>> postServiceCostLinks({
       fxAmount: link.fxAmount,
       fxRate: link.fxRate,
     );
-    await writer.post(bill,
+    await writer.post(
+        standing == null
+            ? bill
+            : CorrectedCost(bill,
+                replaces: standing.bill,
+                reason: 'Costing changed on the invoice',
+                now: now),
         logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
             '${link.vendorName}');
     posted.add(bill.refNo);
@@ -355,6 +369,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   }
 
   void _pick(int i, String service) => setState(() {
+    // The cost that was open is out of the ledger since: nothing is left
+    // to put on this line, and saving it was refused every time.
+    if (_editing != null && _isOut(_editing!.bill)) {
+      _editing = null;
+      _carried = null;
+    }
     // How the figure in the box reads so far: with no line chosen it is
     // the whole bill.
     final way = _line == null
@@ -405,6 +425,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         ? null
         : (service: c.service, currency: _currency, amount: _whole);
   });
+
+  /// True when the list shows [bill] taken back or voided.
+  bool _isOut(FinTxn bill) => invoiceCostLines(widget.invoice.number,
+          ref.read(finTxnsProvider).value ?? const [])
+      .any((l) => l.reversed && l.bill.refNo == bill.refNo);
 
   /// The line of this invoice [bill] stands on, or null.
   int? _lineOf(FinTxn bill) {
@@ -871,7 +896,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// in the form now may be that cost, entered again.
   String? _foundSince(List<FinTxn> txns, List<Party> vendors) {
     final found = _standing(_unanswered, txns);
-    if (found == null) return null;
+    if (found == null) {
+      // Another desk may have corrected it or taken it back since.
+      final out = [
+        for (final l in invoiceCostLines(widget.invoice.number, txns))
+          if (l.reversed) l.bill,
+      ];
+      final gone = _unanswered.where((b) => _isOneOf(out, b)).firstOrNull;
+      if (gone == null) return null;
+      _unanswered.remove(gone);
+      _sent.remove(gone);
+      return '${gone.refNo}, sent before without an answer, went into the '
+          'ledger and was taken back or changed since. Nothing was posted '
+          'now. Look at the costs of this invoice, and press again only if '
+          'this is another cost.';
+    }
     _unanswered.remove(found);
     final to = vendors.where((v) => v.id == found.partyId).firstOrNull?.name;
     return '${found.refNo}, sent before without an answer, is in the ledger: '
@@ -1120,6 +1159,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           ),
       '${l.bill.refNo} reversed.',
     );
+    // It was open in the form: there is nothing left to change.
+    if (mounted &&
+        _error == null &&
+        _editing?.bill.refNo == l.bill.refNo) {
+      _close();
+    }
   }
 
   /// One line of the invoice with what has been entered against it. A
@@ -1934,7 +1979,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 : () => _post(txns, vendors),
             child: Text(_busy
                 ? 'Posting…'
-                : _editing != null
+                : _editing != null || _standing(_sent, txns ?? const []) != null
                     ? 'Save change'
                     : 'Post cost'),
           ),
