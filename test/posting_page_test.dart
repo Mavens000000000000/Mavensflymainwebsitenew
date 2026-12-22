@@ -1508,6 +1508,14 @@ void main() {
     of('Reverse', phone, const ['posting-view-posted', 'posting-reverse-3']);
     of('the import history', phone,
         const ['posting-more', 'posting-history-open']);
+    of('Review', phone,
+        const ['posting-sync-alert', 'posting-sync-alert-check']);
+    of('the rows that came back', phone,
+        const ['posting-sync-alert', 'posting-sync-alert-view']);
+    of('the visas without dates', phone,
+        const ['posting-missing-dates-alert', 'posting-missing-dates-open']);
+    of('the payments of an invoice', phone,
+        const ['posting-view-posted', 'posting-pay-3']);
     const hotel = 'posting-service-hotel';
     of('a list of stays', phone, const [hotel], server: FakeImportServer.new);
     of('Edit of a stay', phone,
