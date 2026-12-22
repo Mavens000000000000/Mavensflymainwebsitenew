@@ -130,6 +130,9 @@ class BookingFieldInputs {
     if (f.kind == BookingFieldKind.choice) {
       return DropdownButtonFormField<String>(
         initialValue: _choices[f.key],
+        // A long choice ("Business / Premium economy") overflowed the
+        // 360px Add booking popup by a pixel; expanded, it ellipsises.
+        isExpanded: true,
         decoration: InputDecoration(
             labelText: label,
             helperText: f.hint.isEmpty ? null : f.hint,
