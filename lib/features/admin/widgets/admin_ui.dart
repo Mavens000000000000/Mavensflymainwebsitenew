@@ -1126,29 +1126,42 @@ class DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (value.trim().isEmpty) return const SizedBox.shrink();
+    // The label column takes 150 px on a laptop and in the desktop
+    // quick-view panel. On a phone (the window under
+    // AdminBreakpoints.compact, 420) that left a dialog's value 110 px
+    // and broke an invoice number in two, so the label narrows to 96;
+    // on the smallest phones (under 300) it sits above the value. The
+    // WINDOW is read, not the box: a LayoutBuilder here would have no
+    // intrinsic size, and this row lives inside IntrinsicWidth dialogs.
+    final window = MediaQuery.sizeOf(context).width;
+    final labelStyle =
+        AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 11.5);
+    final valueStyle = AppType.bodySmall().copyWith(color: cc.textPrimary);
+    if (window < 300) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: labelStyle),
+            SelectableText(value, style: valueStyle),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: LayoutBuilder(builder: (context, box) {
-        // The label column takes 150 px where there is room; in a
-        // phone's dialog that left the value 110 px and broke an
-        // invoice number in two.
-        final labelWidth = box.maxWidth < 420 ? 96.0 : 150.0;
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: labelWidth,
-              child: Text(label,
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 11.5)),
-            ),
-            Expanded(
-                child: SelectableText(value,
-                    style: AppType.bodySmall()
-                        .copyWith(color: cc.textPrimary))),
-          ],
-        );
-      }),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: window < 420 ? 96 : 150,
+            child: Text(label, style: labelStyle),
+          ),
+          Expanded(child: SelectableText(value, style: valueStyle)),
+        ],
+      ),
     );
   }
 }
