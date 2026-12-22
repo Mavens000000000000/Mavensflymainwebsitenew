@@ -327,6 +327,8 @@ void main() {
         _posted('1'),
         _stay('2', price: sar(470, roe: '76', because: 'Agreed earlier')),
         _stay('3', sale: 45000),
+        // The CEO's sheet names a cost, and a vendor nobody knows.
+        hotelRow('4', 'Traveller 4', agent: 'AG1', costPrice: sar(400)),
       ]);
       await d.tap('posting-view-all');
       await d.tap('posting-view-1');
@@ -349,6 +351,11 @@ void main() {
       await d.press('Close');
       await d.tap('posting-view-3');
       expect(beside('Selling rate', 'PKR 45,000'), findsOneWidget);
+      expect(find.text('Vendor cost'), findsNothing);
+      await d.press('Close');
+      await d.tap('posting-view-4');
+      expect(beside('Vendor cost', 'Vendor missing · PKR 246,400 · SAR 400 × '
+          '2 rooms × 4 nights = SAR 3,200 at 77'), findsOneWidget);
     });
 
     testWidgets('works the price out, and posts at that figure', (t) async {

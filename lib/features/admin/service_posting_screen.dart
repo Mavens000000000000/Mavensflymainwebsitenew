@@ -2796,10 +2796,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _detail('Priced at', _fxWords(fx)),
       if (r.pricing case final p? when p.roeReason.isNotEmpty)
         _detail('Why ROE ${fxRateText(p.roe)}', p.roeReason),
-      if (r.costVendor.isNotEmpty) ...[
+      if (r.costVendor.isNotEmpty || r.costPkr > 0) ...[
         _detail(
             'Vendor cost',
-            _with('${r.costVendor} · ${moneyPkr(r.costPkr)}',
+            _with(
+                '${r.costVendor.isEmpty ? 'Vendor missing' : r.costVendor} · '
+                '${moneyPkr(r.costPkr)}',
                 savedSumWords(r, r.costPricing, r.costPkr))),
         if (r.costFx case final fx? when r.costPricing == null)
           _detail('Cost priced at', _fxWords(fx)),
