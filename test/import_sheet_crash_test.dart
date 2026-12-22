@@ -82,6 +82,7 @@ class _Api implements ServicePostingApi {
     String source,
     List<List<String>> table, {
     required bool dryRun,
+    Map<String, String> accounts = const {},
   }) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [

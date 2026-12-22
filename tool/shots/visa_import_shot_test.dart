@@ -100,7 +100,7 @@ class _RealDataApi implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun, Map<String, String> accounts = const {}}) async {
     final m = _json('dry.json');
     final c = Map<String, dynamic>.from(m['count'] as Map);
     return ImportResult(

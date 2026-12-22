@@ -146,7 +146,8 @@ class _Api implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
           List<List<String>> table,
-          {required bool dryRun}) async =>
+          {required bool dryRun,
+          Map<String, String> accounts = const {}}) async =>
       const ImportResult(0, 0, 0, 0, []);
 
   @override

@@ -30,7 +30,10 @@ import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart' show invoicesProvider;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
+import 'posting_check_window.dart';
 import 'posting_dialog.dart';
+import 'posting_download.dart';
+import 'posting_import_history.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
@@ -180,6 +183,10 @@ Widget postingBadge(String text) {
     'Payment Submitted' ||
     'Partially Paid' =>
       StatusChip.followUp(text),
+    // A hotel stay that cannot be priced yet: what is missing ("Rooms not
+    // stated"), without what it is needed for.
+    _ when text.contains(' — ') =>
+      StatusChip.followUp(text.split(RegExp(' — |: ')).first),
     _ => StatusChip.sent(text),
   };
 }
@@ -352,13 +359,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
         backgroundColor: good ? cc.success : null,
       ));
 
-  Future<T?> _run<T>(Future<T> Function() work) async {
+  /// Runs [work] with the buttons locked. A failure is said in the bar
+  /// below, or by [failed].
+  Future<T?> _run<T>(Future<T> Function() work,
+      {void Function(PostingFailure e)? failed}) async {
     if (_busy) return null;
     setState(() => _busy = true);
     try {
       return await work();
     } on PostingFailure catch (e) {
-      if (mounted) _say(e.message);
+      if (mounted) failed == null ? _say(e.message) : failed(e);
       return null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -423,26 +433,64 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say(e.message);
       return;
     }
+    final service = _service, board = _board!;
     final preview = await _run(
-        () => _api.import(_service, file.name, table, dryRun: true));
+        () => _api.import(service, file.name, table, dryRun: true),
+        // Refused as it stands (a column is missing, it is the CEO's
+        // sheet): why is a sentence to read, not one that is gone in
+        // four seconds. No answer says nothing about the file.
+        failed: (e) => e.unanswered
+            ? _say(e.message)
+            : showSheetRefused(context,
+                file: file.name, why: e.message, template: _template));
     if (preview == null || !mounted) return;
-    final go = await showDialog<bool>(
-        context: context,
-        builder: (_) => _PreviewDialog(
-            file: file.name,
-            result: preview,
-            // The template's columns first, then what the check always
-            // showed; empty values are left out of each line anyway.
-            fields: {...keyFields(_board!), ..._board!.fields.take(4)}
-                .toList()));
-    if (go != true || !mounted) return;
-    final done = await _run(
-        () => _api.import(_service, file.name, table, dryRun: false));
-    if (done == null || !mounted) return;
-    _say('${done.valid} imported, ${done.invalid} failed, '
-        '${done.duplicates} already imported.');
-    setState(() => _view = done.valid > 0 ? 'all' : 'failed');
-    await _load(quiet: true);
+    final (:done, :tried) = await showPostingCheck(context,
+        file: file.name,
+        result: preview,
+        board: board,
+        columns: checkColumns(board),
+        send: (accounts, {required dryRun}) => _api.import(
+            service, file.name, table,
+            dryRun: dryRun, accounts: accounts));
+    if (!mounted) return;
+    if (done != null) {
+      // Stored, but on nobody's account: the sheet names an agent no
+      // account matches.
+      final waiting = done.rows
+          .where((r) =>
+              r.errors.isEmpty &&
+              r.already.isEmpty &&
+              r.agentName.isEmpty &&
+              '${r.fields['agent'] ?? ''}'.trim().isNotEmpty)
+          .length;
+      _say('${done.valid} imported, ${done.invalid} failed, '
+          '${done.duplicates} already imported.'
+          '${waiting == 0 ? '' : ' $waiting without an account yet: '
+              'allocate ${waiting == 1 ? 'it' : 'them'} in Step 3.'}');
+      setState(() => _view = done.valid > 0 ? 'all' : 'failed');
+    }
+    if (tried) await _load(quiet: true);
+  }
+
+  /// The entries on show, as they are filtered, as an Excel file.
+  Future<void> _download() async {
+    final b = _board;
+    if (b == null) return;
+    final rows = _shown;
+    if (rows.isEmpty) return _say('There is no entry in this view.');
+    final account = [
+      for (final a in [...b.agents, ...b.customers])
+        if (a.id == _agentFilter) a.name,
+    ].firstOrNull;
+    await downloadPostingView(b, rows,
+        view: _views[_view] ?? _view,
+        filters: [
+          if (account != null) 'account $account',
+          if (_query.trim().isNotEmpty) 'search "${_query.trim()}"',
+        ],
+        // Cost beside the sale is profit, and is sent only to a login
+        // that may post.
+        showCost: b.canPost && ref.read(profitVisibleProvider));
   }
 
   Future<void> _allocate() async {
@@ -635,6 +683,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            line: _board!.columns.line,
             correct: _board!.canImport ? _corrected : null,
             showProfit: ref.read(profitVisibleProvider)));
     if (ask == null || !mounted) return;
@@ -917,6 +966,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.of(dialogContext).pop(),
               ),
+              actions: [
+                if (MediaQuery.sizeOf(context).width < 700)
+                  IconButton(
+                    key: const ValueKey('posting-full-download'),
+                    tooltip: 'Download this view (Excel)',
+                    icon: const Icon(Icons.download_outlined),
+                    onPressed: shown.isEmpty ? null : _download,
+                  )
+                else
+                  TextButton.icon(
+                    key: const ValueKey('posting-full-download'),
+                    onPressed: shown.isEmpty ? null : _download,
+                    style:
+                        TextButton.styleFrom(minimumSize: const Size(0, 44)),
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: const Text('Download this view'),
+                  ),
+                const SizedBox(width: 12),
+              ],
             ),
             body: Padding(
               padding: EdgeInsets.all(
@@ -1064,6 +1132,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         ? const Center(child: Text('No rows in this view.'))
                         : _Table(
                             board: b,
+                            columns: wideColumns(b),
+                            fullPage: true,
                             rows: shown,
                             picked: _picked,
                             onTick: (r) {
@@ -1259,6 +1329,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final putBack = b.rows.where((r) => r.putBack).length;
     final returned = b.rows.where((r) => r.cameBack).length - putBack;
     final serviceLabel = kPostingServices[_service] ?? _service;
+    // The buttons somebody works with are as wide as a phone.
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    Widget wide(Widget button) =>
+        phone ? SizedBox(width: double.infinity, child: button) : button;
+    final next = nextView == _view
+        ? null
+        : FilledButton.tonalIcon(
+            key: const ValueKey('posting-next-step'),
+            onPressed: () => setState(() => _view = nextView),
+            icon: const Icon(Icons.arrow_forward, size: 16),
+            label:
+                Text(nextLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+          );
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
@@ -1479,17 +1562,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2)),
-                if (nextView != _view)
-                  Flexible(
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('posting-next-step'),
-                      onPressed: () => setState(() => _view = nextView),
-                      icon: const Icon(Icons.arrow_forward, size: 16),
-                      label: Text(nextLabel,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
+                if (next != null && !phone) Flexible(child: next),
               ]),
+              // Beside the words of the step its own were cut on a phone.
+              if (next != null && phone) ...[
+                const SizedBox(height: AppSpace.sm),
+                wide(next),
+              ],
               const SizedBox(height: AppSpace.smd),
               Wrap(
                 spacing: 10,
@@ -1518,15 +1597,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       icon: const Icon(Icons.download_outlined, size: 18),
                       label: const Text('Template'),
                     ),
-                    _stepButton(
+                    wide(_stepButton(
                       key: const ValueKey('posting-import'),
                       primary: _view == 'all' || b.rows.isEmpty,
                       onPressed: _busy ? null : _import,
                       icon: Icons.upload_file_outlined,
                       label: 'Import Excel or CSV',
-                    ),
+                    )),
                     SizedBox(
-                      width: 260,
+                      width: phone ? double.infinity : 260,
                       child: SearchPickerField(
                         key: const ValueKey('posting-agent'),
                         label: 'Agent or customer',
@@ -1577,13 +1656,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       label: const Text('Delete'),
                     ),
                   if (b.canPost)
-                    _stepButton(
+                    wide(_stepButton(
                       key: const ValueKey('posting-post'),
                       primary: _view != 'all' && _view != 'unallocated',
                       onPressed: _busy ? null : _post,
                       icon: Icons.point_of_sale_outlined,
                       label: 'Post to account',
-                    )
+                    ))
                   else
                     Text('Accounts posts allocated rows.',
                         style: AppType.bodySmall(color: cc.textSecondary)),
@@ -1603,6 +1682,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       key: const ValueKey('posting-empty')))
               : _Table(
                   board: b,
+                  columns: tableColumns(b),
                   rows: shown,
                   picked: _picked,
                   onTick: (r) => setState(() => _picked.contains(r.id)
@@ -1622,48 +1702,62 @@ class _State extends ConsumerState<ServicePostingScreen> {
         // View More (owner, 22 Dec): the travellers also open on a
         // whole new full-screen page where they stand clear, with
         // the adjust buttons on top. Scrolling here stays as it is.
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('posting-view-more'),
-            onPressed: () => _viewMore(b),
-            icon: const Icon(Icons.open_in_full, size: 18),
-            label: Text('View More — all ${shown.length} '
-                'traveller${shown.length == 1 ? '' : 's'} full screen'),
-          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            wide(FilledButton.tonalIcon(
+              key: const ValueKey('posting-view-more'),
+              onPressed: () => _viewMore(b),
+              icon: const Icon(Icons.open_in_full, size: 18),
+              label: Text('View More — all ${shown.length} '
+                  'traveller${shown.length == 1 ? '' : 's'} full screen'),
+            )),
+            wide(OutlinedButton.icon(
+              key: const ValueKey('posting-download'),
+              onPressed: shown.isEmpty ? null : _download,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Download this view'),
+            )),
+          ],
         ),
-        if (b.canPost)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('posting-stuck-rows'),
-              onPressed: _busy ? null : _stuckRows,
-              icon: const Icon(Icons.fact_check_outlined, size: 16),
-              label: const Text('Check stuck rows'),
-            ),
-          ),
-        if (b.reversals.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const ValueKey('posting-reversals'),
-              onPressed: _reversalHistory,
-              child: Text('${b.reversals.length} reversed posting'
-                  '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
-            ),
-          ),
-        if (b.batches.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-                'Last import: ${b.batches.first.source.isEmpty ? 'file' : b.batches.first.source}, '
-                '${dayOf(DateTime.tryParse(b.batches.first.at))} by ${b.batches.first.by}: '
-                '${b.batches.first.valid} valid, ${b.batches.first.invalid} failed, '
-                '${b.batches.first.duplicates} already imported. '
-                '${b.batches.length} import${b.batches.length == 1 ? '' : 's'} in the history.',
-                key: const ValueKey('posting-history'),
-                style: AppType.bodySmall(color: cc.textSecondary)),
-          ),
+        // On one line where there is room: every line here is a row less
+        // in the list above.
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (b.canPost)
+              TextButton.icon(
+                key: const ValueKey('posting-stuck-rows'),
+                onPressed: _busy ? null : _stuckRows,
+                icon: const Icon(Icons.fact_check_outlined, size: 16),
+                label: const Text('Check stuck rows'),
+              ),
+            if (b.reversals.isNotEmpty)
+              TextButton(
+                key: const ValueKey('posting-reversals'),
+                onPressed: _reversalHistory,
+                child: Text('${b.reversals.length} reversed posting'
+                    '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
+              ),
+            if (b.batches.firstOrNull case final last?)
+              TextButton.icon(
+                key: const ValueKey('posting-history-open'),
+                onPressed: () => showImportHistory(context,
+                    serviceLabel: serviceLabel, batches: b.batches),
+                icon: const Icon(Icons.history, size: 16),
+                label: Text(
+                    'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
+                    '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
+                    '${last.valid} valid, ${last.invalid} failed, '
+                    '${last.duplicates} already imported. '
+                    '${b.batches.length} import'
+                    '${b.batches.length == 1 ? '' : 's'} in the history.',
+                    key: const ValueKey('posting-history')),
+              ),
+          ],
+        ),
       ];
     // On a phone the counters, steps, views, search and actions are
     // taller than the screen: pinned, they overflowed and the rows
@@ -1756,9 +1850,57 @@ List<PostingField> keyFields(PostingBoard board) {
   return out;
 }
 
+/// The columns of the main list: the server's, else the template's first
+/// five. The nights of a hotel stand under its check-out.
+@visibleForTesting
+List<PostingField> tableColumns(PostingBoard board) {
+  final sent = board.columns.table;
+  if (sent.isEmpty) return keyFields(board).take(5).toList();
+  return sent.any((f) => f.key == 'checkOut')
+      ? [for (final f in sent) if (f.key != 'nights') f]
+      : sent;
+}
+
+/// The columns of View More, which has the whole screen: the server's
+/// longer list, else those of the main list.
+@visibleForTesting
+List<PostingField> wideColumns(PostingBoard board) =>
+    board.columns.wide.isEmpty ? tableColumns(board) : board.columns.wide;
+
+/// What the check of a sheet shows of each row, unless it says so itself:
+/// the main list's columns; from a server without lists the template's,
+/// then what the check always showed (empty values are left out of each
+/// line anyway).
+List<PostingField> checkColumns(PostingBoard board) =>
+    board.columns.table.isNotEmpty
+        ? board.columns.table
+        : {...keyFields(board), ...board.fields.take(4)}.take(6).toList();
+
+/// The amber badges of what a sheet said and the import could not take:
+/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests".
+/// The whole sentence stands in the tooltip and in the entry's window.
+@visibleForTesting
+List<String> noteBadges(List<String> notes) {
+  final unread = <String>[], other = <String>[];
+  for (final n in notes) {
+    final what = RegExp(r'^(.+?) ".*" not read').firstMatch(n)?.group(1);
+    what == null
+        ? other.add(n.split(RegExp(r'[.,;:](\s|$)| \(')).first)
+        : unread.add(what);
+  }
+  return [
+    if (unread.isNotEmpty) 'Not read: ${unread.join(', ')}',
+    ...other,
+  ];
+}
+
+typedef _Width = ({double room, double whole, double least});
+
 class _Table extends StatelessWidget {
   const _Table({
     required this.board,
+    required this.columns,
+    this.fullPage = false,
     required this.rows,
     required this.picked,
     required this.onTick,
@@ -1778,6 +1920,12 @@ class _Table extends StatelessWidget {
   final bool deleteIsReal;
 
   final PostingBoard board;
+
+  /// The facts of a row, before its agent, sale and status.
+  final List<PostingField> columns;
+
+  /// View More: the list has the screen to itself.
+  final bool fullPage;
   final List<PostingRow> rows;
   final Set<String> picked;
   final void Function(PostingRow) onTick;
@@ -1788,9 +1936,85 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow)? onReverse;
   final void Function(PostingRow)? onDelete;
 
+  /// What stays free on each side of a cell.
+  static const _side = 6.0;
+
+  static TextStyle _cellStyle({bool head = false}) =>
+      AppType.bodySmall(color: head ? cc.textSecondary : cc.textPrimary)
+          .copyWith(height: 1.25, fontWeight: head ? FontWeight.w700 : null);
+
+  /// How wide a cell has to be for [text] on one line, or on [lines] with
+  /// no word of it broken.
+  static double _fits(String text, {bool head = false, int lines = 1}) {
+    final p = TextPainter(
+        text: TextSpan(text: text, style: _cellStyle(head: head)),
+        textDirection: TextDirection.ltr,
+        maxLines: lines)
+      ..layout();
+    var w = p.width.ceilToDouble();
+    if (lines > 1) {
+      w = p.minIntrinsicWidth.ceilToDouble();
+      for (p.layout(maxWidth: w); p.didExceedMaxLines && w < 200;) {
+        p.layout(maxWidth: w += 6);
+      }
+    }
+    p.dispose();
+    return w + 2 * _side;
+  }
+
+  /// How many letters wide [v] is on two lines: broken at the space
+  /// nearest to its middle.
+  static int _halves(String v) {
+    final mid = v.length ~/ 2;
+    var best = v.length;
+    for (final at in [v.lastIndexOf(' ', mid), v.indexOf(' ', mid)]) {
+      if (at > 0) best = math.min(best, math.max(at, v.length - at - 1));
+    }
+    return best;
+  }
+
+  /// How a column of names is drawn: its width when there is room, the
+  /// width every name is read whole at on two lines, and the least it
+  /// gives way to. [of] says the name of a row.
+  _Width _names(String label, bool phone, String Function(PostingRow) of) {
+    // The few that need the most room by their letters, then measured. Of
+    // every row, shown or not: the columns stand still while somebody
+    // searches.
+    final longest = <(int, String)>[];
+    for (final r in board.rows) {
+      final v = of(r), n = _halves(v);
+      if (longest.length == 6 && n <= longest.last.$1 ||
+          longest.contains((n, v))) {
+        continue;
+      }
+      if (longest.length == 6) longest.removeLast();
+      longest
+        ..add((n, v))
+        ..sort((a, b) => b.$1.compareTo(a.$1));
+    }
+    final least =
+        math.max(phone ? 132.0 : 88.0, _fits(label, head: true, lines: 2));
+    var whole = least;
+    for (final (_, v) in longest) {
+      // A little over: another name of as many letters can be wider.
+      whole = math.max(whole, math.min(220, _fits(v, lines: 2) + 4));
+    }
+    return (room: math.max(150, whole), whole: whole, least: least);
+  }
+
+  /// The same for a fact: a date and a count stand on one line.
+  _Width _widthOf(PostingField f, bool phone) {
+    if (f.type == 'date') return (room: 120, whole: 95, least: 95);
+    if (f.type != 'int') return _names(f.label, phone, (r) => r.shown(f.key));
+    final w = math.max(
+        phone ? 92.0 : 60.0, _fits(f.label, head: true, lines: 2));
+    return (room: math.max(92, w), whole: w, least: w);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cols = keyFields(board).take(5).toList();
+    final cols = columns;
+    final ownNights = cols.any((f) => f.key == 'nights');
     // The table fits the screen it is on (owner, 22 Dec: View More
     // was stuck, spaces everywhere, not the whole screen). Columns
     // keep their full widths on a wide screen, share out extra room
@@ -1799,74 +2023,117 @@ class _Table extends StatelessWidget {
     // and then a mouse drag swipes it too, not just the wheel.
     return LayoutBuilder(builder: (context, box) {
       final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
-      // tick, row, fields…, agent, sale, reason, status, ref, actions
-      final base = <double>[
-        44, 48, for (final _ in cols) 150, 160, 100, 260, 400, 180, 144,
-      ];
       // A phone shows a few columns at a time, whatever their widths: a
       // name, a passport number and a badge are read there in one piece.
       final phone = MediaQuery.sizeOf(context).width < 700;
-      final mins = phone
-          ? <double>[
-              44, 48, for (final _ in cols) 132, 132, 76, 190, 170, 104, 108,
-            ]
-          : <double>[
-              44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
-            ];
-      final total = base.fold(0.0, (a, b) => a + b) + 5;
-      final w = [...base];
-      if (avail >= total) {
-        final extra = avail - total;
-        w[w.length - 3] += extra * 0.6; // Status
-        w[w.length - 4] += extra * 0.4; // Reason
-      } else {
-        final scale = avail / total;
-        for (var i = 0; i < w.length; i++) {
-          w[i] = (base[i] * scale).clamp(mins[i], base[i]);
+      final names = [
+        for (final f in cols) _widthOf(f, phone),
+        _names('Agent', phone, (r) => r.agentName),
+      ];
+      // A row's number in its sheet and an amount are never cut: one
+      // digit less is another number. No digit is wider than a 4.
+      final line = math.max(
+          41.0, board.rows.any((r) => r.line > 999) ? _fits('4444') : 0.0);
+      final most = board.rows
+          .fold<num>(0, (most, r) => math.max(most, r.salePkr));
+      final sale = math.max(
+          74.0, _fits(money(most).replaceAll(RegExp(r'\d'), '4')));
+      // What is posted has no reason why not, and more to its status.
+      final done = rows.isNotEmpty && rows.every((r) => r.posted);
+      double sum(Iterable<double> all) => all.fold(0.0, (a, b) => a + b);
+      // The least of the columns after the names: a reason is read whole
+      // there, and of the status "Not allocated".
+      List<double> least({required double status}) => [
+            sale, done ? 86 : 168, status, 100, 108,
+          ];
+      // Long names give way before the table runs off a laptop's screen.
+      final spare = sum([for (final n in names) n.whole - n.least]);
+      final off = 44 + line + sum([for (final n in names) n.whole]) +
+          sum(least(status: done ? 203 : 133)) + 5 - avail;
+      final give = !phone && off > 0 && off <= spare ? off / spare : 0.0;
+      // A page of its own that has to be swiped all the same shows every
+      // status whole. Beside the menu each step to the pencil counts.
+      const everyStatus = 229.0;
+      final swiped = fullPage && off > spare;
+      // tick, row, fields…, agent, sale, reason, status, ref, actions
+      final w = <double>[
+        44, line,
+        for (final n in names) n.whole - (n.whole - n.least) * give,
+        ...least(
+            status: phone
+                ? 170
+                : swiped
+                    ? everyStatus
+                    : done ? 203 : 133),
+      ];
+      final reason = w.length - 4, status = w.length - 3;
+      var free = avail - sum(w) - 5;
+      if (free > 0) {
+        final more = math.min(free, math.max(0.0, everyStatus - w[status]));
+        w[status] += more;
+        free -= more;
+        // Then what each column likes to have, and the rest to the badges.
+        final likes = <double>[
+          44, 48, for (final n in names) n.room, 100, done ? 120 : 260,
+          done ? 360 : 240, 180, 144,
+        ];
+        final wish = [
+          for (final (i, l) in likes.indexed) math.max(0.0, l - w[i]),
+        ];
+        final share = math.min(1.0, free / math.max(1, sum(wish)));
+        for (final (i, x) in wish.indexed) {
+          w[i] += x * share;
         }
-        // Still wider than the screen: take the rest off the widest
-        // flexible columns, never below their minimums.
-        var over = w.fold(0.0, (a, b) => a + b) + 5 - avail;
-        while (over > 0.5) {
-          var widest = -1;
-          var room = 0.0;
-          for (var i = 2; i < w.length; i++) {
-            if (w[i] - mins[i] > room) {
-              room = w[i] - mins[i];
-              widest = i;
-            }
-          }
-          if (widest < 0) break;
-          final cut = over < room ? over : room;
-          w[widest] -= cut;
-          over -= cut;
-        }
+        free -= sum(wish) * share;
+        w[status] += free * 0.6;
+        w[reason] += free * 0.4;
       }
       final wTick = w[0], wRow = w[1];
-      final wField = cols.isEmpty ? 150.0 : w[2];
       final wAgent = w[2 + cols.length];
       final wSale = w[3 + cols.length];
-      final wReason = w[4 + cols.length];
-      final wStatus = w[5 + cols.length];
+      final wReason = w[reason];
+      final wStatus = w[status];
       final wRef = w[6 + cols.length];
       final wActions = w[7 + cols.length];
-      final width = w.fold(0.0, (a, b) => a + b) + 5;
+      final width = sum(w) + 5;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: _side),
           child: Align(
               alignment:
                   right ? Alignment.centerRight : Alignment.centerLeft,
-              child: child),
+              child: !right
+                  ? child
+                  : DefaultTextStyle.merge(
+                      textAlign: TextAlign.right, child: child)),
         ));
-    Widget txt(String s, {bool head = false}) => Text(s,
-        maxLines: 1,
+    Widget txt(String s, {bool head = false, int lines = 1}) => Text(s,
+        maxLines: head ? 2 : lines,
         overflow: TextOverflow.ellipsis,
-        style: head
-            ? AppType.bodySmall(color: cc.textSecondary)
-                .copyWith(fontWeight: FontWeight.w700)
-            : AppType.bodySmall(color: cc.textPrimary));
+        style: _cellStyle(head: head));
+    // What a row says for [f]. The nights of a hotel stand under its
+    // check-out where they have no column.
+    Widget fact(PostingRow r, PostingField f) {
+      final v = r.shown(f.key);
+      final nights = f.key == 'checkOut' && !ownNights ? r.nights : null;
+      if (nights == null) {
+        return f.type == 'int'
+            ? txt(v.isEmpty ? '—' : v)
+            : txt(v, lines: f.type == 'date' ? 1 : 2);
+      }
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            txt(v),
+            Text(nightsWords(nights),
+                key: ValueKey('posting-nights-${r.id}'),
+                maxLines: 1,
+                style: AppType.bodyDense(color: cc.textTertiary)),
+          ]);
+    }
+
     // Every unposted row on show can be ticked, failed and rejected
     // ones too, so the top tick is never dead in the Failed view and
     // marks all (owner, 22 Dec); same rule as _tickAllShown.
@@ -1892,6 +2159,9 @@ class _Table extends StatelessWidget {
                   color: cc.mist,
                   border: Border(bottom: BorderSide(color: cc.lineStrong))),
               child: Row(children: [
+                // As wide as the red mark at the start of a row, so that a
+                // heading stands over its column.
+                const SizedBox(width: 5),
                 SizedBox(
                   width: wTick,
                   child: Checkbox(
@@ -1902,7 +2172,8 @@ class _Table extends StatelessWidget {
                   ),
                 ),
                 cell(wRow, txt('Row', head: true)),
-                for (final f in cols) cell(wField, txt(f.label, head: true)),
+                for (final (i, f) in cols.indexed)
+                  cell(w[2 + i], txt(f.label, head: true)),
                 cell(wAgent, txt('Agent', head: true)),
                 cell(wSale, txt('Sale (PKR)', head: true), right: true),
                 cell(wReason, txt('Reason for not posting', head: true)),
@@ -1920,6 +2191,7 @@ class _Table extends StatelessWidget {
                   final on = picked.contains(r.id);
                   final noDates =
                       board.service == 'visa' && r.missingTravelDates;
+                  final notes = r.openNotes(board.fields);
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
                     onTap: r.posted ? () => onView(r) : () => onTick(r),
@@ -1941,9 +2213,12 @@ class _Table extends StatelessWidget {
                                   value: on, onChanged: (_) => onTick(r)),
                         ),
                         cell(wRow, txt('${r.line}')),
-                        for (final f in cols)
-                          cell(wField, txt(r.shown(f.key))),
-                        cell(wAgent, txt(r.agentName.isEmpty ? '—' : r.agentName)),
+                        for (final (i, f) in cols.indexed)
+                          cell(w[2 + i], fact(r, f)),
+                        cell(
+                            wAgent,
+                            txt(r.agentName.isEmpty ? '—' : r.agentName,
+                                lines: 2)),
                         cell(wSale,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
                             right: true),
@@ -1951,87 +2226,83 @@ class _Table extends StatelessWidget {
                             wReason,
                             r.posted
                                 ? const SizedBox.shrink()
-                                : Tooltip(
-                                    message: [
+                                : _BadgeLines([
+                                    if (r.linkCheck.isNotEmpty)
+                                      postingBadge('Check manually'),
+                                    if (r.postError.isNotEmpty)
+                                      postingBadge('Posting failed'),
+                                    if (r.reasons.isEmpty)
+                                      postingBadge('Ready for posting'),
+                                    for (final x in r.reasons) postingBadge(x),
+                                    if (r.errors.isNotEmpty)
+                                      Text(r.errors.join(' '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppType.bodyDense(
+                                                  color: cc.error)
+                                              .copyWith(
+                                                  fontWeight: FontWeight.w600)),
+                                    if (r.missing.isNotEmpty)
+                                      StatusChip.followUp('To fill in later: '
+                                          '${r.missing.join(', ')}'),
+                                    for (final x in noteBadges(notes))
+                                      StatusChip.followUp(x),
+                                  ],
+                                    tip: [
                                       if (r.linkCheck.isNotEmpty) r.linkCheck,
                                       ...r.reasons,
                                       if (r.missing.isNotEmpty)
                                         'To fill in later: '
                                             '${r.missing.join(', ')}',
+                                      ...notes,
                                       if (r.postError.isNotEmpty) r.postError,
                                       ...r.errors,
-                                    ].join('\n'),
-                                    child: SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: Row(children: [
-                                        if (r.linkCheck.isNotEmpty) ...[
-                                          postingBadge('Check manually'),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        if (r.postError.isNotEmpty) ...[
-                                          postingBadge('Posting failed'),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        if (r.reasons.isEmpty) ...[
-                                          postingBadge('Ready for posting'),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        for (final x in r.reasons) ...[
-                                          postingBadge(x),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        if (r.missing.isNotEmpty)
-                                          StatusChip.followUp(
-                                              'To fill in later: '
-                                              '${r.missing.join(', ')}'),
-                                      ]),
-                                    ))),
+                                    ])),
                         cell(
                             wStatus,
-                            r.failed
-                                ? Row(children: [
-                                    postingBadge(r.importStatus),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                        child: Tooltip(
-                                            message: r.errors.join('\n'),
-                                            child: txt(r.errors.join(' ')))),
-                                  ])
-                                : SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Row(children: [
-                                      // Posted says allocated already;
-                                      // the agent is in its own column.
-                                      if (!r.posted) ...[
-                                        postingBadge(r.allocation),
-                                        const SizedBox(width: 6),
-                                      ],
-                                      postingBadge(r.posting),
-                                      if (noDates) ...[
-                                        const SizedBox(width: 6),
-                                        MissingTravelDatesBadge(
-                                            key: ValueKey(
-                                                'posting-no-dates-${r.id}'),
-                                            incomplete:
-                                                r.travelDatesIncomplete),
-                                      ],
-                                      if (!r.posted &&
-                                          r.reversals.isNotEmpty) ...[
-                                        const SizedBox(width: 6),
-                                        Tooltip(
-                                          message: [
-                                            for (final x in r.reversals)
-                                              '${x.invoice} reversed by ${x.by}: ${x.reason}',
-                                          ].join('\n'),
-                                          child: StatusChip.sent('Reversed'),
-                                        ),
-                                      ],
-                                      if (r.payment.isNotEmpty) ...[
-                                        const SizedBox(width: 6),
-                                        postingBadge(r.payment),
-                                      ],
-                                    ]),
-                                  )),
+                            _BadgeLines([
+                              if (r.failed)
+                                postingBadge(r.importStatus)
+                              else ...[
+                                // What waits for its travel dates says so
+                                // first, in the red it has everywhere.
+                                if (noDates) ...[
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: MissingTravelDatesBadge(
+                                        key: ValueKey(
+                                            'posting-no-dates-${r.id}'),
+                                        incomplete: r.travelDatesIncomplete),
+                                  ),
+                                  // Before the badge the green tick says too.
+                                  if (r.payment.isNotEmpty)
+                                    postingBadge(r.payment),
+                                ],
+                                // Posted says allocated already; the agent
+                                // is in its own column.
+                                if (!r.posted) postingBadge(r.allocation),
+                                postingBadge(r.posting),
+                                if (!r.posted && r.reversals.isNotEmpty)
+                                  Tooltip(
+                                    message: [
+                                      for (final x in r.reversals)
+                                        '${x.invoice} reversed by ${x.by}: ${x.reason}',
+                                    ].join('\n'),
+                                    child: StatusChip.sent('Reversed'),
+                                  ),
+                                if (!noDates && r.payment.isNotEmpty)
+                                  postingBadge(r.payment),
+                              ],
+                            ],
+                                tip: r.failed
+                                    ? r.errors
+                                    : [
+                                        if (!r.posted) r.allocation,
+                                        r.posting,
+                                        for (final x in r.reversals)
+                                          '${x.invoice} reversed by ${x.by}: ${x.reason}',
+                                        r.payment,
+                                      ])),
                         cell(
                             wRef,
                             r.posted
@@ -2039,7 +2310,7 @@ class _Table extends StatelessWidget {
                                     message: 'Posted ${dayOf(DateTime.tryParse(r.postedAt))} '
                                         'by ${r.postedBy} (${r.postingRef}). '
                                         'Paid ${moneyPkr(r.paidPkr)}.',
-                                    child: txt(r.invoice))
+                                    child: txt(r.invoice, lines: 2))
                                 : txt('—')),
                         SizedBox(
                           width: wActions,
@@ -2118,6 +2389,121 @@ class _Table extends StatelessWidget {
     );
     });
   }
+}
+
+/// The badges of a row in its cell, on two lines, so that they are read
+/// without swiping the cell. What finds no room there is counted ("+1");
+/// [tip] says all of it, a line each.
+class _BadgeLines extends StatelessWidget {
+  const _BadgeLines(this.badges, {required this.tip});
+  final List<Widget> badges;
+  final List<String> tip;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tip.where((s) => s.isNotEmpty).join('\n'),
+        child: ClipRect(
+          child: DefaultTextStyle.merge(
+            // Low enough for two of them in a row of the list.
+            style: const TextStyle(height: 1.2),
+            child: CustomMultiChildLayout(
+              delegate: _TwoLines(badges.length),
+              children: [
+                for (final (i, b) in badges.indexed)
+                  LayoutId(id: i, child: b),
+                for (var n = 1; n < badges.length; n++)
+                  LayoutId(
+                      id: -n,
+                      child: Text('+$n',
+                          style: AppType.bodyDense(color: cc.textSecondary)
+                              .copyWith(fontWeight: FontWeight.w700))),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Sets [count] badges, numbered from 0, on two lines, and behind the
+/// last one that fits how many are left out: -1 is "+1".
+class _TwoLines extends MultiChildLayoutDelegate {
+  _TwoLines(this.count);
+  final int count;
+
+  static const _gap = 4.0, _between = 2.0, _more = 22.0;
+
+  @override
+  void performLayout(Size size) {
+    final badges = [
+      for (var i = 0; i < count; i++)
+        // Behind a badge that fills its line there is still room for the
+        // number of those left out.
+        layoutChild(
+            i,
+            BoxConstraints(
+                maxWidth: size.width - (i > 0 && count > 2 ? _more : 0),
+                maxHeight: i == 0 && count == 1 ? size.height : size.height / 2)),
+    ];
+    final more = [
+      for (var n = 1; n < count; n++)
+        layoutChild(-n, BoxConstraints.loose(size)),
+    ];
+
+    final at = <(double, int)>[];
+    var x = 0.0, line = 0;
+    for (final b in badges) {
+      if (x > 0 && x + b.width > size.width) {
+        if (line == 1) break;
+        line = 1;
+        x = 0;
+      }
+      at.add((x, line));
+      x += b.width + _gap;
+    }
+    while (at.length < count &&
+        at.last.$1 > 0 &&
+        x + more[count - at.length - 1].width > size.width) {
+      x = at.removeLast().$1;
+    }
+
+    final high = [
+      for (final l in [0, 1])
+        [
+          for (final (i, p) in at.indexed)
+            if (p.$2 == l) badges[i].height,
+        ].fold(0.0, math.max),
+    ];
+    final all = high[0] + (high[1] == 0 ? 0 : _between + high[1]);
+    final top = (size.height - all) / 2;
+    double y(int l, double height) =>
+        top + (l == 0 ? 0 : high[0] + _between) + (high[l] - height) / 2;
+    final out = Offset(size.width, size.height);
+    for (final (i, b) in badges.indexed) {
+      positionChild(
+          i,
+          i < at.length
+              ? Offset(at[i].$1, y(at[i].$2, b.height))
+              : out);
+    }
+    for (final (i, m) in more.indexed) {
+      positionChild(-i - 1,
+          i + 1 == count - at.length ? Offset(x, y(at.last.$2, m.height)) : out);
+    }
+  }
+
+  @override
+  bool shouldRelayout(_TwoLines old) => old.count != count;
+}
+
+/// A price in rupees with the sum it comes from: "PKR 289,520 · SAR 470 ×
+/// 2 rooms × 4 nights = SAR 3,760 at 77". The rupees stand first, so the
+/// sum does not end in them again.
+@visibleForTesting
+String priceWithSum(num pkr, String sum) {
+  final rupees = moneyPkr(pkr);
+  if (sum.isEmpty) return rupees;
+  final again = RegExp('${RegExp.escape(' = $rupees')}(?= |\$)');
+  return '$rupees · ${sum.replaceFirst(again, '')}';
 }
 
 /// What a save in an entry's window did: the words for it ('' when the
@@ -2728,6 +3114,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                 .copyWith(fontWeight: FontWeight.w600)),
       );
 
+  /// What the sheet said and the import could not take.
+  Widget _amberNote(String words) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(words,
+            style: AppType.bodySmall(color: cc.warning)
+                .copyWith(fontWeight: FontWeight.w600)),
+      );
+
   String _fxWords(PostingFx fx) =>
       '${fx.currency} ${fx.amount} at ROE ${fx.rate}';
 
@@ -2776,6 +3170,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         if (!r.posted && r.allocation.isNotEmpty)
           postingBadge(r.allocation),
       ]),
+      for (final n in r.openNotes(widget.board.fields)) _amberNote(n),
       _section('TRAVELLER'),
       for (final f in _boxes)
         if (f.key != 'salePkr') ...[
@@ -4512,89 +4907,6 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-class _PreviewDialog extends StatelessWidget {
-  const _PreviewDialog(
-      {required this.file, required this.result, required this.fields});
-  final String file;
-  final ImportResult result;
-  final List<PostingField> fields;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = result;
-    return AlertDialog(
-      title: Text('Check $file'),
-      content: SizedBox(
-        width: 640,
-        height: 420,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-                '${r.total} rows: ${r.valid} valid, ${r.invalid} with '
-                'problems, ${r.duplicates} already imported.',
-                key: const ValueKey('posting-preview-count'),
-                style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(
-                'Rows with problems are imported as Failed so they can be '
-                'corrected; rows already imported are skipped.',
-                style: AppType.bodySmall(color: cc.textSecondary)),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.builder(
-                itemCount: r.rows.length,
-                itemBuilder: (context, i) {
-                  final x = r.rows[i];
-                  final bad = x.errors.isNotEmpty || x.already.isNotEmpty;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                            bad
-                                ? Icons.error_outline
-                                : Icons.check_circle_outline,
-                            size: 16,
-                            color: bad ? cc.error : cc.success),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                              'Row ${x.line}: ${[
-                                for (final f in fields.take(6))
-                                  '${x.fields[f.key] ?? ''}',
-                              ].where((s) => s.isNotEmpty).join(' · ')}'
-                              '${x.agentName.isEmpty ? '' : ' › ${x.agentName}'}'
-                              '${bad ? '\n${[...x.errors, if (x.already.isNotEmpty) x.already].join(' ')}' : ''}',
-                              style: AppType.bodySmall(
-                                  color: bad ? cc.error : cc.textPrimary)),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
-        FilledButton(
-            key: const ValueKey('posting-preview-import'),
-            autofocus: true,
-            onPressed: r.valid + r.invalid == 0
-                ? null
-                : () => Navigator.pop(context, true),
-            child: Text('Import ${r.valid + r.invalid} rows')),
-      ],
     );
   }
 }

@@ -100,7 +100,8 @@ class _Api implements ServicePostingApi {
       );
   @override
   Future<ImportResult> import(String s, String src, List<List<String>> t,
-      {required bool dryRun}) async {
+      {required bool dryRun,
+      Map<String, String> accounts = const {}}) async {
     calls.add('import dry=$dryRun');
     return ImportResult(2, 2, 0, 0, [
       for (var i = 1; i < t.length; i++)
