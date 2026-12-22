@@ -257,8 +257,10 @@ WorkedOut workOut(HotelPrice price, Map<String, dynamic> fields) {
 /// What keeps a hotel price from being one, in the server's words.
 List<String> waitingFor(HotelPrice price, Map<String, dynamic> fields) {
   final w = workOut(price, fields);
-  final dated = ['checkIn', 'checkOut']
-      .every((k) => DateTime.tryParse('${fields[k] ?? ''}') != null);
+  final [from, to] = [
+    for (final k in ['checkIn', 'checkOut'])
+      DateTime.tryParse('${fields[k] ?? ''}'),
+  ];
   final night = [HotelRateMode.perRoomNight, HotelRateMode.perPerson]
       .contains(price.basis);
   return [
@@ -269,9 +271,11 @@ List<String> waitingFor(HotelPrice price, Map<String, dynamic> fields) {
         w.persons == 0)
       'Guests not stated — needed to price per person',
     if (night && w.nights == 0)
-      dated
-          ? 'Same-day stay: 0 nights — price it as a total'
-          : 'Dates missing — needed to price per night',
+      from == null || to == null
+          ? 'Dates missing — needed to price per night'
+          : to.isBefore(from)
+              ? 'Check-out is before check-in — needed to price per night'
+              : 'Same-day stay: 0 nights — price it as a total',
   ];
 }
 

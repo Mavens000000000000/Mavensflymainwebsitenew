@@ -804,6 +804,8 @@ console.log('\n10. the sentences, as the console writes them');
     return hp.hotelWorking(p) !== c.words || hp.BASES[c.basis] !== c.label || ['qty', 'unitPkr', 'amountFx', 'amountPkr'].some((k) => p[k] !== c[k]);
   });
   check(`${file.cases.length} sums and sentences, to the letter`, file.cases.length > 25 && !wrong.length, wrong.map((c) => [c.name, hp.workOut(c, c)]));
+  const waits = file.waits.filter((c) => !same(hp.lacking(c.basis, hp.stayOf(c.fields)), c.words));
+  check(`and what a price waits for, in ${file.waits.length} stays`, file.waits.length > 12 && !waits.length, waits.map((c) => [c.name, hp.lacking(c.basis, hp.stayOf(c.fields))]));
   check('every way to charge is in it, in riyals and in rupees', Object.keys(hp.BASES).every((b) => ['SAR', 'PKR'].every((cur) => file.cases.some((c) => c.basis === b && c.currency === cur))));
   // On a line, the facts by the names the invoice editor gives them.
   const day = (n) => new Date(Date.UTC(2027, 0, 10 + n)).toISOString().slice(0, 10);

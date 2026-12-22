@@ -30,5 +30,22 @@
     {"name": "per room per night, rooms not stated: no price yet", "basis": "perRoomNight", "label": "Per room per night", "currency": "SAR", "rate": 470, "roe": 77, "rooms": 0, "nights": 4, "persons": 4, "qty": 0, "unitPkr": 36190, "amountFx": 0, "amountPkr": 0, "then": " at 77 = PKR 0", "words": "SAR 470 × 0 rooms × 4 nights = SAR 0 at 77 = PKR 0", "atPrice": null},
     {"name": "per room per night, no nights: no price yet", "basis": "perRoomNight", "label": "Per room per night", "currency": "SAR", "rate": 470, "roe": 77, "rooms": 2, "nights": 0, "persons": 4, "qty": 0, "unitPkr": 36190, "amountFx": 0, "amountPkr": 0, "then": " at 77 = PKR 0", "words": "SAR 470 × 2 rooms × 0 nights = SAR 0 at 77 = PKR 0", "atPrice": null},
     {"name": "per person per night, guests not stated: no price yet", "basis": "perPerson", "label": "Per person per night", "currency": "PKR", "rate": 9000, "roe": 1, "rooms": 2, "nights": 4, "persons": 0, "qty": 0, "unitPkr": 9000, "amountFx": 0, "amountPkr": 0, "then": "", "words": "PKR 9,000 per person × 0 persons × 4 nights = PKR 0 (2 rooms)", "atPrice": "PKR 9,000 per person × 0 persons × 4 nights = PKR 0 (2 rooms)"}
+  ],
+  "waits": [
+    {"name": "everything is stated", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 2, "guests": 4}, "words": []},
+    {"name": "everything is stated, by the person", "basis": "perPerson", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 2, "guests": 4}, "words": []},
+    {"name": "rooms not stated", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 0, "guests": 4}, "words": ["Rooms not stated — needed to price per room per night"]},
+    {"name": "rooms do not matter by the person", "basis": "perPerson", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 0, "guests": 4}, "words": []},
+    {"name": "guests not stated", "basis": "perPerson", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 2, "guests": 0}, "words": ["Guests not stated — needed to price per person"]},
+    {"name": "guests not stated, for the stay", "basis": "perPersonStay", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 2, "guests": 0}, "words": ["Guests not stated — needed to price per person"]},
+    {"name": "guests do not matter by the room", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-14", "rooms": 2, "guests": 0}, "words": []},
+    {"name": "no check-out", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "", "rooms": 2, "guests": 4}, "words": ["Dates missing — needed to price per night"]},
+    {"name": "a check-out that is no date", "basis": "perPerson", "fields": {"checkIn": "2027-01-10", "checkOut": "after Umrah", "rooms": 2, "guests": 4}, "words": ["Dates missing — needed to price per night"]},
+    {"name": "no dates, no rooms", "basis": "perRoomNight", "fields": {"checkIn": "", "checkOut": "", "rooms": 0, "guests": 4}, "words": ["Rooms not stated — needed to price per room per night", "Dates missing — needed to price per night"]},
+    {"name": "dates do not matter for the stay", "basis": "perPersonStay", "fields": {"checkIn": "", "checkOut": "", "rooms": 2, "guests": 4}, "words": []},
+    {"name": "in and out on one day", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-10", "rooms": 2, "guests": 4}, "words": ["Same-day stay: 0 nights — price it as a total"]},
+    {"name": "out before in", "basis": "perRoomNight", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-08", "rooms": 2, "guests": 4}, "words": ["Check-out is before check-in — needed to price per night"]},
+    {"name": "out before in, by the person", "basis": "perPerson", "fields": {"checkIn": "2027-01-10", "checkOut": "2027-01-08", "rooms": 2, "guests": 4}, "words": ["Check-out is before check-in — needed to price per night"]},
+    {"name": "a total waits for nothing", "basis": "total", "fields": {"checkIn": "", "checkOut": "", "rooms": 0, "guests": 0}, "words": []}
   ]
 }

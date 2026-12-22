@@ -83,9 +83,10 @@ const count = (v) => {
 /** What a price is multiplied by, from the fields of a hotel row. */
 function stayOf(fields) {
   const f = fields || {};
+  const [from, to] = [dayNumber(f.checkIn), dayNumber(f.checkOut)];
+  const dated = from != null && to != null;
   return { rooms: count(f.rooms), nights: nightsOf(f.checkIn, f.checkOut),
-    persons: count(f.guests),
-    dated: dayNumber(f.checkIn) != null && dayNumber(f.checkOut) != null };
+    persons: count(f.guests), dated, backwards: dated && to < from };
 }
 
 /** How many times the rate is charged; 0 when a count for it is missing. */
@@ -106,8 +107,10 @@ function lacking(basis, stay) {
     out.push("Guests not stated — needed to price per person");
   }
   if (["perRoomNight", "perPerson"].includes(basis) && !stay.nights) {
-    out.push(stay.dated ? "Same-day stay: 0 nights — price it as a total"
-      : "Dates missing — needed to price per night");
+    out.push(!stay.dated ? "Dates missing — needed to price per night"
+      : stay.backwards
+        ? "Check-out is before check-in — needed to price per night"
+        : "Same-day stay: 0 nights — price it as a total");
   }
   return out;
 }

@@ -11,10 +11,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/format.dart';
+import 'package:mavensfly/data/hotel_pricing.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/visa_travel.dart' show ymdOf;
+
+import 'support/fake_posting_server.dart' show waitingFor;
 
 void main() {
   final file =
@@ -32,6 +36,21 @@ void main() {
       }
     }
   });
+
+  // The posting window, the pencil and the entry's window say it as the
+  // server holds the row back, and so does the server of their tests.
+  for (final c in (file['waits'] as List).cast<Map<String, dynamic>>()) {
+    test('what a price waits for: ${c['name']}', () {
+      final basis = HotelRateMode.values.byName(c['basis'] as String);
+      final fields = c['fields'] as Map<String, dynamic>;
+      expect(hotelPriceHolds(basis, HotelStay.of(fields)), c['words']);
+      expect(
+          waitingFor(
+              HotelPrice(basis: basis, rate: '470', currency: 'SAR', roe: '77'),
+              fields),
+          c['words']);
+    });
+  }
 
   for (final c in cases) {
     group(c['name'] as String, () {
@@ -66,6 +85,22 @@ void main() {
             words);
         // What the costing readers split a bill's words on.
         expect(words, isNot(contains(' — ')));
+      });
+
+      // The windows' own sum; a stay with a count missing has none.
+      test('the sentence under the price in the windows', () {
+        final sum = hotelSum(mode, rate,
+            currency: currency,
+            roe: roe,
+            stay: HotelStay(
+                checkIn: '2027-01-10',
+                checkOut: ymdOf(DateTime.utc(2027, 1, 10 + nights)),
+                rooms: rooms,
+                persons: persons));
+        if (qty == 0) return expect(sum, isNull);
+        expect(sum!.words, words);
+        expect((sum.unitPkr, sum.amountFx, sum.amountPkr),
+            (unitPkr, amountFx, amountPkr));
       });
 
       test('read back from the vendor bill', () {
