@@ -1305,8 +1305,8 @@ class _NotificationCentreState extends State<_NotificationCentre> {
                 n.refPath == 'quotations/work')
               'tap to open',
           ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          // No line cap: for most notifications this is the only
+          // place the sentence can be read, and a phone cut it.
           // 11.5, not 10.5: the smallest readable caption step the
           // rest of this dialog already uses for secondary text.
           style: AppType.bodySmall(color: cc.textTertiary)
