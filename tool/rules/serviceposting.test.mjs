@@ -43,6 +43,13 @@ console.log('\n1. a sheet is checked row by row');
     sp.parseTable('visa', [['Name'], ['A']]).ok === false);
   check('dates in three spellings', sp.sheetDate('15/01/2027') === '2027-01-15'
     && sp.sheetDate('15-Jan-2027') === '2027-01-15' && sp.sheetDate('2027-02-30') === null);
+  check('a bare day number is no date; an Excel serial still is',
+    sp.sheetDate('10') === null && sp.sheetDate('14') === null && sp.sheetDate('46402') === '2027-01-15');
+  const born = (dateOfBirth) => sp.cleanRow('visa', { name: 'Test Traveller One', passportNumber: 'ZZ1000001', visaType: 'Umrah', dateOfBirth });
+  check('a birth before 2000 is read from Excel\'s day count too, and a bare year or day is none',
+    ['31121', '7306', '38000'].map((d) => born(d).fields.dateOfBirth).join() === '1985-03-15,1920-01-01,2004-01-14'
+    && ['31121', '7306', '38000'].every((d) => !born(d).errors.length)
+    && ['1985', '15', '7305'].every((d) => born(d).errors.join() === `Date of birth "${d}" is not a date.`));
   for (const s of ['visa', 'ticket', 'hotel', 'transport']) {
     const t = sp.template(s);
     check(`${s} template reads back through its own parser`,

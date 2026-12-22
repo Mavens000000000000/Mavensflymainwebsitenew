@@ -86,6 +86,9 @@ const excelTime = (t) => /^\d*\.\d+$/.test(String(t));
 /** The words of a failed count, which only a note is made of now. */
 const isCount = (e) => /" is not a whole number\.$/.test(e);
 const isNights = (e) => /^Nights /.test(e);
+/** "10" under a date was a day of January 1900; it is none now, and the row says so. */
+const bareDay = (v) => /^\d+(\.\d+)?$/.test(v) && v >= 1 && v < 36526;
+const isBareDay = (e) => bareDay((/ "(.*)" is not a date\.$/.exec(e) || [])[1]);
 
 /**
  * Everything that is not as it was, for one sheet; [] when all is well. What
@@ -109,14 +112,16 @@ function differences(service, table) {
       if (k === 'time' && excelTime(v) && /^\d\d:\d\d$/.test(n.fields.time)) continue; // 0.625 is 15:00
       if (k === 'salePkr' && notTaken && n.fields.salePkr === 0) continue; // a price in riyals is no rupees
       // "2 rooms" failed the row and was forgotten; now it stays, and holds it.
+      if (/^1[89]\d\d-/.test(v) && bareDay(n.fields[k])) continue;
       if (k === 'rooms' && v === 0 && same(r.errors.filter((e) => /^Rooms /.test(e)), [`Rooms "${n.fields.rooms}" is not a whole number.`])) continue;
       if (!same(v, n.fields[k])) out.push(`${at}${k} was ${JSON.stringify(v)}, is ${JSON.stringify(n.fields[k])}`);
     }
     const plain = (e) => e.replace(/^Sale amount "(.*)" is not a rupee amount\. Write rupees only here; .*$/, 'Sale amount (PKR) "$1" is not an amount.');
-    const then = r.errors.filter((e) => !(NIGHTS && isCount(e)) && !(notTaken && /^Sale amount/.test(e)));
+    const bare = n.errors.some(isBareDay);
+    const then = r.errors.filter((e) => !(NIGHTS && isCount(e)) && !(notTaken && /^Sale amount/.test(e)) && !(bare && / is before /.test(e)));
     // One reason more on an Umrah row that fails anyway: its return date is
     // read now, and held against a travel date that is none.
-    const today = n.errors.map(plain).filter((e) => !(NIGHTS && isNights(e))
+    const today = n.errors.map(plain).filter((e) => !(NIGHTS && isNights(e)) && !isBareDay(e)
       && !(service === 'umrah' && r.errors.length && e === 'Return date is before the travel date.'));
     if (!same(then, today)) out.push(`${at}errors were ${JSON.stringify(r.errors)}, are ${JSON.stringify(n.errors)}`);
     if (!r.key || !n.key) return;
@@ -286,6 +291,18 @@ console.log('\n2. the same row is the same row');
   const fuller = await w.check(ACCOUNTS, 'umrah', [[...HEAD, 'Travel date'], ['Traveller Two', 'ZZ0000002', 'Economy Umrah', '2027-01-15'], ['Traveller Three', 'ZZ0000003', 'Economy Umrah', '2027-02-15']]);
   check('a row with a date beside one without: nobody can tell them apart, so the check asks; two dates are two trips',
     same([said(fuller, 0), said(fuller, 1)], [['This passport is on another row already (Economy Umrah, no travel date). Is this a second trip?'], []]) && fuller.count.valid === 2, JSON.stringify(fuller.rows));
+  w.close();
+}
+{
+  // "10" and "14" under Check-in and Check-out were stored as January 1900.
+  const w = await world();
+  const r = await w.store(HOTEL_DESK, 'hotel', [['Guest name', 'Hotel', 'Check-in', 'Check-out'], ['Traveller One', 'Sample Tower Makkah', '10', '14'],
+    ['Traveller Two', 'Sample Tower Makkah', '46397', '46401']]);
+  check('a day of the month alone is no date: the row fails and says so, and nothing is stored as January 1900', r.count.valid === 1 && r.count.invalid === 1
+    && same(r.rows[0].errors, ['Check-in "10" is not a date.', 'Check-out "14" is not a date.']) && !JSON.stringify(w.rows()).includes('1900-01'), JSON.stringify(r.rows[0]));
+  const id = w.rows().find((x) => x.fields.name === 'Traveller Two').id;
+  const u = await w.call(HOTEL_DESK, '/admin/posting/update', { id, fields: { checkIn: '9' } });
+  check('nor is it one in the pencil', same(u.body.errors, ['Check-in "9" is not a date.']), JSON.stringify(u.body));
   w.close();
 }
 {

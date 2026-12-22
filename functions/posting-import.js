@@ -147,6 +147,9 @@ function oneAmount(rows) {
     ? "all" : `${amounts.length} of`} ${rows.length} rows. Is this a price?`];
 }
 
+/** Until 22 December "10" under a date was the 9th of January 1900. */
+const dayWas = (raw) => sp.sheetDate(raw, 1) ?? raw;
+
 /**
  * Who a row was until 22 December: the `key` it had when it was a good
  * one, and what it was known by when it failed its checks. Read from the
@@ -155,8 +158,10 @@ function oneAmount(rows) {
 function identityWas(service, at, line, duplicate) {
   const s = sp.serviceOf(service);
   const fields = s.fields.filter((f) => !f.added);
+  const cellOf = (f) => (at[f.key] == null ? ""
+    : f.type === "date" ? dayWas(line[at[f.key]]) : line[at[f.key]]);
   const read = sp.cleanRow(service, Object.fromEntries(fields.map((f) =>
-    [f.key, at[f.key] == null ? "" : line[at[f.key]]])));
+    [f.key, cellOf(f)])));
   // Until then a count that could not be read was a 0.
   const now = sp.counted(service, read.fields);
   const facts = Object.fromEntries(fields.map((f) => [f.key, now[f.key]]));

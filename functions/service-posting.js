@@ -21,8 +21,15 @@ const MAX_POST = 200;
 const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. */
-function sheetDate(raw) {
+/** Excel's own day count of 1 January 2000, and of 1 January 1920. */
+const DAY_2000 = 36526;
+const DAY_1920 = 7306;
+
+/**
+ * `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. [since]
+ * is the first day that is read from Excel's day count.
+ */
+function sheetDate(raw, since = DAY_2000) {
   const s = clip(raw, 40);
   if (!s) return "";
   const ymd = (y, m, d) => {
@@ -43,8 +50,10 @@ function sheetDate(raw) {
       "oct", "nov", "dec"].indexOf(m[2].toLowerCase());
     return mo < 0 ? null : ymd(+m[3], mo + 1, +m[1]);
   }
+  // Excel's own day count, from 2000 on: a bare "10" is a day of the month
+  // and no date, not January 1900.
   const serial = Number(s);
-  if (Number.isFinite(serial) && serial >= 1 && serial < 110000) {
+  if (Number.isFinite(serial) && serial >= since && serial < 110000) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
     return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
@@ -489,7 +498,8 @@ function cleanField(field, raw) {
       : { value: field.type === "money" || field.type === "int" ? 0 : "" };
   }
   if (field.type === "date") {
-    const d = sheetDate(v);
+    // Most travellers were born before 2000: 31121 is 15 March 1985.
+    const d = sheetDate(v, field.key === "dateOfBirth" ? DAY_1920 : DAY_2000);
     return d ? { value: d }
       : { value: v, error: `${field.label} "${v}" is not a date.` };
   }
