@@ -284,8 +284,12 @@ class _AdminSheetsSectionState
     final hasError = c.status == 'error' || c.lastError.isNotEmpty;
     return AdminPanel(
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 4),
+        // A phone's tile gives its margins to the words: beside three
+        // buttons the tags under the name read "SYNC ER…" at 360 px.
+        contentPadding: EdgeInsets.symmetric(
+            horizontal: context.isNarrow ? AppSpace.sm : AppSpace.md,
+            vertical: 4),
+        horizontalTitleGap: context.isNarrow ? AppSpace.sm : null,
         leading: Container(
           width: 42,
           height: 42,

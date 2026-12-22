@@ -904,6 +904,12 @@ void main() {
             expect(_cut(t, 'Lead / customer assigned'), isFalse,
                 reason: 'the event name is cut');
           }
+          if (e.key == 'google-sheets') {
+            // A phone read "SYNC ER…" and "CONNEC…".
+            for (final tag in ['AUTO-SYNC', 'CONNECTED', 'OFF', 'SYNC ERROR']) {
+              expect(_cut(t, tag), isFalse, reason: 'the tag $tag is cut');
+            }
+          }
           _check(t, '${e.key}-$w');
         });
       }
