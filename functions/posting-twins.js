@@ -295,12 +295,13 @@ function questionOf({ id, row }, fields, answer = "") {
  * What the stored [row] becomes when a sheet's [fields] fill in what it
  * lacks: { patch, words }, or { error } when it would not be a good row. What
  * stands in it is never written over, a price that waited is worked out, and
- * a row without an account goes to [party], the sheet's agent.
+ * a row without an account goes to [party], the sheet's agent. `patch` is
+ * null when there is nothing to fill in, and for a row on an invoice.
  */
 function fillIn(row, fields, { who, at, from, party }) {
   const { service } = row;
   const lacks = lackingIn(row, fields);
-  if (!lacks.length) return { patch: null, words: "" };
+  if (posted(row) || !lacks.length) return { patch: null, words: "" };
   const given = Object.fromEntries(lacks.map(({ key }) => [key, fields[key]]));
   const cleaned = sp.cleanRow(service, sp.typedOver(row, given));
   if (cleaned.errors.length) return { error: cleaned.errors.join(" ") };

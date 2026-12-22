@@ -4,10 +4,14 @@
  *
  *  1. a row that becomes the twin of another one with the pencil or in Edit
  *     is refused in words, until a person says they are two bookings;
- *  2. no twin is missed: held against every row of the service, one by one.
+ *  2. no twin is missed: held against every row of the service, one by one;
+ *  3. a sheet that knows more of a booking which is there is a question, in
+ *     every service: fill it in, or a new one?
+ *  4. and what is filled in is what the row lacked, and nothing else.
  *
- * The routes call these functions of functions/posting-twins.js; what stands
- * under [save] here is what a route has to do with them.
+ * The routes call these functions of functions/posting-twins.js and
+ * posting-import.js; what stands under [save] and [bring] here is what a
+ * route has to do with them.
  *
  *   node tool/rules/postingtwins.test.mjs
  *
@@ -18,6 +22,7 @@ import { metered } from './mem-db.mjs';
 import { ACCOUNTS, postingWorld } from './posting-world.mjs';
 
 const require = createRequire(import.meta.url);
+const pi = require('../../functions/posting-import.js');
 const sp = require('../../functions/service-posting.js');
 const tw = require('../../functions/posting-twins.js');
 
@@ -54,6 +59,15 @@ async function world() {
       }
       w.put(`postingRows/${id}`, next);
       return { status: 200, errors };
+    },
+    /** What the import's route does with the answers of the check window. */
+    bring: async (service, table, { answers, dryRun = false, source = `${service}-jan.xlsx`, accounts = new Map() } = {}) => {
+      const docs = rows().filter((r) => r.service === service).map(({ id, ...row }) => ({ id, row }));
+      const sheet = pi.readSheet(service, table);
+      const out = pi.importRows({ service, sheet, docs, accounts, agencies: new Set(), who: WHO, at: AT, batch: 'B20261222090000TEST', source, answers });
+      if (dryRun) return out;
+      for (const [id, row] of out.writes) w.put(`postingRows/${id}`, row);
+      return { ...out, done: await tw.fillRows(w.db, out.fills, { who: WHO, at: AT, source }) };
     } };
 }
 const VISA = ['Passenger name', 'Passport number', 'Visa type', 'Travel date'];
@@ -217,6 +231,162 @@ console.log('\n2. no twin is missed, and few rows are read for it');
   let queries = 0;
   await w.db.runTransaction((tx) => tw.twinsAtSave(w.db, { id: 'other-5', row: w.row('other-5'), who: WHO, at: AT, get: (q) => { queries++; return tx.get(q); } }));
   check('inside a transaction it reads through it', queries > 0, queries);
+  w.close();
+}
+
+console.log('\n3. a sheet that knows more');
+{
+  // For each service: what the team has, what the fuller sheet says, and what it adds.
+  const cases = [
+    ['ticket', ['Passenger name', 'PNR', 'Ticket number', 'Route', 'Travel date'], ['Test Traveller One', 'ZZTEST', '', 'LHE-JED', '2027-01-10'], ['Test Traveller One', 'ZZTEST', '1570000000001', 'LHE-JED', '2027-01-10'],
+      '(Test Traveller One, PNR ZZTEST, LHE-JED, 10 Jan 2027)', [{ key: 'ticketNumber', label: 'Ticket number', value: '1570000000001' }]],
+    ['ticket', ['Passenger name', 'PNR', 'Ticket number', 'Route', 'Travel date'], ['Test Traveller Two', '', '', '', '2027-01-10'], ['TEST TRAVELLER TWO', 'ZZTEST', '1570000000002', 'LHE-JED', '10/01/2027'],
+      '(Test Traveller Two, 10 Jan 2027)', [{ key: 'pnr', label: 'PNR', value: 'ZZTEST' }, { key: 'ticketNumber', label: 'Ticket number', value: '1570000000002' }, { key: 'sector', label: 'Route', value: 'LHE-JED' }]],
+    ['hotel', ['Guest name', 'Hotel', 'City', 'Check-in', 'Check-out', 'Rooms', 'Confirmation number'], ['Test Guest One', 'Sample Tower Makkah', '', '2027-01-10', '', '', ''], ['Test Guest One', 'Sample Tower, Makkah', 'Makkah', '2027-01-10', '2027-01-14', '2', 'HCNTEST1'],
+      '(Test Guest One, Sample Tower Makkah, 10 Jan 2027)', [{ key: 'city', label: 'City', value: 'Makkah' }, { key: 'checkOut', label: 'Check-out', value: '14 Jan 2027' }, { key: 'rooms', label: 'Rooms', value: '2' }, { key: 'confirmationNumber', label: 'Confirmation number', value: 'HCNTEST1' }]],
+    ['hotel', ['Guest name', 'Hotel', 'Check-in', 'Confirmation number'], ['Test Guest Two', 'Sample Tower Makkah', '', 'HCNTEST2'], ['Test Guest Two', 'Sample Tower Makkah', '2027-01-10', 'HCNTEST2'],
+      '(Test Guest Two, Sample Tower Makkah, confirmation HCNTEST2)', [{ key: 'checkIn', label: 'Check-in', value: '10 Jan 2027' }]],
+    ['transport', ['Passenger name', 'Pickup', 'Drop-off', 'Date', 'Pickup time'], ['Test Traveller One', 'Jeddah Airport', 'Makkah', '2027-01-10', ''], ['Test Traveller One', 'Jeddah Airport', 'Makkah', '2027-01-10', '14:30'],
+      '(Test Traveller One, 10 Jan 2027, Jeddah Airport, to Makkah)', [{ key: 'time', label: 'Time', value: '14:30' }]],
+    ['umrah', ['Pilgrim name', 'Passport number', 'Package', 'Travel date'], ['Test Pilgrim One', 'ZZ1000011', 'Economy Umrah', ''], ['Test Pilgrim One', 'ZZ1000011', 'Economy Umrah', '2027-01-10'],
+      '(Test Pilgrim One, ZZ1000011, Economy Umrah)', [{ key: 'travelDate', label: 'Travel date', value: '10 Jan 2027' }]],
+    ['tour', ['Traveller name', 'Destination', 'Travel date', 'Passengers'], ['Test Traveller One', 'Sampleland', '', ''], ['Test Traveller One', 'Sampleland', '2027-01-10', '4'],
+      '(Test Traveller One, Sampleland)', [{ key: 'travelDate', label: 'Travel date', value: '10 Jan 2027' }, { key: 'passengers', label: 'Passengers', value: '4' }]],
+    ['visa', VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah', ''], ['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-01-10'],
+      '(Test Traveller One, ZZ1000001, Umrah)', [{ key: 'travelDate', label: 'Travel date', value: '10 Jan 2027' }]],
+  ];
+  for (const [service, heads, short, full, who, adds] of cases) {
+    const w = await world();
+    const [id] = await w.team(service, heads, [short]);
+    const words = `Looks like the booking of row 2 of ${service}-dec.xlsx ${who}. Fill it in, or a new one?`;
+    const [first] = short;
+    const asked = await w.bring(service, [heads, full]);
+    check(`${service}, "${adds.map((a) => a.label).join(', ')}" added: a question, and nothing is stored`, same(asked.rows[0].like, { id, line: 2, source: `${service}-dec.xlsx`, name: first, invoice: '', adds, answer: '', words })
+      && asked.rows[0].already === words && same(asked.count, { total: 1, valid: 0, invalid: 0, duplicates: 1, asked: 1 }) && w.rows().length === 1 && !w.row(id).history, asked.rows[0]);
+    const before = w.row(id);
+    const fill = await w.bring(service, [heads, full], { answers: { 2: 'fill' } });
+    const now = w.row(id);
+    check('  "Fill it in": the row that is there gets it, and no second one is made', w.rows().length === 1 && same(fill.count, { total: 1, valid: 0, invalid: 0, duplicates: 1, filled: 1 }) && fill.rows[0].like.answer === 'fill'
+      && fill.rows[0].already === `Fills in row 2 of ${service}-dec.xlsx.` && same(fill.done, { filled: [id], left: [] })
+      && adds.every((a) => String(now.fields[a.key]).length > 0) && sp.serviceOf(service).fields.every(({ key }) => adds.some((a) => a.key === key) || same(now.fields[key], before.fields[key])), [fill, now.fields]);
+    check('  the row says who filled it in, when, and from where', same(now.history, [{ at: AT, by: ACCOUNTS, byName: 'Test Accounts', words: `Filled in from row 2 of ${service}-jan.xlsx: ${tw.listed(adds.map((a) => a.label), 'and')}` }]) && now.editedBy === ACCOUNTS, now.history);
+    const again = [await w.bring(service, [heads, full]), await w.bring(service, [heads, short], { source: `${service}-dec.xlsx` })];
+    check('  the fuller sheet once more, and the old one: known, and nothing is asked', same(again.map((x) => [x.rows[0].already, x.rows[0].like]), Array(2).fill(['Already imported.', undefined])) && w.rows().length === 1, again.map((x) => x.rows[0]));
+    w.close();
+
+    const v = await world();
+    const [old] = await v.team(service, heads, [short]);
+    const fresh = await v.bring(service, [heads, full], { answers: { 2: 'new' } });
+    const made = v.rows().find((r) => r.id !== old) || {};
+    check('  "A new one": it comes in as a row of its own, and says who said so', fresh.count.valid === 1 && !fresh.rows[0].already && fresh.rows[0].like.answer === 'new' && v.rows().length === 2 && same(made.apart, [old])
+      && same((made.history || []).map((h) => [h.byName, h.words]), [['Test Accounts', `A different booking from row 2 of ${service}-dec.xlsx ${who}`]]) && !v.row(old).history, [fresh.rows[0], made]);
+    const known = await v.bring(service, [heads, full]);
+    const saved = [await v.save(old, { note: 'window seat' }), await v.save(made.id, { note: 'window seat' })];
+    check('  and it is not asked about again: not by the same sheet, not by the pencil on either', known.rows[0].already === 'Already imported.' && v.rows().length === 2 && same(saved.map((x) => x.status), [200, 200]), [known.rows[0], saved]);
+    v.close();
+  }
+}
+{
+  // Posted by then; the other way round; two that may be it; the last word on what an answer is.
+  const w = await world();
+  const TICKET = ['Passenger name', 'PNR', 'Ticket number', 'Route', 'Travel date'];
+  const [id] = await w.team('ticket', TICKET, [['Test Traveller One', 'ZZTEST', '', 'LHE-JED', '2027-01-10']]);
+  const p = await w.call(ACCOUNTS, '/admin/posting/post', { ids: [id], agentId: 'AG1', rates: { [id]: 145000 } });
+  const { invoice } = p.body.postings[0];
+  const full = [TICKET, ['Test Traveller One', 'ZZTEST', '1570000000001', 'LHE-JED', '2027-01-10']];
+  const asked = await w.bring('ticket', full);
+  check('on an invoice by then: a sheet does not change it, and the words say where that is written', same(asked.rows[0].like.adds, []) && asked.rows[0].like.invoice === invoice
+    && asked.rows[0].already === `Looks like the booking of row 2 of ticket-dec.xlsx (Test Traveller One, PNR ZZTEST, LHE-JED, 10 Jan 2027), posted on ${invoice}. The same one, or a new one? The sheet also says Ticket number 1570000000001: that is written there with Edit.`, asked.rows[0]);
+  const posted = w.row(id);
+  const mine = await w.bring('ticket', full, { answers: { 2: 'fill' } });
+  check('"The same one": nothing is written, and nobody is billed twice', same(w.row(id), posted) && w.rows().length === 1 && mine.rows[0].already === `Already imported and posted (${invoice}).` && same(mine.done, { filled: [], left: [] }), mine.rows[0]);
+  // A poorer sheet of a booking that is there.
+  const [rich] = await w.team('ticket', TICKET, [['Test Traveller Two', 'ZZTEST', '1570000000002', 'LHE-JED', '2027-01-10']]);
+  const poor = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']]);
+  check('a sheet that knows less is asked about too, and has nothing to add', poor.rows[0].like.id === rich && same(poor.rows[0].like.adds, []) && poor.rows[0].already.endsWith('The same one, or a new one?') && w.rows().length === 2, poor.rows[0]);
+  const same1 = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']], { answers: { 2: 'fill' } });
+  check('"The same one" of it stores nothing', w.rows().length === 2 && same1.rows[0].already === 'Already imported.' && !w.row(rich).history, same1.rows[0]);
+  // Two rows of the team may be the one.
+  const [a, b] = await w.team('ticket', TICKET, [['Test Traveller Three', 'ZZAAAA', '', '', '2027-02-10'], ['Test Traveller Three', 'ZZBBBB', '', '', '2027-02-10']]);
+  const three = [TICKET, ['Test Traveller Three', '', '1570000000003', 'LHE-JED', '2027-02-10']];
+  const two = await w.bring('ticket', three, { answers: { 2: 'new' } });
+  const made = w.rows().find((r) => r.fields.ticketNumber === '1570000000003');
+  check('"A new one" beside two that may be it: it is another one than both', two.count.valid === 1 && same([...made.apart].sort(), [a, b].sort()) && / and row 3 of /.test(made.history[0].words), made);
+  for (const [what, answers] of [['another word', { 2: 'yes' }], ['a list', ['fill']], ['text', 'fill'], ['another row\'s answer', { 3: 'fill' }], ['nothing', null], ['a word every object has', { constructor: 'fill' }]]) {
+    const r = await w.bring('ticket', [TICKET, ['Test Traveller Two', 'ZZTEST', '', '', '']], { answers, dryRun: true });
+    check(`  ${what} is no answer`, r.rows[0].like.answer === '' && r.count.asked === 1, r.rows[0].like);
+  }
+  w.close();
+}
+{
+  // Who is no question at all, and a second visa.
+  const w = await world();
+  const TICKET = ['Passenger name', 'PNR', 'Ticket number', 'Route', 'Travel date'];
+  await w.team('ticket', TICKET, [['Test Traveller One', 'ZZTEST', '1570000000001', 'LHE-JED', '2027-01-10']]);
+  const others = await w.bring('ticket', [TICKET, ['Test Traveller One', 'ZZTEST', '1570000000002', 'JED-LHE', '2027-01-24'], ['Test Traveller Two', 'ZZTEST', '', 'LHE-JED', '2027-01-10'], ['Test Traveller One', 'ZZBACK', '', 'LHE-JED', '2027-01-10']], { dryRun: true });
+  check('the way back, another traveller of the PNR and another PNR on that day are bookings of their own', others.count.valid === 3 && !others.rows.some((r) => r.like), others.rows.map((r) => r.like));
+  const [one] = await w.team('visa', VISA, [['Test Traveller One', 'ZZ1000001', 'Umrah', '']]);
+  const p = await w.call(ACCOUNTS, '/admin/posting/post', { ids: [one], agentId: 'AG1', rates: { [one]: 45000 } });
+  const { invoice } = p.body.postings[0];
+  const second = await w.bring('visa', [VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-06-10']], { answers: { 2: 'new' } });
+  check('a second visa beside a posted one without a date: "A new one" lets it in, with the note that says which the first is', second.count.valid === 1 && same(second.rows[0].notes, [`Same passport as ${invoice}, no travel date.`]), second.rows[0]);
+  const kind = await w.bring('visa', [VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah Visa', '2027-06-10']], { dryRun: true });
+  check('"Umrah Visa" for the same day is that one too', /^Looks like the booking of row 2 of visa-jan\.xlsx \(Test Traveller One, ZZ1000001, Umrah, 10 Jun 2027\)\. The same one, or a new one\?$/.test(kind.rows[0].already), kind.rows[0]);
+  w.close();
+}
+
+console.log('\n4. what is filled in');
+{
+  const w = await world();
+  const HOTEL = ['Guest name', 'Hotel', 'City', 'Check-in', 'Check-out', 'Rooms', 'Guests', 'Confirmation number', 'Agent', 'Sale amount (PKR)'];
+  const line = (o) => HOTEL.map((h) => o[h] || '');
+  const team = { 'Guest name': 'Test Guest One', Hotel: 'Sample Tower Makkah', 'Check-in': '2027-01-10', Rooms: '2 rooms' };
+  const [id] = await w.team('hotel', HOTEL, [line(team)]);
+  // The desk typed a price per night that waits for the nights, and a cost in the same way.
+  const waits = (rate) => ({ basis: 'perRoomNight', rate, currency: 'SAR', roe: 77, rooms: 0, nights: 0, persons: 0, qty: 0, unitPkr: 0, amountFx: 0, amountPkr: 0 });
+  w.put(`postingRows/${id}`, { ...w.row(id), pricing: waits(470), cost: { vendorId: 'V1', vendorName: 'Test Vendor One', costPkr: 0, fx: null, pricing: waits(400) } });
+  const full = [HOTEL, line({ ...team, City: 'Makkah', 'Check-out': '2027-01-14', Rooms: '2', Guests: '4', 'Confirmation number': 'HCNTEST1', Agent: 'Test Agent One', 'Sale amount (PKR)': '99,000' })];
+  const accounts = new Map([['test agent one', { party: { id: 'AG1', name: 'Test Agent One' } }]]);
+  const asked = await w.bring('hotel', full, { accounts, dryRun: true });
+  check('a price that waits for the nights is no lack: the sheet\'s own amount is not offered', same(asked.rows[0].like.adds.map((x) => x.key), ['city', 'checkOut', 'rooms', 'guests', 'confirmationNumber', 'agent']), asked.rows[0].like.adds);
+  await w.bring('hotel', full, { accounts, answers: { 2: 'fill' } });
+  const row = w.row(id);
+  check('the words where a number belonged are answered, and the prices that waited are worked out: 2 rooms x 4 nights', row.fields.rooms === 2 && same(sp.unreadOf(row), {}) && row.pricing.amountPkr === 470 * 8 * 77 && row.fields.salePkr === 470 * 8 * 77
+    && row.cost.costPkr === 400 * 8 * 77 && row.cost.vendorId === 'V1' && !row.notes.length, row);
+  check('a row nobody had an account for goes to the sheet\'s agent', row.agentId === 'AG1' && row.agentName === 'Test Agent One' && row.allocatedBy === ACCOUNTS, row);
+  check('and it can be posted', same(sp.postReasons(row), []), sp.postReasons(row));
+  w.close();
+}
+{
+  // What stands there stays; what was typed or posted between the check and the import is not lost.
+  const w = await world();
+  const TICKET = ['Passenger name', 'PNR', 'Ticket number', 'Airline', 'Travel date', 'Return date'];
+  const [one, two, three, four] = await w.team('ticket', TICKET, [1, 2, 3, 4].map((n) => [`Test Traveller ${n}`, 'ZZTEST', '', 'Test Air', n === 4 ? '' : '2027-01-10', n === 4 ? '2027-01-05' : '']));
+  const full = [TICKET, ...[1, 2, 3, 4].map((n) => [`Test Traveller ${n}`, 'ZZTEST', `157000000000${n}`, 'Another Air', '2027-01-10', ''])];
+  const answers = { 2: 'fill', 3: 'fill', 4: 'fill', 5: 'fill' };
+  const seen = await w.bring('ticket', full, { answers, dryRun: true });
+  check('a row that would not be a good one with it is not filled in, and the words say why', seen.count.filled === 3 && seen.count.asked === 1 && seen.rows[3].like.answer === ''
+    && seen.rows[3].already.endsWith('Fill it in, or a new one? It cannot be filled in: Return date is before the travel date.'), seen.rows[3]);
+  await w.call(ACCOUNTS, '/admin/posting/post', { ids: [two], agentId: 'AG1', rates: { [two]: 145000 } });
+  await w.call(ACCOUNTS, '/admin/posting/update', { id: three, fields: { ticketNumber: '1570000000099' } });
+  w.db.store.delete(`postingRows/${four}`);
+  const at = w.row(two);
+  const done = await tw.fillRows(w.db, [...seen.fills, { id: four, line: 5, fields: seen.fills[0].fields }], { who: WHO, at: AT, source: 'ticket-jan.xlsx' });
+  check('posted, corrected or deleted since the check: only what is still open is filled in', same(done.filled, [one, three]) && same(done.left.map((x) => [x.id, x.line, x.why]), [[two, 3, `It was posted meanwhile (${at.posting.invoice}).`], [four, 5, 'That row was deleted meanwhile.']])
+    && same(w.row(two), at) && w.row(three).fields.ticketNumber === '1570000000099' && !w.row(three).history, [done, w.row(three)]);
+  check('nothing that stands there is written over', w.row(one).fields.ticketNumber === '1570000000001' && w.row(one).fields.airline === 'Test Air', w.row(one).fields);
+  w.close();
+}
+{
+  // A visa's date goes to the tracking like one typed there; two rows of a sheet are two bookings.
+  const w = await world();
+  const [id] = await w.team('visa', VISA, [['Test Traveller One', 'ZZ1000001', 'Umrah', '']]);
+  await w.bring('visa', [VISA, ['Test Traveller One', 'ZZ1000001', 'Umrah', '2027-01-10']], { answers: { 2: 'fill' } });
+  const { travel } = w.row(id);
+  check('the travel date that is filled in stands in the tracking, with the name', travel.departure === '2027-01-10' && same(travel.history.map((h) => [h.byName, h.text]), [['Test Accounts', 'Travel dates entered: 10 Jan 2027 to —']]), travel);
+  const TICKET = ['Passenger name', 'PNR', 'Ticket number', 'Route', 'Travel date'];
+  const r = await w.bring('ticket', [TICKET, ['Test Traveller One', 'ZZTEST', '', '', '2027-01-10'], ['Test Traveller One', 'ZZTEST', '1570000000001', '', '2027-01-10']]);
+  check('two rows of one sheet stay two rows, as they were written', r.count.valid === 2 && !r.rows.some((x) => x.like) && w.rows().filter((x) => x.service === 'ticket').length === 2, r.rows);
   w.close();
 }
 

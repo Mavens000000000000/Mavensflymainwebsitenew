@@ -290,8 +290,10 @@ console.log('\n2. the same row is the same row');
     && !!w.get(`postingRows/${before.rowId('umrah', 'ZZ0000005|2027-01-15')}`), JSON.stringify(later));
   // The same pilgrims once more, on the new template and with their dates.
   const fuller = await w.check(ACCOUNTS, 'umrah', [[...HEAD, 'Travel date'], ['Traveller Two', 'ZZ0000002', 'Economy Umrah', '2027-01-15'], ['Traveller Three', 'ZZ0000003', 'Economy Umrah', '2027-02-15']]);
-  check('a row with a date beside one without: nobody can tell them apart, so the check asks; two dates are two trips',
-    same([said(fuller, 0), said(fuller, 1)], [['This passport is on another row already (Economy Umrah, no travel date). Is this a second trip?'], []]) && fuller.count.valid === 2, JSON.stringify(fuller.rows));
+  const [asked, trip] = fuller.rows;
+  check('a row with a date beside one without: nobody can tell them apart, so the check asks and stores nothing (postingtwins.test.mjs has the answers); two dates are two trips',
+    asked.already === asked.like.words && /^Looks like the booking of row 3 of before\.xlsx \(Traveller Two, ZZ0000002, Economy Umrah\), posted on MF-INV-20261220-0001\. The same one, or a new one\? /.test(asked.already)
+    && !trip.already && !trip.like && !said(fuller, 1).length && same(fuller.count, { total: 2, valid: 1, invalid: 0, duplicates: 1, asked: 1 }), JSON.stringify(fuller));
   w.close();
 }
 {

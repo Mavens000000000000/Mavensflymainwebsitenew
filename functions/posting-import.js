@@ -223,10 +223,12 @@ function readSheet(service, table) {
  * identity rows had until 22 December, and, for one that failed its checks,
  * by all it says. A row that was corrected since is still the one its sheet
  * made, so the same sheet never makes it twice; but it does not answer for
- * the person who really holds the number it was typed with.
+ * the person who really holds the number it was typed with. `loose`: only one
+ * of the two says the day, and they are taken for one booking.
  */
 function storedRows(service, docs) {
   const s = sp.serviceOf(service);
+  const day = sp.DAY[service];
   const byId = new Map();
   const by = new Map();
   const file = (kind, key, x) => key &&
@@ -257,17 +259,22 @@ function storedRows(service, docs) {
   const idOf = (r) => (r.key && !r.duplicate
     ? sp.freeId(service, r.fields, (id) => byId.has(id))
     : sp.rowId(service, r.was.failed));
+  const isLoose = (x, r) => !!s.apart && !r.fields[day] !==
+    !(service === "visa" ? datesOf(x.row).departure : x.row.fields[day]);
   const find = (r) => {
     const failed = byId.get(sp.rowId(service, r.was.failed));
     // A row that is in the file twice is not the row it repeats.
-    const all = [...(r.duplicate ? [] : [
-      ...(by.get(`came|${r.key && sp.cameAs(service, r.fields)}`) || []),
-      ...under(r.key, r),
+    const came = r.duplicate ? []
+      : by.get(`came|${r.key && sp.cameAs(service, r.fields)}`) || [];
+    const all = r.duplicate ? [] : [...under(r.key, r),
       ...(r.was.key === r.key ? [] : under(r.was.key, r).filter((x) =>
-        !s.sameWas || s.sameWas(x.row.fields || {}, r.fields)))]),
-    ...(failed ? [failed] : [])];
-    return all.find((x) => posted(x.row)) ||
-      all.find((x) => x.row.state === "imported") || all[0] || null;
+        !s.sameWas || s.sameWas(x.row.fields || {}, r.fields)))];
+    const good = (list) => list.find((x) => posted(x.row)) ||
+      list.find((x) => x.row.state === "imported");
+    const own = good([...came, ...all.filter((x) => !isLoose(x, r))]);
+    const loose = own ? null : good(all);
+    return own || (loose && { ...loose, loose: true }) ||
+      [...(failed ? [failed] : []), ...came, ...all][0] || null;
   };
   return { add, find, idOf };
 }
@@ -529,39 +536,96 @@ const agencyNames = (agents, accounts, remembered) => new Set([
  * import, `writes`: [[id, data]]. [accounts] are the names on the sheet
  * ([accountsNamed]), [agencies] those a traveller is hardly called
  * ([agencyNames]). Nothing is read or written here.
+ *
+ * A row that may be a booking which is there already, only one of the two
+ * saying more, is a question (`like`, see posting-twins.js): it is not stored
+ * until [answers] says, by the row's line, that it is "new", or "fill": the
+ * stored one gets what it lacks. Those are the `fills`, for `fillRows` after
+ * the writes. Two rows of one sheet are two bookings, as whoever wrote it
+ * wrote them.
  */
 function importRows({ service, sheet, docs, accounts, agencies, who, at,
-  batch, source }) {
+  batch, source, answers }) {
   const stored = storedRows(service, docs);
+  const known = tw.directory(service, tw.LIKE);
+  for (const { id, row } of docs) {
+    if ((row || {}).state === "imported") known.add({ id, row });
+  }
+  const said = (r) => {
+    const a = answers && typeof answers === "object" &&
+      Object.prototype.hasOwnProperty.call(answers, r.line)
+      ? answers[r.line] : "";
+    return a === "fill" || a === "new" ? a : "";
+  };
+  /** The bookings that are there and may be the good row [r], best first. */
+  const likeFor = (r, old) => {
+    if (old) return old.loose && r.fields[sp.DAY[service]] ? [old] : [];
+    return known.alike(tw.whole(service, r.fields)).sort((a, b) =>
+      b.n - a.n || posted(b.doc.row) - posted(a.doc.row)).map((x) => x.doc);
+  };
   const trips = secondTrips(service, docs);
   const group = groupGuests(service, docs);
   const visas = samePassport(service, docs);
   const [nameField] = sp.serviceOf(service).fields;
   const count = { total: sheet.rows.length, valid: 0, invalid: 0,
     duplicates: 0 };
+  const also = (what) => { count[what] = (count[what] || 0) + 1; };
   const rows = [];
   const writes = [];
+  const fills = [];
+  /** What is said of a row whose booking is there. */
+  const there = (row) => (posted(row)
+    ? `Already imported and posted (${row.posting.invoice}).`
+    : row.state === "imported" ? "Already imported."
+      : "Already imported, and still failed.");
   for (const r of sheet.rows) {
     const errors = [...r.errors];
     if (r.duplicate) errors.push("This row is in the file twice.");
     const state = errors.length ? "failed" : "imported";
-    const old = stored.find(r);
-    const already = !old ? "" : posted(old.row)
-      ? `Already imported and posted (${old.row.posting.invoice}).`
-      : old.row.state === "imported" ? "Already imported."
-        : "Already imported, and still failed.";
     const { party } = accounts.get(keyOf(r.fields.agent)) || {};
+    const old = stored.find(r);
+    const others = state === "imported" ? likeFor(r, old) : [];
+    const like = others.length
+      ? tw.questionOf(others[0], r.fields, said(r)) : null;
+    let already = old ? there(old.row) : "";
+    if (like && like.answer === "new") already = "";
+    else if (like) {
+      const [doc] = others;
+      const done = like.answer !== "fill" ? {} : tw.fillIn(doc.row, r.fields,
+        { who, at, party, from: tw.sheetRow({ line: r.line, source }) });
+      if (done.error) {
+        like.answer = "";
+        like.words += ` It cannot be filled in: ${done.error}`;
+      }
+      if (!like.answer) {
+        already = like.words;
+        also("asked");
+      } else {
+        already = !done.patch ? there(doc.row)
+          : `Fills in ${tw.sheetRow(doc.row)}.`;
+        also("filled");
+        if (done.patch) {
+          fills.push({ id: doc.id, line: r.line, fields: r.fields,
+            party: party || null });
+          // The next rows of the sheet are held against what it says now.
+          doc.row = { ...doc.row, ...done.patch };
+          known.add(doc);
+          stored.add(doc.id, doc.row);
+        }
+      }
+    }
     // Nothing is done with a row that is stored: nothing is said of it.
     const notes = already ? [] : [...r.notes,
       ...(agencies.has(flat(r.fields.name)) ? [`${nameField.label} is an ` +
         "agent's name. Is this the traveller?"] : []),
-      ...(state === "imported" ? [...trips.note(r), ...group.note(r),
-        ...visas.note(r)] : [])];
+      ...(state === "imported" ? [...(like ? [] : trips.note(r)),
+        ...group.note(r), ...visas.note(r)] : [])];
     if (already) count.duplicates++;
     else if (errors.length) count.invalid++;
     else count.valid++;
     rows.push({ line: r.line, fields: sp.counted(service, r.fields), errors,
       already, agentName: party ? party.name : "", notes,
+      ...(like ? { like } : {}),
       unread: sp.unreadOf({ service, fields: r.fields, notes: r.notes }) });
     if (already) continue;
     const mine = party && state === "imported";
@@ -570,7 +634,8 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
       ...(state === "imported" ? { came: sp.cameAs(service, r.fields) } : {}),
       agentId: mine ? party.id : "", agentName: mine ? party.name : "",
       ...(mine ? { allocatedBy: who.email, allocatedAt: at } : {}),
-      importedBy: who.email, importedAt: at, posting: null };
+      importedBy: who.email, importedAt: at, posting: null,
+      ...(like ? tw.apartFrom({}, others, who, at) : {}) };
     const id = stored.idOf(r);
     // The next rows of the sheet are held against this one too.
     stored.add(id, row);
@@ -578,7 +643,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     visas.add(id, row);
     writes.push([id, row]);
   }
-  return { count, rows, writes };
+  return { count, rows, writes, fills };
 }
 
 /**
