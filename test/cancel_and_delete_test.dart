@@ -285,13 +285,21 @@ void main() {
       expect((inv(id).paidPkr, inv(id).status), (0, 'unpaid'));
     });
 
-    test('of a cancelled invoice: what had been paid on it is its history',
-        () async {
+    test('of a cancelled invoice whose money was paid back: refused, and the '
+        'refund stays with its receipt', () async {
       final id = raisedBySales(taxPkr: 0);
       await _receive(id, 40000);
       await repo.cancelInvoiceDoc(inv(id), refund: true, refundPkr: 40000);
-      await repo.deleteInvoiceDoc(inv('$kRcp-P40000'));
+      // Deleted, the refund would stand alone: the bank short by the receipt
+      // and the account owing money that was received and paid back.
+      await expectLater(
+          repo.deleteInvoiceDoc(inv('$kRcp-P40000')),
+          refusal('Not deleted: $kInv was cancelled and this Rs 40,000 was '
+              'paid back'));
       expect((inv(id).status, inv(id).paidPkr), ('cancelled', 40000));
+      expect(live('$kRcp-P40000'), hasLength(1));
+      expect(live('$kInv-REFUND'), hasLength(1));
+      expect((bank(), statement()), (0, 0));
     });
 
     test('of an invoice that is deleted already', () async {
