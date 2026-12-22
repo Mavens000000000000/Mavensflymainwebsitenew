@@ -194,16 +194,17 @@ final _privatePart = RegExp(
 /// A part that is nothing but a passport number.
 final _passportLike = RegExp(r'^[a-z]{1,3}\d{5,}$', caseSensitive: false);
 
-/// A passport number typed inside a part: "<name> - ZZ1000001", "<name>
-/// (Passport no. ZZ1000001)". One letter and five digits is a PNR.
+/// A passport number typed inside a part, after a name: " - ZZ1000001",
+/// " (Passport no. ZZ1000001)". One letter and five digits is a PNR.
 final _passportInside = RegExp(
     r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*[a-z]{0,3}'
     r'\d{5,}|\b[a-z]\d{6,}|\b[a-z]{2,3}\d{5,})\b\)?',
     caseSensitive: false);
 
-/// The Posting Center's visa entry: "Visa: <name>, <passport>,
-/// <nationality>, <expiry>". Its order tells the parts when the facts are
-/// gone (the invoice editor drops them when a title is typed over).
+/// The Posting Center's visa entry: "Visa: " and then the name, passport,
+/// nationality and expiry with commas between. Its order tells the parts
+/// when the facts are gone (the invoice editor drops them when a title is
+/// typed over).
 final _visaEntry = RegExp(
     r'^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b',
     caseSensitive: false);
@@ -288,7 +289,7 @@ final _personLabel = RegExp(r'traveller|passenger|pilgrim|guest|^\s*name\s*$',
     caseSensitive: false);
 
 /// A passport typed after a name, in whatever form, and all that follows
-/// it: "<name> - ZZ…", "<name> ZZ…", "<name>, Passport no: ZZ…".
+/// it: " - ZZ1000001", " ZZ1000001", ", Passport no: ZZ1000001".
 final _passportTail = RegExp(
     r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?'
     r'\b[a-z]{0,3}\d{5,}\b.*$',
