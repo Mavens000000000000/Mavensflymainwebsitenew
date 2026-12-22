@@ -346,7 +346,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
   _Applied? _applied;
   String _undone = '';
 
-  /// On a phone the boxes at the top are one line once they were applied.
+  /// Where there is no room for the boxes and the rows at once ([_tight]),
+  /// the boxes at the top are one line once they were applied.
   bool _folded = false;
   final _page = ScrollController();
 
@@ -796,7 +797,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     });
     // The boxes that stood here are one line now: up to it, with what was
     // done and the first rows.
-    if (_phone) _page.jumpTo(0);
+    if (_tight) _page.jumpTo(0);
   }
 
   /// Every row that is still as Apply left it is as it was before.
@@ -1142,6 +1143,10 @@ class _State extends ConsumerState<PostToAccountDialog> {
   }
 
   bool get _phone => MediaQuery.sizeOf(context).width < 700;
+
+  /// A phone, or a laptop whose window is low: 1366 x 768 leaves the page
+  /// 1366 x 650.
+  bool get _tight => _phone || MediaQuery.sizeOf(context).height < 800;
 
   /// What is on its way is what stands here: while the answer is awaited
   /// no box takes a press or a key.
@@ -1576,7 +1581,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         _rate.figure > 0 &&
         _lines.every((l) => l.rate.figure <= 0);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!_folded || !phone)
+      if (!_folded || !_tight)
         Text(
             forgotten
                 ? 'The rate above is in no row yet. Press Apply to all rows to '
@@ -1622,7 +1627,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   }
 
   /// "SAR 470 per room per night · ROE 77 · cost SAR 400": the boxes at the
-  /// top of a phone, after they were applied.
+  /// top where there is little room, after they were applied.
   Widget _fold() {
     String price(PriceEntry p) => '${p.currency} ${money(p.figure)}';
     final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
@@ -1677,7 +1682,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// Everything over the entries: the account, the boxes that fill every
   /// row and the travelling dates. On a phone each box takes the width.
   List<Widget> _boxes(bool phone) {
-    final folded = phone && _folded;
+    final folded = _tight && _folded;
     final agentMissing = _lines.any((l) => _agentOf(l.row).isEmpty);
     final agent = SearchPickerField(
       key: ValueKey('post-agent-$_b2c'),
@@ -1732,7 +1737,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         // Without an account nothing posts: it is asked for in sight.
         if (agentMissing) ...[
           const SizedBox(height: 6),
-          agent,
+          phone ? agent : SizedBox(width: 300, child: agent),
           const SizedBox(height: 10),
         ],
         _fold(),
@@ -1896,7 +1901,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: heading)
             : Row(children: heading),
-        SizedBox(height: phone ? AppSpace.sm : AppSpace.xs),
+        const SizedBox(height: AppSpace.sm),
         TravelDatesEditor(
           departure: _departure,
           returnDate: _return,
