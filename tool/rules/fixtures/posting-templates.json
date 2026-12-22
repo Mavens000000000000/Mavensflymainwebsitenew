@@ -1,0 +1,35 @@
+{
+  "about": "The six import templates of the Posting Center (design of 22 Dec 2026, part B.1): the headings, the ones no sheet may be without, and the example row. tool/rules/postingtemplates.test.mjs holds the server to it; the console's tests make the Excel files of it.",
+  "templates": {
+    "visa": {
+      "headings": ["Passenger name", "Passport number", "Visa type", "Gender", "Travel date", "Return date", "Agent"],
+      "required": ["Passenger name", "Passport number", "Visa type"],
+      "example": ["Muhammad Ali (example)", "AB1234567", "Umrah", "Male", "2027-01-15", "2027-01-15", "AG-0007 or the exact account name"]
+    },
+    "ticket": {
+      "headings": ["Passenger name", "Passport number", "PNR", "Ticket number", "Airline", "Route", "Travel date", "Agent"],
+      "required": ["Passenger name"],
+      "example": ["Muhammad Ali (example)", "AB1234567", "ABC123", "1572345678901", "Sample Air", "LHE-JED", "2027-01-15", "AG-0007 or the exact account name"]
+    },
+    "hotel": {
+      "headings": ["Guest name", "Hotel", "City", "Check-in", "Check-out", "Rooms", "Guests", "Room type", "Confirmation number", "Agent"],
+      "required": ["Guest name", "Hotel"],
+      "example": ["Muhammad Ali (example)", "Hilton Makkah", "Makkah", "2027-01-15", "2027-01-20", "2", "4", "Double", "HCN123456", "AG-0007 or the exact account name"]
+    },
+    "transport": {
+      "headings": ["Passenger name", "Date", "Time", "Pickup", "Drop-off", "Vehicle or service", "Passengers", "Agent"],
+      "required": ["Passenger name"],
+      "example": ["Muhammad Ali (example)", "2027-01-15", "14:30", "Jeddah Airport", "Makkah hotel", "Bus", "4", "AG-0007 or the exact account name"]
+    },
+    "umrah": {
+      "headings": ["Pilgrim name", "Passport number", "Package", "Travel date", "Return date", "Nights", "Makkah hotel", "Madinah hotel", "Room type", "Agent"],
+      "required": ["Pilgrim name", "Passport number", "Package"],
+      "example": ["Muhammad Ali (example)", "AB1234567", "15 days Umrah", "2027-01-15", "2027-01-29", "14", "Sample Tower Makkah", "Sample Plaza Madinah", "Double", "AG-0007 or the exact account name"]
+    },
+    "tour": {
+      "headings": ["Traveller name", "Passport number", "Destination", "Travel date", "Return date", "Passengers", "Agent"],
+      "required": ["Traveller name", "Destination"],
+      "example": ["Muhammad Ali (example)", "AB1234567", "Turkey", "2027-01-15", "2027-01-22", "4", "AG-0007 or the exact account name"]
+    }
+  }
+}
