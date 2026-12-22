@@ -12,7 +12,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
+    show InvoiceCostsDialog;
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show PickedTravellerFile;
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart'
@@ -770,6 +773,97 @@ void main() {
       }
       await p.tap('posting-reverse-2');
       expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  });
+
+  group('Reverse says what goes and what stays', () {
+    FakePostingServer day() => FakePostingServer({
+          '1': visaRow('1', 'Test Traveller One', dates: (_d, _r),
+              cost: 70000, bill: 'MF-INV-1-COST-1'),
+          '2': visaRow('2', 'Test Traveller Two', dates: (_d, _r),
+              cost: 50000, bill: 'MF-INV-1-COST-2'),
+          '3': visaRow('3', 'Test Traveller Three', dates: (_d, _r),
+              cost: 120000, vendor: 'V2', bill: 'MF-INV-1-COST-3'),
+          '4': visaRow('4', 'Test Traveller Four', dates: (_d, _r),
+              invoice: 'MF-INV-2'),
+          '5': visaRow('5', 'Test Traveller Five', dates: (_d, _r),
+              invoice: 'MF-INV-3', paid: 20000),
+        });
+    Future<PostingFrame> ask(WidgetTester t, String id,
+        {List<InvoiceDoc> invoices = const []}) async {
+      final p =
+          await PostingFrame.open(t, server: day(), invoices: invoices);
+      await p.tap('posting-view-posted');
+      await p.tap('posting-reverse-$id');
+      return p;
+    }
+
+    testWidgets('the vendor bills with their sums, the costs that stay, and '
+        'no button before there is a reason', (t) async {
+      final p = await ask(t, '1');
+      expect(p.say('posting-reverse-summary'),
+          startsWith('3 rows, PKR 135,000, Test Agent One.'));
+      expect(p.say('posting-reverse-bills'),
+          'Taken out with it: 3 vendor bills, PKR 240,000 (Test Vendor One '
+          'PKR 120,000, Test Vendor Two PKR 120,000).');
+      expect(p.say('posting-reverse-stays'), 'Not taken out: a cost entered '
+          'on this invoice in Costs and vendors. It stays on the vendor\'s '
+          'account. If it is not owed any more, take it out there first.');
+      bool ready() => t
+          .widget<FilledButton>(p.key('posting-reverse-confirm'))
+          .enabled;
+      const need = 'Write the reason (4 letters or more)';
+      expect(ready(), isFalse);
+      expect(find.text(need), findsOneWidget);
+      await p.text('posting-reverse-reason', 'abc');
+      expect(ready(), isFalse);
+      await p.text('posting-reverse-reason', 'Wrong rate');
+      expect(ready(), isTrue);
+      expect(find.text(need), findsNothing);
+      await p.tap('posting-reverse-confirm');
+      expect(p.server.calls, contains('reverse MF-INV-1 Wrong rate'));
+    });
+
+    testWidgets('one vendor is named once, and where there is no bill none is '
+        'spoken of', (t) async {
+      final p = await ask(t, '4');
+      expect(p.has('posting-reverse-bills'), isFalse);
+      expect(p.has('posting-reverse-stays'), isTrue);
+      await p.press('Cancel');
+      p.server.rows['3'] = visaRow('3', 'Test Traveller Three',
+          dates: (_d, _r), invoice: 'MF-INV-2', cost: 30000,
+          bill: 'MF-INV-2-COST-1');
+      await p.tap('posting-tab-single');
+      await p.tap('posting-tab-bulk');
+      await p.tap('posting-reverse-4');
+      expect(p.say('posting-reverse-bills'),
+          'Taken out with it: 1 vendor bill, PKR 30,000 (Test Vendor One).');
+    });
+
+    testWidgets('Costs and vendors of the invoice opens from there', (t) async {
+      final p = await ask(t, '1');
+      await p.tap('posting-reverse-costs');
+      expect(find.text('Invoice MF-INV-1 was not found.'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      final q = await ask(t, '1', invoices: [
+        InvoiceDoc.fromMap('made-in-invoices', const {
+          'number': 'MF-INV-1', 'customerName': 'Test Agent One',
+          'partyType': 'agent', 'items': [], 'totalPkr': 135000,
+        }),
+      ]);
+      await q.tap('posting-reverse-costs');
+      expect(find.byType(InvoiceCostsDialog), findsOneWidget);
+    });
+
+    testWidgets('a row whose invoice received money has the icon in grey, and '
+        'the reason with it', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-view-posted');
+      final icon = t.widget<IconButton>(p.key('posting-reverse-5'));
+      expect(icon.onPressed, isNull);
+      expect(icon.tooltip, 'Money was received on this invoice: reverse the '
+          'receipt first');
+      expect(p.has('posting-reverse-1'), isTrue);
     });
   });
 

@@ -9,7 +9,9 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 
 /// A visa as the server sends it. [dates]: typed at posting, so tracking
-/// has them and the row's own fields do not.
+/// has them and the row's own fields do not. [bill]: the vendor bill its
+/// posting raised; [paid]: what came in on its invoice; [ref]: how it was
+/// posted.
 PostingRow visaRow(String id, String name,
         {num sale = 45000,
         String invoice = 'MF-INV-1',
@@ -25,6 +27,10 @@ PostingRow visaRow(String id, String name,
         String description = '',
         num cost = 0,
         PostingFx? costFx,
+        String vendor = 'V1',
+        String bill = '',
+        num paid = 0,
+        String ref = 'MF-PST-1',
         List<String> errors = const [],
         String postError = '',
         String linkCheck = ''}) =>
@@ -50,11 +56,11 @@ PostingRow visaRow(String id, String name,
       agentName: back ? '' : agentName ?? kTestAccounts[agent]!,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'visas.xlsx',
-      postingRef: back ? '' : 'MF-PST-1',
+      postingRef: back ? '' : ref,
       invoice: back ? '' : invoice,
       postedBy: back ? '' : 'Test Accounts',
       postedAt: back ? '' : '2026-12-20T09:00:00Z',
-      paidPkr: 0,
+      paidPkr: paid,
       invoiceTotalPkr: sale,
       // The server words these from the rest.
       importStatus: '',
@@ -65,9 +71,10 @@ PostingRow visaRow(String id, String name,
       travelDeparture: dates.$1.isEmpty ? sheet.$1 : dates.$1,
       travelReturn: dates.$2.isEmpty ? sheet.$2 : dates.$2,
       travelReturned: returned,
-      costVendorId: cost > 0 ? 'V1' : '',
-      costVendor: cost > 0 ? 'Test Vendor One' : '',
+      costVendorId: cost > 0 ? vendor : '',
+      costVendor: cost > 0 ? kTestVendors[vendor]! : '',
       costPkr: cost,
+      costBill: bill,
       costFx: costFx,
       linkCheck: linkCheck,
       pricedAt: pricedAt,
@@ -536,6 +543,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       costVendorId: r.costVendorId,
       costVendor: r.costVendor,
       costPkr: r.costPkr,
+      costBill: r.costBill,
       costFx: r.costFx,
       costPricing: old ? null : _holding(r.costPricing, r.fields, r.costPkr),
       linkCheck: r.linkCheck,

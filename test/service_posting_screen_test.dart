@@ -567,6 +567,7 @@ void main() {
         reason: 'no reason, no reversal');
     await t.enterText(
         find.byKey(const ValueKey('posting-reverse-reason')), 'wrong agent');
+    await t.pump(); // The button is grey until there is a reason.
     await t.tap(find.byKey(const ValueKey('posting-reverse-confirm')));
     await t.pumpAndSettle();
     expect(api.calls.last, 'reverse MF-INV-1 wrong agent');

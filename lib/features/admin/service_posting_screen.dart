@@ -27,6 +27,7 @@ import '../../data/traveller_lists.dart'
     show travellerFileTable, TravellerListFailure;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart' show invoicesProvider;
+import 'invoice_costs_dialog.dart' show showInvoiceCosts;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_check_window.dart';
@@ -876,57 +877,17 @@ class _State extends ConsumerState<ServicePostingScreen>
   }
 
   Future<void> _reverse(PostingRow row) async {
-    final b = _board!;
-    final same = [
-      for (final r in b.rows)
-        if (r.invoice == row.invoice) r,
-    ];
-    final total = same.fold<num>(0, (a, r) => a + r.salePkr);
-    final reason = TextEditingController();
     final why = await showDialog<String>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: Text('Reverse posting ${row.invoice}?'),
-              content: SingleChildScrollView(child: SizedBox(
-                width: 440,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        '${same.length} row${same.length == 1 ? '' : 's'}, '
-                        '${moneyPkr(total)}, ${row.agentName}. The invoice '
-                        'is cancelled, its sale leaves the agent\'s '
-                        'account, and the rows go back to Allocated so '
-                        'they can be corrected and posted again. Nothing '
-                        'is deleted.',
-                        key: const ValueKey('posting-reverse-summary')),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const ValueKey('posting-reverse-reason'),
-                      controller: reason,
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                          isDense: true, labelText: 'Reason *'),
-                      onSubmitted: (v) => v.trim().length >= 4
-                          ? Navigator.pop(context, v.trim())
-                          : null,
-                    ),
-                  ],
-                ),
-              )),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel')),
-                FilledButton(
-                    key: const ValueKey('posting-reverse-confirm'),
-                    onPressed: () => reason.text.trim().length >= 4
-                        ? Navigator.pop(context, reason.text.trim())
-                        : null,
-                    child: const Text('Reverse posting')),
-              ],
-            ));
+        builder: (_) => _ReverseDialog(
+            rows: [
+              for (final r in _board!.rows)
+                if (r.invoice == row.invoice) r,
+            ],
+            costs: (context) => _withInvoice(ref, row.invoice, (doc) async {
+                  if (context.mounted) await showInvoiceCosts(context, doc);
+                  return true;
+                })));
     if (why == null || !mounted) return;
     final n = await _run(() => _api.reverse(row.invoice, why));
     if (n == null || !mounted) return;
@@ -988,7 +949,8 @@ class _State extends ConsumerState<ServicePostingScreen>
           serviceLabel: kPostingServices[service] ?? service,
           stuck: found.stuck,
           manual: found.manual,
-          openInvoice: _openInvoice,
+          openInvoice: (context, number) =>
+              _invoiceEditor(context, ref, number),
           board: _board!,
           api: _api,
           travelApi: ref.read(visaTravelApiProvider),
@@ -1009,35 +971,6 @@ class _State extends ConsumerState<ServicePostingScreen>
               _keep(rows);
             }));
     if (changed && mounted) await _load(quiet: true);
-  }
-
-  /// Opens invoice [number] the way Invoices & Receipts does: true when
-  /// it was saved there, null when it is not to be found.
-  Future<bool?> _openInvoice(BuildContext context, String number) async {
-    // Nothing on this screen shows the invoices or the ledger, and a
-    // list nobody listens to does not load: its reader waits for ever.
-    // Invoices & Receipts has both open under its editor.
-    final lists = [
-      ref.listenManual(invoicesProvider, (_, _) {}),
-      ref.listenManual(finTxnsProvider, (_, _) {}),
-    ];
-    try {
-      final doc = (await ref.read(invoicesProvider.future))
-          .where((d) => d.number == number)
-          .firstOrNull;
-      if (doc == null) return null;
-      var saved = false;
-      if (!context.mounted) return saved;
-      await showInvoiceEditor(context, ProviderScope.containerOf(context),
-          existing: doc,
-          partyType: doc.partyType,
-          onSaved: (_) async => saved = true);
-      return saved;
-    } finally {
-      for (final l in lists) {
-        l.close();
-      }
-    }
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -2891,12 +2824,20 @@ class _TableState extends State<_Table> {
                                     'Payments on ${r.invoice}',
                                     Icons.payments_outlined,
                                     press(onPayments, r)),
-                                if (onReverse != null && r.paidPkr == 0)
-                                  button(
-                                      'posting-reverse-${r.id}',
-                                      'Reverse posting ${r.invoice}',
-                                      Icons.undo,
-                                      press(onReverse, r)),
+                                if (onReverse != null)
+                                  r.paidPkr == 0
+                                      ? button(
+                                          'posting-reverse-${r.id}',
+                                          'Reverse posting ${r.invoice}',
+                                          Icons.undo,
+                                          press(onReverse, r))
+                                      : button(
+                                          'posting-reverse-${r.id}',
+                                          'Money was received on this '
+                                              'invoice: reverse the receipt '
+                                              'first',
+                                          Icons.undo,
+                                          null),
                               ] else ...[
                                 if (onEdit != null)
                                   button('posting-edit-${r.id}', 'Edit this row',
@@ -3034,6 +2975,167 @@ class _TwoLines extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_TwoLines old) => old.count != count;
+}
+
+/// Shows the invoice [number] as Invoices & Receipts has it, and hands
+/// back what [show] does; null when it is not to be found there.
+Future<T?> _withInvoice<T>(WidgetRef ref, String number,
+    Future<T> Function(InvoiceDoc doc) show) async {
+  // Nothing on this screen shows the invoices or the ledger, and a
+  // list nobody listens to does not load: its reader waits for ever.
+  // Invoices & Receipts has both open under its editor.
+  final lists = [
+    ref.listenManual(invoicesProvider, (_, _) {}),
+    ref.listenManual(finTxnsProvider, (_, _) {}),
+  ];
+  try {
+    final doc = (await ref.read(invoicesProvider.future))
+        .where((d) => d.number == number)
+        .firstOrNull;
+    return doc == null ? null : await show(doc);
+  } finally {
+    for (final l in lists) {
+      l.close();
+    }
+  }
+}
+
+/// Opens invoice [number] in its editor the way Invoices & Receipts does:
+/// true when it was saved there, null when it is not to be found.
+Future<bool?> _invoiceEditor(
+        BuildContext context, WidgetRef ref, String number) =>
+    _withInvoice(ref, number, (doc) async {
+      var saved = false;
+      if (!context.mounted) return saved;
+      await showInvoiceEditor(context, ProviderScope.containerOf(context),
+          existing: doc,
+          partyType: doc.partyType,
+          onSaved: (_) async => saved = true);
+      return saved;
+    });
+
+/// "Reverse posting?": what goes out with it and what stays, with the
+/// sums the list knows, and the reason. Gives the reason back.
+class _ReverseDialog extends StatefulWidget {
+  const _ReverseDialog({required this.rows, required this.costs});
+
+  /// Every row of the invoice.
+  final List<PostingRow> rows;
+
+  /// Opens the invoice's Costs and vendors; null when it has no such
+  /// invoice.
+  final Future<bool?> Function(BuildContext context) costs;
+
+  @override
+  State<_ReverseDialog> createState() => _ReverseDialogState();
+}
+
+class _ReverseDialogState extends State<_ReverseDialog> {
+  final _reason = TextEditingController();
+  bool _notFound = false;
+  String get _why => _reason.text.trim();
+  bool get _ready => _why.length >= 4;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  /// "Taken out with it: 2 vendor bills, PKR 240,000 (…)."; '' when the
+  /// posting raised none.
+  String get _bills {
+    final bills = <String>{}, owed = <String, num>{};
+    for (final r in widget.rows) {
+      if (r.costBill.isEmpty) continue;
+      bills.add(r.costBill);
+      owed.update(r.costVendor, (a) => a + r.costPkr,
+          ifAbsent: () => r.costPkr);
+    }
+    if (bills.isEmpty) return '';
+    final one = owed.length == 1;
+    return 'Taken out with it: ${bills.length} vendor '
+        'bill${bills.length == 1 ? '' : 's'}, '
+        '${moneyPkr(owed.values.fold<num>(0, (a, v) => a + v))} (${[
+      for (final e in owed.entries)
+        one ? e.key : '${e.key} ${moneyPkr(e.value)}',
+    ].join(', ')}).';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows, first = rows.first;
+    final total = rows.fold<num>(0, (a, r) => a + r.salePkr);
+    final small = AppType.bodySmall(color: cc.textPrimary);
+    Widget says(String key, String words, [TextStyle? style]) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(words, key: ValueKey(key), style: style ?? small));
+    return AlertDialog(
+      title: Text('Reverse posting ${first.invoice}?'),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  '${rows.length} row${rows.length == 1 ? '' : 's'}, '
+                  '${moneyPkr(total)}, ${first.agentName}. The invoice '
+                  'is cancelled, its sale leaves the agent\'s '
+                  'account, and the rows go back to Allocated so '
+                  'they can be corrected and posted again. Nothing '
+                  'is deleted.',
+                  key: const ValueKey('posting-reverse-summary')),
+              if (_bills.isNotEmpty)
+                says('posting-reverse-bills', _bills,
+                    small.copyWith(fontWeight: FontWeight.w700)),
+              says(
+                  'posting-reverse-stays',
+                  'Not taken out: a cost entered on this invoice in Costs '
+                      'and vendors. It stays on the vendor\'s account. If '
+                      'it is not owed any more, take it out there first.'),
+              TextButton.icon(
+                key: const ValueKey('posting-reverse-costs'),
+                onPressed: () async {
+                  final found = await widget.costs(context);
+                  if (mounted) setState(() => _notFound = found == null);
+                },
+                icon: const Icon(Icons.price_change_outlined, size: 16),
+                label: const Text('Costs and vendors'),
+              ),
+              if (_notFound)
+                Text('Invoice ${first.invoice} was not found.',
+                    style: AppType.bodySmall(color: cc.error)),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('posting-reverse-reason'),
+                controller: _reason,
+                autofocus: true,
+                decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Reason *',
+                    helperText:
+                        _ready ? null : 'Write the reason (4 letters or more)'),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) =>
+                    _ready ? Navigator.pop(context, _why) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+            key: const ValueKey('posting-reverse-confirm'),
+            onPressed: _ready ? () => Navigator.pop(context, _why) : null,
+            child: const Text('Reverse posting')),
+      ],
+    );
+  }
 }
 
 /// What a save in an entry's window did: the words for it ('' when the

@@ -68,6 +68,7 @@ class PostingFrame extends Desk {
       bool night = false,
       bool profit = false,
       double pixels = 1,
+      List<InvoiceDoc> invoices = const [],
       Future<PickedTravellerFile?> Function()? file}) async {
     await t.runAsync(loadConsoleFonts);
     t.view.physicalSize = size * pixels;
@@ -94,8 +95,7 @@ class PostingFrame extends Desk {
             perms: {'view': true, 'post': true, 'parties': true})),
         finTxnsProvider.overrideWith((_) => Stream.value(const <FinTxn>[])),
         partiesProvider.overrideWith((_) => Stream.value(const <Party>[])),
-        invoicesProvider
-            .overrideWith((_) => Stream.value(const <InvoiceDoc>[])),
+        invoicesProvider.overrideWith((_) => Stream.value(invoices)),
         finAccountsProvider
             .overrideWith((_) => Stream.value(const <FinAccount>[])),
         myBookingsProvider.overrideWithValue(const []),
