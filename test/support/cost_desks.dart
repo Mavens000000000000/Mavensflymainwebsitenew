@@ -67,7 +67,10 @@ late Desk acting;
 
 /// One person at one console. A desk that neither approves nor voids is a
 /// clerk; the CEO may do everything; a department head may void but not
-/// approve, and edits entries.
+/// approve, and edits entries. Every desk but the CEO is an accounts
+/// member with a permission map of its own: without [invoicesView] the
+/// rules refuse it the read of an invoice, as they do a map trimmed by
+/// hand, while they judge its cost entries by that invoice all the same.
 class Desk {
   Desk(
     this.name, {
@@ -75,12 +78,14 @@ class Desk {
     this.voids = true,
     this.ceo = false,
     this.head = false,
+    this.invoicesView = false,
   });
   final String name;
   final bool approves;
   final bool voids;
   final bool ceo;
   final bool head;
+  final bool invoicesView;
   late final key = ValueKey('desk-$name');
 
   /// True while the list behind this desk's screens lags.
@@ -105,10 +110,11 @@ class Desk {
           department: Department.accounts,
           role: head ? 'deptAdmin' : 'staff',
           enabled: true,
-          perms: const {
+          perms: {
             'accounts.view': true,
             'accounts.post': true,
             'accounts.costing': true,
+            if (invoicesView) 'invoices.view': true,
           },
           permsConfigured: true,
         );
@@ -196,7 +202,12 @@ List<String> notes() => [
 /// firestore.rules, match /finTxns/{id}, in Dart: a closed month takes no
 /// new, changed or voided entry; an entry's department agrees with its
 /// invoice's; only an approver changes `approved`, only a voider `voided`.
+/// And match /invoices/{id}: read only with invoices.view (the CEO always).
 void houseRules() {
+  store.refuseRead = (path) =>
+      path.startsWith('invoices/') && !acting.ceo && !acting.invoicesView
+      ? 'permission-denied'
+      : null;
   store.refuse = (path, was, now, stored) {
     if (!path.startsWith('finTxns/')) return null;
     final books = stored('settings/books');
@@ -254,8 +265,10 @@ void fromBefore() {
   store.changes.add(null);
 }
 
+/// The repository of a desk: its notes to the activity log carry the
+/// desk's own name, so a test can read them back ([notes]).
 class _Repo extends AdminRepo {
-  _Repo() : super(null);
+  _Repo(Desk d) : super(d.me);
 }
 
 class _Fx extends FxApi {
@@ -272,7 +285,7 @@ Widget _console(Desk d) => SizedBox(
     data: const MediaQueryData(size: Size(1440, 1900)),
     child: ProviderScope(
       overrides: [
-        adminRepoProvider.overrideWithValue(_Repo()),
+        adminRepoProvider.overrideWithValue(_Repo(d)),
         staffSelfProvider.overrideWith((ref) => Stream.value(d.me)),
         finPermsProvider.overrideWith((ref) => d.perms),
         finAccountsProvider.overrideWith(

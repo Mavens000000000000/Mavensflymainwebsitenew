@@ -23,6 +23,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/features/admin/cost_register.dart'
+    show ledgerRefusedWords;
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 
 import 'support/cost_desks.dart';
@@ -79,7 +81,10 @@ void main() {
         expect(
           await answer(t, ceo, 'Approve'),
           'Approve voucher $_n-COST-2? / Vendor Bill of Rs 250,000 will count '
-          'in balances and reports. The vendor is owed Rs 250,000 more. / '
+          'in balances and reports. The vendor is owed Rs 250,000 more. '
+          '$_n-COST-1 and $_n-COST-1-REV, which cancels it, both wait for '
+          'approval and are left as they are: $_n-COST-1 cannot be approved '
+          'now, for its month is closed. The two count nowhere. / '
           'Cancel / Approve',
         );
         expect(told(t, ceo), 'Voucher $_n-COST-2 approved.');
@@ -407,6 +412,128 @@ void main() {
       expect(told(t, ceo), 'Voucher $_n-COST-2 approved.');
       expect(entries(), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
       expect(owed(), 250000);
+    });
+
+    // The way out the refusal names, as worded: the department back, the
+    // cancellation approved alone (the new bill carries the other
+    // department, so it is left waiting and counts nowhere, and the
+    // question says so), the department forward again, the new bill
+    // approved in its own department.
+    testWidgets('the way out: department back, COST-1-REV approved alone; '
+        'department forward, COST-2 approved', (t) async {
+      await removedThenMoved(t);
+      await costsWindow(t, clerk, moved);
+      await fill(t, clerk, 'cost-line-0', '250000');
+      await press(t, clerk, 'cost-post');
+      await yes(t, clerk);
+      expect(entries(), ['COST-1', 'COST-1-REV waits', 'COST-2 waits']);
+      invoice('0001', [visa('ZZ Test One')]);
+      store.changes.add(null);
+      await settle(t);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-approve-$_n-COST-1-REV');
+      expect(
+        await answer(t, ceo, 'Approve'),
+        'Approve voucher $_n-COST-1-REV? / $_n-COST-1-REV, which cancels '
+        '$_n-COST-1, Rs 240,000, will count in balances and reports. The '
+        'vendor is owed Rs 240,000 less. $_n-COST-2, Rs 250,000, is left '
+        'waiting: it cannot be approved now, for the invoice has moved to '
+        'another department since it was entered. / Cancel / Approve',
+      );
+      expect(told(t, ceo), 'Voucher $_n-COST-1-REV approved.');
+      expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2 waits']);
+      expect(owed(), 0);
+      invoice('0001', [visa('ZZ Test One')], dept: 'umrah');
+      store.changes.add(null);
+      await settle(t);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-approve-$_n-COST-2');
+      await answer(t, ceo, 'Approve');
+      expect(told(t, ceo), 'Voucher $_n-COST-2 approved.');
+      expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
+      expect(owed(), 250000);
+    });
+  });
+
+  // An accounts approver whose permission map was trimmed by hand lacks
+  // invoices.view: the rules refuse it the read of the invoice, and judge
+  // its cost entries by the invoice's department all the same. The
+  // register then takes the department from the console's list of
+  // invoices, else from the cost entries of the invoice (the newest bill
+  // carries the current one), and says in the bar when it could not be
+  // told beforehand. Before this repair the denial was swallowed, nothing
+  // was locked, and that login got the generic refusal and could never
+  // approve the new bill.
+  group('an approver whose account may not read the invoice', () {
+    late InvoiceDoc inv, moved;
+    late Desk approver;
+    Future<void> removedThenMoved(WidgetTester t, {bool counted = true}) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000, approved: counted);
+      houseRules();
+      clerk = Desk('clerk', approves: false, voids: false);
+      approver = Desk('approver', voids: false);
+      await office(t, [clerk, approver]);
+      await costsWindow(t, clerk, inv);
+      await remove(t, clerk, 'cost-line-remove-0');
+      moved = invoice('0001', [visa('ZZ Test One')], dept: 'umrah');
+      store.changes.add(null);
+      await settle(t);
+    }
+
+    Future<void> enteredAnew(WidgetTester t) async {
+      await costsWindow(t, clerk, moved);
+      await fill(t, clerk, 'cost-line-0', '250000');
+      await press(t, clerk, 'cost-post');
+      await yes(t, clerk);
+    }
+
+    testWidgets('the removed cost counts: refused in words, as the CEO is', (
+      t,
+    ) async {
+      await removedThenMoved(t);
+      await enteredAnew(t);
+      expect(entries(), ['COST-1', 'COST-1-REV waits', 'COST-2 waits']);
+      await register(t, approver);
+      await press(t, approver, 'voucher-approve-$_n-COST-2');
+      expect(question(t, approver), '');
+      expect(told(t, approver), _movedWords('Rs'));
+      expect(entries(), ['COST-1', 'COST-1-REV waits', 'COST-2 waits']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('the removed cost had waited: the new bill is approved alone', (
+      t,
+    ) async {
+      await removedThenMoved(t, counted: false);
+      await enteredAnew(t);
+      expect(entries(), ['COST-1 waits', 'COST-1-REV waits', 'COST-2 waits']);
+      await register(t, approver);
+      await press(t, approver, 'voucher-approve-$_n-COST-2');
+      expect(
+        await answer(t, approver, 'Approve'),
+        startsWith('Approve voucher $_n-COST-2?'),
+      );
+      expect(told(t, approver), 'Voucher $_n-COST-2 approved.');
+      expect(entries(), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
+      expect(owed(), 250000);
+    });
+
+    // No bill carries the new department, so nothing tells that the
+    // invoice has moved: the rules refuse, and the bar says that the
+    // invoice could not be read beforehand.
+    testWidgets('nothing tells of the move: the rules refuse, and the bar '
+        'says the invoice could not be read', (t) async {
+      await removedThenMoved(t);
+      await register(t, approver);
+      await press(t, approver, 'voucher-approve-$_n-COST-1-REV');
+      expect(
+        await answer(t, approver, 'Approve'),
+        startsWith('Approve voucher $_n-COST-1-REV?'),
+      );
+      expect(told(t, approver), ledgerRefusedWords(unread: true));
+      expect(entries(), ['COST-1', 'COST-1-REV waits']);
+      expect(owed(), 240000);
     });
   });
 

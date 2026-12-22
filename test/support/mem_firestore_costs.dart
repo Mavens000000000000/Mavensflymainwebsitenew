@@ -95,6 +95,13 @@ class MemStore {
   /// again from the start, as the database does it.
   Future<void> Function()? meanwhile;
 
+  /// Why a plain read of the document at [path] is refused, as a Firestore
+  /// error code, or null. The rules refuse some reads to some accounts (an
+  /// invoice to an accounts member whose permission map lacks
+  /// invoices.view) while they judge that account's writes by the very
+  /// document. Queries and the reads inside a transaction are not asked.
+  String? Function(String path)? refuseRead;
+
   /// An error thrown in the body of a transaction comes back on the web
   /// without its type and its words.
   bool asOnTheWeb = false;
@@ -107,6 +114,7 @@ class MemStore {
     blocks = null;
     refuse = null;
     meanwhile = null;
+    refuseRead = null;
     asOnTheWeb = false;
   }
 
@@ -254,8 +262,13 @@ class _Doc extends DocumentReferencePlatform {
   final _Fs fs;
   @override
   Future<DocumentSnapshotPlatform> get(
-          [GetOptions options = const GetOptions()]) async =>
-      _snap(fs, path);
+      [GetOptions options = const GetOptions()]) async {
+    final why = fs.store.refuseRead?.call(path);
+    if (why != null) {
+      throw FirebaseException(plugin: 'fake', code: why, message: path);
+    }
+    return _snap(fs, path);
+  }
 
   @override
   Stream<DocumentSnapshotPlatform> snapshots(

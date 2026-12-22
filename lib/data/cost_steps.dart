@@ -10,7 +10,7 @@
 /// Vouchers register (cost_register.dart) do.
 library;
 
-import '../core/utils/format.dart' show moneyPkr;
+import '../core/utils/format.dart' show money2, moneyPkr;
 import 'invoice_costs.dart';
 import 'models/finance_models.dart';
 
@@ -30,6 +30,27 @@ String? costBillRef(FinTxn t) {
 /// Where the references of the costs of [billRef]'s invoice begin.
 String costPrefixOf(String billRef) =>
     billRef.substring(0, billRef.lastIndexOf('-COST-') + '-COST-'.length);
+
+/// The department the invoice has now, as far as its cost entries tell it.
+/// Every bill carries the department the invoice had when it was written
+/// (the ledger takes no other), so where the bills of one invoice disagree
+/// the newest one carries the current department. Null when they agree:
+/// then nothing in the entries says whether the invoice has moved since.
+/// For a desk whose account may not read the invoice itself.
+String? deptOfNewestBill(Iterable<FinTxn> txns) {
+  FinTxn? newest;
+  final depts = <String?>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.bill || costBillRef(t) == null) continue;
+    depts.add(t.dept);
+    if (newest == null || _costNumber(t) > _costNumber(newest)) newest = t;
+  }
+  return depts.length > 1 ? newest!.dept : null;
+}
+
+/// The n of `<invoice>-COST-<n>`; bills are numbered as they are written.
+int _costNumber(FinTxn t) =>
+    int.tryParse(t.refNo.substring(t.refNo.lastIndexOf('-') + 1)) ?? 0;
 
 /// One cost: its bill, and the entry that cancelled it. Either may be
 /// voided.
@@ -301,6 +322,23 @@ String cannotApproveWords(FinTxn stuck, CostLocked why,
         '${money(cancels.amountPkr)}, which the vendor is owed until then.'}'
     ' ${why.wayOut}, then approve ${stuck.refNo}. Nothing was changed.';
 
+/// Why the bill of [c] and the entry that cancels it cannot come to count
+/// together, or null: the sum or the vendor of the one differs from the
+/// other's (the register's one-row editor changes an entry alone), so the
+/// two would not cancel out and the vendor would be owed the difference.
+String? unequalWords(CostEntries c, {String Function(num) money = moneyPkr}) {
+  final back = c.back;
+  if (back == null) return null;
+  final sum = money2(back.amountPkr) != money2(c.bill.amountPkr);
+  final vendor = back.partyId != c.bill.partyId;
+  if (!sum && !vendor) return null;
+  return '${back.refNo} cancels ${c.bill.refNo} by ${money(back.amountPkr)}, '
+      'but ${c.bill.refNo} is ${money(c.bill.amountPkr)}'
+      '${vendor ? ', to another vendor,' : ''} now, so the two would not '
+      'cancel out. Edit one of them so that they agree, or void both and '
+      'enter the cost anew. Nothing was changed.';
+}
+
 /// A cost and the entry that cancels it both wait, and [stuck], one of the
 /// two, cannot be approved now: as they stand they count nowhere.
 String _pairStuckWords(CostEntries c, FinTxn stuck, CostLocked why) =>
@@ -332,6 +370,9 @@ String _stillCountsWords(CostEntries next, CostEntries gone) {
     {CostLock? locked, String Function(num) money = moneyPkr}) {
   final approves = <FinTxn>[];
   for (final c in settledWith(entry, txns)) {
+    // Approved along, the two must cancel out.
+    final unequal = unequalWords(c, money: money);
+    if (unequal != null) return (approves: const [], refused: unequal);
     final stuck = _stuckOf(c, locked);
     if (stuck == null) {
       approves.addAll(c.waiting);
@@ -360,17 +401,27 @@ String _stillCountsWords(CostEntries next, CostEntries gone) {
 /// One entry of the ledger and what becomes of it; null is left as it is.
 typedef CostChange = ({FinTxn entry, bool? approved, bool? voided});
 
+/// A cost a step leaves as it is: [stuck], which waits, cannot be approved
+/// now ([why]), and what waits of the cost counts nowhere until it can.
+typedef CostLeft = ({CostEntries cost, FinTxn stuck, CostLocked why});
+
 /// What one press in the Vouchers register does to the entries of a cost.
 class CostStep {
-  const CostStep(this.changes, {this.costs = const []}) : refused = '';
+  const CostStep(this.changes, {this.costs = const [], this.left = const []})
+      : refused = '';
   const CostStep.refused(this.refused)
       : changes = const [],
-        costs = const [];
+        costs = const [],
+        left = const [];
 
   final List<CostChange> changes;
 
   /// The costs that belong together here, the one that was pressed first.
   final List<CostEntries> costs;
+
+  /// The costs that belong here too but are left as they are, so that the
+  /// question can name them.
+  final List<CostLeft> left;
 
   /// Why nothing can be done, or ''.
   final String refused;
@@ -409,10 +460,12 @@ class CostStep {
 ///
 /// [locked] says of an entry that the ledger takes no change of it any
 /// more: its month is closed, or the invoice has moved to another
-/// department. A bill and the entry that cancels it which both still wait
-/// come to nothing, so another cost's step leaves them as they are; pressed
-/// themselves, they are refused with the reason. A bill that counts and
-/// cannot be cancelled is refused with the reason and the way out.
+/// department. What waits of another cost and cannot be changed is left as
+/// it is, for it counts nowhere: a bill and the entry that cancels it which
+/// both still wait, and a later bill that waits and would only have gone
+/// along (its own approval is refused by name until the ledger takes it).
+/// Pressed themselves, they are refused with the reason. A bill that counts
+/// and cannot be cancelled is refused with the reason and the way out.
 CostStep approvalOf(FinTxn t, List<FinTxn> txns,
     {CostLock? locked, String Function(num) money = moneyPkr}) {
   if (!_inLedger(t, txns)) return _goneFromLedger(t);
@@ -427,6 +480,7 @@ CostStep approvalOf(FinTxn t, List<FinTxn> txns,
   if (_same(t, txns)!.approved) return _waitsNoMore(t);
   final one = _oneWith(own, costs);
   final changes = <CostChange>[];
+  final left = <CostLeft>[];
   for (final c in one) {
     // A cost that stood beside the one pressed is another cost.
     final other = c != own &&
@@ -435,10 +489,13 @@ CostStep approvalOf(FinTxn t, List<FinTxn> txns,
     if (other) continue;
     final stuck = _stuckOf(c, locked);
     if (stuck != null) {
-      // Both halves wait and cannot be changed: they count nowhere, and the
-      // step of another cost leaves them as they are.
-      if (c != own && c.takenBack && !c.bill.approved) continue;
       final (x, why) = stuck;
+      // Its bill waits and cannot be changed: nothing of it counts, and the
+      // step of another cost leaves it as it is.
+      if (c != own && !c.bill.approved) {
+        left.add((cost: c, stuck: x, why: why));
+        continue;
+      }
       return CostStep.refused(c.waiting.length == 2
           ? _pairStuckWords(c, x, why)
           : cannotApproveWords(x, why,
@@ -448,6 +505,18 @@ CostStep approvalOf(FinTxn t, List<FinTxn> txns,
     }
     for (final x in c.waiting) {
       changes.add((entry: x, approved: true, voided: null));
+    }
+  }
+  // A bill and the entry that cancels it, approved together, must cancel
+  // out: one of them may have been edited alone since.
+  bool touched(FinTxn x) => changes.any((y) => y.entry.id == x.id);
+  for (final c in one) {
+    if (c.takenBack &&
+        (touched(c.bill) || touched(c.back!)) &&
+        (c.bill.approved || touched(c.bill)) &&
+        (c.back!.approved || touched(c.back!))) {
+      final unequal = unequalWords(c, money: money);
+      if (unequal != null) return CostStep.refused(unequal);
     }
   }
   // A bill never comes to count beside the one whose place it took.
@@ -462,7 +531,7 @@ CostStep approvalOf(FinTxn t, List<FinTxn> txns,
     }
   }
   return changes.any((c) => c.entry.id == t.id)
-      ? CostStep(changes, costs: costs)
+      ? CostStep(changes, costs: costs, left: left)
       : _waitsNoMore(t);
 }
 
@@ -486,7 +555,8 @@ CostStep voidingOf(FinTxn t, List<FinTxn> txns) {
 /// Bringing [t] back. An entry that cancels a bill comes with that bill
 /// when both are voided; a bill that was cancelled comes with the entry
 /// that did it, unless [alone]: then it is owed again.
-CostStep unvoidingOf(FinTxn t, List<FinTxn> txns, {bool alone = false}) {
+CostStep unvoidingOf(FinTxn t, List<FinTxn> txns,
+    {bool alone = false, String Function(num) money = moneyPkr}) {
   if (!_inLedger(t, txns)) return _goneFromLedger(t);
   final ref = costBillRef(t)!;
   final costs = costsWith(ref, txns);
@@ -504,6 +574,13 @@ CostStep unvoidingOf(FinTxn t, List<FinTxn> txns, {bool alone = false}) {
   final counts = back != null &&
       back.approved &&
       (!back.voided || coming.contains(back));
+  // Brought back to count against each other, the two must cancel out.
+  final billCounts = (bill.approved || counts) &&
+      (!bill.voided || coming.contains(bill));
+  if (counts && billCounts) {
+    final unequal = unequalWords(own, money: money);
+    if (unequal != null) return CostStep.refused(unequal);
+  }
   return CostStep([
     for (final x in {...coming, if (counts && !bill.approved) bill})
       (

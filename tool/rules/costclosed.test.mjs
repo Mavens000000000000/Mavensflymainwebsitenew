@@ -19,6 +19,11 @@
  *   5. a desk that may void but not approve: an un-void that approves the
  *      bill along is refused, an un-void alone is taken
  *   6. the month reopened: the cancellation of 30 November is taken
+ *   7. the invoice itself: an accounts approver whose permission map lacks
+ *      invoices.view may not read it, while the rules judge its writes by
+ *      it; a member with the department's default permissions may. So the
+ *      register takes the department from elsewhere when the read is
+ *      refused (cost_register.dart, _lockFor)
  *
  * Made-up names only. Run under the emulator like the other rigs.
  */
@@ -28,7 +33,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { deleteDoc, doc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-costclosed',
@@ -81,6 +86,16 @@ await env.withSecurityRulesDisabled(async (ctx) => {
       admin: false, enabled: true, role: 'custom', perms,
     });
   }
+  // An accounts member with the department's default permissions, which
+  // hold invoices.view.
+  await setDoc(doc(db, 'staff/viewer@example.test'), {
+    email: 'viewer@example.test', name: 'viewer', department: 'accounts', enabled: true,
+    role: 'staff', permsConfigured: true,
+    perms: { 'accounts.view': true, 'accounts.post': true, 'accounts.costing': true, 'invoices.view': true },
+  });
+  await setDoc(doc(db, 'financeUsers/viewer@example.test'), {
+    admin: false, enabled: true, role: 'custom', perms: { view: true, post: true, approve: true },
+  });
   // Accounts closed November on 1 December.
   await setDoc(doc(db, 'settings/books'), {
     closedThrough: '2026-11', closedUntilIso: '2026-11-30T19:00:00.000Z',
@@ -159,6 +174,14 @@ console.log('\n6. the month reopened');
 await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'settings/books')));
 await check('COST-1-REV (30 November) approved once November is open again: taken', () =>
   assertSucceeds(updateDoc(doc(approver, `finTxns/${n}-COST-1-REV`), { approved: true })));
+
+console.log('\n7. the invoice itself: who may read it');
+await check('an accounts approver whose permission map lacks invoices.view: refused', () =>
+  assertFails(getDoc(doc(approver, 'invoices/id-1'))));
+await check('an accounts member with the department\'s default permissions: taken', () =>
+  assertSucceeds(getDoc(doc(as('viewer@example.test'), 'invoices/id-1'))));
+await check('the books, which every staff member reads: taken', () =>
+  assertSucceeds(getDoc(doc(approver, 'settings/books'))));
 
 await env.cleanup();
 console.log(`\n${pass} passed, ${fail} failed`);
