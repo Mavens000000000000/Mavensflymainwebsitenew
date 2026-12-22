@@ -231,16 +231,26 @@ class AccountsQueueDialog extends StatelessWidget {
         ),
       );
     }
-    return Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 980),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          header,
-          const Divider(height: 1),
-          Flexible(child: child),
-        ]),
+    return Stack(children: [
+      Dialog(
+        insetPadding: const EdgeInsets.all(AppSpace.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            header,
+            const Divider(height: 1),
+            Flexible(child: child),
+          ]),
+        ),
       ),
-    );
+      // The same here, in front of the window: "Invoice … was NOT
+      // posted" stood on the dashboard, dimmed and under the window. An
+      // empty, see-through Scaffold that every touch goes through, to
+      // the window and to the page beside it (a tap there closes).
+      const Positioned.fill(
+        child: IgnorePointer(
+            child: Scaffold(backgroundColor: Colors.transparent)),
+      ),
+    ]);
   }
 }

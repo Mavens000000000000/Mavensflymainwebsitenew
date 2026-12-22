@@ -57,6 +57,7 @@ import 'package:mavensfly/features/admin/console_help.dart';
 import 'package:mavensfly/features/admin/dashboard/accounts_queue.dart';
 import 'package:mavensfly/features/admin/department_records_card.dart';
 import 'package:mavensfly/features/admin/erase_data_card.dart';
+import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/staff_access_problem.dart';
@@ -333,6 +334,9 @@ _overrides(StaffMember? me,
         {List<ConfirmedBooking> bookings = const [],
         List<InvoiceDoc> invoices = const []}) =>
     [
+      // Accounts presses Post while the connection is down.
+      invoicePosterProvider.overrideWithValue(
+          (doc) async => throw StateError('no connection')),
       staffSelfProvider.overrideWith((ref) => Stream.value(me)),
       // The sample list minus the record that carries an owner's real
       // address: nothing real goes into a picture.
@@ -571,6 +575,23 @@ bool _cut(WidgetTester t, Object text) => t
     .renderObject<RenderParagraph>(
         text is Finder ? text : find.text(text as String))
     .didExceedMaxLines;
+
+/// The colour the picture shows at [at], read from what is painted: a
+/// message under a window, or dimmed behind one, has another colour than
+/// its own there.
+Future<Color> _painted(WidgetTester t, Offset at) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')));
+  late Color colour;
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = (await image.toByteData())!;
+    final i = 4 * (at.dy.floor() * image.width + at.dx.floor());
+    colour = Color.fromARGB(bytes.getUint8(i + 3), bytes.getUint8(i),
+        bytes.getUint8(i + 1), bytes.getUint8(i + 2));
+  });
+  return colour;
+}
 
 const _widths = [1280.0, 390.0, 360.0];
 double _height(double width) => width > 600 ? 800 : (width > 380 ? 844 : 800);
@@ -909,6 +930,54 @@ void main() {
           await _settle(t);
           expect(find.byType(AccountsQueueDialog), findsNothing);
         }
+      });
+
+      // A refusal must be seen. It stood on the dashboard, dimmed and
+      // under the window, and the clerk thought the invoice was posted.
+      testWidgets('"was NOT posted" is said in front of the queue at $w',
+          (t) async {
+        final h = w > 600 ? 650.0 : 664.0;
+        _window(t, w, h);
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant,
+            invoices: _unposted(10)));
+        await _settle(t);
+        final tile = find.byKey(const ValueKey('accounts-queue-ledger'));
+        await t.ensureVisible(tile);
+        await _settle(t);
+        await t.tap(tile);
+        await _settle(t);
+        final post = find.widgetWithText(OutlinedButton, 'Post to ledger');
+        await t.tap(post.first);
+        await _settle(t);
+        final sure = find.widgetWithText(FilledButton, 'Post to ledger');
+        await t.tap(sure);
+        await _settle(t);
+        await _settle(t);
+        await _shot(t, 'accounts-queue-refused', w);
+        final message = find.descendant(
+            of: find.byType(AccountsQueueDialog),
+            matching: find.byType(SnackBar));
+        final words = t.getRect(find.descendant(
+            of: message,
+            matching: find.textContaining('0001 was NOT posted. Check your')));
+        // Its own red at the middle of the window: nothing over it and
+        // nothing dimming it.
+        expect(await _painted(t, Offset(w / 2, words.top - 4)), cc.error,
+            reason: 'the message is covered or dimmed at $w');
+        // The window goes on working under it.
+        await t.tap(post.at(1));
+        await _settle(t);
+        expect(sure, findsOneWidget, reason: 'Post cannot be pressed');
+        await t.tap(find.text('Cancel'));
+        await _settle(t);
+        // A tap beside the window still closes it.
+        await t.tapAt(Offset(6, h / 2));
+        await _settle(t);
+        expect(find.byType(AccountsQueueDialog), findsNothing);
+        _check(t, 'accounts-queue-refused-$w');
+        await t.pump(const Duration(seconds: 6));
       });
 
       // 7 of 12 could be pressed on a laptop: the list ran out of the
