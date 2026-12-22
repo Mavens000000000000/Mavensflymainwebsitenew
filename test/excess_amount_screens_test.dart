@@ -203,8 +203,9 @@ void main() {
       final b = ExcessBooks();
       b.repo.refuses = null;
       const why = '$kInv cannot be deleted yet: Rs 150,000 from $kOnAccount '
-          'is applied to it with Excess Amount. Take it off first (press the '
-          'line Applied with Excess Amount, then Take off), then delete.';
+          'is applied to it with Excess Amount. Take it off first: open '
+          'Invoices, press the row of $kInv (not Open), then the line '
+          "'Applied with Excess Amount', then Take off. Then delete.";
       await pumpConsole(
           t,
           b,
@@ -769,8 +770,9 @@ void main() {
         expect(
             find.text('Paid cannot be less than Rs 150,000: that money was '
                 'applied to this invoice with Excess Amount ($kOnAccount). To '
-                'take it off, open the invoice in Invoices, press the line '
-                'Applied with Excess Amount, then Take off.'),
+                "take it off, open Invoices, press the invoice's row (not "
+                "Open), then the line 'Applied with Excess Amount', then Take "
+                'off.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
         // The applied money itself is enough.
@@ -797,7 +799,8 @@ void main() {
             find.text('Paid on $kInv changed while this invoice was open '
                 '(Rs 250,000 when it was opened, Rs 100,000 now), for example '
                 'by Excess Amount, Take off or a payment. Nothing was saved. '
-                'Close the invoice and open it again.'),
+                'If you did not change Paid, set it to Rs 100,000 and save; '
+                'otherwise close the invoice and open it again.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
       });
@@ -813,7 +816,7 @@ void main() {
         await save(t);
         expect(
             find.text('$kInv was cancelled while this copy was open. Nothing '
-                'was saved.'),
+                'was saved. Close this window.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
       });
@@ -833,10 +836,10 @@ void main() {
             find.text('Paid on $kInv cannot be raised yet: it does not count '
                 'the money applied with Excess Amount (Rs 150,000 from '
                 '$kOnAccount), so what is typed here would not reach the '
-                'ledger. Take that money off first: open the invoice in '
-                'Invoices, press the line Applied with Excess Amount, then '
-                'Take off. Then record what was received with Receive '
-                'payment.'),
+                'ledger. Take that money off first: open Invoices, press the '
+                "row of $kInv (not Open), then the line 'Applied with Excess "
+                "Amount', then Take off. Then record what was received with "
+                'Receive payment.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
         await typePaid(t, '100,000');

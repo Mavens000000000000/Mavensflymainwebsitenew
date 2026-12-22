@@ -130,6 +130,13 @@ void main() {
           expect(typed(t, 'combined-reference'), 'HBL-22');
           expect(typed(t, 'combined-remarks'), 'cheque handed over by Bilal');
           expect(key('combined-date'), findsOneWidget);
+          debugPrint(
+            'COMBINED REFUSED ${size.width.round()} px: the reason at '
+            '${t.getRect(key('entry-shell-error'))}, the amount box at '
+            '${t.getRect(key('combined-amount'))}, the date at '
+            '${t.getRect(key('combined-date'))}, Post payment at '
+            '${t.getRect(key('combined-post'))}',
+          );
           expect(
             find.text('Not posted yet'),
             findsNothing,
@@ -217,6 +224,11 @@ void main() {
         expect(find.text('Posted'), findsOneWidget);
         expect(find.text('Not posted yet'), findsOneWidget);
         expect(bank(), 300000);
+        debugPrint(
+          'COMBINED HALF-POSTED ${size.width.round()} px: the words at '
+          '${t.getRect(key('entry-shell-error'))}, Post payment at '
+          '${t.getRect(key('combined-post'))}',
+        );
 
         await press(t, key('combined-post'));
         final second = error(t);

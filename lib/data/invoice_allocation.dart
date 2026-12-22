@@ -62,9 +62,28 @@ bool isOldCreditNote(FinTxn t) {
 String excessLabel(FinTxn t) =>
     isOldCreditNote(t) ? 'Credit note' : t.voucher.label;
 
-/// The account an invoice belongs to: its saved agent account, else a
-/// party of the matching kind with the same name.
-Party? partyForInvoice(InvoiceDoc invoice, List<Party> parties) {
+/// The account an invoice belongs to: the account its own sale entry
+/// stands on when the ledger ([txns]) is given and holds one, else its
+/// saved agent account, else a party of the matching kind with the same
+/// name.
+///
+/// The sale entry comes first because two customers can share a name
+/// (two "Bilal Ahmed"s with different phones): by the name alone the
+/// window offered, and applied, the other one's money. The receivable is
+/// where the sale was posted, so only that account's money can settle it.
+/// A sale that stands on an account not in [parties] names nobody: no
+/// money is offered rather than another's.
+Party? partyForInvoice(InvoiceDoc invoice, List<Party> parties,
+    {Iterable<FinTxn>? txns}) {
+  if (txns != null) {
+    final sale = saleEntryOf(invoice, txns);
+    if (sale != null) {
+      for (final p in parties) {
+        if (p.id == sale.partyId) return p;
+      }
+      return null;
+    }
+  }
   if (invoice.agentId.isNotEmpty) {
     for (final p in parties) {
       if (p.id == invoice.agentId) return p;
@@ -78,6 +97,20 @@ Party? partyForInvoice(InvoiceDoc invoice, List<Party> parties) {
   for (final p in parties) {
     if (p.type == wantType && names.contains(p.name.trim().toLowerCase())) {
       return p;
+    }
+  }
+  return null;
+}
+
+/// The live sale entry of [invoice] among [txns], or null: the one the
+/// console or the server posted for it, by its id or its number.
+FinTxn? saleEntryOf(InvoiceDoc invoice, Iterable<FinTxn> txns) {
+  for (final t in txns) {
+    if (t.voucher != VoucherType.sale || t.voided) continue;
+    if ((t.partyId ?? '').isEmpty) continue;
+    if ((invoice.id.isNotEmpty && t.invoiceId == invoice.id) ||
+        (invoice.number.isNotEmpty && t.refNo == invoice.number)) {
+      return t;
     }
   }
   return null;
@@ -120,6 +153,33 @@ List<ExcessSource> excessSources(Party party, List<FinTxn> txns) {
 num excessTotalPkr(Party party, List<FinTxn> txns) =>
     money2(excessSources(party, txns).fold<num>(0, (s, e) => s + e.remainingPkr));
 
+/// Money received on [party]'s account that waits for approval, oldest
+/// first: it is not in the balances yet, so it is not offered as Excess
+/// Amount, and the window says that it waits instead of claiming that
+/// everything is applied.
+List<FinTxn> waitingApprovalOf(Party party, List<FinTxn> txns) {
+  final out = <FinTxn>[];
+  for (final t in txns) {
+    if (t.voided || t.approved || t.partyId != party.id) continue;
+    if (partySignedAmount(party, t) >= 0) continue;
+    if (_alreadyInvoicePayment(t)) continue;
+    out.add(t);
+  }
+  out.sort((a, b) => a.date.compareTo(b.date));
+  return out;
+}
+
+/// `Rs 50,000 (MF-VCH-261221-000004) waits for approval and can be
+/// applied after that.` [waiting] is not empty.
+String waitingApprovalText(Party party, List<FinTxn> waiting) {
+  final parts = _list([
+    for (final t in waiting)
+      '${_rs(money2(-partySignedAmount(party, t)))} (${voucherName(t)})',
+  ]);
+  return '$parts ${waiting.length == 1 ? 'waits' : 'wait'} for approval and '
+      'can be applied after that.';
+}
+
 /// Why [amountPkr] of [source] may not be allocated to [invoice], or
 /// null. No double allocation, never more than the invoice owes.
 String? allocationError({
@@ -132,11 +192,11 @@ String? allocationError({
     return '${invoice.number} cannot take a payment.';
   }
   if (amountPkr > source.remainingPkr) {
-    return 'Only ${source.remainingPkr} is left unallocated on '
-        '${source.txn.refNo.isEmpty ? 'this voucher' : source.txn.refNo}.';
+    return 'Only ${_rs(source.remainingPkr)} is left unallocated on '
+        '${voucherName(source.txn)}.';
   }
   if (amountPkr > invoice.balancePkr) {
-    return '${invoice.number} only owes ${invoice.balancePkr}.';
+    return '${invoice.number} only owes ${_rs(invoice.balancePkr)}.';
   }
   return null;
 }
@@ -363,20 +423,24 @@ String _shares(List<OpenAllocation> open) => _list([
     ]);
 
 /// Why [t] cannot be voided yet, or its receipt deleted. [open] is not
-/// empty.
+/// empty. The way there is left out [beside] a button that opens it.
 String voidLockText(FinTxn t, List<OpenAllocation> open,
-    {bool delete = false}) {
+    {bool delete = false, bool beside = false}) {
   final one = open.length == 1;
   final what = one
       ? '${_rs(open.single.amountPkr)} of it is applied to invoice '
           '${open.single.invoiceNumber}'
       : _shares(open);
+  final way = beside
+      ? ''
+      : ' To take it off: '
+          '${_wayToTakeOff([t], invoiceNumber: one ? open.single.invoiceNumber : null)}.';
   return '${_capital(voucherName(t))} cannot be '
       '${delete ? 'deleted' : 'voided'} yet: $what with '
       'Excess Amount. Take it off ${one ? 'that invoice' : 'those invoices'} '
       'first, then ${delete ? 'delete' : 'void'} it. Otherwise the '
       'invoice${one ? '' : 's'} would keep showing money that was never '
-      'received.';
+      'received.$way';
 }
 
 /// Why [t] cannot be changed when the invoices it names could not be
@@ -386,16 +450,24 @@ String allocationsUnreadText(FinTxn t) =>
     'Amount, and the invoices it names could not be checked just now. Try '
     'again in a minute.';
 
-/// The way to Take off from an invoice: the side panel has a line for the
-/// money of every voucher applied to it, and the line opens the window.
-/// (The Excess Amount button is there only while money is waiting.)
-String _wayToTakeOff(Iterable<FinTxn> applied) {
+/// The way to Take off from an invoice, from the start: in Invoices the
+/// ROW of the invoice (not its Open button) opens the side panel, which
+/// has a line for the money of every voucher applied to it, and the line
+/// opens the window. The window behind Open has neither the line nor Take
+/// off, and the Excess Amount button is there only while money is
+/// waiting, so the way names the row. [invoiceNumber] when it is one
+/// invoice.
+String _wayToTakeOff(Iterable<FinTxn> applied, {String? invoiceNumber}) {
   final lines = {
     for (final t in applied)
-      '${t.voucher == VoucherType.receipt ? 'Applied' : 'Credited'} with '
-          'Excess Amount',
+      "'${t.voucher == VoucherType.receipt ? 'Applied' : 'Credited'} with "
+          "Excess Amount'",
   };
-  return 'press the line ${lines.join(' or ')}, then Take off';
+  final row = invoiceNumber == null
+      ? "the invoice's row"
+      : 'the row of $invoiceNumber';
+  return 'open Invoices, press $row (not Open), then the line '
+      '${lines.join(' or ')}, then Take off';
 }
 
 /// Why the amount of [t] cannot change yet. [open] is not empty. The way
@@ -409,7 +481,7 @@ String amountLockText(FinTxn t, List<OpenAllocation> open,
       : 'of ${voucherName(t)}, ${_shares(open)}';
   final way = beside
       ? ''
-      : ': open ${one ? 'it' : 'each one'} in Invoices, ${_wayToTakeOff([t])}';
+      : ': ${_wayToTakeOff([t], invoiceNumber: one ? open.single.invoiceNumber : null)}';
   return 'The amount cannot change yet: $what with Excess Amount. Take it '
       'off ${one ? 'that invoice' : 'those invoices'} first$way. The date '
       'and narration can still be changed.';
@@ -421,18 +493,16 @@ String paidFloorText(List<AppliedMoney> applied) =>
     'Paid cannot be less than ${_rs(appliedTotalPkr(applied))}: that money '
     'was applied to this invoice with Excess Amount '
     '(${_list([for (final a in applied) voucherName(a.txn)])}). To take it '
-    'off, open the invoice in Invoices, '
-    '${_wayToTakeOff([for (final a in applied) a.txn])}.';
+    'off, ${_wayToTakeOff([for (final a in applied) a.txn])}.';
 
 /// Why Paid cannot be typed up on [invoiceNumber] while it does not count
 /// the money applied to it. [applied] is not empty.
 String paidUncountedText(String invoiceNumber, List<AppliedMoney> applied) =>
     'Paid on $invoiceNumber cannot be raised yet: it does not count the '
     'money applied with Excess Amount (${_from(applied)}), so what is typed '
-    'here would not reach the ledger. Take that money off first: open the '
-    'invoice in Invoices, '
-    '${_wayToTakeOff([for (final a in applied) a.txn])}. Then record what '
-    'was received with Receive payment.';
+    'here would not reach the ledger. Take that money off first: '
+    '${_wayToTakeOff([for (final a in applied) a.txn], invoiceNumber: invoiceNumber)}. '
+    'Then record what was received with Receive payment.';
 
 /// Why Paid of [inv], the invoice as it stands, cannot be typed as
 /// [paidPkr], or null. It never goes below the money applied to the
@@ -470,8 +540,9 @@ String _from(List<AppliedMoney> applied) => _list([
 String deleteLockText(String invoiceNumber, List<AppliedMoney> applied) =>
     '$invoiceNumber cannot be deleted yet: ${_from(applied)} '
     '${applied.length == 1 ? 'is' : 'are'} applied to it with Excess Amount. '
-    'Take it off first (${_wayToTakeOff([for (final a in applied) a.txn])}), '
-    'then delete.';
+    'Take it off first: '
+    '${_wayToTakeOff([for (final a in applied) a.txn], invoiceNumber: invoiceNumber)}. '
+    'Then delete.';
 
 /// Why an invoice cannot move to another account yet: the money of
 /// [applied] would stay on the one it leaves. [applied] is not empty.
@@ -479,14 +550,15 @@ String accountLockText(String invoiceNumber, List<AppliedMoney> applied) =>
     '$invoiceNumber cannot move to another account yet: ${_from(applied)} '
     '${applied.length == 1 ? 'is' : 'are'} applied to it with Excess Amount, '
     'and stays on the account it has now. Nothing was saved. Take it off '
-    'first (${_wayToTakeOff([for (final a in applied) a.txn])}), then change '
-    'the account.';
+    'first: '
+    '${_wayToTakeOff([for (final a in applied) a.txn], invoiceNumber: invoiceNumber)}. '
+    'Then change the account.';
 
 /// Why a copy of an invoice cannot be saved: the invoice was cancelled
-/// after the copy was read.
+/// after the copy was read. There is nothing to do in it any more.
 String cancelledMeanwhileText(String invoiceNumber) =>
     '$invoiceNumber was cancelled while this copy was open. Nothing was '
-    'saved.';
+    'saved. Close this window.';
 
 /// Why a cancellation, with the refund that goes with it, stops: Paid is
 /// not what it was asked for on.
@@ -502,9 +574,11 @@ String discountPaidMovedText(String invoiceNumber, num asked, num now) =>
     'the discount again and send it for approval.';
 
 /// Why a copy of an invoice cannot be saved: its Paid was read before
-/// Paid changed.
+/// Paid changed. The way that keeps what was typed comes first: Paid typed
+/// as it stands now saves the rest of the form and posts nothing twice.
 String paidChangedText(String invoiceNumber, num opened, num now) =>
     'Paid on $invoiceNumber changed while this invoice was open '
     '(${_rs(opened)} when it was opened, ${_rs(now)} now), for example by '
-    'Excess Amount, Take off or a payment. Nothing was saved. Close the '
+    'Excess Amount, Take off or a payment. Nothing was saved. If you did '
+    'not change Paid, set it to ${_rs(now)} and save; otherwise close the '
     'invoice and open it again.';

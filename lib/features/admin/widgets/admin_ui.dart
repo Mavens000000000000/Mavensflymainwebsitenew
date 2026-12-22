@@ -1026,9 +1026,12 @@ class AdminPanel extends StatelessWidget {
 /// [maxWidth] keeps a [message] of several sentences from making the
 /// dialog as wide as the screen. [cancelLabel] is the first button: where
 /// the question is asked by a Cancel button, "Cancel" would be two things.
+/// [note] is one sentence in bold under the message: what stays behind
+/// after a deletion, which must not be read over.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
+    String? note,
     String confirmLabel = 'Delete',
     String cancelLabel = 'Cancel',
     bool destructive = true,
@@ -1059,7 +1062,21 @@ Future<bool> confirmDialog(BuildContext context,
       content: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: SingleChildScrollView(
-            child: Text(message, style: AppType.body())),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message, style: AppType.body()),
+              if (note != null) ...[
+                const SizedBox(height: 8),
+                Text(note,
+                    key: const ValueKey('confirm-note'),
+                    style: AppType.body()
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ],
+          ),
+        ),
       ),
       actions: [
         TextButton(

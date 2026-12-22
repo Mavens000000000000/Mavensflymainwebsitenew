@@ -43,7 +43,7 @@ import '../../data/invoice_payment.dart'
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/models/finance_models.dart' show FinTxn, VoucherType;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
@@ -237,7 +237,8 @@ class _AdminInvoicesSectionState
         };
         num excessFor(InvoiceDoc d) {
           if (ledger == null || !_takesMoney(d)) return 0;
-          final party = partyForInvoice(d, excessParties);
+          // The account the sale stands on, not a namesake's.
+          final party = partyForInvoice(d, excessParties, txns: ledger);
           return party == null ? 0 : (excessByParty[party.id] ?? 0);
         }
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
@@ -628,7 +629,8 @@ class _AdminInvoicesSectionState
                       final party = txns == null || !_takesMoney(now)
                           ? null
                           : partyForInvoice(now,
-                              ref.watch(partiesProvider).value ?? const []);
+                              ref.watch(partiesProvider).value ?? const [],
+                              txns: txns);
                       return _invoicePeek(now,
                           receiptsByInvoice(docs)[now.number] ?? const [], me,
                           excessPkr: party == null
@@ -816,6 +818,11 @@ class _AdminInvoicesSectionState
   Future<void> _confirmDeleteDoc(
       BuildContext context, InvoiceDoc doc) async {
     final isReceipt = doc.kind == 'receipt';
+    // What stays in the books, from the ledger as loaded: the question
+    // promised that everything goes, while a refund or the receipts stay.
+    final stays = isReceipt
+        ? null
+        : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -828,20 +835,13 @@ class _AdminInvoicesSectionState
                 Text('${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
-                Text(isReceipt
-                    ? receiptDeleteWords(doc)
-                    : 'This is permanent. The document AND the '
-                        'ledger entries it auto-posted are removed together '
-                        '— receivables and revenue go back to what they '
-                        'were before it existed. Entries an accountant '
-                        'posted by hand are not touched.'),
-                if (!isReceipt && doc.status == 'paid') ...[
+                Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
+                if (stays?.note != null) ...[
                   const SizedBox(height: 8),
-                  const Text(
-                    'This invoice was PAID: its receipt is a separate '
-                    'document in this list and stays until you delete '
-                    'it too.',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    stays!.note!,
+                    key: const ValueKey('delete-note'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -1926,14 +1926,19 @@ class _InvoiceDetailDialogState
                 ? null
                 : () async {
                     if (_busy) return;
+                    // What stays in the books is said, from the ledger as
+                    // loaded: a refund, or the receipts as a credit.
+                    final stays = isReceipt
+                        ? null
+                        : invoiceDeleteWords(
+                            doc, ref.read(finTxnsProvider).value);
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                             ' · ${formatPkr(doc.totalPkr)}. '
-                            '${isReceipt ? receiptDeleteWords(doc) : 'This '
-                                'permanently removes the document AND '
-                                'its auto-posted ledger vouchers.'}');
+                            '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
+                        note: stays?.note);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
@@ -2008,15 +2013,7 @@ class _InvoiceDetailDialogState
           // reading the old wording went looking for a Sales
           // Refunds line that does not exist, and came away
           // with the wrong idea of what a cancellation does.
-          message: refundable
-              ? 'Its sale vouchers are voided and a refund '
-                  'of Rs ${doc.paidPkr} is posted back to '
-                  '${doc.customerName} (Accounts Receivable › '
-                  '${cashAccountNameFor(doc.paymentMethod)}), '
-                  'dated today. The receipt for the money '
-                  'received stays on the record.'
-              : 'Its ledger vouchers are voided. The document '
-                  'stays on file marked CANCELLED.',
+          message: cancelQuestionText(doc),
           confirmLabel: 'Cancel invoice');
       if (!ok || !context.mounted) return;
       if (refundable) {
@@ -2110,6 +2107,86 @@ class _InvoiceDetailDialogState
   Future<InvoicePayment?> _askPayment(
           BuildContext context, InvoiceDoc doc) =>
       askInvoicePayment(context, doc);
+}
+
+/// `a`, `a and b`, `a, b and c`.
+String _andList(List<String> parts) => parts.length < 2
+    ? parts.join()
+    : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+/// What the ledger holds as paid back on [invoiceNumber]: its live refund
+/// entries, `<number>-REFUND` and `-REFUND-2`, `-REFUND-3` … when the
+/// money stood in more than one account.
+num refundedPkrOf(String invoiceNumber, Iterable<FinTxn> txns) {
+  final first = '$invoiceNumber-REFUND';
+  num sum = 0;
+  for (final t in txns) {
+    if (t.voided || t.voucher != VoucherType.payment) continue;
+    if (t.refNo == first || t.refNo.startsWith('$first-')) sum += t.amountPkr;
+  }
+  return money2(sum);
+}
+
+/// The delete question of an invoice, true to what deleting does with the
+/// books as loaded ([txns]; null when this login cannot read the ledger).
+///
+/// A cancelled invoice whose money was paid back: its receipt and its
+/// refund stay, so nothing in the account or the bank moves. Any other
+/// invoice with receipts: the receipts stay, and until something uses them
+/// they are a credit on the account. The question used to promise that
+/// receivables go back to what they were, which was the opposite. [note]
+/// is that second sentence, for the bold line under the question.
+({String words, String? note}) invoiceDeleteWords(
+    InvoiceDoc doc, Iterable<FinTxn>? txns) {
+  final refunded = txns == null ? 0 : refundedPkrOf(doc.number, txns);
+  if (doc.status == 'cancelled' && refunded > 0) {
+    return (
+      words: '${doc.number} was cancelled and ${rs(refunded)} was paid back. '
+          'Deleting it removes the invoice and its sale and tax entries. The '
+          'receipt and the refund stay in the books, so the account and the '
+          'bank do not change.',
+      note: null,
+    );
+  }
+  // What stays: the receipts' own ledger entries; the advance goes with
+  // the invoice. Without the ledger, Paid is the nearest figure.
+  final credit = txns == null
+      ? money2(doc.paidPkr)
+      : ownMoneyOf(doc.number, txns).receiptsPkr;
+  final who = doc.customerName.isEmpty ? 'the customer' : doc.customerName;
+  return (
+    words: 'This is permanent. The document AND the ledger entries it '
+        'auto-posted are removed together — receivables and revenue go back '
+        'to what they were before it existed. Entries an accountant posted '
+        'by hand are not touched.',
+    note: credit > 0
+        ? 'Its receipts stay in the books as a credit of ${rs(credit)} on '
+            "$who's account: each receipt is a separate document in this "
+            'list and stays until you delete it too.'
+        : null,
+  );
+}
+
+/// The question before an invoice is cancelled. [refunds] is what each
+/// money account pays back (what the cancel rules' refundPlan gives), when
+/// the caller has it; without it, the one amount Paid stands at, from the
+/// account of the invoice's last method.
+String cancelQuestionText(InvoiceDoc doc,
+    {List<({String account, num amountPkr})>? refunds}) {
+  if (doc.paidPkr <= 0) {
+    return 'Its ledger vouchers are voided. The document stays on file '
+        'marked CANCELLED.';
+  }
+  if (refunds != null && refunds.isNotEmpty) {
+    return 'Its sale vouchers are voided and the money received is paid '
+        'back to ${doc.customerName} (Accounts Receivable), dated today: '
+        '${_andList([for (final r in refunds) '${rs(r.amountPkr)} from ${r.account}'])}. '
+        'The receipts for the money received stay on the record.';
+  }
+  return 'Its sale vouchers are voided and a refund of ${rs(doc.paidPkr)} '
+      'is posted back to ${doc.customerName} (Accounts Receivable › '
+      '${cashAccountNameFor(doc.paymentMethod)}), dated today. The receipt '
+      'for the money received stays on the record.';
 }
 
 /// Sends the receipt files picked with a payment, once the payment is
