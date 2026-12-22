@@ -18,9 +18,15 @@ import 'support/full_import_page.dart';
 
 /// The browser's downloads.
 class _Downloads extends FileHandOver {
+  _Downloads({this.phone = false});
+
+  /// An iPhone: a file can only be had from a tap of its own.
+  final bool phone;
   final files = <String, Uint8List>{};
   @override
-  bool get needsFreshTap => false;
+  bool get needsFreshTap => phone;
+  @override
+  bool get isHomeScreenApp => false;
   @override
   Future<void> download(Uint8List bytes, String name, String mime) async =>
       files[name] = bytes;
@@ -466,6 +472,26 @@ void main() {
       expect(p.server.calls, ['check']);
     });
 
+    testWidgets('while an account is being made its window stays', (t) async {
+      final p = FullImportPage(t);
+      p.server.holdParty = Completer<void>();
+      await p.open();
+      await p.choose(_december);
+      await p.tap('full-import-add-agent-demo travels');
+      await p.tap('add-party-save', settle: false);
+      // A second press, a tap beside it, the browser's Back.
+      expect(_live(t, p.key('add-party-save')), isFalse);
+      await t.tapAt(const Offset(8, 400));
+      await rootNavigatorKey.currentState!.maybePop();
+      await p.pumps();
+      expect(p.has('full-import-add'), isTrue);
+      p.server.holdParty!.complete();
+      await t.pumpAndSettle();
+      expect(p.has('full-import-add'), isFalse);
+      expect(p.server.added, hasLength(1));
+      expect(p.words, contains('Demo Travels · AG-0012'));
+    });
+
     testWidgets('rows that name nobody take one account for their tab',
         (t) async {
       final p = FullImportPage(t);
@@ -848,6 +874,21 @@ void main() {
           ['Invoices', 'Rows posted', 'Left out']);
       expect(tabs[1].rows.length, 1 + 28);
       expect(p.words, contains('Download started'));
+    });
+
+    testWidgets('on an iPhone the result waits in the "file is ready" sheet, '
+        'over the page', (t) async {
+      fileHandOver = _Downloads(phone: true);
+      addTearDown(() => fileHandOver = const FileHandOver());
+      final p = FullImportPage(t);
+      await p.open(size: kFullPhone);
+      await p.choose(_clean());
+      await p.tap('full-import-post');
+      await p.tap('full-import-yes');
+      await p.tap('full-import-download');
+      expect(p.has('file-ready-sheet'), isTrue);
+      expect(p.words, contains('full-detail-import-B20261222081500K7QD.xlsx'));
+      expect(p.words, isNot(contains('Download started')));
     });
 
     testWidgets('a template that does not come says so', (t) async {

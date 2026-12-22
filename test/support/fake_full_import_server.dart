@@ -225,7 +225,7 @@ class FakeFullImportServer implements FullImportApi {
   List<Map<String, String>> added = [];
 
   /// What the next answers wait for, or why they are refused.
-  Completer<void>? hold, holdRun;
+  Completer<void>? hold, holdRun, holdParty;
   String? refuse, refuseTemplate, refuseParty;
 
   /// The next press: no answer comes, though it is all done; or breaks
@@ -263,6 +263,7 @@ class FakeFullImportServer implements FullImportApi {
       String phone = '',
       String city = ''}) async {
     added.add({'type': type, 'name': name, 'phone': phone, 'city': city});
+    await holdParty?.future;
     if (refuseParty case final why?) throw PostingFailure(why);
     final code = '${const {
       'vendor': 'VN', 'customer': 'CU', //

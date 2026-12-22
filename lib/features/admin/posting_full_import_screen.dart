@@ -376,6 +376,8 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       required ValueChanged<String> chosen}) async {
     final made = await showDialog<({PostingAgent party, bool customer})>(
         context: context,
+        // A tap beside the window must not lose the account being made.
+        barrierDismissible: false,
         builder: (_) => _AddAccount(
             vendor: vendor,
             name: name,
@@ -2922,6 +2924,10 @@ class _AddAccountState extends State<_AddAccount> {
   @override
   Widget build(BuildContext context) {
     final what = widget.vendor ? 'vendor' : (_customer ? 'customer' : 'agent');
+    return PopScope(canPop: !_saving, child: _window(what));
+  }
+
+  Widget _window(String what) {
     return AlertDialog(
       key: const ValueKey('full-import-add'),
       title: Text('Add new $what'),
