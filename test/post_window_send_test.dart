@@ -7,11 +7,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mavensfly/data/service_posting.dart';
 
 import 'support/fake_posting_server.dart';
 import 'support/post_window.dart';
 import 'support/posting_desk.dart' show sar;
+import 'support/signed_in.dart';
 
 /// Three visas from the sheet at 45,000 each, on no account yet.
 List<PostingRow> _visas([int n = 3]) => [
@@ -39,6 +42,8 @@ extension on PostWindow {
 }
 
 void main() {
+  setUpAll(signInMadeUp);
+
   testWidgets('waits for the answer with its buttons off, and closes on a yes',
       (t) async {
     final hold = Completer<void>();
@@ -112,6 +117,31 @@ void main() {
       final p = r.done!.postings.single;
       expect((p.invoice, p.agent, p.rows, p.totalPkr),
           ('MF-INV-7', 'Test Agent Two', 3, 154500));
+    });
+
+    // What stands between the console and the server gave up waiting and said
+    // so itself, while the server went on: that is no "no".
+    testWidgets('but a 502 of the gateway, and it went through: the same',
+        (t) async {
+      final asked = <String>[];
+      await http.runWithClient(() async {
+        final w = await PostWindow.open(t, _visas(), service: 'visa',
+            send: (ask, server) async {
+          await ask.postTo(server);
+          return ask.postTo(const HttpServicePostingApi());
+        });
+        await w.fill();
+        await w.tap('post-confirm');
+        expect((w.isOpen, w.refreshed), (false, 1));
+        final p = w.result!.done!.postings.single;
+        expect((p.invoice, p.agent, p.rows, p.totalPkr),
+            ('MF-INV-7', 'Test Agent Two', 3, 154500));
+      }, () => MockClient((r) async {
+            asked.add('${r.method} ${r.url.path}');
+            return http.Response('<html>Bad gateway</html>', 502);
+          }));
+      expect([for (final a in asked) if (a.startsWith('POST')) a].single,
+          endsWith('/admin/posting/post'), reason: 'sent once');
     });
 
     testWidgets('and nothing is posted: it says so, and the next press sends '
