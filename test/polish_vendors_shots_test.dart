@@ -697,6 +697,12 @@ void main() {
         expect(
             find.byKey(const ValueKey('costing-row-package-umrah-economy-15')),
             findsOneWidget);
+        // The name keeps its width beside the figures (it was
+        // "Executive Umr…" at 390 and threw at 360), and the pencil
+        // says what the row does.
+        expect(t.getSize(find.text('Executive Umrah Package')).width,
+            greaterThan(150));
+        expect(find.byTooltip('Edit costing'), findsWidgets);
         await _check(t, 'service-costing-standard', w);
       });
     }
@@ -707,6 +713,15 @@ void main() {
         await _tap(t,
             find.byKey(const ValueKey('costing-row-package-umrah-economy-15')));
         expect(find.text('Add line'), findsOneWidget);
+        expect(find.text('Save costing'), findsOneWidget);
+        // The name and the vendor field keep a readable width on a
+        // phone: the margin sat beside the name and a 170px amount
+        // beside the vendor, each squeezing the other to a few letters.
+        expect(t.getSize(find.textContaining('Costing — ')).width,
+            greaterThan(150));
+        final vendor = find.byWidgetPredicate((x) =>
+            x is TextField && x.decoration?.hintText == 'Supplier / vendor');
+        expect(t.getSize(vendor.first).width, greaterThan(120));
         _expectWayOut();
         await _check(t, 'costing-edit-dialog', w);
       });
@@ -823,7 +838,13 @@ void main() {
         await _tap(t, find.byTooltip('Close'));
         await _tap(t, find.byType(Checkbox).at(0));
         await _tap(t, find.byType(Checkbox).at(1));
-        await _tap(t, find.byKey(const ValueKey('catalogue-compare')));
+        // The Compare button is in the page header, which the page
+        // scrolls away under the cards; bring it back into view.
+        final compare = find.byKey(const ValueKey('catalogue-compare'));
+        await t.dragUntilVisible(
+            compare, find.byType(Scrollable).first, const Offset(0, 200));
+        await t.pumpAndSettle();
+        await _tap(t, compare);
         expect(find.text('Compare rates'), findsOneWidget);
         _expectWayOut();
         await _check(t, 'catalogue-compare', w);
@@ -878,6 +899,15 @@ void main() {
           (t) async {
         await _pumpDialog(t, w, (c, _) => showInvoiceCosts(c, _inv1));
         _expectWayOut();
+        // The intro sentence is read in full on a phone, not a
+        // syllable a line beside "Enter all costs at once".
+        expect(
+            t.getSize(find.textContaining('Cost every service on this')).width,
+            greaterThan(200));
+        // So is each service line's title, which sat beside its Edit
+        // and Remove buttons.
+        expect(t.getSize(find.text('Hotel Makkah · 3 nights quad')).width,
+            greaterThan(150));
         await _check(t, 'invoice-costs', w);
       });
       testWidgets('Pay a vendor at ${w.toInt()}', (t) async {
