@@ -205,6 +205,10 @@ void main() {
       expect(desk.say('posting-full-picked'), startsWith('1 selected'));
       final hold = desk.server.holdWork = Completer<void>();
       await desk.press1('posting-full-allocate');
+      // It stands with another account: moved on a yes.
+      await t.tap(find.text('Move'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
       for (final k in [
         'posting-full-allocate', 'posting-full-post', 'posting-full-costing',
         'posting-view-2', 'posting-edit-2',
@@ -241,11 +245,18 @@ void main() {
       });
     }
 
-    testWidgets('a service desk, which has no tabs, sees as much', (t) async {
+    testWidgets('a service desk, which has no tabs, sees as much, and so does '
+        'the CEO with his two buttons more', (t) async {
       final p = await PostingFrame.open(t,
           desk: true, server: _ordinary()..canPost = false);
       expect(p.wholeRows, greaterThanOrEqualTo(5));
       expect(p.sees('posting-allocate'), isTrue);
+      await t.pumpWidget(const SizedBox());
+      final ceo = await PostingFrame.open(t,
+          server: _ordinary()..canDelete = true..canFullImport = true);
+      expect(ceo.wholeRows, greaterThanOrEqualTo(5));
+      expect(ceo.sees('posting-full-import'), isTrue);
+      expect(ceo.sees('posting-delete-picked'), isTrue);
     });
 
     for (final size in const [Size(1366, 650), Size(390, 664)]) {
@@ -471,6 +482,106 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
       expect(p.say('posting-picked'), '0 ticked · PKR 0');
+    });
+  });
+
+  group('the ticks', () {
+    // Eight that wait for an account, and two more.
+    Future<PostingFrame> open(WidgetTester t,
+            {Size size = const Size(1366, 768)}) =>
+        PostingFrame.open(t,
+            size: size,
+            server: FakePostingServer({
+              for (var i = 1; i <= 10; i++)
+                '$i': visaRow('$i', 'Test Traveller $i', back: true,
+                    dates: (_d, _r)),
+            }));
+    Future<void> allocate(PostingFrame p, String to) async {
+      if (p.phone && !p.has('posting-agent')) await p.tap('posting-bar-more');
+      await p.choose('posting-agent', to);
+      await p.tap('posting-allocate');
+    }
+
+    testWidgets('the bar says how many ticked rows are not in this view',
+        (t) async {
+      for (final size in const [Size(1366, 768), Size(390, 664)]) {
+        final p = await open(t, size: size);
+        await p.tick('posting-row-1');
+        await p.tick('posting-row-2');
+        expect(p.say('posting-picked'), '2 ticked · PKR 90,000');
+        expect(p.has('posting-picked-away'), isFalse);
+        await p.text('posting-search', 'Traveller 2');
+        expect(p.say('posting-picked'), '2 ticked · PKR 90,000');
+        expect(p.say('posting-picked-away'), '1 not in this view');
+        expect(p.sees('posting-picked-away'), isTrue);
+        await p.text('posting-search', '');
+        expect(p.has('posting-picked-away'), isFalse);
+        await p.tap('posting-view-failed');
+        expect(p.say('posting-picked-away'), '2 not in this view');
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('and the full-screen list says it too', (t) async {
+      final p = await open(t);
+      await p.tick('posting-row-1');
+      await p.tap('posting-view-more');
+      expect(p.has('posting-full-picked-away'), isFalse);
+      await p.text('posting-full-search', 'Traveller 2');
+      expect(p.say('posting-full-picked'), '1 selected · PKR 45,000');
+      expect(p.say('posting-full-picked-away'), '1 not in this view');
+    });
+
+    testWidgets('go with the rows that Allocate takes out of the view: the '
+        'next Allocate does not move them to another agency', (t) async {
+      final p = await open(t);
+      await p.tap('posting-view-unallocated');
+      for (var i = 1; i <= 8; i++) {
+        await p.see('posting-row-$i');
+        await p.tick('posting-row-$i');
+      }
+      await allocate(p, 'Test Agent One');
+      expect(p.say('posting-picked'), '0 ticked · PKR 0');
+      await p.tick('posting-row-9');
+      await p.tick('posting-row-10');
+      await allocate(p, 'Test Agent Two');
+      expect(p.server.calls.where((c) => c.startsWith('allocate')),
+          ['allocate 1,2,3,4,5,6,7,8 AG1', 'allocate 9,10 AG2']);
+      int with_(String agent) =>
+          p.server.rows.values.where((r) => r.agentId == agent).length;
+      expect((with_('AG1'), with_('AG2')), (8, 2));
+    });
+
+    testWidgets('stay on rows that are still on show, for the posting; a row '
+        'of another account moves only on a yes', (t) async {
+      final p = await open(t);
+      await p.tick('posting-row-1');
+      await allocate(p, 'Test Agent One');
+      expect(p.say('posting-picked'), startsWith('1 ticked'));
+      await p.tick('posting-row-2');
+      await allocate(p, 'Test Agent Two');
+      expect(find.text('Move it to another account?'), findsOneWidget);
+      expect(find.text('1 of the 2 ticked rows already stands with Test '
+          'Agent One. Move it to Test Agent Two too?'), findsOneWidget);
+      await p.press('Cancel');
+      expect(p.server.rows['1']!.agentId, 'AG1');
+      expect(p.server.rows['2']!.agentId, '');
+      expect(p.say('posting-picked'), startsWith('2 ticked'));
+      await p.tap('posting-allocate');
+      await p.press('Move');
+      expect(p.server.rows['1']!.agentId, 'AG2');
+      expect(p.server.rows['2']!.agentId, 'AG2');
+    });
+
+    testWidgets('a row that somebody else posted meanwhile keeps none',
+        (t) async {
+      final p = await open(t);
+      await p.tick('posting-row-1');
+      await p.tick('posting-row-2');
+      p.server.rows['1'] = visaRow('1', 'Test Traveller 1', dates: (_d, _r));
+      await p.tap('posting-tab-single');
+      await p.tap('posting-tab-bulk');
+      expect(p.say('posting-picked'), '1 ticked · PKR 45,000');
     });
   });
 }

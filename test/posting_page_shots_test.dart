@@ -72,4 +72,10 @@ void main() {
   shot('bar', _phone, press: ['posting-row-6', 'posting-bar-more']);
   shot('views', _low, press: ['posting-more-views']);
   shot('posted', _low, press: ['posting-view-posted']);
+  // Two ticked, and one of them not in this view.
+  for (final size in [_low, const Size(1280, 720), _phone]) {
+    shot('ticks', size, server: size == _phone ? _server : _ceo, press: [
+      'posting-row-5', 'posting-row-6', 'posting-view-unallocated',
+    ]);
+  }
 }

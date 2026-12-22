@@ -405,7 +405,11 @@ class _State extends ConsumerState<ServicePostingScreen>
         _services = b.services;
         _error = null;
         _loading = false;
-        _picked.removeWhere((id) => !b.rows.any((r) => r.id == id));
+        // A row that is gone, or posted by somebody else, has no tick.
+        _picked.retainAll([
+          for (final r in b.rows)
+            if (!r.posted) r.id,
+        ]);
       });
       if (b.canPost) {
         try {
@@ -500,8 +504,20 @@ class _State extends ConsumerState<ServicePostingScreen>
 
   List<PostingRow> get _pickedRows => [
         for (final r in _board?.rows ?? const <PostingRow>[])
-          if (_picked.contains(r.id)) r,
+          if (_picked.contains(r.id) && !r.posted) r,
       ];
+
+  /// How many of the [picked] rows are not among those on show: the
+  /// buttons act on them all the same, so it is said beside the ticks. ''
+  /// when there are none.
+  static String _away(List<PostingRow> picked, List<PostingRow> shown) {
+    final on = {for (final r in shown) r.id};
+    final n = picked.where((r) => !on.contains(r.id)).length;
+    return n == 0 ? '' : '$n not in this view';
+  }
+
+  static TextStyle get _awayStyle => AppType.bodySmall(color: cc.warning)
+      .copyWith(fontWeight: FontWeight.w700);
 
   /// The top tick marks every row on show that is not posted, failed
   /// and rejected rows included (owner, 22 Dec: "when I click at the
@@ -621,11 +637,41 @@ class _State extends ConsumerState<ServicePostingScreen>
           : 'Tick the rows to allocate first.');
     }
     if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
+    // Rows that already stand with another account move only on a yes.
+    final others = [
+      for (final r in _pickedRows)
+        if (ids.contains(r.id) &&
+            r.agentId.isNotEmpty &&
+            r.agentId != _agentId)
+          r,
+    ];
+    if (others.isNotEmpty) {
+      final one = others.length == 1;
+      final go = await confirmDialog(context,
+          title: 'Move ${one ? 'it' : 'them'} to another account?',
+          message: '${others.length} of the ${ids.length} ticked '
+              'row${ids.length == 1 ? '' : 's'} already '
+              '${one ? 'stands' : 'stand'} with '
+              '${{for (final r in others) r.agentName}.join(', ')}. '
+              'Move ${one ? 'it' : 'them'} to ${_agent.text} too?',
+          confirmLabel: 'Move',
+          destructive: false);
+      if (!go || !mounted) return;
+    }
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
+    // A row that leaves the view with this keeps no tick: out of sight
+    // it went to the next agent as well.
+    setState(() => _picked.removeAll(ids));
     _say('${r.done} allocated to ${_agent.text}.'
         '${failed > 0 ? ' $failed failed or rejected ${failed == 1 ? 'row' : 'rows'} skipped: they cannot be allocated.' : ''}');
     await _load(quiet: true);
+    if (!mounted || _error != null) return;
+    // One that is still on show stays ticked for Post and Add costing.
+    setState(() => _picked.addAll([
+          for (final r in _shown)
+            if (ids.contains(r.id)) r.id,
+        ]));
   }
 
   Future<void> _reject() async {
@@ -1148,12 +1194,23 @@ class _State extends ConsumerState<ServicePostingScreen>
                             color: cc.mist,
                             borderRadius:
                                 BorderRadius.circular(AppRadius.sm)),
-                        child: Text(
-                            '${picked.length} selected · '
-                            '${moneyPkr(pickedTotal)}',
-                            key: const ValueKey('posting-full-picked'),
-                            style: AppType.body()
-                                .copyWith(fontWeight: FontWeight.w600)),
+                        child: Wrap(
+                            spacing: 10,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                  '${picked.length} selected · '
+                                  '${moneyPkr(pickedTotal)}',
+                                  key: const ValueKey('posting-full-picked'),
+                                  style: AppType.body()
+                                      .copyWith(fontWeight: FontWeight.w600)),
+                              if (_away(picked, shown) case final n
+                                  when n.isNotEmpty)
+                                Text(n,
+                                    key: const ValueKey(
+                                        'posting-full-picked-away'),
+                                    style: _awayStyle),
+                            ]),
                       ),
                       if (b.canImport) ...[
                         SizedBox(
@@ -1359,7 +1416,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           );
       final top = [
         if (!widget.embedded) _title(roomy: roomy),
-        _serviceLine(b, phone: phone),
+        _serviceLine(b, phone: phone, roomy: roomy),
       ];
       if (_loading || b == null) {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1413,7 +1470,7 @@ class _State extends ConsumerState<ServicePostingScreen>
               : NestedScrollView(
                   headerSliverBuilder: (_, _) => [head], body: list),
         ),
-        KeyedSubtree(key: _foot, child: _bar(b, phone: phone)),
+        KeyedSubtree(key: _foot, child: _bar(b, shown, phone: phone)),
       ]);
     });
   }
@@ -1448,7 +1505,8 @@ class _State extends ConsumerState<ServicePostingScreen>
   }
 
   /// The services, on a phone in one line that is swiped.
-  Widget _serviceLine(PostingBoard? b, {required bool phone}) {
+  Widget _serviceLine(PostingBoard? b,
+      {required bool phone, required bool roomy}) {
     final services = _services ?? kPostingServices.keys.toList();
     final chips = <Widget>[
       Text('SERVICE', style: AppType.eyebrow(color: cc.textTertiary)),
@@ -1476,38 +1534,42 @@ class _State extends ConsumerState<ServicePostingScreen>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: chips),
       ),
-      if (b != null && b.canFullImport) _fullImportButton(),
+      if (b != null && b.canFullImport)
+        _fullImportButton(size: _size(phone: false, roomy: roomy)),
     ]);
   }
 
   /// The step's own action is the filled one; the rest stay to hand.
   Widget _stepButton(
-          {required Key key,
-          required bool primary,
-          required VoidCallback? onPressed,
-          required IconData icon,
-          required String label}) =>
-      primary
-          ? FilledButton.icon(
-              key: key,
-              onPressed: onPressed,
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              icon: Icon(icon, size: 18),
-              label: Text(label))
-          : OutlinedButton.icon(
-              key: key,
-              onPressed: onPressed,
-              style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              icon: Icon(icon, size: 18),
-              label: Text(label));
+      {required Key key,
+      required bool primary,
+      required VoidCallback? onPressed,
+      required IconData icon,
+      required String label,
+      ButtonStyle? size}) {
+    final style = size ??
+        const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+    return primary
+        ? FilledButton.icon(
+            key: key,
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon, size: 18),
+            label: Text(label))
+        : OutlinedButton.icon(
+            key: key,
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon, size: 18),
+            label: Text(label));
+  }
 
-  Widget _fullImportButton() => _stepButton(
+  Widget _fullImportButton({ButtonStyle? size}) => _stepButton(
         key: const ValueKey('posting-full-import'),
         primary: false,
+        size: size,
         onPressed: _busy ? null : _fullImport,
         icon: Icons.table_view_outlined,
         label: 'Full detail import — all services (CEO)',
@@ -2110,15 +2172,28 @@ class _State extends ConsumerState<ServicePostingScreen>
   /// The bar under the list: what is ticked and what to do with it. It
   /// never scrolls away. On a phone it keeps the ticks and the button that
   /// posts; the rest opens over them with a press on the ticks.
-  Widget _bar(PostingBoard b, {required bool phone}) {
+  Widget _bar(PostingBoard b, List<PostingRow> shown, {required bool phone}) {
     final picked = _pickedRows;
     final total = picked.fold<num>(0, (a, r) => a + r.salePkr);
-    final ticks = Text('${picked.length} ticked · ${moneyPkr(total)}',
-        key: const ValueKey('posting-picked'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppType.body(color: cc.textPrimary)
-            .copyWith(fontWeight: FontWeight.w600));
+    final away = _away(picked, shown);
+    // One above the other: the buttons keep their places beside them.
+    final ticks = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${picked.length} ticked · ${moneyPkr(total)}',
+              key: const ValueKey('posting-picked'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(height: 1.2, fontWeight: FontWeight.w600)),
+          if (away.isNotEmpty)
+            Text(away,
+                key: const ValueKey('posting-picked-away'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _awayStyle.copyWith(height: 1.2)),
+        ]);
     final waiting = _busy
         ? const Padding(
             padding: EdgeInsets.symmetric(horizontal: AppSpace.smd),
@@ -2236,8 +2311,7 @@ class _State extends ConsumerState<ServicePostingScreen>
                     children: [
                       Container(
                         height: 44,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                             color: cc.mist,
                             borderRadius:
