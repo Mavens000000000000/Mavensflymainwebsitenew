@@ -1063,11 +1063,17 @@ class AdminRepo {
         voids ? voidLockText(txn, open) : amountLockText(txn, open));
   }
 
-  /// [_refuseWhileApplied] for the void of several lines in one write.
-  Future<void> refuseVoidWhileApplied(Iterable<FinTxn> lines) => Future.wait([
-        for (final t in lines)
-          _refuseWhileApplied(t.id, const {'voided': true}),
-      ]);
+  /// [_refuseWhileApplied] for the void of several lines in one write, and
+  /// then [_refuseClosedMonthEntry]'s word for them ([refuseVoidInClosedMonth]):
+  /// the checks [saveDoc] makes for one line, in the same order. A journal
+  /// of a closed month voided line by line in one batch used to be refused
+  /// by the database and told as a missing permission.
+  Future<void> refuseVoidWhileApplied(Iterable<FinTxn> lines) async {
+    await Future.wait([
+      for (final t in lines) _refuseWhileApplied(t.id, const {'voided': true}),
+    ]);
+    await refuseVoidInClosedMonth(lines);
+  }
 
   /// Refuses a void, another amount or another day of an entry of a closed
   /// month, in words, before the database refuses it: that refusal was told
@@ -4136,16 +4142,48 @@ class AdminRepo {
     if (entry.invoiceAllocations.isEmpty) return;
     final named = await invoicesNamedBy([entry]);
     if (named == null) throw StateError(allocationsUnreadText(entry));
+    num shareOf(String number) => money2(entry.invoiceAllocations
+        .where((a) => a.invoiceNumber == number)
+        .fold<num>(0, (s, a) => s + a.amountPkr));
     for (final i in named) {
       if (i.status != 'cancelled') continue;
-      final share = money2(entry.invoiceAllocations
-          .where((a) => a.invoiceNumber == i.number)
-          .fold<num>(0, (s, a) => s + a.amountPkr));
+      final share = shareOf(i.number);
       if (share <= 0) continue;
       final refund = await refundOf(i, await _refundRefsOf(i));
       if (refund == null) continue;
       throw StateError(refundedReceiptText(
           invoiceNumber: i.number,
+          paidBackPkr: share,
+          on: refund.date,
+          entry: refund.refNo,
+          whole: false,
+          delete: delete));
+    }
+    // An invoice that was cancelled, paid back and then deleted: its refund
+    // stands under its number, and the money it paid back stays the same.
+    // Without this the lock on applied money spoke instead, of an invoice
+    // nobody could open to take the money off.
+    final found = {for (final i in named) i.number};
+    for (final number in {
+      for (final a in entry.invoiceAllocations) a.invoiceNumber
+    }) {
+      if (number.isEmpty || found.contains(number)) continue;
+      final share = shareOf(number);
+      if (share <= 0) continue;
+      final gone = InvoiceDoc(
+          number: number, customerName: '', phone: '', dept: '', items: const []);
+      final refunds = [
+        for (final d in await _entriesUnder(gone))
+          if (d.data()['voided'] != true) FinTxn.fromMap(d.id, d.data()),
+      ].where((t) => isRefundEntry(t,
+          invoiceNumber: number, invoiceId: t.invoiceId ?? ''));
+      final refund = refunds
+              .where((t) => t.creditAccountId == entry.debitAccountId)
+              .firstOrNull ??
+          refunds.firstOrNull;
+      if (refund == null) continue;
+      throw StateError(refundedReceiptText(
+          invoiceNumber: number,
           paidBackPkr: share,
           on: refund.date,
           entry: refund.refNo,

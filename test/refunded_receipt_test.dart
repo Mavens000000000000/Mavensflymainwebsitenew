@@ -211,6 +211,57 @@ void main() {
       expect((bank(), _owes('AG1')), (0, 0));
     });
 
+    test('the same when the cancelled invoice was deleted afterwards: the '
+        'refund stands under its number, so the share paid back still cannot '
+        'be changed or deleted', () async {
+      final one = await _invoice(total: 100000);
+      final left = (await _receive(one, 40000)).number;
+      final was = inv(one);
+      final to = edited(was, {
+        'agentId': 'AG2',
+        'customerName': 'Noor Tours',
+        'agencyName': 'Noor Tours',
+        'phone': '0300-8888888',
+      });
+      final money = (await repo.moneyOnMovedInvoice(was, to))!;
+      await repo.saveInvoiceWithMoney(
+        money.invoiceAfter(to, InvoiceMoneyAnswer.leave),
+        money: money,
+        answer: InvoiceMoneyAnswer.leave,
+      );
+      final two = await _invoice(number: 'MF-INV-261219-0002', total: 90000);
+      await repo.allocateExcessAmount(
+        txn: live(left).single,
+        invoice: inv(two),
+        amountPkr: 40000,
+      );
+      await _cancel(two);
+      await _boss.deleteInvoiceDoc(inv(two));
+      expect(store.docs.containsKey('invoices/$two'), isFalse);
+      expect(live('MF-INV-261219-0002-REFUND'), hasLength(1));
+      expect((bank(), _owes('AG1'), _owes('AG2')), (0, 0, 100000));
+      final why =
+          'MF-INV-261219-0002 was cancelled and Rs 40,000 of this receipt '
+          'was paid back on ${_today()} (entry MF-INV-261219-0002-REFUND). '
+          'Money that was paid back stays in the books.';
+      await expectLater(
+        _correct(left, amountPkr: 30000),
+        refusal('Not corrected: $why'),
+      );
+      await expectLater(
+        _correct(left, amountPkr: 50000),
+        refusal('Not corrected: $why'),
+      );
+      await expectLater(
+        _boss.deleteInvoiceDoc(inv(left)),
+        refusal('Not deleted: $why'),
+      );
+      // Only the reference changes: that is allowed.
+      await _correct(left, amountPkr: 40000, reference: 'HBL-7');
+      expect(inv(left).notes, contains('Ref: HBL-7'));
+      expect((bank(), _owes('AG1')), (0, 0));
+    });
+
     test('cancelled in the very moment the CEO deletes the receipt: never '
         'the refund alone in the books', () async {
       for (var k = 1; k < 40; k++) {

@@ -199,6 +199,26 @@ void main() {
       await repo.saveDoc('finTxns', live(n).single.id, {'voided': true});
       expect(txns().where((t) => t.refNo == n).single.voided, isTrue);
     });
+
+    test('a voucher of several lines of a closed month is not voided, in '
+        'words, by the one check the Vouchers screen makes', () async {
+      final id = await _invoice(at: DateTime.utc(2026, 11, 10, 5));
+      final n = (await _receive(id, 40000, on: _november)).number;
+      _deposit('nov2', 1000, on: _november);
+      _deposit('dec2', 1000, on: _december);
+      _closeNovember();
+      // The lines of one journal, written together in one batch after this.
+      expect(
+        await _said(
+          () => repo.refuseVoidWhileApplied([live(n).single, txn('nov2')]),
+        ),
+        'Not voided: $_closed',
+      );
+      expect(live(n).single.voided, isFalse);
+      expect(txn('nov2').voided, isFalse);
+      // Lines of an open month pass as before.
+      expect(await _said(() => repo.refuseVoidWhileApplied([txn('dec2')])), 'ok');
+    });
   });
 
   group("The CEO's delete", () {
