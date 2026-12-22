@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/invoice_service_lines.dart' show roomsNeeded;
 import '../../data/models/booking_spec.dart';
 import 'traveller_register.dart';
 
@@ -100,6 +101,7 @@ class BookingFieldInputs {
             padding: const EdgeInsets.only(bottom: AppSpace.xxs),
             child: field(f, onChanged, dense: dense),
           ),
+          if (f.key == 'rooms') ..._roomsHelper(onChanged),
           if (f.key == 'travellers')
             RegisterNamesButton(
                 names: _text[f.key]!,
@@ -110,6 +112,48 @@ class BookingFieldInputs {
                 }),
         ],
       ];
+
+  /// Under a hotel's Rooms box: how many rooms the adults, children
+  /// and infants need in the room type typed (owner, 22 Dec: a group
+  /// of 60 in quads needs 15). A suggestion with one button; it never
+  /// writes the box by itself, and says nothing once Rooms is enough.
+  List<Widget> _roomsHelper(VoidCallback onChanged) {
+    int n(String k) => int.tryParse(_text[k]?.text.trim() ?? '') ?? 0;
+    final persons = n('adults') + n('children') + n('infants');
+    final type = (_text['roomType']?.text.trim() ?? '')
+        .replaceAll(RegExp(r'\s+rooms?$', caseSensitive: false), '');
+    final needed = roomsNeeded(persons, type);
+    final rooms = _text['rooms'];
+    if (needed == null || rooms == null || n('rooms') >= needed) {
+      return const [];
+    }
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.xs),
+        child: Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+                '$persons guest${persons == 1 ? '' : 's'} in $type rooms '
+                '${persons == 1 ? 'needs' : 'need'} $needed '
+                'room${needed == 1 ? '' : 's'}',
+                key: const ValueKey('booking-rooms-needed'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+            OutlinedButton(
+              key: const ValueKey('booking-rooms-use'),
+              onPressed: () {
+                rooms.text = '$needed';
+                onChanged();
+              },
+              child: Text('Use $needed'),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
 
   /// A file about one passport (a visa) takes the picked traveller's
   /// passport details where nothing has been typed yet.
@@ -147,6 +191,11 @@ class BookingFieldInputs {
     }
     return TextField(
       controller: _text[f.key],
+      // The rooms helper reads the counts and the room type as they
+      // are typed, so those boxes repaint the form.
+      onChanged: f.kind == BookingFieldKind.integer || f.key == 'roomType'
+          ? (_) => onChanged()
+          : null,
       maxLines: f.kind == BookingFieldKind.longText ? 3 : 1,
       keyboardType: f.kind == BookingFieldKind.integer
           ? TextInputType.number

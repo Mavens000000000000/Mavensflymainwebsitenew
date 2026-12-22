@@ -539,13 +539,52 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
           'for the whole stay: '
           '${rooms > 0 ? '$rooms room${rooms == 1 ? '' : 's'} × ' : ''}'
           '$nights night${nights == 1 ? '' : 's'}';
+  // The rooms are said in every hotel title (owner, 22 Dec): a stay
+  // priced per room per night says them in its working; one priced
+  // per person has them in front; a total says rooms × nights and the
+  // guests instead of "4 travellers" (which stays when the booking has
+  // neither rooms nor dates).
+  String roomsWord(int n) => '$n room${n == 1 ? '' : 's'}';
+  int count(String k) => int.tryParse(f(k)) ?? 0;
+  final guests = count('adults') + count('children') + count('infants');
+  String hotelTotalWords() {
+    final size = [
+      if (rooms > 0) roomsWord(rooms),
+      if (nights > 0) '$nights night${nights == 1 ? '' : 's'}',
+    ].join(' × ');
+    if (size.isEmpty) {
+      return c.pax > 0 ? '${c.pax} traveller${c.pax == 1 ? '' : 's'}' : '';
+    }
+    final who = guests > 0 ? guests : c.pax;
+    return who > 0 ? '$size · $who guest${who == 1 ? '' : 's'}' : size;
+  }
+
+  final last = worked
+      ? '${c.kind == 'hotel' && rooms > 0 && !basis.factors.contains('rooms') ? '${roomsWord(rooms)} · ' : ''}'
+          '${factorsWords(basis, counts)} (${basis.label.toLowerCase()})'
+      : c.kind == 'hotel'
+          ? hotelTotalWords()
+          : c.pax > 0
+              ? '${c.pax} traveller${c.pax == 1 ? '' : 's'}'
+              : '';
+  // The basis the line's unit price really is the rate of, so the
+  // invoice PDF's per-person row and the costing windows read it
+  // right: a total line's unit IS the stay total; a worked line's unit
+  // is its rate. A line priced "per room" (qty = rooms at the room's
+  // stay rate) or "per night" has no basis the hotel ways know.
+  final rateBasis = c.kind != 'hotel'
+      ? ''
+      : !worked
+          ? 'Total'
+          : switch (basis.id) {
+              'roomNight' => 'Per room per night',
+              'personNight' => 'Per person per night',
+              'person' => 'Per person for the stay',
+              _ => '',
+            };
   return [
     InvoiceItem(
-        title: title(worked
-            ? '${factorsWords(basis, counts)} (${basis.label.toLowerCase()})'
-            : c.pax > 0
-                ? '${c.pax} traveller${c.pax == 1 ? '' : 's'}'
-                : ''),
+        title: title(last),
         qty: worked ? qty : 1,
         unitPkr: !worked ? c.sellPkr : unit(rate),
         unitFx: !worked ? totalFx : (foreign ? rate : 0),
@@ -555,6 +594,7 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
           if (worked)
             ItemDetail('Priced',
                 '${factorsWords(basis, counts)}, ${basis.label.toLowerCase()}'),
+          if (rateBasis.isNotEmpty) ItemDetail('Rate basis', rateBasis),
           ...working(f('sellBasis_calc').isNotEmpty
               ? f('sellBasis_calc')
               : stay),

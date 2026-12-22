@@ -13,8 +13,11 @@ import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/pricing_basis.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show voucherDetailLines;
+import 'package:mavensfly/features/admin/service_rate_picker.dart'
+    show serviceRateFacts;
 
 import 'support/test_output.dart';
 
@@ -154,6 +157,79 @@ void main() {
     expect(facts(6), contains('Madinah hotel: Burj Muwaadah'));
     expect(facts(7), contains('Taif Day Tour'));
     expect(facts(8), contains('Zamzam 5L'));
+  });
+
+  // Owner, 22 Dec: a line priced from Service Rates carries its stay.
+  test('a Service Rates hotel line carries Rooms, Nights, Guests and Rate '
+      'basis', () {
+    Map<String, String> facts(List<ItemDetail> l) =>
+        {for (final d in l) d.label: d.value};
+    final roomNight = facts(serviceRateFacts(
+        basis: pricingBasis('roomNight'),
+        counts: const {'rooms': 2, 'nights': 6},
+        price: 350,
+        currency: 'SAR'));
+    expect(roomNight['Rate'],
+        '350 × 2 rooms × 6 nights = SAR 4200 (per room per night)');
+    expect(roomNight['Rooms'], '2');
+    expect(roomNight['Nights'], '6');
+    expect(roomNight.containsKey('Guests'), isFalse);
+    expect(roomNight['Rate basis'], 'Per room per night');
+    final personNight = facts(serviceRateFacts(
+        basis: pricingBasis('personNight'),
+        counts: const {'persons': 60, 'nights': 10},
+        price: 100,
+        currency: 'SAR',
+        roe: '75'));
+    expect(personNight['Guests'], '60');
+    expect(personNight['Nights'], '10');
+    expect(personNight['Rate basis'], 'Per person per night');
+    expect(personNight['ROE'], '1 SAR = PKR 75');
+    expect(
+        facts(serviceRateFacts(
+            basis: pricingBasis('person'),
+            counts: const {'persons': 60},
+            price: 800,
+            currency: 'SAR'))['Rate basis'],
+        'Per person for the stay');
+    // "Per room" for the stay is no hotel way: no basis is written.
+    final room = facts(serviceRateFacts(
+        basis: pricingBasis('room'),
+        counts: const {'rooms': 2},
+        price: 2100,
+        currency: 'SAR'));
+    expect(room.containsKey('Rate basis'), isFalse);
+    expect(room['Rooms'], '2');
+    // A total has only its rate.
+    expect(
+        serviceRateFacts(
+            basis: pricingBasis('total'),
+            counts: const {},
+            price: 12500.5,
+            currency: 'PKR'),
+        hasLength(1));
+    expect(
+        serviceRateFacts(
+                basis: pricingBasis('total'),
+                counts: const {},
+                price: 12500.5,
+                currency: 'PKR')
+            .single
+            .value,
+        'PKR 12,500.50');
+    // The line those facts make is read as 2 rooms, 6 nights, per room
+    // per night by every costing surface.
+    final line = InvoiceItem(
+        title: 'ZZ Test Hotel · Makkah · Quad',
+        qty: 12,
+        unitPkr: 26950,
+        details: serviceRateFacts(
+            basis: pricingBasis('roomNight'),
+            counts: const {'rooms': 2, 'nights': 6},
+            price: 350,
+            currency: 'SAR'));
+    expect([roomsOnInvoiceLine(line), nightsOnInvoiceLine(line)], [2, 6]);
+    expect(hotelModeOfInvoiceLine(line), HotelRateMode.perRoomNight);
   });
 
   test('sparse stored lines still print hotel, airline, visa wording',

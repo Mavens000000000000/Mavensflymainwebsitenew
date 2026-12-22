@@ -9,8 +9,48 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
+import '../../data/models/cms_models.dart';
 import '../../data/pricing_basis.dart';
 import '../../data/service_rates.dart';
+
+/// The facts of an invoice line priced from Service Rates: the rate
+/// and what it was multiplied by, then — for a hotel — the Rooms,
+/// Nights and Guests the quantities asked, so every reader (the
+/// costing windows, the PDFs, the statements) knows the stay. "Rate
+/// basis" is written only where the line's unit price really is that
+/// basis' rate: a room rate per night, a person rate per night, a
+/// person rate for the stay. [roe] ("77") adds the rate of exchange a
+/// foreign rate was turned into rupees at.
+List<ItemDetail> serviceRateFacts(
+    {required PricingBasis basis,
+    required Map<String, int> counts,
+    required num price,
+    required String currency,
+    String? roe}) {
+  final rateBasis = switch (basis.id) {
+    'roomNight' => 'Per room per night',
+    'personNight' => 'Per person per night',
+    'person' => 'Per person for the stay',
+    _ => '',
+  };
+  return [
+    ItemDetail(
+        'Rate',
+        basis.factors.isEmpty
+            ? '$currency ${MoneyFormat().format(price)}'
+            : '${priceBreakdown(price, basis, counts, currency)} '
+                '(${basis.label.toLowerCase()})'),
+    if ((counts['rooms'] ?? 0) > 0) ItemDetail('Rooms', '${counts['rooms']}'),
+    if ((counts['nights'] ?? 0) > 0)
+      ItemDetail('Nights', '${counts['nights']}'),
+    if ((counts['persons'] ?? 0) > 0)
+      ItemDetail('Guests', '${counts['persons']}'),
+    if (rateBasis.isNotEmpty) ItemDetail('Rate basis', rateBasis),
+    if (roe != null && roe.isNotEmpty)
+      ItemDetail('ROE', '1 $currency = PKR $roe'),
+  ];
+}
 
 /// The rate tabs a booking service (or invoice category) is priced from.
 const kRateTabsOfKind = <String, List<String>>{

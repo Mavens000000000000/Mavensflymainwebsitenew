@@ -150,9 +150,13 @@ String _deptFor(QuotationType type) => switch (type) {
 String _hotelTitle(HotelLine h) {
   final nights = h.nights ?? 0;
   final cur = h.inPkr ? 'PKR' : 'SAR';
+  // The priced factor first, the other in brackets, so the rooms are
+  // always in sight (owner, 22 Dec); a count of 0 is left out.
   final qty = h.basis == RateBasis.perRoom
       ? '$nights nights x ${h.rooms} rooms'
-      : '$nights nights x ${h.pax} pax';
+          '${h.pax > 0 ? ' (${h.pax} pax)' : ''}'
+      : '$nights nights x ${h.pax} pax'
+          '${h.rooms > 0 ? ' (${h.rooms} rooms)' : ''}';
   final beds = h.extraBeds > 0
       ? ' + ${h.extraBeds} extra beds @ $cur '
           '${_num(h.extraBedRatePerNightSar)}/night'
@@ -294,6 +298,10 @@ QuotationInvoicePrefill quotationToInvoicePrefill(
           ('Rooms', '${h.rooms}'),
           ('Guests', '${h.pax}'),
           ('Hotel confirmation no. (HCN)', h.confirmationNo),
+          // Every quotation line is qty 1 at the line total, so the
+          // unit price is the stay total, whatever the quotation's own
+          // basis was; the costing windows open it as a Total.
+          ('Rate basis', 'Total'),
         ],
         null,
         h.inPkr ? null : own);
