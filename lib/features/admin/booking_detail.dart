@@ -376,9 +376,8 @@ class BookingDetailDialog extends ConsumerWidget {
           ]),
           const SizedBox(height: AppSpace.sm),
           if (!m.hasInvoice)
-            Row(children: [
-              Expanded(
-                child: Text(
+            _SentenceAndButton(
+              sentence: Text(
                     b.invoiceNumber.isEmpty
                         ? 'No invoice raised yet. The figures below are '
                             'the operator\'s estimate from the services.'
@@ -392,11 +391,11 @@ class BookingDetailDialog extends ConsumerWidget {
                                 'loaded window — open Invoices to see it.',
                     style:
                         AppType.bodySmall(color: cc.textSecondary)),
-              ),
-              if (canManage &&
-                  (b.invoiceNumber.isEmpty ||
-                      m.invoiceStatus == 'cancelled'))
-                FilledButton.icon(
+              button: !(canManage &&
+                      (b.invoiceNumber.isEmpty ||
+                          m.invoiceStatus == 'cancelled'))
+                  ? null
+                  : FilledButton.icon(
                   key: const ValueKey('booking-raise-invoice'),
                   icon: const Icon(Icons.receipt_long_outlined, size: 16),
                   onPressed: () => raiseBookingInvoice(
@@ -413,7 +412,7 @@ class BookingDetailDialog extends ConsumerWidget {
                       ? 'Raise agent invoice'
                       : 'Raise customer invoice'),
                 ),
-            ]),
+            ),
           if (m.hasInvoice) _invoiceAndPayments(context, ref, b),
           const SizedBox(height: AppSpace.sm),
           // Cost and margin are behind `accounts.costing`. The desk
@@ -2132,4 +2131,32 @@ num _cost(WidgetRef ref, ConfirmedBooking b, BookingMoney m) {
       b.invoiceNumber] ??
       0;
   return posted > 0 ? posted : m.costPkr;
+}
+
+/// A sentence with a button after it; on a phone the button goes under
+/// the sentence. Side by side at 390 the MONEY panel's "No invoice
+/// raised yet…" was laid out one letter to a line beside "Raise
+/// customer invoice", and at 360 the Row overflowed.
+class _SentenceAndButton extends StatelessWidget {
+  const _SentenceAndButton({required this.sentence, this.button});
+  final Widget sentence;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = button;
+    if (b == null) return sentence;
+    if (MediaQuery.sizeOf(context).width >= 560) {
+      return Row(children: [
+        Expanded(child: sentence),
+        const SizedBox(width: AppSpace.sm),
+        b,
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sentence,
+      const SizedBox(height: AppSpace.sm),
+      Align(alignment: Alignment.centerRight, child: b),
+    ]);
+  }
 }
