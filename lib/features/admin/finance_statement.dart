@@ -433,9 +433,20 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           onRetry: () => ref.invalidate(finTxnsProvider),
           builder: (_) => const SizedBox.shrink());
     }
-    final parties = (ref.watch(partiesProvider).value ?? const [])
-        .where((p) => p.enabled && p.type == _type)
-        .toList(growable: false);
+    final everyone = [
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        if (p.type == _type) p,
+    ];
+    final moved = {
+      for (final t in txnsAsync.value!)
+        if (!t.voided && t.approved) t.partyId,
+    };
+    // One that was switched off keeps his statement, at the end.
+    final parties = [
+      for (final p in everyone) if (p.enabled) p,
+      for (final p in everyone)
+        if (!p.enabled && (p.openingPkr != 0 || moved.contains(p.id))) p,
+    ];
     final txns = txnsAsync.value!;
     final party = widget.fixedParty ??
         parties.where((p) => p.id == _partyId).firstOrNull;
@@ -739,6 +750,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         : printRate > 0
             ? printChoice
             : 'PKR';
+    // A paper in rupees says rupees only; the screen keeps both.
+    final paperFx = printCur == fx?.currency ? fx : null;
     // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
     // change an entry from the statement; every other reader opens
     // and downloads only.
@@ -893,7 +906,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     lines: lines,
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
-                    fx: fx,
+                    fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
                   ),
@@ -924,7 +937,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     lines: lines,
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
-                    fx: fx,
+                    fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
                   ),
@@ -952,7 +965,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
-                    fx: fx,
+                    fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
                   ),
@@ -975,7 +988,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
-                    fx: fx,
+                    fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
                   ),
@@ -1046,7 +1059,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   value: _partyId,
                   options: [
                     for (final p in parties)
-                      PickOption(p.id, p.name, subtitle: p.phone, tag: p.code),
+                      PickOption(
+                          p.id, p.enabled ? p.name : '${p.name} (disabled)',
+                          subtitle: p.phone, tag: p.code),
                   ],
                   onChanged: (v) => setState(() => _partyId = v),
                 ),
@@ -1128,10 +1143,28 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ),
             FilledButton.icon(
               key: const ValueKey('statement-apply'),
-              onPressed: _from == null || _to == null ? null : _applyDates,
+              onPressed: _from == null && _to == null
+                  ? null
+                  : () {
+                      _from ??= range.start;
+                      _to ??= range.end;
+                      _applyDates();
+                    },
               icon: const Icon(Icons.filter_alt_outlined, size: 16),
               label: const Text('Apply filter'),
             ),
+            // The way back to the statements list.
+            if (widget.fixedParty == null && party != null)
+              OutlinedButton.icon(
+                key: const ValueKey('statement-all'),
+                onPressed: () => setState(() => _partyId = null),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: Text(switch (_type) {
+                  'agent' => 'All agents',
+                  'vendor' => 'All vendors',
+                  _ => 'All customers',
+                }),
+              ),
             OutlinedButton.icon(
               key: const ValueKey('statement-reset'),
               onPressed: () => setState(() {
@@ -1237,7 +1270,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                   style: AppType.h3(color: cc.ink800)
                                       .copyWith(fontSize: 13)),
                             ),
-                            title: Text(p.name,
+                            title: Text(
+                                p.enabled ? p.name : '${p.name} (disabled)',
                                 style:
                                     AppType.h3().copyWith(fontSize: 14)),
                             subtitle: Text(
@@ -1260,7 +1294,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                               mainAxisAlignment:
                                   MainAxisAlignment.center,
                               children: [
-                                Text('Rs ${_rs(bal)}',
+                                Text('Rs ${_rs(bal.abs())}',
                                     softWrap: false,
                                     style: AppType.h3().copyWith(
                                         fontSize: 15,
@@ -1273,9 +1307,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                           FontFeature.tabularFigures()
                                         ])),
                                 Text(
-                                    p.isReceivable
-                                        ? 'owes us'
-                                        : 'we owe',
+                                    partyBalanceWords(p.isReceivable, bal),
                                     style: AppType.bodySmall()
                                         .copyWith(fontSize: 10)),
                               ],
@@ -2075,7 +2107,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   var balance = party.openingPkr;
   final mine = [
     for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-      if (t.partyId == party.id && !t.voided) t,
+      if (t.partyId == party.id && !t.voided && t.approved) t,
   ]..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
     balance += partySignedAmount(party, t);
@@ -2154,6 +2186,9 @@ class _StatementEntryDialog extends ConsumerWidget {
         break;
       }
     }
+    // A vendor's bill is his bill, not the customer's invoice it is for.
+    final costBill = txn.voucher == VoucherType.bill &&
+        txn.refNo.contains('-COST-');
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final detailLines = line.details
@@ -2190,11 +2225,14 @@ class _StatementEntryDialog extends ConsumerWidget {
                   doc != null
                       ? (doc.kind == 'receipt'
                           ? 'Receipt ${doc.number}'
-                          : 'Invoice ${doc.number}')
+                          : costBill
+                              ? 'Vendor bill ${txn.refNo}'
+                              : 'Invoice ${doc.number}')
                       : '${line.voucherLabel} ${txn.refNo}',
                   style: AppType.h2Page()),
               Text(
                   '${party.name}  ·  ${d.format(txn.date)}'
+                  '${doc != null && costBill ? '  ·  Against invoice ${doc.number}' : ''}'
                   '${canEdit ? '' : '  ·  View only'}',
                   style: AppType.bodySmall(color: cc.textSecondary)),
             ],
@@ -2427,7 +2465,19 @@ class _StatementEntryDialog extends ConsumerWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
         ),
-        if (doc != null) ...[
+        // The customer's paper behind a vendor's bill stays in reach, by
+        // its own name: it carries what we sell at.
+        if (doc != null && costBill)
+          TextButton.icon(
+            key: const ValueKey('statement-entry-invoice'),
+            icon: const Icon(Icons.visibility_outlined, size: 16),
+            label: const Text('Open the invoice'),
+            onPressed: () => runPdfGuarded(
+                () => previewInvoicePdf(doc!,
+                    bankDetails: bank, docSettings: settings),
+                label: 'PDF for ${doc!.number}'),
+          ),
+        if (doc != null && !costBill) ...[
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-preview'),
             icon: const Icon(Icons.visibility_outlined, size: 16),

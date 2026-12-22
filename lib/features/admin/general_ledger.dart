@@ -21,15 +21,17 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
-import '../../data/models/cms_models.dart' show serviceCategoryLabel;
-import 'admin_providers.dart' show staffSelfProvider;
+import '../../data/invoice_costs.dart' show staffCostDetails;
+import '../../data/models/cms_models.dart'
+    show InvoiceDoc, serviceCategoryLabel;
+import 'admin_providers.dart' show staffSelfProvider, invoicesProvider;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
 import 'finance_statement.dart'
-    show showLedgerEntry, showPartyStatementDialog;
+    show showLedgerEntry, showPartyStatementDialog, statementEntryDetails;
 
 /// One side of one entry.
 class LedgerLine {
@@ -126,7 +128,8 @@ buildLedger({
         accounts[t.debitAccountId]?.name ?? '',
         accounts[t.creditAccountId]?.name ?? '',
         '${t.amountPkr}',
-      ].any((v) => v.toLowerCase().contains(q));
+      ].any((v) => v.toLowerCase().contains(q)) ||
+      amountMatches(t.amountPkr, q);
   final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
   var opening = single?.openingPkr ?? 0;
   var bal = opening;
@@ -225,7 +228,8 @@ buildPartyLedger({
     if (voucher != null && t.voucher != voucher) continue;
     if (q.isNotEmpty &&
         ![t.refNo, t.description, party.name, '${t.amountPkr}']
-            .any((v) => v.toLowerCase().contains(q))) {
+            .any((v) => v.toLowerCase().contains(q)) &&
+        !amountMatches(t.amountPkr, q)) {
       continue;
     }
     final isDebit = party.isReceivable ? signed > 0 : signed < 0;
@@ -271,6 +275,14 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
   VoucherType? _voucher;
   String _status = 'Posted';
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   DateTimeRange? _range;
   String _period = 'all';
 
@@ -350,9 +362,27 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     final accounts = {for (final a in accountList) a.id: a};
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    // A vendor's bill in its clean words, everything else as written. On
+    // the screen our staff reads whom an older bill is for; the PDF and
+    // the Excel may go to the vendor and never say it.
+    String said(FinTxn t) {
+      final cost = staffCostDetails(t, docs);
+      return cost.isEmpty ? t.description : cost.join(' · ');
+    }
+
+    String onPaper(FinTxn t) =>
+        statementEntryDetails(t, docs, fallback: '').join(' · ');
     final partyList =
         ref.watch(partiesProvider).value ?? const <Party>[];
     final parties = {for (final p in partyList) p.id: p.name};
+    // One that was switched off can be chosen as long as it has a ledger.
+    final used = {
+      for (final t in txns)
+        if (!t.voided) t.partyId,
+    };
+    final stillOpen = partyList.where((p) =>
+        !p.enabled && (p.openingPkr != 0 || used.contains(p.id)));
     final party = partyList.where((p) => p.id == _partyId).firstOrNull;
     final r = party != null
         ? buildPartyLedger(
@@ -488,8 +518,12 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   value: _partyId.isEmpty ? null : _partyId,
                   noneLabel: 'All accounts (no party)',
                   options: [
-                    for (final p in partyList.where((p) => p.enabled))
-                      PickOption(p.id, p.name,
+                    for (final p in [
+                      ...partyList.where((p) => p.enabled),
+                      ...stillOpen,
+                    ])
+                      PickOption(p.id,
+                          p.enabled ? p.name : '${p.name} (disabled)',
                           subtitle:
                               '${switch (p.type) {
                             'vendor' => 'Vendor',
@@ -508,6 +542,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 width: 360,
                 child: TextField(
                   key: const ValueKey('gl-search'),
+                  controller: _search,
                   decoration: const InputDecoration(
                     isDense: true,
                     labelText: 'Find an entry',
@@ -815,7 +850,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   ),
                 ),
                 small(
-                  [party, t.description].where((v) => v.isNotEmpty).join(' · '),
+                  [party, said(t)].where((v) => v.isNotEmpty).join(' · '),
                   c: cc.textTertiary,
                 ),
               ],
@@ -870,9 +905,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (party.isNotEmpty) small(party, c: cc.textPrimary),
-              if (t.description.isNotEmpty)
+              if (said(t).isNotEmpty)
                 small(
-                  t.description,
+                  said(t),
                   c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
                 ),
             ],
@@ -1098,11 +1133,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 accountCell(t.debitAccountId),
                 const SizedBox(height: 3),
                 accountCell(t.creditAccountId, credit: true),
-                if (party.isNotEmpty || t.description.isNotEmpty)
+                if (party.isNotEmpty || said(t).isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: small(
-                      [party, t.description]
+                      [party, said(t)]
                           .where((v) => v.isNotEmpty)
                           .join(' · '),
                       c: cc.textTertiary,
@@ -1130,9 +1165,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (party.isNotEmpty) small(party, c: cc.textPrimary),
-              if (t.description.isNotEmpty)
+              if (said(t).isNotEmpty)
                 small(
-                  t.description,
+                  said(t),
                   c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
                 ),
             ],
@@ -1162,10 +1197,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               ),
             ]
           : [
-        if (single != null) ('OPENING', moneyPkr(r.opening), null),
+        if (hasSingle) ('OPENING', moneyPkr(r.opening), null),
         ('TOTAL DEBITS', moneyPkr(r.debit), null),
         ('TOTAL CREDITS', moneyPkr(r.credit), null),
-        if (single != null)
+        if (hasSingle)
           (
             'CLOSING BALANCE',
             moneyPkr(r.closing),
@@ -1209,7 +1244,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             textAlign: TextAlign.center,
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
-          if (_account.isNotEmpty ||
+          if (_query.isNotEmpty ||
+              _account.isNotEmpty ||
               _partyId.isNotEmpty ||
               _type != null ||
               _voucher != null ||
@@ -1219,6 +1255,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             OutlinedButton.icon(
               key: const ValueKey('gl-reset'),
               onPressed: () => setState(() {
+                _query = '';
+                _search.clear();
                 _account = '';
                 _partyId = '';
                 _type = null;
@@ -1291,7 +1329,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           ref: l.txn.refNo,
                           account: acctName(l.accountId),
                           party: parties[l.txn.partyId] ?? '',
-                          description: l.txn.description,
+                          description: onPaper(l.txn),
                           debit: l.debit,
                           credit: l.credit,
                           balance: l.balance,
@@ -1382,7 +1420,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                               l.txn.refNo,
                               acctName(l.accountId),
                               parties[l.txn.partyId] ?? '',
-                              l.txn.description,
+                              onPaper(l.txn),
                               '${l.debit}',
                               '${l.credit}',
                               '${l.balance ?? ''}',
@@ -1501,15 +1539,15 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     dense: true,
                                     onTap: () => _detail(t, accounts, parties),
                                     title: Text(
-                                      accounts[l.accountId]?.name ??
-                                          l.accountId,
+                                      acctName(l.accountId),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     subtitle: Text(
                                       '${_d(t.date)} · ${t.voucher.label} · '
-                                      '${t.refNo}',
-                                      maxLines: 1,
+                                      '${t.refNo}'
+                                      '${said(t).isEmpty ? '' : '\n${said(t)}'}',
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     trailing: Text(

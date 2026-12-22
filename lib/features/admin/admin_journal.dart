@@ -22,6 +22,7 @@ import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/unsaved_work.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Journal Voucher — the general adjustment entry (owner, 20 Dec 05:10):
@@ -564,7 +565,16 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // On the page itself the console asks before it goes elsewhere; the
+    // window has its own question.
+    if (!widget.inWindow) holdTypedWork(this, () => _typed);
+  }
+
+  @override
   void dispose() {
+    releaseTypedWork(this);
     _roe.dispose();
     _roeReason.dispose();
     _description.dispose();

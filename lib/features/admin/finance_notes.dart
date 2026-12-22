@@ -49,7 +49,9 @@ String noteNumber(bool credit, DateTime now) {
 
 Future<void> showNoteDialog(BuildContext context, {required bool credit}) =>
     showDialog<void>(
-        context: context, builder: (_) => NoteDialog(credit: credit));
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => NoteDialog(credit: credit));
 
 class NoteDialog extends ConsumerStatefulWidget {
   const NoteDialog({super.key, required this.credit});
