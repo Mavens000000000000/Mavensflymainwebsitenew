@@ -102,6 +102,11 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   String _q = '';
   final _picked = <String>{};
   final _share = <String, TextEditingController>{};
+
+  /// One for each invoice's share: the field keeps the cursor when the
+  /// window crosses the phone width and it moves from beside its line to
+  /// under it.
+  final _shareKeys = <String, GlobalKey>{};
   bool _manual = false;
   final _amount = TextEditingController();
   final _reference = TextEditingController();
@@ -499,6 +504,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     // it the number broke mid-word ("MF-INV-20261219-000 / 2").
     final narrow = context.isNarrow;
     Widget shareField(InvoiceDoc d) => SizedBox(
+          key: _shareKeys.putIfAbsent(d.id, GlobalKey.new),
           width: 128,
           child: TextField(
             key: ValueKey('combined-share-${d.id}'),
