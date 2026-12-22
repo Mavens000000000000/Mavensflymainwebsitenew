@@ -282,6 +282,9 @@ class _SendDocumentEmailDialogState
       content: SizedBox(
         width: dialogWidth(context, 560),
         child: SingleChildScrollView(
+          // The first field's floating label sits above its border;
+          // with no room above it the scroll view cut "To" in half.
+          padding: const EdgeInsets.only(top: AppSpace.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
