@@ -819,8 +819,20 @@ Future<void> showTimelineLaneSheet(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('${lane.title} · ${_plural(trips.length, 'trip')}',
-                  style: AppType.h3().copyWith(fontSize: 15)),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                      '${lane.title} · ${_plural(trips.length, 'trip')}',
+                      style: AppType.h3().copyWith(fontSize: 15)),
+                ),
+                // Swiping the sheet down was the only way out; a
+                // Close is the console's own door.
+                IconButton(
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(sheet).pop(),
+                    icon: const Icon(Icons.close, size: 20)),
+              ]),
               const SizedBox(height: AppSpace.smd),
               Expanded(
                 child: SingleChildScrollView(

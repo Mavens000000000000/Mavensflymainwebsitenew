@@ -17,6 +17,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/entry_shell.dart';
 import 'widgets/fx_convert.dart';
 
@@ -494,6 +495,27 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       ]);
     }
 
+    // On a phone the share field drops under the invoice line: beside
+    // it the number broke mid-word ("MF-INV-20261219-000 / 2").
+    final narrow = context.isNarrow;
+    Widget shareField(InvoiceDoc d) => SizedBox(
+          width: 128,
+          child: TextField(
+            key: ValueKey('combined-share-${d.id}'),
+            controller: _ctl(d.id),
+            enabled: _picked.contains(d.id),
+            textAlign: TextAlign.right,
+            keyboardType: TextInputType.number,
+            inputFormatters: digits,
+            style: tab.copyWith(fontWeight: FontWeight.w700),
+            onChanged: (_) => setState(() {
+              _manual = true;
+              _error = '';
+            }),
+            decoration:
+                const InputDecoration(isDense: true, labelText: 'This payment'),
+          ),
+        );
     Widget invoiceRows() => Column(mainAxisSize: MainAxisSize.min, children: [
           for (final d in mine)
             Container(
@@ -533,27 +555,16 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                             ].where((x) => x.isNotEmpty).join(' · '),
                             style: AppType.bodySmall(color: cc.textTertiary)
                                 .copyWith(fontSize: 11.5)),
+                        if (narrow)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: shareField(d)),
                       ]),
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 128,
-                  child: TextField(
-                    key: ValueKey('combined-share-${d.id}'),
-                    controller: _ctl(d.id),
-                    enabled: _picked.contains(d.id),
-                    textAlign: TextAlign.right,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: digits,
-                    style: tab.copyWith(fontWeight: FontWeight.w700),
-                    onChanged: (_) => setState(() {
-                      _manual = true;
-                      _error = '';
-                    }),
-                    decoration: const InputDecoration(
-                        isDense: true, labelText: 'This payment'),
-                  ),
-                ),
+                if (!narrow) ...[
+                  const SizedBox(width: 8),
+                  shareField(d),
+                ],
               ]),
             ),
         ]);

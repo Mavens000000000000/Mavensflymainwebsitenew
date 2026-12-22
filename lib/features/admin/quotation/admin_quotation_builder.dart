@@ -7039,7 +7039,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           style: AppType.body(
                             color: cc.textPrimary,
                           ).copyWith(fontSize: 17, fontWeight: FontWeight.w800),
-                          maxLines: 1,
+                          // The one line that says what is being quoted:
+                          // on a phone it read "Umrah …".
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),

@@ -483,6 +483,10 @@ class SectionToolbar extends StatelessWidget {
         Row(children: [
           Flexible(
               child: Text(title,
+                  // Two lines on a phone: with ellipsis alone the
+                  // engine keeps ONE line, and "Visa Travel & Return
+                  // Tracking" ended in dots at 390.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   // h2 is 32px — a hero size, and it sat at the top of
                   // every section in the console pushing the first row
@@ -991,7 +995,12 @@ class AdminPanel extends StatelessWidget {
         // the table card. `rest` is the public site's shadow.
         boxShadow: AppShadows.e1,
       ),
-      child: child,
+      // The panel's own Material: a ListTile or an InkWell inside the
+      // panel paints its hover and pressed ink on the nearest Material,
+      // and without this that was the page under the panel's white, so
+      // a row looked dead under the pointer on every screen that lists
+      // rows in a panel (console polish audit, 22 Dec 2026).
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
@@ -1128,21 +1137,40 @@ class DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (value.trim().isEmpty) return const SizedBox.shrink();
+    // The label column takes 150 px on a laptop and in the desktop
+    // quick-view panel. On a phone (the window under
+    // AdminBreakpoints.compact, 420) that left a dialog's value 110 px
+    // and broke an invoice number in two, so the label narrows to 96;
+    // on the smallest phones (under 300) it sits above the value. The
+    // WINDOW is read, not the box: a LayoutBuilder here would have no
+    // intrinsic size, and this row lives inside IntrinsicWidth dialogs.
+    final window = MediaQuery.sizeOf(context).width;
+    final labelStyle =
+        AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 11.5);
+    final valueStyle = AppType.bodySmall().copyWith(color: cc.textPrimary);
+    if (window < 300) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: labelStyle),
+            SelectableText(value, style: valueStyle),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 150,
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11.5)),
+            width: window < 420 ? 96 : 150,
+            child: Text(label, style: labelStyle),
           ),
-          Expanded(
-              child: SelectableText(value,
-                  style: AppType.bodySmall()
-                      .copyWith(color: cc.textPrimary))),
+          Expanded(child: SelectableText(value, style: valueStyle)),
         ],
       ),
     );

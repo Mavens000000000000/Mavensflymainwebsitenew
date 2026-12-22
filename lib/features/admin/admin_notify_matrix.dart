@@ -154,28 +154,52 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
           const Divider(height: 1),
           Padding(
             padding: const EdgeInsets.all(AppSpace.md),
-            child: Row(children: [
-              Expanded(
-                child: Text(
-                    '${_events.length} event(s) overridden. Anything not '
-                    'touched follows the built-in default, so a future '
-                    'change to that default still reaches you.',
-                    style:
-                        AppType.bodySmall(color: cc.textTertiary)),
-              ),
-              TextButton(
-                onPressed: _events.isEmpty
-                    ? null
-                    : () => setState(_events.clear),
-                child: const Text('Reset all to defaults'),
-              ),
-              const SizedBox(width: AppSpace.sm),
-              FilledButton.icon(
-                icon: const Icon(Icons.save_outlined, size: 16),
-                label: const Text('Save'),
-                onPressed: _saving ? null : _save,
-              ),
-            ]),
+            child: LayoutBuilder(builder: (context, box) {
+              final note = Text(
+                  '${_events.length} event(s) overridden. Anything not '
+                  'touched follows the built-in default, so a future '
+                  'change to that default still reaches you.',
+                  style: AppType.bodySmall(color: cc.textTertiary));
+              // A Wrap: on the narrowest phones the two buttons do
+              // not fit one line, and a Row would overflow.
+              final buttons = Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.sm,
+                runSpacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: _events.isEmpty
+                        ? null
+                        : () => setState(_events.clear),
+                    child: const Text('Reset all to defaults'),
+                  ),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.save_outlined, size: 16),
+                    label: const Text('Save'),
+                    onPressed: _saving ? null : _save,
+                  ),
+                ],
+              );
+              // Beside the buttons the sentence needs ~300 px; in a
+              // phone-width dialog it was one word a line and the
+              // list above it shrank to a few rows.
+              if (box.maxWidth >= 560) {
+                return Row(children: [
+                  Expanded(child: note),
+                  const SizedBox(width: AppSpace.sm),
+                  buttons,
+                ]);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  note,
+                  const SizedBox(height: AppSpace.sm),
+                  Align(alignment: Alignment.centerRight, child: buttons),
+                ],
+              );
+            }),
           ),
         ]),
       ),
@@ -199,8 +223,8 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
               kNotifyAudienceLabels[e.audience] ?? e.audience,
               if (e.about.isNotEmpty) e.about,
             ].join(' · '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            // No line cap: this is the only place the description
+            // of an event can be read.
             style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 10.5)),
       ],
@@ -423,20 +447,16 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
     final user = {'events': _mine};
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Row(children: [
-        Expanded(
-          child: Text(e.label,
-              style: AppType.bodySmall().copyWith(fontSize: 12.5)),
-        ),
+      child: LayoutBuilder(builder: (context, box) {
+        final label = Text(e.label,
+            style: AppType.bodySmall().copyWith(fontSize: 12.5));
         // Email included: the server honours a per-person email
         // opt-out (its channel resolver checks the person's prefs
         // for every channel), but this dialog offered no way to
         // set one — staff could silence WhatsApp and push, never
         // email (az-audit 2026-12-07).
-        for (final ch in ['whatsapp', 'push', 'email'])
-          SizedBox(
-            width: 84,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Widget cell(String ch) =>
+            Row(mainAxisSize: MainAxisSize.min, children: [
               Checkbox(
                 value: notifyChannelLive(e.id, ch,
                     matrix: matrix, user: user),
@@ -455,9 +475,28 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
               Text(kNotifyChannelLabels[ch] ?? ch,
                   style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
+            ]);
+        // A cell is a 48 px checkbox and its word: 100 px holds
+        // "WhatsApp". At 84 every row overflowed by 15 px, and in a
+        // phone-width dialog the label was one letter a line, so
+        // under 520 the label takes a line and the channels the next.
+        if (box.maxWidth >= 520) {
+          return Row(children: [
+            Expanded(child: label),
+            for (final ch in ['whatsapp', 'push', 'email'])
+              SizedBox(width: 100, child: cell(ch)),
+          ]);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            label,
+            Wrap(spacing: AppSpace.sm, children: [
+              for (final ch in ['whatsapp', 'push', 'email']) cell(ch),
             ]),
-          ),
-      ]),
+          ],
+        );
+      }),
     );
   }
 

@@ -310,18 +310,9 @@ class QuotationBadgeRow extends StatelessWidget {
           child: StatusPill('+${rest.length}', cc.textSecondary),
         ),
     ];
-    return max == null
-        ? Wrap(spacing: AppSpace.xs, runSpacing: AppSpace.xs, children: pills)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final p in pills)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpace.xs),
-                  child: p,
-                ),
-            ],
-          );
+    // A Wrap in both shapes: a Row of pills cannot give on a phone card
+    // and overflowed the quotation list by up to 85 px at 360.
+    return Wrap(spacing: AppSpace.xs, runSpacing: AppSpace.xs, children: pills);
   }
 }
 

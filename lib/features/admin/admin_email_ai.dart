@@ -416,10 +416,16 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
+                  // A Wrap, not a Row with a Spacer: the heading and
+                  // the chip ran past a phone's width by 23 px.
+                  Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpace.sm,
+                      runSpacing: 4,
+                      children: [
                     Text('MAVENSFLY GMAIL (SECOND MAILBOX)',
                         style: AppType.eyebrow(color: cc.textTertiary)),
-                    const Spacer(),
                     gmailConfigured
                         ? StatusChip.confirmed('Saved · $gmailUser')
                         : const StatusChip.cancelled('Not saved'),
@@ -468,11 +474,15 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
+                  Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpace.sm,
+                      runSpacing: 4,
+                      children: [
                     Text('AI TICKET EXTRACTION',
                         style:
                             AppType.eyebrow(color: cc.textTertiary)),
-                    const Spacer(),
                     aiConfigured
                         ? StatusChip.confirmed(
                             'Key saved · $aiModel')

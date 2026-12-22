@@ -127,9 +127,12 @@ class CeoOverview extends ConsumerWidget {
           onTap: open.isEmpty || onOpenSection == null
               ? null
               : () => onOpenSection!(open),
+          // The tile is as tall as its three lines (96 at the default
+          // text size). A fixed 96 was 2 px short of the note line in
+          // Inter, so every tile with a note wore overflow stripes.
           child: Container(
             width: double.infinity,
-            height: 96,
+            constraints: const BoxConstraints(minHeight: 96),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: cc.surface,
@@ -150,14 +153,14 @@ class CeoOverview extends ConsumerWidget {
                     style: AppType.h3(color: color).copyWith(
                         fontSize: 19,
                         fontFeatures: const [FontFeature.tabularFigures()])),
-                if (note.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(color: cc.textSecondary)
-                          .copyWith(fontSize: 11.5)),
-                ],
+                // Always drawn, blank when there is nothing to say, so
+                // the tiles of one row stay level.
+                const SizedBox(height: 2),
+                Text(note.isEmpty ? ' ' : note,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textSecondary)
+                        .copyWith(fontSize: 11.5)),
               ],
             ),
           ),

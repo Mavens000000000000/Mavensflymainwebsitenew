@@ -25,6 +25,7 @@ import 'dashboard/dashboard_section_header.dart';
 import 'dashboard/sales_month.dart';
 import 'quotation/admin_quotation_builder.dart';
 import 'quotation/quotation_new_flow.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_hero.dart';
 
@@ -875,7 +876,12 @@ class _CommandBand extends StatelessWidget {
                   SizedBox(
                     width: tile,
                     child: StatCard(
-                        label: m.label, value: m.value, caption: m.caption),
+                        label: m.label,
+                        value: m.value,
+                        caption: m.caption,
+                        // "AWAITING DECISION" needs two lines on a
+                        // 360 px phone; the band tiles are phone-only.
+                        textLines: 2),
                   ),
               ],
             ),
@@ -1106,7 +1112,8 @@ class _MonthTrend extends StatelessWidget {
                   value: t.value,
                   delta: t.delta,
                   deltaTone: t.tone,
-                  caption: t.caption),
+                  caption: t.caption,
+                  textLines: context.isNarrow ? 2 : 1),
             ),
         ],
       );
@@ -1164,7 +1171,8 @@ class _KpiWrap extends StatelessWidget {
                   value: c.value,
                   color: c.color,
                   icon: c.icon,
-                  caption: c.caption),
+                  caption: c.caption,
+                  textLines: context.isNarrow ? 2 : 1),
             ),
         ],
       );

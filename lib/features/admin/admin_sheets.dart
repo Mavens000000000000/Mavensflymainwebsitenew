@@ -304,18 +304,22 @@ class _AdminSheetsSectionState
                   ? cc.success
                   : cc.textTertiary),
         ),
-        title: Row(children: [
-          Flexible(
-              child: Text(c.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.h3().copyWith(fontSize: 15))),
-          const SizedBox(width: 8),
+        // A Wrap, not a Row: the name and two chips ran 86 px past a
+        // phone; now the chips fall under the name.
+        title: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+          Text(c.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.h3().copyWith(fontSize: 15)),
           c.enabled
               ? (c.autoSync
                   ? const StatusChip.confirmed('Auto-sync')
                   : const StatusChip.sent('Manual'))
               : const StatusChip.draft('Off'),
-          const SizedBox(width: 6),
           // Health is a VERIFIED fact, not a saved form: CONNECTED only
           // after a sync actually read the sheet and came back clean.
           if (hasError)

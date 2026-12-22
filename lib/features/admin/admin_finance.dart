@@ -879,9 +879,12 @@ class _OverviewTab extends ConsumerWidget {
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppType.bodySmall()),
+            // The name wraps and the figure keeps its width: a long
+            // bank account name pushed its balance off a 360 px phone.
+            Expanded(child: Text(label, style: AppType.bodySmall())),
+            const SizedBox(width: AppSpace.sm),
             Text(value,
                 style: AppType.h3().copyWith(fontSize: 14,
                     fontFeatures: const [
@@ -1417,10 +1420,13 @@ Color _voucherColor(VoucherType t) => switch (t) {
       VoucherType.journal => cc.textTertiary,
     };
 
+// Voucher # holds a cost reference (`MF-INV-20261218-0001-COST-1`) and
+// Type holds "CUSTOMER RECEIPT" whole: at 184 / 132 both were cut with
+// an ellipsis on a 1024 px laptop, the same cut the phone card had.
 const kVoucherCols = [
   LedgerCol('Date', width: 88),
-  LedgerCol('Voucher #', width: 184),
-  LedgerCol('Type', width: 132),
+  LedgerCol('Voucher #', width: 200),
+  LedgerCol('Type', width: 150),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Debit', flex: 4),
   LedgerCol('Credit', flex: 4),
@@ -1433,8 +1439,8 @@ const kVoucherCols = [
 /// the narration instead of taking a column each.
 const kVoucherColsCompact = [
   LedgerCol('Date', width: 84),
-  LedgerCol('Voucher #', width: 168),
-  LedgerCol('Type', width: 124),
+  LedgerCol('Voucher #', width: 200),
+  LedgerCol('Type', width: 150),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Amount (PKR)', width: 108, right: true),
   LedgerCol('Status', width: 86),
@@ -1599,8 +1605,11 @@ class _VoucherTile extends ConsumerWidget {
         onTap: () => showVoucherDetail(context, txn),
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
+          // A cost reference (`…-0001-COST-1`) is longer than the
+          // column: it folds onto a second line instead of ending in
+          // an ellipsis.
           Text(txn.refNo,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: moneyStyle(
                   color: cc.textSecondary, size: 12, weight: FontWeight.w500)),
@@ -1663,9 +1672,15 @@ class _VoucherTile extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                Flexible(child: TypeTag(txn.voucher.label, color)),
+                // Flexible beside a Spacer shared the free width in
+                // halves, so "CUSTOMER RECEIPT" was cut to "CUSTOMER
+                // RECE…" on a phone: the tag has the line, the
+                // amount keeps its width.
+                Expanded(
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TypeTag(txn.voucher.label, color))),
                 const SizedBox(width: 8),
-                const Spacer(),
                 Text(_rs(txn.amountPkr),
                     softWrap: false,
                     style: AppType.h3().copyWith(
@@ -1685,8 +1700,7 @@ class _VoucherTile extends ConsumerWidget {
                   if (partyName == null && txn.description.isEmpty)
                     '$debit ‹ $credit',
                 ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                // A narration is read whole on the card, however long.
                 style:
                     AppType.h3().copyWith(fontSize: 14, decoration: strike),
               ),
@@ -2001,47 +2015,64 @@ class _VoucherDetailDialog extends ConsumerWidget {
       );
     }
 
+    // On a phone the reference stands on its own line, so it is never
+    // broken mid-token ("MF-IN / V-2026…") beside the voucher type.
+    final narrow = MediaQuery.sizeOf(context).width < 560;
+    final heading = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (narrow) ...[
+            Text(t.voucher.label, style: AppType.h2Page()),
+            Text(t.refNo,
+                key: const ValueKey('voucher-detail-ref'),
+                style: AppType.h3().copyWith(fontSize: 15)),
+          ] else
+            Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
+          Text(
+              '${d.format(t.date)}'
+              '${party == null ? '' : '  ·  ${party.name}'}'
+              '${canEdit ? '' : '  ·  View only'}',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ]);
+    final tags = <Widget>[TypeTag(t.voucher.label, color), statusChip];
+    final closeButton = IconButton(
+      tooltip: 'Close',
+      icon: const Icon(Icons.close),
+      onPressed: () => Navigator.pop(context),
+    );
+    // On a phone the two tags beside the heading squeezed it to a
+    // sliver that wrapped letter by letter down the whole screen and
+    // pushed the buttons off the bottom: there the tags sit under it.
     return AlertDialog(
       key: const ValueKey('voucher-detail-dialog'),
       // The window takes the phone's width but for 12 px a side.
       insetPadding: phone
           ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
           : null,
-      title: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(
+      title: narrow
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${t.voucher.label} · ${t.refNo}',
-                    style: AppType.h2Page()),
-                Text(
-                    '${d.format(t.date)}'
-                    '${party == null ? '' : '  ·  ${party.name}'}'
-                    '${canEdit ? '' : '  ·  View only'}',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-                if (phone)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [TypeTag(t.voucher.label, color), statusChip]),
-                  ),
-              ]),
-        ),
-        if (!phone) ...[
-          TypeTag(t.voucher.label, color),
-          const SizedBox(width: 8),
-          statusChip,
-        ],
-        IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ]),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: heading),
+                  closeButton,
+                ]),
+                const SizedBox(height: 6),
+                Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: tags),
+              ])
+          : Row(children: [
+              Expanded(child: heading),
+              tags[0],
+              const SizedBox(width: 8),
+              tags[1],
+              closeButton,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 760),
         child: SingleChildScrollView(
@@ -4118,73 +4149,27 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     itemBuilder: (context, i) {
                       final p = shown[i];
                       final bal = partyBalance(p, txns);
-                      return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                          dense: true,
-                          onTap: bookOnly || accountOnly
-                              ? null
-                              : () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) =>
-                                      _PartyStatementDialog(party: p)),
-                          leading: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: cc.ink100,
-                            child: Text(p.name.isEmpty ? '?' : p.name[0],
-                                style: AppType.h3(color: cc.ink800)
-                                    .copyWith(fontSize: 13)),
-                          ),
-                          title: Text(p.name,
-                              style:
-                                  AppType.h3().copyWith(fontSize: 14)),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                  [
-                                    if (p.code.isNotEmpty) p.code,
-                                    if (p.phone.isNotEmpty) p.phone,
-                                    if (p.address.isNotEmpty) p.address,
-                                    if (p.note.isNotEmpty) p.note,
-                                    if (!bookOnly && !accountOnly)
-                                      subHeadNames[subHeadIdOf(p)] ?? '',
-                                    if (!bookOnly && !accountOnly)
-                                      _type == 'vendor'
-                                          ? 'tap for statement & ledger'
-                                          : 'tap for ledger & aging',
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppType.bodySmall()
-                                      .copyWith(fontSize: 11)),
-                              if (_type == 'vendor')
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: _supplyChips(p,
-                                      editable: canEdit),
-                                ),
-                            ],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!bookOnly && !accountOnly)
-                              Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-                                children: [
+                      // A phone row (polish, 22 Dec): the balance, the
+                      // Statement button and the actions menu sat in the
+                      // tile's trailing slot and took almost all of a
+                      // 390px row, so the name was drawn one letter per
+                      // line and the Supplies chips were crushed. On a
+                      // phone they take a line of their own under the
+                      // name; a desktop keeps them on the right. A vendor
+                      // row carries the Statement button too, so it folds
+                      // under 720 (the General Ledger's cut): at 600 the
+                      // desktop row left the name 80px.
+                      final phoneRow = !kMobileBefore &&
+                          MediaQuery.sizeOf(context).width <
+                              (_type == 'vendor' ? 720 : 600);
+                      final money = bookOnly || accountOnly
+                          ? null
+                          : Column(
+                              crossAxisAlignment: phoneRow
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
                                   Text(_rs(bal),
                                       softWrap: false,
                                       style: AppType.h3().copyWith(
@@ -4205,8 +4190,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           : 'we owe',
                                       style: AppType.bodySmall()
                                           .copyWith(fontSize: 10)),
-                                ],
-                              ),
+                              ],
+                            );
+                      final tools = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (money != null && !phoneRow) money,
                               // A labelled Statement button on every
                               // vendor row (owner, 22 Dec): the door
                               // was an unlabelled icon and Statements
@@ -4228,7 +4217,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     label: const Text('Statement'),
                                   ),
                                 ),
-                              for (final a in <(
+                          ...<(
                                 String?,
                                 IconData,
                                 String,
@@ -4274,10 +4263,77 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     () => _deleteParty(p, txns),
                                     true
                                   ),
-                              ].asPhoneMenu(context))
-                                a,
+                              ].asPhoneMenu(context),
+                        ],
+                      );
+                      return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
+                          dense: true,
+                          onTap: bookOnly || accountOnly
+                              ? null
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _PartyStatementDialog(party: p)),
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: cc.ink100,
+                            child: Text(p.name.isEmpty ? '?' : p.name[0],
+                                style: AppType.h3(color: cc.ink800)
+                                    .copyWith(fontSize: 13)),
+                          ),
+                          title: Text(p.name,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 14)),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                  [
+                                    if (p.code.isNotEmpty) p.code,
+                                    if (p.phone.isNotEmpty) p.phone,
+                                    if (p.address.isNotEmpty) p.address,
+                                    if (p.note.isNotEmpty) p.note,
+                                    if (!bookOnly && !accountOnly)
+                                      subHeadNames[subHeadIdOf(p)] ?? '',
+                                    if (!bookOnly && !accountOnly)
+                                      _type == 'vendor'
+                                          ? 'tap for statement & ledger'
+                                          : 'tap for ledger & aging',
+                                  ].where((s) => s.isNotEmpty).join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall()
+                                      .copyWith(fontSize: 11)),
+                              if (_type == 'vendor')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: _supplyChips(p,
+                                      editable: canEdit),
+                                ),
+                              if (phoneRow)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Row(children: [
+                                    Expanded(
+                                        child: money ??
+                                            const SizedBox.shrink()),
+                                    tools,
+                                  ]),
+                                ),
                             ],
                           ),
+                          trailing: phoneRow ? null : tools,
                         ),
                       
                     ),
@@ -4860,6 +4916,10 @@ Future<String?> showPartyDialog(
                         ];
                         return DropdownButtonFormField<String>(
                           key: const ValueKey('party-subhead'),
+                          // As wide as the dialog, like "Dealt by"
+                          // above it: a long sub-head name overflowed
+                          // a 360 px phone.
+                          isExpanded: true,
                           initialValue:
                               heads.any((a) => a.id == subHead) ? subHead : null,
                           decoration: const InputDecoration(
@@ -6540,6 +6600,9 @@ class _AccountsTab extends ConsumerWidget {
                 if (existing == null) ...[
                   DropdownButtonFormField<String>(
                     key: const ValueKey('account-subhead-of'),
+                    // As wide as the dialog, not as its longest item:
+                    // "Customers and travel agents" overflowed a phone.
+                    isExpanded: true,
                     initialValue: subHeadOf,
                     decoration: const InputDecoration(
                         labelText: 'Sub-head for',
@@ -6561,6 +6624,7 @@ class _AccountsTab extends ConsumerWidget {
                 ],
                 if (subHeadOf.isEmpty)
                 DropdownButtonFormField<AccountType>(
+                  isExpanded: true,
                   initialValue: type,
                   decoration:
                       const InputDecoration(labelText: 'Type'),
@@ -6738,12 +6802,24 @@ class _LedgerDialog extends ConsumerWidget {
     }
     const headers = ['Date', 'Voucher', 'Debit', 'Credit', 'Balance'];
 
+    final balance = Text(_rs(accountDisplayBalance(account, txns)),
+        style: AppType.h3());
     return AlertDialog(
-      title: Row(children: [
-        Expanded(child: Text('${account.name} — Ledger')),
-        Text(_rs(accountDisplayBalance(account, txns)),
-            style: AppType.h3()),
-      ]),
+      // On a phone the name and the balance side by side folded the
+      // name onto four lines: there the balance sits under the name.
+      title: MediaQuery.sizeOf(context).width < 560
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${account.name} — Ledger'),
+                const SizedBox(height: 4),
+                balance,
+              ])
+          : Row(children: [
+              Expanded(child: Text('${account.name} — Ledger')),
+              balance,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 640),
         child: _ReportTable(
@@ -7466,28 +7542,91 @@ class _ReportsTab extends ConsumerWidget {
 }
 
 /// Compact scrollable report table used across statements and reports.
-class _ReportTable extends StatelessWidget {
+class _ReportTable extends StatefulWidget {
   const _ReportTable({required this.headers, required this.rows});
 
   final List<String> headers;
   final List<List<String>> rows;
 
+  /// The widest a column of words may grow before it wraps. A
+  /// voucher narration on one line made the whole table wider than
+  /// its window and pushed the money columns out of sight; a figure
+  /// never reaches this width, so figures still stand on one line.
+  static const double maxWordsWidth = 360;
+
+  /// A column of words never wraps narrower than this.
+  static const double minWordsWidth = 120;
+
+  /// What a column of dates or figures is allowed: wider than this,
+  /// unwrapped, it cannot stand beside the words in a 640 px window.
+  static const double figureColumnWidth = 100;
+
+  /// A cell of words, as against a date, a figure, a dash or a short
+  /// label: it is what pushes a table past its window when left on one
+  /// line.
+  static bool isWords(String cell) =>
+      cell.length > 12 && !RegExp(r'^[\d,.\-—()%/\s]*$').hasMatch(cell);
+
+  /// How wide a column of words may be in a window [width] wide when
+  /// [columns] columns hold [wordColumns] of words: the window less a
+  /// figure column's worth for every other column, shared among the
+  /// word columns, between [minWordsWidth] and [maxWordsWidth]. A
+  /// five-column cash book (two of words) then fits a 640 px window
+  /// instead of carrying its In and Out off the right edge.
+  static double wordsWidth(double width, int columns, int wordColumns) {
+    if (!width.isFinite || wordColumns == 0) return maxWordsWidth;
+    final share = (width - (columns - wordColumns) * figureColumnWidth) /
+        wordColumns;
+    return share.clamp(minWordsWidth, maxWordsWidth).toDouble();
+  }
+
+  @override
+  State<_ReportTable> createState() => _ReportTableState();
+}
+
+class _ReportTableState extends State<_ReportTable> {
+  // One controller for the sideways scroll and its bar, so the bar
+  // is drawn and stays visible: a reader on a phone could not tell
+  // that the columns off the right edge were there at all.
+  final _sideways = ScrollController();
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final headers = widget.headers;
+    final rows = widget.rows;
+    final wordColumns = [
+      for (var i = 0; i < headers.length; i++)
+        rows.any((r) => i < r.length && _ReportTable.isWords(r[i])),
+    ].where((w) => w).length;
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
     return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-      child: SingleChildScrollView(
+      child: Scrollbar(
+        controller: _sideways,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+        controller: _sideways,
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
         constraints: BoxConstraints(
             minWidth: box.maxWidth.isFinite ? box.maxWidth : 0),
         child: Table(
         key: const ValueKey('report-table'),
-        defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
+        // No flex: with it every column was raised to a fifth of the
+        // window whatever its words needed, so one wide column of
+        // words pushed Credit and Balance out of sight. Without it
+        // each column is as wide as its words and only the slack is
+        // shared; a table wider than its window scrolls sideways.
+        defaultColumnWidth: const IntrinsicColumnWidth(),
         border: TableBorder(
           horizontalInside:
               BorderSide(color: cc.line.withValues(alpha: .7)),
@@ -7514,17 +7653,22 @@ class _ReportTable extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 6),
-                    child: Text(i < row.length ? row[i] : '',
-                        softWrap: false,
-                        style: AppType.bodySmall(
-                                color: cc.textPrimary)
-                            .copyWith(fontSize: 12, fontFeatures: const [
-                          FontFeature.tabularFigures()
-                        ])),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth: _ReportTable.wordsWidth(
+                              box.maxWidth, headers.length, wordColumns)),
+                      child: Text(i < row.length ? row[i] : '',
+                          style: AppType.bodySmall(
+                                  color: cc.textPrimary)
+                              .copyWith(fontSize: 12, fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                    ),
                   ),
               ],
             ),
         ],
+        ),
         ),
         ),
       ),

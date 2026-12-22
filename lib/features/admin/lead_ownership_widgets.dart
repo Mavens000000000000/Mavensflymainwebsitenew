@@ -536,42 +536,48 @@ class LeadLockCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Lead privacy', style: AppType.h3()),
-        const SizedBox(height: AppSpace.xs),
-        Text(
-            'A claimed lead is open to the employee who holds it, the '
-            'lead managers and nobody else. The mobile staff app before '
-            'version 1.4 asks for a whole department\'s leads at once, '
-            'which this refuses. Turn the switch on only while those '
-            'phones are being updated: while it is on, a department can '
-            'read the leads its colleagues hold.',
-            style: AppType.bodySmall(color: cc.textTertiary)),
-        SwitchListTile(
-          key: const ValueKey('lead-lock-legacy'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Allow the older staff app to list '
-              'department leads'),
-          subtitle: Text(on
-              ? 'ON — claimed leads are readable by their department.'
-              : 'OFF — claimed leads are private.'),
-          value: on,
-          onChanged: (v) => runGuarded(
-              context,
-              () => FirebaseFirestore.instance
-                      .collection('settings')
-                      .doc('leadLock')
-                      .set({
-                    'legacyLists': v,
-                    'updatedAt': DateTime.now().toUtc().toIso8601String(),
-                    'updatedBy':
-                        ref.read(staffSelfProvider).value?.email ?? '',
-                  }, SetOptions(merge: true)),
-              success: v
-                  ? 'Older staff app allowed.'
-                  : 'Claimed leads are private.'),
-        ),
-      ]),
+      // The switch paints its press on the nearest Material; without
+      // this one the card's own white hid it (the same fault the shared
+      // panel had, fixed there on 22 Dec).
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Lead privacy', style: AppType.h3()),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+              'A claimed lead is open to the employee who holds it, the '
+              'lead managers and nobody else. The mobile staff app before '
+              'version 1.4 asks for a whole department\'s leads at once, '
+              'which this refuses. Turn the switch on only while those '
+              'phones are being updated: while it is on, a department can '
+              'read the leads its colleagues hold.',
+              style: AppType.bodySmall(color: cc.textTertiary)),
+          SwitchListTile(
+            key: const ValueKey('lead-lock-legacy'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Allow the older staff app to list '
+                'department leads'),
+            subtitle: Text(on
+                ? 'ON — claimed leads are readable by their department.'
+                : 'OFF — claimed leads are private.'),
+            value: on,
+            onChanged: (v) => runGuarded(
+                context,
+                () => FirebaseFirestore.instance
+                        .collection('settings')
+                        .doc('leadLock')
+                        .set({
+                      'legacyLists': v,
+                      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+                      'updatedBy':
+                          ref.read(staffSelfProvider).value?.email ?? '',
+                    }, SetOptions(merge: true)),
+                success: v
+                    ? 'Older staff app allowed.'
+                    : 'Claimed leads are private.'),
+          ),
+        ]),
+      ),
     );
   }
 }

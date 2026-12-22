@@ -62,15 +62,20 @@ class BookingDocumentsPanel extends ConsumerWidget {
         padding: const EdgeInsets.all(AppSpace.md),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-          Row(children: [
+          // A Row with a Spacer cannot give way: inside the booking
+          // dialog on a phone (about 290 px) the title, "Pass all N" and
+          // the pill ran 85 px past the panel. A Wrap takes a second line.
+          Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
             Text('DOCUMENTS',
                 style: AppType.eyebrow(color: cc.textTertiary)),
-            const SizedBox(width: 6),
             const InfoHint(
                 'The required list comes from the services on this '
                 'booking. Uploading over a file keeps the old one — a '
                 'document trail is evidence, and nothing here deletes.'),
-            const Spacer(),
             if (canPass && missing.length > 1)
               TextButton.icon(
                 key: const ValueKey('docs-pass-all'),

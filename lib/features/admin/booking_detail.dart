@@ -376,9 +376,8 @@ class BookingDetailDialog extends ConsumerWidget {
           ]),
           const SizedBox(height: AppSpace.sm),
           if (!m.hasInvoice)
-            Row(children: [
-              Expanded(
-                child: Text(
+            _SentenceAndButton(
+              sentence: Text(
                     b.invoiceNumber.isEmpty
                         ? 'No invoice raised yet. The figures below are '
                             'the operator\'s estimate from the services.'
@@ -392,11 +391,11 @@ class BookingDetailDialog extends ConsumerWidget {
                                 'loaded window — open Invoices to see it.',
                     style:
                         AppType.bodySmall(color: cc.textSecondary)),
-              ),
-              if (canManage &&
-                  (b.invoiceNumber.isEmpty ||
-                      m.invoiceStatus == 'cancelled'))
-                FilledButton.icon(
+              button: !(canManage &&
+                      (b.invoiceNumber.isEmpty ||
+                          m.invoiceStatus == 'cancelled'))
+                  ? null
+                  : FilledButton.icon(
                   key: const ValueKey('booking-raise-invoice'),
                   icon: const Icon(Icons.receipt_long_outlined, size: 16),
                   onPressed: () => raiseBookingInvoice(
@@ -413,7 +412,7 @@ class BookingDetailDialog extends ConsumerWidget {
                       ? 'Raise agent invoice'
                       : 'Raise customer invoice'),
                 ),
-            ]),
+            ),
           if (m.hasInvoice) _invoiceAndPayments(context, ref, b),
           const SizedBox(height: AppSpace.sm),
           // Cost and margin are behind `accounts.costing`. The desk
@@ -587,7 +586,9 @@ class BookingDetailDialog extends ConsumerWidget {
               children: [
             Text('SERVICES',
                 style: AppType.eyebrow(color: cc.textTertiary)),
-            Row(mainAxisSize: MainAxisSize.min, children: [
+            // Three text buttons in a Row cannot shrink: at 390 they
+            // ran 59 px past the panel. A Wrap takes a second line.
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (canPass && redCount > 0)
               TextButton.icon(
                 key: const ValueKey('status-pass-all'),
@@ -1051,15 +1052,61 @@ class _ComponentTile extends StatelessWidget {
     // on whatever device this row is read.
     final at = pickedClockShown(c.kind, c.fields, c.startAt, c.endAt);
     final names = namesFromTravellersText([c.fields['travellers']]);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final actions = <Widget>[
+        if (onPass != null)
+          TextButton(
+            key: ValueKey('status-pass-${c.id}'),
+            style: TextButton.styleFrom(
+                foregroundColor:
+                    passLabel.isEmpty ? cc.success : cc.textSecondary),
+            onPressed: onPass,
+            child: Text(passLabel.isEmpty ? 'Pass' : 'Undo pass',
+                style: const TextStyle(fontSize: 11.5)),
+          ),
+        if (onVoucher != null)
+          TextButton.icon(
+            onPressed: onVoucher,
+            icon: Icon(
+                voucher == null ? Icons.post_add : Icons.open_in_new,
+                size: 14),
+            label: Text(
+                voucher == null ? 'Voucher' : voucher!.number,
+                style: const TextStyle(fontSize: 11)),
+          ),
+        if (onUmrahVoucher != null)
+          IconButton(
+            key: ValueKey('umrah-voucher-${component.id}'),
+            tooltip: 'Umrah voucher for this service',
+            visualDensity: VisualDensity.compact,
+            onPressed: onUmrahVoucher,
+            icon: const Icon(Icons.mosque_outlined, size: 16),
+          ),
+        if (onEmailVoucher != null)
+          IconButton(
+            tooltip: 'Send voucher by email',
+            visualDensity: VisualDensity.compact,
+            onPressed: onEmailVoucher,
+            icon: const Icon(Icons.outgoing_mail, size: 16),
+          ),
+        if (onTap != null)
+          const Tooltip(
+              message: 'Edit this service',
+              child: Icon(Icons.edit_outlined, size: 15)),
+    ];
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
       onTap: onTap,
-      title: Row(children: [
-        Flexible(
-            child: Text(componentServiceLabel(c),
-                style: AppType.h3().copyWith(fontSize: 13.5))),
-        const SizedBox(width: 6),
+      // The name and its pills in a Row ran past a phone (20–24 px on
+      // every line at 390); a Wrap takes a second line.
+      title: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+        Text(componentServiceLabel(c),
+            style: AppType.h3().copyWith(fontSize: 13.5)),
         StatusPill(
             key: ValueKey('service-status-${c.id}'),
             passLabel.isNotEmpty && !c.isConfirmed
@@ -1070,15 +1117,13 @@ class _ComponentTile extends StatelessWidget {
                 : c.confirmationUnproven
                     ? cc.error
                     : cc.gold700),
-        if (deskStatus.isNotEmpty) ...[
-          const SizedBox(width: 6),
+        if (deskStatus.isNotEmpty)
           StatusPill(
               key: ValueKey('service-desk-status-${c.id}'),
               c.kind == 'hotel'
                   ? 'Check-in desk: $deskStatus'
                   : 'Transport desk: $deskStatus',
               cc.info),
-        ],
       ]),
       subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1124,45 +1169,20 @@ class _ComponentTile extends StatelessWidget {
                     style: TextStyle(fontSize: 11.5)),
                 onPressed: onImportTravellers,
               ),
+            if (narrow && actions.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                    spacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions),
+              ),
           ]),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (onPass != null)
-          TextButton(
-            key: ValueKey('status-pass-${c.id}'),
-            style: TextButton.styleFrom(
-                foregroundColor:
-                    passLabel.isEmpty ? cc.success : cc.textSecondary),
-            onPressed: onPass,
-            child: Text(passLabel.isEmpty ? 'Pass' : 'Undo pass',
-                style: const TextStyle(fontSize: 11.5)),
-          ),
-        if (onVoucher != null)
-          TextButton.icon(
-            onPressed: onVoucher,
-            icon: Icon(
-                voucher == null ? Icons.post_add : Icons.open_in_new,
-                size: 14),
-            label: Text(
-                voucher == null ? 'Voucher' : voucher!.number,
-                style: const TextStyle(fontSize: 11)),
-          ),
-        if (onUmrahVoucher != null)
-          IconButton(
-            key: ValueKey('umrah-voucher-${component.id}'),
-            tooltip: 'Umrah voucher for this service',
-            visualDensity: VisualDensity.compact,
-            onPressed: onUmrahVoucher,
-            icon: const Icon(Icons.mosque_outlined, size: 16),
-          ),
-        if (onEmailVoucher != null)
-          IconButton(
-            tooltip: 'Send voucher by email',
-            visualDensity: VisualDensity.compact,
-            onPressed: onEmailVoucher,
-            icon: const Icon(Icons.outgoing_mail, size: 16),
-          ),
-        if (onTap != null) const Icon(Icons.edit_outlined, size: 15),
-      ]),
+      // On a phone the trailing buttons took the width and the name
+      // was left one letter to a line; there they go under the words.
+      trailing: narrow
+          ? null
+          : Row(mainAxisSize: MainAxisSize.min, children: actions),
     );
   }
 }
@@ -1827,6 +1847,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
               icon: const Icon(Icons.close, size: 15),
               onPressed: () => onSet(null)),
         IconButton(
+          tooltip: 'Pick a date',
           icon: const Icon(Icons.calendar_today_outlined, size: 15),
           onPressed: () async {
             final d = await showDatePicker(
@@ -1885,6 +1906,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           title: Text('${d.kind.label} — ${_when(d.at)} ${d.tzLabel}',
               style: AppType.bodySmall()),
           trailing: IconButton(
+            tooltip: 'Remove deadline',
             icon: const Icon(Icons.delete_outline, size: 15),
             onPressed: () => setState(() => _deadlines.remove(d)),
           ),
@@ -2109,4 +2131,32 @@ num _cost(WidgetRef ref, ConfirmedBooking b, BookingMoney m) {
       b.invoiceNumber] ??
       0;
   return posted > 0 ? posted : m.costPkr;
+}
+
+/// A sentence with a button after it; on a phone the button goes under
+/// the sentence. Side by side at 390 the MONEY panel's "No invoice
+/// raised yet…" was laid out one letter to a line beside "Raise
+/// customer invoice", and at 360 the Row overflowed.
+class _SentenceAndButton extends StatelessWidget {
+  const _SentenceAndButton({required this.sentence, this.button});
+  final Widget sentence;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = button;
+    if (b == null) return sentence;
+    if (MediaQuery.sizeOf(context).width >= 560) {
+      return Row(children: [
+        Expanded(child: sentence),
+        const SizedBox(width: AppSpace.sm),
+        b,
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sentence,
+      const SizedBox(height: AppSpace.sm),
+      Align(alignment: Alignment.centerRight, child: b),
+    ]);
+  }
 }
