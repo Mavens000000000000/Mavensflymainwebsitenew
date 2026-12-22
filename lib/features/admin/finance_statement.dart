@@ -22,6 +22,7 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
         costLineIndexesOf,
+        costReversalRef,
         costStatementDetails,
         isReversedCostPair,
         linkedInvoiceOf,
@@ -552,19 +553,43 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       // A reversed cost pair (old combined bill + its reversal)
       // nets to nothing: the vendor statement shows only the
       // standing entries, balance unchanged (owner, 22 Dec).
-      final reversalRefs = {
-        for (final t in mine)
+      final reversals = {
+        for (final t in history)
           if (t.voucher == VoucherType.journal &&
               t.refNo.endsWith('-REV') &&
               t.refNo.contains('-COST-') &&
               t.date.isBefore(rangeEnd))
-            t.refNo,
+            t.refNo: t,
       };
+      // The standing bill each of them takes back: none when it was
+      // voided by hand, and then the reversal still counts.
+      final takenBack = {
+        for (final t in history)
+          if (t.voucher == VoucherType.bill &&
+              t.date.isBefore(rangeEnd) &&
+              reversals.containsKey(costReversalRef(t.refNo)))
+            costReversalRef(t.refNo): t,
+      };
+      // Left out only where the two cancel on one side of the period's
+      // first day. A bill of last month corrected this month was owed
+      // when last month closed: it is in this opening, and its
+      // reversal is a row.
+      final leftOut = <String>{};
+      for (final MapEntry(key: ref, value: bill) in takenBack.entries) {
+        final back = reversals[ref]!;
+        if (bill.date.isBefore(range.start) ==
+                back.date.isBefore(range.start) &&
+            bill.amountPkr == back.amountPkr &&
+            bill.currency == back.currency &&
+            bill.amountFx == back.amountFx) {
+          leftOut.add(ref);
+        }
+      }
       var bal = opening;
       num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
-        if (isReversedCostPair(t, reversalRefs)) continue;
+        if (isReversedCostPair(t, leftOut)) continue;
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
         final fx = t.currency == stmtCur && t.amountFx > 0
@@ -581,10 +606,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxPosted += party.isReceivable ? signed : -signed;
         }
         // A vendor settled for fewer rupees is a gain; a customer who
-        // paid fewer rupees than billed is a loss.
+        // paid fewer rupees than billed is a loss. A reversal settles
+        // nothing, it only takes its bill back out.
         final carried = fx == null || !t.date.isBefore(rangeEnd)
             ? null
-            : carry.apply(fx, signed.abs());
+            : !reversals.containsKey(t.refNo)
+                ? carry.apply(fx, signed.abs())
+                : takenBack.containsKey(t.refNo)
+                    ? carry.takeBack(fx, signed.abs())
+                    : null;
         final fxDiff = carried == null
             ? null
             : party.isReceivable
@@ -637,7 +667,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         if (!t.date.isBefore(rangeEnd) ||
             t.refNo.startsWith(kFxDiffPrefix) ||
             (t.currency == stmtCur && t.amountFx > 0) ||
-            isReversedCostPair(t, reversalRefs)) {
+            isReversedCostPair(t, leftOut)) {
           continue;
         }
         otherEntries++;

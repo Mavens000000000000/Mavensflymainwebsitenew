@@ -122,6 +122,19 @@ class FxCarry {
     }
     return diff == null ? null : money2(diff);
   }
+
+  /// A bill reversed: its riyals leave at the rupees they came in at.
+  /// Nothing was settled, so nothing is gained or lost, but for what is
+  /// left over when no riyal stands open any more.
+  num? takeBack(num fx, num pkr) {
+    final units = money2(_owedFx - _advFx - fx.abs());
+    final left = _owedPkr - _advPkr - pkr;
+    _owedFx = units > 0 ? units : 0;
+    _owedPkr = units > 0 ? left : 0;
+    _advFx = units < 0 ? -units : 0;
+    _advPkr = units < 0 ? -left : 0;
+    return units == 0 && money2(left) != 0 ? money2(left) : null;
+  }
 }
 
 /// The riyal side of a vendor statement: what the vendor billed and
