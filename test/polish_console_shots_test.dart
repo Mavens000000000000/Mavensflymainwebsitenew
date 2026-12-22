@@ -82,6 +82,12 @@ const _accountant = StaffMember(
   department: Department.accounts,
 );
 
+const _sales = StaffMember(
+  email: 'zz.sales@example.test',
+  name: 'ZZ Bilal Test',
+  department: Department.sales,
+);
+
 /// The clock the screens read: every record below is dated from it.
 final _now = runClock;
 
@@ -760,6 +766,29 @@ void main() {
           _check(t, 'ceo-figures-$w-$text');
         });
       }
+
+      testWidgets('the Sales dashboard at $w: the month tiles leave no '
+          'blank line above the work list', (t) async {
+        _window(t, w, 1600);
+        portalWorkspace.value = Workspace.sales;
+        await t.pumpWidget(
+            _app(const Scaffold(body: AdminDashboardHome()), me: _sales));
+        await _settle(t);
+        await _shot(t, 'sales-dashboard', w);
+        for (final label in [
+          'ENQUIRIES THIS MONTH',
+          'CONFIRMED THIS MONTH',
+          'CONVERSION THIS MONTH',
+        ]) {
+          final f = find.descendant(
+              of: find.byKey(const ValueKey('dashboard-month-trend')),
+              matching: find.text(label));
+          expect(_cut(t, f), isFalse, reason: '$label is cut');
+          expect(t.getSize(f).height, lessThan(18),
+              reason: '$label has a box for two lines');
+        }
+        _check(t, 'sales-dashboard-$w');
+      });
 
       testWidgets('shortcuts and updates at $w', (t) async {
         await _openDialog(t, w, _height(w),
