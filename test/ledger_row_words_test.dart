@@ -6,19 +6,25 @@ import 'package:mavensfly/features/admin/admin_finance.dart';
 
 void main() {
   test('a cost bill is not called "Vendor Bill — Vendor bill …"', () {
-    const said = 'Vendor bill MF-INV-261219-0001-COST-1 · Against invoice '
+    const said =
+        'Vendor bill MF-INV-261219-0001-COST-1 · Against invoice '
         'MF-INV-261219-0001 · Hotel Makkah — 3 nights quad · '
         'Cost: SAR 1,410 at 77 = PKR 108,570';
     expect(ledgerRowWords('Vendor Bill', said), said);
   });
 
   test('every other entry keeps the voucher\'s name in front', () {
-    expect(ledgerRowWords('Vendor Payment', 'Bank transfer · Ref: ZZ-0001'),
-        'Vendor Payment — Bank transfer · Ref: ZZ-0001');
     expect(
-        ledgerRowWords('Vendor Bill',
-            'Reversal of vendor bill MF-INV-261219-0001-COST-1'),
-        'Vendor Bill — Reversal of vendor bill MF-INV-261219-0001-COST-1');
+      ledgerRowWords('Vendor Payment', 'Bank transfer · Ref: ZZ-0001'),
+      'Vendor Payment — Bank transfer · Ref: ZZ-0001',
+    );
+    expect(
+      ledgerRowWords(
+        'Vendor Bill',
+        'Reversal of vendor bill MF-INV-261219-0001-COST-1',
+      ),
+      'Vendor Bill — Reversal of vendor bill MF-INV-261219-0001-COST-1',
+    );
     expect(ledgerRowWords('Receipt', ''), 'Receipt');
   });
 }

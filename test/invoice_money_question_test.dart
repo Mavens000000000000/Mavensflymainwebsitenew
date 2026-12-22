@@ -33,9 +33,11 @@ const _longTo =
 Future<void> _loadFonts() async {
   Future<void> load(String family, String file) async {
     final loader = FontLoader(family)
-      ..addFont(File('assets/google_fonts/$file')
-          .readAsBytes()
-          .then((b) => ByteData.view(b.buffer)));
+      ..addFont(
+        File(
+          'assets/google_fonts/$file',
+        ).readAsBytes().then((b) => ByteData.view(b.buffer)),
+      );
     await loader.load();
   }
 
@@ -49,60 +51,72 @@ Future<void> _loadFonts() async {
 }
 
 InvoiceDoc _doc(String from) => InvoiceDoc(
-    id: 'i1',
-    number: 'MF-INV-20261222-000123',
-    customerName: from,
-    phone: '+92 300 0000000',
-    dept: 'umrah',
-    agentId: 'a',
-    partyType: 'b2b',
-    paidPkr: 370368,
-    items: const [InvoiceItem(title: 'Umrah package', unitPkr: 9876543)]);
+  id: 'i1',
+  number: 'MF-INV-20261222-000123',
+  customerName: from,
+  phone: '+92 300 0000000',
+  dept: 'umrah',
+  agentId: 'a',
+  partyType: 'b2b',
+  paidPkr: 370368,
+  items: const [InvoiceItem(title: 'Umrah package', unitPkr: 9876543)],
+);
 
 InvoiceMoney _money(String from, String to, int receipts) => InvoiceMoney(
-      before: _doc(from),
-      from: Party(id: 'a', name: from, type: 'agent'),
-      to: Party(id: 'b', name: to, type: 'agent'),
-      receipts: [
-        for (var i = 0; i < receipts; i++)
-          InvoiceReceived(
-              entryId: 'e$i',
-              number: 'MF-RCP-20261222-000123-P${123456 * (i + 1)}',
-              amountPkr: 123456,
-              date: DateTime(2026, 12, 22),
-              method: 'Bank Transfer'),
-      ],
-    );
+  before: _doc(from),
+  from: Party(id: 'a', name: from, type: 'agent'),
+  to: Party(id: 'b', name: to, type: 'agent'),
+  receipts: [
+    for (var i = 0; i < receipts; i++)
+      InvoiceReceived(
+        entryId: 'e$i',
+        number: 'MF-RCP-20261222-000123-P${123456 * (i + 1)}',
+        amountPkr: 123456,
+        date: DateTime(2026, 12, 22),
+        method: 'Bank Transfer',
+      ),
+  ],
+);
 
-Future<void> _open(WidgetTester t, Size screen, double text,
-    InvoiceMoney money, InvoiceDoc doc) async {
+Future<void> _open(
+  WidgetTester t,
+  Size screen,
+  double text,
+  InvoiceMoney money,
+  InvoiceDoc doc,
+) async {
   t.view.physicalSize = screen;
   t.view.devicePixelRatio = 1;
   t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  await t.pumpWidget(MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: consoleTheme(ConsolePalette.light, AppTheme.console),
-    builder: consoleLookBuilder,
-    home: Scaffold(
-      body: Builder(
-        builder: (c) => Center(
-          child: TextButton(
+  await t.pumpWidget(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+      builder: consoleLookBuilder,
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => Center(
+            child: TextButton(
               key: const ValueKey('open'),
               onPressed: () => askInvoiceMoney(c, money, doc),
-              child: const Text('open')),
+              child: const Text('open'),
+            ),
+          ),
         ),
       ),
     ),
-  ));
+  );
   await t.tap(find.byKey(const ValueKey('open')));
   await t.pumpAndSettle();
 }
 
 Finder get _question => find.byType(InvoiceMoneyQuestion);
-Finder get _scroll =>
-    find.descendant(of: _question, matching: find.byType(SingleChildScrollView));
+Finder get _scroll => find.descendant(
+  of: _question,
+  matching: find.byType(SingleChildScrollView),
+);
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 void main() {
@@ -116,64 +130,79 @@ void main() {
     (const Size(390, 664), 1.0, true, 1),
   ]) {
     testWidgets(
-        'at ${screen.width.round()}x${screen.height.round()}, text $text, '
-        '${long ? 'long' : 'normal'} names, $receipts receipt(s): the '
-        'question, the receipts, both answers and Back are one scroll view '
-        'and all in reach', (t) async {
-      final from = long ? _longFrom : _shortFrom;
-      final to = long ? _longTo : _shortTo;
-      final money = _money(from, to, receipts);
-      final doc = _doc(from);
-      await _open(t, screen, text, money, doc);
-      expect(t.takeException(), isNull, reason: 'a layout fault at opening');
-      expect(_scroll, findsOneWidget);
-      // One scroll view holds all of it.
-      for (final f in [
-        find.text(money.lead),
-        find.text(money.heading),
-        _key('invoice-money-move'),
-        _key('invoice-money-leave'),
-        _key('invoice-money-back'),
-      ]) {
-        expect(find.descendant(of: _scroll, matching: f), findsOneWidget);
-      }
-      // The question is what shows first.
-      expect(find.text(money.lead).hitTestable(), findsOneWidget,
-          reason: 'the question is not in sight when the window opens');
-      // Every answer, and the way back, can be reached and pressed.
-      for (final k in [
-        'invoice-money-move',
-        'invoice-money-leave',
-        'invoice-money-back'
-      ]) {
-        await t.ensureVisible(_key(k));
-        await t.pumpAndSettle();
-        expect(_key(k).hitTestable(), findsOneWidget,
-            reason: '$k cannot be pressed');
-        final box = t.getRect(_key(k));
-        expect(box.top, greaterThanOrEqualTo(0), reason: '$k is above');
-        expect(box.bottom, lessThanOrEqualTo(screen.height),
-            reason: '$k is below the screen');
-      }
-      expect(t.takeException(), isNull);
-      final viewport = t.getSize(_scroll).height;
-      final state = t.state<ScrollableState>(
-          find.descendant(of: _scroll, matching: find.byType(Scrollable)));
-      // ignore: avoid_print
-      print('money question ${screen.width.round()}x${screen.height.round()} '
+      'at ${screen.width.round()}x${screen.height.round()}, text $text, '
+      '${long ? 'long' : 'normal'} names, $receipts receipt(s): the '
+      'question, the receipts, both answers and Back are one scroll view '
+      'and all in reach',
+      (t) async {
+        final from = long ? _longFrom : _shortFrom;
+        final to = long ? _longTo : _shortTo;
+        final money = _money(from, to, receipts);
+        final doc = _doc(from);
+        await _open(t, screen, text, money, doc);
+        expect(t.takeException(), isNull, reason: 'a layout fault at opening');
+        expect(_scroll, findsOneWidget);
+        // One scroll view holds all of it.
+        for (final f in [
+          find.text(money.lead),
+          find.text(money.heading),
+          _key('invoice-money-move'),
+          _key('invoice-money-leave'),
+          _key('invoice-money-back'),
+        ]) {
+          expect(find.descendant(of: _scroll, matching: f), findsOneWidget);
+        }
+        // The question is what shows first.
+        expect(
+          find.text(money.lead).hitTestable(),
+          findsOneWidget,
+          reason: 'the question is not in sight when the window opens',
+        );
+        // Every answer, and the way back, can be reached and pressed.
+        for (final k in [
+          'invoice-money-move',
+          'invoice-money-leave',
+          'invoice-money-back',
+        ]) {
+          await t.ensureVisible(_key(k));
+          await t.pumpAndSettle();
+          expect(
+            _key(k).hitTestable(),
+            findsOneWidget,
+            reason: '$k cannot be pressed',
+          );
+          final box = t.getRect(_key(k));
+          expect(box.top, greaterThanOrEqualTo(0), reason: '$k is above');
+          expect(
+            box.bottom,
+            lessThanOrEqualTo(screen.height),
+            reason: '$k is below the screen',
+          );
+        }
+        expect(t.takeException(), isNull);
+        final viewport = t.getSize(_scroll).height;
+        final state = t.state<ScrollableState>(
+          find.descendant(of: _scroll, matching: find.byType(Scrollable)),
+        );
+        // ignore: avoid_print
+        print(
+          'money question ${screen.width.round()}x${screen.height.round()} '
           'x$text ${long ? 'long' : 'normal'} $receipts: scroll view '
           '${viewport.round()} px of '
           '${(viewport + state.position.maxScrollExtent).round()}; '
-          'Back at y ${t.getRect(_key('invoice-money-back')).top.round()}');
-      // Back goes back without an answer.
-      await t.tap(_key('invoice-money-back'));
-      await t.pumpAndSettle();
-      expect(_question, findsNothing);
-    });
+          'Back at y ${t.getRect(_key('invoice-money-back')).top.round()}',
+        );
+        // Back goes back without an answer.
+        await t.tap(_key('invoice-money-back'));
+        await t.pumpAndSettle();
+        expect(_question, findsNothing);
+      },
+    );
   }
 
-  testWidgets('each answer carries its own explanation, not the other\'s',
-      (t) async {
+  testWidgets('each answer carries its own explanation, not the other\'s', (
+    t,
+  ) async {
     final money = _money(_shortFrom, _shortTo, 1);
     final doc = _doc(_shortFrom);
     await _open(t, const Size(1366, 650), 1.0, money, doc);
@@ -187,14 +216,19 @@ void main() {
     expect(moveWords.top, greaterThanOrEqualTo(move.bottom));
     expect(moveWords.bottom, lessThanOrEqualTo(leave.top));
     // Under "Leave": the money stays as money on account.
-    expect(money.leaveWords(doc),
-        startsWith('It is the money of $_shortFrom and stays there'));
+    expect(
+      money.leaveWords(doc),
+      startsWith('It is the money of $_shortFrom and stays there'),
+    );
     expect(leaveWords.top, greaterThanOrEqualTo(leave.bottom));
     // The button labels name the same sides.
-    expect(find.descendant(
-            of: _key('invoice-money-leave'),
-            matching: find.text('Leave it with $_shortFrom')),
-        findsOneWidget);
+    expect(
+      find.descendant(
+        of: _key('invoice-money-leave'),
+        matching: find.text('Leave it with $_shortFrom'),
+      ),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 }
