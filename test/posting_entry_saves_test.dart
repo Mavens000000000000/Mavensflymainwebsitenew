@@ -1596,8 +1596,8 @@ void main() {
         final s = await _open(t, [
           for (var i = 1; i <= 12; i++) visaRow('$i', 'Test Traveller $i'),
         ], size: size);
-        // The banner itself is not laid out for a phone yet (part C).
-        while (t.takeException() != null) {}
+        expect(t.takeException(), isNull);
+        await _tap(t, 'posting-missing-dates-alert');
         await t.tap(find.text('See Posted'));
         await t.pumpAndSettle();
         await _tap(t, 'missing-dates-agent-AG1');
@@ -2085,7 +2085,7 @@ void main() {
           s.manual['visa'] = [check, held];
           s.stuck['visa'] = [stuck];
         });
-        await t.ensureVisible(_key('posting-sync-alert-check'));
+        await _tap(t, 'posting-sync-alert');
         await _tap(t, 'posting-sync-alert-check');
         expect(t.takeException(), isNull);
         final window = t.getRect(find.descendant(of: _key('manual-check-dialog'),

@@ -256,6 +256,7 @@ void main() {
   testWidgets('on an iPhone the file waits in "Your file is ready" for a '
       'fresh tap', (t) async {
     final b = await _open(t, iPhone: true, size: const Size(390, 844));
+    await _tap(t, 'posting-more');
     await _tap(t, 'posting-download');
     expect(_key('file-ready-sheet'), findsOneWidget);
     expect(b.files, isEmpty);

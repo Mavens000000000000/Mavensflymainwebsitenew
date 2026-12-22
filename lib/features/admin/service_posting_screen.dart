@@ -229,7 +229,18 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
   ConsumerState<ServicePostingScreen> createState() => _State();
 }
 
-class _State extends ConsumerState<ServicePostingScreen> {
+class _State extends ConsumerState<ServicePostingScreen>
+    with AutomaticKeepAliveClientMixin {
+  /// A look at the other tab of the Posting Center loses nothing here:
+  /// the service, the view, the search and the ticks stay.
+  @override
+  bool get wantKeepAlive => true;
+
+  /// The tabs this page stands behind, its own place among them, and
+  /// whether another one is looked at now.
+  TabController? _tabs;
+  int _tab = 0;
+  bool _aside = false;
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
@@ -288,10 +299,32 @@ class _State extends ConsumerState<ServicePostingScreen> {
     _load();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tabs = DefaultTabController.maybeOf(context);
+    if (tabs == _tabs) return;
+    _tabs?.removeListener(_onTab);
+    _tabs = tabs?..addListener(_onTab);
+    _tab = tabs?.index ?? 0;
+  }
+
+  void _onTab() {
+    final aside = _tabs?.index != _tab;
+    if (aside == _aside) return;
+    _aside = aside;
+    // Back on this page: the list is read again without a word.
+    if (!aside) _load(quiet: _board != null);
+  }
+
   /// The screen's keys, wherever the focus is, while it is the page on
   /// top. Typing in a field keeps its own Ctrl+A and `/`.
   bool _onKey(KeyEvent e) {
-    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    if (!mounted ||
+        _aside ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return false;
+    }
     return _keys(e, _search, () {
       if (mounted) setState(() {});
     });
@@ -326,6 +359,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _tabs?.removeListener(_onTab);
     _search.dispose();
     _fullSearch.dispose();
     _searchText.dispose();
@@ -1305,6 +1339,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = _board;
     return LayoutBuilder(builder: (context, box) {
       final phone = MediaQuery.sizeOf(context).width < 700;
@@ -1457,14 +1492,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
               key: key,
               onPressed: onPressed,
               style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44)),
+                  minimumSize: const Size(0, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
               icon: Icon(icon, size: 18),
               label: Text(label))
           : OutlinedButton.icon(
               key: key,
               onPressed: onPressed,
               style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44)),
+                  minimumSize: const Size(0, 44),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
               icon: Icon(icon, size: 18),
               label: Text(label));
 
@@ -1581,6 +1618,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
           more!,
         ]),
         ?_importLine(b, phone: true),
+        if (b.canFullImport) wide(_fullImportButton()),
       ] else
         Row(children: [
           Expanded(
@@ -1605,7 +1643,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
         help,
         ?counters,
         if (phone) ...[
-          if (b.canFullImport) wide(_fullImportButton()),
           wide(_viewMoreButton(b, shown.length, style: size)),
           wide(_downloadButton(shown.isEmpty, style: size)),
           _tools(b),
@@ -1828,6 +1865,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
       onPressed: () => _template(b),
       style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: phone ? const EdgeInsets.symmetric(horizontal: 12) : null),
       icon: const Icon(Icons.download_outlined, size: 18),
       label: const Text('Template'),

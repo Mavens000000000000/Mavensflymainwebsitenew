@@ -342,16 +342,19 @@ void main() {
       }
     });
 
-    testWidgets('on a phone "More" holds the rest, the CEO\'s full import too, '
-        'and a press on the ticks the buttons beside Post', (t) async {
+    testWidgets('on a phone "More" holds the rest, and a press on the ticks '
+        'the buttons beside Post; the CEO has his full import in sight, and '
+        'a whole row under it', (t) async {
       final p = await PostingFrame.open(t,
           size: const Size(390, 664),
           server: _ordinary()..canDelete = true..canFullImport = true);
+      expect(p.sees('posting-full-import'), isTrue);
+      expect(p.wholeRows, greaterThanOrEqualTo(1));
       await p.tap('posting-more');
       for (final k in [
-        'unposted-total', 'posting-full-import', 'posting-view-more',
-        'posting-download', 'posting-stuck-rows', 'posting-reversals',
-        'posting-history-open', 'posting-step-help',
+        'unposted-total', 'posting-view-more', 'posting-download',
+        'posting-stuck-rows', 'posting-reversals', 'posting-history-open',
+        'posting-step-help',
       ]) {
         await p.see(k);
         expect(p.sees(k), isTrue, reason: k);
@@ -395,6 +398,79 @@ void main() {
         expect(p.sees('posting-post') && p.sees('posting-picked'), isTrue);
         await t.pumpWidget(const SizedBox());
       }
+    });
+  });
+
+  group('a look at the other tab of the Posting Center', () {
+    // Two hotel rows ticked, under Not allocated, with "Guest" searched.
+    Future<PostingFrame> working(WidgetTester t) async {
+      final p = await PostingFrame.open(t,
+          server: _ordinary()
+            ..rows.addAll({
+              for (final r in [
+                hotelRow('41', 'Test Guest One', sale: 120000),
+                hotelRow('42', 'Test Guest Two', sale: 80000),
+                hotelRow('43', 'Test Guest Three', sale: 60000),
+              ]) r.id: r,
+            }));
+      await p.tap('posting-service-hotel');
+      await p.tap('posting-view-unallocated');
+      await p.text('posting-search', 'Guest T');
+      await p.tick('posting-row-42');
+      await p.tick('posting-row-43');
+      expect(p.say('posting-picked'), '2 ticked · PKR 140,000');
+      return p;
+    }
+
+    testWidgets('loses nothing: the service, the view, the search and the '
+        'ticks stay, and the list is read again without a word', (t) async {
+      final p = await working(t);
+      final read = p.server.boards;
+      await p.tap('posting-tab-single');
+      expect(p.has('posting-picked'), isFalse);
+      // Somebody else corrects a rate meanwhile.
+      p.server.rows['42'] = hotelRow('42', 'Test Guest Two', sale: 90000);
+      final hold = p.server.holdBoard = Completer<void>();
+      await t.tap(p.key('posting-tab-bulk'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      // What was on show stands there while the list is read.
+      expect(t.widget<ChoiceChip>(p.key('posting-service-hotel')).selected,
+          isTrue);
+      expect(p.say('posting-picked'), '2 ticked · PKR 140,000');
+      hold.complete();
+      await t.pumpAndSettle();
+      expect(p.server.boards, read + 1);
+      expect(p.say('posting-picked'), '2 ticked · PKR 150,000');
+      expect(p.say('posting-step-title'), startsWith('Step 3'));
+      expect(p.box('posting-search'), 'Guest T');
+      expect(p.has('posting-row-41'), isFalse);
+      expect(p.has('posting-row-42'), isTrue);
+    });
+
+    testWidgets('and its keys do nothing here meanwhile', (t) async {
+      final p = await working(t);
+      await p.tap('posting-tab-single');
+      FocusManager.instance.primaryFocus?.unfocus();
+      Future<void> ctrl(LogicalKeyboardKey k) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await t.sendKeyEvent(k);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+      }
+
+      await ctrl(LogicalKeyboardKey.enter);
+      expect(p.has('post-confirm'), isFalse);
+      await ctrl(LogicalKeyboardKey.keyA);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      await p.tap('posting-tab-bulk');
+      expect(p.say('posting-picked'), '2 ticked · PKR 140,000');
+      // Here they work.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(p.say('posting-picked'), '0 ticked · PKR 0');
     });
   });
 }
