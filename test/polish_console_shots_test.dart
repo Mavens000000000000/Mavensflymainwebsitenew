@@ -13,6 +13,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,7 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/sheets/sheets_sync.dart';
 import 'package:mavensfly/features/admin/admin_crm_insights.dart';
 import 'package:mavensfly/features/admin/admin_dashboard.dart';
+import 'package:mavensfly/features/admin/admin_dashboard_home.dart';
 import 'package:mavensfly/features/admin/admin_email_ai.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
@@ -55,12 +57,16 @@ import 'package:mavensfly/features/admin/console_help.dart';
 import 'package:mavensfly/features/admin/dashboard/accounts_queue.dart';
 import 'package:mavensfly/features/admin/department_records_card.dart';
 import 'package:mavensfly/features/admin/erase_data_card.dart';
+import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/staff_access_problem.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 import 'support/console_look.dart';
+import 'support/made_up_days.dart';
 import 'support/ops_sample_days.dart';
 import 'support/test_output.dart';
 
@@ -78,7 +84,14 @@ const _accountant = StaffMember(
   department: Department.accounts,
 );
 
-final _now = DateTime(2026, 12, 22, 11);
+const _sales = StaffMember(
+  email: 'zz.sales@example.test',
+  name: 'ZZ Bilal Test',
+  department: Department.sales,
+);
+
+/// The clock the screens read: every record below is dated from it.
+final _now = runClock;
 
 List<Lead> _leads() => [
       for (var i = 0; i < 5; i++)
@@ -283,10 +296,55 @@ class _EmptyPosting implements ServicePostingApi {
       super.noSuchMethod(invocation);
 }
 
+/// [n] bookings that wait for an invoice, the oldest first.
+List<ConfirmedBooking> _waiting(int n) => [
+      for (var i = 1; i <= n; i++)
+        ConfirmedBooking(
+          number: 'MF-BKG-261201-${120000 + i}',
+          customerName: 'ZZ Person $i',
+          stage: BookingStage.confirmed,
+          dept: 'sales',
+          createdBy: 'zz.sales@example.test',
+          components: [
+            BookingComponent(
+                id: 'c1',
+                kind: 'hotel',
+                status: ComponentStatus.confirmed,
+                supplierRef: 'ZZREF$i',
+                sellPkr: 45000,
+                startAt: _now),
+          ],
+          createdAt: _now,
+          updatedAt: _now.subtract(Duration(hours: 200 - i)),
+        ),
+    ];
+
+/// [n] invoices of [pkr] rupees that are not in the ledger, raised today.
+List<InvoiceDoc> _unposted(int n, {num pkr = 45000}) => [
+      for (var i = 1; i <= n; i++)
+        InvoiceDoc(
+          id: 'i$i',
+          number: 'MF-INV-20261222-${'$i'.padLeft(4, '0')}',
+          customerName: 'ZZ Person $i',
+          phone: '+92 300 0000000',
+          dept: 'sales',
+          status: 'sent',
+          createdBy: 'zz.sales@example.test',
+          items: [InvoiceItem(title: 'Hotel · Makkah · 4 nights', unitPkr: pkr)],
+          createdAt: _now.subtract(Duration(minutes: i)),
+        ),
+    ];
+
 /// Every provider a screen in this area reads, answered from memory.
 // Riverpod does not export the overrides' type by name.
 // ignore: strict_top_level_inference
-_overrides(StaffMember? me) => [
+_overrides(StaffMember? me,
+        {List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    [
+      // Accounts presses Post while the connection is down.
+      invoicePosterProvider.overrideWithValue(
+          (doc) async => throw StateError('no connection')),
       staffSelfProvider.overrideWith((ref) => Stream.value(me)),
       // The sample list minus the record that carries an owner's real
       // address: nothing real goes into a picture.
@@ -294,9 +352,8 @@ _overrides(StaffMember? me) => [
             for (final s in sampleStaff())
               if (!kSuperAdminEmails.contains(s.email)) s
           ])),
-      confirmedBookingsProvider
-          .overrideWith((ref) => Stream.value(<ConfirmedBooking>[])),
-      invoicesProvider.overrideWith((ref) => Stream.value(<InvoiceDoc>[])),
+      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
+      invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
       leadsProvider.overrideWith((ref) => AsyncValue.data(_leads())),
       leadNotesProvider
           .overrideWith((ref, key) => Stream.value(const <LeadNote>[])),
@@ -377,10 +434,13 @@ Future<void> _loadFonts() async {
 /// Layout exceptions raised while a scene was pumped, by scene.
 final _problems = <String, List<String>>{};
 
-void _window(WidgetTester t, double width, double height) {
+void _window(WidgetTester t, double width, double height,
+    {double text = 1}) {
   t.view.physicalSize = Size(width, height);
   t.view.devicePixelRatio = 1;
+  t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
   // Installed here, inside the test body: the test binding sets its
   // own handler after setUp has run, so a handler set there is lost.
   final previous = FlutterError.onError;
@@ -454,8 +514,13 @@ void _check(WidgetTester t, String scene) {
   }
 }
 
-Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
-      overrides: _overrides(me ?? _owner),
+Widget _app(Widget home,
+        {StaffMember? me,
+        List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    ProviderScope(
+      overrides:
+          _overrides(me ?? _owner, bookings: bookings, invoices: invoices),
       child: RepaintBoundary(
         key: const ValueKey('shot'),
         child: MaterialApp(
@@ -468,15 +533,18 @@ Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
     );
 
 /// A page of this area inside a bare console body, as the shell shows it.
-Widget _section(Widget body, {StaffMember? me}) =>
-    _app(Scaffold(body: body), me: me);
+Widget _section(Widget body,
+        {StaffMember? me,
+        List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    _app(Scaffold(body: body), me: me, bookings: bookings, invoices: invoices);
 
 /// Opens [open] from a button on an empty page, so a dialog can be
 /// photographed on its own.
 Future<void> _openDialog(WidgetTester t, double width, double height,
     Future<void> Function(BuildContext) open,
-    {StaffMember? me}) async {
-  _window(t, width, height);
+    {StaffMember? me, double text = 1}) async {
+  _window(t, width, height, text: text);
   await t.pumpWidget(_app(
     Scaffold(
       body: Center(
@@ -515,6 +583,31 @@ bool _cut(WidgetTester t, Object text) => t
     .renderObject<RenderParagraph>(
         text is Finder ? text : find.text(text as String))
     .didExceedMaxLines;
+
+/// The colour the picture shows at [at], read from what is painted: a
+/// message under a window, or dimmed behind one, has another colour than
+/// its own there.
+Future<Color> _painted(WidgetTester t, Offset at) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('shot')));
+  late Color colour;
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = (await image.toByteData())!;
+    final i = 4 * (at.dy.floor() * image.width + at.dx.floor());
+    colour = Color.fromARGB(bytes.getUint8(i + 3), bytes.getUint8(i),
+        bytes.getUint8(i + 1), bytes.getUint8(i + 2));
+  });
+  return colour;
+}
+
+/// The field somebody is typing in, by the words in it; null for none.
+String? _typingIn(WidgetTester t) => t
+    .stateList<EditableTextState>(find.byType(EditableText))
+    .where((f) => f.widget.focusNode.hasFocus)
+    .firstOrNull
+    ?.textEditingValue
+    .text;
 
 const _widths = [1280.0, 390.0, 360.0];
 double _height(double width) => width > 600 ? 800 : (width > 380 ? 844 : 800);
@@ -637,6 +730,68 @@ void main() {
         _check(t, 'notification-centre-close-$w');
       });
 
+      for (final text in [1.0, 1.3]) {
+        testWidgets('the CEO\'s six figures at $w, text at $text: whole, and '
+            'the tiles of a row are level', (t) async {
+          _window(t, w, 1600, text: text);
+          portalWorkspace.value = Workspace.ceo;
+          await t.pumpWidget(_app(const Scaffold(body: AdminDashboardHome()),
+              invoices: _unposted(1, pkr: 12345678)));
+          await _settle(t);
+          await _shot(t, 'ceo-figures${text == 1 ? '' : '-large-text'}', w);
+          final heights = <double, Set<int>>{};
+          for (final (label, figure, note) in const [
+            ('Sales this month', 'PKR 12,345,678', 'Today PKR 12,345,678'),
+            ('Profit this month', 'PKR 12,345,678', 'After PKR 0 posted cost'),
+            ('Collected this month', 'PKR 0', ' '),
+            ('Customers owe us', 'PKR 12,345,678', '1 unpaid invoices'),
+            ('We owe vendors', 'PKR 0', ' '),
+            ('Cash and bank', 'PKR 0', ' '),
+          ]) {
+            final tile = find.byKey(ValueKey('ceo-$label'));
+            final box = t.getRect(tile);
+            heights.putIfAbsent(box.top, () => {}).add(box.height.round());
+            for (final words in [label.toUpperCase(), figure, note]) {
+              final f = find.descendant(of: tile, matching: find.text(words));
+              final p = t.renderObject<RenderParagraph>(f);
+              expect(p.didExceedMaxLines, isFalse, reason: '$words is cut');
+              expect(p.size.width,
+                  greaterThan(p.getMaxIntrinsicWidth(double.infinity) - 1),
+                  reason: '$words is on two lines');
+              expect(box.deflate(14).expandToInclude(t.getRect(f)),
+                  box.deflate(14),
+                  reason: '$words runs out of its tile');
+            }
+          }
+          expect(heights.values.where((row) => row.length > 1), isEmpty,
+              reason: 'tiles of one row differ in height: $heights');
+          _check(t, 'ceo-figures-$w-$text');
+        });
+      }
+
+      testWidgets('the Sales dashboard at $w: the month tiles leave no '
+          'blank line above the work list', (t) async {
+        _window(t, w, 1600);
+        portalWorkspace.value = Workspace.sales;
+        await t.pumpWidget(
+            _app(const Scaffold(body: AdminDashboardHome()), me: _sales));
+        await _settle(t);
+        await _shot(t, 'sales-dashboard', w);
+        for (final label in [
+          'ENQUIRIES THIS MONTH',
+          'CONFIRMED THIS MONTH',
+          'CONVERSION THIS MONTH',
+        ]) {
+          final f = find.descendant(
+              of: find.byKey(const ValueKey('dashboard-month-trend')),
+              matching: find.text(label));
+          expect(_cut(t, f), isFalse, reason: '$label is cut');
+          expect(t.getSize(f).height, lessThan(18),
+              reason: '$label has a box for two lines');
+        }
+        _check(t, 'sales-dashboard-$w');
+      });
+
       testWidgets('shortcuts and updates at $w', (t) async {
         await _openDialog(t, w, _height(w),
             (c) => showConsoleHelp(c, const <ConsoleShortcut>[]));
@@ -711,6 +866,12 @@ void main() {
         _check(t, 'my-notifications-$w');
       });
 
+      testWidgets('my notifications at $w with larger text', (t) async {
+        // "WhatsApp" ran up to the next tick box, 14 px past its cell.
+        await _openDialog(t, w, _height(w), showMyNotifications, text: 1.3);
+        _check(t, 'my-notifications-large-text-$w');
+      });
+
       testWidgets('erase data confirmation at $w', (t) async {
         _window(t, w, _height(w));
         await t.pumpWidget(_section(const SingleChildScrollView(
@@ -751,6 +912,23 @@ void main() {
             expect(_cut(t, 'Lead / customer assigned'), isFalse,
                 reason: 'the event name is cut');
           }
+          if (e.key == 'google-sheets') {
+            // A phone read "SYNC ER…" and "CONNEC…".
+            for (final tag in ['AUTO-SYNC', 'CONNECTED', 'OFF', 'SYNC ERROR']) {
+              expect(_cut(t, tag), isFalse, reason: 'the tag $tag is cut');
+            }
+          }
+          if (e.key == 'email-ai-setup' && w > 600) {
+            // The tag that says whether the key is saved stands at the
+            // right edge of its card, where the eye looks for it.
+            for (final tag in ['NOT SAVED', 'NO KEY SAVED']) {
+              final f = find.widgetWithText(StatusChip, tag);
+              final card = find.ancestor(of: f, matching: find.byType(AdminPanel));
+              expect(t.getRect(f).right,
+                  moreOrLessEquals(t.getRect(card).right - 17, epsilon: 1),
+                  reason: 'the tag $tag');
+            }
+          }
           _check(t, '${e.key}-$w');
         });
       }
@@ -776,9 +954,53 @@ void main() {
             findsOneWidget);
         expect(_cut(t, 'The user must change it on first login'), isFalse,
             reason: 'the password helper is cut');
+        // Dice and Copy beside the box, not beside the box and its line.
+        final password = find.byWidgetPredicate((x) =>
+            x is TextField &&
+            x.decoration?.labelText == 'Temporary password');
+        await t.ensureVisible(password);
+        await _settle(t);
+        final typed = t.getCenter(
+            find.descendant(of: password, matching: find.byType(EditableText)));
+        for (final tip in ['Generate new', 'Copy']) {
+          expect(t.getCenter(find.byTooltip(tip)).dy,
+              moreOrLessEquals(typed.dy, epsilon: 4),
+              reason: '$tip hangs below the password');
+        }
+        await _shot(t, 'user-create-password', w);
         _check(t, 'user-create-dialog-$w');
       });
     }
+
+    // Turned on its side the phone built the form anew: the cursor was
+    // gone and the keyboard closed in the middle of a name.
+    testWidgets('Create User: turning the phone keeps the field that is '
+        'being typed in', (t) async {
+      for (final label in ['Full name *', 'Mobile number', 'Branch / office']) {
+        _window(t, 390, 844);
+        await t.pumpWidget(const SizedBox());
+        await t.pumpWidget(_section(const AdminStaffSection()));
+        await _settle(t);
+        await t.tap(find.text('Create User'));
+        await _settle(t);
+        final field = find.widgetWithText(TextField, label);
+        await t.ensureVisible(field);
+        await _settle(t);
+        await t.tap(field);
+        await _settle(t);
+        await t.enterText(field, 'ZZ 0300');
+        for (final (w, h) in const [(844.0, 390.0), (390.0, 844.0)]) {
+          t.view.physicalSize = Size(w, h);
+          await _settle(t);
+          expect(_typingIn(t), 'ZZ 0300', reason: '$label at ${w}x$h');
+          expect(t.testTextInput.isVisible, isTrue,
+              reason: 'the keyboard closed: $label at ${w}x$h');
+        }
+      }
+      // A 390 px high window has no room for the page behind the form.
+      _errors.clear();
+      t.takeException();
+    });
 
     // Between 600 and 640 the rows used to keep the laptop layout and
     // overflow beside the five icon actions.
@@ -814,6 +1036,105 @@ void main() {
           await _settle(t);
           expect(find.byType(AccountsQueueDialog), findsNothing);
         }
+      });
+
+      // A refusal must be seen. It stood on the dashboard, dimmed and
+      // under the window, and the clerk thought the invoice was posted.
+      testWidgets('"was NOT posted" is said in front of the queue at $w',
+          (t) async {
+        final h = w > 600 ? 650.0 : 664.0;
+        _window(t, w, h);
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant,
+            invoices: _unposted(10)));
+        await _settle(t);
+        final tile = find.byKey(const ValueKey('accounts-queue-ledger'));
+        await t.ensureVisible(tile);
+        await _settle(t);
+        await t.tap(tile);
+        await _settle(t);
+        final post = find.widgetWithText(OutlinedButton, 'Post to ledger');
+        await t.tap(post.first);
+        await _settle(t);
+        final sure = find.widgetWithText(FilledButton, 'Post to ledger');
+        await t.tap(sure);
+        await _settle(t);
+        await _settle(t);
+        await _shot(t, 'accounts-queue-refused', w);
+        final message = find.descendant(
+            of: find.byType(AccountsQueueDialog),
+            matching: find.byType(SnackBar));
+        final words = t.getRect(find.descendant(
+            of: message,
+            matching: find.textContaining('0001 was NOT posted. Check your')));
+        // Its own red at the middle of the window: nothing over it and
+        // nothing dimming it.
+        expect(await _painted(t, Offset(w / 2, words.top - 4)), cc.error,
+            reason: 'the message is covered or dimmed at $w');
+        // The window goes on working under it.
+        await t.tap(post.at(1));
+        await _settle(t);
+        expect(sure, findsOneWidget, reason: 'Post cannot be pressed');
+        await t.tap(find.text('Cancel'));
+        await _settle(t);
+        // A tap beside the window still closes it.
+        await t.tapAt(Offset(6, h / 2));
+        await _settle(t);
+        expect(find.byType(AccountsQueueDialog), findsNothing);
+        _check(t, 'accounts-queue-refused-$w');
+        await t.pump(const Duration(seconds: 6));
+      });
+
+      // 7 of 12 could be pressed on a laptop: the list ran out of the
+      // window and nothing moved it.
+      testWidgets('12 bookings without an invoice at $w: every one can be '
+          'reached and posted', (t) async {
+        final h = w > 600 ? 650.0 : 664.0;
+        _window(t, w, h);
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant,
+            bookings: _waiting(12)));
+        await _settle(t);
+        final tile = find.byKey(const ValueKey('accounts-queue-bookings'));
+        await t.ensureVisible(tile);
+        await _settle(t);
+        await t.tap(tile);
+        await _settle(t);
+        await _shot(t, 'accounts-queue-12-bookings', w);
+        Finder post(int i) => find
+            .byKey(ValueKey('waiting-post-MF-BKG-261201-${120000 + i}'))
+            .hitTestable();
+        expect(post(1), findsOneWidget);
+        expect(post(12), findsNothing, reason: 'the test needs a long list');
+        // A finger on a phone, the wheel on a laptop.
+        final middle = Offset(w / 2, h / 2);
+        final wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(middle);
+        for (var i = 0; i < 20 && post(12).evaluate().isEmpty; i++) {
+          if (w > 600) {
+            await t.sendEventToBinding(wheel.scroll(const Offset(0, 120)));
+          } else {
+            await t.dragFrom(middle, const Offset(0, -200));
+          }
+          await _settle(t);
+        }
+        expect(post(12), findsOneWidget);
+        // The window's own hint: Up and Down choose a booking. The one
+        // they stand on is in view.
+        if (w > 600) {
+          for (var i = 0; i < 12; i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          }
+          await _settle(t);
+          expect(post(1), findsOneWidget);
+          for (var i = 0; i < 11; i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          }
+          await _settle(t);
+          expect(post(12), findsOneWidget);
+        }
+        _check(t, 'accounts-queue-12-bookings-$w');
       });
 
       // The Posting Center in its full-screen window: what it answers to

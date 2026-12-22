@@ -117,6 +117,15 @@ class StatCard extends StatelessWidget {
         maxLines: textLines,
         overflow: TextOverflow.ellipsis,
         style: multi ? multiLabelStyle : labelStyle);
+    // One long word has no space to break at: on two lines it read
+    // "OUTSTANDIN" over a lone "G" at 360 px. It keeps to one line and
+    // is made smaller where the tile is too narrow for it.
+    final labelInBox = label.trim().contains(' ')
+        ? labelText
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topLeft,
+            child: labelText);
     // The boxes of fixed height stop growing at one and a half times
     // the text size; so does the text inside them, or its second line
     // would paint over the figure below.
@@ -143,7 +152,7 @@ class StatCard extends StatelessWidget {
         child: multi
             ? SizedBox(
                 height: grown(10.5 * 1.3 * textLines),
-                child: clamped(labelText))
+                child: clamped(labelInBox))
             : labelText,
       ),
     ]);
@@ -1129,10 +1138,13 @@ class InfoHint extends StatelessWidget {
 
 /// Label/value pair used in detail dialogs.
 class DetailRow extends StatelessWidget {
-  const DetailRow(this.label, this.value, {super.key});
+  const DetailRow(this.label, this.value, {super.key, this.valueStyle});
 
   final String label;
   final String value;
+
+  /// Laid over the value's own style (an amber "None yet").
+  final TextStyle? valueStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1147,7 +1159,9 @@ class DetailRow extends StatelessWidget {
     final window = MediaQuery.sizeOf(context).width;
     final labelStyle =
         AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 11.5);
-    final valueStyle = AppType.bodySmall().copyWith(color: cc.textPrimary);
+    final valueStyle = AppType.bodySmall()
+        .copyWith(color: cc.textPrimary)
+        .merge(this.valueStyle);
     if (window < 300) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),

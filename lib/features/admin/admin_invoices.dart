@@ -1456,7 +1456,7 @@ class _InvoiceDetailDialogState
                               fontFeatures: const [
                                 FontFeature.tabularFigures()
                               ])),
-                      compact: context.isCompact),
+                      compact: context.isNarrow),
                 ),
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
@@ -1982,7 +1982,8 @@ class _InvoiceDetailDialogState
   }
 
   /// One line item: [title] with [price] beside it, or under it on a
-  /// phone ([compact]).
+  /// phone ([compact]). There the price is made smaller where the line
+  /// is too short for it: cut off, "PKR 17,58" is a wrong figure.
   Widget _lineItem(Widget title, Widget price, {required bool compact}) =>
       compact
           ? Column(
@@ -1990,7 +1991,9 @@ class _InvoiceDetailDialogState
               mainAxisSize: MainAxisSize.min,
               children: [
                 title,
-                Align(alignment: Alignment.centerRight, child: price),
+                Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: price)),
               ],
             )
           : Row(children: [Expanded(child: title), price]);

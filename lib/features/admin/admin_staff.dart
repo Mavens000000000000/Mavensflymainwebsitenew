@@ -1055,6 +1055,9 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
               if (e == null) ...[
                 const SizedBox(height: AppSpace.md),
                 Row(
+                  // The two buttons beside the box, not beside the box
+                  // and the line under it.
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: TextField(

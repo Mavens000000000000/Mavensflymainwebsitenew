@@ -1113,8 +1113,10 @@ class _MonthTrend extends StatelessWidget {
                   value: t.value,
                   delta: t.delta,
                   deltaTone: t.tone,
-                  caption: t.caption,
-                  textLines: context.isNarrow ? 2 : 1),
+                  // Each tile has the whole width of a phone, so one
+                  // line holds its words: with boxes for two, the blank
+                  // lines pushed the work list down.
+                  caption: t.caption),
             ),
         ],
       );

@@ -66,6 +66,7 @@ import 'package:mavensfly/features/admin/widgets/pdf_menu_button.dart';
 import 'package:mavensfly/features/admin/widgets/send_email_dialog.dart';
 
 import 'support/console_look.dart';
+import 'support/made_up_days.dart';
 import 'support/test_output.dart';
 
 // ── Pictures ───────────────────────────────────────────────────────────
@@ -204,8 +205,8 @@ final _invoice = InvoiceDoc(
     InvoiceItem(
         title: 'Hotel · ZZ Makkah Towers · 7 nights · Quad · '
             '20 Dec 2026 to 27 Dec 2026 · 2 rooms',
-        qty: 2,
-        unitPkr: 165000),
+        qty: 12,
+        unitPkr: 1465000),
     InvoiceItem(
         title: 'Umrah visa · ZZ Ahmed Test · Passport ZZ0000001',
         unitPkr: 45000),
@@ -221,16 +222,16 @@ final _invoice = InvoiceDoc(
       'customer asked for rooms on the same floor and a late check-out on '
       'the Madinah leg; confirm both with the hotel desk before travel.',
   terms: 'Payment in full 10 days before departure.',
-  createdAt: DateTime.utc(2026, 12, 20, 9),
+  createdAt: madeUpDay(-2, 9),
   paymentMethod: 'Bank Transfer',
   quotationNumber: 'MFLY-UMR-2026-0007',
-  travel: const {
+  travel: {
     'hotel': [
       {
         'name': 'ZZ Makkah Towers',
         'city': 'Makkah',
-        'checkIn': '2026-12-20',
-        'checkOut': '2026-12-27'
+        'checkIn': madeUpDate(-2),
+        'checkOut': madeUpDate(5)
       }
     ],
   },
@@ -250,7 +251,7 @@ final _agentInvoice = InvoiceDoc(
     InvoiceItem(title: 'Umrah visa · ZZ Sara Test · ZZ0000003', unitPkr: 45000),
   ],
   status: 'unpaid',
-  createdAt: DateTime.utc(2026, 12, 19, 11),
+  createdAt: madeUpDay(-3, 11),
 );
 
 final _paidInvoice = InvoiceDoc(
@@ -262,9 +263,9 @@ final _paidInvoice = InvoiceDoc(
   items: const [InvoiceItem(title: 'Air ticket · LHE-JED-LHE', unitPkr: 185000)],
   paidPkr: 185000,
   status: 'paid',
-  paidAt: DateTime.utc(2026, 12, 18, 15),
+  paidAt: madeUpDay(-4, 15),
   paymentMethod: 'Cash',
-  createdAt: DateTime.utc(2026, 12, 18, 10),
+  createdAt: madeUpDay(-4, 10),
 );
 
 final _receipt = InvoiceDoc(
@@ -277,10 +278,10 @@ final _receipt = InvoiceDoc(
   items: const [InvoiceItem(title: 'Air ticket · LHE-JED-LHE', unitPkr: 185000)],
   paidPkr: 185000,
   status: 'paid',
-  paidAt: DateTime.utc(2026, 12, 18, 15),
+  paidAt: madeUpDay(-4, 15),
   paymentMethod: 'Cash',
   relatedNumber: 'MF-INV-20261218-0003',
-  createdAt: DateTime.utc(2026, 12, 18, 15),
+  createdAt: madeUpDay(-4, 15),
 );
 
 final _cancelled = InvoiceDoc(
@@ -291,7 +292,7 @@ final _cancelled = InvoiceDoc(
   dept: 'hotels',
   items: const [InvoiceItem(title: 'Hotel · 3 nights', unitPkr: 90000)],
   status: 'cancelled',
-  createdAt: DateTime.utc(2026, 12, 17, 10),
+  createdAt: madeUpDay(-5, 10),
 );
 
 final _sarInvoice = InvoiceDoc(
@@ -310,7 +311,7 @@ final _sarInvoice = InvoiceDoc(
   currency: 'SAR',
   fxRate: '77',
   totalFx: 1000,
-  createdAt: DateTime.utc(2026, 12, 16, 10),
+  createdAt: madeUpDay(-6, 10),
 );
 
 final _docs = [
@@ -321,7 +322,7 @@ final _txns = [
   FinTxn(
     id: 't1',
     voucher: VoucherType.receipt,
-    date: DateTime(2026, 12, 19),
+    date: madeUpDay(-3),
     debitAccountId: kBankId,
     creditAccountId: 'accounts_receivable',
     amountPkr: 150000,
@@ -389,7 +390,7 @@ VaultDoc _vaultDoc(String id, String name, String category, String status,
       'partyName': 'ZZ Ahmed Test',
       'uploadedByName': 'ZZ Nida Test',
       'dept': 'accounts',
-      'createdAt': '2026-12-20T09:30:00.000Z',
+      'createdAt': madeUpStamp(-2, 9),
       'status': status,
       'statusLabel': status == 'uploaded' ? 'Uploaded' : 'Upload Pending',
       'canManage': true,
@@ -449,7 +450,7 @@ class _Vault implements DocumentVaultApi {
             'action': 'Downloaded',
             'refLabel': 'passport-zz0000001.jpg',
             'byName': 'ZZ Nida Test',
-            'at': '2026-12-20T09:40:00.000Z',
+            'at': madeUpStamp(-2, 10),
           }),
         ],
         next: ''
@@ -516,7 +517,7 @@ QuotationRow _qRow(String number, QuotationStatus status,
         String pdf = ''}) =>
     QuotationRow(
         number: number,
-        date: DateTime(2026, 12, 1),
+        date: madeUpDay(-21),
         customer: customer,
         type: QuotationType.umrahFullPackage,
         clientType: client,
@@ -568,8 +569,8 @@ class _QAdapter extends UnconnectedQuotationAdapter {
             type: QuotationType.umrahFullPackage,
             clientType: QuotationClientType.b2b,
             totalPax: 4,
-            takeOff: DateTime(2026, 12, 20),
-            returnDate: DateTime(2026, 12, 27),
+            takeOff: madeUpDay(-2),
+            returnDate: madeUpDay(5),
             status: QuotationStatus.confirmed),
       ];
 }
@@ -581,7 +582,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
         'status': 'Confirmed',
         'customer': 'ZZ Noor Travels',
         'clientType': 'B2B',
-        'date': '2026-12-01',
+        'date': madeUpDate(-21),
         'preparedBy': 'ZZ Sana Test',
         'netTotalPkr': 500000,
         'totalPax': 4,
@@ -604,7 +605,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
       'invoices': [
         {
           'number': 'MF-INV-20261220-0001',
-          'createdAt': '2026-12-04T05:00:00.000Z',
+          'createdAt': madeUpStamp(-18, 5),
           'createdBy': 'zz.sana@example.test',
           'status': {
             'invoice': 'MF-INV-20261220-0001',
@@ -623,7 +624,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
           'id': 'PS-1',
           'invoice': 'MF-INV-20261220-0001',
           'amountPkr': 50000,
-          'paidOn': '2026-12-05',
+          'paidOn': madeUpDate(-17),
           'method': 'Bank Transfer',
           'reference': 'TRX-9',
           'status': 'pending',
@@ -646,7 +647,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
                 'status': 'entered',
                 'reference': 'HCN-88',
                 'enteredBy': 'ZZ Omar Test',
-                'enteredAt': '2026-12-05T06:30:00.000Z',
+                'enteredAt': madeUpStamp(-17, 6),
               },
             ]
           : null,
@@ -664,21 +665,21 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
         'number': 'MFLY-BKG-2026-0003',
         'status': 'Confirmed',
         'voucherStatus': 'Not issued',
-        'takeOff': '2026-12-20',
-        'returnDate': '2026-12-27',
+        'takeOff': madeUpDate(-2),
+        'returnDate': madeUpDate(5),
         'services': [
           {
             'category': 'HOTEL',
             'service': 'ZZ Makkah Towers',
-            'checkIn': '2026-12-20',
-            'checkOut': '2026-12-27',
+            'checkIn': madeUpDate(-2),
+            'checkOut': madeUpDate(5),
             'confirmationNo': ''
           },
         ],
       },
       'emails': [
         {
-          'at': '2026-12-04T05:10:00.000Z',
+          'at': madeUpStamp(-18, 6),
           'kind': 'invoice',
           'number': 'MF-INV-20261220-0001',
           'to': 'zz.noor@example.test',
@@ -687,7 +688,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
       ],
       'timeline': [
         {
-          'at': '2026-12-01T04:00:00.000Z',
+          'at': madeUpStamp(-21, 4),
           'what': 'Quotation: saved',
           'by': 'zz.sana@example.test',
           'dept': 'Sales',
@@ -695,7 +696,7 @@ Map<String, dynamic> _qDetail({bool accounts = false, bool ceo = false}) => {
           'note': ''
         },
         {
-          'at': '2026-12-04T05:00:00.000Z',
+          'at': madeUpStamp(-18, 5),
           'what': 'Invoice created',
           'by': 'zz.sana@example.test',
           'dept': 'Sales',
@@ -731,14 +732,14 @@ class _LinkApi implements QuotationLinkApi {
   Future<({List<QuotationProfitRow> rows, QuotationProfit total, List<String> people})>
       profit({String from = '', String to = '', String by = ''}) async => (
             people: const ['ZZ Bilal Test', 'ZZ Sana Test'],
-            rows: const [
+            rows: [
               (
                 number: 'MFLY-UMR-2026-0007',
                 customer: 'ZZ Noor Travels',
-                date: '2026-12-01',
+                date: madeUpDate(-21),
                 preparedBy: 'ZZ Sana Test',
                 invoiceNumber: 'MF-INV-20261220-0001',
-                profit: QuotationProfit(
+                profit: const QuotationProfit(
                     invoicedPkr: 500000,
                     postedCostPkr: 200000,
                     profitPkr: 300000,
@@ -748,10 +749,10 @@ class _LinkApi implements QuotationLinkApi {
               (
                 number: 'MFLY-UMR-2026-0009',
                 customer: 'ZZ Madinah Travel',
-                date: '2026-12-02',
+                date: madeUpDate(-20),
                 preparedBy: 'ZZ Bilal Test',
                 invoiceNumber: 'MF-INV-20261220-0009',
-                profit: QuotationProfit(
+                profit: const QuotationProfit(
                     invoicedPkr: 100000,
                     postedCostPkr: 125000,
                     profitPkr: -25000,
@@ -812,19 +813,21 @@ class _LinkApi implements QuotationLinkApi {
       (posted: false, needsPosting: false);
 
   @override
-  Future<List<QuotationWorkRow>> work() async => const [
+  Future<List<QuotationWorkRow>> work() async => [
         (
           number: 'MFLY-UMR-2026-0007',
           customer: 'ZZ Noor Travels',
           type: 'UMR',
-          date: '2026-12-01',
-          takeOff: '2026-12-20',
+          date: madeUpDate(-21),
+          takeOff: madeUpDate(-2),
           preparedBy: 'ZZ Sana Test',
           invoiceNumber: 'MF-INV-20261220-0001',
-          badges: QuotationBadges({'invoice': 'Invoiced', 'vendor': 'Cost entered'}),
+          badges: const QuotationBadges(
+              {'invoice': 'Invoiced', 'vendor': 'Cost entered'}),
           lines: [
             (
-              ref: QuotationLineRef('k1', 'HOTEL', 'ZZ Makkah Towers', 'hotels'),
+              ref: const QuotationLineRef(
+                  'k1', 'HOTEL', 'ZZ Makkah Towers', 'hotels'),
               costs: <QuotationCost>[],
             ),
           ],
@@ -900,7 +903,7 @@ final _booking = ConfirmedBooking(
   phone: '+92 300 0000000',
   dept: 'sales',
   invoiceNumber: 'MF-INV-20261219-0002',
-  travelStartAt: DateTime.utc(2027, 1, 10),
+  travelStartAt: madeUpDay(19),
   components: const [
     BookingComponent(
         id: 'c1',
@@ -958,6 +961,50 @@ void main() {
   });
 
   group('Invoices & Receipts', () {
+    // The price stood under the title up to 420 px only. On the big
+    // iPhones it was beside it, and a hotel line was a thin column of
+    // single words.
+    for (final (width, text) in const [
+      (360.0, 1.0), (390.0, 1.0), (430.0, 1.0), (440.0, 1.0), //
+      (360.0, 1.3), (390.0, 1.3), (430.0, 1.3), //
+    ]) {
+      testWidgets('an invoice line has room for its words at $width, text at '
+          '$text', (t) async {
+        _size(t, width);
+        t.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpWidget(_app(const Scaffold(body: AdminInvoicesSection()),
+            overrides: _invoiceOverrides()));
+        await _settle(t);
+        final open = find.descendant(
+            of: find.byKey(ValueKey('phone-card-${_invoice.id}')),
+            matching: find.text('Open'));
+        await t.ensureVisible(open);
+        await _settle(t);
+        await t.tap(open);
+        await _settle(t);
+        for (final item in _invoice.items) {
+          final title = find.descendant(
+              of: find.byType(AlertDialog), matching: find.text(item.title));
+          expect(t.getSize(title).width, greaterThan(200),
+              reason: '"${item.title}" at $width');
+          // And its price under it is all there, inside the window.
+          final price = find.descendant(
+              of: find.byKey(ValueKey('invoice-line-price-${item.title}')),
+              matching: find.byType(RichText));
+          final p = t.renderObject<RenderParagraph>(price);
+          expect(p.size.width,
+              greaterThan(p.getMaxIntrinsicWidth(double.infinity) - 1),
+              reason: 'the price of "${item.title}" is cut at $width');
+          expect(t.getRect(price).left,
+              greaterThan(t.getRect(title).left - 1),
+              reason: 'the price of "${item.title}" at $width');
+        }
+        await _shot(t, 'invoice-lines${text == 1 ? '' : '-large-text'}', width);
+        _noFaults(t, 'invoice lines $width');
+      });
+    }
+
     for (final width in const [1280.0, 390.0, 360.0]) {
       testWidgets('invoice list lays out at $width', (t) async {
         _size(t, width);
@@ -1173,7 +1220,7 @@ void main() {
                         'customerName': 'ZZ Ahmed Test',
                         'totalPkr': 300000,
                         'status': 'unpaid',
-                        'createdAt': '2026-12-10T06:00:00Z',
+                        'createdAt': madeUpStamp(-12, 6),
                         'createdBy': 'zz.sana@example.test',
                         'postingRef': '',
                         'hasSale': false
@@ -1184,7 +1231,7 @@ void main() {
                         'customerName': 'ZZ Noor Travels',
                         'totalPkr': 45000,
                         'status': 'unpaid',
-                        'createdAt': '2026-12-10T07:00:00Z',
+                        'createdAt': madeUpStamp(-12, 7),
                         'createdBy': 'zz.nida@example.test',
                         'postingRef': 'MF-PST-20261210-0001',
                         'hasSale': true
@@ -1195,7 +1242,7 @@ void main() {
                         'id': 'e1',
                         'voucher': 'sale',
                         'amountPkr': 45000,
-                        'date': '2026-12-10',
+                        'date': madeUpDate(-12),
                         'partyName': 'ZZ Noor Travels',
                         'description': 'Umrah visa · ZZ Bilal Test',
                         'invoiceId': 'MF-INV-20261210-0002',
@@ -1340,8 +1387,8 @@ void main() {
                         customer: 'ZZ Ahmed Test',
                         contact: '+92 300 0000001',
                         adults: 2,
-                        takeOff: DateTime(2026, 12, 20),
-                        returnDate: DateTime(2026, 12, 27),
+                        takeOff: madeUpDay(-2),
+                        returnDate: madeUpDay(5),
                         preparedBy: 'ZZ Owner'),
                     adapter: const _QAdapter(),
                     loadAgents: () async => _qAgents)),

@@ -487,7 +487,9 @@ class _OpsFocusRingState extends State<OpsFocusRing> {
 /// check-in date that nobody marked). [valueStyle] is laid over the
 /// row's own value style, so `TextStyle(fontWeight: FontWeight.w600,
 /// color: cc.warning)` is enough. An empty value draws nothing, as
-/// [DetailRow] does.
+/// [DetailRow] does. It IS a [DetailRow]: with a label column of its
+/// own, "Driver" and "Check-in" stood 54 px to the right of every other
+/// value on a phone.
 class OpsDetailRow extends StatelessWidget {
   const OpsDetailRow(this.label, this.value, {super.key, this.valueStyle});
 
@@ -496,29 +498,8 @@ class OpsDetailRow extends StatelessWidget {
   final TextStyle? valueStyle;
 
   @override
-  Widget build(BuildContext context) {
-    if (value.trim().isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 150,
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11.5)),
-          ),
-          Expanded(
-            child: SelectableText(value,
-                style: AppType.bodySmall()
-                    .copyWith(color: cc.textPrimary)
-                    .merge(valueStyle)),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      DetailRow(label, value, valueStyle: valueStyle);
 }
 
 // ── Status box and legend ─────────────────────────────────────────────

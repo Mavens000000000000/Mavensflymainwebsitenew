@@ -2,8 +2,6 @@
 /// vendor costs to post and services with no cost, each one press away.
 library;
 
-import 'dart:math' as math;
-
 import '../invoice_posting_queue.dart';
 import '../posting_waiting_bookings.dart';
 import '../booking_providers.dart';
@@ -199,10 +197,11 @@ class _State extends ConsumerState<AccountsQueue> {
               bookingsWaitingToPost(ref.watch(myBookingsProvider)).length,
               () => showDialog<void>(
                   context: context,
+                  // In a scroll view: the panel is a plain list, and past
+                  // the window's edge its bookings could not be reached.
                   builder: (_) => const AccountsQueueDialog(
                       title: 'Bookings without an invoice',
-                      height: 620,
-                      child: Padding(
+                      child: SingleChildScrollView(
                           padding: EdgeInsets.all(16),
                           child: WaitingBookingsPanel())))),
           _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
@@ -227,16 +226,13 @@ class AccountsQueueDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.child,
-    this.height,
     this.fullscreen = false,
   });
 
   final String title;
-  final Widget child;
 
-  /// The queue's own height, when it needs one (a panel that scrolls
-  /// inside itself); never more than the screen leaves.
-  final double? height;
+  /// The queue. One that can grow past the window scrolls by itself.
+  final Widget child;
 
   /// The whole screen, for the Posting Center.
   final bool fullscreen;
@@ -270,22 +266,26 @@ class AccountsQueueDialog extends StatelessWidget {
         ),
       );
     }
-    final screen = MediaQuery.sizeOf(context);
-    // Inset, header and divider: what the queue cannot have.
-    final room = screen.height - 2 * AppSpace.md - 72;
-    final body = height == null
-        ? child
-        : SizedBox(height: math.min(height!, room), child: child);
-    return Dialog(
-      insetPadding: const EdgeInsets.all(AppSpace.md),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 980, maxHeight: screen.height),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          header,
-          const Divider(height: 1),
-          Flexible(child: body),
-        ]),
+    return Stack(children: [
+      Dialog(
+        insetPadding: const EdgeInsets.all(AppSpace.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            header,
+            const Divider(height: 1),
+            Flexible(child: child),
+          ]),
+        ),
       ),
-    );
+      // The same here, in front of the window: "Invoice … was NOT
+      // posted" stood on the dashboard, dimmed and under the window. An
+      // empty, see-through Scaffold that every touch goes through, to
+      // the window and to the page beside it (a tap there closes).
+      const Positioned.fill(
+        child: IgnorePointer(
+            child: Scaffold(backgroundColor: Colors.transparent)),
+      ),
+    ]);
   }
 }
