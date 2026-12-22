@@ -31,6 +31,7 @@ import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_check_window.dart';
 import 'posting_dialog.dart';
+import 'posting_download.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
@@ -462,6 +463,27 @@ class _State extends ConsumerState<ServicePostingScreen> {
       setState(() => _view = done.valid > 0 ? 'all' : 'failed');
     }
     if (tried) await _load(quiet: true);
+  }
+
+  /// The entries on show, as they are filtered, as an Excel file.
+  Future<void> _download() async {
+    final b = _board;
+    if (b == null) return;
+    final rows = _shown;
+    if (rows.isEmpty) return _say('There is no entry in this view.');
+    final account = [
+      for (final a in [...b.agents, ...b.customers])
+        if (a.id == _agentFilter) a.name,
+    ].firstOrNull;
+    await downloadPostingView(b, rows,
+        view: _views[_view] ?? _view,
+        filters: [
+          if (account != null) 'account $account',
+          if (_query.trim().isNotEmpty) 'search "${_query.trim()}"',
+        ],
+        // Cost beside the sale is profit, and is sent only to a login
+        // that may post.
+        showCost: b.canPost && ref.read(profitVisibleProvider));
   }
 
   Future<void> _allocate() async {
@@ -938,6 +960,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.of(dialogContext).pop(),
               ),
+              actions: [
+                if (MediaQuery.sizeOf(context).width < 700)
+                  IconButton(
+                    key: const ValueKey('posting-full-download'),
+                    tooltip: 'Download this view (Excel)',
+                    icon: const Icon(Icons.download_outlined),
+                    onPressed: shown.isEmpty ? null : _download,
+                  )
+                else
+                  TextButton.icon(
+                    key: const ValueKey('posting-full-download'),
+                    onPressed: shown.isEmpty ? null : _download,
+                    style:
+                        TextButton.styleFrom(minimumSize: const Size(0, 44)),
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: const Text('Download this view'),
+                  ),
+                const SizedBox(width: 12),
+              ],
             ),
             body: Padding(
               padding: EdgeInsets.all(
@@ -1643,15 +1684,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
         // View More (owner, 22 Dec): the travellers also open on a
         // whole new full-screen page where they stand clear, with
         // the adjust buttons on top. Scrolling here stays as it is.
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('posting-view-more'),
-            onPressed: () => _viewMore(b),
-            icon: const Icon(Icons.open_in_full, size: 18),
-            label: Text('View More — all ${shown.length} '
-                'traveller${shown.length == 1 ? '' : 's'} full screen'),
-          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('posting-view-more'),
+              onPressed: () => _viewMore(b),
+              icon: const Icon(Icons.open_in_full, size: 18),
+              label: Text('View More — all ${shown.length} '
+                  'traveller${shown.length == 1 ? '' : 's'} full screen'),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('posting-download'),
+              onPressed: shown.isEmpty ? null : _download,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Download this view'),
+            ),
+          ],
         ),
         if (b.canPost)
           Align(
