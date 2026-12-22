@@ -43,9 +43,11 @@ num sellingOnce(Iterable<VendorBill> bills) {
   final whole = <String, num>{};
   final lines = <String, Map<int, num>>{};
   for (final v in bills) {
-    final line = costLineIndexOf(v.description);
+    // The number in the bill's text is the one of its day: a line taken
+    // off the invoice since has moved the later ones up.
+    final line = v.line ?? 1 + (costLineIndexOf(v.description) ?? -1);
     final total = v.invoiceTotalPkr;
-    if (line == null || (total > 0 && v.sellingPkr >= total)) {
+    if (line == 0 || (total > 0 && v.sellingPkr >= total)) {
       whole[v.invoiceNumber] = total > 0 ? total : v.sellingPkr;
     } else {
       (lines[v.invoiceNumber] ??= {})[line] = v.sellingPkr;

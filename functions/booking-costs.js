@@ -188,6 +188,26 @@ const billLine = (description) => {
 };
 
 /**
+ * Where in [items] the line of bill [t] stands now (from 0), or null for a
+ * bill that names no line. The bill's text has the number and the title
+ * its line had that day. A line taken off the invoice since moves the
+ * later ones up, so the title decides, the longest that fits ("Umrah visa"
+ * also begins "Umrah visa — <name>"); the number, where titles are alike.
+ */
+const lineOfBill = (t, items) => {
+  const i = billLine(t.description);
+  if (i == null) return null;
+  const said = `${String(t.description).split(/ — Line \d+: /)[1]} — `;
+  const fits = items.map((x) => {
+    const title = String((x || {}).title || "").trim();
+    return title && said.startsWith(`${title} — `) ? title.length : 0;
+  });
+  const most = Math.max(0, ...fits);
+  return most > 0 && fits.indexOf(most) === fits.lastIndexOf(most)
+    ? fits.indexOf(most) : i;
+};
+
+/**
  * The costs of a booking as every desk must see them: what was entered
  * on the booking, AND the vendor bills already posted against its
  * invoice (entered with the sale, in Posting Center or on the invoice).
@@ -362,7 +382,7 @@ function costedNames(item) {
  * a clerk's note stay as written. */
 function billWords(t, invoice, vendorName) {
   const items = Array.isArray((invoice || {}).items) ? invoice.items : [];
-  const item = items[billLine(t.description)];
+  const item = items[lineOfBill(t, items)];
   // A bill that names no line may be for any: every private fact counts.
   const details = (item ? [item] : items)
     .flatMap((x) => factsOf(x).map(([l, v]) => ({ l, v })));
@@ -383,10 +403,10 @@ function invoiceFacts(t, invoices) {
   const own = invoiceOfBill(t.refNo);
   const inv = own ? invoices.get(own) : null;
   if (!inv) return { invoiceNumber: own, accountName: "",
-    accountType: "", sellingPkr: 0, invoiceTotalPkr: 0,
+    accountType: "", sellingPkr: 0, invoiceTotalPkr: 0, line: 0,
     serviceTitle: "", passengers: "" };
   const items = Array.isArray(inv.items) ? inv.items : [];
-  const i = billLine(t.description);
+  const i = lineOfBill(t, items);
   const item = i == null ? null : items[i];
   const selling = item
     ? whole((Number(item.qty) || 1) * (Number(item.unitPkr) || 0))
@@ -398,6 +418,9 @@ function invoiceFacts(t, invoices) {
     sellingPkr: selling,
     invoiceTotalPkr: items.reduce((sum, x) =>
       sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0),
+    // The line as it stands now, from 1; 0 for the whole invoice. The
+    // report's total counts each line's sale once by it.
+    line: item ? i + 1 : 0,
     serviceTitle: item ? costedWords(item) : "",
     passengers: item ? costedNames(item).join(", ") : "" };
 }

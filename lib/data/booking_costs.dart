@@ -130,6 +130,10 @@ class VendorBill {
   String get accountType => '${m['accountType'] ?? ''}';
   num get sellingPkr => (m['sellingPkr'] as num?) ?? 0;
   num get invoiceTotalPkr => (m['invoiceTotalPkr'] as num?) ?? 0;
+
+  /// The line it was entered for, as the invoice stands now (from 1); 0
+  /// for the whole invoice, null from a server that does not say.
+  int? get line => (m['line'] as num?)?.toInt();
   String get serviceTitle => '${m['serviceTitle'] ?? ''}';
   String get passengers => '${m['passengers'] ?? ''}';
   num get fxRate => (m['fxRate'] as num?) ?? 0;

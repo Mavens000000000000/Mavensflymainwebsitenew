@@ -519,8 +519,10 @@ console.log('\n5. what a bill says of the line it costed');
       && !(await bc.allBills(db, { open: true })).some((r) => r.refNo === 'INV-R-COST-1'));
 }
 
-console.log('\n6. the cost of a posted entry changed afterwards');
-{
+/** The Posting Center after a posting: visas for Test Traveller One, Two
+ * and so on, on one invoice of Sample Agency, sold at [sold] and bought
+ * from Sample Vendor at [bought]. The real routes, over memory. */
+async function office(sold, bought) {
   const db = memDb();
   const app = createApp(db, { log, FieldValue, auth: { verifyIdToken: async () => ({ email: 'acc@example.test', email_verified: true }) } });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
@@ -533,22 +535,29 @@ console.log('\n6. the cost of a posted entry changed afterwards');
     perms: { 'accounts.view': true, 'accounts.post': true, 'accounts.profit': true } });
   await db.doc('parties/AG1').set({ name: 'Sample Agency', type: 'agent', enabled: true });
   await db.doc('parties/V1').set({ name: 'Sample Vendor', type: 'vendor', enabled: true });
-  const people = ['One', 'Two', 'Three', 'Four', 'Five'].map((n) => `Test Traveller ${n}`);
+  const people = ['One', 'Two', 'Three', 'Four', 'Five'].slice(0, sold.length);
   await call('/admin/posting/import', { service: 'visa', source: 'zz.csv', table: [
     ['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country'],
-    ...people.map((n, i) => [n, `ZZ200000${i + 1}`, 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'])] });
+    ...people.map((n, i) => [`Test Traveller ${n}`, `ZZ200000${i + 1}`, 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'])] });
   const rows = (await call('/admin/posting/rows?service=visa')).body.rows;
-  const all = (v) => Object.fromEntries(rows.map((x) => [x.id, v]));
-  const posted = await call('/admin/posting/post', { ids: rows.map((x) => x.id), agentId: 'AG1', rates: all(45000), costs: all({ vendorId: 'V1', costPkr: 36000 }) });
+  const idOf = (n) => rows.find((x) => x.fields.name.endsWith(` ${n}`)).id;
+  const each = (f) => Object.fromEntries(people.map((n, i) => [idOf(n), f(i)]));
+  const posted = await call('/admin/posting/post', { ids: people.map(idOf), agentId: 'AG1',
+    rates: each((i) => sold[i]), costs: each((i) => ({ vendorId: 'V1', costPkr: bought[i] })) });
   const N = posted.body.postings[0].invoice;
-  // The row's own place on the invoice, whatever order it was posted in.
-  const at = db.store.get(`invoices/${N}`).items.findIndex((i) => /Three$/.test(i.title)) + 1;
-  const edit = await call('/admin/posting/edit-posted', { id: rows.find((x) => /Three$/.test(x.fields.name)).id, fields: {},
-    cost: { vendorId: 'V1', costPkr: 35000 }, reason: 'the vendor charged less' });
+  const cost = (n, costPkr, more = {}) => call('/admin/posting/edit-posted', { id: idOf(n), fields: {},
+    cost: { vendorId: 'V1', costPkr }, reason: 'the vendor charged less', ...more });
+  return { db, call, N, idOf, posted, cost, close: () => srv.close() };
+}
+
+console.log('\n6. the cost of a posted entry changed afterwards');
+{
+  const { db, call, N, posted, cost, close } = await office(Array(5).fill(45000), Array(5).fill(36000));
+  const edit = await cost('Three', 35000);
   const bills = [...db.store.entries()].filter(([k, v]) => k.startsWith('finTxns/') && v.voucher === 'bill').map(([, v]) => v);
   const made = bills.find((t) => t.refNo.startsWith(`${N}-COST-E`)) || {};
-  check('the new bill names the line it is for, in the words of the first posting', posted.status === 200 && edit.status === 200 && at > 0
-    && made.description === `Cost of invoice ${N} — Line ${at}: Umrah visa — Test Traveller Three — Sample Vendor — `
+  check('the new bill names the line it is for, in the words of the first posting', posted.status === 200 && edit.status === 200
+    && made.description === `Cost of invoice ${N} — Line 3: Umrah visa — Test Traveller Three — Sample Vendor — `
       + 'PKR 35000 per person × 1 person = PKR 35000', JSON.stringify([edit.body, made.description]));
   const row = ((await call('/admin/booking-costs/bills')).body.bills || []).find((x) => x.refNo === made.refNo) || {};
   check('so the report gives it its own traveller and its own sale, not the whole invoice',
@@ -557,7 +566,53 @@ console.log('\n6. the cost of a posted entry changed afterwards');
   const { uncostedInvoices } = require('../../functions/uncosted-reminder.js');
   const missing = uncostedInvoices([{ id: N, ...db.store.get(`invoices/${N}`) }], bills);
   check('and Accounts is not asked for that cost a second time', missing.length === 0, JSON.stringify(missing));
-  srv.close();
+  close();
+}
+
+console.log('\n7. a line taken off the invoice after its costs were entered');
+{
+  const { db, call, N, cost, close } = await office([41000, 42000, 43000], [31000, 32000, 33000]);
+  await cost('Three', 33500);
+  const items = () => db.store.get(`invoices/${N}`).items;
+  const save = (list) => db.doc(`invoices/${N}`).set({ ...db.store.get(`invoices/${N}`), items: list });
+  const list = async () => ((await call('/admin/booking-costs/bills')).body.bills || [])
+    .filter((r) => r.status !== 'Cancelled').sort((x, y) => x.amountPkr - y.amountPkr);
+  const told = (r) => `${r.amountPkr}: ${r.passengers}, sold ${r.sellingPkr}, line ${r.line}`;
+  const first = (await list()).map(told).join(' | ');
+  check('each cost with its own traveller, sale and line', first === '31000: Test Traveller One, sold 41000, line 1 | '
+    + '32000: Test Traveller Two, sold 42000, line 2 | 33500: Test Traveller Three, sold 43000, line 3', first);
+  // As the invoice form does it: saved without the line, then synced.
+  await save(items().slice(1));
+  await call('/admin/posting/sync-invoice', { number: N });
+  const after = (await list()).map(told).join(' | ');
+  check('Traveller One taken off: the later costs keep their own traveller, sale and line',
+    after === '32000: Test Traveller Two, sold 42000, line 1 | 33500: Test Traveller Three, sold 43000, line 2', after);
+  const third = (await list()).find((r) => r.amountPkr === 33500);
+  check('the bill\'s own text stays as it was posted', / — Line 3: Umrah visa — Test Traveller Three — /.test(third.description), third.description);
+
+  // Entered in the console on an invoice typed by hand. The text of a bill
+  // says the title of its line as it was that day.
+  await db.doc('invoices/INV-H').set({ number: 'INV-H', customerName: 'Sample Agency', items: [
+    { title: 'Umrah visa', qty: 1, unitPkr: 50000, details: [{ l: 'Traveller', v: 'Test Traveller Six' }] },
+    { title: 'Umrah visa — Test Traveller Seven', qty: 1, unitPkr: 60000, details: [{ l: 'Traveller', v: 'Test Traveller Seven' }] },
+    { title: 'Hotel', qty: 1, unitPkr: 70000, details: [] },
+    { title: 'Hotel', qty: 1, unitPkr: 80000, details: [] }] });
+  const told1 = async (line, title) => {
+    await db.doc('finTxns/INV-H-COST-1').set({ voucher: 'bill', partyId: 'V1', refNo: 'INV-H-COST-1', amountPkr: 1000, approved: true, voided: false,
+      description: `Cost of invoice INV-H — Visa — Sample Vendor — Line ${line}: ${title} — Total cost: PKR 1,000` });
+    const r = (await list()).find((x) => x.refNo === 'INV-H-COST-1');
+    return `${r.passengers || '-'}, ${r.sellingPkr}, ${r.line}`;
+  };
+  const got = [];
+  for (const [line, title] of [[3, 'Umrah visa'], [3, 'Umrah visa — Test Traveller Seven'], [1, 'Umrah visa — Test Traveller Seven'],
+    [2, 'Umrah visa'], [3, 'Hotel'], [4, 'Hotel'], [2, 'A title changed since'], [9, 'A title changed since']]) got.push(await told1(line, title));
+  check('a title that begins like another line\'s still finds its own line',
+    got.slice(0, 4).join(' | ') === 'Test Traveller Six, 50000, 1 | Test Traveller Seven, 60000, 2 | '
+      + 'Test Traveller Seven, 60000, 2 | Test Traveller Six, 50000, 1', got.slice(0, 4).join(' | '));
+  check('two lines with one title are told apart by the number, as before', got.slice(4, 6).join(' | ') === '-, 70000, 3 | -, 80000, 4', got.slice(4, 6).join(' | '));
+  check('a title found nowhere: the numbered line, or the whole invoice when there is none, as before',
+    got.slice(6).join(' | ') === 'Test Traveller Seven, 60000, 2 | -, 260000, 0', got.slice(6).join(' | '));
+  close();
 }
 
 console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);

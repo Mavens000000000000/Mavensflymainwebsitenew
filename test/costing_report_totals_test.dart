@@ -27,7 +27,7 @@ import 'package:mavensfly/features/admin/vendor_bill_trail.dart';
 
 /// One bill as the server sends it to a login that may see profit.
 /// [line] is the invoice line it was entered for; 0 for the whole
-/// invoice.
+/// invoice. [now] is where that line stands since another was taken off.
 Map<String, dynamic> _bill(
   String invoice,
   int n, {
@@ -38,6 +38,7 @@ Map<String, dynamic> _bill(
   num invoiceTotal = 0,
   String status = 'Fully allocated',
   num left = 0,
+  int? now,
 }) =>
     {
       'id': '$invoice-COST-$n',
@@ -62,6 +63,7 @@ Map<String, dynamic> _bill(
       'accountType': 'b2b',
       'sellingPkr': sold,
       'invoiceTotalPkr': invoiceTotal,
+      'line': now ?? line,
       'posted': status != 'Cancelled',
       'status': status,
       'allocatedPkr': cost - left,
@@ -232,9 +234,31 @@ void main() {
           _bill('INV-X', 1, line: 1, vendor: 'Vendor A', cost: 1,
               sold: 100000, invoiceTotal: 300000),
           _bill('INV-X', 2, line: 9, vendor: 'Vendor B', cost: 1,
-              sold: 300000, invoiceTotal: 300000),
+              sold: 300000, invoiceTotal: 300000, now: 0),
         ]),
         300000);
+    // The first of three lines was taken off and a new one added: the old
+    // bills still say "Line 2" and "Line 3", the new one says "Line 3" too.
+    // Each of the three is a sale of its own.
+    final moved = [
+      _bill('INV-Y', 2, line: 2, now: 1, vendor: 'Vendor A', cost: 1,
+          sold: 42000, invoiceTotal: 129000),
+      _bill('INV-Y', 3, line: 3, now: 2, vendor: 'Vendor A', cost: 1,
+          sold: 43000, invoiceTotal: 129000),
+      _bill('INV-Y', 4, line: 3, now: 3, vendor: 'Vendor A', cost: 1,
+          sold: 44000, invoiceTotal: 129000),
+    ];
+    expect(sold(moved), 129000);
+    // Two bills the server finds on one line are one sale.
+    expect(
+        sold([
+          moved.first,
+          _bill('INV-Y', 5, line: 4, now: 1, vendor: 'Vendor B', cost: 1,
+              sold: 42000, invoiceTotal: 129000),
+        ]),
+        42000);
+    // A server from before this one names no line: the bill's text does.
+    expect(sold([for (final r in _standing) {...r}..remove('line')]), 940000);
   });
 
   testWidgets('a sale counts once in the report, however many bills it has',
