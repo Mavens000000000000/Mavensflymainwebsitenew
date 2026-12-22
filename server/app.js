@@ -1996,6 +1996,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
   };
 
   /**
+   * The sale side of a vendor bill — the account it was sold to, the
+   * selling figure, the invoice total — lined up with the cost is the
+   * profit: the CEO sees it, and whoever the CEO ticked
+   * `accounts.profit` by name; nobody else (owner decision 2026-12-17,
+   * the same gate as payCaller.see.profit). Every other costing viewer
+   * gets the bill without those three fields.
+   */
+  const SALE_FACTS = ["sellingPkr", "invoiceTotalPkr", "accountName"];
+  const seesProfit = async (email) => SUPER_ADMINS.includes(email) ||
+    (((await db.collection("staff").doc(email).get()).data() || {})
+      .perms || {})["accounts.profit"] === true;
+  const saleFactsFor = async (email, bills) => (await seesProfit(email))
+    ? bills
+    : bills.map((b) => Object.fromEntries(
+      Object.entries(b).filter(([k]) => !SALE_FACTS.includes(k))));
+
+  /**
    * Deletes bookings for good: the CEO and the Admin (Manager) only.
    * A booking whose invoice still stands is refused; cancel the invoice
    * first, so the ledger never points at a booking that is gone.
@@ -2308,8 +2325,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
-      res.status(200).json({ ok: true,
-        bills: await bc.vendorBills(db, String(req.query.vendorId || "")) });
+      res.status(200).json({ ok: true, bills: await saleFactsFor(gate.email,
+        await bc.vendorBills(db, String(req.query.vendorId || ""))) });
     } catch (e) {
       next(e);
     }
@@ -2384,9 +2401,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
-      res.status(200).json({ ok: true, bills: await bc.allBills(db, {
-        vendorId: String(req.query.vendorId || ""),
-        open: String(req.query.open || "") === "1" }) });
+      res.status(200).json({ ok: true, bills: await saleFactsFor(gate.email,
+        await bc.allBills(db, {
+          vendorId: String(req.query.vendorId || ""),
+          open: String(req.query.open || "") === "1" })) });
     } catch (e) {
       next(e);
     }

@@ -36,6 +36,7 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/profit_gate.dart';
 import 'widgets/recent_entries.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
@@ -825,25 +826,44 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     'Date',
   ];
 
-  List<List<String>> _table(List<VendorBill> rows) => [
-        for (final v in rows)
+  /// The Selling figure is the sale side of a bill: lined up with the
+  /// cost it is the profit, which the CEO sees, and whoever the CEO
+  /// ticked `accounts.profit` by name — nobody else (owner decision
+  /// 2026-12-17; audit 28 F9). Without that, the column is left out of
+  /// the Excel and the PDF, as the chip and the summary are left out
+  /// of the screen.
+  static final _sellingColumn = _headers.indexOf('Selling (PKR)');
+
+  static List<String> _columns(bool profit) => [
+        for (var i = 0; i < _headers.length; i++)
+          if (profit || i != _sellingColumn) _headers[i],
+      ];
+
+  List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
+        for (final row in [
+          for (final v in rows)
+            [
+              v.vendorName, v.refNo, v.invoiceNumber, v.accountName,
+              '${v.sellingPkr}',
+              v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
+              v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
+              '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
+              v.status, v.date,
+            ],
           [
-            v.vendorName, v.refNo, v.invoiceNumber, v.accountName,
-            '${v.sellingPkr}',
-            v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
-            v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
-            '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
-            v.status, v.date,
+            'Total', '', '', '',
+            '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
+            '', '', '', '', '',
+            '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '', '',
           ],
-        [
-          'Total', '', '', '',
-          '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
-          '', '', '', '', '',
-          '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
-          '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
-          '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
-          '', '',
-        ],
+        ])
+          [
+            for (var i = 0; i < row.length; i++)
+              if (profit || i != _sellingColumn) row[i],
+          ],
       ];
 
   Future<void> _pickDate(bool from) async {
@@ -885,6 +905,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     }
     final names = byVendor.keys.toList()..sort();
     final f = MoneyFormat();
+    final profit = ref.watch(profitVisibleProvider);
     num sum(List<VendorBill> xs, num Function(VendorBill) pick) =>
         xs.fold<num>(0, (s, v) => s + pick(v));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -935,8 +956,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
           key: const ValueKey('costing-report-excel'),
           onPressed: rows.isEmpty
               ? null
-              : () => exportSheet(
-                  'mavensfly-costing-report.csv', _headers, _table(rows)),
+              : () => exportSheet('mavensfly-costing-report.csv',
+                  _columns(profit), _table(rows, profit: profit)),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
           label: const Text('Excel'),
         ),
@@ -945,7 +966,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
           onPressed: rows.isEmpty
               ? null
               : () => runPdfGuarded(() => exportPdf(
-                  'Costing report — vendor-wise', _headers, _table(rows))),
+                  'Costing report — vendor-wise', _columns(profit),
+                  _table(rows, profit: profit))),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
           label: const Text('PDF'),
         ),
@@ -954,7 +976,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
       Text(
         '${rows.length} bill${rows.length == 1 ? '' : 's'} · '
         '${names.length} vendor${names.length == 1 ? '' : 's'} · '
-        'selling PKR ${f.format(sum(rows, (v) => v.sellingPkr))} · '
+        '${profit ? 'selling PKR ${f.format(sum(rows, (v) => v.sellingPkr))} · ' : ''}'
         'costing PKR ${f.format(sum(rows, (v) => v.amountPkr))} · '
         'left PKR ${f.format(sum(rows, (v) => v.remainingPkr))}',
         key: const ValueKey('costing-report-summary'),
@@ -993,7 +1015,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                                   .copyWith(fontWeight: FontWeight.w800)),
                           subtitle: Text(
                               '${byVendor[name]!.length} ${byVendor[name]!.length == 1 ? 'bill' : 'bills'} · '
-                              'selling PKR ${f.format(sum(byVendor[name]!, (v) => v.sellingPkr))} · '
+                              '${profit ? 'selling PKR ${f.format(sum(byVendor[name]!, (v) => v.sellingPkr))} · ' : ''}'
                               'costing PKR ${f.format(sum(byVendor[name]!, (v) => v.amountPkr))} · '
                               'left PKR ${f.format(sum(byVendor[name]!, (v) => v.remainingPkr))}',
                               style: AppType.bodySmall(
@@ -1025,8 +1047,12 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                               key: ValueKey('costing-bill-${v.id}'),
                               dense: true,
                               title: Text(
-                                  '${v.refNo} · ${v.invoiceNumber} · '
-                                  '${v.accountName}',
+                                  // The account comes only with profit.
+                                  [
+                                    v.refNo,
+                                    v.invoiceNumber,
+                                    if (v.accountName.isNotEmpty) v.accountName,
+                                  ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall(

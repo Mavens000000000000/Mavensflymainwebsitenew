@@ -16,6 +16,7 @@ import '../../data/finance_providers.dart';
 import 'admin_finance.dart' show showVoucherDetail;
 import 'booking_detail.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/profit_gate.dart';
 
 Future<void> showVendorBillTrail(
   BuildContext context, {
@@ -88,7 +89,11 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     ].join(' ').toLowerCase().contains(q);
   }
 
-  List<Widget> _chips(VendorBill v) {
+  /// [profit]: the Selling figure is the sale side of the bill — with
+  /// the cost beside it, the profit — shown to the CEO and whoever the
+  /// CEO ticked `accounts.profit` by name, nobody else (owner decision
+  /// 2026-12-17; audit 28 F9).
+  List<Widget> _chips(VendorBill v, {required bool profit}) {
     final f = MoneyFormat();
     Widget chip(String label, String value, {Color? color}) =>
         value.trim().isEmpty
@@ -121,7 +126,8 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
       chip('Invoice', v.invoiceNumber),
       chip(v.accountType == 'b2b' ? 'Agent account' : 'Account',
           v.accountName),
-      if (v.sellingPkr > 0) chip('Selling', 'PKR ${f.format(v.sellingPkr)}'),
+      if (profit && v.sellingPkr > 0)
+        chip('Selling', 'PKR ${f.format(v.sellingPkr)}'),
       chip('Vendor', v.vendorName),
       chip('Service', v.serviceTitle.isEmpty ? v.service : v.serviceTitle),
       chip('Passengers', v.passengers),
@@ -139,6 +145,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
   }
 
   void _openBill(VendorBill v) {
+    final profit = ref.read(profitVisibleProvider);
     final txns = ref.read(finTxnsProvider).value ?? const [];
     for (final t in txns) {
       if (t.id == v.id) {
@@ -158,7 +165,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(spacing: 8, runSpacing: 8, children: _chips(v)),
+                Wrap(spacing: 8, runSpacing: 8, children: _chips(v, profit: profit)),
                 if (v.description.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(v.description, style: AppType.bodySmall()),
@@ -176,7 +183,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     );
   }
 
-  Widget _row(BuildContext context, VendorBill v) {
+  Widget _row(BuildContext context, VendorBill v, {required bool profit}) {
     final f = MoneyFormat();
     return Container(
       key: ValueKey('bill-trail-${v.id}'),
@@ -217,7 +224,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
                   ),
                 ]),
                 const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: _chips(v)),
+                Wrap(spacing: 8, runSpacing: 8, children: _chips(v, profit: profit)),
                 const SizedBox(height: 8),
                 if (v.allocations.isEmpty && v.status != 'Cancelled')
                   Text('Not linked to any booking yet.',
@@ -252,25 +259,39 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     'Date', 'Description',
   ];
 
-  List<List<String>> _table(List<VendorBill> rows) => [
-        for (final v in rows)
+  /// The Selling column goes out only with profit (see [_chips]).
+  static final _sellingColumn = _headers.indexOf('Selling (PKR)');
+
+  static List<String> _columns(bool profit) => [
+        for (var i = 0; i < _headers.length; i++)
+          if (profit || i != _sellingColumn) _headers[i],
+      ];
+
+  List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
+        for (final row in [
+          for (final v in rows)
+            [
+              v.refNo, v.invoiceNumber, v.accountName, '${v.sellingPkr}',
+              v.vendorName,
+              v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
+              v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
+              '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
+              v.status, v.date, v.description,
+            ],
           [
-            v.refNo, v.invoiceNumber, v.accountName, '${v.sellingPkr}',
-            v.vendorName,
-            v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
-            v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
-            '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
-            v.status, v.date, v.description,
+            'Total', '', '',
+            '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
+            '', '', '', '', '', '',
+            '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '', '', '',
           ],
-        [
-          'Total', '', '',
-          '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
-          '', '', '', '', '', '',
-          '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
-          '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
-          '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
-          '', '', '',
-        ],
+        ])
+          [
+            for (var i = 0; i < row.length; i++)
+              if (profit || i != _sellingColumn) row[i],
+          ],
       ];
 
   Future<void> _pickDate(bool from) async {
@@ -306,6 +327,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     }.toList()
       ..sort();
     final phone = MediaQuery.sizeOf(context).width < 600;
+    final profit = ref.watch(profitVisibleProvider);
     return AlertDialog(
       insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
       title: Column(
@@ -427,7 +449,8 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
                   )
                 : ListView.builder(
                     itemCount: rows.length,
-                    itemBuilder: (context, i) => _row(context, rows[i]),
+                    itemBuilder: (context, i) =>
+                        _row(context, rows[i], profit: profit),
                   ),
           ),
         ]),
@@ -436,15 +459,16 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
         if (rows.isNotEmpty) ...[
           TextButton.icon(
             key: const ValueKey('bill-trail-excel'),
-            onPressed: () => exportSheet(
-                'mavensfly-vendor-bills.csv', _headers, _table(rows)),
+            onPressed: () => exportSheet('mavensfly-vendor-bills.csv',
+                _columns(profit), _table(rows, profit: profit)),
             icon: const Icon(Icons.grid_on_outlined, size: 16),
             label: const Text('Excel'),
           ),
           TextButton.icon(
             key: const ValueKey('bill-trail-pdf'),
             onPressed: () => runPdfGuarded(() => exportPdf(
-                'Vendor bills and their bookings', _headers, _table(rows))),
+                'Vendor bills and their bookings', _columns(profit),
+                _table(rows, profit: profit))),
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
           ),
