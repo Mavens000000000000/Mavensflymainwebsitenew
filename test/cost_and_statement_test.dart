@@ -462,7 +462,8 @@ void main() {
     expect(costServiceForCategory('ZIYARAT', ''), 'transport');
     expect(costServiceForCategory('OTHER', 'Air Ticket, Air Blue'), 'ticketing');
     expect(costServiceForCategory('OTHER', 'Zamzam'), '');
-    // Vendors: only those marked for the service, once any is marked.
+    // Vendors: only those marked for the service, once any is marked for
+    // it.
     const vs = [
       Party(id: 'A', name: 'A', type: 'vendor', services: ['hotels']),
       Party(id: 'B', name: 'B', type: 'vendor'),
@@ -477,10 +478,9 @@ void main() {
     expect(ids('hotels'), ['A']);
     expect(ids('hotels', keep: 'B'), ['A', 'B']);
     expect(ids('hotels', all: true), ['A', 'B']);
-    // Nobody marked for visas: no vendor is offered there (owner,
-    // 22 Dec — a vendor shows only in its own service; add/mark one
-    // in the Vendor Master instead of borrowing another service's).
-    expect(ids('visas'), isEmpty);
+    // Nobody marked for visas: every vendor is offered, or a login that
+    // may not change the Vendor Master could enter no vendor at all.
+    expect(ids('visas'), ['A', 'B']);
     expect(Party.fromMap('A', vs.first.toMap()).services, ['hotels']);
     final hotelCost = FinTxn(
         id: 'MF-INV-8-COST-1',

@@ -406,9 +406,9 @@ LineCosting? costingForLine(
 /// The vendors offered for a cost of [service]: those marked as
 /// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
 /// must not show under Air Ticket, nor a ticket vendor under Visa).
-/// Every vendor is offered only while NO vendor is marked for any
-/// service yet (the master is still unmarked), or when [all] is
-/// asked for. [keep] (the vendor already chosen) is never dropped.
+/// Every vendor is offered while none is marked for this service, so
+/// that the list is never a dead end, or when [all] is asked for.
+/// [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -418,7 +418,7 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
     for (final v in vendors)
       if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
   ];
-  return vendors.any((v) => servicesOf(v).isNotEmpty) ? marked : vendors;
+  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
 }
 
 /// How many lines of [invoice] have a cost still standing, of how many.
