@@ -22,6 +22,8 @@ import '../../data/service_posting.dart';
 import '../../data/visa_travel.dart';
 import '../../data/traveller_lists.dart'
     show travellerFileTable, TravellerListFailure;
+import 'admin_invoices.dart' show showInvoiceEditor;
+import 'admin_providers.dart' show invoicesProvider;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_dialog.dart';
@@ -607,19 +609,46 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
+    await _popup((changed) => _ManualCheckDialog(
+          serviceLabel: kPostingServices[_service] ?? _service,
+          stuck: found.stuck,
+          manual: found.manual,
+          openInvoice: _openInvoice,
+          board: _board!,
+          api: _api,
+          travelApi: ref.read(visaTravelApiProvider),
+          changed: changed,
+          refresh: _refresh,
+        ));
+  }
+
+  /// Opens a popup of entries; the list behind is read again only when
+  /// something was changed in it.
+  Future<void> _popup(
+      Widget Function(void Function(List<PostingRow>) changed) popup) async {
+    var changed = false;
     await showDialog<void>(
         context: context,
-        builder: (_) => _ManualCheckDialog(
-              serviceLabel: kPostingServices[_service] ?? _service,
-              stuck: found.stuck,
-              manual: found.manual,
-              board: _board!,
-              api: _api,
-              travelApi: ref.read(visaTravelApiProvider),
-              changed: _keep,
-              refresh: _refresh,
-            ));
-    if (mounted) await _load(quiet: true);
+        builder: (_) => popup((rows) {
+              changed = true;
+              _keep(rows);
+            }));
+    if (changed && mounted) await _load(quiet: true);
+  }
+
+  /// Opens invoice [number] the way Invoices & Receipts does: true when
+  /// it was saved there, null when it is not to be found.
+  Future<bool?> _openInvoice(BuildContext context, String number) async {
+    final doc = (ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
+        .where((d) => d.number == number)
+        .firstOrNull;
+    if (doc == null) return null;
+    var saved = false;
+    await showInvoiceEditor(context, ProviderScope.containerOf(context),
+        existing: doc,
+        partyType: doc.partyType,
+        onSaved: (_) async => saved = true);
+    return saved;
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -643,36 +672,26 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// See Unposted (owner, 22 Dec): the returned rows themselves in
   /// one popup, not a squeezed list far below the banner where
   /// nothing seemed to come up. A row click opens its card.
-  Future<void> _returnedRows(List<PostingRow> rows) async {
-    await showDialog<void>(
-        context: context,
-        builder: (_) => _ReturnedDialog(
-              serviceLabel: kPostingServices[_service] ?? _service,
-              board: _board!,
-              api: _api,
-              travelApi: ref.read(visaTravelApiProvider),
-              changed: _keep,
-              refresh: _refresh,
-            ));
-    if (mounted) await _load(quiet: true);
-  }
+  Future<void> _returnedRows() => _popup((changed) => _ReturnedDialog(
+        serviceLabel: kPostingServices[_service] ?? _service,
+        board: _board!,
+        api: _api,
+        travelApi: ref.read(visaTravelApiProvider),
+        changed: changed,
+        refresh: _refresh,
+      ));
 
   /// The red banner's list (owner, 22 Dec): one big popup screen with
   /// every posted visa that has no travelling dates, roomy and
   /// searchable — not squeezed under the banner. A row click opens
   /// that traveller's card, where Edit adds the dates.
-  Future<void> _missingDates() async {
-    await showDialog<void>(
-        context: context,
-        builder: (_) => _MissingDatesDialog(
-              board: _board!,
-              api: _api,
-              travelApi: ref.read(visaTravelApiProvider),
-              changed: _keep,
-              refresh: _refresh,
-            ));
-    if (mounted) await _load(quiet: true);
-  }
+  Future<void> _missingDates() => _popup((changed) => _MissingDatesDialog(
+        board: _board!,
+        api: _api,
+        travelApi: ref.read(visaTravelApiProvider),
+        changed: changed,
+        refresh: _refresh,
+      ));
 
   /// View: the whole entry in one popup, with Edit inside it. A posted
   /// entry is edited there too — account, rate, details, vendor cost —
@@ -819,8 +838,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     : ('posted', 'All done: see posted');
     // Rows an invoice/agent removal already brought back Unposted
     // by itself — shown at once, so nobody has to go looking.
-    final returnedRows = b.rows.where((r) => r.cameBack).toList();
-    final returned = returnedRows.length;
+    final putBack = b.rows.where((r) => r.putBack).length;
+    final returned = b.rows.where((r) => r.cameBack).length - putBack;
     final serviceLabel = kPostingServices[_service] ?? _service;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
@@ -843,7 +862,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ),
           const SizedBox(height: AppSpace.sm),
         ],
-        if (returned > 0 ||
+        if (returned + putBack > 0 ||
             _stuckCount + _manualCount + _accountsCount > 0) ...[
           Container(
             key: const ValueKey('posting-sync-alert'),
@@ -864,17 +883,26 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       '$returned $serviceLabel '
                           'row${returned == 1 ? '' : 's'} taken off '
                           'an invoice or agent account came back Unposted '
-                          'by itself — ready to post to the right account.',
+                          'by ${returned == 1 ? 'itself' : 'themselves'}'
+                          '${putBack == 0 ? '' : ', and $putBack '
+                              '${putBack == 1 ? 'was' : 'were'} put back by a '
+                              'person'} — ready to post to the right account.'
+                    else if (putBack > 0)
+                      '$putBack $serviceLabel '
+                          'row${putBack == 1 ? ' was' : 's were'} put back '
+                          'to Unposted by a person — ready to post to the '
+                          'right account.',
                     if (_stuckCount > 0)
                       '$_stuckCount old $serviceLabel '
-                          'row${_stuckCount == 1 ? '' : 's'} '
-                          'still show Posted although taken off the '
+                          'row${_stuckCount == 1 ? ' still shows' : 's still '
+                              'show'} Posted although taken off the '
                           'invoice (from before automatic sync).',
                     if (_manualCount > 0)
                       '$_manualCount $serviceLabel '
-                          'row${_manualCount == 1 ? '' : 's'} '
-                          'need a manual check — nothing is changed '
-                          'for them until a person checks.',
+                          'row${_manualCount == 1 ? ' needs' : 's need'} '
+                          'a manual check — nothing is changed '
+                          'for ${_manualCount == 1 ? 'it' : 'them'} until a '
+                          'person checks.',
                     if (_accountsCount > 0)
                       '$_accountsCount $serviceLabel '
                           'row${_accountsCount == 1 ? ' needs' : 's need'} '
@@ -885,10 +913,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       .copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
-              if (returned > 0)
+              if (returned + putBack > 0)
                 TextButton(
                   key: const ValueKey('posting-sync-alert-view'),
-                  onPressed: () => _returnedRows(returnedRows),
+                  onPressed: _returnedRows,
                   child: const Text('See Unposted'),
                 ),
               if (_stuckCount + _manualCount + _accountsCount > 0)
@@ -2302,6 +2330,39 @@ abstract class _EntriesPopupState<T extends _EntriesPopup>
 
   void _show(PostingBoard board) => _board = board;
 
+  /// On a phone these windows take the whole screen.
+  bool get _phone => MediaQuery.sizeOf(context).width < 700;
+
+  /// The window itself, at most [width] wide and [height] of the screen
+  /// high. It cannot be closed while [busy]: an answer is on its way.
+  Widget _window(String key,
+      {required double width,
+      required double height,
+      required bool busy,
+      required List<Widget> children}) {
+    final size = MediaQuery.sizeOf(context);
+    return PopScope(
+      canPop: !busy,
+      child: Dialog(
+        key: ValueKey(key),
+        insetPadding: _phone ? EdgeInsets.zero : const EdgeInsets.all(24),
+        shape: _phone ? const RoundedRectangleBorder() : null,
+        child: SizedBox(
+          width: _phone ? size.width : math.min(size.width * 0.94, width),
+          height: _phone ? size.height : size.height * height,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: children),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The green line, with [left]: how many are still in this list.
   Widget _savedLine(String key, String left) => Container(
         key: ValueKey(key),
@@ -2659,8 +2720,7 @@ class _MissingDatesDialogState
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final phone = size.width < 700;
+    final phone = _phone;
     final missing = _missing;
     final q = _query.trim().toLowerCase();
     final shown = [
@@ -2724,8 +2784,7 @@ class _MissingDatesDialogState
           onPressed: _applying ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.close)),
     ]);
-    final top = [
-      heading,
+    final said = [
       if (_saved.isNotEmpty)
         _savedLine(
             'missing-dates-saved',
@@ -2741,6 +2800,10 @@ class _MissingDatesDialogState
             style: AppType.bodySmall(color: cc.error)
                 .copyWith(fontWeight: FontWeight.w700)),
       ],
+    ];
+    final top = [
+      heading,
+      if (!phone) ...said,
       SizedBox(height: phone ? AppSpace.sm : AppSpace.md),
       if (_account.isNotEmpty)
         Padding(
@@ -2788,85 +2851,72 @@ class _MissingDatesDialogState
             : null;
     Widget item(BuildContext context, int i) => list[i]();
     Widget gap(BuildContext context, int i) => const SizedBox(height: 10);
-    return PopScope(
-      canPop: !_applying,
-      child: Dialog(
-        key: const ValueKey('missing-dates-dialog'),
-        insetPadding: phone ? EdgeInsets.zero : const EdgeInsets.all(24),
-        shape: phone ? const RoundedRectangleBorder() : null,
-        child: SizedBox(
-          width: phone ? size.width : math.min(size.width * 0.94, 1100),
-          height: phone ? size.height : size.height * 0.88,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // On a phone the heading, the dates and the travellers
-                  // scroll as one: a list under them would have no room.
-                  if (phone)
-                    Expanded(
-                      child: CustomScrollView(
-                        key: const ValueKey('missing-dates-page'),
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: top),
-                          ),
-                          if (instead != null)
-                            SliverToBoxAdapter(
-                                child: Padding(
-                                    padding: const EdgeInsets.all(AppSpace.md),
-                                    child: Center(child: instead)))
-                          else
-                            SliverList.separated(
-                                key: ValueKey('missing-dates-$what'),
-                                itemCount: list.length,
-                                separatorBuilder: gap,
-                                itemBuilder: item),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    ...top,
-                    Expanded(
-                      child: instead != null
-                          ? Center(child: instead)
-                          : ListView.separated(
-                              key: ValueKey('missing-dates-$what'),
-                              itemCount: list.length,
-                              separatorBuilder: gap,
-                              itemBuilder: item),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpace.sm),
-                  Row(children: [
-                    Text('Showing ${shown.length} of ${missing.length}',
-                        style: AppType.bodySmall(color: cc.textSecondary)),
-                    const Spacer(),
-                    FilledButton(
-                        onPressed:
-                            _applying ? null : () => Navigator.pop(context),
-                        child: const Text('Done')),
-                  ]),
+    return _window('missing-dates-dialog',
+        width: 1100,
+        height: 0.88,
+        busy: _applying,
+        children: [
+          // On a phone the heading, the dates and the travellers
+          // scroll as one: a list under them would have no room. What
+          // was said stays, above the button.
+          if (phone)
+            Expanded(
+              child: CustomScrollView(
+                key: const ValueKey('missing-dates-page'),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: top),
+                  ),
+                  if (instead != null)
+                    SliverToBoxAdapter(
+                        child: Padding(
+                            padding: const EdgeInsets.all(AppSpace.md),
+                            child: Center(child: instead)))
+                  else
+                    SliverList.separated(
+                        key: ValueKey('missing-dates-$what'),
+                        itemCount: list.length,
+                        separatorBuilder: gap,
+                        itemBuilder: item),
                 ],
               ),
+            )
+          else ...[
+            ...top,
+            Expanded(
+              child: instead != null
+                  ? Center(child: instead)
+                  : ListView.separated(
+                      key: ValueKey('missing-dates-$what'),
+                      itemCount: list.length,
+                      separatorBuilder: gap,
+                      itemBuilder: item),
             ),
-          ),
-        ),
-      ),
-    );
+          ],
+          if (phone) ...said,
+          const SizedBox(height: AppSpace.sm),
+          Row(children: [
+            Text('Showing ${shown.length} of ${missing.length}',
+                style: AppType.bodySmall(color: cc.textSecondary)),
+            const Spacer(),
+            FilledButton(
+                onPressed:
+                    _applying ? null : () => Navigator.pop(context),
+                child: const Text('Done')),
+          ]),
+        ]);
   }
 }
 
 
 /// The manual-check card (owner, 22 Dec): every row says WHY it is
 /// here and what its real state is — which account and invoice it is
-/// posted on — and is sorted out inside this card: open the
-/// entry/invoice, confirm it is posted correctly (it leaves the card and
-/// stays out until the invoice changes), or put it back to Unposted.
+/// posted on, and which vendor bill goes with it — and is sorted out
+/// inside this card: open the entry or the invoice, say which line of the
+/// invoice is its own, confirm it is posted correctly (it leaves the card
+/// and stays out until the invoice changes), or put it back to Unposted.
 /// Green confirmation, counts update at once. A row whose vendor bill is
 /// paid or in a closed month is Accounts' to decide about: nothing here
 /// moves it.
@@ -2875,6 +2925,7 @@ class _ManualCheckDialog extends _EntriesPopup {
       {required this.serviceLabel,
       required this.stuck,
       required this.manual,
+      required this.openInvoice,
       required super.board,
       required super.api,
       required super.travelApi,
@@ -2884,16 +2935,27 @@ class _ManualCheckDialog extends _EntriesPopup {
   final List<StuckRow> stuck;
   final List<StuckRow> manual;
 
+  /// Opens an invoice by its number: true when it was saved there, null
+  /// when it was not found.
+  final Future<bool?> Function(BuildContext context, String number)
+      openInvoice;
+
   @override
   State<_ManualCheckDialog> createState() => _ManualCheckDialogState();
 }
+
+/// What a person answers when asked for a traveller's line, unless it is
+/// the line itself.
+enum _NoLine { notOnInvoice, openEntry }
 
 class _ManualCheckDialogState
     extends _EntriesPopupState<_ManualCheckDialog> {
   late List<StuckRow> _stuck = widget.stuck;
   late List<StuckRow> _manual = widget.manual;
   String _error = '';
-  String _busyId = '';
+
+  /// An answer is on its way: nothing here moves until it is in.
+  bool _busy = false;
 
   /// Asks again what is left to check. When there is no answer the card
   /// stays as it is.
@@ -2910,116 +2972,198 @@ class _ManualCheckDialogState
     }
   }
 
-  Future<void> _resolve(StuckRow r, String action) async {
-    var said = false;
-    if (action == 'unpost' && r.openLines.isNotEmpty) {
-      final answer = await _notOnInvoice(r);
-      if (answer == null || !mounted) return;
-      if (!answer) return _openEntry(r);
-      said = true;
-    }
+  /// Sends one answer and says what became of it. After a refusal the
+  /// invoice or the bill is not what this card shows: it asks again.
+  Future<void> _send(Future<String> Function() work) async {
     setState(() {
-      _busyId = r.id;
-      _error = '';
+      _busy = true;
+      _error = _saved = '';
     });
     try {
-      final out =
-          await widget.api.manualResolve(r.id, action, notOnInvoice: said);
+      final said = await work();
+      widget.changed(const []);
+      if (mounted) setState(() => _saved = said);
+    } on PostingFailure catch (e) {
       if (!mounted) return;
-      setState(() {
+      setState(() => _error = e.message);
+      await _again();
+    } catch (e, trace) {
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      if (mounted) setState(() => _error = 'That did not work. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resolve(StuckRow r, String action,
+          {bool notOnInvoice = false, StuckLine? line}) =>
+      _send(() async {
+        final out = await widget.api.manualResolve(r.id, action,
+            invoice: r.invoice, notOnInvoice: notOnInvoice, line: line);
         _stuck = [for (final x in _stuck) if (x.id != r.id) x];
         _manual = [for (final x in _manual) if (x.id != r.id) x];
-        _busyId = '';
-        _saved = action == 'confirm'
-            ? 'Saved — ${out.name} confirmed posted correctly to '
-                '${out.agentName} on invoice ${out.invoice}. '
-                'Removed from manual check.'
-            : 'Saved — ${out.name} is back to Unposted, account '
-                'cleared, amount kept. Post it to the right account.';
+        // What was said about one may settle the others on that invoice.
+        if ([..._stuck, ..._manual].any((x) => x.invoice == r.invoice)) {
+          await _again();
+        }
+        return switch (action) {
+          'confirm' => 'Saved — ${out.name} confirmed posted correctly to '
+              '${out.agentName} on invoice ${out.invoice}. Removed from '
+              'manual check.',
+          'line' => 'Saved — "${line!.title}" on ${out.invoice} is '
+              '${out.name}\'s line.${out.amountPkr == out.wasPkr ? '' : ' The '
+                  'entry takes its amount: ${moneyPkr(out.amountPkr)} instead '
+                  'of ${moneyPkr(out.wasPkr)}.'}',
+          _ => 'Saved — ${out.name} is back to Unposted, account cleared, '
+              'amount kept. Post it to the right account.',
+        };
       });
-    } on PostingFailure catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busyId = '';
-        _error = e.message;
-      });
-      // The invoice or the bill is not what this card shows.
-      await _again();
+
+  /// Sent back while the traveller is still on the invoice, he is charged
+  /// there and again where he is posted next: the lines he may be on are
+  /// named first.
+  Future<void> _wrong(StuckRow r) async {
+    if (r.openLines.isEmpty) return _resolve(r, 'unpost');
+    switch (await _askLine(r, back: true)) {
+      case final StuckLine his:
+        await _resolve(r, 'line', line: his);
+      case _NoLine.notOnInvoice:
+        await _resolve(r, 'unpost', notOnInvoice: true);
+      case _NoLine.openEntry:
+        await _openEntry(r);
     }
   }
 
-  /// Sent back while the traveller is still on the invoice, he is
-  /// charged there and again where he is posted next. The lines he may
-  /// be on are named first. True: he is on none of them; false: open the
-  /// entry; null: neither.
-  Future<bool?> _notOnInvoice(StuckRow r) => showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-            title: Text('Is ${r.name} still on ${r.invoice}?'),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Text(
-                    [
-                      '${r.invoice} still charges '
-                          '${r.agentName.isEmpty ? 'the account' : r.agentName} '
-                          'for '
-                          '${r.openLines.length == 1 ? 'this line' : 'these lines'} '
-                          'nobody else is matched to:',
-                      for (final l in r.openLines)
-                        '•  ${l.title.isEmpty ? 'A line without a title' : l.title}, '
-                            '${moneyPkr(l.amountPkr)}',
-                      '',
-                      'If ${r.openLines.length == 1 ? 'it' : 'one of them'} is '
-                          '${r.name}, do not continue: open the entry and '
-                          'change the account, or take the line off the '
-                          'invoice. Otherwise the traveller is charged twice.',
-                    ].join('\n'),
-                    key: const ValueKey('manual-not-on-text'),
-                    style: AppType.body(color: cc.textPrimary)),
+  Future<void> _hisLine(StuckRow r) async {
+    if (await _askLine(r) case final StuckLine his) {
+      await _resolve(r, 'line', line: his);
+    }
+  }
+
+  static String _titleOf(StuckLine l) =>
+      l.title.isEmpty ? 'A line without a title' : l.title;
+
+  static String _billOf(StuckRow r) => 'vendor bill ${r.bill}, '
+      '${moneyPkr(r.billPkr)}${r.vendorName.isEmpty ? '' : ' (${r.vendorName})'}';
+
+  /// Which line of the invoice is this traveller's: a [StuckLine], a
+  /// [_NoLine], or null when it was not answered. [back]: asked before he
+  /// goes back to Unposted.
+  Future<Object?> _askLine(StuckRow r, {bool back = false}) {
+    final one = r.openLines.length == 1;
+    final account = r.agentName.isEmpty ? 'the account' : r.agentName;
+    Widget line(BuildContext context, StuckLine l) => Container(
+          key: ValueKey('manual-line-${l.line}'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.sm),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.md, vertical: AppSpace.sm),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+          ),
+          child: Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_titleOf(l),
+                          style: AppType.body(color: cc.textPrimary)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                      Text(
+                          [
+                            moneyPkr(l.amountPkr),
+                            if (l.named) 'carries his name',
+                            if (!l.single) 'not a line for one entry',
+                          ].join(' · '),
+                          style: AppType.bodySmall(color: cc.textSecondary)),
+                    ]),
+                if (l.single)
+                  OutlinedButton(
+                      key: ValueKey('manual-line-his-${l.line}'),
+                      onPressed: () => Navigator.pop(context, l),
+                      child: const Text('This line is his')),
+              ]),
+        );
+    return showDialog<Object>(
+        context: context,
+        builder: (context) => AlertDialog(
+              // On a phone there is a lot to read in it.
+              insetPadding: _phone
+                  ? const EdgeInsets.all(AppSpace.md)
+                  : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+              title: Text(back
+                  ? 'Is ${r.name} still on ${r.invoice}?'
+                  : 'Which line of ${r.invoice} is ${r.name}\'s?'),
+              content: SizedBox(
+                width: 560,
+                child: SingleChildScrollView(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                            back
+                                ? '${r.invoice} still charges $account for '
+                                    '${one ? 'this line' : 'these lines'} '
+                                    'nobody else is matched to:'
+                                : 'Nobody else is matched to '
+                                    '${one ? 'this line' : 'these lines'}. '
+                                    'The entry takes the amount of its line, '
+                                    'and can be corrected after that.',
+                            key: const ValueKey('manual-line-text'),
+                            style: AppType.body(color: cc.textPrimary)),
+                        for (final l in r.openLines) line(context, l),
+                        if (back) ...[
+                          const SizedBox(height: AppSpace.md),
+                          Text(
+                              'If ${one ? 'it' : 'one of them'} is ${r.name}, '
+                              'do not put the entry back, or the traveller is '
+                              'charged twice: say which line is his and change '
+                              'the account in the entry, or take the line off '
+                              'the invoice.'
+                              '${r.bill.isEmpty ? '' : ' Back to Unposted, '
+                                  '${_billOf(r)}, is voided.'}',
+                              key: const ValueKey('manual-back-text'),
+                              style: AppType.body(color: cc.textPrimary)),
+                        ],
+                      ]),
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel')),
-              OutlinedButton(
-                  key: const ValueKey('manual-not-on-open'),
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Open entry')),
-              FilledButton(
-                  key: const ValueKey('manual-not-on-yes'),
-                  onPressed: () => Navigator.pop(context, true),
-                  child:
-                      const Text('Not on this invoice: back to Unposted')),
-            ],
-          ));
-
-  Future<void> _approveAllStuck() async {
-    setState(() {
-      _busyId = 'all';
-      _error = '';
-    });
-    try {
-      final asked = _stuck.length;
-      final n = await widget.api
-          .reconcileStuck([for (final r in _stuck) r.id]);
-      if (!mounted) return;
-      setState(() {
-        _stuck = const [];
-        _busyId = '';
-        _saved = 'Saved — $n row${n == 1 ? '' : 's'} back to '
-            'Unposted, amounts kept.';
-      });
-      if (n < asked) await _again();
-    } on PostingFailure catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busyId = '';
-        _error = e.message;
-      });
-    }
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel')),
+                if (back) ...[
+                  OutlinedButton(
+                      key: const ValueKey('manual-not-on-open'),
+                      onPressed: () =>
+                          Navigator.pop(context, _NoLine.openEntry),
+                      child: const Text('Open entry')),
+                  FilledButton(
+                      key: const ValueKey('manual-not-on-yes'),
+                      onPressed: () =>
+                          Navigator.pop(context, _NoLine.notOnInvoice),
+                      child: const Text(
+                          'Not on this invoice: back to Unposted')),
+                ],
+              ],
+            ));
   }
+
+  Future<void> _approveAllStuck() => _send(() async {
+        final asked = _stuck.length;
+        final n = await widget.api
+            .reconcileStuck([for (final r in _stuck) r.id]);
+        _stuck = const [];
+        if (n < asked) await _again();
+        return 'Saved — $n row${n == 1 ? '' : 's'} back to Unposted, '
+            'amounts kept.';
+      });
 
   Future<void> _openEntry(StuckRow r) async {
     final row = [for (final x in _board.rows) if (x.id == r.id) x].firstOrNull;
@@ -3030,11 +3174,30 @@ class _ManualCheckDialogState
       return;
     }
     // Its account or its line may be another one now.
-    if (await _open(row) && mounted) await _again();
+    if (!await _open(row) || !mounted) return;
+    setState(() => _error = '');
+    await _again();
+  }
+
+  /// The invoice itself, where a line is given back its name or taken
+  /// off. Once it is saved its entries have followed it.
+  Future<void> _openInvoice(StuckRow r) async {
+    final saved = await widget.openInvoice(context, r.invoice);
+    if (saved == false || !mounted) return;
+    setState(() {
+      _error = saved == null ? 'Invoice ${r.invoice} was not found.' : '';
+      _saved = saved == null ? '' : 'Invoice ${r.invoice} is saved.';
+    });
+    if (saved == null) return;
+    widget.changed(const []);
+    await _again();
+    final fresh = await widget.refresh();
+    if (fresh != null && mounted) setState(() => _show(fresh));
   }
 
   Widget _rowCard(StuckRow r, {required bool manual}) {
-    final busy = _busyId == r.id;
+    void Function()? unlessBusy(Future<void> Function(StuckRow) press) =>
+        _busy ? null : () => press(r);
     return Container(
       key: ValueKey('manual-row-${r.id}'),
       margin: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -3067,6 +3230,19 @@ class _ManualCheckDialogState
         const SizedBox(height: 4),
         Text('Why here: ${r.reason}',
             style: AppType.bodySmall(color: cc.textPrimary)),
+        // Which vendor bill goes when the row goes back, before anybody
+        // presses. Under Needs Accounts the reason names it already.
+        if (r.bill.isNotEmpty && !r.needsAccounts) ...[
+          const SizedBox(height: 4),
+          Text(
+              r.billHold.isEmpty
+                  ? 'Has ${_billOf(r)}.'
+                  : '${r.billHold}: the row cannot go back to Unposted '
+                      'before Accounts has decided about that bill.',
+              key: ValueKey('manual-bill-${r.id}'),
+              style: AppType.bodySmall(
+                  color: r.billHold.isEmpty ? cc.textSecondary : cc.warning)),
+        ],
         if (r.paidPkr > 0) ...[
           const SizedBox(height: 4),
           Text(
@@ -3079,21 +3255,35 @@ class _ManualCheckDialogState
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
             key: ValueKey('manual-open-${r.id}'),
-            onPressed: busy ? null : () => _openEntry(r),
+            onPressed: unlessBusy(_openEntry),
             icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('Open entry / invoice'),
+            label: const Text('Open entry'),
           ),
+          if (r.reasonCode != 'invoice-missing' && r.reasonCode != 'deleted')
+            OutlinedButton.icon(
+              key: ValueKey('manual-invoice-${r.id}'),
+              onPressed: unlessBusy(_openInvoice),
+              icon: const Icon(Icons.receipt_long_outlined, size: 16),
+              label: const Text('Open invoice'),
+            ),
+          if (manual && r.openLines.any((l) => l.single))
+            OutlinedButton.icon(
+              key: ValueKey('manual-line-of-${r.id}'),
+              onPressed: unlessBusy(_hisLine),
+              icon: const Icon(Icons.playlist_add_check, size: 16),
+              label: const Text('Which line is his?'),
+            ),
           if (manual)
             FilledButton.icon(
               key: ValueKey('manual-confirm-${r.id}'),
-              onPressed: busy ? null : () => _resolve(r, 'confirm'),
+              onPressed: unlessBusy((r) => _resolve(r, 'confirm')),
               icon: const Icon(Icons.check, size: 16),
               label: const Text('Posted correctly — confirm'),
             ),
           if (!r.needsAccounts)
             OutlinedButton.icon(
               key: ValueKey('manual-unpost-${r.id}'),
-              onPressed: busy ? null : () => _resolve(r, 'unpost'),
+              onPressed: unlessBusy(_wrong),
               icon: const Icon(Icons.undo, size: 16),
               label: const Text('Wrong — back to Unposted'),
             ),
@@ -3102,140 +3292,134 @@ class _ManualCheckDialogState
     );
   }
 
-  Widget _part(String title, List<StuckRow> rows,
-          {Key? key, String about = '', bool manual = false}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$title (${rows.length})',
-            key: key,
-            style: AppType.body(color: cc.textPrimary)
-                .copyWith(fontWeight: FontWeight.w700)),
-        if (about.isNotEmpty)
+  List<Widget> _part(String title, List<StuckRow> rows,
+          {Key? key, required String about, bool manual = false}) =>
+      [
+        if (rows.isNotEmpty) ...[
+          Text('$title (${rows.length})',
+              key: key,
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
           Text(about, style: AppType.bodySmall(color: cc.textSecondary)),
-        const SizedBox(height: AppSpace.sm),
-        for (final r in rows) _rowCard(r, manual: manual),
-        const SizedBox(height: AppSpace.sm),
-      ]);
+          const SizedBox(height: AppSpace.sm),
+          for (final r in rows) _rowCard(r, manual: manual),
+          const SizedBox(height: AppSpace.sm),
+        ],
+      ];
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
     final total = _stuck.length + _manual.length;
-    final check = [for (final r in _manual) if (!r.needsAccounts) r];
-    final accounts = [for (final r in _manual) if (r.needsAccounts) r];
-    return Dialog(
-      key: const ValueKey('manual-check-dialog'),
-      insetPadding: const EdgeInsets.all(24),
-      child: SizedBox(
-        width: size.width > 980 ? 920 : size.width * 0.94,
-        height: size.height * 0.84,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              total == 0
-                                  ? 'All sorted out'
-                                  : '$total ${widget.serviceLabel} '
-                                      'row${total == 1 ? '' : 's'} to '
-                                      'check',
-                              key: const ValueKey('manual-check-count'),
-                              style: size.width < 700
-                                  ? AppType.h3(color: cc.textPrimary)
-                                  : AppType.h2(color: cc.textPrimary)),
-                          Text(
-                              'Each row says why it is here and where '
-                              'it is posted. Sort it out here: confirm '
-                              'it is posted correctly, open the entry, '
-                              'or put it back to Unposted. Nothing '
-                              'moves until you choose.',
-                              style: AppType.bodySmall(
-                                  color: cc.textSecondary)),
-                        ]),
-                  ),
-                  IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close)),
-                ]),
-                if (_saved.isNotEmpty)
-                  _savedLine('manual-check-done',
-                      total == 0 ? '' : '$total left to check.'),
-                if (_error.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.md),
-                  Container(
-                    key: const ValueKey('manual-check-error'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: cc.error.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.error),
-                    ),
-                    child: Text(_error),
-                  ),
-                ],
-                const SizedBox(height: AppSpace.md),
-                Expanded(
-                  child: total == 0
-                      ? Center(
-                          child: Text(
-                              'Nothing left to check. Every posted '
-                              'row is on its invoice.',
-                              style: AppType.body(
-                                  color: cc.textSecondary)))
-                      : ListView(children: [
-                          if (check.isNotEmpty)
-                            _part('Need a manual check', check, manual: true),
-                          if (accounts.isNotEmpty)
-                            _part('Needs Accounts — not changed by this',
-                                accounts,
-                                key: const ValueKey('posting-stuck-accounts'),
-                                about: 'The vendor bill of each row below is '
-                                    'paid, or dated in a closed month, so it '
-                                    'was not voided and the row stays Posted. '
-                                    'Accounts decides what happens to that '
-                                    'bill and its payment. Once the bill is '
-                                    'free, the row can be put back to '
-                                    'Unposted here.'),
-                          if (_stuck.isNotEmpty)
-                            _part(
-                                'Taken off their invoice, still '
-                                'showing the old account',
-                                _stuck,
-                                key: const ValueKey('posting-stuck-summary'),
-                                about: 'Put back to Unposted, the account is '
-                                    'cleared and the selling amount kept. A '
-                                    "row's vendor bill, if it has one, is "
-                                    'voided; it is raised again when the row '
-                                    'is posted again. Nothing is deleted.'),
-                        ]),
-                ),
-                const SizedBox(height: AppSpace.md),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close')),
-                  if (_stuck.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    FilledButton(
-                        key: const ValueKey('posting-stuck-approve'),
-                        onPressed:
-                            _busyId.isEmpty ? _approveAllStuck : null,
-                        child: Text('Put ${_stuck.length} back to '
-                            'Unposted')),
-                  ],
-                ]),
-              ]),
+    final top = [
+      Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                total == 0
+                    ? 'All sorted out'
+                    : '$total ${widget.serviceLabel} '
+                        'row${total == 1 ? '' : 's'} to check',
+                key: const ValueKey('manual-check-count'),
+                style: _phone
+                    ? AppType.h3(color: cc.textPrimary)
+                    : AppType.h2(color: cc.textPrimary)),
+            Text(
+                'Each row says why it is here and where it is posted. Sort '
+                'it out here: confirm it is posted correctly, open the entry '
+                'or the invoice, or put it back to Unposted. Nothing moves '
+                'until you choose.',
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ]),
         ),
-      ),
-    );
+        IconButton(
+            tooltip: 'Close',
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            icon: const Icon(Icons.close)),
+      ]),
+    ];
+    final said = [
+      if (_saved.isNotEmpty)
+        _savedLine('manual-check-done',
+            total == 0 ? '' : '$total left to check.'),
+      if (_error.isNotEmpty)
+        Container(
+          key: const ValueKey('manual-check-error'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: AppSpace.md),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: cc.error.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.error),
+          ),
+          child: Text(_error),
+        ),
+    ];
+    final rows = total == 0
+        ? [
+            Center(
+              child: Text(
+                  'Nothing left to check. Every posted row is on its invoice.',
+                  style: AppType.body(color: cc.textSecondary)),
+            ),
+          ]
+        : [
+            ..._part('Need a manual check',
+                [for (final r in _manual) if (!r.needsAccounts) r],
+                manual: true,
+                about: 'Put back to Unposted, the account is cleared and the '
+                    'selling amount kept. The vendor bill named on the row is '
+                    'voided; it is raised again when the row is posted '
+                    'again.'),
+            ..._part('Needs Accounts — not changed by this',
+                [for (final r in _manual) if (r.needsAccounts) r],
+                key: const ValueKey('posting-stuck-accounts'),
+                about: 'The vendor bill of each row below is paid, or dated '
+                    'in a closed month, so it was not voided and the row '
+                    'stays Posted. Accounts decides what happens to that '
+                    'bill and its payment. Once the bill is free, the row '
+                    'can be put back to Unposted here.'),
+            ..._part(
+                'Taken off their invoice, still showing the old account',
+                _stuck,
+                key: const ValueKey('posting-stuck-summary'),
+                about: 'Put back to Unposted, the account is cleared and the '
+                    "selling amount kept. A row's vendor bill, if it has "
+                    'one, is voided; it is raised again when the row is '
+                    'posted again. Nothing is deleted.'),
+          ];
+    return _window('manual-check-dialog',
+        width: 920,
+        height: 0.84,
+        busy: _busy,
+        children: [
+          // On a phone the heading scrolls away with the rows. What was
+          // said stays, above the buttons.
+          if (!_phone) ...[...top, ...said],
+          if (!_phone) const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: ListView(
+                key: const ValueKey('manual-check-list'),
+                children: [
+                  if (_phone) ...[...top, const SizedBox(height: AppSpace.md)],
+                  ...rows,
+                ]),
+          ),
+          if (_phone) ...said,
+          const SizedBox(height: AppSpace.md),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(
+                onPressed: _busy ? null : () => Navigator.pop(context),
+                child: const Text('Close')),
+            if (_stuck.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              FilledButton(
+                  key: const ValueKey('posting-stuck-approve'),
+                  onPressed: _busy ? null : _approveAllStuck,
+                  child: Text('Put ${_stuck.length} back to Unposted')),
+            ],
+          ]),
+        ]);
   }
 }
 
@@ -3296,7 +3480,9 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
                                   AppType.h2(color: cc.textPrimary)),
                           Text(
                               'Taken off an invoice or agent account, '
-                              'so they came back by themselves. The '
+                              'so they came back by themselves'
+                              '${rows.any((r) => r.putBack) ? ', or put back '
+                                  'by a person' : ''}. The '
                               'selling amount is kept; click a row, '
                               'choose the right account and save'
                               '${_board.canPost ? ' — it posts into that '
@@ -3334,10 +3520,6 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
                               const SizedBox(height: 10),
                           itemBuilder: (context, i) {
                             final r = rows[i];
-                            final back = r.reversals.lastWhere(
-                                (x) =>
-                                    x.reason.contains('back to Unposted'),
-                                orElse: () => r.reversals.last);
                             return Material(
                               color: cc.surface,
                               borderRadius:
@@ -3373,7 +3555,7 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
                                                             FontWeight
                                                                 .w700)),
                                             const SizedBox(height: 3),
-                                            Text(back.reason,
+                                            Text(r.wentBack!.reason,
                                                 style: AppType.bodySmall(
                                                     color: cc
                                                         .textSecondary)),

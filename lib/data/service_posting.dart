@@ -277,12 +277,19 @@ class PostingRow {
   bool get setAside => state == 'rejected';
   bool get posted => invoice.isNotEmpty;
 
+  /// What brought it back to Unposted the last time, null when nothing
+  /// did.
+  PostingReversal? get wentBack =>
+      reversals.where((x) => x.reason.contains('back to Unposted')).lastOrNull;
+
   /// Taken off its invoice or account, so it came back Unposted by
-  /// itself and waits for the right account. Not one set aside since.
-  bool get cameBack =>
-      !posted &&
-      !setAside &&
-      reversals.any((x) => x.reason.contains('back to Unposted'));
+  /// itself, or [putBack] there, and waits for the right account. Not one
+  /// set aside since.
+  bool get cameBack => !posted && !setAside && wentBack != null;
+
+  /// Put back by a person in the manual-check card.
+  bool get putBack =>
+      cameBack && wentBack!.reason.startsWith('Sorted out by ');
   bool get ready => !failed && !posted && block.isEmpty;
   num get salePkr => (fields['salePkr'] as num?) ?? 0;
   String text(String key) => '${fields[key] ?? ''}';
@@ -669,6 +676,17 @@ class PostingFailure implements Exception {
 /// holds it, until Accounts approves putting it back to Unposted. One
 /// that [needsAccounts] has a vendor bill that is paid or in a closed
 /// month, so it cannot be put back until Accounts has dealt with that.
+/// A line of the invoice that may be a posted entry's: its place on the
+/// invoice and what it charges. [single]: it is for one entry, so it can
+/// be said to be this one's; [named]: it carries the traveller's name.
+typedef StuckLine = ({
+  int line,
+  String title,
+  num amountPkr,
+  bool single,
+  bool named
+});
+
 class StuckRow {
   const StuckRow({
     required this.id,
@@ -683,6 +701,10 @@ class StuckRow {
     this.invoiceStatus = '',
     this.reasonCode = '',
     this.openLines = const [],
+    this.bill = '',
+    this.billPkr = 0,
+    this.vendorName = '',
+    this.billHold = '',
   });
   final String id, name, passport, agentName, invoice, reason;
   final String invoiceStatus, reasonCode;
@@ -691,7 +713,12 @@ class StuckRow {
 
   /// The lines of the invoice nobody else is matched to: any of them may
   /// still charge for this traveller.
-  final List<({String title, num amountPkr})> openLines;
+  final List<StuckLine> openLines;
+
+  /// The vendor bill that is voided when the row goes back to Unposted,
+  /// '' for none, and [billHold]: why it cannot be, in words.
+  final String bill, vendorName, billHold;
+  final num billPkr;
 
   factory StuckRow.fromJson(Map<String, dynamic> m) => StuckRow(
         id: '${m['id'] ?? ''}',
@@ -707,8 +734,18 @@ class StuckRow {
         reasonCode: '${m['reasonCode'] ?? ''}',
         openLines: [
           for (final l in (m['openLines'] as List? ?? const []))
-            (title: '${l['title'] ?? ''}', amountPkr: _amt(l['amountPkr'])),
+            (
+              line: _i(l['line']),
+              title: '${l['title'] ?? ''}',
+              amountPkr: _amt(l['amountPkr']),
+              single: l['single'] == true,
+              named: l['named'] == true,
+            ),
         ],
+        bill: '${m['bill'] ?? ''}',
+        billPkr: _amt(m['billPkr']),
+        vendorName: '${m['vendorName'] ?? ''}',
+        billHold: '${m['billHold'] ?? ''}',
       );
 }
 
@@ -773,12 +810,23 @@ abstract class ServicePostingApi {
 
   /// Sort out one manual-check row inside the card (owner, 22 Dec):
   /// 'confirm' it is posted correctly (leaves manual check until the
-  /// invoice changes) or 'unpost' it back to Unposted. [notOnInvoice]:
-  /// the clerk says that none of the open lines is this traveller's.
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action, {bool notOnInvoice = false}) =>
+  /// invoice changes), 'unpost' it back to Unposted, or 'line': [line] of
+  /// the invoice is its own. [invoice]: the one the card shows.
+  /// [notOnInvoice]: the clerk says that none of the open lines is this
+  /// traveller's.
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '', bool notOnInvoice = false, StuckLine? line}) =>
       throw const PostingFailure('Not available here.');
 }
+
+/// What the manual check did, with the entry's amount now and before.
+typedef ManualResolved = ({
+  String name,
+  String agentName,
+  String invoice,
+  num amountPkr,
+  num wasPkr
+});
 
 /// A price typed in another currency and the ROE it was turned at.
 typedef PostingFx = ({String currency, String amount, String rate});
@@ -1051,17 +1099,26 @@ class HttpServicePostingApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-      String id, String action, {bool notOnInvoice = false}) async {
+  Future<ManualResolved> manualResolve(String id, String action,
+      {String invoice = '', bool notOnInvoice = false, StuckLine? line}) async {
     final m = await _call('/admin/posting/manual-resolve', body: {
       'id': id,
       'action': action,
+      if (invoice.isNotEmpty) 'invoice': invoice,
       if (notOnInvoice) 'notOnInvoice': true,
+      if (line != null)
+        'line': {
+          'line': line.line,
+          'title': line.title,
+          'amountPkr': line.amountPkr,
+        },
     });
     return (
       name: '${m['name'] ?? ''}',
       agentName: '${m['agentName'] ?? ''}',
       invoice: '${m['invoice'] ?? ''}',
+      amountPkr: _amt(m['amountPkr']),
+      wasPkr: _amt(m['wasPkr'] ?? m['amountPkr']),
     );
   }
 }

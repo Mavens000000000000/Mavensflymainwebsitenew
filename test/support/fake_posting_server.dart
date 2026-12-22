@@ -17,6 +17,7 @@ PostingRow visaRow(String id, String name,
         (String, String) sheet = ('', ''),
         String returned = '',
         bool back = false,
+        bool putBack = false,
         bool aside = false,
         PostingFx? pricedAt,
         String description = '',
@@ -59,12 +60,17 @@ PostingRow visaRow(String id, String name,
       pricedAt: pricedAt,
       description: description,
       reversals: back
-          ? const [
+          ? [
               PostingReversal('MF-INV-1', 'Test Agent One', 1, 45000,
                   'Test Accounts', '2026-12-21T10:00:00Z',
-                  'Removed from invoice MF-INV-1 by Test Accounts; back to '
-                      'Unposted, account cleared, selling amount retained. '
-                      'Vendor bill MF-INV-1-COST-1 voided.'),
+                  putBack
+                      ? 'Sorted out by Test Accounts in the manual-check '
+                          'card: back to Unposted from Test Agent One '
+                          '(invoice MF-INV-1), account cleared, selling '
+                          'amount retained.'
+                      : 'Removed from invoice MF-INV-1 by Test Accounts; back '
+                          'to Unposted, account cleared, selling amount '
+                          'retained. Vendor bill MF-INV-1-COST-1 voided.'),
             ]
           : const [],
     );
@@ -234,13 +240,17 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     return (stuck: stuck[service] ?? const [], manual: manual[service] ?? const []);
   }
 
-  /// What the manual check was told, and why it says no.
+  /// Why the manual check says no, and what its answer waits for.
   String? refuseResolve;
+  Completer<void>? holdResolve;
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-      String id, String action, {bool notOnInvoice = false}) async {
-    calls.add('$action $id${notOnInvoice ? ' not on the invoice' : ''}');
+  Future<ManualResolved> manualResolve(String id, String action,
+      {String invoice = '', bool notOnInvoice = false, StuckLine? line}) async {
+    calls.add('$action $id on $invoice'
+        '${notOnInvoice ? ', not on it' : ''}'
+        '${line == null ? '' : ', line ${line.line} ${line.title}'}');
+    await holdResolve?.future;
     if (refuseResolve case final why?) throw PostingFailure(why);
     final r = [
       for (final list in [...stuck.values, ...manual.values])
@@ -250,12 +260,19 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
         (_, list) => [for (final x in list) if (x.id != id) x]);
     drop(stuck);
     drop(manual);
-    return (name: r.name, agentName: r.agentName, invoice: r.invoice);
+    return (
+      name: r.name,
+      agentName: r.agentName,
+      invoice: r.invoice,
+      amountPkr: line?.amountPkr ?? r.amountPkr,
+      wasPkr: r.amountPkr,
+    );
   }
 
   @override
   Future<int> reconcileStuck(List<String> ids) async {
     calls.add('put back ${ids.join(',')}');
+    await holdResolve?.future;
     stuck.updateAll(
         (_, list) => [for (final x in list) if (!ids.contains(x.id)) x]);
     return ids.length;

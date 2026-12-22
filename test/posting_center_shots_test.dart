@@ -168,14 +168,19 @@ void main() {
   const stuck = StuckRow(id: '3', name: 'Test Traveller Three',
       passport: 'ZZ0000003', agentName: 'Test Agent One', amountPkr: 38000,
       invoice: 'MF-INV-20261220-0004', paidPkr: 20000,
-      reason: 'Taken off the invoice');
+      bill: 'MF-INV-20261220-0004-COST-3', billPkr: 25000,
+      vendorName: 'Test Vendor Two', reason: 'Taken off the invoice');
   const check = StuckRow(id: '2', name: 'Test Traveller Two',
       passport: 'ZZ0000002', agentName: 'Test Agent Two', amountPkr: 45000,
       invoice: 'MF-INV-20261220-0007', paidPkr: 0,
       invoiceStatus: 'unpaid', reasonCode: 'no-line-match',
+      bill: 'MF-INV-20261220-0007-COST-2', billPkr: 30000,
+      vendorName: 'Test Vendor One',
       openLines: [
-        (title: 'Umrah visas, second group', amountPkr: 52000),
-        (title: 'Umrah visa', amountPkr: 45000),
+        (line: 1, title: 'Umrah visa for Mr Two', amountPkr: 52000,
+            single: true, named: false),
+        (line: 2, title: 'Umrah visas, second group', amountPkr: 135000,
+            single: false, named: false),
       ],
       reason: 'Posted to Test Agent Two on invoice MF-INV-20261220-0007, but '
           "no line on that invoice carries this traveller's name or passport "
@@ -186,13 +191,19 @@ void main() {
         visaRow('2', 'Test Traveller Two'),
         visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
         visaRow('4', 'Test Traveller Four', back: true, dates: (_d, _r)),
+        visaRow('5', 'Test Traveller Five', back: true, putBack: true,
+            dates: (_d, _r)),
       ], (s) async {
     await s.shot('01-notices');
     await s.tap('posting-sync-alert-check');
     await s.shot('02-review-needs-accounts');
     await s.tap('manual-unpost-2');
     await s.shot('26-review-not-on-the-invoice');
-    await s.tap('manual-not-on-yes');
+    await s.t.tap(find.text('Cancel'));
+    await s.t.pumpAndSettle();
+    await s.tap('manual-line-of-2');
+    await s.shot('28-review-which-line-is-his');
+    await s.tap('manual-line-his-1');
     await s.shot('27-review-after-an-answer');
   }, before: (s) {
     s.stuck['visa'] = [stuck];

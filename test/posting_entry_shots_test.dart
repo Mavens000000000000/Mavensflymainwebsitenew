@@ -210,9 +210,11 @@ class _Api implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async => 0;
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action, {bool notOnInvoice = false}) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 }
 
 Future<void> _loadFonts() async {

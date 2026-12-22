@@ -218,9 +218,11 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action, {bool notOnInvoice = false}) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
@@ -570,8 +572,8 @@ void main() {
     ));
     // The alert is already there by itself, before any click.
     expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
-    expect(find.textContaining('1 old Visa row still show Posted'), findsOneWidget);
-    expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
+    expect(find.textContaining('1 old Visa row still shows Posted'), findsOneWidget);
+    expect(find.textContaining('1 Visa row needs a manual check'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
     await t.pumpAndSettle();
     // Preview only: nothing reconciled before approval, and the

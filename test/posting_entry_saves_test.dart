@@ -16,8 +16,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/models/cms_models.dart'
+    show InvoiceDoc, InvoiceItem;
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart'
+    show invoicesProvider;
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/travel_dates_editor.dart';
 
@@ -31,6 +35,7 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
     bool canSetDates = true,
     ConsolePalette theme = ConsolePalette.light,
     Size size = const Size(1900, 1100),
+    List<InvoiceDoc> invoices = const [],
     void Function(FakePostingServer)? before}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -45,6 +50,8 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
       servicePostingApiProvider.overrideWithValue(server),
       visaTravelApiProvider.overrideWithValue(server),
       fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+      if (invoices.isNotEmpty)
+        invoicesProvider.overrideWith((_) => Stream.value(invoices)),
     ],
     child: MaterialApp(
         theme: consoleTheme(theme, AppTheme.console),
@@ -56,6 +63,13 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
 }
 
 Finder _key(String k) => find.byKey(ValueKey(k));
+
+/// Two lines of an invoice nobody is matched to: one for one entry, one
+/// for three.
+const StuckLine _second = (line: 1, title: 'Umrah visas, second group',
+    amountPkr: 52000, single: true, named: false);
+const StuckLine _group = (line: 2, title: 'Umrah visas, third group',
+    amountPkr: 135000, single: false, named: false);
 
 /// [text] in the window on top, not in the list behind it.
 Finder _inCard(String text) =>
@@ -805,6 +819,8 @@ void main() {
 
     /// Takes the day the calendar opens on, in the window on top.
     Future<void> today(WidgetTester t, String key) async {
+      await t.ensureVisible(_key(key).last);
+      await t.pumpAndSettle();
       await t.tap(_key(key).last);
       await t.pumpAndSettle();
       await t.tap(find.text('OK'));
@@ -1079,10 +1095,13 @@ void main() {
         await t.scrollUntilVisible(_key('missing-dates-row-12'), 200,
             scrollable: find.descendant(of: _key('missing-dates-page'),
                 matching: find.byType(Scrollable)).first);
-        await _tap(t, 'missing-dates-row-12');
-        expect(_key('posting-entry-title'), findsOneWidget);
-        await t.tap(find.text('Close'));
-        await t.pumpAndSettle();
+        await dates(t, '12');
+        while (t.takeException() != null) {} // the entry's window: part C
+        // What was said is on the screen, wherever the list stands.
+        final said = t.getRect(_key('missing-dates-saved'));
+        expect(said.top >= 0 && said.bottom <= size.height, isTrue,
+            reason: '$said');
+        s.calls.clear();
         await t.scrollUntilVisible(_key('missing-dates-apply-all'), -200,
             scrollable: find.descendant(of: _key('missing-dates-page'),
                 matching: find.byType(Scrollable)).first);
@@ -1173,11 +1192,11 @@ void main() {
           invoice: 'MF-INV-1', paidPkr: 0, reason: 'Taken off the invoice');
       final s = await _open(t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))],
           before: (s) => s.stuck['visa'] = [visaStuck]);
-      expect(find.textContaining('1 old Visa row still show Posted'), findsOneWidget);
+      expect(find.textContaining('1 old Visa row still shows Posted'), findsOneWidget);
       // The other service's counts never come: the visa's do not stand in.
       s.holdStuck['hotel'] = Completer<void>();
       await _tap(t, 'posting-service-hotel');
-      expect(find.textContaining('row still show Posted'), findsNothing);
+      expect(find.textContaining('row still shows Posted'), findsNothing);
       expect(_key('posting-sync-alert'), findsNothing);
     });
 
@@ -1220,15 +1239,18 @@ void main() {
     const check = StuckRow(id: '2', name: 'Test Traveller Two',
         passport: 'ZZ0000002', agentName: 'Test Agent One', amountPkr: 45000,
         invoice: 'MF-INV-1', paidPkr: 0, invoiceStatus: 'unpaid',
+        reasonCode: 'no-line-match',
         reason: 'Posted to Test Agent One on invoice MF-INV-1, but no line on '
             "that invoice carries this traveller's name or passport.",
-        openLines: [
-          (title: 'Umrah visas, second group', amountPkr: 52000),
-          (title: 'Umrah visa', amountPkr: 45000),
-        ]);
+        bill: 'MF-INV-1-COST-2', billPkr: 30000, vendorName: 'Test Vendor One',
+        openLines: [_second, _group]);
+    const stuck2 = StuckRow(id: '3', name: 'Test Traveller Three', passport: '',
+        agentName: 'Test Agent One', amountPkr: 45000, invoice: 'MF-INV-9',
+        paidPkr: 0, reason: 'Posted to Test Agent One.');
     const stuck = StuckRow(id: '3', name: 'Test Traveller Three',
         passport: 'ZZ0000003', agentName: 'Test Agent One', amountPkr: 45000,
-        invoice: 'MF-INV-1', paidPkr: 9000, reason: 'Taken off the invoice');
+        invoice: 'MF-INV-1', paidPkr: 9000, reason: 'Taken off the invoice',
+        bill: 'MF-INV-1-COST-3', billPkr: 30000);
     List<PostingRow> rows() => [
           for (final (i, n) in ['One', 'Two', 'Three'].indexed)
             visaRow('${i + 1}', 'Test Traveller $n', dates: (_d, _r)),
@@ -1239,7 +1261,7 @@ void main() {
       await _open(t, rows(), before: (s) => s.manual['visa'] = [held]);
       expect(find.textContaining('1 Visa row needs Accounts: the vendor bill is '
           'paid or in a closed month.'), findsOneWidget);
-      expect(find.textContaining('need a manual check'), findsNothing);
+      expect(find.textContaining('a manual check'), findsNothing);
       await _tap(t, 'posting-sync-alert-check');
       expect(find.text('Needs Accounts — not changed by this (1)'), findsOneWidget);
       expect(find.textContaining('is paid (MF-PV-261225-0001, PKR 30,000)'),
@@ -1257,13 +1279,19 @@ void main() {
         s.manual['visa'] = [held, check];
       });
       expect(find.textContaining('1 Visa row needs Accounts: '), findsOneWidget);
-      expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
+      expect(find.textContaining('1 Visa row needs a manual check'), findsOneWidget);
       await _tap(t, 'posting-sync-alert-check');
       double top(String text) => t.getTopLeft(find.textContaining(text)).dy;
       expect(top('Need a manual check (1)') < top('Needs Accounts —'), isTrue);
       expect(top('Needs Accounts —') < top('Taken off their invoice, still'), isTrue);
       expect(find.textContaining("A row's vendor bill, if it has one, is voided; "
           'it is raised again when the row is posted again.'), findsOneWidget);
+      expect(find.textContaining('The vendor bill named on the row is voided; it '
+          'is raised again when the row is posted again.'), findsOneWidget);
+      // Which bill, before anybody presses.
+      expect(find.text('Has vendor bill MF-INV-1-COST-2, PKR 30,000 (Test Vendor '
+          'One).'), findsOneWidget);
+      expect(find.text('Has vendor bill MF-INV-1-COST-3, PKR 30,000.'), findsOneWidget);
       expect(find.textContaining('does not move that receipt.'), findsOneWidget);
       expect(find.textContaining('No money moves'), findsNothing);
     });
@@ -1273,13 +1301,22 @@ void main() {
       final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
       await _tap(t, 'posting-sync-alert-check');
       await _tap(t, 'manual-unpost-2');
-      final words = t.widget<Text>(_key('manual-not-on-text')).data!;
-      expect(words, contains('MF-INV-1 still charges Test Agent One for these '
-          'lines nobody else is matched to:'));
-      expect(words, contains('Umrah visas, second group, PKR 52,000'));
-      expect(words, contains('If one of them is Test Traveller Two, do not '
-          'continue: open the entry and change the account, or take the line '
-          'off the invoice. Otherwise the traveller is charged twice.'));
+      String says(String key) => t.widget<Text>(_key(key)).data!;
+      expect(find.text('Is Test Traveller Two still on MF-INV-1?'), findsOneWidget);
+      expect(says('manual-line-text'), 'MF-INV-1 still charges Test Agent One '
+          'for these lines nobody else is matched to:');
+      Finder on(int line, String text) => find.descendant(
+          of: _key('manual-line-$line'), matching: find.text(text));
+      expect(on(1, 'Umrah visas, second group'), findsOneWidget);
+      expect(on(1, 'PKR 52,000'), findsOneWidget);
+      expect(on(2, 'PKR 135,000 · not a line for one entry'), findsOneWidget);
+      expect(_key('manual-line-his-1'), findsOneWidget);
+      expect(_key('manual-line-his-2'), findsNothing);
+      expect(says('manual-back-text'), 'If one of them is Test Traveller Two, do '
+          'not put the entry back, or the traveller is charged twice: say which '
+          'line is his and change the account in the entry, or take the line off '
+          'the invoice. Back to Unposted, vendor bill MF-INV-1-COST-2, PKR '
+          '30,000 (Test Vendor One), is voided.');
       expect(s.calls, isEmpty);
       await t.tap(find.text('Cancel'));
       await t.pumpAndSettle();
@@ -1287,7 +1324,7 @@ void main() {
       expect(_key('manual-row-2'), findsOneWidget);
       await _tap(t, 'manual-unpost-2');
       await _tap(t, 'manual-not-on-yes');
-      expect(s.calls, ['unpost 2 not on the invoice']);
+      expect(s.calls, ['unpost 2 on MF-INV-1, not on it']);
       expect(_key('manual-row-2'), findsNothing);
       expect(find.textContaining('Saved — Test Traveller Two is back to '
           'Unposted'), findsOneWidget);
@@ -1326,6 +1363,235 @@ void main() {
           matching: find.text(s.refuseResolve!)), findsOneWidget);
       expect(_key('manual-row-2'), findsNothing);
       expect(_key('manual-row-1'), findsOneWidget);
+    });
+
+    testWidgets('"This line is his": the entry gets its line and its amount, and '
+        'leaves the card', (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-line-of-2');
+      expect(find.text("Which line of MF-INV-1 is Test Traveller Two's?"), findsOneWidget);
+      expect(t.widget<Text>(_key('manual-line-text')).data, 'Nobody else is matched '
+          'to these lines. The entry takes the amount of its line, and can be '
+          'corrected after that.');
+      // This question puts nothing back.
+      expect(_key('manual-not-on-yes'), findsNothing);
+      await _tap(t, 'manual-line-his-1');
+      expect(s.calls, ['line 2 on MF-INV-1, line 1 Umrah visas, second group']);
+      expect(_key('manual-row-2'), findsNothing);
+      expect(find.textContaining('Saved — "Umrah visas, second group" on MF-INV-1 is '
+          "Test Traveller Two's line. The entry takes its amount: PKR 52,000 instead "
+          'of PKR 45,000.'), findsOneWidget);
+    });
+
+    testWidgets('it can be said in the question before "back to Unposted" as well',
+        (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-unpost-2');
+      await _tap(t, 'manual-line-his-1');
+      expect(s.calls, ['line 2 on MF-INV-1, line 1 Umrah visas, second group']);
+    });
+
+    testWidgets('two lines carry his name: both are shown so; a row with no line '
+        'to choose is not asked', (t) async {
+      const two = StuckRow(id: '2', name: 'Test Traveller Two', passport: '',
+          agentName: 'Test Agent One', amountPkr: 45000, invoice: 'MF-INV-1',
+          paidPkr: 0, reasonCode: 'named-not-certain', reason: 'Posted to Test '
+              'Agent One on invoice MF-INV-1. More than one line there carries '
+              "this traveller's name or passport.",
+          openLines: [
+            (line: 0, title: 'Umrah visa for Test Traveller Two', amountPkr: 45000,
+                single: true, named: true),
+            (line: 3, title: 'Second visa for Test Traveller Two', amountPkr: 45000,
+                single: true, named: true),
+          ]);
+      const none = StuckRow(id: '3', name: 'Test Traveller Three', passport: '',
+          agentName: 'Test Agent One', amountPkr: 45000, invoice: 'MF-INV-2',
+          paidPkr: 0, reasonCode: 'invoice-missing',
+          reason: 'Invoice MF-INV-2 was not found in the system.');
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [two, none]);
+      await _tap(t, 'posting-sync-alert-check');
+      expect(find.textContaining('More than one line there carries'), findsOneWidget);
+      await _tap(t, 'manual-line-of-2');
+      expect(find.text('PKR 45,000 · carries his name'), findsNWidgets(2));
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(_key('manual-line-of-3'), findsNothing);
+      expect(_key('manual-invoice-3'), findsNothing);
+      await _tap(t, 'manual-unpost-3');
+      expect(s.calls, ['unpost 3 on MF-INV-2']);
+    });
+
+    testWidgets('a bill Accounts has to decide about is said on the row, before '
+        'anybody presses', (t) async {
+      const paid = StuckRow(id: '2', name: 'Test Traveller Two', passport: '',
+          agentName: 'Test Agent One', amountPkr: 45000, invoice: 'MF-INV-1',
+          paidPkr: 0, reason: 'Posted to Test Agent One.', bill: 'MF-INV-1-COST-2',
+          billPkr: 30000, billHold: 'Vendor bill MF-INV-1-COST-2 is paid '
+              '(MF-PV-261225-0001, PKR 30,000)');
+      await _open(t, rows(), before: (s) => s.manual['visa'] = [paid]);
+      await _tap(t, 'posting-sync-alert-check');
+      expect(find.text('Vendor bill MF-INV-1-COST-2 is paid (MF-PV-261225-0001, '
+          'PKR 30,000): the row cannot go back to Unposted before Accounts has '
+          'decided about that bill.'), findsOneWidget);
+      expect(_key('manual-confirm-2'), findsOneWidget);
+    });
+
+    testWidgets('while an answer is on its way the card stays open and nothing '
+        'else can be pressed', (t) async {
+      final s = await _open(t, rows(), before: (s) {
+        s.manual['visa'] = [check];
+        s.stuck['visa'] = [stuck];
+      });
+      await _tap(t, 'posting-sync-alert-check');
+      final wait = s.holdResolve = Completer<void>();
+      await t.tap(_key('manual-confirm-2'));
+      await t.pump();
+      bool enabled(String key) => t.widget<ButtonStyleButton>(_key(key)).enabled;
+      expect([for (final k in ['manual-open-3', 'manual-unpost-3', 'manual-invoice-3',
+          'manual-unpost-2', 'posting-stuck-approve']) enabled(k)], everyElement(isFalse));
+      await t.tapAt(const Offset(5, 5)); // beside the window
+      await t.pump();
+      await t.tap(find.descendant(of: _key('manual-check-dialog'),
+          matching: find.text('Close')), warnIfMissed: false);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(_key('manual-check-dialog'), findsOneWidget);
+      wait.complete();
+      await t.pumpAndSettle();
+      expect(_key('manual-row-2'), findsNothing);
+      expect(enabled('manual-unpost-3'), isTrue);
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
+      expect(_key('manual-check-dialog'), findsNothing);
+    });
+
+    testWidgets('the red line goes when the next answer is good', (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      s.refuseResolve = 'Another entry was confirmed as posted on the only line left.';
+      await _tap(t, 'manual-confirm-2');
+      expect(_key('manual-check-error'), findsOneWidget);
+      expect(_key('manual-check-done'), findsNothing);
+      s.refuseResolve = null;
+      await _tap(t, 'manual-confirm-2');
+      expect(_key('manual-check-error'), findsNothing);
+      expect(_key('manual-check-done'), findsOneWidget);
+    });
+
+    testWidgets('looked at and closed, the list is not read again; after an '
+        'answer it is', (t) async {
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check]);
+      final before = s.boards;
+      await _tap(t, 'posting-sync-alert-check');
+      await t.tap(find.descendant(of: _key('manual-check-dialog'),
+          matching: find.text('Close')));
+      await t.pumpAndSettle();
+      expect(s.boards, before);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-confirm-2');
+      expect(s.boards, before);
+      await t.tap(find.descendant(of: _key('manual-check-dialog'),
+          matching: find.text('Close')));
+      await t.pumpAndSettle();
+      expect(s.boards, before + 1);
+      expect(_key('posting-sync-alert'), findsNothing);
+    });
+
+    testWidgets('one of two on an invoice is answered: the other is asked about '
+        'again', (t) async {
+      const other = StuckRow(id: '3', name: 'Test Traveller Three', passport: '',
+          agentName: 'Test Agent One', amountPkr: 45000, invoice: 'MF-INV-1',
+          paidPkr: 0, reason: 'Posted to Test Agent One.', openLines: [_second]);
+      final s = await _open(t, rows(), before: (s) => s.manual['visa'] = [check, other]);
+      await _tap(t, 'posting-sync-alert-check');
+      // With the line given to Two, Three is on no line any more.
+      s.stuck['visa'] = [stuck];
+      s.manual['visa'] = [check];
+      await _tap(t, 'manual-line-of-2');
+      await _tap(t, 'manual-line-his-1');
+      expect(find.textContaining('Need a manual check'), findsNothing);
+      expect(find.text('Taken off their invoice, still showing the old account (1)'),
+          findsOneWidget);
+    });
+
+    testWidgets('"Open invoice" opens it in the invoice editor; one that is not '
+        'there is said', (t) async {
+      final doc = InvoiceDoc(id: 'MF-INV-1', kind: 'invoice', number: 'MF-INV-1',
+          customerName: 'Test Agent One', phone: '', dept: 'visas',
+          partyType: 'b2b', items: const [
+            InvoiceItem(title: 'Umrah visas, second group', unitPkr: 52000),
+          ]);
+      await _open(t, rows(), invoices: [doc],
+          before: (s) => s.manual['visa'] = [check, stuck2]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-invoice-3');
+      expect(find.descendant(of: _key('manual-check-error'),
+          matching: find.text('Invoice MF-INV-9 was not found.')), findsOneWidget);
+      await _tap(t, 'manual-invoice-2');
+      expect(find.text('Save invoice'), findsOneWidget);
+      expect(find.textContaining('MF-INV-1'), findsWidgets);
+    });
+
+    for (final (w, h) in [(360.0, 640.0), (390.0, 664.0)]) {
+      testWidgets('on a phone of ${w.round()} x ${h.round()} it takes the whole '
+          'screen, and every button can be reached', (t) async {
+        final s = await _open(t, rows(), size: Size(w, h), before: (s) {
+          s.manual['visa'] = [check, held];
+          s.stuck['visa'] = [stuck];
+        });
+        await t.ensureVisible(_key('posting-sync-alert-check'));
+        await _tap(t, 'posting-sync-alert-check');
+        expect(t.takeException(), isNull);
+        final window = t.getRect(find.descendant(of: _key('manual-check-dialog'),
+            matching: find.byType(Material)).first);
+        expect(window, Rect.fromLTWH(0, 0, w, h));
+        // The help is there once, and scrolls away with the rows.
+        expect(find.textContaining('Each row says why it is here'), findsOneWidget);
+        await t.scrollUntilVisible(_key('manual-unpost-2'), 120,
+            scrollable: find.descendant(of: _key('manual-check-list'),
+                matching: find.byType(Scrollable)).first);
+        await _tap(t, 'manual-unpost-2');
+        expect(t.takeException(), isNull);
+        final yes = t.getRect(_key('manual-not-on-yes'));
+        expect(yes.left >= 0 && yes.right <= w && yes.bottom <= h, isTrue,
+            reason: '$yes');
+        await _tap(t, 'manual-not-on-yes');
+        expect(s.calls, ['unpost 2 on MF-INV-1, not on it']);
+        expect(t.takeException(), isNull);
+        // What was said is on the screen, wherever the list stands.
+        final said = t.getRect(_key('manual-check-done'));
+        expect(said.top >= 0 && said.bottom <= h, isTrue, reason: '$said');
+        s.refuseResolve = 'Vendor bill MF-INV-1-COST-3 is paid.';
+        await t.scrollUntilVisible(_key('manual-unpost-3'), 120,
+            scrollable: find.descendant(of: _key('manual-check-list'),
+                matching: find.byType(Scrollable)).first);
+        await _tap(t, 'manual-unpost-3');
+        final why = t.getRect(_key('manual-check-error'));
+        expect(why.top >= 0 && why.bottom <= h, isTrue, reason: '$why');
+      });
+    }
+
+    testWidgets('the notice tells who put a row back: nobody, or a person',
+        (t) async {
+      await _open(t, [
+        visaRow('1', 'Test Traveller One', back: true),
+        visaRow('2', 'Test Traveller Two', back: true, putBack: true),
+        visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
+      ]);
+      expect(find.textContaining('1 Visa row taken off an invoice or agent account '
+          'came back Unposted by itself, and 1 was put back by a person — ready '
+          'to post to the right account.'), findsOneWidget);
+      await _tap(t, 'posting-sync-alert-view');
+      expect(find.text('2 Visa rows back to Unposted'), findsOneWidget);
+      expect(find.textContaining('so they came back by themselves, or put back by '
+          'a person.'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await _open(t, [visaRow('1', 'Test Traveller One', back: true, putBack: true),
+        visaRow('2', 'Test Traveller Two', back: true, putBack: true)]);
+      expect(find.textContaining('2 Visa rows were put back to Unposted by a person '
+          '— ready to post to the right account.'), findsOneWidget);
+      expect(find.textContaining('themselves'), findsNothing);
     });
 
     testWidgets('the rows taken off are put back together', (t) async {
