@@ -308,6 +308,30 @@ void main() {
         expect(t.takeException(), isNull);
       });
 
+      testWidgets('says over the Post button why dates the wrong way round are '
+          'not posted, wherever the page is scrolled to', (t) async {
+        final s = await _show(t, size, const ServicePostingScreen(), rows: [
+          for (final i in [1, 2, 3]) visaRow('$i', 'Test Traveller $i',
+              back: true, dates: (_r, _d)),
+        ]);
+        await _tap(t, 'posting-view-unallocated');
+        await _tap(t, 'posting-tick-all');
+        await _tap(t, 'posting-post');
+        await _tap(t, 'post-agent-false');
+        await t.tap(find.text('Test Agent Two').last);
+        await t.pumpAndSettle();
+        expect(_key('post-dates-wrong'), findsNothing);
+        await t.drag(_key('post-page'), const Offset(0, -4000));
+        await t.pumpAndSettle();
+        expect(t.getRect(_key('post-description')).top, greaterThan(0));
+        await t.tap(_key('post-confirm'));
+        await t.pumpAndSettle();
+        expect(s.calls, isEmpty);
+        expect(t.widget<Text>(_key('post-dates-wrong')).data,
+            'The return date cannot be before the departure date.');
+        _inside(t, _key('post-dates-wrong'), size);
+      });
+
       testWidgets('with the keyboard up, the box typed in and the Post button '
           'stand over it', (t) async {
         await open(t);

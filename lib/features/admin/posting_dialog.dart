@@ -413,6 +413,7 @@ class _State extends State<PostToAccountDialog> {
     Widget rule(BuildContext context, int i) =>
         Divider(height: 1, color: cc.line);
     if (phone) {
+      final wrong = TravelDatesEditor.problem(_departure, _return);
       Widget box(List<Widget> children) => SliverToBoxAdapter(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,6 +464,12 @@ class _State extends State<PostToAccountDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(runSpacing: 4, children: [ready, held, toPost]),
+                    // The dates may be scrolled out of sight.
+                    if (_tried && wrong != null)
+                      Text(wrong,
+                          key: const ValueKey('post-dates-wrong'),
+                          style: AppType.bodySmall(color: cc.error)
+                              .copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: AppSpace.sm),
                     Row(children: [
                       cancel,
