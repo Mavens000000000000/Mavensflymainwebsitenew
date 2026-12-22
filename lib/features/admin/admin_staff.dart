@@ -32,6 +32,7 @@ import '../../data/models/permissions.dart';
 import 'portal/department_portal.dart' show kOperationsDesks;
 import 'admin_providers.dart';
 import 'cost_access.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 
 /// Creates the Firebase Auth account without touching the admin's own
@@ -805,7 +806,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _section('Person', ''),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -815,7 +817,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _email,
@@ -826,7 +827,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -847,7 +849,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _jobTitle,
@@ -902,7 +903,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: TextField(
@@ -912,7 +914,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: TextField(
                       controller: _manager,
@@ -960,7 +961,8 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Row(
+              AdaptiveRow(
+                spacing: AppSpace.sm,
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<Department>(
@@ -968,6 +970,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                       // is chosen below; HR shows only on an account
                       // that is already in it.
                       key: const ValueKey('staff-department'),
+                      // Expanded: a dropdown is otherwise as wide as
+                      // its longest item, and the two together ran
+                      // 190 px past a phone-width dialog.
+                      isExpanded: true,
                       initialValue: kOperationsDesks.contains(_dept)
                           ? Department.operations
                           : _dept,
@@ -996,10 +1002,10 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             }),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: _role,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Role'),
                       items: [
                         for (final r in StaffRole.values)
@@ -1025,7 +1031,6 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                             }),
                     ),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   SizedBox(
                     width: 120,
                     child: SwitchListTile(
