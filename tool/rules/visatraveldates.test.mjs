@@ -306,6 +306,11 @@ console.log('\n5. the dates picked in the Post window');
   await post(['1', '2'], { departure: '2027-01-12', return: '' });
   check('and changes, or clears, the dates the sheet gave them alike, as it showed them',
     ['1', '2'].every((id) => is(dates(W, id), ['2027-01-12', ''])), shown('1', '2'));
+  row('1', { travelDate: D, returnDate: R }, { travel: { departure: '2027-01-14', return: R, history: [] } });
+  row('2', { travelDate: D, returnDate: R });
+  await post(['1', '2'], { departure: D, return: R });
+  check('what it showed and sent back unchanged is no change: a date corrected in tracking since stays',
+    shown('1', '2') === `2027-01-14/${R} ${D}/${R}` && dates(W, '1').history === 0, shown('1', '2'));
   row('2', none, { travel: { departure: D, return: '' } });
   await post(['2'], { departure: '', return: R });
   check('a date it did not show is not cleared by it', shown('2') === `${D}/${R}`, JSON.stringify(dates(W, '2')));

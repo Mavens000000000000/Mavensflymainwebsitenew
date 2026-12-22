@@ -3841,16 +3841,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         groups.get(k).push(s.id);
       }
       // A console from before it named them had a date in its box only
-      // when the sheet gave every ticked visa that one: then what it
-      // sends, a date or none, is for all of them.
-      const alike = (field) => {
+      // when the sheet gave every ticked visa that one. When it sends
+      // another, or none, that is for all of them; the same one sent back
+      // is no change.
+      const changedOnAll = (k, field) => {
         const own = new Set(snaps.map((s) =>
           ((s.exists && s.data().fields) || {})[field] || ""));
-        return own.size === 1 && !own.has("");
+        return own.size === 1 && !own.has("") && !own.has(picked[k] || "");
       };
       const onEvery = over || (picked.departure || picked.return
         ? [["departure", "travelDate"], ["return", "returnDate"]]
-          .filter(([, field]) => alike(field)).map(([k]) => k) : []);
+          .filter((x) => changedOnAll(...x)).map(([k]) => k) : []);
       const postings = [];
       for (const [k, groupIds] of groups) {
         const [service, agentId] = k.split("|");
