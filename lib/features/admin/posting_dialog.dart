@@ -25,6 +25,7 @@ import 'travel_dates_editor.dart';
 import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/service_vendors.dart';
 
 /// What the dialog hands back to be posted.
 class PostingRequest {
@@ -363,6 +364,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// B2B posts to a travel agent; B2C to a direct customer.
   bool _b2c = false;
   late final List<PostingAgent> _vendors = [...widget.board.vendors];
+  late final _supply = ServiceVendors(widget.board.service);
   late final List<PostingAgent> _customers = [...widget.board.customers];
 
   static const _addNew = '__add__';
@@ -454,6 +456,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     setState(() {
       final list = type == 'vendor' ? _vendors : _customers;
       if (!list.any((x) => x.id == made.id)) list.add(made);
+      if (type == 'vendor') _supply.add(made.id);
     });
     return made;
   }
@@ -484,6 +487,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     for (final top in [_rate, _cost]) {
       top.addListener(_redraw);
     }
+    if (_costs) unawaited(_supply.read().then((_) => _redraw()));
   }
 
   void _redraw() {
@@ -1362,7 +1366,13 @@ class _State extends ConsumerState<PostToAccountDialog> {
           if (held[l.id]!.why.isEmpty) l,
       ];
       return Container(
-        color: cc.mist,
+        decoration: BoxDecoration(
+            color: cc.mist,
+            // The first one lies in the round corners of the list.
+            borderRadius: id == accounts.keys.first
+                ? const BorderRadius.vertical(
+                    top: Radius.circular(AppRadius.sm))
+                : null),
         padding: EdgeInsets.symmetric(
             horizontal: beside ? 12 : 10, vertical: AppSpace.sm),
         child: Text(
@@ -1795,6 +1805,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         setState(() => _agentId = v);
       },
     );
+    final suppliers = _supply.offer(_vendors, _allVendor);
     final vendor = SearchPickerField(
       key: const ValueKey('post-vendor-all'),
       label: 'Vendor for all',
@@ -1803,10 +1814,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
       value: _allVendor,
       noneLabel: 'No vendor for all',
       addLabel: 'Add new vendor…',
-      options: [
-        for (final a in _vendors)
-          PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
-      ],
+      options: suppliers.own,
+      more: suppliers.others,
+      moreLabel: kEveryVendor,
       onChanged: (v) => _pickVendor(v, (id) => _allVendor = id),
     );
     final apply = OutlinedButton.icon(
@@ -2270,6 +2280,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         ]);
     final rate = _price(l, l.rate, _rate, phone: !beside);
     final cost = _price(l, l.cost, _cost, phone: !beside);
+    final suppliers = _supply.offer(_vendors, l.vendorId);
     final vendor = SearchPickerField(
       key: ValueKey('post-vendor-${r.id}'),
       label: 'Vendor',
@@ -2278,10 +2289,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
       value: l.vendorId,
       noneLabel: 'No vendor yet',
       addLabel: 'Add new vendor…',
-      options: [
-        for (final a in _vendors)
-          PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
-      ],
+      options: suppliers.own,
+      more: suppliers.others,
+      moreLabel: kEveryVendor,
       onChanged: (v) => _pickVendor(v, (id) => l.vendorId = id),
     );
     void charge(RowPrice p, HotelRateMode to) {
