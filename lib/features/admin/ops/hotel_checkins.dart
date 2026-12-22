@@ -91,10 +91,6 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   /// this keeps the page where it is when the view changes.
   final _scroll = TrackingScrollController();
 
-  /// The view switch keeps the keyboard's focus when a press on it changes
-  /// what is under it.
-  final _viewsKey = GlobalKey();
-
   @override
   void initState() {
     super.initState();
@@ -373,7 +369,6 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   Widget _views(HotelView view) => Align(
         alignment: Alignment.centerLeft,
         child: SegmentedFilter(
-          key: _viewsKey,
           options: const [
             SegmentedOption('Board', icon: Icons.view_kanban_outlined),
             SegmentedOption('List', icon: Icons.view_list_outlined),

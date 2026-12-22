@@ -36,7 +36,13 @@
 //    the focus edge on a row and on a card;
 //  - a day nobody leaves, at every W: the Leaving figure has no caption
 //    and its tile keeps the empty caption box, level with the others
-//    (L3 c, Y50).
+//    (L3 c, Y50);
+//  - stays that come from invoices (D17), at every W: the agent or the
+//    customer, the invoice number and the flag, whole; a stay from the
+//    Booking CRM and one from an invoice on their day, once, with 300
+//    newer bookings in the window; a change and a flag that arrive while
+//    the board is open; several rows of one booking; the notice and
+//    `Show them`; Board, List and Calendar under one band.
 //
 // The type is the real Inter (test/flutter_test_config.dart loads the
 // bundled faces before any test runs), so a width measured here is the
@@ -47,6 +53,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -56,7 +63,9 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/ops/hotel_checkins.dart';
+import 'package:mavensfly/features/admin/ops/hotel_overview.dart';
 import 'package:mavensfly/features/admin/ops/hotel_stay_card.dart';
+import 'package:mavensfly/features/admin/ops/hotel_stays_list.dart';
 import 'package:mavensfly/features/admin/ops/hotel_stays_table.dart';
 import 'package:mavensfly/features/admin/ops/ops_model.dart';
 import 'package:mavensfly/features/admin/ops/ops_plan.dart';
@@ -65,6 +74,7 @@ import 'package:mavensfly/features/admin/ops/ops_sources.dart';
 import 'package:mavensfly/features/admin/ops/ops_time.dart';
 import 'package:mavensfly/features/admin/ops/ops_ui.dart';
 import 'package:mavensfly/features/admin/ops/ops_writer.dart';
+import 'package:mavensfly/features/admin/ops/stay_list_logic.dart';
 import 'package:mavensfly/features/admin/ops/stay_logic.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 import 'package:mavensfly/features/admin/widgets/console_components.dart';
@@ -189,6 +199,7 @@ bool _cut(String text) {
 Set<String> _names(List<ConfirmedBooking> bookings) => {
       for (final s in allStays(bookings)) ...[
         s.guest,
+        s.partyLine,
         s.hotel,
         s.room,
         s.mealPlan,
@@ -1662,6 +1673,372 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Open booking'), findsOneWidget);
     semantics.dispose();
+  });
+
+  // ── Stays that come from invoices (D17) ──────────────────────────
+
+  /// The board on Sunday 10 January 2027 with [bookings] in the range and
+  /// [window] in the window, as streams.
+  Future<void> invoices(
+    WidgetTester t,
+    double w, {
+    List<ConfirmedBooking>? bookings,
+    Stream<List<ConfirmedBooking>>? live,
+    List<ConfirmedBooking>? window,
+    bool dark = false,
+    double height = 3000,
+  }) =>
+      _pump(t, w,
+          now: kInvoiceNow,
+          dark: dark,
+          height: height,
+          window: (_) => Stream.value(window ?? const []),
+          range: (_, _) => (live ?? Stream.value(bookings ?? sampleInvoiceDay()))
+              .map(OpsRangeResult.new));
+
+  for (final (w, dark) in [
+    for (final w in _widths) (w, false),
+    for (final w in [1144.0, 1060.0, 984.0, 608.0, 358.0, 328.0]) (w, true),
+  ]) {
+    testWidgets(
+        'W $w${dark ? ' at night' : ''}: stays from invoices: agent or '
+        'customer, invoice number and flag, nothing cut', (t) async {
+      final sample = sampleInvoiceDay();
+      await invoices(t, w, bookings: sample, dark: dark, height: 6000);
+      expect(t.takeException(), isNull);
+      const long = 'MF-BKG-270104-100033#inv1';
+      Finder on(String key, String text) => _inStay(key, find.text(text));
+      expect(
+          on(long, 'Agent: Second Sample Travel and Tours International '
+              '(Private) Limited'),
+          findsOneWidget);
+      for (final s in [
+        'MF-INV-270104-100033',
+        'Invoice MF-INV-270104-100033 now says: check-out 20 Jan 2027 · '
+            'rooms 3',
+        '3 stays do not match their invoice.',
+        'Show them',
+        'Board',
+        'List',
+        'Calendar',
+      ]) {
+        expect(_cut(s), isFalse, reason: '"$s" at W $w');
+      }
+      // The customer is the guest: said once.
+      expect(on('MF-BKG-270103-100022#inv1', 'Customer: Bilal Sample'),
+          findsNothing);
+      final names = _names(sample);
+      _expectNothingCut(t, names, 'Arrivals, W $w');
+      for (final (tab, mustShow) in [
+        ('In house', 'Taken off invoice MF-INV-270104-100044'),
+        ('Departures', 'MF-INV-270104-100055'),
+        ('All', 'MF-INV-270102-100011'),
+      ]) {
+        await _tapTab(t, tab);
+        expect(t.takeException(), isNull);
+        expect(_cut(mustShow), isFalse, reason: '"$mustShow" at W $w');
+        _expectNothingCut(t, names, '$tab, W $w');
+      }
+      for (final e in find.byType(Scrollable).evaluate()) {
+        final s = (e as StatefulElement).state as ScrollableState;
+        if (axisDirectionToAxis(s.axisDirection) == Axis.horizontal) {
+          expect(s.position.maxScrollExtent, 0, reason: 'sideways at W $w');
+        }
+      }
+    });
+  }
+
+  testWidgets('a stay from the Booking CRM and one from an invoice are on the '
+      'board on their day, once, though 300 newer bookings fill the window',
+      (t) async {
+    final fromCrm = _hotelBooking(
+        'MF-BKG-261220-100165',
+        'Noor Sample',
+        _hotelLine(
+            checkIn: '2027-01-10',
+            checkOut: '2027-01-12',
+            hotel: 'Sample Towers',
+            ref: 'HCN-1651'));
+    final fromInvoice = invoiceBooking('MF-BKG-261220-100176',
+        names: 'Pari Sample',
+        checkIn: '2027-01-10',
+        checkOut: '2027-01-12',
+        ref: 'HCN-1762');
+    final newer = [
+      for (var i = 0; i < 300; i++)
+        _hotelBooking(
+            'MF-BKG-270109-${300010 + i * 10}',
+            'Later Sample',
+            _hotelLine(
+                checkIn: '2027-03-01',
+                checkOut: '2027-03-04',
+                hotel: 'Sample Towers',
+                ref: 'HCN-1')),
+    ];
+    await invoices(t, 984,
+        bookings: [fromCrm, fromInvoice], window: newer);
+    expect(_stay('MF-BKG-261220-100165#c1'), findsOneWidget);
+    expect(_stay('MF-BKG-261220-100176#inv1'), findsOneWidget);
+    expect(find.text('Arrivals  2'), findsOneWidget);
+    // Both can be marked there and then.
+    expect(_buttonOf('MF-BKG-261220-100165#c1'), findsOneWidget);
+    expect(_buttonOf('MF-BKG-261220-100176#inv1'), findsOneWidget);
+    // Nobody was asked for the invoice's stay yet: no pill says so.
+    expect(find.text('SUPPLIER: DRAFT'), findsNothing);
+  });
+
+  testWidgets('what changes on the invoice shows while the board is open: '
+      'dates, rooms, guests', (t) async {
+    final live = StreamController<List<ConfirmedBooking>>();
+    addTearDown(live.close);
+    ConfirmedBooking stay({
+      String checkIn = '2027-01-10',
+      String names = 'Adeel Sample\nSana Sample',
+      String rooms = '2',
+      String adults = '4',
+      String children = '1',
+    }) =>
+        invoiceBooking('MF-BKG-270102-100011',
+            checkIn: checkIn,
+            checkOut: '2027-01-15',
+            names: names,
+            rooms: rooms,
+            adults: adults,
+            children: children);
+    const key = 'MF-BKG-270102-100011#inv1';
+    live.add([stay()]);
+    await invoices(t, 984, live: live.stream);
+    expect(_inStay(key, find.text('Quad × 2')), findsOneWidget);
+    expect(_inStay(key, find.text('5 guests')), findsOneWidget);
+
+    live.add([
+      stay(names: 'Hina Sample', rooms: '3', adults: '3', children: '0')
+    ]);
+    await _settle(t);
+    expect(_stay(key), findsOneWidget);
+    expect(_inStay(key, find.text('Hina Sample')), findsOneWidget);
+    expect(_inStay(key, find.text('Quad × 3')), findsOneWidget);
+    expect(_inStay(key, find.text('3 guests')), findsOneWidget);
+
+    // Moved to the 14th: gone from today, still in the bookings.
+    live.add([stay(checkIn: '2027-01-14')]);
+    await _settle(t);
+    expect(_stay(key), findsNothing);
+    expect(find.text('Arrivals  0'), findsOneWidget);
+  });
+
+  testWidgets('a guest in the hotel is flagged, not moved; the flag goes when '
+      'the desk types the date itself, and the notice with it', (t) async {
+    final live = StreamController<List<ConfirmedBooking>>();
+    addTearDown(live.close);
+    ConfirmedBooking stay(String checkOut, {Map<String, dynamic>? kept}) =>
+        invoiceBooking('MF-BKG-270104-100033',
+            names: 'Sana Sample',
+            checkIn: '2027-01-10',
+            checkOut: checkOut,
+            kept: kept ?? const {},
+            ops: checkedInOps(
+                '2027-01-10', DateTime.utc(2027, 1, 10, 8, 40)));
+    const key = 'MF-BKG-270104-100033#inv1';
+    const flag = 'Invoice MF-INV-270104-100033 now says: check-out 20 Jan '
+        '2027';
+    live.add([stay('2027-01-18')]);
+    await invoices(t, 984, live: live.stream);
+    expect(find.byType(StayMismatchFlag), findsNothing);
+    expect(find.byType(OpsNoticeRow), findsNothing);
+
+    live.add([
+      stay('2027-01-18', kept: {
+        'says': {'checkOut': '2027-01-20'},
+      })
+    ]);
+    await _settle(t);
+    expect(_inStay(key, find.text(flag)), findsOneWidget);
+    expect(_inStay(key, find.text('Mon 18 Jan')), findsOneWidget);
+    expect(_inStay(key, find.text('CHECKED IN')), findsOneWidget);
+    expect(find.text('1 stay does not match its invoice.'), findsOneWidget);
+    final style = t
+        .widget<Text>(_inStay(key, find.text(flag)))
+        .style!;
+    expect(style.color, opsToneColor(OpsTone.amber));
+
+    // The desk typed the 20th on the booking; the server's note is still
+    // there until the next save.
+    live.add([
+      stay('2027-01-20', kept: {
+        'says': {'checkOut': '2027-01-20'},
+      })
+    ]);
+    await _settle(t);
+    expect(_inStay(key, find.text('Wed 20 Jan')), findsOneWidget);
+    expect(find.text(flag), findsNothing);
+    expect(find.byType(OpsNoticeRow), findsNothing);
+
+    // The invoice lost the stay: red, and still in the hotel.
+    live.add([
+      stay('2027-01-20', kept: {'gone': 'cancelled', 'kept': 'desk'})
+    ]);
+    await _settle(t);
+    const gone = 'Invoice MF-INV-270104-100033 was cancelled';
+    expect(_inStay(key, find.text(gone)), findsOneWidget);
+    expect(_inStay(key, find.text('CHECKED IN')), findsOneWidget);
+    expect(t.widget<Text>(_inStay(key, find.text(gone))).style!.color,
+        opsToneColor(OpsTone.red));
+  });
+
+  testWidgets('one booking with two rooms rows on one day: both rows, each '
+      'with its own guests; an invoice raised from a booking adds none',
+      (t) async {
+    final a = invoiceBooking('MF-BKG-270108-100154',
+        id: 'inv1',
+        names: 'Tahira Sample',
+        checkIn: '2027-01-10',
+        checkOut: '2027-01-14',
+        roomType: 'Quad',
+        rooms: '2',
+        adults: '6',
+        children: '0');
+    final b = invoiceBooking('MF-BKG-270108-100154',
+        id: 'inv2',
+        names: 'Umer Sample',
+        checkIn: '2027-01-10',
+        checkOut: '2027-01-14',
+        roomType: 'Triple',
+        rooms: '1',
+        adults: '3',
+        children: '0');
+    // As stored: the console never writes what the server keeps.
+    ConfirmedBooking stored(
+            ConfirmedBooking b, Map<String, dynamic> invoiceStays) =>
+        ConfirmedBooking.fromMap(
+            b.number, {...b.toMap(), 'invoiceStays': invoiceStays});
+    final both = stored(
+        a.copyWith(components: [...a.components, ...b.components]),
+        {...a.invoiceStays, ...b.invoiceStays});
+    // The desk's own stay, on an invoice raised from the booking: the
+    // server keeps only a note beside it.
+    final own = stored(
+        _hotelBooking(
+                'MF-BKG-270108-100187',
+                'Vania Sample',
+                _hotelLine(
+                    checkIn: '2027-01-10',
+                    checkOut: '2027-01-12',
+                    hotel: 'Sample Towers',
+                    ref: 'HCN-1871'))
+            .copyWith(invoiceNumber: 'MF-INV-270108-100187'),
+        {
+          'c1': {
+            'invoice': 'MF-INV-270108-100187',
+            'doc': 'doc-187',
+            'from': 'booking',
+            'at': 0,
+          },
+        });
+    await invoices(t, 984, bookings: [both, own]);
+    expect(find.text('Arrivals  3'), findsOneWidget);
+    expect(_inStay('MF-BKG-270108-100154#inv1', find.text('6 guests')),
+        findsOneWidget);
+    expect(_inStay('MF-BKG-270108-100154#inv1', find.text('Quad × 2')),
+        findsOneWidget);
+    expect(_inStay('MF-BKG-270108-100154#inv2', find.text('3 guests')),
+        findsOneWidget);
+    expect(_inStay('MF-BKG-270108-100154#inv2', find.text('Triple × 1')),
+        findsOneWidget);
+    expect(_stay('MF-BKG-270108-100187#c1'), findsOneWidget);
+    expect(
+        _inStay('MF-BKG-270108-100187#c1',
+            find.text('MF-INV-270108-100187')),
+        findsOneWidget);
+  });
+
+  testWidgets('Show them, a finger high, opens the List on the stays that do '
+      'not match', (t) async {
+    await invoices(t, 358, height: 6000);
+    final press = find.widgetWithText(TextButton, 'Show them');
+    expect(t.getSize(press).height, greaterThanOrEqualTo(44));
+    await t.tap(press);
+    await _settle(t);
+    expect(find.byType(HotelListControls), findsOneWidget);
+    expect(
+        [
+          for (final c in t.widgetList<StayCard>(find.byType(StayCard)))
+            c.stay.mismatch.isNotEmpty,
+        ],
+        [true, true, true]);
+    expect(find.text('3 stays'), findsOneWidget);
+  });
+
+  testWidgets('Board, List and Calendar, by touch or keyboard: the band '
+      'stays, and the Board keeps its own parts', (t) async {
+    for (final w in [1144.0, 358.0]) {
+      await t.pumpWidget(const SizedBox.shrink());
+      await invoices(t, w, height: 6000);
+      final views = find.byWidgetPredicate(
+          (x) => x is SegmentedFilter && x.options.length == 3);
+      expect(t.widget<SegmentedFilter>(views).selectedIndex, 0);
+      void expectBand() {
+        expect(find.byType(OpsBand), findsOneWidget);
+        expect(find.byType(w >= 560 ? HeroStat : StatCard), findsNWidgets(4));
+        expect(find.text('Tomorrow'), findsOneWidget);
+      }
+
+      void expectBoard(Matcher there) {
+        expect(find.byType(OpsStatusBox), there);
+        expect(_lists, there);
+        expect(find.text('Stays that need attention come first.'), there);
+      }
+
+      expectBand();
+      expectBoard(findsOneWidget);
+      for (final (label, view) in [
+        ('List', HotelListControls),
+        ('Calendar', HotelOverview),
+      ]) {
+        final tab = find.descendant(of: views, matching: find.text(label));
+        Focus.of(t.element(tab)).requestFocus();
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _settle(t);
+        expect(find.byType(view), findsOneWidget, reason: '$label, W $w');
+        expectBand();
+        expectBoard(findsNothing);
+      }
+      await t.tap(find.descendant(of: views, matching: find.text('Board')));
+      await _settle(t);
+      expectBoard(findsOneWidget);
+      expect(find.byType(w >= 1060 ? StaysTable : StayCard), findsWidgets);
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  test('a stay from an invoice, read out', () {
+    final stays = {
+      for (final s in allStays(sampleInvoiceDay()))
+        s.booking.number.substring(14): s,
+    };
+    const today = OpsDay(2027, 1, 10);
+    String read(String n, {bool reason = false}) => staySpokenSummary(
+        stays[n]!, stayFlags(stays[n]!, todayPk: today, alarmDay: today),
+        reason: reason);
+    expect(
+        read('100033'),
+        'Muhammad Abdullah Khan Sample, agent Second Sample Travel and Tours '
+        'International (Private) Limited, 5 guests, Sample Clock Tower '
+        'Residences and Conference Centre, Makkah, check-in Sunday 10 '
+        'January, invoice MF-INV-270104-100033 now says check-out 20 Jan '
+        '2027, rooms 3, Checked in. Press to open.');
+    expect(
+        read('100110', reason: true),
+        'Zubair Sample, agent Sample Agency, 5 guests, Sample Towers, '
+        'Makkah, check-in Tuesday 12 January, Cancelled, Taken off invoice '
+        'MF-INV-270106-100110. Press to open.');
+    expect(read('100110'), isNot(contains('Taken off')));
+    for (final s in stays.values) {
+      expect(read(s.booking.number.substring(14), reason: true),
+          isNot(contains(RegExp('[›·]'))));
+    }
+    expect(mismatchCount(stays.values.toList(), today), 3);
   });
 }
 
