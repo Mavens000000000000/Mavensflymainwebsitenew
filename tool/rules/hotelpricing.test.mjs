@@ -491,6 +491,14 @@ console.log('\n6. a price corrected before it is posted');
     cost: { vendorId: 'V1', vendorName: 'Test Vendor One', costPkr: 246400, billRef: '', bill: '', fx: { currency: 'SAR', amount: 3200, rate: 77 }, pricing: priced(['perRoomNight', '400'], '77').pricing } }));
   await w.update('b', { fields: { rooms: 3 }, pricing: P('perRoomNight', '470') });
   check('a stored cost per room follows the rooms', w.row('b').fields.salePkr === 434280 && w.row('b').cost.costPkr === 369600 && w.row('b').cost.fx.amount === 4800 && w.row('b').cost.vendorId === 'V1', w.row('b').cost);
+  // The selling amount is agreed for the stay and stays; the vendor charges for what is taken all the same.
+  w.put('postingRows/c', stay('Three', { salePkr: 300000 }, { cost: { vendorId: 'V1', vendorName: 'Test Vendor One', costPkr: 246400, billRef: '', bill: '', fx: { currency: 'SAR', amount: 3200, rate: 77 }, pricing: priced(['perRoomNight', '400'], '77').pricing } }));
+  const steps = [];
+  for (const fields of [{ rooms: 3 }, { checkOut: '2027-01-15' }, { rooms: 1, salePkr: 300000 }]) {
+    await w.update('c', { fields });
+    steps.push([w.row('c').fields.salePkr, w.row('c').cost.costPkr, w.row('c').cost.fx.amount]);
+  }
+  check('also beside an agreed selling amount: 3 rooms, a night more, one room; 400 x 12, x 15 and x 5 nights at 77', same(steps, [[300000, 369600, 4800], [300000, 462000, 6000], [300000, 154000, 2000]]), steps);
   w.close();
 }
 
@@ -613,6 +621,23 @@ console.log('\n7. a posted stay: corrected, moved, reversed, posted again, chang
   r = await w.edit('h1', { fields: { rooms: 1, salePkr: 289520 } });
   check('it changes the rooms and not the rupees: they are the price of the stay from now on, with no sum beside them', r.status === 200 && line().qty === 1 && line().unitPkr === 289520 && facts(line()).Rooms === '1'
     && !facts(line()).Calculation && !facts(line())['Rate basis'] && w.row('h1').pricing === null && w.row('h1').posting.qty === 1 && !differs(w), [r.body, line(), w.row('h1')]);
+  w.close();
+}
+{
+  // The window corrects the stay and says nothing of the vendor cost; the selling amount is agreed.
+  const { w, invoice } = await posted(P('perRoomNight', '470'), P('perRoomNight', '400'));
+  const bill = (n) => w.fin(`${invoice}-COST-${n}`);
+  let r = await w.edit('h1', { fields: { rooms: 3, salePkr: 289520 } });
+  check('a room more at the agreed amount: the sale stays, the vendor bill is for three rooms', r.status === 200 && w.sale(invoice).amountPkr === 289520 && bill(1).voided && bill(2).amountPkr === 369600 && !bill(2).voided
+    && words(bill(2)) === 'SAR 400 × 3 rooms × 4 nights = SAR 4,800 at 77 = PKR 369,600' && w.row('h1').cost.bill === `${invoice}-COST-2` && same(r.body.changed, ['Rooms', 'Rate basis', 'Vendor cost']) && !differs(w), [r.body, bill(2), differs(w)]);
+  r = await w.edit('h1', { fields: { name: 'Test Guest Nine' } });
+  check('a name corrected changes no cost', r.status === 200 && same(r.body.changed, ['Guest name']) && !bill(2).voided && !bill(3), r.body);
+  const before = JSON.stringify([...w.db.store.entries()]);
+  r = await w.edit('h1', { fields: { rooms: 0, salePkr: 289520 } });
+  check('the rooms taken away: the cost cannot be worked out, and nothing is saved', r.status === 400 && r.body.error === `The vendor cost cannot be worked out. ${WAITS.rooms}.` && JSON.stringify([...w.db.store.entries()]) === before, r.body);
+  w.payment('pay1', `${invoice}-COST-2`);
+  r = await w.edit('h1', { fields: { rooms: 2, salePkr: 289520 } });
+  check('with the bill paid it is refused in words, not left untrue without one', r.status === 400 && /is paid/.test(r.body.error) && w.row('h1').fields.rooms === 3 && !differs(w), r.body);
   w.close();
 }
 {

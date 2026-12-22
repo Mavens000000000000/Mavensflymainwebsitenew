@@ -244,9 +244,10 @@ function savedPrice(row, fields, typed, ctx) {
 }
 
 /**
- * The stored vendor cost of an unposted hotel [row] after its details became
- * [fields]: one that is charged per room, night or person follows the counts,
- * as the selling price beside it does. Null when it stays as it is.
+ * The stored vendor cost of a hotel [row] after its details became [fields]:
+ * one that is charged per room, night or person follows the counts, also
+ * when the selling amount beside it is agreed and stays. Null when the cost
+ * stays as it is.
  */
 function savedCost(row, fields) {
   const before = hp.costPricingFor(row);
@@ -259,7 +260,8 @@ function savedCost(row, fields) {
 /**
  * The vendor cost of a posted [row] after its details became [fields], as the
  * entry window sent it: [sent] is { vendorId, costPkr, billRef, pricing }, or
- * null to take it off; undefined keeps it. [costFx] is its price in another
+ * null to take it off; undefined keeps it, and one that is charged per room,
+ * night or person then follows the counts. [costFx] is its price in another
  * currency, null for a cost in rupees, undefined from a console that does not
  * say. Answers { error }, or { cost, changed, rateChanged }.
  *
@@ -269,7 +271,16 @@ function savedCost(row, fields) {
 function editedCost(row, fields, sent, costFx, ctx) {
   const was = row.cost && row.cost.vendorId ? row.cost : null;
   const same = { cost: was, changed: false, rateChanged: false };
-  if (sent === undefined) return same;
+  if (sent === undefined) {
+    // Nobody mentioned it, and it is not true any more: a cost per room,
+    // night or person follows them, whatever becomes of the selling amount.
+    const now = was && savedCost(row, fields);
+    if (!now) return same;
+    const [waits] = hp.waitingFor(now.pricing, fields);
+    if (waits) return { error: `The vendor cost cannot be worked out. ${waits}.` };
+    const { bill, ...cost } = now;
+    return { ...same, cost, changed: true };
+  }
   if (sent === null) return { ...same, cost: null, changed: !!was };
   const c = sent || {};
   const vendorId = sp.clip(c.vendorId, 80);
