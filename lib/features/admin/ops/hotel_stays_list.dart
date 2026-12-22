@@ -30,6 +30,9 @@ import 'stay_logic.dart';
 /// The least a finger needs.
 const _touch = 44.0;
 
+/// A dropdown's box: what can be pressed stands inside its border.
+const _box = _touch + 2;
+
 // ── The controls ────────────────────────────────────────────────────────
 
 /// The chips, the search, the filters and how many stays they leave.
@@ -91,6 +94,18 @@ class _HotelListControlsState extends ConsumerState<HotelListControls> {
       _searched = words;
       _show(ref.read(hotelListQueryProvider).copyWith(search: words));
     });
+  }
+
+  /// The words in the field and the ones still on their way.
+  void _forget() {
+    _debounce?.cancel();
+    _search.clear();
+    _searched = '';
+  }
+
+  void _clear() {
+    _forget();
+    _show(ref.read(hotelListQueryProvider).cleared);
   }
 
   @override
@@ -228,6 +243,11 @@ class _HotelListControlsState extends ConsumerState<HotelListControls> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: 'Guest, booking, invoice or confirmation no.',
+            // Whole on the narrowest phones too.
+            hintStyle: widget.layout.w < 350
+                ? AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 12.5)
+                : null,
             isDense: true,
             constraints: const BoxConstraints(minHeight: _touch),
             prefixIcon: const Icon(Icons.search, size: 18),
@@ -237,9 +257,7 @@ class _HotelListControlsState extends ConsumerState<HotelListControls> {
                     icon: const Icon(Icons.close, size: 16),
                     tooltip: 'Clear search',
                     onPressed: () {
-                      _search.clear();
-                      _debounce?.cancel();
-                      _searched = '';
+                      _forget();
                       _show(ref
                           .read(hotelListQueryProvider)
                           .copyWith(search: ''));
@@ -256,7 +274,7 @@ class _HotelListControlsState extends ConsumerState<HotelListControls> {
         key: const ValueKey('stays-clear'),
         style: const ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(0, _touch))),
-        onPressed: () => _show(ref.read(hotelListQueryProvider).cleared),
+        onPressed: _clear,
         child: const Text('Clear all'),
       );
 
@@ -298,7 +316,7 @@ class _HotelListControlsState extends ConsumerState<HotelListControls> {
           onChanged: (v) => change((q) => set(q, v)),
         ),
       SizedBox(
-        height: _touch,
+        height: _box,
         // With an underline to draw, a dropdown stands at the top of a
         // box higher than itself; without one, in its middle.
         child: DropdownButtonHideUnderline(
@@ -477,7 +495,7 @@ class _NameFilter extends StatelessWidget {
       message: chosen == _cut(chosen) ? '' : chosen,
       child: Container(
         key: ValueKey('stays-$label'),
-        height: _touch,
+        height: _box,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           border: Border.all(color: cc.lineStrong),
