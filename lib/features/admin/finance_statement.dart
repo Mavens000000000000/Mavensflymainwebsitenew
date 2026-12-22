@@ -37,6 +37,7 @@ import '../../data/models/cms_models.dart'
         serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
@@ -2334,13 +2335,21 @@ class _StatementEntryDialog extends ConsumerWidget {
             label: const Text('Edit receipt'),
             onPressed: () => showReceiptEditor(context, ref, doc!),
           ),
+        // The CEO / Finance Manager correction of a hand-posted entry
+        // (date, narration, amount) and the void go through the same
+        // whole-entry doors as the Vouchers register and the entry
+        // window (22 Dec): this screen's own one-row editor changed one
+        // leg of a two-line journal (an agent's leg to 40,000 with the
+        // bank's still 45,000, the difference left in Journal Clearing)
+        // and its own void voided one leg. A journal of several lines
+        // is refused with the reason and the right way; every line is
+        // voided together, in one batch.
         if (canEdit && doc == null && !txn.voided)
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text('Edit entry'),
-            onPressed: () =>
-                _editEntry(context, ref, party: party, txn: txn),
+            onPressed: () => editVoucherEntry(context, ref, txn),
           ),
         if (canEdit && !txn.voided)
           TextButton.icon(
@@ -2348,161 +2357,15 @@ class _StatementEntryDialog extends ConsumerWidget {
             icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
             label: Text('Void entry',
                 style: TextStyle(color: cc.error)),
-            onPressed: () => _voidEntry(context, ref, txn),
+            onPressed: () async {
+              // This window shows the entry as it was opened: once the
+              // void has landed it closes, as it always did.
+              final done = await voidVoucherEntry(context, ref, txn);
+              if (done && context.mounted) Navigator.pop(context);
+            },
           ),
       ],
     );
-  }
-}
-
-/// The CEO / Finance Manager correction of a hand-posted entry:
-/// date, narration and amount. A sale or receipt is changed on its
-/// invoice/receipt instead, so the document and ledger stay one.
-Future<void> _editEntry(BuildContext context, WidgetRef ref,
-    {required Party party, required FinTxn txn}) async {
-  final narration = TextEditingController(text: txn.description);
-  final amount =
-      TextEditingController(text: '${txn.amountPkr.round()}');
-  var date = txn.date;
-  String? error;
-  var saving = false;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${txn.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (error != null) ...[
-                Text(error!,
-                    style: AppType.bodySmall(color: cc.error)),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              InkWell(
-                key: const ValueKey('statement-entry-date'),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2015),
-                      lastDate:
-                          DateTime.now().add(const Duration(days: 1)));
-                  if (picked != null) setState(() => date = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Date',
-                      isDense: true,
-                      suffixIcon:
-                          Icon(Icons.event_outlined, size: 18)),
-                  child: Text(DateFormat('d MMM yyyy').format(date)),
-                ),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-narration'),
-                controller: narration,
-                decoration:
-                    const InputDecoration(labelText: 'Narration'),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-amount'),
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'Amount (PKR)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('statement-entry-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', txn.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      },
-                          logAs: 'Statement entry ${txn.refNo} '
-                              'edited for ${party.name}');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = 'Could not save: $e';
-                        });
-                      }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
-          ),
-        ],
-      ),
-    ),
-  );
-  narration.dispose();
-  amount.dispose();
-}
-
-Future<void> _voidEntry(
-    BuildContext context, WidgetRef ref, FinTxn txn) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Void ${txn.refNo}?'),
-      content: Text(
-          'Rs ${MoneyFormat().format(txn.amountPkr)} will be excluded '
-          'from every balance, statement and report, but stays visible '
-          'for the audit trail. Entries are voided, never deleted.'),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
-        FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Void entry')),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  try {
-    await ref.read(adminRepoProvider).saveDoc(
-        'finTxns', txn.id, {'voided': true},
-        logAs: 'Statement entry ${txn.refNo} voided');
-    if (context.mounted) Navigator.pop(context);
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          content: Text('Could not void ${txn.refNo}: $e')));
-    }
   }
 }
 

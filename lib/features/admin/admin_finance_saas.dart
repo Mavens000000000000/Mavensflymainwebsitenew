@@ -209,7 +209,8 @@ class _SingleEntries extends ConsumerWidget {
           (
             Icons.edit_note_outlined,
             'Journal voucher',
-            'Manual double entry between two accounts.',
+            'General entry: any client, agent, vendor, bank, cash or '
+                'expense account.',
             () => showVoucherDialog(context, VoucherType.journal)
           ),
         ]

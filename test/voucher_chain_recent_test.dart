@@ -77,20 +77,20 @@ void main() {
       // Compound JV: two legs against clearing, total is one side.
       _txn('j1', VoucherType.journal, 'JV-9', 45000,
           base.add(const Duration(minutes: 20)),
-          dr: 'gill', cr: 'clearing', desc: 'Adjustment'),
+          dr: 'test_agent', cr: 'clearing', desc: 'Adjustment'),
       _txn('j2', VoucherType.journal, 'JV-9', 45000,
           base.add(const Duration(minutes: 20)),
           dr: 'clearing', cr: 'loss', desc: 'Adjustment'),
       _txn('b1', VoucherType.bill, 'BILL-7', 108570,
           base.add(const Duration(minutes: 21)),
-          party: 'kashif', desc: 'Visa cost'),
+          party: 'zz_vendor', desc: 'Visa cost'),
       _txn('v1', VoucherType.expense, 'EXP-VOID', 999,
           base.add(const Duration(minutes: 22)),
           voided: true),
     ];
     final recent = recentEntries(txns,
         accountNames: const {'clearing': 'Journal Clearing'},
-        partyNames: const {'kashif': 'kashif MTTL'});
+        partyNames: const {'zz_vendor': 'ZZ Test Vendor'});
     expect(recent.length, 10);
     expect(recent.first.label, 'Vendor Bill');
     expect(recent.first.totalPkr, 108570);
@@ -110,20 +110,20 @@ void main() {
     const chain = <PostedVoucher>[
       (
         ref: 'JV-1',
-        narration: 'Gill Travel adjustment',
-        lines: ['Dr Gill Travel — PKR 45,000', 'Cr Loss — PKR 45,000'],
+        narration: 'Test Agent Ltd adjustment',
+        lines: ['Dr Test Agent Ltd — PKR 45,000', 'Cr Loss — PKR 45,000'],
         total: 'PKR 45,000'
       ),
       (
         ref: 'JV-2',
         narration: 'Vendor payment set-off',
-        lines: ['Dr kashif MTTL — PKR 50,000', 'Cr UBL Bank — PKR 50,000'],
+        lines: ['Dr ZZ Test Vendor — PKR 50,000', 'Cr UBL Bank — PKR 50,000'],
         total: 'PKR 50,000'
       ),
       (
         ref: 'JV-3',
         narration: 'Refund booked',
-        lines: ['Dr Sales — PKR 10,000', 'Cr Gill Travel — PKR 10,000'],
+        lines: ['Dr Sales — PKR 10,000', 'Cr Test Agent Ltd — PKR 10,000'],
         total: 'PKR 10,000'
       ),
     ];
@@ -178,16 +178,16 @@ void main() {
     final base = DateTime(2026, 12, 22, 3, 30);
     final txns = <FinTxn>[
       _txn('b1', VoucherType.bill, 'MF-INV-1-COST-1', 108570, base,
-          party: 'kashif', desc: 'Umrah visa cost — 3 travellers'),
+          party: 'zz_vendor', desc: 'Umrah visa cost — 3 travellers'),
       _txn('j1', VoucherType.journal, 'JV-261222-1', 45000,
           base.subtract(const Duration(minutes: 4)),
-          party: 'gill', desc: 'Gill Travel adjustment'),
+          party: 'test_agent', desc: 'Test Agent Ltd adjustment'),
       _txn('e1', VoucherType.expense, 'EXP-12', 8500,
           base.subtract(const Duration(minutes: 9)),
           desc: 'Office rent share'),
       _txn('r1', VoucherType.receipt, 'RCPT-44', 250000,
           base.subtract(const Duration(minutes: 15)),
-          party: 'gill', desc: 'Payment received'),
+          party: 'test_agent', desc: 'Payment received'),
     ];
     await t.pumpWidget(RepaintBoundary(
       key: const ValueKey('shot'),
@@ -197,8 +197,8 @@ void main() {
           finAccountsProvider.overrideWith((ref) => Stream.value(
               const <FinAccount>[])),
           partiesProvider.overrideWith((ref) => Stream.value(const [
-                Party(id: 'kashif', name: 'kashif MTTL', type: 'vendor'),
-                Party(id: 'gill', name: 'Gill Travel', type: 'agent'),
+                Party(id: 'zz_vendor', name: 'ZZ Test Vendor', type: 'vendor'),
+                Party(id: 'test_agent', name: 'Test Agent Ltd', type: 'agent'),
               ])),
         ],
         child: MaterialApp(
