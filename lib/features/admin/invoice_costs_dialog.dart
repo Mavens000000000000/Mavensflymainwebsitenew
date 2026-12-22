@@ -852,10 +852,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
+          // The buttons beside the words on a desktop; under them on a
+          // phone, where beside them the title was a word a line.
+          Builder(builder: (context) {
+            final phone = MediaQuery.sizeOf(context).width < 560;
+            final words = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -889,16 +890,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       ),
                     ),
                   ],
-                ),
-              ),
+                );
+            final actions = <Widget>[
               if (single && open && own.length == 1) ...[
-                const SizedBox(width: AppSpace.sm),
                 OutlinedButton(
                   key: ValueKey('cost-line-edit-$i'),
                   onPressed: _busy ? null : () => _edit(own.single),
                   child: Text(_editing == own.single ? 'Editing' : 'Edit'),
                 ),
-                const SizedBox(width: 6),
                 OutlinedButton(
                   key: ValueKey('cost-line-remove-$i'),
                   style: OutlinedButton.styleFrom(foregroundColor: cc.error),
@@ -910,12 +909,34 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         ),
                   child: const Text('Remove'),
                 ),
-              ] else if (single && open) ...[
-                const SizedBox(width: AppSpace.sm),
+              ] else if (single && open)
                 button(c.services.single, own.isNotEmpty),
+            ];
+            if (phone) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  words,
+                  if (actions.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Wrap(
+                          spacing: 6, runSpacing: 6, children: actions),
+                    ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: words),
+                if (actions.isNotEmpty) const SizedBox(width: AppSpace.sm),
+                for (var k = 0; k < actions.length; k++) ...[
+                  if (k > 0) const SizedBox(width: 6),
+                  actions[k],
+                ],
               ],
-            ],
-          ),
+            );
+          }),
           if (!single)
             for (final s in c.services)
               Builder(
@@ -1089,24 +1110,39 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       color: cc.mist,
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: cc.line)),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(
-                          'Cost every service on this invoice in one go: the '
-                          'same vendor and cost for all, or one supplier bill '
-                          'shared out.',
-                          style: AppType.bodySmall(color: cc.textSecondary)),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    FilledButton.icon(
+                  // The sentence and the button side by side where
+                  // there is room; stacked on a phone, where beside the
+                  // button the sentence was a syllable a line.
+                  child: LayoutBuilder(builder: (context, box) {
+                    final words = Text(
+                        'Cost every service on this invoice in one go: the '
+                        'same vendor and cost for all, or one supplier bill '
+                        'shared out.',
+                        style: AppType.bodySmall(color: cc.textSecondary));
+                    final button = FilledButton.icon(
                       key: const ValueKey('cost-steps'),
                       onPressed: _busy
                           ? null
                           : () => showCostEntrySteps(context, inv),
                       icon: const Icon(Icons.playlist_add_check, size: 18),
                       label: const Text('Enter all costs at once'),
-                    ),
-                  ]),
+                    );
+                    if (box.maxWidth < 480) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          words,
+                          const SizedBox(height: AppSpace.sm),
+                          button,
+                        ],
+                      );
+                    }
+                    return Row(children: [
+                      Expanded(child: words),
+                      const SizedBox(width: AppSpace.sm),
+                      button,
+                    ]);
+                  }),
                 ),
               if (inv.items.isNotEmpty) ...[
                 if (_bookingSource.isNotEmpty)
