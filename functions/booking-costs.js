@@ -431,12 +431,12 @@ const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
     allocations };
 };
 
-/** The reversals that took a bill out of its vendor's account. A voided
- * one brings the bill back; one waiting for approval has not taken it out
- * yet. */
+/** The reversals that take a bill out. A voided one brings the bill back;
+ * one waiting for approval counts as done, as everywhere in the console:
+ * the corrected cost waits beside it, and the two would add up. */
 const reversalsIn = (journals) => new Set(journals.docs
   .map((d) => d.data() || {})
-  .filter((t) => t.voided !== true && t.approved !== false)
+  .filter((t) => t.voided !== true)
   .map((t) => String(t.refNo || "")).filter((r) => r.endsWith("-REV")));
 
 async function vendorBills(db, vendorId) {

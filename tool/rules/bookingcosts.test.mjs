@@ -504,10 +504,19 @@ console.log('\n5. what a bill says of the line it costed');
   check('no reversal: the bill stands, on the sheet, the vendor\'s list and the booking', got[0] === 'Fully allocated | Fully allocated | 40000', got[0]);
   check('reversed: it says so and the booking has no cost', got[1] === 'Reversed | Reversed | 0', got[1]);
   check('the reversal voided: the bill stands again in all three', got[2] === 'Fully allocated | Fully allocated | 40000', got[2]);
-  // The booking keeps reading a waiting reversal as done: its corrected
-  // cost waits beside it, and the two would show as one doubled cost.
-  check('a reversal waiting for approval has not taken the bill out of the vendor\'s account yet',
-    got[3] === 'Fully allocated | Fully allocated | 0', got[3]);
+  check('a reversal waiting for approval counts as done in all three, as everywhere in the console',
+    got[3] === 'Reversed | Reversed | 0', got[3]);
+  // A login without "Approve postings" corrects a cost: the old bill's
+  // reversal and the new bill wait together, and the cost shows once.
+  await put('INV-R-COST-2', 'Cost of invoice INV-R — Visa — Sample Vendor — Line 1: Umrah Visa', { amountPkr: 35000, approved: false });
+  const waiting = (await bc.allBills(db)).filter((r) => r.invoiceNumber === 'INV-R');
+  const shown = waiting.filter((r) => !['Reversed', 'Cancelled'].includes(r.status));
+  check('so a corrected cost that waits for approval shows once, at its new amount',
+    shown.map((r) => `${r.refNo} ${r.status} ${r.amountPkr}`).join() === 'INV-R-COST-2 Pending approval 35000',
+    waiting.map((r) => `${r.refNo} ${r.status} ${r.amountPkr}`).join());
+  check('and nothing of the old bill is left to allocate',
+    waiting.find((r) => r.refNo === 'INV-R-COST-1').remainingPkr === 0
+      && !(await bc.allBills(db, { open: true })).some((r) => r.refNo === 'INV-R-COST-1'));
 }
 
 console.log('\n6. the cost of a posted entry changed afterwards');
