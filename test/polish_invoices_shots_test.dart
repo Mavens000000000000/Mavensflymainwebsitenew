@@ -204,8 +204,8 @@ final _invoice = InvoiceDoc(
     InvoiceItem(
         title: 'Hotel · ZZ Makkah Towers · 7 nights · Quad · '
             '20 Dec 2026 to 27 Dec 2026 · 2 rooms',
-        qty: 2,
-        unitPkr: 165000),
+        qty: 12,
+        unitPkr: 1465000),
     InvoiceItem(
         title: 'Umrah visa · ZZ Ahmed Test · Passport ZZ0000001',
         unitPkr: 45000),
@@ -928,6 +928,50 @@ void main() {
   });
 
   group('Invoices & Receipts', () {
+    // The price stood under the title up to 420 px only. On the big
+    // iPhones it was beside it, and a hotel line was a thin column of
+    // single words.
+    for (final (width, text) in const [
+      (360.0, 1.0), (390.0, 1.0), (430.0, 1.0), (440.0, 1.0), //
+      (360.0, 1.3), (390.0, 1.3), (430.0, 1.3), //
+    ]) {
+      testWidgets('an invoice line has room for its words at $width, text at '
+          '$text', (t) async {
+        _size(t, width);
+        t.platformDispatcher.textScaleFactorTestValue = text;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpWidget(_app(const Scaffold(body: AdminInvoicesSection()),
+            overrides: _invoiceOverrides()));
+        await _settle(t);
+        final open = find.descendant(
+            of: find.byKey(ValueKey('phone-card-${_invoice.id}')),
+            matching: find.text('Open'));
+        await t.ensureVisible(open);
+        await _settle(t);
+        await t.tap(open);
+        await _settle(t);
+        for (final item in _invoice.items) {
+          final title = find.descendant(
+              of: find.byType(AlertDialog), matching: find.text(item.title));
+          expect(t.getSize(title).width, greaterThan(200),
+              reason: '"${item.title}" at $width');
+          // And its price under it is all there, inside the window.
+          final price = find.descendant(
+              of: find.byKey(ValueKey('invoice-line-price-${item.title}')),
+              matching: find.byType(RichText));
+          final p = t.renderObject<RenderParagraph>(price);
+          expect(p.size.width,
+              greaterThan(p.getMaxIntrinsicWidth(double.infinity) - 1),
+              reason: 'the price of "${item.title}" is cut at $width');
+          expect(t.getRect(price).left,
+              greaterThan(t.getRect(title).left - 1),
+              reason: 'the price of "${item.title}" at $width');
+        }
+        await _shot(t, 'invoice-lines${text == 1 ? '' : '-large-text'}', width);
+        _noFaults(t, 'invoice lines $width');
+      });
+    }
+
     for (final width in const [1280.0, 390.0, 360.0]) {
       testWidgets('invoice list lays out at $width', (t) async {
         _size(t, width);
