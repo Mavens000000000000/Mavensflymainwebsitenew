@@ -395,4 +395,83 @@ void main() {
     expect(_text(t, 'cost-preview'),
         contains('Posts PKR 450,000.32 to the vendor.'));
   });
+
+  // SAR 32,000 at 76.3549 is PKR 2,443,356.80; the bill, the statement
+  // and the PDF said "at 76.35 = PKR 2,443,356.80", which is not.
+  group('the rate of exchange in the words of a bill', () {
+    testWidgets('a hotel and a visa posted at 76.3549 say 76.3549',
+        (t) async {
+      final d = _invoice(12, [_hotel('Makkah'), _visa(4)], dept: 'umrah');
+      await _open(t, store, d);
+      await _enterTotal(t, '32000');
+      await _currency(t, 'SAR', '76.3549');
+      const hotel = 'Total for the stay: SAR 32,000 (10 nights × 2 rooms, '
+          '4 persons) at 76.3549 = PKR 2,443,356.80';
+      expect(_text(t, 'cost-preview'), startsWith(hotel));
+      await _say(t);
+
+      await _press(t, 'cost-line-1');
+      await _type(t, '470');
+      const visa = 'SAR 470 per person × 4 persons = SAR 1,880 at 76.3549 '
+          '= PKR 143,547.21';
+      expect(_text(t, 'cost-preview'), startsWith(visa));
+      await _say(t);
+
+      final bills = _txns(store)..sort((a, b) => a.refNo.compareTo(b.refNo));
+      expect(costWorkingWords(bills.first), hotel);
+      expect(bills.first.amountPkr, 2443356.8);
+      expect(costWorkingWords(bills.last), visa);
+      expect(costStatementDetails(bills.first, [d]).last, 'Cost: $hotel');
+    });
+
+    test('per vehicle, and an old bill that has no words of its own', () {
+      expect(
+          perVehicleCostWords(
+              currency: 'SAR',
+              perVehicleFx: 300,
+              vehicles: 2,
+              fxAmount: 600,
+              fxRate: 76.355,
+              amountPkr: 45813),
+          'SAR 300 per vehicle × 2 vehicles = SAR 600 at 76.355 '
+          '= PKR 45,813');
+      final d = _invoice(13, [_visa(2)], dept: 'visas');
+      final old = FinTxn(
+          voucher: VoucherType.bill,
+          date: DateTime(2026, 12, 1),
+          debitAccountId: 'cos_visas',
+          creditAccountId: kAccountsPayableId,
+          amountPkr: 71773.61,
+          partyId: _desk.id,
+          refNo: '${d.number}-COST-1',
+          description: 'Cost of invoice ${d.number} — Visa — ${_desk.name} — '
+              'Line 1: ${d.items.single.title}',
+          currency: 'SAR',
+          amountFx: 940,
+          fxRate: 76.3549);
+      expect(
+          costStatementDetails(old, [d]).last,
+          'Cost: SAR 470 per person × 2 persons = SAR 940 at 76.3549 '
+          '= PKR 71,773.61');
+    });
+
+    test('up to two decimals it reads as on every bill so far', () {
+      String words(double rate) => perPersonCostWords(
+          currency: 'SAR',
+          perPersonFx: 1,
+          persons: 1,
+          fxAmount: 1,
+          fxRate: rate,
+          amountPkr: 1);
+      for (final (rate, says) in [
+        (77.0, '77'),
+        (77.5, '77.50'),
+        (76.35, '76.35'),
+        (76.3549, '76.3549'),
+        (0.012995, '0.012995'),
+      ]) {
+        expect(words(rate), contains('= SAR 1 at $says = PKR 1'));
+      }
+    });
+  });
 }

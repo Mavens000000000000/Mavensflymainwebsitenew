@@ -236,7 +236,7 @@ List<String> costStatementDetails(
               'per person × $persons persons = '
           : '';
       return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
-          'at ${money.format(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
+          'at ${costRateWords(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
     }
     final per = persons > 1
         ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
@@ -487,6 +487,16 @@ typedef ServiceCostLink = ({
   String working,
 });
 
+/// A rate of exchange in the words of a bill. Cut to two decimals the
+/// working does not multiply out: SAR 32,000 "at 76.35" is not PKR
+/// 2,443,356.80. A rate with more decimals is written with all of them
+/// (six at most, as the server takes them); every other one reads as on
+/// the bills already posted.
+String costRateWords(num rate) {
+  final all = rate.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  return all.length - all.indexOf('.') > 3 ? all : MoneyFormat().format(rate);
+}
+
 /// The per-person cost working as it is written on the vendor bill:
 /// `SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570`.
 String perPersonCostWords({
@@ -505,7 +515,7 @@ String perPersonCostWords({
   }
   return '$currency ${money.format(perPersonFx)} per person × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// The per-vehicle cost working of a transport vendor bill:
@@ -527,7 +537,7 @@ String perVehicleCostWords({
   }
   return '$currency ${money.format(perVehicleFx)} per vehicle × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// Is [link]'s bill for line [lineIndex] already standing in [txns]?

@@ -494,7 +494,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           nights: nightsOnInvoiceLine(item));
       return _currency == 'PKR'
           ? working
-          : '$working at ${MoneyFormat().format(_num(_rate))} '
+          : '$working at ${costRateWords(_num(_rate))} '
               '= PKR ${MoneyFormat().format(amountPkr)}';
     }
     final units = costUnitsOnInvoiceLine(item);
