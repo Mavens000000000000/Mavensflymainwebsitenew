@@ -47,6 +47,7 @@ class PostWindow extends Desk {
       bool profit = false,
       bool readable = true,
       bool asGiven = false,
+      List<PostingAgent> customers = const [],
       FakeFxApi? fx,
       void Function(FakePostingServer server)? before,
       Future<PostingOutcome> Function(
@@ -61,7 +62,7 @@ class PostWindow extends Desk {
     final server = FakePostingServer({for (final r in rows) r.id: r});
     before?.call(server);
     final rates = fx ?? FakeFxApi(server.roe);
-    final board = await server.board(service);
+    final board = _with(await server.board(service), customers);
     final w = PostWindow._(t, size, server, rates);
     await t.pumpWidget(ProviderScope(
       overrides: [
@@ -104,3 +105,21 @@ class PostWindow extends Desk {
     return w;
   }
 }
+
+/// [b] with direct customers, whom the fake server has none of.
+PostingBoard _with(PostingBoard b, List<PostingAgent> customers) =>
+    PostingBoard(
+      service: b.service,
+      fields: b.fields,
+      template: b.template,
+      rows: b.rows,
+      agents: b.agents,
+      batches: b.batches,
+      services: b.services,
+      canImport: b.canImport,
+      canPost: b.canPost,
+      canSetDates: b.canSetDates,
+      vendors: b.vendors,
+      customers: customers,
+      columns: b.columns,
+    );

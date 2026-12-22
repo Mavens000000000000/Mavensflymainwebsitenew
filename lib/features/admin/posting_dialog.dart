@@ -480,6 +480,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         if (!r.failed) r.agentId,
     };
     if (agents.length == 1) _agentId = agents.first;
+    _b2c = agents.isNotEmpty && agents.every(_isCustomer);
     for (final top in [_rate, _cost]) {
       top.addListener(_redraw);
     }
@@ -504,8 +505,31 @@ class _State extends ConsumerState<PostToAccountDialog> {
     super.dispose();
   }
 
-  String _agentOf(PostingRow r) =>
-      _agentId.isNotEmpty ? _agentId : (_b2c ? '' : r.agentId);
+  bool _isCustomer(String id) => _customers.any((c) => c.id == id);
+
+  /// The account [r] was allocated to: a direct customer's row is one for
+  /// B2C, an agent's row is not.
+  String _own(PostingRow r) => _b2c && !_isCustomer(r.agentId) ? '' : r.agentId;
+
+  String _agentOf(PostingRow r) => _agentId.isNotEmpty ? _agentId : _own(r);
+
+  /// The rows under the account each of them is charged to; '' for those
+  /// that have none yet.
+  Map<String, List<_Line>> get _accounts {
+    final out = <String, List<_Line>>{};
+    for (final l in _lines) {
+      (out[_agentOf(l.row)] ??= []).add(l);
+    }
+    return out;
+  }
+
+  /// Who [id] is, as its [rows] know him when he is in no list any more.
+  String _nameOf(String id, List<_Line> rows) =>
+      [...widget.board.agents, ..._customers]
+          .where((a) => a.id == id)
+          .firstOrNull
+          ?.name ??
+      rows.first.row.agentName;
 
   // ── A changed rate of exchange ───────────────────────────────────────
 
@@ -547,6 +571,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   // ── What holds a row back ────────────────────────────────────────────
 
+  String get _nobody =>
+      _b2c ? 'Customer not selected' : 'Agent not selected';
+
   /// Why this row would be held back, nothing when it can post; and which
   /// of its two prices wait for a fact of the stay.
   ({List<String> why, List<RowPrice> waiting}) _held(_Line l) {
@@ -570,8 +597,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
       waiting: waiting,
       why: [
         if (r.failed) 'Validation required',
-        if (_agentOf(r).isEmpty)
-          _b2c ? 'Customer not selected' : 'Agent not selected',
+        if (_agentOf(r).isEmpty) _nobody,
         if (l.rate.figure <= 0) 'Rate required',
         if (_costs && (l.cost.figure > 0) != l.vendorId.isNotEmpty)
           l.vendorId.isEmpty ? 'Vendor missing' : 'Cost missing',
@@ -670,6 +696,13 @@ class _State extends ConsumerState<PostToAccountDialog> {
       );
 
   static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
+
+  /// "agent account", or "2 accounts" when the rows have their own.
+  String _accountWords(Map<String, List<_Line>> accounts) =>
+      switch (accounts.keys.where((id) => id.isNotEmpty).length) {
+        final n when n > 1 => '$n accounts',
+        _ => '${_b2c ? 'customer' : 'agent'} account',
+      };
 
   /// "rate", "rate and cost", "rate, cost and vendor".
   static String _and(List<String> all) => all.length < 2
@@ -1173,6 +1206,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     // Rate, vendor and cost beside the name need this much.
     final beside = width >= 960;
     final held = {for (final l in _lines) l.id: _held(l)};
+    final accounts = _accounts;
     final ok = [
       for (final l in _lines)
         if (held[l.id]!.why.isEmpty) l,
@@ -1246,7 +1280,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
       label: Text(_sending > 0
           ? 'Posting $_sending…'
           : ok.length == _lines.length
-              ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
+              ? 'Post ${ok.length} to ${_accountWords(accounts)}'
               : 'Post the ${ok.length} ready'),
     );
     // One long row, the whole width of the popup (owner, 21 Dec): extra
@@ -1315,6 +1349,39 @@ class _State extends ConsumerState<PostToAccountDialog> {
       })
         stop('post-why-rate', why),
     ];
+    // One account needs no heading: the top of the window names it.
+    final shown = <Object>[
+      for (final e in accounts.entries) ...[
+        if (accounts.length > 1) e,
+        ...e.value,
+      ],
+    ];
+    Widget heading(String id, List<_Line> rows) {
+      final go = [
+        for (final l in rows)
+          if (held[l.id]!.why.isEmpty) l,
+      ];
+      return Container(
+        color: cc.mist,
+        padding: EdgeInsets.symmetric(
+            horizontal: beside ? 12 : 10, vertical: AppSpace.sm),
+        child: Text(
+            [
+              id.isEmpty ? _nobody : _nameOf(id, rows),
+              _rows(rows.length),
+              if (id.isNotEmpty) ...[
+                if (go.length < rows.length) '${go.length} ready',
+                moneyPkr(money2(go.fold<num>(0, (a, l) => a + l.rate.pkr))),
+                'own invoice',
+              ],
+            ].join(' · '),
+            key: ValueKey('post-account-$id'),
+            style: AppType.bodySmall(
+                    color: id.isEmpty ? cc.error : cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700)),
+      );
+    }
+
     final page = CustomScrollView(
       key: const ValueKey('post-page'),
       controller: _page,
@@ -1333,12 +1400,16 @@ class _State extends ConsumerState<PostToAccountDialog> {
                   border: Border.all(color: cc.line),
                   borderRadius: BorderRadius.circular(AppRadius.sm)),
               sliver: SliverList.separated(
-                  itemCount: _lines.length,
+                  itemCount: shown.length,
                   separatorBuilder: (_, _) =>
                       Divider(height: 1, color: cc.line),
-                  itemBuilder: (_, i) => _entry(
-                      _lines[i], held[_lines[i].id]!,
-                      phone: phone, beside: beside)),
+                  itemBuilder: (_, i) => switch (shown[i]) {
+                        final _Line l => _entry(l, held[l.id]!,
+                            phone: phone, beside: beside),
+                        MapEntry<String, List<_Line>>(:final key, :final value)
+                          => heading(key, value),
+                        _ => const SizedBox(),
+                      }),
             ),
             if (phone)
               SliverToBoxAdapter(
@@ -1691,12 +1762,21 @@ class _State extends ConsumerState<PostToAccountDialog> {
   List<Widget> _boxes(bool phone) {
     final folded = _tight && _folded;
     final agentMissing = _lines.any((l) => _agentOf(l.row).isEmpty);
+    // Whom this charges is said by name, or by how many they are.
+    final accounts = _accounts..remove('');
+    final whom = accounts.length == 1
+        ? _nameOf(accounts.keys.single, accounts.values.single)
+        : '';
+    final own = {for (final l in _lines) _own(l.row)}..remove('');
+    final allocated =
+        own.length > 1 ? '${own.length} accounts, as allocated' : null;
     final agent = SearchPickerField(
       key: ValueKey('post-agent-$_b2c'),
       label: _b2c ? 'Customer *' : 'Agent *',
-      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
+      hint: allocated ?? (_b2c ? 'Choose a customer' : 'Choose an agent'),
       icon: _b2c ? Icons.person_outline : Icons.business_outlined,
       value: _agentId,
+      noneLabel: allocated,
       addLabel: _b2c ? 'Add new customer…' : null,
       errorText: _tried && agentMissing
           ? (_b2c ? 'Choose the customer' : 'Choose the agent')
@@ -1737,8 +1817,14 @@ class _State extends ConsumerState<PostToAccountDialog> {
     );
     final changed = _changedRoes;
     return [
-      Text(_b2c ? 'Post to customer account' : 'Post to agent account',
-          style: AppType.h3().copyWith(fontSize: 20)),
+      Wrap(spacing: AppSpace.sm, children: [
+        Text('Post to ${_accountWords(accounts)}',
+            style: AppType.h3().copyWith(fontSize: 20)),
+        if (whom.isNotEmpty)
+          Text('· $whom',
+              key: const ValueKey('post-whom'),
+              style: AppType.h3(color: cc.gold600).copyWith(fontSize: 20)),
+      ]),
       if (folded) ...[
         const SizedBox(height: AppSpace.sm),
         // Without an account nothing posts: it is asked for in sight.
@@ -1753,10 +1839,14 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ] else ...[
         const SizedBox(height: 4),
         Text(
-            'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
+            '${agentMissing ? 'Choose ${_b2c ? 'the customer' : 'the agent'} and enter' : 'Enter'} '
+            'the selling rate of each '
             '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-            'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
-            'per entry, and the sale is entered in the ledger.'
+            'entry. One invoice is raised for ${switch (accounts.length) {
+              0 => _b2c ? 'the customer' : 'the agent',
+              1 => whom,
+              final n => 'each of the $n accounts',
+            }} with a line per entry, and the sale is entered in the ledger.'
             '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
             style: AppType.bodySmall(color: cc.textSecondary)),
         const SizedBox(height: AppSpace.md),
