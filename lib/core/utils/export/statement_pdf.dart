@@ -524,6 +524,32 @@ String _manualNarration(String details, String voucherLabel,
 String _asSentence(String text) =>
     text.endsWith('.') ? text : '$text.';
 
+/// Where a sentence ends and the next begins. The dot of "Mrs. Test" or
+/// "T. Test" is no end: her title stood at the end of the row before, as if
+/// it were the other traveller's.
+final _sentenceEnd =
+    RegExp(r'(?<=\.)(?<!\b(?:Mr|Mrs|Ms|Dr|Md|[A-Z])\.)\s+');
+
+/// The rows [sentence] takes on the paper. The end of a page never cuts a
+/// row, so one that names a whole group goes on in further rows, broken
+/// after a comma: a row of 150 names fitted on no page, and the whole
+/// statement failed.
+List<String> _rowsOf(String sentence) {
+  const width = 500;
+  if (sentence.length <= 2 * width) return [sentence];
+  final rows = <String>[];
+  var rest = sentence;
+  while (rest.length > width) {
+    var end = rest.lastIndexOf(', ', width);
+    if (end < 0) end = rest.lastIndexOf(' ', width);
+    // A word longer than a row is cut where the row ends.
+    end = end < 1 ? width : end + 1;
+    rows.add(rest.substring(0, end).trimRight());
+    rest = rest.substring(end).trimLeft();
+  }
+  return [...rows, if (rest.isNotEmpty) rest];
+}
+
 final _costBillHead = RegExp(
     r'^(Reversal of vendor|Vendor) bill .+ · Against invoice ');
 
@@ -1090,9 +1116,10 @@ Future<Uint8List> buildPartyStatementPdfBytes({
       currency: cur,
       partyName: party.name,
     );
-    final sentences = body.isEmpty
-        ? const <String>[]
-        : body.split(RegExp(r'(?<=\.)\s+'));
+    final sentences = [
+      if (body.isNotEmpty)
+        for (final s in body.split(_sentenceEnd)) ..._rowsOf(s),
+    ];
     pw.Widget cell(pw.Widget w,
             {double top = 0, double bottom = 0, double right = 0}) =>
         pw.Padding(
