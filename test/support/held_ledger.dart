@@ -35,6 +35,9 @@ class HeldLedger {
   /// the server has not answered yet. Off when a test plays two people.
   bool ownWritesSeen = true;
 
+  /// Batches that landed: a test can show that several rows went in ONE.
+  int commits = 0;
+
   static final denied = FirebaseException(
       plugin: 'cloud_firestore', code: 'permission-denied');
 
@@ -52,6 +55,7 @@ class HeldLedger {
     docs.clear();
     refuse = loseAnswer = failLookUp = null;
     ownWritesSeen = true;
+    commits = 0;
   }
 
   List<MapEntry<String, Map<String, dynamic>>> col(String path) =>
@@ -90,6 +94,28 @@ class _Fs extends FirebaseFirestorePlatform {
 
 class _Doc extends DocumentReferencePlatform {
   _Doc(_Fs super.fs, super.path);
+  _Fs get _fs => firestore as _Fs;
+
+  /// A single write, as the repository's saveDoc makes one (merge) or a
+  /// screen sets a document whole.
+  @override
+  Future<void> set(Map<String, dynamic> data, [SetOptions? options]) async {
+    final led = _fs.led;
+    led.docs[path] = options?.merge == true
+        ? {...?led.docs[path], ...data}
+        : Map.of(data);
+    led.changes.add(null);
+  }
+
+  @override
+  Future<void> update(Map<FieldPath, dynamic> data) async {
+    final led = _fs.led;
+    led.docs[path] = {
+      ...?led.docs[path],
+      for (final e in data.entries) e.key.components.join('.'): e.value,
+    };
+    led.changes.add(null);
+  }
 }
 
 class _Query extends QueryPlatform {
@@ -137,10 +163,26 @@ class _Batch extends WriteBatchPlatform {
   _Batch(this.fs);
   final _Fs fs;
   final _sets = <String, Map<String, dynamic>>{};
+
+  /// Fields laid over a document that is there already (a merged set, or
+  /// an update): how a whole entry is voided in one batch.
+  final _merges = <String, Map<String, dynamic>>{};
   @override
   void set(String documentPath, Map<String, dynamic> data,
-          [SetOptions? options]) =>
+      [SetOptions? options]) {
+    if (options?.merge == true) {
+      _merges[documentPath] = {...?_merges[documentPath], ...data};
+    } else {
       _sets[documentPath] = data;
+    }
+  }
+
+  @override
+  void update(String documentPath, Map<FieldPath, dynamic> data) =>
+      _merges[documentPath] = {
+        ...?_merges[documentPath],
+        for (final e in data.entries) e.key.components.join('.'): e.value,
+      };
   @override
   Future<void> commit() async {
     final led = fs.led;
@@ -149,6 +191,10 @@ class _Batch extends WriteBatchPlatform {
     led._onTheWay.remove(_sets);
     if (led.refuse != null) throw led.refuse!;
     led.docs.addAll(_sets);
+    for (final e in _merges.entries) {
+      led.docs[e.key] = {...?led.docs[e.key], ...e.value};
+    }
+    led.commits++;
     led.changes.add(null);
     if (led.loseAnswer != null) throw led.loseAnswer!;
   }
