@@ -365,6 +365,12 @@ class PostingRow {
   bool get setAside => state == 'rejected';
   bool get posted => invoice.isNotEmpty;
 
+  /// Added on its invoice in Invoices & Receipts, not posted from here:
+  /// its account, rate and details are changed there, and it is taken off
+  /// there. The server refuses both for such a row.
+  bool get viaInvoice =>
+      posted && postingRef.startsWith('Posted via invoice');
+
   /// What brought it back to Unposted the last time, null when nothing
   /// did.
   PostingReversal? get wentBack =>

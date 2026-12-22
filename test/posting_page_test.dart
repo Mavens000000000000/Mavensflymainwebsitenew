@@ -16,12 +16,15 @@ import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
     show InvoiceCostsDialog;
+import 'package:mavensfly/features/admin/transaction_panel.dart'
+    show TransactionDialog;
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show PickedTravellerFile;
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart'
     show MissingTravelDatesBadge;
 
 import 'support/fake_posting_server.dart';
+import 'support/mem_firestore_costs.dart';
 import 'support/posting_desk.dart';
 import 'support/posting_frame.dart';
 
@@ -59,7 +62,7 @@ FakePostingServer _ordinary({int more = 6}) {
   return s;
 }
 
-extension on PostingDesk {
+extension on Desk {
   /// Presses [k] and does not wait for the answer.
   Future<void> press1(String k) async {
     // Whatever turns while it waits never settles.
@@ -96,6 +99,10 @@ extension on PostingDesk {
 }
 
 void main() {
+  late MemStore store;
+  setUpAll(() async => store = await installMemFirestore());
+  setUp(() => store.clear());
+
   group('while an answer is awaited', () {
     testWidgets('a visa sheet is stored under Visa: another service cannot be '
         'opened before the check is there', (t) async {
@@ -864,6 +871,91 @@ void main() {
       expect(icon.tooltip, 'Money was received on this invoice: reverse the '
           'receipt first');
       expect(p.has('posting-reverse-1'), isTrue);
+    });
+  });
+
+  group('a row that was added on its invoice', () {
+    const via = 'Posted via invoice';
+    FakePostingServer day() => FakePostingServer({
+          '1': visaRow('1', 'Test Traveller One', dates: (_d, ''), ref: via),
+          '2': visaRow('2', 'Test Traveller Two', dates: (_d, _r),
+              invoice: 'MF-INV-2'),
+        });
+    // Made in Invoices & Receipts: its document has a name of its own.
+    final invoice = InvoiceDoc.fromMap('made-in-invoices', const {
+      'number': 'MF-INV-1', 'customerName': 'Test Agent One',
+      'partyType': 'agent', 'items': [], 'totalPkr': 45000,
+    });
+
+    testWidgets('has "Open invoice" in the list where the others have '
+        'Reverse, and it opens', (t) async {
+      final p = await PostingFrame.open(t, server: day(), invoices: [invoice]);
+      await p.tap('posting-view-posted');
+      expect(p.has('posting-reverse-1'), isFalse);
+      expect(p.has('posting-reverse-2'), isTrue);
+      expect(p.has('posting-invoice-2'), isFalse);
+      expect(t.widget<IconButton>(p.key('posting-invoice-1')).tooltip,
+          'Open invoice MF-INV-1');
+      await p.tap('posting-invoice-1');
+      expect(p.has('invoice-save'), isTrue);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('has it in its window where the others have Edit; the '
+        'travelling dates are still changed here', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-view-posted');
+      await p.tap('posting-view-1');
+      expect(p.say('posting-entry-via-invoice'), 'Added on the invoice '
+          'itself. Its account, rate and details are changed there.');
+      expect(find.text('Edit'), findsNothing);
+      await p.tap('posting-entry-invoice');
+      expect(p.say('posting-entry-error'), 'Invoice MF-INV-1 was not found.');
+      await p.press('Edit travel dates');
+      expect(p.has('posting-entry-agent'), isFalse);
+      expect(p.has('posting-entry-name'), isFalse);
+      expect(p.say('posting-entry-dates-only'), endsWith('are changed on '
+          'invoice MF-INV-1.'));
+      expect(p.has('posting-entry-travel-dates'), isTrue);
+      await p.press('Back to view');
+      await p.press('Close');
+      await p.tap('posting-view-2');
+      expect(find.text('Edit'), findsOneWidget);
+      expect(p.has('posting-entry-invoice'), isFalse);
+    });
+
+    testWidgets('a hotel stay has no dates to edit here, only the invoice; a '
+        'desk opens no invoice', (t) async {
+      final stay = hotelRow('3', 'Test Guest One', sale: 120000,
+          agent: 'AG1', invoice: 'MF-INV-1', ref: via);
+      final p = await PostingFrame.open(t,
+          server: FakePostingServer({'3': stay}));
+      await p.tap('posting-service-hotel');
+      await p.tap('posting-view-3');
+      expect(p.has('posting-entry-invoice'), isTrue);
+      expect(p.has('posting-entry-edit'), isFalse);
+      expect(p.has('posting-entry-view-only'), isFalse);
+      await t.pumpWidget(const SizedBox());
+      final desk = await PostingFrame.open(t,
+          desk: true, server: day()..canPost = false);
+      await desk.tap('posting-view-posted');
+      expect(desk.has('posting-invoice-1'), isFalse);
+      await desk.tap('posting-view-1');
+      expect(desk.has('posting-entry-invoice'), isFalse);
+      expect(find.text('Edit travel dates'), findsOneWidget);
+    });
+
+    testWidgets('its Payments are found by the number of the invoice', (t) async {
+      store.docs['invoices/made-in-invoices'] = {
+        'number': 'MF-INV-1', 'customerName': 'Test Agent One',
+        'partyType': 'agent', 'items': [], 'totalPkr': 45000,
+      };
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-view-posted');
+      await p.tap('posting-pay-2');
+      expect(p.said, 'Invoice MF-INV-2 was not found.');
+      await p.tap('posting-pay-1');
+      expect(find.byType(TransactionDialog), findsOneWidget);
     });
   });
 

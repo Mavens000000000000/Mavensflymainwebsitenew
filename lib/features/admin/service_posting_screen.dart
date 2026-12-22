@@ -897,6 +897,21 @@ class _State extends ConsumerState<ServicePostingScreen>
     await _load(quiet: true);
   }
 
+  /// The invoice of a row that was added on it: corrected there, and taken
+  /// off there.
+  Future<void> _toInvoice(PostingRow row) async {
+    final bool? saved;
+    try {
+      saved = await _invoiceEditor(context, ref, row.invoice);
+    } catch (e) {
+      if (mounted) _say(_invoiceNotRead(e, row.invoice));
+      return;
+    }
+    if (!mounted) return;
+    if (saved == null) return _say('Invoice ${row.invoice} was not found.');
+    if (saved) await _load(quiet: true);
+  }
+
   void _reversalHistory() => showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1273,6 +1288,7 @@ class _State extends ConsumerState<ServicePostingScreen>
                               refresh();
                             },
                             onPayments: _payments,
+                            onInvoice: b.canPost ? _toInvoice : null,
                             onReverse: b.canPost
                                 ? (r) async {
                                     await _reverse(r);
@@ -1311,10 +1327,19 @@ class _State extends ConsumerState<ServicePostingScreen>
     if (mounted) setState(() {});
   }
 
+  /// By its number first: an invoice made in Invoices & Receipts has a
+  /// document name of its own.
   Future<void> _payments(PostingRow row) async {
-    final snap = await FirebaseFirestore.instance
-        .doc('invoices/${row.invoice}')
-        .get();
+    final DocumentSnapshot<Map<String, dynamic>> snap;
+    try {
+      final all = FirebaseFirestore.instance.collection('invoices');
+      final byNumber =
+          await all.where('number', isEqualTo: row.invoice).limit(1).get();
+      snap = byNumber.docs.firstOrNull ?? await all.doc(row.invoice).get();
+    } catch (e) {
+      if (mounted) _say(_invoiceNotRead(e, row.invoice));
+      return;
+    }
     if (!mounted) return;
     if (!snap.exists) return _say('Invoice ${row.invoice} was not found.');
     await showDialog<void>(
@@ -2101,6 +2126,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           onView: _viewRow,
           onPayments: _payments,
           onReverse: b.canPost ? _reverse : null,
+          onInvoice: b.canPost ? _toInvoice : null,
           locked: _busy,
           deleteIsReal: b.canDelete,
           onDelete:
@@ -2345,6 +2371,7 @@ class _Table extends StatefulWidget {
     required this.onView,
     required this.onPayments,
     required this.onReverse,
+    this.onInvoice,
     required this.onDelete,
     this.deleteIsReal = false,
     this.locked = false,
@@ -2375,6 +2402,10 @@ class _Table extends StatefulWidget {
   final void Function(PostingRow) onView;
   final void Function(PostingRow) onPayments;
   final void Function(PostingRow)? onReverse;
+
+  /// Opens the invoice of a row that was added on it, in place of
+  /// [onReverse].
+  final void Function(PostingRow)? onInvoice;
   final void Function(PostingRow)? onDelete;
 
   @override
@@ -2469,7 +2500,8 @@ class _TableState extends State<_Table> {
   Widget build(BuildContext context) {
     final _Table(
       :board, :fullPage, :rows, :picked, :locked, :deleteIsReal, //
-      :onTick, :onTickAll, :onEdit, :onView, :onPayments, :onReverse, :onDelete,
+      :onTick, :onTickAll, :onEdit, :onView, :onPayments, :onReverse, //
+      :onInvoice, :onDelete,
     ) = widget;
     final cols = widget.columns;
     final ownNights = cols.any((f) => f.key == 'nights');
@@ -2824,7 +2856,14 @@ class _TableState extends State<_Table> {
                                     'Payments on ${r.invoice}',
                                     Icons.payments_outlined,
                                     press(onPayments, r)),
-                                if (onReverse != null)
+                                if (r.viaInvoice) ...[
+                                  if (onInvoice != null)
+                                    button(
+                                        'posting-invoice-${r.id}',
+                                        'Open invoice ${r.invoice}',
+                                        Icons.receipt_long_outlined,
+                                        press(onInvoice, r)),
+                                ] else if (onReverse != null)
                                   r.paidPkr == 0
                                       ? button(
                                           'posting-reverse-${r.id}',
@@ -2999,6 +3038,13 @@ Future<T?> _withInvoice<T>(WidgetRef ref, String number,
     }
   }
 }
+
+/// Why the invoice [number] is not on show, in words.
+String _invoiceNotRead(Object e, String number) =>
+    '$e'.contains('permission-denied')
+        ? 'Your login may not open invoice $number. Ask Accounts.'
+        : 'Invoice $number could not be read. Check your connection and try '
+            'again.';
 
 /// Opens invoice [number] in its editor the way Invoices & Receipts does:
 /// true when it was saved there, null when it is not to be found.
@@ -3237,12 +3283,34 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
 
   bool get _visa => widget.board.service == 'visa';
   bool get _canEdit => r.posted
-      ? widget.board.canPost || _datesOnly
+      ? widget.board.canPost && !r.viaInvoice || _datesOnly
       : widget.board.canImport;
 
-  /// A posted visa on a desk that may set its dates and no more.
+  /// A posted visa of which only the dates are changed here: on a desk
+  /// that may set them and no more, and for everybody when it was added on
+  /// its invoice.
   bool get _datesOnly =>
-      r.posted && _visa && !widget.board.canPost && widget.board.canSetDates;
+      r.posted &&
+      _visa &&
+      (r.viaInvoice || !widget.board.canPost) &&
+      (widget.board.canPost || widget.board.canSetDates);
+
+  /// Why its invoice did not open; '' when it did.
+  String _noInvoice = '';
+
+  /// The invoice this entry was added on. Saved there, the list behind is
+  /// read again.
+  Future<void> _toInvoice() async {
+    var said = '';
+    try {
+      final saved = await _invoiceEditor(context, ref, r.invoice);
+      if (saved == true && mounted) Navigator.pop(context, _Saved('', r));
+      if (saved == null) said = 'Invoice ${r.invoice} was not found.';
+    } catch (e) {
+      said = _invoiceNotRead(e, r.invoice);
+    }
+    if (mounted) setState(() => _noInvoice = said);
+  }
 
   /// Saving posts the entry too: it has an account, it was not set
   /// aside, and this login may post.
@@ -3754,14 +3822,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
 
   /// Why the last save did not go through. Above the buttons and never
   /// scrolled away: the box it speaks of may be far down the form.
-  Widget _errorLine() => ConstrainedBox(
+  Widget _errorLine(String said) => ConstrainedBox(
         constraints: BoxConstraints(
             maxHeight: (MediaQuery.sizeOf(context).height -
                     MediaQuery.viewInsetsOf(context).bottom) /
                 4),
         child: SingleChildScrollView(
           padding: const EdgeInsets.only(top: 10),
-          child: Text(_error,
+          child: Text(said,
               key: const ValueKey('posting-entry-error'),
               style: AppType.bodySmall(color: cc.error)),
         ),
@@ -3876,6 +3944,15 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _detail('Description', r.description),
       if (r.posted) ...[
         _section('POSTING'),
+        if (r.viaInvoice)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+                'Added on the invoice itself. Its account, rate and details '
+                'are changed there.',
+                key: const ValueKey('posting-entry-via-invoice'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
         _detail('Invoice', r.invoice),
         if (r.description.isNotEmpty)
           _detail('Description', r.description),
@@ -3908,7 +3985,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           _detail('${x.by} · ${momentOfRaw(x.at)}',
               '${x.invoice} reversed: ${x.reason}'),
       ],
-      if (r.posted && !_canEdit)
+      if (r.posted && !_canEdit && !(r.viaInvoice && b.canPost))
         Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Text(
@@ -3959,8 +4036,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
               'The travelling dates can be changed here. The account, the '
-              'rate and the other details of a posted entry are changed '
-              'by Accounts.',
+              'rate and the other details '
+              '${r.viaInvoice ? 'are changed on invoice ${r.invoice}.' : 'of a '
+                  'posted entry are changed by Accounts.'}',
               key: const ValueKey('posting-entry-dates-only'),
               style: AppType.bodySmall(color: cc.textSecondary)),
         ),
@@ -4203,7 +4281,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                         children: _editing ? _editBody() : _viewBody()),
                   ),
                 ),
-                if (_editing && _error.isNotEmpty) _errorLine(),
+                if ((_editing ? _error : _noInvoice) case final said
+                    when said.isNotEmpty)
+                  _errorLine(said),
               ]),
         ),
         actions: [
@@ -4222,12 +4302,18 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                 ])
           else ...[
             ...aside,
+            if (!_editing && r.viaInvoice && widget.board.canPost)
+              FilledButton.icon(
+                  key: const ValueKey('posting-entry-invoice'),
+                  onPressed: _toInvoice,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                  label: const Text('Open invoice')),
             if (!_editing && _canEdit)
               FilledButton.icon(
                   key: const ValueKey('posting-entry-edit'),
                   onPressed: _toEdit,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit')),
+                  label: Text(r.viaInvoice ? 'Edit travel dates' : 'Edit')),
             ?save,
           ],
         ],
