@@ -14,6 +14,7 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/design/tokens.dart' show ConsoleDark;
 import 'package:mavensfly/data/invoice_cancel.dart' show CancelResult;
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/payment_submissions.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
@@ -687,6 +688,82 @@ void main() {
             expect(inv(id).status, isNot('cancelled'));
             expect(inv(id).paidPkr, 270000);
             expect(bank(), 270000);
+          },
+        );
+      },
+    );
+  }
+
+  // The voucher's window (admin_finance.dart): bringing back the lines of a
+  // voided journal of a closed month is refused in words before the
+  // database refuses it, and nothing is written (A9, the un-void half: one
+  // line was already refused by the repository; several lines, written in
+  // one batch, were told as a missing permission).
+  for (final (w, size) in [('phone', phone), ('laptop', laptop)]) {
+    testWidgets(
+      '$w: Un-void of a two-line journal of a closed month is refused on top '
+      'of the voucher window, in words',
+      (t) async {
+        const jv = 'MF-JV-261120-0003';
+        await onBooks(
+          t,
+          size,
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showVoucherDetail(context, txn('jv1')),
+                child: const Text('voucher'),
+              ),
+            ),
+          ),
+          before: () async {
+            seed();
+            // A journal of November 2026, voided: one row per line.
+            for (final (id, debit, credit) in [
+              ('jv1', 'bank', 'ar_agents'),
+              ('jv2', 'ar_agents', 'cash'),
+            ]) {
+              put(
+                id,
+                FinTxn(
+                  id: id,
+                  voucher: VoucherType.journal,
+                  date: DateTime(2026, 11, 20),
+                  debitAccountId: debit,
+                  creditAccountId: credit,
+                  amountPkr: 45000,
+                  partyId: 'AG1',
+                  refNo: jv,
+                  description: 'Gill Travel: bank to cash',
+                  voided: true,
+                ),
+              );
+            }
+            store.docs['settings/books'] = {
+              'closedThrough': '2026-11',
+              'closedUntilIso': '2026-11-30T19:00:00.000Z',
+            };
+          },
+          body: () async {
+            await press(t, find.text('voucher'));
+            expect(find.textContaining(jv), findsWidgets);
+            await press(t, key('voucher-detail-unvoid'));
+            // The question names both lines; answered, the refusal stands
+            // on top of the window and the lines stay voided.
+            expect(find.textContaining('2 lines'), findsOneWidget);
+            await press(
+              t,
+              find.widgetWithText(FilledButton, 'Un-void entry').last,
+            );
+            await settle(t, 20);
+            await seenOnTop(t, [
+              'Not brought back: November 2026 is closed. Ask the CEO to '
+                  'reopen the month.',
+            ]);
+            expect(find.textContaining('permission'), findsNothing);
+            expect(txn('jv1').voided, isTrue);
+            expect(txn('jv2').voided, isTrue);
+            expect(find.text('Un-void entry'), findsOneWidget);
           },
         );
       },

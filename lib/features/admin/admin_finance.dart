@@ -2525,6 +2525,13 @@ Future<void> _writeLinesTogether(
   if (fields['voided'] == true) {
     // The check saveDoc makes for one line.
     await ref.read(adminRepoProvider).refuseVoidWhileApplied(lines);
+  } else if (fields['voided'] == false) {
+    // Bringing the lines of a closed month back is refused the same way,
+    // in words, before the database refuses the batch as a missing
+    // permission (the check saveDoc makes for one line).
+    await ref
+        .read(adminRepoProvider)
+        .refuseVoidInClosedMonth(lines, voided: false);
   }
   final db = FirebaseFirestore.instance;
   final batch = db.batch();
