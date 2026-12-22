@@ -36,6 +36,8 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/rate_table_repo.dart';
+import '../../data/safeguards_api.dart'
+    show Books, fetchBooks, monthKey, monthName;
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
@@ -106,6 +108,11 @@ final invoiceCostWriterProvider = Provider<InvoiceCostWriter>(
     ref.watch(staffSelfProvider).value,
   ),
 );
+
+/// Which months are closed, asked of the server before a cost is dated
+/// in an earlier month.
+final costBooksProvider =
+    Provider<Future<Books> Function()>((ref) => fetchBooks);
 
 /// Posts the vendor costs entered with the service lines while the
 /// invoice was being made (the COST AND MARGIN box's vendor), one
@@ -286,6 +293,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// the corrected one in its place.
   InvoiceCostLine? _editing;
 
+  /// The bill this form asked to take back and got no answer: its
+  /// reversal may be in the ledger all the same.
+  String _askedBack = '';
+
+  /// The bill a correction took back while the new one did not get
+  /// through: it is out of the ledger, whatever the list still shows.
+  String _takenBack = '';
+
   /// The whole bill the box was filled from: the cost entered on the
   /// booking or the quotation, or the posted bill being corrected. It is
   /// dropped once somebody types over it on a line, and once it is
@@ -320,6 +335,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _service = service;
     _error = null;
     _editing = null;
+    _takenBack = '';
     final bill = _carriedFor(service);
     if (bill != null) return _fill(bill);
     if (_carried != null) _amount.clear();
@@ -411,6 +427,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _note.clear();
       _error = null;
       _editing = l;
+      _askedBack = '';
+      _takenBack = '';
       _carried = (service: _service, currency: _currency, amount: total);
     });
   }
@@ -679,9 +697,40 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     } on CostPostRefused catch (e) {
       _error = e.message;
     } catch (_) {
-      _error = 'Nothing was posted. Check your connection and try again.';
+      _error = _nothingPosted;
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  static const _nothingPosted =
+      'Nothing was posted. Check your connection and try again.';
+
+  /// Why no cost can be dated on the cost date, or null. The ledger takes
+  /// nothing dated in a closed month, and a correction would have taken
+  /// the old bill out before the new one is refused. No answer from the
+  /// server is no refusal: the ledger's own rules still stand.
+  Future<String?> _closedMonth() async {
+    final month = monthKey(_costDate);
+    // The month that is running cannot be closed.
+    if (month.compareTo(monthKey(DateTime.now())) >= 0) return null;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? closed;
+    try {
+      final books = await ref
+          .read(costBooksProvider)()
+          .timeout(const Duration(seconds: 10));
+      if (books.isClosed(_costDate)) {
+        closed = '${monthName(month)} is closed, so no cost can be dated in '
+            'it. ${_takenBack.isEmpty ? 'Nothing was changed.' : '$_takenBack '
+                'is still taken back.'} Choose a later cost date, or ask the '
+            'CEO to reopen the month.';
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _busy = false);
+    return closed;
   }
 
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
@@ -696,10 +745,20 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
+    // This form's own reversal arrived and only the answer was lost: the
+    // bill is not taken back again, what is left is to post the new one.
+    final open = _editing;
+    final old = open != null &&
+            open.bill.refNo == _askedBack &&
+            txns.any((t) =>
+                !t.voided && t.refNo == costReversalRef(open.bill.refNo))
+        ? null
+        : open;
     // Duplicate guard: this service already has a costing (entered
     // here, on the invoice, or in Booking CRM) — edit that one.
-    if (_editing == null && _line != null) {
-      final standing = costingForLine(inv, _line!, txns,
+    if (old == null && _line != null) {
+      final standing = costingForLine(
+          inv, _line!, [for (final t in txns) if (t.refNo != _takenBack) t],
           service: _service,
           vendorNameOf: (id) =>
               vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
@@ -710,6 +769,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             'Edit that costing instead of adding another.');
       }
     }
+    final closed = await _closedMonth();
+    if (!mounted) return;
+    if (closed != null) return setState(() => _error = closed);
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     final bill = buildCostBill(
@@ -730,7 +792,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final foreign = _currency == 'PKR'
         ? ''
         : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
-    final old = _editing;
     final sure = await confirmDialog(
       context,
       title: old == null ? 'Post this cost?' : 'Change this cost?',
@@ -751,13 +812,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     await _guard(
       () async {
         if (old != null) {
-          await writer.post(
-            buildCostReversal(old.bill,
-                by: perms.email,
-                approved: perms.can('approve'),
-                now: DateTime.now()),
-            logAs: 'Cost ${old.bill.refNo} reversed to correct it',
-          );
+          try {
+            await writer.post(
+              buildCostReversal(old.bill,
+                  by: perms.email,
+                  approved: perms.can('approve'),
+                  now: DateTime.now()),
+              logAs: 'Cost ${old.bill.refNo} reversed to correct it',
+            );
+          } on CostPostRefused {
+            rethrow;
+          } catch (_) {
+            _askedBack = old.bill.refNo;
+            rethrow;
+          }
+          _takenBack = old.bill.refNo;
         }
         await writer.post(
           bill,
@@ -771,6 +840,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               ? 'Cost posted to ${vendor.name}.'
               : 'Cost saved. It counts once a finance approver approves it.',
     );
+    // The old cost is out and the new one is not in: say so, and let the
+    // next press post it.
+    if (mounted &&
+        _takenBack.isNotEmpty &&
+        (_error == _nothingPosted || (_error != null && old != null))) {
+      setState(() {
+        _editing = null;
+        _error = '$_takenBack was taken back, but the new cost was not '
+            'posted. Press "Post cost" to post it.';
+      });
+    }
     if (_error == null && mounted) {
       _amount.clear();
       _note.clear();
@@ -778,6 +858,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _line = null;
         _other = false;
         _editing = null;
+        _takenBack = '';
         _carried = null;
         // Posted: no longer "not yet posted, filled in below".
         if (old == null && _onBooking) _bookingSource = '';
@@ -818,6 +899,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
+    final closed = await _closedMonth();
+    if (!mounted) return;
+    if (closed != null) return setState(() => _error = closed);
     final targets = [_line!, ..._sameUncosted(lines)]..sort();
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
