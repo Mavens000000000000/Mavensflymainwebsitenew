@@ -498,7 +498,7 @@ void main() {
             'Add a note',
             'Open booking',
             'Close',
-            'No changes from the board yet.',
+            'No changes yet.',
           ]) {
             expect(_cut(s), isFalse, reason: '"$s" at W $w');
           }

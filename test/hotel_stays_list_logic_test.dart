@@ -4,7 +4,6 @@
 // bookings the List has to read.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
-import 'package:mavensfly/features/admin/ops/ops_model.dart';
 import 'package:mavensfly/features/admin/ops/ops_sources.dart'
     show kOpsRangeLookbackDays, rangeKey;
 import 'package:mavensfly/features/admin/ops/ops_time.dart';
