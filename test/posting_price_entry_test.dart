@@ -530,7 +530,9 @@ void main() {
       await d.header(basis: basis, rate: 470);
       await d.tap('post-apply-all');
       expect(d.say('post-sum-1'), words);
+      // A rate was typed: it asks before that is lost.
       await d.press('Cancel');
+      await d.tap('post-leave-yes');
       await d.tap('posting-tick-all');
       for (final (open, id) in [
         ('posting-edit-1', 'posting-edit'),
