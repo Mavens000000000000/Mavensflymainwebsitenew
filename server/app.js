@@ -3773,17 +3773,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       // Optional going and coming-back dates for the ticked visas
-      // (functions/visa-travel.js). Posting never waits on them.
+      // (functions/visa-travel.js). Posting never waits on them. They
+      // fill what is empty; `over` names those that go on every visa.
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
-      const travelIn = body.travel && typeof body.travel === "object" &&
-        (body.travel.departure || body.travel.return) ? body.travel : null;
-      if (travelIn) {
-        const c = vt.checkDates(travelIn);
-        if (!c.ok) {
-          res.status(400).json({ error: c.error });
-          return;
-        }
+      const travel = body.travel && typeof body.travel === "object"
+        ? body.travel : {};
+      const over = Array.isArray(travel.over) ? travel.over.map(String) : null;
+      const picked = vt.checkDates(travel);
+      if (!picked.ok) {
+        res.status(400).json({ error: picked.error });
+        return;
       }
       // Optional description for the whole posting (owner, 21 Dec):
       // extra information about the invoice, shown on the invoice,
@@ -3840,6 +3840,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(s.id);
       }
+      // A console from before it named them had a date in its box only
+      // when the sheet gave every ticked visa that one: then what it
+      // sends, a date or none, is for all of them.
+      const alike = (field) => {
+        const own = new Set(snaps.map((s) =>
+          ((s.exists && s.data().fields) || {})[field] || ""));
+        return own.size === 1 && !own.has("");
+      };
+      const onEvery = over || (picked.departure || picked.return
+        ? [["departure", "travelDate"], ["return", "returnDate"]]
+          .filter(([, field]) => alike(field)).map(([k]) => k) : []);
       const postings = [];
       for (const [k, groupIds] of groups) {
         const [service, agentId] = k.split("|");
@@ -3917,7 +3928,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
               attachmentData: "", attachmentName: "" });
             let costPkr = 0;
             let costRows = 0;
+            const datesRefused = [];
             for (const [n, { id, row }] of fresh.entries()) {
+              const dated = service === "visa" ? vt.sharedDates(row, picked,
+                onEvery, who, { at, today: vt.companyToday() }) : null;
+              if (dated && dated.error) {
+                datesRefused.push({ name: String(row.fields.name || ""),
+                  reason: dated.error });
+              }
               const c = row.cost && row.cost.vendorId ? row.cost : null;
               const bill = c ? `${number}-COST-${n + 1}` : "";
               if (c) {
@@ -3934,6 +3952,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 ...(row.allocatedAt ? {} : { allocatedBy: who.email,
                   allocatedAt: at }),
                 fields: row.fields,
+                // In the travel record, as at every posting; a date the
+                // sheet gave follows, or it would come back from there.
+                ...(dated && !dated.error && dated.travel ? { travel: dated.travel,
+                  fields: { ...row.fields, ...Object.fromEntries(
+                    Object.entries(dated.fields)
+                      .filter(([field]) => row.fields[field])) } } : {}),
                 // Kept with the entry, not on this invoice alone; the
                 // Description is the posting's from here on.
                 pricedAt: sp.pricedAt(row),
@@ -3941,12 +3965,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 // Posted: a person has said that it is somebody else.
                 ...(row.linkCheck ? { linkCheck: null } : {}),
                 cost: c ? { ...c, bill } : null, postError: null,
-                ...(travelIn && service === "visa" ? (() => {
-                  const t = vt.applyTravelOp(row.travel,
-                    { op: "dates", ...travelIn }, who,
-                    { at, today: vt.companyToday() });
-                  return t.ok && t.next ? { travel: t.next } : {};
-                })() : {}),
                 posting: { ref, invoice: number, txn: `sale_${number}`,
                   ...(description ? { description } : {}),
                   amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
@@ -3957,7 +3975,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
               detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})${costRows ? `; ${costRows} vendor cost(s), PKR ${costPkr}` : ""}`,
               at, module: "posting" });
             return { ref, invoice: number, agent: agent.name, service,
-              rows: fresh.length, totalPkr: total, costPkr, costRows };
+              rows: fresh.length, totalPkr: total, costPkr, costRows,
+              datesRefused };
           });
           if (result) postings.push(result);
           else already += groupIds.length;

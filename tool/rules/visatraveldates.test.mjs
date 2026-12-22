@@ -247,5 +247,87 @@ console.log('\n4. what the list tells the console');
     sp.publicRow('x', { service: 'visa', fields: {}, travel: { returned: null } }, null, 0).travel.returned === '');
 }
 
+console.log('\n5. the dates picked in the Post window');
+{
+  const W = await postingWorld();
+  const none = { travelDate: '', returnDate: '' };
+  /** Three visas: without dates, with dates typed before, with the sheet's. */
+  const three = () => {
+    const row = (id, fields, extra = {}) => W.put(`postingRows/${id}`, { ...V, key: `ZZ000000${id}|umrah`,
+      posting: null, agentId: '', agentName: '', fields: { ...V.fields, name: `Test Traveller ${id}`,
+        passportNumber: `ZZ000000${id}`, ...fields }, ...extra });
+    row('1', none);
+    row('2', none, { travel: { departure: '2027-02-03', return: '2027-02-17', history: [{ text: 'Travel dates entered' }] } });
+    row('3', { travelDate: '2027-03-05', returnDate: '2027-03-20' });
+    return row;
+  };
+  const post = async (ids, travel) => (await W.call(ACCOUNTS, '/admin/posting/post', { ids, agentId: 'AG1', travel }));
+  const shown = (...ids) => ids.map((id) => dates(W, id).shown.join('/')).join(' ');
+  const all = ['1', '2', '3'];
+
+  three();
+  let r = await post(all, { departure: D, return: R, over: [] });
+  check('fill the visa that has none, in its travel record', r.status === 200 && r.body.postings[0].rows === 3
+    && shown('1') === `${D}/${R}` && dates(W, '1').history === 1, JSON.stringify([r.body, dates(W, '1')]));
+  check('and leave the others their own, with no line in their history',
+    shown('2', '3') === '2027-02-03/2027-02-17 2027-03-05/2027-03-20' && dates(W, '2').history === 1
+    && dates(W, '3').history === 0, shown('2', '3'));
+  const line = W.get(`invoices/${r.body.postings[0].invoice}`).items.map((i) => (i.details || []).map((d) => d.l).join()).join(' ');
+  check('the invoice says what it said before: only the date the sheet gave', (line.match(/Travel date/g) || []).length === 1, line);
+
+  three();
+  r = await post(all, { departure: D, return: R, over: ['departure', 'return'] });
+  check('go on all of them when the user says so, on the date the sheet gave as well',
+    shown(...all) === [`${D}/${R}`, `${D}/${R}`, `${D}/${R}`].join(' ') && dates(W, '2').history === 2
+    && is(dates(W, '3'), [D, R]), shown(...all));
+
+  let row = three();
+  row('2', none, { travel: { departure: '2027-01-08', return: '' } });
+  r = await post(['1', '2'], { departure: '', return: R, over: [] });
+  check('a box left empty takes no date away', shown('1', '2') === `/${R} 2027-01-08/${R}`, shown('1', '2'));
+
+  row = three();
+  row('1', { travelDate: D, returnDate: R });
+  row('2', none, { travel: { departure: D, return: R } });
+  r = await post(['1', '2'], { departure: '2027-01-12', return: '', over: ['departure'] });
+  check('a date they had alike, changed in the window, is changed on each',
+    shown('1', '2') === `2027-01-12/${R} 2027-01-12/${R}`, shown('1', '2'));
+  row('1', { travelDate: D, returnDate: R });
+  await post(['1'], { departure: '', return: '', over: ['departure', 'return'] });
+  check('and cleared there on purpose, it is cleared', is(dates(W, '1'), ['', '']), JSON.stringify(dates(W, '1')));
+
+  // A console from before it said on which visas the dates go.
+  three();
+  await post(all, { departure: D, return: R });
+  check('an older window fills only what is empty too, when their dates differ',
+    shown(...all) === `${D}/${R} 2027-02-03/2027-02-17 2027-03-05/2027-03-20`, shown(...all));
+  row('1', { travelDate: D, returnDate: R });
+  row('2', { travelDate: D, returnDate: R });
+  await post(['1', '2'], { departure: '2027-01-12', return: '' });
+  check('and changes, or clears, the dates the sheet gave them alike, as it showed them',
+    ['1', '2'].every((id) => is(dates(W, id), ['2027-01-12', ''])), shown('1', '2'));
+  row('2', none, { travel: { departure: D, return: '' } });
+  await post(['2'], { departure: '', return: R });
+  check('a date it did not show is not cleared by it', shown('2') === `${D}/${R}`, JSON.stringify(dates(W, '2')));
+  row('2', none, { travel: { departure: D, return: R, history: [] } });
+  await post(['2'], undefined);
+  check('and a posting that says nothing about dates leaves them alone', shown('2') === `${D}/${R}` && dates(W, '2').history === 0,
+    JSON.stringify(dates(W, '2')));
+
+  row = three();
+  row('2', none, { travel: { departure: '2027-02-10', return: '' } });
+  r = await post(['1', '2'], { departure: D, return: R, over: [] });
+  check('a return before the departure a visa has: it is posted, its dates stay, and the answer names it',
+    r.body.postings[0].rows === 2 && shown('1', '2') === `${D}/${R} 2027-02-10/`
+    && JSON.stringify(r.body.postings[0].datesRefused) === JSON.stringify([{ name: 'Test Traveller 2',
+      reason: 'The departure date 10 Feb 2027 is there already. The return date cannot be before the departure date.' }]),
+    JSON.stringify([r.body, shown('1', '2')]));
+  three();
+  r = await post(['1'], { departure: R, return: D, over: [] });
+  check('dates the wrong way round are refused before anything is posted', r.status === 400
+    && !W.get('postingRows/1').posting, JSON.stringify(r.body));
+  W.close();
+}
+
 console.log(`\nvisatraveldates: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

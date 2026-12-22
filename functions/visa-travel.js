@@ -229,11 +229,30 @@ function saveDates(row, sent, seen, who, ctx, reason = "") {
 }
 
 /**
- * The same two dates for many visas in one press ("Apply to all"): only
- * what is empty is filled, as [row] is at the moment of saving. A date
- * that is there stays, whoever typed it, and so does a visa whose
- * passenger is back. `kept` when nothing was empty; else what
- * [saveDates] says, whose error then names the date that stayed.
+ * Dates picked once for many visas, on one of them ([row], as it is at
+ * the moment of saving): each fills only what is empty there. A date it
+ * has stays, whoever typed it, unless [over] names it ("departure",
+ * "return"): that one is meant for every visa, also when it was cleared.
+ * A box left empty changes nothing. Returns what [saveDates] says, whose
+ * error then names the date that stayed.
+ */
+function sharedDates(row, sent, over, who, ctx) {
+  const now = datesOf(row);
+  const free = (k) => over.includes(k) || !now[k];
+  const given = (k) => (free(k) && (sent[k] || over.includes(k))
+    ? sent[k] || "" : undefined);
+  const s = saveDates(row, { departure: given("departure"),
+    return: given("return") }, now, who, ctx);
+  const stays = ["departure", "return"].find((k) => !free(k));
+  return { ...s, error: s.error && stays
+    ? `The ${stays} date ${showDate(cleanDate(now[stays])) || now[stays]} ` +
+      `is there already. ${s.error}` : s.error };
+}
+
+/**
+ * The same two dates for many visas in one press ("Apply to all"):
+ * [sharedDates], but a visa whose passenger is back is left alone too.
+ * `kept` when nothing was empty.
  */
 function fillDates(row, sent, who, ctx) {
   const now = datesOf(row);
@@ -241,13 +260,7 @@ function fillDates(row, sent, who, ctx) {
   if (back || (now.departure && now.return)) {
     return { kept: true, changed: [], error: "" };
   }
-  const s = saveDates(row, { departure: now.departure ? undefined : sent.departure,
-    return: now.return ? undefined : sent.return }, now, who, ctx);
-  const stays = now.departure ? ["departure", now.departure]
-    : ["return", now.return];
-  return { kept: false, ...s, error: s.error && stays[1]
-    ? `The ${stays[0]} date ${showDate(cleanDate(stays[1])) || stays[1]} ` +
-      `is there already. ${s.error}` : s.error };
+  return { kept: false, ...sharedDates(row, sent, [], who, ctx) };
 }
 
 /**
@@ -309,4 +322,4 @@ function summarise(rows) {
 
 module.exports = { COMPANY_TZ, STATUS, companyToday, cleanDate, daysBetween,
   showDate, checkDates, datesOf, seenOf, travelStatus, applyTravelOp,
-  saveDates, fillDates, reportRow, summarise };
+  saveDates, sharedDates, fillDates, reportRow, summarise };
