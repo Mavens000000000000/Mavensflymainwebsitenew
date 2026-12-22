@@ -7,6 +7,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -275,6 +276,36 @@ void main() {
       expect(find.text(_question), findsNothing);
       await _tap(t, 'register-filter-Status');
       expect(find.text('Check: same name'), findsNothing);
+    });
+
+    testWidgets('says all the numbers of a traveller on a phone, not the first '
+        'of them', (t) async {
+      final container = ProviderContainer(overrides: [
+        travellerRegisterLoaderProvider.overrideWithValue(() async => [
+              RegisterTraveller.fromMap({
+                'key': 'N:one',
+                'name': 'Test Traveller One',
+                'account': 'Test Agent One',
+                'services': ['Visa', 'Hotel', 'Air ticket'],
+                'invoices': [
+                  for (var i = 1; i < 5; i++) 'MF-INV-20261222-000$i',
+                ],
+                'bookings': ['MF-BKG-20261222-0001', 'MF-BKG-20261222-0002'],
+                'batches': ['tickets-dec.xlsx'],
+                'status': 'Posted',
+              }),
+            ]),
+      ]);
+      addTearDown(container.dispose);
+      await _show(t, const Size(360, 640),
+          (context) => showTravellerRegister(context, pickFor: ''),
+          container: container);
+      final line = find.textContaining('File tickets-dec.xlsx');
+      expect(t.widget<Text>(line).data, contains('MF-BKG-20261222-0002'));
+      final drawn = t.renderObject<RenderParagraph>(
+          find.descendant(of: line, matching: find.byType(RichText)));
+      expect(drawn.didExceedMaxLines, isFalse);
+      expect(t.takeException(), isNull);
     });
 
     for (final size in [

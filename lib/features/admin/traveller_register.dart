@@ -215,8 +215,10 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
             if (phone) status,
             if (where.isNotEmpty)
               Text(where,
-                  maxLines: phone ? 3 : 1,
-                  overflow: TextOverflow.ellipsis,
+                  // Whole on a phone: it carries the invoice and booking
+                  // numbers.
+                  maxLines: phone ? null : 1,
+                  overflow: phone ? TextOverflow.clip : TextOverflow.ellipsis,
                   style: AppType.bodySmall(color: cc.textSecondary)),
             if (t.linkCheck.isNotEmpty) SameNameNote(t.linkCheck),
           ]),
