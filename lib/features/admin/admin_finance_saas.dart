@@ -1159,11 +1159,18 @@ class _ServiceCostingScreenState
                         'department) · Total cost ${_rs(total)}',
                         style: AppType.bodySmall()),
                     const SizedBox(height: AppSpace.md),
-                    Row(children: [
+                    // A Wrap, not a Row with a Spacer: the eyebrow and
+                    // "Add line" overflowed at 360 and 320; here the
+                    // button drops under the eyebrow when short of room.
+                    Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpace.sm,
+                        runSpacing: AppSpace.xs,
+                        children: [
                       Text('COST BREAKDOWN',
                           style: AppType.eyebrow(
                               color: cc.textTertiary)),
-                      const Spacer(),
                       OutlinedButton.icon(
                         onPressed: () => setDialogState(() => lines.add((
                               TextEditingController(),

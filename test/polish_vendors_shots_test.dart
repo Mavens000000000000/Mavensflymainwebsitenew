@@ -706,7 +706,7 @@ void main() {
         await _check(t, 'service-costing-standard', w);
       });
     }
-    for (final w in _laptopAndPhone) {
+    for (final w in _allWidths) {
       testWidgets('the costing editor at ${w.toInt()}', (t) async {
         await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
         await _tap(t, find.text('Standard costs'));
@@ -725,6 +725,8 @@ void main() {
         _expectWayOut();
         await _check(t, 'costing-edit-dialog', w);
       });
+    }
+    for (final w in _laptopAndPhone) {
       testWidgets('the remove dialog at ${w.toInt()}', (t) async {
         await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
         await _tap(t, find.text('Standard costs'));
