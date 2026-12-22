@@ -162,10 +162,15 @@ class BookingCostingPanel extends ConsumerWidget {
                   spacing: AppSpace.sm,
                   runSpacing: 4,
                   children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [
+                // A Wrap, not a Row: the eyebrow, the status pill and
+                // the hint overflowed a 390px panel by 40px.
+                Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                 Text(ref.watch(profitVisibleProvider) ? 'COSTING & PROFIT' : 'COSTING',
                     style: AppType.eyebrow(color: cc.textTertiary)),
-                const SizedBox(width: 6),
                 // Costing has its own status: it is not the supplier's
                 // confirmation, which the booking tracks separately.
                 Container(
@@ -191,7 +196,6 @@ class BookingCostingPanel extends ConsumerWidget {
                                   ? cc.textPrimary
                                   : cc.warning)),
                 ),
-                const SizedBox(width: 6),
                 const InfoHint(
                     'Only staff with "View & manage costing" see this '
                     'panel at all. Nothing here posts to the ledger — the '

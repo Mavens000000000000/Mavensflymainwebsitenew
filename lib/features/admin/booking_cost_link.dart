@@ -407,7 +407,13 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
                   ),
               if (_picked != null) ...[
                 const SizedBox(height: AppSpace.sm),
-                Row(
+                // A Wrap: the 220px field and "Link this bill" side by
+                // side overflowed a phone by 78px; there the button
+                // drops under the field.
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     SizedBox(
                       width: 220,
@@ -424,7 +430,6 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     FilledButton(
                       key: const ValueKey('cost-link-save'),
                       onPressed: _busy ? null : () => _link(_picked!),

@@ -334,9 +334,13 @@ class _State extends ConsumerState<_Picker> {
                                     ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis),
+                                // Two tight lines: at the type scale's
+                                // line height the pair overflowed the
+                                // dense tile by 5px on every row.
                                 trailing: Column(
                                     mainAxisAlignment:
                                         MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
                                     crossAxisAlignment:
                                         CrossAxisAlignment.end,
                                     children: [
@@ -349,11 +353,13 @@ class _State extends ConsumerState<_Picker> {
                                           style: AppType.body(
                                                   color: cc.textPrimary)
                                               .copyWith(
+                                                  height: 1.2,
                                                   fontWeight:
                                                       FontWeight.w700)),
                                       Text(basis.label.toLowerCase(),
                                           style: AppType.bodySmall(
-                                              color: cc.textSecondary)),
+                                                  color: cc.textSecondary)
+                                              .copyWith(height: 1.2)),
                                     ]),
                                 onTap: () => Navigator.pop(
                                     context,

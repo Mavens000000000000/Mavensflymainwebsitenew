@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/format.dart' show moneyPkr;
 
+import '../../core/debug/mobile_before.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -913,6 +914,58 @@ class _ServiceCostingScreenState
                       final marginPct = cost == null || item.sellPkr == 0
                           ? null
                           : (margin * 100 / item.sellPkr);
+                      // On a phone the figures sat in the tile's trailing
+                      // slot beside the pencil and the bin, and took the
+                      // name's width: "Executive Umr…" at 390px, nothing
+                      // at 360px, where the tile threw. Below 600px they
+                      // go under the name; the icons keep the right.
+                      final phoneRow = !kMobileBefore &&
+                          MediaQuery.sizeOf(context).width < 600;
+                      final detail = Text(
+                          item.enabled
+                              ? item.detail
+                              : 'Hidden on website · ${item.detail}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodySmall()
+                              .copyWith(fontSize: 11));
+                      final figures = Column(
+                        crossAxisAlignment: phoneRow
+                            ? CrossAxisAlignment.start
+                            : CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                              'Sell ${_rs(item.sellPkr)} · '
+                              'Cost ${cost == null ? '—' : _rs(cost.totalCost)}'
+                              '${cost != null && cost.items.isNotEmpty ? ' (${cost.items.length} lines)' : ''}',
+                              softWrap: phoneRow,
+                              style: AppType.bodySmall().copyWith(
+                                  fontSize: 11.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                          Text(
+                              cost == null
+                                  ? 'no cost set'
+                                  : !ref.watch(profitVisibleProvider)
+                                      ? 'cost set'
+                                      : 'Margin ${_rs(margin)}'
+                                          '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
+                              softWrap: phoneRow,
+                              style: AppType.h3().copyWith(
+                                  fontSize: 13,
+                                  color: cost == null
+                                      ? cc.textTertiary
+                                      : margin >= 0
+                                          ? cc.success
+                                          : cc.error,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        ],
+                      );
                       return Container(
                   key: ValueKey('costing-row-${item.type}-${item.id}'),
                   decoration: BoxDecoration(
@@ -936,59 +989,32 @@ class _ServiceCostingScreenState
                                   AppType.h3().copyWith(fontSize: 14)),
                           // "Hidden on website" first: the ellipsis
                           // cuts the end of a long detail, never this.
-                          subtitle: Text(
-                              item.enabled
-                                  ? item.detail
-                                  : 'Hidden on website · ${item.detail}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.bodySmall()
-                                  .copyWith(fontSize: 11)),
+                          subtitle: phoneRow
+                              ? Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    detail,
+                                    Padding(
+                                        padding:
+                                            const EdgeInsets.only(top: 4),
+                                        child: figures),
+                                  ],
+                                )
+                              : detail,
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                      'Sell ${_rs(item.sellPkr)} · '
-                                      'Cost ${cost == null ? '—' : _rs(cost.totalCost)}'
-                                      '${cost != null && cost.items.isNotEmpty ? ' (${cost.items.length} lines)' : ''}',
-                                      softWrap: false,
-                                      style: AppType.bodySmall()
-                                          .copyWith(
-                                              fontSize: 11.5,
-                                              fontFeatures: const [
-                                                FontFeature
-                                                    .tabularFigures()
-                                              ])),
-                                  Text(
-                                      cost == null
-                                          ? 'no cost set'
-                                          : !ref.watch(profitVisibleProvider)
-                                          ? 'cost set'
-                                          : 'Margin ${_rs(margin)}'
-                                              '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
-                                      softWrap: false,
-                                      style: AppType.h3().copyWith(
-                                          fontSize: 13,
-                                          color: cost == null
-                                              ? cc.textTertiary
-                                              : margin >= 0
-                                                  ? cc.success
-                                                  : cc.error,
-                                          fontFeatures: const [
-                                            FontFeature
-                                                .tabularFigures()
-                                          ])),
-                                ],
-                              ),
+                              if (!phoneRow) figures,
                               if (canEditCosting) ...[
                                 const SizedBox(width: AppSpace.sm),
-                                const Icon(Icons.edit_outlined, size: 16),
+                                // The tile opens the editor; the pencil
+                                // says so.
+                                const Tooltip(
+                                    message: 'Edit costing',
+                                    child: Icon(Icons.edit_outlined,
+                                        size: 16)),
                               ],
                               if (isCeo)
                                 IconButton(
@@ -1067,9 +1093,14 @@ class _ServiceCostingScreenState
           return PopScope(
             canPop: !saving,
             child: AlertDialog(
-            title: Row(children: [
-              Expanded(child: Text('Costing — ${item.label}')),
-              ProfitOnly(
+            // The margin beside the name on a desktop; under it on a
+            // phone, where beside it left the name two letters a line.
+            // The window width decides, not a LayoutBuilder: a dialog
+            // title is measured intrinsically, which one cannot answer.
+            title: Builder(builder: (context) {
+              final phone = MediaQuery.sizeOf(context).width < 560;
+              final name = Text('Costing — ${item.label}');
+              final marginText = ProfitOnly(
                 child: Text(
                     'Margin ${_rs(margin)}'
                     '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
@@ -1077,8 +1108,19 @@ class _ServiceCostingScreenState
                         color: margin >= 0
                             ? cc.success
                             : cc.error)),
-              ),
-            ]),
+              );
+              if (phone) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [name, marginText],
+                );
+              }
+              return Row(children: [
+                Expanded(child: name),
+                marginText,
+              ]);
+            }),
             content: SizedBox(
               width: dialogWidth(context, 560),
               // Error pinned above the scroll + totals pinned below
@@ -1118,11 +1160,18 @@ class _ServiceCostingScreenState
                         'department) · Total cost ${_rs(total)}',
                         style: AppType.bodySmall()),
                     const SizedBox(height: AppSpace.md),
-                    Row(children: [
+                    // A Wrap, not a Row with a Spacer: the eyebrow and
+                    // "Add line" overflowed at 360 and 320; here the
+                    // button drops under the eyebrow when short of room.
+                    Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpace.sm,
+                        runSpacing: AppSpace.xs,
+                        children: [
                       Text('COST BREAKDOWN',
                           style: AppType.eyebrow(
                               color: cc.textTertiary)),
-                      const Spacer(),
                       OutlinedButton.icon(
                         onPressed: () => setDialogState(() => lines.add((
                               TextEditingController(),
@@ -1174,6 +1223,9 @@ class _ServiceCostingScreenState
                             }),
                             icon: const Icon(Icons.close),
                           );
+                          // Below 520px each field has its own line: the
+                          // vendor beside a 170px amount was a few
+                          // pixels wide on a phone.
                           if (box.maxWidth < 520) {
                             return Column(
                               crossAxisAlignment:
@@ -1181,10 +1233,10 @@ class _ServiceCostingScreenState
                               children: [
                                 desc,
                                 const SizedBox(height: AppSpace.sm),
+                                vendor,
+                                const SizedBox(height: AppSpace.sm),
                                 Row(children: [
-                                  Expanded(child: vendor),
-                                  const SizedBox(width: AppSpace.sm),
-                                  SizedBox(width: 170, child: amount),
+                                  Expanded(child: amount),
                                   remove,
                                 ]),
                               ],
@@ -1297,7 +1349,7 @@ class _ServiceCostingScreenState
                   }
                   if (saved && context.mounted) Navigator.pop(context);
                 },
-                child: Text(saving ? 'Saving…' : 'Save Costing'),
+                child: Text(saving ? 'Saving…' : 'Save costing'),
               ),
             ],
             ),

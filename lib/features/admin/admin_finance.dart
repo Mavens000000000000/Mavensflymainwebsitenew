@@ -3906,73 +3906,27 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     itemBuilder: (context, i) {
                       final p = shown[i];
                       final bal = partyBalance(p, txns);
-                      return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                          dense: true,
-                          onTap: bookOnly || accountOnly
-                              ? null
-                              : () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) =>
-                                      _PartyStatementDialog(party: p)),
-                          leading: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: cc.ink100,
-                            child: Text(p.name.isEmpty ? '?' : p.name[0],
-                                style: AppType.h3(color: cc.ink800)
-                                    .copyWith(fontSize: 13)),
-                          ),
-                          title: Text(p.name,
-                              style:
-                                  AppType.h3().copyWith(fontSize: 14)),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                  [
-                                    if (p.code.isNotEmpty) p.code,
-                                    if (p.phone.isNotEmpty) p.phone,
-                                    if (p.address.isNotEmpty) p.address,
-                                    if (p.note.isNotEmpty) p.note,
-                                    if (!bookOnly && !accountOnly)
-                                      subHeadNames[subHeadIdOf(p)] ?? '',
-                                    if (!bookOnly && !accountOnly)
-                                      _type == 'vendor'
-                                          ? 'tap for statement & ledger'
-                                          : 'tap for ledger & aging',
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppType.bodySmall()
-                                      .copyWith(fontSize: 11)),
-                              if (_type == 'vendor')
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: _supplyChips(p,
-                                      editable: canEdit),
-                                ),
-                            ],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!bookOnly && !accountOnly)
-                              Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-                                children: [
+                      // A phone row (polish, 22 Dec): the balance, the
+                      // Statement button and the actions menu sat in the
+                      // tile's trailing slot and took almost all of a
+                      // 390px row, so the name was drawn one letter per
+                      // line and the Supplies chips were crushed. On a
+                      // phone they take a line of their own under the
+                      // name; a desktop keeps them on the right. A vendor
+                      // row carries the Statement button too, so it folds
+                      // under 720 (the General Ledger's cut): at 600 the
+                      // desktop row left the name 80px.
+                      final phoneRow = !kMobileBefore &&
+                          MediaQuery.sizeOf(context).width <
+                              (_type == 'vendor' ? 720 : 600);
+                      final money = bookOnly || accountOnly
+                          ? null
+                          : Column(
+                              crossAxisAlignment: phoneRow
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
                                   Text(_rs(bal),
                                       softWrap: false,
                                       style: AppType.h3().copyWith(
@@ -3993,8 +3947,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                           : 'we owe',
                                       style: AppType.bodySmall()
                                           .copyWith(fontSize: 10)),
-                                ],
-                              ),
+                              ],
+                            );
+                      final tools = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (money != null && !phoneRow) money,
                               // A labelled Statement button on every
                               // vendor row (owner, 22 Dec): the door
                               // was an unlabelled icon and Statements
@@ -4016,7 +3974,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     label: const Text('Statement'),
                                   ),
                                 ),
-                              for (final a in <(
+                          ...<(
                                 String?,
                                 IconData,
                                 String,
@@ -4062,10 +4020,77 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     () => _deleteParty(p, txns),
                                     true
                                   ),
-                              ].asPhoneMenu(context))
-                                a,
+                              ].asPhoneMenu(context),
+                        ],
+                      );
+                      return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
+                          dense: true,
+                          onTap: bookOnly || accountOnly
+                              ? null
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _PartyStatementDialog(party: p)),
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: cc.ink100,
+                            child: Text(p.name.isEmpty ? '?' : p.name[0],
+                                style: AppType.h3(color: cc.ink800)
+                                    .copyWith(fontSize: 13)),
+                          ),
+                          title: Text(p.name,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 14)),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                  [
+                                    if (p.code.isNotEmpty) p.code,
+                                    if (p.phone.isNotEmpty) p.phone,
+                                    if (p.address.isNotEmpty) p.address,
+                                    if (p.note.isNotEmpty) p.note,
+                                    if (!bookOnly && !accountOnly)
+                                      subHeadNames[subHeadIdOf(p)] ?? '',
+                                    if (!bookOnly && !accountOnly)
+                                      _type == 'vendor'
+                                          ? 'tap for statement & ledger'
+                                          : 'tap for ledger & aging',
+                                  ].where((s) => s.isNotEmpty).join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall()
+                                      .copyWith(fontSize: 11)),
+                              if (_type == 'vendor')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: _supplyChips(p,
+                                      editable: canEdit),
+                                ),
+                              if (phoneRow)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Row(children: [
+                                    Expanded(
+                                        child: money ??
+                                            const SizedBox.shrink()),
+                                    tools,
+                                  ]),
+                                ),
                             ],
                           ),
+                          trailing: phoneRow ? null : tools,
                         ),
                       
                     ),
