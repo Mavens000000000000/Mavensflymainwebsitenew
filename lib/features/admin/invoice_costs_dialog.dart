@@ -290,14 +290,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// booking or the quotation, or the posted bill being corrected. It is
   /// dropped once somebody types over it on a line, and once it is
   /// posted. Read as a rate per night, or shared per person and
-  /// multiplied back, it would post another sum.
+  /// multiplied back, it would post another sum. Its service is '' for a
+  /// cost that names none (insurance): it goes wherever it is put.
   ({String service, String currency, num amount})? _carried;
 
   /// That bill when it is one for [service] in the currency of the form.
   num? _carriedFor(String service) {
     final c = _carried;
     return c != null &&
-            c.service == service &&
+            (c.service.isEmpty || c.service == service) &&
             c.currency == _currency &&
             c.amount > 0
         ? c.amount
@@ -550,8 +551,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   String _bookingSource = '';
   String _bookingCost = '';
 
-  /// The service that cost is for.
+  /// The service that cost is for, '' when it names none.
   String _bookingService = '';
+
+  /// The form is on the service the booking's cost is for.
+  bool get _onBooking =>
+      _bookingSource.isNotEmpty &&
+      (_bookingService.isEmpty || _bookingService == _service);
 
   /// Opened without a prefill on an invoice raised from a booking: the
   /// vendor and purchase cost entered on that booking fill the form, so
@@ -603,7 +609,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           lineTitle: '',
         ));
         _bookingSource = number;
-        _bookingService = _service;
+        _bookingService = _carried!.service;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
                 '${moneyPkr(costs.components[c.id]!)}'
@@ -614,7 +620,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   void _apply(CostPrefill p) {
     _vendorId = p.vendorId;
-    if (kCostServices.containsKey(p.service)) _service = p.service;
+    // A cost that names no cost service (travel insurance) goes by the
+    // category of the invoice, never by whatever its first line is.
+    final own = kCostServices.containsKey(p.service) ? p.service : '';
+    _service = own.isNotEmpty
+        ? own
+        : kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
     _currency = p.currency;
     if (p.currency != 'PKR') _rate.text = '${p.rate}';
     _note.text = p.note;
@@ -622,7 +635,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _other = _line == null;
     // A prefill carries the bill total. A hotel opens as "Total" with
     // that very sum; every other service is entered per unit.
-    _carried = (service: _service, currency: p.currency, amount: p.amount);
+    _carried = (service: own, currency: p.currency, amount: p.amount);
     _fill(p.amount);
   }
 
@@ -767,7 +780,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _editing = null;
         _carried = null;
         // Posted: no longer "not yet posted, filled in below".
-        if (old == null && _service == _bookingService) _bookingSource = '';
+        if (old == null && _onBooking) _bookingSource = '';
       });
     }
   }
@@ -872,7 +885,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _line = null;
         _other = false;
         _carried = null;
-        if (_service == _bookingService) _bookingSource = '';
+        if (_onBooking) _bookingSource = '';
       });
     }
   }
@@ -1550,8 +1563,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
-                      if (_bookingSource.isNotEmpty &&
-                          _service == _bookingService)
+                      if (_onBooking)
                         SizedBox(
                           width: double.infinity,
                           child: Text(

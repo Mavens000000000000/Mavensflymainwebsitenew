@@ -640,6 +640,91 @@ void main() {
     });
   });
 
+  // Travel insurance on the booking has no cost service of its own. The
+  // window fell back on the service of the first line, so the insurance
+  // was posted to the Visa line and the Visa cost account, and the visa's
+  // real cost was then refused. It goes by the invoice's category, as on
+  // the console staff had until 22 December.
+  group('a booking cost that names no cost service (insurance)', () {
+    const insurer = Party(id: 'VE-C', name: 'ZZ Second Desk', type: 'vendor');
+
+    Future<void> open(WidgetTester t, int n, String dept) async {
+      final b = ConfirmedBooking(
+          number: 'MF-BKG-261221-${'$n'.padLeft(4, '0')}',
+          customerName: 'ZZ Test Agency',
+          dept: dept,
+          invoiceNumber: _number(n),
+          components: [
+            BookingComponent(
+                id: 'c9',
+                kind: 'other',
+                supplierId: insurer.id,
+                supplierName: insurer.name,
+                sellPkr: 9000,
+                fields: const {'title': 'Travel insurance'}),
+          ]);
+      final d = _invoice(
+          n,
+          [
+            visaLine(
+                visaType: 'Umrah', country: 'Saudia', travellers: 3, feePkr: 1),
+            const InvoiceItem(title: 'Travel insurance', unitPkr: 9000),
+          ],
+          dept: dept,
+          booking: b.number);
+      await _pump(t, store, InvoiceCostsDialog(invoice: d),
+          invoice: d,
+          bookings: [b],
+          costs: {b.number: const BookingCosts(components: {'c9': 6000})},
+          vendors: const [insurer, _visaDesk]);
+      expect(find.byKey(const ValueKey('cost-from-booking')), findsOneWidget);
+      expect(_box(t, 'cost-amount'), '6000');
+    }
+
+    for (final (n, dept) in [(91, 'ticketing'), (92, 'umrah')]) {
+      testWidgets('$dept invoice: on the insurance line, not on the visa',
+          (t) async {
+        await open(t, n, dept);
+        expect(_text(t, 'cost-for'), 'For: Travel insurance');
+        await _postCost(t);
+        final row = _bills(store).single;
+        expect(row['debitAccountId'], 'cos_$dept');
+        expect(row['amountPkr'], 6000);
+        expect(row['description'], contains(' — Line 2: Travel insurance'));
+        expect(find.byKey(const ValueKey('cost-entered-on-booking')),
+            findsNothing);
+      });
+    }
+
+    testWidgets('visa invoice: no line is guessed', (t) async {
+      await open(t, 93, 'visas');
+      expect(_text(t, 'cost-for'),
+          'A cost that belongs to no service listed on the invoice.');
+    });
+
+    testWidgets('invoice of the category Other: the clerk says which service; '
+        'the figure goes with it', (t) async {
+      await open(t, 94, 'sales');
+      expect(_text(t, 'cost-for'),
+          'A cost that belongs to no service listed on the invoice.');
+      await _press(t, 'cost-post');
+      expect(_text(t, 'cost-error'), 'Choose the service.');
+      expect(_bills(store), isEmpty);
+
+      final tour = find.descendant(
+          of: find.byKey(const ValueKey('cost-part-1-tours')),
+          matching: find.byType(OutlinedButton));
+      await t.ensureVisible(tour);
+      await t.tap(tour);
+      await _settle(t);
+      expect(_box(t, 'cost-amount'), '6000');
+      await _postCost(t);
+      final row = _bills(store).single;
+      expect(row['debitAccountId'], 'cos_tours');
+      expect(row['amountPkr'], 6000);
+    });
+  });
+
   // A visa is entered per person: 100,000 for three was shared as
   // 33,333.33 and multiplied back to PKR 99,999.99. SAR 10,000 for 45
   // persons lost PKR 7.70.
