@@ -214,10 +214,10 @@ Widget postingBadge(String text) {
     'Payment Submitted' ||
     'Partially Paid' =>
       StatusChip.followUp(text),
-    // Rooms "2 rooms" is not a whole number: what the sheet says stands in
-    // the tip and in the window.
+    // Rooms "2 rooms" is not a whole number: as the other counts that were
+    // not read. What the sheet says stands in the tip and in the window.
     _ when text.endsWith('" is not a whole number') =>
-      StatusChip.followUp('${text.split(' "').first} not a number'),
+      StatusChip.followUp('Not read: ${text.split(' "').first.toLowerCase()}'),
     // A hotel stay that cannot be priced yet: what is missing ("Rooms not
     // stated"), without what it is needed for.
     _ when text.contains(' — ') =>

@@ -1198,7 +1198,7 @@ void main() {
 
   group('a count the sheet has only words for', () {
     const says = 'The sheet says "2 rooms". Type a whole number.';
-    const held = 'Rooms not a number';
+    const held = 'Not read: rooms';
     String? red(Desk d, String k) => d.field(k).decoration!.errorText;
     List<String> badges(Desk d) => [
           for (final b in d.t.widgetList<StatusChip>(find.descendant(
