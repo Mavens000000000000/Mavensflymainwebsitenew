@@ -834,8 +834,7 @@ String _groupSentence(_ServiceGroup g) {
 /// with nothing after it. A part of the text that holds neither is not
 /// touched.
 String stripRupeeFigures(String details) => [
-      for (final line in details.split('\n'))
-        if (_withoutRupees(line) case final kept?) kept,
+      for (final line in details.split('\n')) ?_withoutRupees(line),
     ].join('\n');
 
 /// One line of a detail, its own indent kept: that is how the compact
@@ -844,8 +843,7 @@ String stripRupeeFigures(String details) => [
 String? _withoutRupees(String line) {
   final text = line.trimLeft();
   final parts = [
-    for (final part in text.split(' · '))
-      if (_partWithoutRupees(part) case final kept?) kept,
+    for (final part in text.split(' · ')) ?_partWithoutRupees(part),
   ];
   return parts.isEmpty
       ? null
