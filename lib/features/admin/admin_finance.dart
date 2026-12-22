@@ -4651,6 +4651,10 @@ Future<String?> showPartyDialog(
                         ];
                         return DropdownButtonFormField<String>(
                           key: const ValueKey('party-subhead'),
+                          // As wide as the dialog, like "Dealt by"
+                          // above it: a long sub-head name overflowed
+                          // a 360 px phone.
+                          isExpanded: true,
                           initialValue:
                               heads.any((a) => a.id == subHead) ? subHead : null,
                           decoration: const InputDecoration(
@@ -6331,6 +6335,9 @@ class _AccountsTab extends ConsumerWidget {
                 if (existing == null) ...[
                   DropdownButtonFormField<String>(
                     key: const ValueKey('account-subhead-of'),
+                    // As wide as the dialog, not as its longest item:
+                    // "Customers and travel agents" overflowed a phone.
+                    isExpanded: true,
                     initialValue: subHeadOf,
                     decoration: const InputDecoration(
                         labelText: 'Sub-head for',
@@ -6352,6 +6359,7 @@ class _AccountsTab extends ConsumerWidget {
                 ],
                 if (subHeadOf.isEmpty)
                 DropdownButtonFormField<AccountType>(
+                  isExpanded: true,
                   initialValue: type,
                   decoration:
                       const InputDecoration(labelText: 'Type'),
