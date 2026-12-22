@@ -716,13 +716,16 @@ class _BooksDialogState extends State<_BooksDialog> {
       if (mounted) _say(context, done);
       await _load();
     } catch (e) {
-      // Said where the person is looking: on top of this window, in plain
-      // words, never the database's own text.
+      // The window first shows how it stands now (a failed press can still
+      // have changed what is on screen), then the refusal is said where the
+      // person is looking: on top of this window, in plain words, never the
+      // database's own text. The small window waits for OK, so the reload
+      // must not wait behind it.
+      if (showAnyway) await _load();
       if (mounted) {
         await showFailure(
             context, e is StateError ? e.message : failureText(e));
       }
-      if (showAnyway) await _load();
     }
     if (mounted) setState(() => _busy = false);
   }
