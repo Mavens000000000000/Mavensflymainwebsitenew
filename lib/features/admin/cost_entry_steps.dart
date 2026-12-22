@@ -552,6 +552,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                               .copyWith(fontWeight: FontWeight.w600)),
                       if (r.travellers.isNotEmpty)
                         Text('Travellers: ${r.travellers.join(', ')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: AppType.bodySmall(
                                 color: cc.textSecondary)),
                       Text(
