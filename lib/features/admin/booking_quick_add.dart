@@ -313,15 +313,22 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     SegmentedButton<bool>(
                       key: const ValueKey('booking-party-type'),
                       showSelectedIcon: false,
-                      segments: const [
+                      // Under 400 px the two icons cost the labels their
+                      // room ("B2C · Cu / stomer"); the words stay.
+                      segments: [
                         ButtonSegment(
                             value: false,
-                            icon: Icon(Icons.person_outline, size: 18),
-                            label: Text('B2C · Customer')),
+                            icon: MediaQuery.sizeOf(context).width < 400
+                                ? null
+                                : const Icon(Icons.person_outline, size: 18),
+                            label: const Text('B2C · Customer')),
                         ButtonSegment(
                             value: true,
-                            icon: Icon(Icons.business_outlined, size: 18),
-                            label: Text('B2B · Travel agent')),
+                            icon: MediaQuery.sizeOf(context).width < 400
+                                ? null
+                                : const Icon(Icons.business_outlined,
+                                    size: 18),
+                            label: const Text('B2B · Travel agent')),
                       ],
                       selected: {_b2b},
                       onSelectionChanged: (v) => setState(() {

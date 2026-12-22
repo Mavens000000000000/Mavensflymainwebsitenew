@@ -1444,9 +1444,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'travel',
       label: 'Travel date',
-      // "25 Dec 2026" needs 86; the 4 px keep the whole table on a
-      // 1280 laptop now that the booking number has a width of its own.
-      width: 100,
+      width: 104,
       // The actual departure day (2026-12-06 sweep: this board had
       // only a days-count, no date — staff could not read WHEN a
       // booking travels without opening it).
@@ -1470,9 +1468,25 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     // MF-BKG-261213-123001 is 20 characters and always the same
     // length: as a flex column it got its share of what was left and
     // the laptop table showed "MF-BKG-261…". A fixed width, like the
-    // dates beside it.
+    // dates beside it, and tabular digits so every number is the same
+    // width (Inter's 1 is narrower than its 0: at 150 px five of six
+    // numbers still ended in dots).
     AppColumn(
-        id: 'number', label: 'Booking', width: 150, text: (b) => b.number),
+        id: 'number',
+        label: 'Booking',
+        width: 168,
+        text: (b) => b.number,
+        cell: (context, b) {
+          // One line in the table; a phone card's half-width cell
+          // takes it in two.
+          final table = MediaQuery.sizeOf(context).width >= 600;
+          return Text(b.number,
+              softWrap: !table,
+              maxLines: table ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()]));
+        }),
     AppColumn(
       id: 'stage',
       label: 'Status',
@@ -1484,17 +1498,31 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       // gives way (its label ends in an ellipsis) and READY stays whole.
       width: 228,
       text: (b) => b.stage.label,
-      // Two pills side by side cut the first to "CONFI…" in a phone
-      // card's half-width cell; a Wrap puts READY on the next line.
-      cell: (context, b) => Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          stageChip(b.stage),
-          if (b.isTravelReady) const StatusChip.confirmed('READY'),
-        ],
-      ),
+      // In the table the stage pill is Flexible and gives way at large
+      // text sizes while READY stays whole, inside the 228 px column
+      // (booking_days_local_test is that contract). In a phone card's
+      // half-width cell the same Row cut the stage to "CONFI…"; there
+      // a Wrap puts READY on the next line instead.
+      cell: (context, b) => MediaQuery.sizeOf(context).width < 600
+          ? Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                stageChip(b.stage),
+                if (b.isTravelReady) const StatusChip.confirmed('READY'),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: stageChip(b.stage)),
+                if (b.isTravelReady) ...[
+                  const SizedBox(width: 4),
+                  const StatusChip.confirmed('READY'),
+                ],
+              ],
+            ),
     ),
     AppColumn(
       id: 'services',
@@ -1524,15 +1552,15 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         // What needs doing has to be readable: three lines in a phone
         // card and two in the table, and the whole of it on hover.
         final text = p.join(' · ');
-        return Tooltip(
-          message: text,
-          child: Text(
-            text,
-            maxLines: MediaQuery.sizeOf(context).width < 600 ? 3 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.bodyDense(color: cc.error),
-          ),
+        final words = Text(
+          text,
+          maxLines: MediaQuery.sizeOf(context).width < 600 ? 3 : 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.bodyDense(color: cc.error),
         );
+        // One problem fits its lines; the hover is for the rows that
+        // list several and may end in dots.
+        return p.length > 1 ? Tooltip(message: text, child: words) : words;
       },
     ),
     AppColumn(
