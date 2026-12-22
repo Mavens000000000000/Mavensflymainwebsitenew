@@ -214,6 +214,15 @@ void main() {
     await s.shot('11-after-import');
   });
 
+  _each('a sheet that knows more of bookings which are there', (s) async {
+    await s.tap('posting-import');
+    await s.shot('14-check-asks');
+    await s.tap('posting-like-fill-3');
+    await s.tap('posting-like-new-4');
+    await s.scroll('posting-check-list', -2000);
+    await s.shot('15-check-answered');
+  }, server: () => FakeImportServer(answer: likeCheckAnswer(of: 9)));
+
   _each('the CEO\'s sheet in the basic door', (s) async {
     await s.tap('posting-import');
     await s.shot('12-refused');

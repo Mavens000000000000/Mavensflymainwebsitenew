@@ -388,9 +388,14 @@ class FakePostingServer
   final told = <List<String>>[];
   List<String> _different = const [];
 
+  /// What was said of the lines of a sheet, with the last import or check.
+  Map<int, String> lines = const {};
+
   @override
-  ServicePostingApi answered({List<String> different = const []}) {
+  ServicePostingApi answered(
+      {List<String> different = const [], Map<int, String> rows = const {}}) {
     _different = different;
+    lines = rows;
     return this;
   }
 

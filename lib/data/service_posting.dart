@@ -736,7 +736,11 @@ class PostingBoard {
 class PreviewRow {
   const PreviewRow(this.line, this.fields, this.errors, this.already,
       this.agentName,
-      {this.notes = const []});
+      {this.notes = const [], this.like});
+
+  /// The booking it may be, which is there already, with the question
+  /// about it; null when there is nothing to ask.
+  final SheetTwin? like;
   final int line;
   final Map<String, dynamic> fields;
   final List<String> errors;
@@ -795,10 +799,64 @@ class SheetAccount {
   bool get unknown => agentId.isEmpty && how != 'none';
 }
 
+/// A booking that is there already and that a row of a sheet may be: the
+/// sheet knows more of it, or writes it otherwise.
+class SheetTwin {
+  const SheetTwin(
+      {required this.id,
+      required this.line,
+      this.source = '',
+      this.words = '',
+      this.adds = const [],
+      this.answer = '',
+      this.others = const []});
+
+  static SheetTwin? fromJson(Object? v) {
+    if (v is! Map) return null;
+    List<Map> maps(Object? all) =>
+        [for (final x in (all is List ? all : const [])) if (x is Map) x];
+    return SheetTwin(
+        id: '${v['id'] ?? ''}',
+        line: _i(v['line']),
+        source: '${v['source'] ?? ''}',
+        words: '${v['words'] ?? ''}',
+        adds: [
+          for (final a in maps(v['adds']))
+            (label: '${a['label'] ?? ''}', value: '${a['value'] ?? ''}'),
+        ],
+        answer: '${v['answer'] ?? ''}',
+        others: [for (final o in maps(v['others'])) ?fromJson(o)]);
+  }
+
+  /// The two answers that are no row's id: it is this one, and it gets
+  /// what it lacks; or it is a new booking.
+  static const fill = 'fill', isNew = 'new';
+
+  /// The row that is there: its number in the sheet it came from.
+  final String id, source;
+  final int line;
+
+  /// The question in whole; of one of the [others], which row it is.
+  final String words;
+
+  /// What that row would get from the sheet. Nothing for one that has it
+  /// all, or that is on an invoice: a sheet changes no invoice.
+  final List<({String label, String value})> adds;
+
+  /// What a person said, as the server took it: [fill], [isNew] or the id
+  /// of one of the [others]; '' while nobody did.
+  final String answer;
+
+  /// When more than one row may be it: the rest, the best first.
+  final List<SheetTwin> others;
+}
+
 class ImportResult {
   const ImportResult(this.total, this.valid, this.invalid, this.duplicates,
       this.rows,
-      {this.accounts = const [],
+      {this.asked = 0,
+      this.filled = 0,
+      this.accounts = const [],
       this.unread = const [],
       this.notes = const [],
       this.columns = const []});
@@ -807,6 +865,10 @@ class ImportResult {
   final int invalid;
   final int duplicates;
   final List<PreviewRow> rows;
+
+  /// Among [duplicates]: rows that wait for an answer ([PreviewRow.like])
+  /// and are not stored without one, and rows that fill in a booking.
+  final int asked, filled;
 
   /// Every agent name on the sheet with the account it means.
   final List<SheetAccount> accounts;
@@ -1197,17 +1259,21 @@ abstract interface class PricedPostingApi implements ServicePostingApi {
 /// with the next one.
 abstract class AskingPostingApi implements ServicePostingApi {
   /// These calls with the answers. [different]: the ids of the bookings
-  /// that a row is not the same as, though it looks like it.
-  ServicePostingApi answered({List<String> different = const []});
+  /// that a row is not the same as, though it looks like it. [rows]: what
+  /// each line of a sheet is ([SheetTwin.answer]).
+  ServicePostingApi answered(
+      {List<String> different = const [], Map<int, String> rows = const {}});
 }
 
 extension AskedCalls on ServicePostingApi {
   /// This server with what a person answered; one that asks nothing gets
   /// the same request as ever.
-  ServicePostingApi withAnswers({Iterable<String> different = const []}) {
+  ServicePostingApi withAnswers(
+      {Iterable<String> different = const [],
+      Map<int, String> rows = const {}}) {
     final api = this;
-    return api is AskingPostingApi && different.isNotEmpty
-        ? api.answered(different: [...different])
+    return api is AskingPostingApi && (different.isNotEmpty || rows.isNotEmpty)
+        ? api.answered(different: [...different], rows: rows)
         : api;
   }
 }
@@ -1454,9 +1520,13 @@ class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
   final Map<String, Object> answers;
 
   @override
-  HttpServicePostingApi answered({List<String> different = const []}) =>
+  HttpServicePostingApi answered(
+          {List<String> different = const [],
+          Map<int, String> rows = const {}}) =>
       HttpServicePostingApi._({
         if (different.isNotEmpty) 'different': different,
+        if (rows.isNotEmpty)
+          'answers': {for (final e in rows.entries) '${e.key}': e.value},
       });
 
   Future<Map<String, dynamic>> _call(String path,
@@ -1579,8 +1649,11 @@ class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
             words(r['errors']),
             '${r['already'] ?? ''}',
             '${r['agentName'] ?? ''}',
-            notes: words(r['notes'])),
+            notes: words(r['notes']),
+            like: SheetTwin.fromJson(r['like'])),
     ],
+        asked: _i(c['asked']),
+        filled: _i(c['filled']),
         accounts: [
           for (final a in (m['accounts'] as List? ?? const []))
             if (a is Map) SheetAccount.fromJson(Map<String, dynamic>.from(a)),

@@ -252,6 +252,46 @@ Json hotelCheckAnswer() {
   };
 }
 
+/// The check of a sheet that knows more of bookings which are there: line
+/// 2 is good; 3 and 4 know more of one, 5 may be one of two, 6 is the same
+/// with nothing to add, and whatever follows is good.
+Json likeCheckAnswer({int of = 5}) {
+  const hcn = {'key': 'confirmationNumber', 'label': 'Confirmation number',
+    'value': 'HCNTEST1'};
+  const room = {'key': 'roomType', 'label': 'Room type', 'value': 'Double'};
+  Json like(int line, {List<Json> adds = const [], List<Json>? others}) => {
+        'id': 'there-$line', 'line': line, 'source': 'stays-dec.xlsx',
+        'name': 'Traveller One', 'invoice': '', 'answer': '',
+        'words': 'Looks like the booking of row $line of stays-dec.xlsx '
+            '(Traveller One, Sample Tower Makkah). '
+            '${adds.isEmpty ? 'The same one' : 'Fill it in'}, or a new one?',
+        'adds': adds,
+        'others': ?others,
+      };
+  final a = hotelCheckAnswer();
+  final rows = [
+    for (final r in (a['rows'] as List).cast<Json>().take(of))
+      {...r, 'errors': const [], 'notes': const [], 'already': ''},
+  ];
+  final likes = {
+    3: like(4, adds: [hcn]), 4: like(7, adds: [hcn, room]),
+    5: like(8, adds: [hcn], others: [
+      {...like(9, adds: [room]), 'words': 'row 9 of stays-dec.xlsx'},
+    ]),
+    6: like(12),
+  };
+  for (final r in rows) {
+    final l = likes[r['line']];
+    if (l != null) r.addAll({'like': l, 'already': l['words']});
+  }
+  return {
+    ...a, 'accounts': const [], 'notes': const [], 'unread': const [],
+    'count': {'total': of, 'valid': of - 4, 'invalid': 0, 'duplicates': 4,
+      'asked': 4},
+    'rows': rows,
+  };
+}
+
 const _numbers = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen',
   'Fifteen', 'Sixteen'];
 
@@ -282,8 +322,42 @@ class FakeImportServer extends FakePostingServer {
   String? refuse;
   PostingFailure? failCheck, failImport;
 
-  /// What was stored: the accounts sent with each import.
+  /// What was stored: the accounts sent with each import, and what was
+  /// answered about its lines.
   final stored = <Map<String, String>>[];
+  final storedLines = <Map<int, String>>[];
+
+  /// Lines that would not be a good booking when filled in, with why; and
+  /// a server that asks but takes no answer yet.
+  Map<int, String> noFill = {};
+  bool deaf = false;
+
+  /// [r] with the answer [said] to its question, counted in [count].
+  void _answer(Json r, String said, Json count) {
+    final like = r['like'] as Json, line = r['line'] as int;
+    final others = [for (final o in like['others'] ?? const []) o as Json];
+    void add(String key, int n) => count[key] = (count[key] as int? ?? 0) + n;
+    if (deaf || said.isEmpty) return;
+    if (said != 'new' && noFill.containsKey(line)) {
+      like['words'] = '${like['words']} It cannot be filled in: ${noFill[line]}';
+      r['already'] = like['words'];
+      return;
+    }
+    like['answer'] = said;
+    add('asked', -1);
+    if (said == 'new') {
+      r['already'] = '';
+      add('duplicates', -1);
+      add('valid', 1);
+      return;
+    }
+    final to = others.where((o) => o['id'] == said).firstOrNull ?? like;
+    final adds = to['adds'] as List;
+    r['already'] = adds.isEmpty
+        ? 'Already imported.'
+        : 'Fills in row ${to['line']} of ${to['source']}.';
+    if (adds.isNotEmpty) add('filled', 1);
+  }
 
   static const _parties = {
     'AG7': ('Test Tours One', 'AG-0007'),
@@ -373,8 +447,16 @@ class FakeImportServer extends FakePostingServer {
         }
       }
     }
+    final answered_ = lines;
+    lines = const {};
+    for (final r in (said['rows'] as List).cast<Json>()) {
+      if (r['like'] != null) {
+        _answer(r, answered_[r['line']] ?? '', said['count'] as Json);
+      }
+    }
     if (!dryRun) {
       stored.add(Map.of(accounts));
+      storedLines.add(answered_);
       imports = [
         {...imports.first, 'id': 'B20261222081500EFGH', 'source': source,
           'at': '2026-12-22T08:15:00.000Z', ...said['count'] as Json},

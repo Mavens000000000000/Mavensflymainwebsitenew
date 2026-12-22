@@ -17,10 +17,10 @@ import 'widgets/admin_ui.dart' show dayOf;
 import 'widgets/search_picker.dart';
 
 /// Sends the sheet again: checked once more, or stored, with the accounts
-/// chosen so far.
+/// chosen so far and what was answered about its lines ([SheetTwin]).
 typedef SheetSender = Future<ImportResult> Function(
     Map<String, String> accounts,
-    {required bool dryRun});
+    {required bool dryRun, Map<int, String> answers});
 
 /// The choice for an agent name nobody should be charged for yet.
 const kAllocateLater = 'No account — allocate later';
@@ -44,9 +44,9 @@ Future<({ImportResult? done, bool tried})> showPostingCheck(
           result: result,
           board: board,
           columns: columns,
-          send: (accounts, {required dryRun}) {
+          send: (accounts, {required dryRun, answers = const {}}) {
             tried = tried || !dryRun;
-            return send(accounts, dryRun: dryRun);
+            return send(accounts, dryRun: dryRun, answers: answers);
           }));
   return (done: done, tried: tried);
 }
@@ -182,11 +182,23 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
   bool _saving = false;
   String _error = '';
 
+  /// What was said here of the lines that may be a booking which is there.
+  final _answers = <int, String>{};
+
+  /// The sheet is being checked with those answers; [_more]: one was given
+  /// meanwhile and goes with the next check.
+  bool _checking = false, _more = false;
+
+  /// The list, and its rows by their line, to know where one stands.
+  final _scroll = ScrollController();
+  final _rowKeys = <int, GlobalKey>{};
+  bool _held = false;
+
   /// A sheet can name more agents than fit; these are open to see.
   bool _allNames = false;
   static const _fewNames = 8;
 
-  bool get _busy => _saving || _asking.isNotEmpty;
+  bool get _busy => _saving || _asking.isNotEmpty || _checking;
 
   late final _known = {
     for (final a in [...widget.board.agents, ...widget.board.customers])
@@ -201,6 +213,37 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
 
   /// What the server found for each name before anybody chose.
   late final _found = {for (final a in widget.result.accounts) a.key: a};
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  double? _topOf(int? line) {
+    final box = _rowKeys[line]?.currentContext?.findRenderObject();
+    return box is RenderBox ? box.localToGlobal(Offset.zero).dy : null;
+  }
+
+  /// Does [change] and leaves row [line] where it stood. The last answers
+  /// take away what is said above the list, and the next press would go to
+  /// another row than the one that was looked at.
+  void _keeping(int? line, VoidCallback change) {
+    final before = _topOf(line);
+    setState(change);
+    // Two changes before the next picture are put right once.
+    if (before == null || _held) return;
+    _held = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _held = false;
+      final now = _topOf(line);
+      if (now == null || !_scroll.hasClients) return;
+      final at = _scroll.position;
+      final to = (at.pixels + now - before)
+          .clamp(at.minScrollExtent, at.maxScrollExtent);
+      if (to != at.pixels) _scroll.jumpTo(to);
+    });
+  }
 
   /// [a] with what was chosen for it here. A choice that was taken back
   /// leaves what the server found, also when it was asked again meanwhile.
@@ -244,12 +287,72 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     if (_rowsOf(key).isNotEmpty) return;
     setState(() => _asking = key);
     try {
-      final again = await widget.send(Map.of(_chosen), dryRun: true);
+      final again = await widget.send(Map.of(_chosen),
+          dryRun: true, answers: Map.of(_answers));
       if (mounted) setState(() => _result = again);
     } on PostingFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _asking = '');
+    }
+  }
+
+  /// The answer about row [r]: what was said here, else what the server
+  /// has; '' while nobody said anything.
+  String _saidOf(PreviewRow r) => _answers[r.line] ?? r.like?.answer ?? '';
+  bool _asks(PreviewRow r) => r.like != null && _saidOf(r).isEmpty;
+
+  /// Says [answer] of [lines], '' takes it back, and has the sheet checked
+  /// with it: only the server knows whether the row is a good one then.
+  Future<void> _answer(Iterable<int> lines, String answer) async {
+    final row = lines.length == 1 ? lines.first : null;
+    _keeping(row, () {
+      _error = '';
+      for (final l in lines) {
+        _answers[l] = answer;
+      }
+    });
+    if (_checking) {
+      _more = true;
+      return;
+    }
+    _checking = true;
+    try {
+      do {
+        _more = false;
+        final sent = {
+          for (final e in _answers.entries)
+            if (e.value.isNotEmpty) e.key: e.value,
+        };
+        final again =
+            await widget.send(Map.of(_chosen), dryRun: true, answers: sent);
+        if (!mounted) return;
+        _keeping(row, () => _took(sent, again));
+      } while (_more);
+    } on PostingFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  /// The check as it is with the answers [sent]. One that was not taken is
+  /// a question again; its words say why.
+  void _took(Map<int, String> sent, ImportResult again) {
+    final silent = <int>[];
+    for (final r in again.rows) {
+      final said = sent[r.line];
+      if (said == null || r.like?.answer != '' || _answers[r.line] != said) {
+        continue;
+      }
+      _answers.remove(r.line);
+      final was = _result.rows.where((x) => x.line == r.line).firstOrNull;
+      if (was?.like?.words == r.like?.words) silent.add(r.line);
+    }
+    _result = again;
+    if (silent.isNotEmpty) {
+      _error = 'The answer for row ${silent.join(', ')} was not taken: '
+          '${silent.length == 1 ? 'it is' : 'they are'} not imported.';
     }
   }
 
@@ -271,7 +374,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       _error = '';
     });
     try {
-      final done = await widget.send(Map.of(_chosen), dryRun: false);
+      final done = await widget.send(Map.of(_chosen), dryRun: false, answers: {
+        for (final e in _answers.entries)
+          if (e.value.isNotEmpty) e.key: e.value,
+      });
       if (mounted) Navigator.pop(context, done);
       return;
     } on PostingFailure catch (e) {
@@ -490,6 +596,79 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         ]),
       );
 
+  /// "Row 4", with its sheet when the rows in question come from more
+  /// than one.
+  static String _rowName(SheetTwin t, SheetTwin all) {
+    final files = {all.source, for (final o in all.others) o.source};
+    return 'Row ${t.line}${files.length > 1 ? ' of ${t.source}' : ''}';
+  }
+
+  /// The question about a row that may be there already, and its buttons;
+  /// once it is answered, what was said and a way back.
+  List<Widget> _like(PreviewRow r, SheetTwin like, bool phone) {
+    final said = _saidOf(r), all = [like, ...like.others];
+    final one = all.length == 1;
+    final locked = _saving || _asking.isNotEmpty;
+    final style = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
+      padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14)),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+    );
+    Widget button(String answer, String label) => OutlinedButton(
+        key: ValueKey('posting-like-$answer-${r.line}'),
+        style: style,
+        onPressed: locked ? null : () => _answer([r.line], answer),
+        child: Text(label));
+    Text words(String text, Color color, {bool bold = true}) => Text(text,
+        style: AppType.bodySmall(color: color)
+            .copyWith(fontWeight: bold ? FontWeight.w600 : null));
+    if (said.isNotEmpty) {
+      final same = all.where((t) => t.id == said).firstOrNull ?? like;
+      final isNew = said == SheetTwin.isNew;
+      return [
+        Row(children: [
+          Flexible(
+            child: words(
+                isNew
+                    ? 'A new one.'
+                    : r.like?.answer == said && r.already.isNotEmpty
+                        ? r.already
+                        : 'The same as row ${same.line} of ${same.source}.',
+                isNew ? cc.textSecondary : cc.success),
+          ),
+          TextButton(
+              key: ValueKey('posting-like-change-${r.line}'),
+              style: style,
+              onPressed: locked ? null : () => _answer([r.line], ''),
+              child: const Text('Change')),
+        ]),
+      ];
+    }
+    return [
+      words(like.words, cc.warning),
+      for (final t in all)
+        if (t.adds.isNotEmpty)
+          words(
+              '${one ? 'It' : _rowName(t, like)} would get: ${[
+                for (final a in t.adds) '${a.label} ${a.value}',
+              ].join(', ')}.',
+              cc.textSecondary,
+              bold: false),
+      const SizedBox(height: 4),
+      Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
+        if (one)
+          button(SheetTwin.fill, like.adds.isEmpty ? 'The same one' : 'Fill it in')
+        else
+          for (final t in all)
+            button(identical(t, like) ? SheetTwin.fill : t.id, _rowName(t, like)),
+        button(SheetTwin.isNew, 'A new one'),
+      ]),
+      const SizedBox(height: 4),
+    ];
+  }
+
   /// The account behind a row, with its colour; '' when its sheet names
   /// none, and for a row that is stored already and stays as it is. A row
   /// with a problem is stored on nobody's account, so it says it in grey.
@@ -520,7 +699,11 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
           checkWords(f, r.fields),
     ].where((s) => s.isNotEmpty).toList();
     final (account, accountColor) = _accountOf(r);
-    final bad = r.errors.isNotEmpty, old = r.already.isNotEmpty;
+    final like = r.like, asks = _asks(r);
+    final bad = r.errors.isNotEmpty,
+        old = r.already.isNotEmpty &&
+            !asks &&
+            _saidOf(r) != SheetTwin.isNew;
     final ink = bad && !old ? cc.error : old ? cc.textSecondary : cc.textPrimary;
     const bold = TextStyle(fontWeight: FontWeight.w700);
     final text = AppType.bodySmall(color: ink);
@@ -546,17 +729,21 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         Padding(
           padding: const EdgeInsets.only(top: 2),
           child: Icon(
-              old
-                  ? Icons.remove_circle_outline
-                  : bad
-                      ? Icons.error_outline
-                      : Icons.check_circle_outline,
+              asks
+                  ? Icons.help_outline
+                  : old
+                      ? Icons.remove_circle_outline
+                      : bad
+                          ? Icons.error_outline
+                          : Icons.check_circle_outline,
               size: 17,
-              color: old
-                  ? cc.textTertiary
-                  : bad
-                      ? cc.error
-                      : cc.success),
+              color: asks
+                  ? cc.warning
+                  : old
+                      ? cc.textTertiary
+                      : bad
+                          ? cc.error
+                          : cc.success),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -597,10 +784,11 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                         ],
                       ]),
                       style: text),
-                if (old)
-                  says(r.already, cc.textSecondary)
-                else if (bad)
-                  says(r.errors.join(' '), cc.error),
+                if (like != null)
+                  ..._like(r, like, phone)
+                else if (old)
+                  says(r.already, cc.textSecondary),
+                if (bad && !old) says(r.errors.join(' '), cc.error),
                 for (final n in r.notes) says(n, cc.warning),
               ]),
         ),
@@ -614,6 +802,13 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     // As the other windows of this screen: the whole of a phone.
     final phone = size.width < 700;
     final r = _result, going = r.valid + r.invalid;
+    // Rows that may be a booking which is there: what is still open, and
+    // those of which one press can say that they are.
+    final open = r.rows.where(_asks).toList();
+    final fills = [
+      for (final x in open)
+        if (x.like!.others.isEmpty && x.like!.adds.isNotEmpty) x.line,
+    ];
     final side = phone ? 16.0 : 24.0;
     final title = Text('Check ${widget.file}',
         key: const ValueKey('posting-check-title'),
@@ -628,7 +823,9 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       ],
       Text(
           '${_rowsWord(r.total)}: ${r.valid} valid, ${r.invalid} with '
-          'problems, ${r.duplicates} already imported.',
+          'problems, ${r.duplicates - r.asked - r.filled} already '
+          'imported${r.filled == 0 ? '' : ', ${r.filled} to fill in'}'
+          '${r.asked == 0 ? '' : ', ${r.asked} to be answered'}.',
           key: const ValueKey('posting-preview-count'),
           style: AppType.body(color: cc.textPrimary)
               .copyWith(fontWeight: FontWeight.w600)),
@@ -637,6 +834,21 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
           'Rows with problems are imported as Failed so they can be '
           'corrected; rows already imported are skipped.',
           style: AppType.bodySmall(color: cc.textSecondary)),
+      if (open.isNotEmpty) ...[
+        _amber(
+            '${_rowsWord(open.length)} may be '
+            '${open.length == 1 ? 'a booking that is' : 'bookings that are'} '
+            'there already. Say below what '
+            '${open.length == 1 ? 'it is' : 'each of them is'}; without an '
+            'answer ${open.length == 1 ? 'it is' : 'they are'} not imported.',
+            key: const ValueKey('posting-check-asked')),
+        if (fills.length > 1)
+          TextButton(
+              key: const ValueKey('posting-like-fill-all'),
+              onPressed: _busy ? null : () => _answer(fills, SheetTwin.fill),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              child: Text('Fill in all ${fills.length}')),
+      ],
       if (r.unread.isNotEmpty)
         _amber('Columns not read: ${r.unread.join(', ')}',
             key: const ValueKey('posting-check-unread')),
@@ -649,8 +861,13 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         key: const ValueKey('posting-preview-import'),
         autofocus: true,
         style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-        onPressed: going == 0 || _busy ? null : _import,
-        child: Text(_saving ? 'Importing…' : 'Import ${_rowsWord(going)}'));
+        onPressed: going + r.filled == 0 || _busy ? null : _import,
+        child: Text(_saving
+            ? 'Importing…'
+            : going == 0 && r.filled > 0
+                ? 'Fill in ${_rowsWord(r.filled)}'
+                : 'Import ${_rowsWord(going)}'
+                    '${r.filled == 0 ? '' : ', fill in ${r.filled}'}'));
     // A short sheet is as high as it is; a long one scrolls in the window
     // and is drawn as it is scrolled to.
     final short = r.rows.length <= 40;
@@ -698,6 +915,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                     fit: phone || !short ? FlexFit.tight : FlexFit.loose,
                     child: CustomScrollView(
                         key: const ValueKey('posting-check-list'),
+                        controller: _scroll,
                         shrinkWrap: short && !phone,
                         slivers: [
                           SliverPadding(
@@ -708,8 +926,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                             padding: EdgeInsets.fromLTRB(side, 0, side, 12),
                             sliver: SliverList.builder(
                                 itemCount: r.rows.length,
-                                itemBuilder: (context, i) =>
-                                    _row(r.rows[i], phone)),
+                                itemBuilder: (context, i) => KeyedSubtree(
+                                    key: _rowKeys.putIfAbsent(
+                                        r.rows[i].line, GlobalKey.new),
+                                    child: _row(r.rows[i], phone))),
                           ),
                         ]),
                   ),

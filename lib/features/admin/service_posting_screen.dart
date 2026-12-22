@@ -580,9 +580,10 @@ class _State extends ConsumerState<ServicePostingScreen>
         result: preview,
         board: board,
         columns: checkColumns(board),
-        send: (accounts, {required dryRun}) => _api.import(
-            service, file.name, table,
-            dryRun: dryRun, accounts: accounts));
+        send: (accounts, {required dryRun, answers = const {}}) => _api
+            .withAnswers(rows: answers)
+            .import(service, file.name, table,
+                dryRun: dryRun, accounts: accounts));
     if (!mounted) return;
     if (done != null) {
       // Stored, but on nobody's account: the sheet names an agent no
@@ -597,7 +598,11 @@ class _State extends ConsumerState<ServicePostingScreen>
       final here = _service == service;
       _say('${here ? '' : '${kPostingServices[service] ?? service}: '}'
           '${done.valid} imported, ${done.invalid} failed, '
-          '${done.duplicates} already imported.'
+          '${done.duplicates - done.asked - done.filled} already imported.'
+          '${done.filled == 0 ? '' : ' ${done.filled} filled in.'}'
+          '${done.asked == 0 ? '' : ' ${done.asked} not imported: nobody said '
+              'whether ${done.asked == 1 ? 'it is a new one' : 'they are new '
+                  'ones'}.'}'
           '${waiting == 0 ? '' : ' $waiting without an account yet: '
               'allocate ${waiting == 1 ? 'it' : 'them'} in Step 3.'}');
       if (here) setState(() => _view = done.valid > 0 ? 'all' : 'failed');
