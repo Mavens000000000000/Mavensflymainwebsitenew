@@ -6,9 +6,13 @@
  */
 "use strict";
 
+const { staysOfInvoice } = require("./invoice-stays.js");
+
 const LABEL = "Hotel confirmation no. (HCN)";
+/** The other labels a hotel line carries its number under. */
+const ALSO = ["Hotel confirmation number", "Confirmation number",
+  "Booking reference"];
 const clip = (v) => String(v == null ? "" : v).trim().slice(0, 60);
-const isHotelItem = (it) => /^hotel\b/i.test(String((it || {}).title || ""));
 const detailsOf = (it) => (Array.isArray((it || {}).details)
   ? it.details : []);
 
@@ -45,72 +49,116 @@ async function findInvoice(db, { quotation, booking, invoiceId }) {
   return s.docs.find(live) || null;
 }
 
+/** The fact that holds a hotel line's number, under whichever label. */
+const numberFact = (it) => detailsOf(it).find((d) => (d || {}).l === LABEL) ||
+  detailsOf(it).find((d) => ALSO.includes((d || {}).l));
+/** The line with its number written where it stands: never twice. */
+const renumber = (it, hcn) => {
+  const fact = numberFact(it);
+  return !fact || fact.l === LABEL ? withHcn(it, hcn) : { ...it,
+    details: detailsOf(it).map((d) => (d === fact ? { ...d, v: hcn } : d)) };
+};
+
+/**
+ * The invoice lines that are hotels, by their place on the invoice. Not a
+ * billed traveller, a price by age or a transfer, which only begin with
+ * the word.
+ */
+const hotelLines = (inv) => staysOfInvoice({ items: inv.items })
+  .filter((x) => !x.s.weak && /^hotel\b/i.test(x.s.title)).map((x) => x.at);
+
+/**
+ * The service of line [i], as its place among the booking's services. On
+ * the invoice's own copy a line may have moved while its service keeps its
+ * id: the link says which is which. Everywhere else it is inv<line number>.
+ */
+function serviceOfLine(booking, number, i) {
+  const comps = Array.isArray(booking.components) ? booking.components : [];
+  const links = booking.fromInvoice === true && booking.invoiceStays
+    ? Object.entries(booking.invoiceStays).filter(([id, l]) => id !== "header" &&
+      l && l.invoice === number && !l.gone && l.from === "line") : [];
+  const id = links.length ? (links.find(([, l]) => l.at === i) || [])[0]
+    : `inv${i + 1}`;
+  return comps.findIndex((c) => (c || {}).id === id);
+}
+
 /**
  * [from] names the place the number was just typed: it wins where two
  * places disagree. Empty never overwrites a number.
+ *
+ * The numbers are compared and written in one transaction on fresh data:
+ * only the confirmation numbers of the paired hotels are changed, so a
+ * date or a guest that changed in between is never put back.
  */
 async function syncHcn(db, { quotation = "", booking = "", invoiceId = "",
   from = "invoice", now = new Date() } = {}) {
-  const invSnap = await findInvoice(db, { quotation, booking, invoiceId });
-  if (!invSnap) return { ok: true, changed: 0 };
-  const inv = invSnap.data() || {};
-  const items = Array.isArray(inv.items) ? inv.items : [];
-  const hotelIdx = items.map((it, i) => (isHotelItem(it) ? i : -1))
-    .filter((i) => i >= 0);
-  if (!hotelIdx.length) return { ok: true, changed: 0 };
+  const found = await findInvoice(db, { quotation, booking, invoiceId });
+  if (!found) return { ok: true, changed: 0 };
+  if (!hotelLines(found.data() || {}).length) return { ok: true, changed: 0 };
+  return db.runTransaction(async (tx) => {
+    const invSnap = await tx.get(db.collection("invoices").doc(found.id));
+    const inv = invSnap.exists ? invSnap.data() || {} : {};
+    const items = Array.isArray(inv.items) ? inv.items : [];
+    const hotelIdx = hotelLines(inv);
+    if (!hotelIdx.length) return { ok: true, changed: 0 };
 
-  const qNo = String(inv.quotationNumber || "");
-  const qRef = qNo && !qNo.includes("/")
-    ? db.collection("quotations").doc(qNo) : null;
-  const qSnap = qRef ? await qRef.get() : null;
-  const payload = qSnap && qSnap.exists
-    ? ((qSnap.data() || {}).quotation || {}) : {};
-  const allHotels = Array.isArray((payload.lines || {}).hotels)
-    ? payload.lines.hotels : [];
-  const priced = allHotels.map((h, i) => (clip((h || {}).hotel) &&
-    Number((h || {}).rateSar) > 0 ? i : -1)).filter((i) => i >= 0);
-  // The lines only pair up when the quotation still has the hotels
-  // the invoice was raised from.
-  const paired = priced.length === hotelIdx.length;
+    const qNo = String(inv.quotationNumber || "");
+    const qRef = qNo && !qNo.includes("/")
+      ? db.collection("quotations").doc(qNo) : null;
+    const qSnap = qRef ? await tx.get(qRef) : null;
+    const payload = qSnap && qSnap.exists
+      ? ((qSnap.data() || {}).quotation || {}) : {};
+    const allHotels = Array.isArray((payload.lines || {}).hotels)
+      ? payload.lines.hotels : [];
+    const priced = allHotels.map((h, i) => (clip((h || {}).hotel) &&
+      Number((h || {}).rateSar) > 0 ? i : -1)).filter((i) => i >= 0);
+    // The lines only pair up when the quotation still has the hotels
+    // the invoice was raised from.
+    const paired = priced.length === hotelIdx.length;
 
-  const bSnap = (await db.collection("confirmedBookings")
-    .where("invoiceNumber", "==", String(inv.number || "")).limit(1).get())
-    .docs[0];
-  const bk = bSnap ? bSnap.data() || {} : null;
-  const comps = bk && Array.isArray(bk.components) ? bk.components : [];
-  const compAt = (i) => comps.findIndex((c) => (c || {}).id === `inv${i + 1}`);
+    const number = String(inv.number || "");
+    const bSnap = number ? (await tx.get(db.collection("confirmedBookings")
+      .where("invoiceNumber", "==", number).limit(1))).docs[0] : null;
+    const bk = bSnap ? bSnap.data() || {} : {};
+    const comps = Array.isArray(bk.components) ? bk.components : [];
 
-  const nextItems = items.slice();
-  const nextHotels = allHotels.map((h) => ({ ...h }));
-  const nextComps = comps.map((c) => ({ ...c }));
-  let changed = 0;
-  hotelIdx.forEach((i, k) => {
-    const iv = hcnOfItem(items[i]);
-    const qv = paired ? clip(allHotels[priced[k]].confirmationNo) : "";
-    const ci = compAt(i);
-    const bv = ci >= 0 ? clip(comps[ci].supplierRef) : "";
-    const order = from === "booking" ? [bv, qv, iv]
-      : from === "quotation" ? [qv, bv, iv] : [iv, qv, bv];
-    const hcn = order.find((v) => v) || "";
-    if (!hcn) return;
-    if (iv !== hcn) { nextItems[i] = withHcn(items[i], hcn); changed += 1; }
-    if (paired && qv !== hcn) {
-      nextHotels[priced[k]].confirmationNo = hcn; changed += 1;
+    const nextItems = items.slice();
+    const nextHotels = allHotels.map((h) => ({ ...h }));
+    const nextComps = comps.map((c) => ({ ...c }));
+    const wrote = { invoice: 0, quotation: 0, booking: 0 };
+    hotelIdx.forEach((i, k) => {
+      const iv = clip((numberFact(items[i]) || {}).v);
+      const qv = paired ? clip(allHotels[priced[k]].confirmationNo) : "";
+      const ci = serviceOfLine(bk, number, i);
+      const bv = ci >= 0 ? clip(comps[ci].supplierRef) : "";
+      const order = from === "booking" ? [bv, qv, iv]
+        : from === "quotation" ? [qv, bv, iv] : [iv, qv, bv];
+      const hcn = order.find((v) => v) || "";
+      if (!hcn) return;
+      if (iv !== hcn) {
+        nextItems[i] = renumber(items[i], hcn); wrote.invoice += 1;
+      }
+      if (paired && qv !== hcn) {
+        nextHotels[priced[k]].confirmationNo = hcn; wrote.quotation += 1;
+      }
+      if (ci >= 0 && bv !== hcn) {
+        nextComps[ci].supplierRef = hcn; wrote.booking += 1;
+      }
+    });
+    const changed = wrote.invoice + wrote.quotation + wrote.booking;
+    if (!changed) return { ok: true, changed: 0 };
+    if (wrote.invoice) {
+      tx.update(db.collection("invoices").doc(found.id), { items: nextItems });
     }
-    if (ci >= 0 && bv !== hcn) {
-      nextComps[ci].supplierRef = hcn; changed += 1;
+    if (wrote.quotation) {
+      tx.update(qRef, { "quotation.lines.hotels": nextHotels });
     }
+    if (wrote.booking) {
+      tx.update(db.collection("confirmedBookings").doc(bSnap.id),
+        { components: nextComps, updatedAt: now.toISOString() });
+    }
+    return { ok: true, changed, invoiceId: found.id };
   });
-  if (!changed) return { ok: true, changed: 0 };
-  const at = now.toISOString();
-  const batch = db.batch();
-  batch.update(invSnap.ref, { items: nextItems });
-  if (paired && qRef) {
-    batch.update(qRef, { "quotation.lines.hotels": nextHotels });
-  }
-  if (bSnap) batch.update(bSnap.ref, { components: nextComps, updatedAt: at });
-  await batch.commit();
-  return { ok: true, changed, invoiceId: invSnap.id };
 }
 
 module.exports = { syncHcn, hcnOfItem, withHcn, LABEL };
