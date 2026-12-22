@@ -11,11 +11,11 @@ import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 
+final _table = json.decode(
+    File('tool/rules/fixtures/costed-line-words.json')
+        .readAsStringSync()) as Map<String, dynamic>;
 final _cases = [
-  for (final c in (json.decode(
-      File('tool/rules/fixtures/costed-line-words.json')
-          .readAsStringSync()) as Map)['cases'] as List)
-    c as Map<String, dynamic>,
+  for (final c in _table['cases'] as List) c as Map<String, dynamic>,
 ];
 
 InvoiceItem _item(String title, [Map<String, String> facts = const {}]) =>
@@ -50,7 +50,7 @@ String _statementLine(InvoiceItem item, [List<InvoiceItem> above = const []]) {
 
 void main() {
   test('the table has the lines of every writer', () {
-    expect(_cases.length, greaterThanOrEqualTo(35));
+    expect(_cases.length, greaterThanOrEqualTo(45));
   });
 
   for (final c in _cases) {
@@ -80,6 +80,18 @@ void main() {
             if (names.any((n) => !said.contains(n)))
               names.where((n) => !said.contains(n)).join(', '),
           ].join(' — '));
+    });
+  }
+
+  for (final MapEntry(key: group, value: forms)
+      in (_table['typed'] as Map<String, dynamic>).entries) {
+    test('typed names: $group', () {
+      final said = {
+        for (final typed in (forms as Map<String, dynamic>).keys)
+          typed: passengerNamesOnLine(_item('Visa', {'Traveller names': typed}))
+              .join(' | '),
+      };
+      expect(said, forms);
     });
   }
 

@@ -335,21 +335,56 @@ const billStatus = (t, allocated, reversed = false) =>
 const PRIVATE_LABEL = /passport|national|birth|expiry|gender|dob|cnic/i;
 const PRIVATE_PART = /^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b|(?:fe)?male$)/i;
 const PASSPORT_LIKE = /^[a-z]{1,3}\d{5,}$/i;
-// A passport typed inside a part: "Name - X", "Name (Passport no. X)". One
-// letter and five digits is a PNR.
-const PASSPORT_INSIDE = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*[a-z]{0,3}\d{5,}|\b[a-z]\d{6,}|\b[a-z]{2,3}\d{5,})\b\)?/gi;
 // The Posting Center's visa entry when its facts are gone: "Visa: name,
 // passport, nationality, expiry".
-const VISA_ENTRY = /^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b/i;
+const VISA_ENTRY = /^(Visa: [^,·]+), [a-z]{0,3}[ \-]?\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b/i;
 const OUR_RATE = /\s*@\s*[A-Z]{3}\s*[\d,.]+(?:\/night)?/g;
 const PERSON_LABEL = /traveller|passenger|pilgrim|guest|^\s*name\s*$/i;
-// The number of a row in a pasted list: "1. Name", "2) Name".
-const ROW_NUMBER = /^\d{1,2}[.)]\s*/;
-// A passport typed after a name in any form: "Name - X", "Name (X)",
-// "Name, Passport No: X".
-const NAME_TAIL = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?\b[A-Za-z]{0,3}\d{5,}\b.*$/i;
-// A date typed after a name is a birth or an expiry date.
-const DATE_TAIL = /[\s,\-–—(]*(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[\s\-]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,\-]*\d{2,4})\b.*$/i;
+// "ZZ 1000001": a passport's two letters typed apart from its seven digits.
+// "Bo 1000001" is a name and a number, "conf no 1000001" is no passport.
+const APART = /\b(?!(?:no|NO|id|ID)\b)([A-Z]{2}|[a-z]{2})[ \-](\d{7})\b/g;
+
+// The pieces of the rules below, word for word the same on both sides.
+// "Passport no.", "PP#" and "PPT" before a number.
+const WORD = String.raw`\b(?:passport|ppt?|cnic)\b[\s.:#\-]*(?:(?:no|number)\b[\s.:#\-]*)?`;
+// A number typed with a name: a passport, a CNIC, a phone.
+const NUMBER = String.raw`(?:${WORD}[a-z]*\d{4,}|\b(?:\d{4,5}-\d{7}(?:-\d)?|[a-z]{0,3}\d{5,})\b)`;
+// A passport by its letters. One letter and five digits is a PNR.
+const LETTERED = String.raw`\b(?:[a-z]\d{6,}|[a-z]{2,3}\d{5,})\b`;
+// A date typed with a name is a birth or an expiry date.
+const DATE = String.raw`(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?\b(?:\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[\s\-]?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[\s,.\-]*\d{2,4})\b`;
+// What a count counts.
+const COUNTED = "adults?|child(?:ren)?|kids?|infants?|guests?|persons?|people|pax|travell?ers?|passengers?|pilgrims?|members?|famil(?:y|ies)|rooms?|beds?|seat(?:s|er)?|nights?|days?";
+// The nationalities the desk meets, as a register writes them.
+const NATION = "pakistani?|afghani?|indian|bangladeshi|iranian|irani|iraqi|saudi|emirati|omani|qatari|kuwaiti|bahraini|yemeni|egyptian|sudanese|somali|syrian|jordanian|lebanese|palestinian|turkish|british|irish|american|canadian|australian|german|french|italian|spanish|dutch|swedish|norwegian|danish|chinese|malaysian|indonesian|filipino|sri lankan|nepali|uzbek|tajik|south african|kenyan|nigerian|moroccan";
+// "Male", "Gender: Male", "Pakistani", "Nationality Pakistani".
+const FACT = String.raw`(?:(?:gender|nationality)\b[\s.:\-]*)?(?:(?:fe)?male|${NATION})`;
+
+const rule = (text, flags = "i") => new RegExp(text, flags);
+// A passport typed inside a part: "Name - X", "Name (Passport no. X)".
+const PASSPORT_INSIDE = rule(String.raw`[\s,\-–—(]*(?:(?:${WORD})?\b\d{5}-\d{7}-\d\b|${WORD}[a-z]*\d{5,}\b|${LETTERED})\)?`, "gi");
+// What was typed before the name, and what after it, to the end.
+const HEAD = rule(String.raw`^[\s(]*(?:(?:${DATE}|${NUMBER})[\s,;:|/)\-–—\u060C]*)+`);
+const TAIL = rule(String.raw`[\s,;:|/(\-–—\u060C]*(?:${DATE}|${NUMBER}).*$`);
+// The number of a row in a pasted list: "1. Name", "2) Name", "3 Name".
+const ROW_NUMBER = rule(String.raw`^\(?\d{1,3}(?:\s*[.):\-]\s*|\s+)(?=[^\d\s]|\d{5}|\d{4}-)(?!(?:${COUNTED})\b)`);
+// A count and nothing else: "2", "4 adults (4 in all)".
+const COUNT = rule(String.raw`\d+\s*(?:(?:${COUNTED}|in all|(?:fe)?males?)\b)?|\band\b|[\s,;:.+&()/\-]`, "gi");
+// A gender or a nationality on its own beside a name: "Name, Male",
+// "Name (Pakistani)". "Male Khan" and "Pakistani Begum" are names.
+const FACTS = rule(String.raw`(?:\s*[,;|/(\t\u060C]|\s[\-–—])\s*(?:${FACT}|passport|gender|nationality|dob|cnic)(?:\)|(?=\s*(?:[,;|/)\t\u060C]|[\-–—]\s|$)))|\s*\([mf]\)`, "gi");
+// "Name Male ZZ1000001": the last word is a fact only where a number or a
+// date stood behind it.
+const LAST_FACT = /(?:(?:[\s,;|/(]|\s[\-–—])+(?:(?:gender|nationality)\b[\s.:\-]*)?(?:(?:fe)?male|pakistani))+$/i;
+const NATIONALITY = rule(`^(?:${NATION})$`);
+const ONLY_FACTS = rule(String.raw`^(?:(?:passport|gender|nationality|dob|cnic|expiry|exp|${FACT})\b[\s,;:.|/\-]*)+$`);
+// Two people on one row: "A ZZ1000001, B ZZ1000002", "ZZ1000001 A, ZZ1000002
+// B". A number alone makes no person: "A ZZ1000001, paid 45000".
+const NEXT = String.raw`\s*(?:[,;&|]|\s/|\band\b)\s*`;
+const HIS = String.raw`(?:${LETTERED}|\b(?:[a-z]{2}[ \-]\d{7}|\d{5}-\d{7}-\d|\d{9})\b)`;
+const NO_NAME = String.raw`(?:(?:${FACT}|passport|ppt?|cnic)\b[\s.:#,;\-]*${HIS}|[^\d,;&|\n]*\b(?:visa|pnr|ticket|ref|phone|mobile|booking)\b)`;
+const NEXT_NAME = rule(String.raw`(\d{5}[^\n]*?)${NEXT}(?!${NO_NAME})(?=(?:\d{1,3}\s*[.)]\s*)?[^\s\d,;/&|()\n](?:[^\d,;/&|\n]|\b/\b)*(?:[,;]\s*(?:${WORD})?)?${HIS})`, "gi");
+const NEXT_NUMBER = rule(String.raw`([^\s,;/&|])${NEXT}(?=(?:${WORD})?${HIS}[\s,;:)\-–—]*[^\s\d,;/&|()\n])`, "gi");
 
 /** The facts of a line as [label, value]; they are stored as {l, v}. */
 const factsOf = (item) => {
@@ -371,7 +406,10 @@ const factsBehind = (items, i) => {
 
 /** What was typed or picked for each traveller, a row for each. */
 const personRows = (item) => factsOf(item)
-  .filter(([l]) => PERSON_LABEL.test(l)).flatMap(([, v]) => v.split("\n"));
+  .filter(([l]) => PERSON_LABEL.test(l))
+  .flatMap(([, v]) => v.split("\n"))
+  .flatMap((row) => row.replace(HEAD.test(row.replace(APART, "$1$2")
+    .replace(ROW_NUMBER, "")) ? NEXT_NUMBER : NEXT_NAME, "$1\n").split("\n"));
 
 /** The part of each row that holds the name: up to the first dot. */
 const typedNames = (item) =>
@@ -380,10 +418,18 @@ const typedNames = (item) =>
 /** The name in what was typed for a traveller; "" for a passport alone and
  * for a count ("2", "4 adults"). */
 const nameIn = (typed) => {
-  const name = typed.replace(ROW_NUMBER, "");
-  if (/^passport\b/i.test(name)) return "";
-  const s = name.replace(DATE_TAIL, "").replace(NAME_TAIL, "").trim();
-  return /^\d/.test(s) ? "" : s;
+  const nobody = (s) => !s.replace(COUNT, "");
+  if (nobody(typed)) return "";
+  const text = typed.replace(APART, "$1$2").replace(FACTS, "");
+  const told = TAIL.test(text);
+  // "31 Jan 1990" is a date, not row 31.
+  const row = HEAD.test(text) ? text : text.replace(ROW_NUMBER, "");
+  const open = row.replace(HEAD, "");
+  if (/^passport\b/i.test(open)) return "";
+  const cut = open.replace(TAIL, "");
+  const name = (told ? cut.replace(LAST_FACT, "") : cut).trim();
+  return nobody(name) || /^(?:fe)?male$/i.test(name)
+    || (open !== row && ONLY_FACTS.test(name)) ? "" : name;
 };
 
 /** The title of a sold line, without its private parts and our rate. */
@@ -398,9 +444,15 @@ function costedWords(item) {
   const behind = new Set(personRows(item)
     .flatMap((row) => row.split(" · ").slice(1))
     .map((p) => p.trim().toLowerCase()).filter((p) => !open.has(p)));
+  // With its facts gone a nationality is told by its place: beside a
+  // passport or after one. "Saudi" may be the visa's country elsewhere.
   const secret = (part) => {
     const t = part.trim().toLowerCase();
-    return !t || known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
+    return known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
+  };
+  const nation = (part) => {
+    const t = part.trim().toLowerCase();
+    return NATIONALITY.test(t) && !open.has(t);
   };
   const cutOut = (part) => {
     const cut = part.replace(PASSPORT_INSIDE, "");
@@ -416,16 +468,22 @@ function costedWords(item) {
   // What was typed with a name stands the same way in the title.
   for (const typed of typedNames(item)) {
     const name = nameIn(typed);
-    if (name ? name !== typed : NAME_TAIL.test(typed)) {
+    if (name ? name !== typed : TAIL.test(typed)) {
       title = title.replaceAll(typed, () => name);
     }
   }
-  // The first part is the service itself.
-  return title.split(" · ")
-    .filter((p, i) => !secret(p) && !(i && behind.has(p.trim().toLowerCase())))
-    .map((p) => closed(p, p.split(", ").filter((c) => !secret(c))
-      .map(cutOut).filter(Boolean).join(", ")))
-    .filter(Boolean).join(" · ").trim();
+  let near = false;
+  return title.replace(APART, "$1$2").split(" · ").map((part, i) => {
+    if (secret(part) || (near && nation(part))
+      || (i && behind.has(part.trim().toLowerCase()))) {
+      near = true;
+      return "";
+    }
+    const fields = part.split(", ");
+    near = near || fields.some((f) => secret(f) || cutOut(f) !== f);
+    return closed(part, fields.filter((f) => !secret(f) && !(near && nation(f)))
+      .map(cutOut).filter((f) => f.trim()).join(", "));
+  }).filter(Boolean).join(" · ").trim();
 }
 
 /** The travellers a sold line names. A fact is written "Name · Passport

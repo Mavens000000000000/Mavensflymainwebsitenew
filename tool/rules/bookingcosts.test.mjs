@@ -444,7 +444,7 @@ console.log('\n5. what a bill says of the line it costed');
 {
   // One table for this module and the console's vendor statement: a
   // paper made on either side carries the same words.
-  const table = JSON.parse(readFileSync(`${ROOT}/tool/rules/fixtures/costed-line-words.json`, 'utf8')).cases;
+  const { cases: table, typed } = JSON.parse(readFileSync(`${ROOT}/tool/rules/fixtures/costed-line-words.json`, 'utf8'));
   const db = memDb();
   await db.doc('parties/V1').set({ name: 'Sample Vendor', type: 'vendor' });
   const put = (ref, description, extra = {}) => db.doc(`finTxns/${ref}`).set({ voucher: 'bill', partyId: 'V1', refNo: ref,
@@ -469,9 +469,15 @@ console.log('\n5. what a bill says of the line it costed');
   const caseOf = (r) => table[Number(/INV-T(\d+)-/.exec(r.refNo)[1])];
   const wrong = tagged.filter((r) => r.serviceTitle !== caseOf(r).clean || r.passengers !== caseOf(r).names.join(', '));
   check(`service and passengers are the words of the shared table, all ${table.length} rows`,
-    table.length >= 35 && tagged.length === table.length * 2 && !wrong.length,
+    table.length >= 45 && tagged.length === table.length * 2 && !wrong.length,
     wrong.slice(0, 40).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
-  const secret = /ZZ1\d{6}|Pakistani|United Kingdom|\b(fe)?male\b|2031-|1990|35202-|@ (SAR|PKR)/i;
+  for (const [group, forms] of Object.entries(typed)) {
+    const off = Object.entries(forms).filter(([words, names]) =>
+      bc.costedNames({ details: [{ l: 'Traveller names', v: words }] }).join(' | ') !== names);
+    check(`typed names, ${Object.keys(forms).length} forms: ${group}`, !off.length,
+      off.slice(0, 20).map(([words, names]) => `${JSON.stringify(words)}: "${bc.costedNames({ details: [{ l: 'Traveller names', v: words }] }).join(' | ')}", not "${names}"`).join('\n        '));
+  }
+  const secret = /\bZZ|Pakistani|United Kingdom|\b(fe)?male\b|2031-|1990|35202-|@ (SAR|PKR)/i;
   const leaks = rows.filter((r) => secret.test(JSON.stringify(r).replaceAll('Male Khan', '')));
   check('no passport, birth date, nationality, gender, CNIC or selling rate in any field of any row, the bill\'s own text included',
     !leaks.length, leaks.slice(0, 4).map((r) => `${r.refNo}: ${r.description}`).join('\n        '));

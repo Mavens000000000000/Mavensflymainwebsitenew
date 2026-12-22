@@ -190,28 +190,133 @@ final _privateLabel = RegExp(
     caseSensitive: false);
 
 /// A part of a title that says what it is: "Passport ZZ1000001", "Male".
-final _privatePart = RegExp(
+final _privatePart = _rule(
     r'^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b'
-    r'|(?:fe)?male$)',
-    caseSensitive: false);
+    r'|(?:fe)?male$)');
 
 /// A part that is nothing but a passport number.
-final _passportLike = RegExp(r'^[a-z]{1,3}\d{5,}$', caseSensitive: false);
-
-/// A passport number typed inside a part, after a name: " - ZZ1000001",
-/// " (Passport no. ZZ1000001)". One letter and five digits is a PNR.
-final _passportInside = RegExp(
-    r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*[a-z]{0,3}'
-    r'\d{5,}|\b[a-z]\d{6,}|\b[a-z]{2,3}\d{5,})\b\)?',
-    caseSensitive: false);
+final _passportLike = _rule(r'^[a-z]{1,3}\d{5,}$');
 
 /// The Posting Center's visa entry: "Visa: " and then the name, passport,
 /// nationality and expiry with commas between. Its order tells the parts
 /// when the facts are gone (the invoice editor drops them when a title is
 /// typed over).
-final _visaEntry = RegExp(
-    r'^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b',
-    caseSensitive: false);
+final _visaEntry = _rule(
+    r'^(Visa: [^,·]+), [a-z]{0,3}[ \-]?\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b');
+
+/// "ZZ 1000001": a passport's two letters typed apart from its seven digits.
+/// "Bo 1000001" is a name and a number, "conf no 1000001" is no passport.
+final _apart =
+    RegExp(r'\b(?!(?:no|NO|id|ID)\b)([A-Z]{2}|[a-z]{2})[ \-](\d{7})\b');
+
+String _together(String words) =>
+    words.replaceAllMapped(_apart, (m) => '${m[1]}${m[2]}');
+
+// The pieces of the rules below, word for word the same on both sides.
+
+/// "Passport no.", "PP#" and "PPT" before a number.
+const _word = r'\b(?:passport|ppt?|cnic)\b[\s.:#\-]*'
+    r'(?:(?:no|number)\b[\s.:#\-]*)?';
+
+/// A number typed with a name: a passport, a CNIC, a phone.
+const _number = '(?:$_word'
+    r'[a-z]*\d{4,}|\b(?:\d{4,5}-\d{7}(?:-\d)?|[a-z]{0,3}\d{5,})\b)';
+
+/// A passport by its letters. One letter and five digits is a PNR.
+const _lettered = r'\b(?:[a-z]\d{6,}|[a-z]{2,3}\d{5,})\b';
+
+/// A date typed with a name is a birth or an expiry date.
+const _date = r'(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?'
+    r'\b(?:\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}'
+    r'|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}'
+    r'|\d{1,2}[\s\-]?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may'
+    r'|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?'
+    r'|dec(?:ember)?)[\s,.\-]*\d{2,4})\b';
+
+/// What a count counts.
+const _counted = 'adults?|child(?:ren)?|kids?|infants?|guests?|persons?'
+    '|people|pax|travell?ers?|passengers?|pilgrims?|members?|famil(?:y|ies)'
+    '|rooms?|beds?|seat(?:s|er)?|nights?|days?';
+
+/// The nationalities the desk meets, as a register writes them.
+const _nation = 'pakistani?|afghani?|indian|bangladeshi|iranian|irani|iraqi'
+    '|saudi|emirati|omani|qatari|kuwaiti|bahraini|yemeni|egyptian|sudanese'
+    '|somali|syrian|jordanian|lebanese|palestinian|turkish|british|irish'
+    '|american|canadian|australian|german|french|italian|spanish|dutch'
+    '|swedish|norwegian|danish|chinese|malaysian|indonesian|filipino'
+    '|sri lankan|nepali|uzbek|tajik|south african|kenyan|nigerian|moroccan';
+
+/// "Male", "Gender: Male", "Pakistani", "Nationality Pakistani".
+const _fact = r'(?:(?:gender|nationality)\b[\s.:\-]*)?'
+    '(?:(?:fe)?male|$_nation)';
+
+RegExp _rule(String words) => RegExp(words, caseSensitive: false);
+
+/// A passport typed inside a part, after a name: " - ZZ1000001",
+/// " (Passport no. ZZ1000001)".
+final _passportInside = _rule(r'[\s,\-–—(]*(?:(?:'
+    '$_word'
+    r')?\b\d{5}-\d{7}-\d\b|'
+    '$_word'
+    r'[a-z]*\d{5,}\b|'
+    '$_lettered'
+    r')\)?');
+
+/// What was typed before a name, and what after it, to the end.
+final _head = _rule(r'^[\s(]*(?:(?:'
+    '$_date|$_number'
+    r')[\s,;:|/)\-–—\u060C]*)+');
+final _tail = _rule(r'[\s,;:|/(\-–—\u060C]*(?:'
+    '$_date|$_number'
+    r').*$');
+
+/// The number of a row in a pasted list: "1. Name", "2) Name", "3 Name".
+final _rowNumber = _rule(r'^\(?\d{1,3}(?:\s*[.):\-]\s*|\s+)'
+    r'(?=[^\d\s]|\d{5}|\d{4}-)(?!(?:'
+    '$_counted'
+    r')\b)');
+
+/// A count and nothing else: "2", "4 adults (4 in all)".
+final _count = _rule(r'\d+\s*(?:(?:'
+    '$_counted'
+    r'|in all|(?:fe)?males?)\b)?|\band\b|[\s,;:.+&()/\-]');
+
+/// A gender or a nationality on its own beside a name: ", Male",
+/// " (Pakistani)". "Male Khan" and "Pakistani Begum" are names.
+final _facts = _rule(r'(?:\s*[,;|/(\t\u060C]|\s[\-–—])\s*(?:'
+    '$_fact'
+    r'|passport|gender|nationality|dob|cnic)'
+    r'(?:\)|(?=\s*(?:[,;|/)\t\u060C]|[\-–—]\s|$)))|\s*\([mf]\)');
+
+/// "Name Male ZZ1000001": the last word is a fact only where a number or a
+/// date stood behind it.
+final _lastFact = _rule(r'(?:(?:[\s,;|/(]|\s[\-–—])+'
+    r'(?:(?:gender|nationality)\b[\s.:\-]*)?(?:(?:fe)?male|pakistani))+$');
+final _nationality = _rule('^(?:$_nation)' r'$');
+final _onlyFacts = _rule(
+    r'^(?:(?:passport|gender|nationality|dob|cnic|expiry|exp|'
+    '$_fact'
+    r')\b[\s,;:.|/\-]*)+$');
+
+/// Two people on one row: "A ZZ1000001, B ZZ1000002", "ZZ1000001 A,
+/// ZZ1000002 B". A number alone makes no person: "A ZZ1000001, paid 45000".
+const _next = r'\s*(?:[,;&|]|\s/|\band\b)\s*';
+const _his = '(?:$_lettered'
+    r'|\b(?:[a-z]{2}[ \-]\d{7}|\d{5}-\d{7}-\d|\d{9})\b)';
+const _noName = '(?:(?:$_fact'
+    r'|passport|ppt?|cnic)\b[\s.:#,;\-]*'
+    '$_his'
+    r'|[^\d,;&|\n]*\b(?:visa|pnr|ticket|ref|phone|mobile|booking)\b)';
+final _nextName = _rule(r'(\d{5}[^\n]*?)'
+    '$_next(?!$_noName)'
+    r'(?=(?:\d{1,3}\s*[.)]\s*)?[^\s\d,;/&|()\n](?:[^\d,;/&|\n]|\b/\b)*'
+    r'(?:[,;]\s*(?:'
+    '$_word'
+    r')?)?'
+    '$_his)');
+final _nextNumber = _rule(r'([^\s,;/&|])'
+    '$_next(?=(?:$_word)?$_his'
+    r'[\s,;:)\-–—]*[^\s\d,;/&|()\n])');
 
 /// The rate we sell at, as every line of a quotation carries it:
 /// " @ SAR 555", " @ SAR 50/night".
@@ -237,10 +342,16 @@ String costedLineWords(InvoiceItem item) {
   }.difference(public);
   bool hidden(String part) {
     final p = part.trim().toLowerCase();
-    return p.isEmpty ||
-        private.contains(p) ||
+    return private.contains(p) ||
         _privatePart.hasMatch(p) ||
         _passportLike.hasMatch(p);
+  }
+
+  // With its facts gone a nationality is told by its place: beside a
+  // passport or after one. "Saudi" may be the visa's country elsewhere.
+  bool nation(String part) {
+    final p = part.trim().toLowerCase();
+    return _nationality.hasMatch(p) && !public.contains(p);
   }
 
   String open(String part) {
@@ -260,22 +371,30 @@ String costedLineWords(InvoiceItem item) {
   // visa · <name> - ZZ1000001".
   for (final typed in _typedNames(item)) {
     final name = _nameIn(typed);
-    if (name.isEmpty ? _passportTail.hasMatch(typed) : name != typed) {
+    if (name.isEmpty ? _tail.hasMatch(typed) : name != typed) {
       title = title.replaceAll(typed, name);
     }
   }
-  return [
+  var near = false;
+  final parts = <String>[];
+  for (final (i, part) in _together(title).split(' · ').indexed) {
     // The first part is the service itself.
-    for (final (i, part) in title.split(' · ').indexed)
-      if (!hidden(part) &&
-          (i == 0 || !behind.contains(part.trim().toLowerCase())))
-        closed(
-            part,
-            [
-              for (final p in part.split(', '))
-                if (!hidden(p)) open(p),
-            ].where((p) => p.isNotEmpty).join(', ')),
-  ].where((part) => part.isNotEmpty).join(' · ').trim();
+    if (hidden(part) ||
+        near && nation(part) ||
+        i > 0 && behind.contains(part.trim().toLowerCase())) {
+      near = true;
+      continue;
+    }
+    final fields = part.split(', ');
+    near = near || fields.any((f) => hidden(f) || open(f) != f);
+    parts.add(closed(
+        part,
+        [
+          for (final f in fields)
+            if (!hidden(f) && !(near && nation(f))) open(f),
+        ].where((f) => f.trim().isNotEmpty).join(', ')));
+  }
+  return parts.where((part) => part.isNotEmpty).join(' · ').trim();
 }
 
 /// [words] of an invoice line without the rate we sell at.
@@ -314,29 +433,20 @@ String costEntryWords(FinTxn txn) {
 final _personLabel = RegExp(r'traveller|passenger|pilgrim|guest|^\s*name\s*$',
     caseSensitive: false);
 
-/// A passport typed after a name, in whatever form, and all that follows
-/// it: " - ZZ1000001", " ZZ1000001", ", Passport no: ZZ1000001".
-final _passportTail = RegExp(
-    r'[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?'
-    r'\b[a-z]{0,3}\d{5,}\b.*$',
-    caseSensitive: false);
-
-/// The number of a row in a pasted list: "1. Name", "2) Name".
-final _rowNumber = RegExp(r'^\d{1,2}[.)]\s*');
-
-/// A date typed after a name is a birth or an expiry date.
-final _dateTail = RegExp(
-    r'[\s,\-–—(]*(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?'
-    r'\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}'
-    r'|\d{1,2}[\s\-]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)'
-    r'[a-z]*[\s,\-]*\d{2,4})\b.*$',
-    caseSensitive: false);
-
 /// What was typed or picked for each traveller of [item], a row for each (a
 /// transport line keeps all its passengers in one fact).
 List<String> _personRows(InvoiceItem item) => [
       for (final d in item.details)
-        if (_personLabel.hasMatch(d.label)) ...d.value.split('\n'),
+        if (_personLabel.hasMatch(d.label))
+          for (final row in d.value.split('\n'))
+            ...row
+                .replaceAllMapped(
+                    _head.hasMatch(
+                            _together(row).replaceFirst(_rowNumber, ''))
+                        ? _nextNumber
+                        : _nextName,
+                    (m) => '${m[1]}\n')
+                .split('\n'),
     ];
 
 /// The part of each row that holds the name: up to the first dot.
@@ -347,21 +457,32 @@ List<String> _typedNames(InvoiceItem item) => [
 /// The name in what was typed for a traveller; '' for a passport alone and
 /// for a count ("4 adults").
 String _nameIn(String typed) {
-  final name = typed.replaceFirst(_rowNumber, '');
-  if (name.toLowerCase().startsWith(RegExp(r'passport\b'))) return '';
-  final only = name
-      .replaceFirst(_dateTail, '')
-      .replaceFirst(_passportTail, '')
-      .trim();
-  return only.startsWith(RegExp(r'\d')) ? '' : only;
+  bool nobody(String words) => words.replaceAll(_count, '').isEmpty;
+  if (nobody(typed)) return '';
+  final text = _together(typed).replaceAll(_facts, '');
+  final told = _tail.hasMatch(text);
+  // "31 Jan 1990" is a date, not row 31.
+  final row =
+      _head.hasMatch(text) ? text : text.replaceFirst(_rowNumber, '');
+  final open = row.replaceFirst(_head, '');
+  if (open.toLowerCase().startsWith(RegExp(r'passport\b'))) return '';
+  final cut = open.replaceFirst(_tail, '');
+  final name = (told ? cut.replaceFirst(_lastFact, '') : cut).trim();
+  return nobody(name) ||
+          _gender.hasMatch(name) ||
+          open != row && _onlyFacts.hasMatch(name)
+      ? ''
+      : name;
 }
+
+final _gender = _rule(r'^(?:fe)?male$');
 
 /// Passenger names written on one invoice line, in entered order.
 /// A traveller fact is written "Name · Passport X · Gender" (the
 /// service form and the import both do), so only its first part is
 /// the name: a passport number or a gender is never a passenger, and
 /// neither belongs on a vendor's statement. A passport typed with the
-/// name in any other form is cut off as well.
+/// name in any other form is cut off as well; the name itself never is.
 List<String> passengerNamesOnLine(InvoiceItem item) {
   final names = <String>[];
   for (final typed in _typedNames(item)) {
