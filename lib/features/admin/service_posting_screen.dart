@@ -1332,6 +1332,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final phone = MediaQuery.sizeOf(context).width < 700;
     Widget wide(Widget button) =>
         phone ? SizedBox(width: double.infinity, child: button) : button;
+    final next = nextView == _view
+        ? null
+        : FilledButton.tonalIcon(
+            key: const ValueKey('posting-next-step'),
+            onPressed: () => setState(() => _view = nextView),
+            icon: const Icon(Icons.arrow_forward, size: 16),
+            label:
+                Text(nextLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+          );
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
@@ -1552,17 +1561,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2)),
-                if (nextView != _view)
-                  Flexible(
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('posting-next-step'),
-                      onPressed: () => setState(() => _view = nextView),
-                      icon: const Icon(Icons.arrow_forward, size: 16),
-                      label: Text(nextLabel,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
+                if (next != null && !phone) Flexible(child: next),
               ]),
+              // Beside the words of the step its own were cut on a phone.
+              if (next != null && phone) ...[
+                const SizedBox(height: AppSpace.sm),
+                wide(next),
+              ],
               const SizedBox(height: AppSpace.smd),
               Wrap(
                 spacing: 10,

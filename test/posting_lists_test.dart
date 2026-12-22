@@ -572,13 +572,15 @@ void main() {
               reason: '$id ${p.text.toPlainText()}');
         }
       }
-      for (final k in ['posting-view-more', 'posting-download',
-          'posting-history-open']) {
+      for (final k in ['posting-next-step', 'posting-import', 'posting-post',
+          'posting-view-more', 'posting-download', 'posting-history-open']) {
         await t.ensureVisible(_key(k));
         await t.pumpAndSettle();
         final r = t.getRect(_key(k));
         expect(r.left >= 0 && r.right <= size.width, isTrue, reason: '$k $r');
         expect(r.height, greaterThanOrEqualTo(44), reason: k);
+        expect(_cut(t, find.descendant(of: _key(k), matching: find.byType(Text))),
+            isFalse, reason: '$k is read whole');
       }
       await _tap(t, 'posting-history-open');
       expect(t.getRect(_key('posting-history-list')).width, size.width);

@@ -149,7 +149,8 @@ void main() {
     await s.shot('00-hotel-top');
     if (!s.phone) return;
     // The card with the buttons, which a phone reaches by scrolling.
-    await s.scroll('posting-step-title', 690);
+    await s.t.dragFrom(s.size.center(Offset.zero), const Offset(0, -690));
+    await s.t.pumpAndSettle();
     await s.shot('00-hotel-card');
   });
 
