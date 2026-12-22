@@ -141,6 +141,7 @@ class _Server implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     final amount = rates['r1'] ?? fields['salePkr'] as num;
     if (amount <= 0) {

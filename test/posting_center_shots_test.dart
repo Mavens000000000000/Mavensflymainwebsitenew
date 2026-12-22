@@ -1,15 +1,12 @@
-// Pictures of the Posting Center's windows after Release 4, part A, on a
-// laptop and on two phones, with the console's own fonts and theme:
+// Pictures of the Posting Center's windows after Release 4, on a laptop
+// and on two phones, with the console's own fonts and theme:
 //   build/test-output/posting-center/<name>-<width>.png
 //
-// The phone's layout is part C of the release: what runs over there is
-// shown as it is. Every name, passport and account is made up.
-import 'dart:io';
+// Every name, passport and account is made up.
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -19,6 +16,7 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/visa_travel_report.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
 
 import 'support/fake_posting_server.dart';
 import 'support/test_output.dart';
@@ -26,24 +24,6 @@ import 'support/test_output.dart';
 const _d = '2027-01-10', _r = '2027-01-25';
 const _laptop = Size(1280, 860);
 const _phone = Size(390, 844), _smallPhone = Size(360, 740);
-
-Future<void> _fonts() async {
-  Future<void> load(String family, String file) async {
-    final l = FontLoader(family)
-      ..addFont(File('assets/google_fonts/$file')
-          .readAsBytes()
-          .then((b) => ByteData.view(b.buffer)));
-    await l.load();
-  }
-
-  await load('Inter', 'Inter-Regular.ttf');
-  await load('Roboto', 'Inter-Regular.ttf');
-  await load('Inter_w400', 'Inter-Regular.ttf');
-  await load('Inter_w500', 'Inter-Medium.ttf');
-  await load('Inter_w600', 'Inter-SemiBold.ttf');
-  await load('Inter_w700', 'Inter-Bold.ttf');
-  await loadMaterialIconsFont();
-}
 
 class _Shots {
   _Shots(this.t, this.size, this.server);
@@ -86,9 +66,12 @@ class _Shots {
     await t.pumpAndSettle();
   }
 
+  /// [day] of this month, or its last day when it is shorter.
   Future<void> pick(String k, int day) async {
+    final now = DateTime.now();
+    final last = DateUtils.getDaysInMonth(now.year, now.month);
     await tap(k);
-    await t.tap(find.text('$day').last);
+    await t.tap(find.text('${day > last ? last : day}').last);
     await t.pump();
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
@@ -127,7 +110,7 @@ void _each(String what, List<PostingRow> Function() rows,
     {void Function(FakePostingServer)? before, Widget? screen}) {
   for (final size in const [_laptop, _phone, _smallPhone]) {
     testWidgets('$what, ${size.width.toInt()} wide', (t) async {
-      await t.runAsync(_fonts);
+      await t.runAsync(loadConsoleFonts);
       t.view.physicalSize = size * 2;
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
@@ -197,6 +180,16 @@ void main() {
           "no line on that invoice carries this traveller's name or passport "
           '— the line may be grouped or renamed.');
 
+  const sameName = 'Same name as Test Traveller Six on invoice '
+      'MF-INV-20261221-0011 (Test Agent One), but there is no passport to '
+      'compare and this row has no agent. Post it only if it is a different '
+      'person. If it is the same person, set it aside: MF-INV-20261221-0011 '
+      'already bills them.';
+  const flagged = StuckRow(id: '6', name: 'Test Traveller Six', passport: '',
+      agentName: '', amountPkr: 45000, invoice: 'MF-INV-20261221-0011',
+      paidPkr: 0, invoiceStatus: 'unpaid', reasonCode: 'same-name',
+      notPosted: true, reason: sameName);
+
   _each('the notices and the Review window', () => [
         visaRow('1', 'Test Traveller One', dates: (_d, _r)),
         visaRow('2', 'Test Traveller Two'),
@@ -204,10 +197,18 @@ void main() {
         visaRow('4', 'Test Traveller Four', back: true, dates: (_d, _r)),
         visaRow('5', 'Test Traveller Five', back: true, putBack: true,
             dates: (_d, _r)),
+        visaRow('6', 'Test Traveller Six', back: true, linkCheck: sameName),
       ], (s) async {
     await s.shot('01-notices');
     await s.tap('posting-sync-alert-check');
     await s.shot('02-review-needs-accounts');
+    await s.t.scrollUntilVisible(s.key('manual-row-6'), 120,
+        scrollable: find.descendant(of: s.key('manual-check-list'),
+            matching: find.byType(Scrollable)).first);
+    await s.t.ensureVisible(s.key('manual-row-6'));
+    await s.shot('34-review-check-manually');
+    await s.t.drag(s.key('manual-check-list'), const Offset(0, 2000));
+    await s.t.pumpAndSettle();
     await s.tap('manual-unpost-2');
     await s.shot('26-review-not-on-the-invoice');
     await s.t.tap(find.text('Cancel'));
@@ -218,7 +219,51 @@ void main() {
     await s.shot('27-review-after-an-answer');
   }, before: (s) {
     s.stuck['visa'] = [stuck];
-    s.manual['visa'] = [held, check];
+    s.manual['visa'] = [held, check, flagged];
+  });
+
+  _each('an entry to check in the Unposted list, and the Post window', () => [
+        visaRow('1', 'Test Traveller One', back: true, cost: 30000,
+            costFx: (currency: 'SAR', amount: '400', rate: '75')),
+        visaRow('6', 'Test Traveller Six', back: true, linkCheck: sameName),
+        visaRow('7', 'Test Traveller Seven', back: true, sale: 0),
+      ], (s) async {
+    await s.tap('posting-view-unallocated');
+    await s.t.ensureVisible(s.key('posting-row-7'));
+    await s.t.pumpAndSettle();
+    if (s.size.width < 700) {
+      // The list goes on to the right: its badge is there.
+      await s.t.ensureVisible(find.byWidgetPredicate(
+          (w) => w is StatusChip && w.text == 'Check manually').first);
+      await s.t.pumpAndSettle();
+    }
+    await s.shot('35-unposted-check-manually');
+    await s.tap('posting-view-6');
+    await s.shot('36-entry-check-manually');
+    await s.t.tap(find.text('Close').last);
+    await s.t.pumpAndSettle();
+    await s.tap('posting-tick-all');
+    await s.tap('posting-post');
+    await s.shot('37-post-window');
+  });
+
+  _each('the Post window for visas with dates of their own', () => [
+        visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r)),
+        visaRow('2', 'Test Traveller Two', back: true,
+            dates: ('2027-02-03', '2027-02-17')),
+        visaRow('3', 'Test Traveller Three', back: true),
+      ], (s) async {
+    await s.tap('posting-view-unallocated');
+    await s.tap('posting-tick-all');
+    await s.tap('posting-post');
+    await s.t.ensureVisible(s.key('post-travel-dates'));
+    await s.t.pumpAndSettle();
+    await s.shot('38-post-window-own-dates');
+    await s.pick('travel-departure', 26);
+    await s.pick('travel-return', 31);
+    await s.t.ensureVisible(s.key('post-travel-dates'));
+    await s.t.pumpAndSettle();
+    await s.shot('39-post-window-dates-filled');
   });
 
   _each('the full-screen list of travellers', () => [
@@ -254,7 +299,8 @@ void main() {
 
   _each('the window of a posted entry', () => [
         visaRow('1', 'Test Traveller One',
-            invoice: 'MF-INV-20261220-0004', dates: (_d, _r), cost: 30000),
+            invoice: 'MF-INV-20261220-0004', dates: (_d, _r), cost: 30000,
+            costFx: (currency: 'SAR', amount: '400', rate: '75')),
       ], (s) async {
     await s.tap('posting-view-posted');
     await s.tap('posting-view-1');
@@ -265,6 +311,9 @@ void main() {
     }
     await s.tap('posting-entry-edit');
     await s.shot('04-posted-edit');
+    await s.t.ensureVisible(s.key('posting-entry-reason'));
+    await s.t.pumpAndSettle();
+    await s.shot('40-posted-edit-cost-in-riyals');
     s.server.refuseEdit = 'Vendor bill MF-INV-20261220-0004-COST-1 is paid '
         '(MF-PV-20261221-0001, PKR 30,000), so its cost cannot be changed '
         'here. Nothing was saved. To save your other changes, leave the '

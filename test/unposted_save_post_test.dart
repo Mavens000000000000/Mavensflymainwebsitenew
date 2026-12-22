@@ -147,6 +147,7 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     calls.add('post $ids agent=$agentId rates=$rates '
         'departure=$departure return=$returnDate');

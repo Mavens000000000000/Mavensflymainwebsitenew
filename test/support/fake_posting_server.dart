@@ -94,6 +94,9 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   final calls = <String>[];
   bool canPost = true, canImport = true, canSetDates = true;
 
+  /// The sheet has a gender column.
+  bool gender = false;
+
   /// How often the whole list was asked for, and what the next answers
   /// wait for or fail with.
   int boards = 0;
@@ -142,14 +145,16 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     if (fail != null) throw PostingFailure(fail);
     return PostingBoard(
       service: service,
-      fields: const [
-        PostingField('name', 'Passenger name', 'text', true),
-        PostingField('passportNumber', 'Passport number', 'passport', true),
-        PostingField('visaType', 'Visa type', 'text', true),
-        PostingField('travelDate', 'Travel date', 'date', false),
-        PostingField('returnDate', 'Return date', 'date', false),
-        PostingField('agent', 'Agent', 'text', false),
-        PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+      fields: [
+        const PostingField('name', 'Passenger name', 'text', true),
+        const PostingField(
+            'passportNumber', 'Passport number', 'passport', true),
+        const PostingField('visaType', 'Visa type', 'text', true),
+        if (gender) const PostingField('gender', 'Gender', 'gender', false),
+        const PostingField('travelDate', 'Travel date', 'date', false),
+        const PostingField('returnDate', 'Return date', 'date', false),
+        const PostingField('agent', 'Agent', 'text', false),
+        const PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
       ],
       template: const [
         ['Passenger name', 'Passport number', 'Visa type', 'Travel date'],
@@ -389,9 +394,12 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     calls.add('post ${ids.join(',')} $agentId rates=$rates'
-        '${departure.isEmpty && returnDate.isEmpty ? '' : ' dates=$departure/$returnDate'}'
+        '${departure.isEmpty && returnDate.isEmpty && datesOver.isEmpty
+            ? '' : ' dates=$departure/$returnDate'}'
+        '${datesOver.isEmpty ? '' : ' on every one: ${datesOver.join(' and ')}'}'
         '${description.isEmpty ? '' : ' description="$description"'}');
     final first = rows[ids.first]!;
     if (first.posted) {
@@ -407,9 +415,23 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       return PostingOutcome(
           postings: const [], already: 0, blocked: [(name: 'x', reason: why)]);
     }
+    final refused = <({String name, String reason})>[];
     for (final id in ids) {
-      rows[id] = rows[id]!.saved(
-          invoice: 'MF-INV-7', agentId: agentId, agentName: kTestAccounts[agentId]);
+      final r = rows[id]!;
+      // A date fills what is empty, unless it goes on every one.
+      String of(String key, String box, String had) =>
+          datesOver.contains(key) || had.isEmpty ? box : had;
+      final now = (
+        departure: of('departure', departure, r.shown('travelDate')),
+        returnDate: of('return', returnDate, r.shown('returnDate')),
+      );
+      final why = refuseDates[id];
+      if (why != null) refused.add((name: r.text('name'), reason: why));
+      rows[id] = r.saved(
+          invoice: 'MF-INV-7',
+          agentId: agentId,
+          agentName: kTestAccounts[agentId],
+          dates: why == null ? now : null);
     }
     if (loseAnswer) {
       throw const PostingFailure('Could not reach the server.',
@@ -417,7 +439,7 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     }
     return PostingOutcome(postings: [
       PostingDone('MF-PST-7', 'MF-INV-7', kTestAccounts[agentId]!, ids.length,
-          first.salePkr, costPkr: first.costPkr),
+          first.salePkr, costPkr: first.costPkr, datesRefused: refused),
     ], already: 0);
   }
 

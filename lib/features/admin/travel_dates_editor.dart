@@ -32,6 +32,8 @@ class TravelDatesEditor extends StatelessWidget {
   /// two boxes at their own (a phone).
   final bool halves;
 
+  static const _slim = BoxConstraints(minWidth: 40, minHeight: 40);
+
   /// Why these two cannot be saved, or null.
   static String? problem(String departure, String returnDate) {
     final a = ymdDate(departure), b = ymdDate(returnDate);
@@ -88,10 +90,20 @@ class TravelDatesEditor extends StatelessWidget {
                 isDense: true,
                 enabled: enabled,
                 labelText: label,
+                // Half a phone has no room for a wide icon: the date
+                // stays in one piece.
+                suffixIconConstraints: halves ? _slim : null,
                 suffixIcon: value.isEmpty
                     ? const Icon(Icons.calendar_today_outlined, size: 16)
                     : IconButton(
                         tooltip: 'Clear',
+                        constraints: halves ? _slim : null,
+                        style: halves
+                            ? IconButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap)
+                            : null,
                         icon: const Icon(Icons.close, size: 16),
                         onPressed: !enabled
                             ? null

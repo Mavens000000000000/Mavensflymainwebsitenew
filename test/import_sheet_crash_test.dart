@@ -147,6 +147,7 @@ class _Api implements ServicePostingApi {
     Map<String, PostingFx> costFx = const {},
     String departure = '',
     String returnDate = '',
+    List<String> datesOver = const [],
     String description = '',
   }) async => const PostingOutcome(postings: [], already: 0);
 }

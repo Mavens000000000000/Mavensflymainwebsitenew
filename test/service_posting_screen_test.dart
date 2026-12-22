@@ -240,6 +240,7 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
           String description = ''}) async {
     travel = (departure, returnDate);
     fx = (rateFx, costFx);

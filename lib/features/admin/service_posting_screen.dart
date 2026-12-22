@@ -528,6 +528,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
         costFx: ask.costFx,
         departure: ask.departure,
         returnDate: ask.returnDate,
+        datesOver: ask.datesOver,
         description: ask.description));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
@@ -537,6 +538,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
           for (final p in r.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
+      for (final p in r.postings)
+        for (final x in p.datesRefused)
+          'Travel dates not saved for ${x.name}: ${x.reason}',
       if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
         'Nothing new was posted: these rows were already posted.',
       if (held > 0)
@@ -1142,55 +1146,40 @@ class _State extends ConsumerState<ServicePostingScreen> {
         ],
         if (returned + putBack > 0 ||
             _stuckCount + _manualCount + _accountsCount > 0) ...[
-          Container(
+          _Notice(
             key: const ValueKey('posting-sync-alert'),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: cc.mist,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: cc.warning),
-            ),
-            child: Row(children: [
-              Icon(Icons.notifications_active_outlined,
-                  size: 20, color: cc.warning),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  [
-                    if (returned > 0)
-                      '$returned $serviceLabel '
-                          'row${returned == 1 ? '' : 's'} taken off '
-                          'an invoice or agent account came back Unposted '
-                          'by ${returned == 1 ? 'itself' : 'themselves'}'
-                          '${putBack == 0 ? '' : ', and $putBack '
-                              '${putBack == 1 ? 'was' : 'were'} put back by a '
-                              'person'} — ready to post to the right account.'
-                    else if (putBack > 0)
-                      '$putBack $serviceLabel '
-                          'row${putBack == 1 ? ' was' : 's were'} put back '
-                          'to Unposted by a person — ready to post to the '
-                          'right account.',
-                    if (_stuckCount > 0)
-                      '$_stuckCount old $serviceLabel '
-                          'row${_stuckCount == 1 ? ' still shows' : 's still '
-                              'show'} Posted although taken off the '
-                          'invoice (from before automatic sync).',
-                    if (_manualCount > 0)
-                      '$_manualCount $serviceLabel '
-                          'row${_manualCount == 1 ? ' needs' : 's need'} '
-                          'a manual check — nothing is changed '
-                          'for ${_manualCount == 1 ? 'it' : 'them'} until a '
-                          'person checks.',
-                    if (_accountsCount > 0)
-                      '$_accountsCount $serviceLabel '
-                          'row${_accountsCount == 1 ? ' needs' : 's need'} '
-                          'Accounts: the vendor bill is paid or in a '
-                          'closed month.',
-                  ].join(' '),
-                  style: AppType.bodySmall(color: cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
+            says: [
+              if (returned > 0)
+                '$returned $serviceLabel '
+                    'row${returned == 1 ? '' : 's'} taken off '
+                    'an invoice or agent account came back Unposted '
+                    'by ${returned == 1 ? 'itself' : 'themselves'}'
+                    '${putBack == 0 ? '' : ', and $putBack '
+                        '${putBack == 1 ? 'was' : 'were'} put back by a '
+                        'person'} — ready to post to the right account.'
+              else if (putBack > 0)
+                '$putBack $serviceLabel '
+                    'row${putBack == 1 ? ' was' : 's were'} put back '
+                    'to Unposted by a person — ready to post to the '
+                    'right account.',
+              if (_stuckCount > 0)
+                '$_stuckCount old $serviceLabel '
+                    'row${_stuckCount == 1 ? ' still shows' : 's still '
+                        'show'} Posted although taken off the '
+                    'invoice (from before automatic sync).',
+              if (_manualCount > 0)
+                '$_manualCount $serviceLabel '
+                    'row${_manualCount == 1 ? ' needs' : 's need'} '
+                    'a manual check — nothing is changed '
+                    'for ${_manualCount == 1 ? 'it' : 'them'} until a '
+                    'person checks.',
+              if (_accountsCount > 0)
+                '$_accountsCount $serviceLabel '
+                    'row${_accountsCount == 1 ? ' needs' : 's need'} '
+                    'Accounts: the vendor bill is paid or in a '
+                    'closed month.',
+            ].join(' '),
+            buttons: [
               if (returned + putBack > 0)
                 TextButton(
                   key: const ValueKey('posting-sync-alert-view'),
@@ -1203,7 +1192,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onPressed: _busy ? null : _stuckRows,
                   child: const Text('Review'),
                 ),
-            ]),
+            ],
           ),
           const SizedBox(height: AppSpace.sm),
         ],
@@ -1555,6 +1544,47 @@ class _State extends ConsumerState<ServicePostingScreen> {
         ],
       );
     });
+  }
+}
+
+/// The amber notice over the list: what waits for somebody, and the
+/// buttons that show it, beside the words; on a phone under them.
+class _Notice extends StatelessWidget {
+  const _Notice({super.key, required this.says, required this.buttons});
+  final String says;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    final line = Row(
+        crossAxisAlignment:
+            phone ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          Icon(Icons.notifications_active_outlined,
+              size: 20, color: cc.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(says,
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ),
+          if (!phone) ...buttons,
+        ]);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.warning),
+      ),
+      child: phone
+          ? Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              line,
+              Wrap(spacing: AppSpace.sm, children: buttons),
+            ])
+          : line,
+    );
   }
 }
 
@@ -3065,11 +3095,14 @@ class _MissingDatesDialogState
     );
   }
 
+  /// One line of the list: [title], under it [subs] and [foot], and
+  /// [trailing] beside them.
   Widget _groupRow({
     required Key key,
     required String title,
-    required String sub,
-    required String trailing,
+    required List<String> subs,
+    Widget? foot,
+    String trailing = '',
     required VoidCallback onTap,
   }) {
     return Material(
@@ -3093,15 +3126,20 @@ class _MissingDatesDialogState
                     Text(title,
                         style: AppType.body(color: cc.textPrimary)
                             .copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 3),
-                    Text(sub,
-                        style: AppType.bodySmall(color: cc.textSecondary)),
+                    for (final sub in subs) ...[
+                      const SizedBox(height: 3),
+                      Text(sub,
+                          style: AppType.bodySmall(color: cc.textSecondary)),
+                    ],
+                    if (foot != null) ...[const SizedBox(height: 8), foot],
                   ]),
             ),
-            const SizedBox(width: 10),
-            Text(trailing,
-                style: AppType.bodySmall(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w700)),
+            if (trailing.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              Text(trailing,
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ],
             const SizedBox(width: 6),
             Icon(Icons.chevron_right, color: cc.textTertiary),
           ]),
@@ -3111,20 +3149,36 @@ class _MissingDatesDialogState
   }
 
   /// One traveller; [where] adds the account and the invoice when they
-  /// are not in the heading.
-  Widget _travellerRow(PostingRow r, {bool where = false}) => _groupRow(
-        key: ValueKey('missing-dates-row-${r.id}'),
-        title: r.text('name'),
-        sub: [
-          r.text('passportNumber'),
-          r.text('visaType'),
-          if (r.salePkr > 0) moneyPkr(r.salePkr),
-          if (where) ...[_nameOf(_accountOf(r), [r]), r.invoice],
-        ].where((v) => v.isNotEmpty).join(' · '),
-        trailing:
-            r.travelDatesIncomplete ? 'DATES INCOMPLETE' : 'NO TRAVEL DATES',
-        onTap: () => _open(r),
-      );
+  /// are not in the heading. On a phone each thing has a line of its own.
+  Widget _travellerRow(PostingRow r, {bool where = false}) {
+    String line(List<String> words) =>
+        words.where((v) => v.isNotEmpty).join(' · ');
+    final who = [r.text('passportNumber'), r.text('visaType')];
+    final amount = r.salePkr > 0 ? moneyPkr(r.salePkr) : '';
+    final at = [if (where) ...[_nameOf(_accountOf(r), [r]), r.invoice]];
+    return _groupRow(
+      key: ValueKey('missing-dates-row-${r.id}'),
+      title: r.text('name'),
+      subs: _phone
+          ? [line(who), if (where) line(at)]
+          : [line([...who, amount, ...at])],
+      foot: !_phone
+          ? null
+          : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              MissingTravelDatesBadge(incomplete: r.travelDatesIncomplete),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(amount,
+                    style: AppType.bodySmall(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+      trailing: _phone
+          ? ''
+          : r.travelDatesIncomplete ? 'DATES INCOMPLETE' : 'NO TRAVEL DATES',
+      onTap: () => _open(r),
+    );
+  }
 
   /// [rows] in groups by [key], the largest first, then by [name].
   List<(String, List<PostingRow>)> _groups(Iterable<PostingRow> rows,
@@ -3169,7 +3223,7 @@ class _MissingDatesDialogState
           () => _groupRow(
                 key: ValueKey('missing-dates-invoice-$invoice'),
                 title: 'Invoice $invoice',
-                sub: '${travellers(rows.length)} with no travel dates',
+                subs: ['${travellers(rows.length)} with no travel dates'],
                 trailing: '${rows.length}',
                 onTap: () => _go(account: _account, invoice: invoice),
               ),
@@ -3182,9 +3236,9 @@ class _MissingDatesDialogState
           return _groupRow(
             key: ValueKey('missing-dates-agent-$account'),
             title: _nameOf(account, rows),
-            sub: '$invoices invoice${invoices == 1 ? '' : 's'} · '
+            subs: ['$invoices invoice${invoices == 1 ? '' : 's'} · '
                 '${rows.length} visa${rows.length == 1 ? '' : 's'} '
-                'with no travel dates',
+                'with no travel dates'],
             trailing: '${rows.length}',
             onTap: () => _go(account: account),
           );
@@ -3940,142 +3994,117 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
     final rows = _rows;
-    return Dialog(
-      key: const ValueKey('returned-dialog'),
-      insetPadding: const EdgeInsets.all(24),
-      child: SizedBox(
-        width: size.width > 980 ? 920 : size.width * 0.94,
-        height: size.height * 0.82,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${rows.length} ${widget.serviceLabel} '
-                              'row${rows.length == 1 ? '' : 's'} back '
-                              'to Unposted',
-                              key: const ValueKey('returned-count'),
-                              style:
-                                  AppType.h2(color: cc.textPrimary)),
-                          Text(
-                              'Taken off an invoice or agent account, '
-                              'so they came back by themselves'
-                              '${rows.any((r) => r.putBack) ? ', or put back '
-                                  'by a person' : ''}. The '
-                              'selling amount is kept; click a row, '
-                              'choose the right account and save'
-                              '${_board.canPost ? ' — it posts into that '
-                                  'account at once. Several for one '
-                                  'agent? Tick them in the list and press '
-                                  'Post to account.' : '. Accounts posts '
-                                  'it.'}',
-                              style: AppType.bodySmall(
-                                  color: cc.textSecondary)),
-                        ]),
+    return _window('returned-dialog',
+        width: 920,
+        height: 0.82,
+        busy: false,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${rows.length} ${widget.serviceLabel} '
+                        'row${rows.length == 1 ? '' : 's'} back '
+                        'to Unposted',
+                        key: const ValueKey('returned-count'),
+                        style: _phone
+                            ? AppType.h3(color: cc.textPrimary)
+                            : AppType.h2(color: cc.textPrimary)),
+                    Text(
+                        'Taken off an invoice or agent account, '
+                        'so they came back by themselves'
+                        '${rows.any((r) => r.putBack) ? ', or put back '
+                            'by a person' : ''}. The '
+                        'selling amount is kept; click a row, '
+                        'choose the right account and save'
+                        '${_board.canPost ? ' — it posts into that '
+                            'account at once. Several for one '
+                            'agent? Tick them in the list and press '
+                            'Post to account.' : '. Accounts posts '
+                            'it.'}',
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  ]),
+            ),
+            IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close)),
+          ]),
+          if (_saved.isNotEmpty)
+            _savedLine(
+                'returned-saved',
+                rows.isEmpty
+                    ? 'Nothing is left in this list.'
+                    : '${rows.length} left in this list.'),
+          const SizedBox(height: AppSpace.md),
+          Expanded(
+            child: rows.isEmpty
+                ? Center(
+                    child: Text('All posted. Nothing is waiting here.',
+                        style: AppType.body(color: cc.textSecondary)))
+                : ListView.separated(
+                    key: const ValueKey('returned-list'),
+                    itemCount: rows.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, i) => _row(rows[i]),
                   ),
-                  IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close)),
-                ]),
-                if (_saved.isNotEmpty)
-                  _savedLine(
-                      'returned-saved',
-                      rows.isEmpty
-                          ? 'Nothing is left in this list.'
-                          : '${rows.length} left in this list.'),
-                const SizedBox(height: AppSpace.md),
-                Expanded(
-                  child: rows.isEmpty
-                      ? Center(
-                          child: Text(
-                              'All posted. Nothing is waiting here.',
-                              style: AppType.body(
-                                  color: cc.textSecondary)))
-                      : ListView.separated(
-                          key: const ValueKey('returned-list'),
-                          itemCount: rows.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, i) {
-                            final r = rows[i];
-                            return Material(
-                              color: cc.surface,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.md),
-                              child: InkWell(
-                                key: ValueKey('returned-row-${r.id}'),
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                                onTap: () => _open(r),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 14),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                        AppRadius.md),
-                                    border: Border.all(color: cc.line),
-                                  ),
-                                  child: Row(children: [
-                                    Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                                r.text('name').isEmpty
-                                                    ? 'Entry ${r.line}'
-                                                    : r.text('name'),
-                                                style: AppType.body(
-                                                        color:
-                                                            cc.textPrimary)
-                                                    .copyWith(
-                                                        fontWeight:
-                                                            FontWeight
-                                                                .w700)),
-                                            const SizedBox(height: 3),
-                                            Text(r.wentBack!.reason,
-                                                style: AppType.bodySmall(
-                                                    color: cc
-                                                        .textSecondary)),
-                                          ]),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Text(
-                                        r.salePkr > 0
-                                            ? moneyPkr(r.salePkr)
-                                            : '',
-                                        style: AppType.bodySmall(
-                                                color: cc.textPrimary)
-                                            .copyWith(
-                                                fontWeight:
-                                                    FontWeight.w700)),
-                                    const SizedBox(width: 6),
-                                    Icon(Icons.chevron_right,
-                                        color: cc.textTertiary),
-                                  ]),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-                const SizedBox(height: AppSpace.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Done')),
-                ),
-              ]),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done')),
+          ),
+        ]);
+  }
+
+  /// One row: who it is, why it came back and its amount, which stands
+  /// beside the name on a phone.
+  Widget _row(PostingRow r) {
+    final name = Text(
+        r.text('name').isEmpty ? 'Entry ${r.line}' : r.text('name'),
+        style: AppType.body(color: cc.textPrimary)
+            .copyWith(fontWeight: FontWeight.w700));
+    final amount = [
+      const SizedBox(width: 14),
+      Text(r.salePkr > 0 ? moneyPkr(r.salePkr) : '',
+          style: AppType.bodySmall(color: cc.textPrimary)
+              .copyWith(fontWeight: FontWeight.w700)),
+    ];
+    return Material(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        key: ValueKey('returned-row-${r.id}'),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => _open(r),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _phone
+                        ? Row(children: [Expanded(child: name), ...amount])
+                        : name,
+                    const SizedBox(height: 3),
+                    Text(r.wentBack!.reason,
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  ]),
+            ),
+            if (!_phone) ...amount,
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, color: cc.textTertiary),
+          ]),
         ),
       ),
     );
@@ -4314,13 +4343,19 @@ class _GenderPickState extends State<_GenderPick> {
   Widget build(BuildContext context) {
     final now = widget.controller.text;
     final options = ['', 'Male', 'Female', if (!['', 'Male', 'Female'].contains(now)) now];
+    // On a phone it is as wide as its box, whatever the sheet said.
+    final phone = MediaQuery.sizeOf(context).width < 700;
     return DropdownButtonFormField<String>(
       initialValue: now,
       isDense: true,
+      isExpanded: phone,
       decoration: InputDecoration(isDense: true, labelText: widget.label),
       items: [
         for (final o in options)
-          DropdownMenuItem(value: o, child: Text(o.isEmpty ? 'Not given' : o)),
+          DropdownMenuItem(
+              value: o,
+              child: Text(o.isEmpty ? 'Not given' : o,
+                  overflow: phone ? TextOverflow.ellipsis : null)),
       ],
       onChanged: (v) => setState(() => widget.controller.text = v ?? ''),
     );

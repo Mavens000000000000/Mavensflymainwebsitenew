@@ -589,7 +589,7 @@ class ImportResult {
 
 class PostingDone {
   const PostingDone(this.ref, this.invoice, this.agent, this.rows,
-      this.totalPkr, {this.costPkr = 0});
+      this.totalPkr, {this.costPkr = 0, this.datesRefused = const []});
   final String ref;
   final String invoice;
   final String agent;
@@ -598,6 +598,10 @@ class PostingDone {
 
   /// The vendor bills raised with it, 0 when none was.
   final num costPkr;
+
+  /// The visas posted without the travelling dates that were picked for
+  /// them, and why.
+  final List<({String name, String reason})> datesRefused;
 }
 
 /// What one press of Post did: what posted, what was already posted,
@@ -778,6 +782,11 @@ abstract class ServicePostingApi {
       String? description});
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
+
+  /// Posts [ids]. [departure] and [returnDate] fill the travelling dates a
+  /// visa does not have yet; [datesOver] ("departure", "return") names
+  /// those that go on every one of them, also where it has its own, and
+  /// clear it when they are empty.
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
       Map<String, num> rates = const {},
@@ -786,6 +795,7 @@ abstract class ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''});
 
   /// The Unposted Entries Center's counters.
@@ -1027,15 +1037,24 @@ class HttpServicePostingApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     Map<String, Object> fx(Map<String, PostingFx> m) =>
         {for (final e in m.entries) e.key: _fxJson(e.value)};
+    List<({String name, String reason})> named(Object? list) => [
+          for (final x in (list as List? ?? const []))
+            (name: '${x['name'] ?? ''}', reason: '${x['reason'] ?? ''}'),
+        ];
     final m = await _call('/admin/posting/post', body: {
       'ids': ids,
       if (rateFx.isNotEmpty || costFx.isNotEmpty)
         'fx': {'rates': fx(rateFx), 'costs': fx(costFx)},
-      if (departure.isNotEmpty || returnDate.isNotEmpty)
-        'travel': {'departure': departure, 'return': returnDate},
+      if (departure.isNotEmpty || returnDate.isNotEmpty || datesOver.isNotEmpty)
+        'travel': {
+          'departure': departure,
+          'return': returnDate,
+          'over': datesOver,
+        },
       if (description.trim().isNotEmpty)
         'description': description.trim(),
       if (agentId.isNotEmpty) 'agentId': agentId,
@@ -1051,13 +1070,11 @@ class HttpServicePostingApi implements ServicePostingApi {
         for (final p in (m['postings'] as List? ?? const []))
           PostingDone('${p['ref']}', '${p['invoice']}', '${p['agent']}',
               _i(p['rows']), _amt(p['totalPkr']),
-              costPkr: _amt(p['costPkr'])),
+              costPkr: _amt(p['costPkr']),
+              datesRefused: named(p['datesRefused'])),
       ],
       already: _i(m['already']),
-      blocked: [
-        for (final b in (m['blocked'] as List? ?? const []))
-          (name: '${b['name'] ?? ''}', reason: '${b['reason'] ?? ''}'),
-      ],
+      blocked: named(m['blocked']),
       failed: [
         for (final b in (m['failed'] as List? ?? const [])) '${b['reason']}',
       ],

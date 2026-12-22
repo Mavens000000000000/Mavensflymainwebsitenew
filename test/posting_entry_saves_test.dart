@@ -80,6 +80,10 @@ const StuckLine _second = (line: 1, title: 'Umrah visas, second group',
 const StuckLine _group = (line: 2, title: 'Umrah visas, third group',
     amountPkr: 135000, single: false, named: false);
 
+/// [text] in the Post window.
+Finder _inPost(String text) =>
+    find.descendant(of: find.byType(Dialog), matching: find.text(text));
+
 /// [text] in the window on top, not in the list behind it.
 Finder _inCard(String text) =>
     find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
@@ -907,6 +911,144 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+  });
+
+  group('the travelling dates in the Post window', () {
+    // Typed at an earlier posting: tracking has them, the sheet had none.
+    PostingRow own(String id, (String, String) dates) =>
+        visaRow(id, 'Test Traveller $id', back: true, dates: dates);
+    final none = visaRow('3', 'Test Traveller 3', back: true);
+    const feb = ('2027-02-03', '2027-02-17');
+    // An empty box opens the calendar on this month.
+    String day(int d) => '${'${DateTime.now()}'.substring(0, 8)}$d';
+    Future<FakePostingServer> open(WidgetTester t, List<PostingRow> rows) async {
+      final s = await _open(t, rows);
+      await _tap(t, 'posting-view-unallocated');
+      await _tap(t, 'posting-tick-all');
+      await _tap(t, 'posting-post');
+      await _tap(t, 'post-agent-false');
+      await t.tap(find.text('Test Agent Two').last);
+      await t.pumpAndSettle();
+      return s;
+    }
+
+    String note(WidgetTester t) =>
+        t.widget<Text>(_key('post-travel-note')).data!;
+    final alarm = _key('post-no-dates-alert');
+
+    testWidgets('visas that have dates of their own raise no alarm, and keep '
+        'them', (t) async {
+      final s = await open(t, [own('1', (_d, _r)), own('2', feb)]);
+      expect(alarm, findsNothing);
+      expect(note(t), 'The 2 ticked visas have travel dates of their own. '
+          'They stay as they are.');
+      expect(_key('post-dates-all'), findsNothing);
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, isNot(contains('dates=')));
+      expect(s.rows['2']!.travelDeparture, feb.$1);
+    });
+
+    testWidgets('one of three has none: it says how many, and dates picked '
+        'there fill only that one', (t) async {
+      final s = await open(t, [own('1', (_d, _r)), own('2', feb), none]);
+      expect(alarm, findsOneWidget);
+      expect(note(t), '1 of the 3 ticked visas is missing travel dates. It '
+          'will show under Missing Travel Dates until dates are added.');
+      await _pickDay(t, 'travel-departure', 20);
+      await _pickDay(t, 'travel-return', 27);
+      expect(alarm, findsNothing);
+      expect(note(t), 'Filled in only where a date is missing: 2 of the 3 '
+          'ticked visas keep their own.');
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, endsWith(' dates=${day(20)}/${day(27)}'));
+      expect(s.rows['3']!.travelDeparture, day(20));
+      expect(s.rows['1']!.travelDeparture, _d);
+    });
+
+    testWidgets('they go on all of them only when the user says so',
+        (t) async {
+      final s = await open(t, [own('1', (_d, _r)), own('2', feb), none]);
+      await _pickDay(t, 'travel-departure', 20);
+      await _pickDay(t, 'travel-return', 27);
+      expect(find.text('Put them on all 3 ticked visas'), findsOneWidget);
+      await _tap(t, 'post-dates-all');
+      expect(note(t), startsWith('Saved on each visa posted here'));
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, endsWith(' dates=${day(20)}/${day(27)} on every '
+          'one: departure and return'));
+      expect(s.rows['2']!.travelDeparture, day(20));
+    });
+
+    testWidgets('dates they have alike are in the boxes, wherever they were '
+        'typed; unchanged, nothing is sent; changed, it goes on each',
+        (t) async {
+      final both = [
+        own('1', (_d, _r)),
+        visaRow('2', 'Test Traveller 2', back: true, sheet: (_d, _r)),
+      ];
+      var s = await open(t, both);
+      expect(_inPost('10 Jan 2027'), findsOneWidget);
+      expect(alarm, findsNothing);
+      expect(note(t), startsWith('Saved on each visa posted here'));
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, isNot(contains('dates=')));
+      await t.pumpWidget(const SizedBox());
+      s = await open(t, both);
+      await _pickDay(t, 'travel-departure', 12);
+      expect(_key('post-dates-all'), findsNothing);
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, endsWith(' dates=2027-01-12/ on every one: '
+          'departure'));
+      await t.pumpWidget(const SizedBox());
+      // Cleared on purpose, they are cleared on each.
+      s = await open(t, both);
+      await _clear(t, 'travel-departure');
+      await _clear(t, 'travel-return');
+      expect(alarm, findsOneWidget);
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, endsWith(' dates=/ on every one: departure and '
+          'return'));
+    });
+
+    testWidgets('one date alike and the other missing on one of them: it is '
+        'said, and the date alike goes with nothing', (t) async {
+      final s = await open(t, [own('1', (_d, _r)), own('2', (_d, ''))]);
+      expect(_inPost('10 Jan 2027'), findsOneWidget);
+      expect(alarm, findsOneWidget);
+      expect(_inPost('DATES INCOMPLETE'), findsOneWidget);
+      expect(note(t), '1 of the 2 ticked visas is missing travel dates. It '
+          'will show under Missing Travel Dates until dates are added.');
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, isNot(contains('dates=')));
+    });
+
+    testWidgets('one date picked leaves the other of each visa alone',
+        (t) async {
+      final s = await open(t, [own('1', ('2026-01-05', '')), none]);
+      await _pickDay(t, 'travel-return', 27);
+      await _tap(t, 'post-confirm');
+      expect(s.calls.single, endsWith(' dates=/${day(27)}'));
+    });
+
+    testWidgets('all without dates: the words are the ones staff know',
+        (t) async {
+      await open(t, [none, visaRow('4', 'Test Traveller 4', back: true)]);
+      expect(alarm, findsOneWidget);
+      expect(note(t), 'These visas will show under Missing Travel Dates until '
+          'dates are added.');
+    });
+
+    testWidgets('a visa whose dates could not be saved is named after the '
+        'posting', (t) async {
+      final s = await open(t, [own('1', ('2099-02-10', '')), none]);
+      s.refuseDates['1'] = 'The departure date 10 Feb 2099 is there already. '
+          'The return date cannot be before the departure date.';
+      await _pickDay(t, 'travel-return', 27);
+      await _tap(t, 'post-confirm');
+      expect(_said(t), 'Posted: 2 to Test Agent Two on MF-INV-7. Travel dates '
+          'not saved for Test Traveller 1: The departure date 10 Feb 2099 is '
+          'there already. The return date cannot be before the departure date.');
+    });
   });
 
   group('an entry with the name of a traveller who is invoiced already', () {

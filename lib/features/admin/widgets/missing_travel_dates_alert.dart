@@ -45,7 +45,8 @@ class MissingTravelDatesBadge extends StatelessWidget {
 
 /// The count banner at the top of the screen: how many posted visas
 /// have no travelling dates, in the same big red, with the way to
-/// reach them.
+/// reach them. On a phone the button stands under the sentence: beside
+/// it, a few letters a line were left for the words.
 class MissingTravelDatesBanner extends StatelessWidget {
   const MissingTravelDatesBanner({
     super.key,
@@ -67,44 +68,55 @@ class MissingTravelDatesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    final slim = compact || phone;
+    final button = actionLabel == null || onAction == null
+        ? null
+        : FilledButton(
+            onPressed: onAction,
+            style: FilledButton.styleFrom(backgroundColor: cc.error),
+            child: Text(actionLabel!),
+          );
+    final line = Row(children: [
+      Container(
+        width: slim ? 30 : 42,
+        height: slim ? 30 : 42,
+        decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
+        child: Icon(Icons.warning_amber_rounded,
+            size: slim ? 19 : 27, color: Colors.white),
+      ),
+      const SizedBox(width: 12),
+      Text('$count',
+          style: AppType.h2(color: cc.error).copyWith(
+              fontSize: slim ? 20 : 28,
+              height: 1,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()])),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Text(
+          message,
+          style: AppType.body(color: cc.textPrimary)
+              .copyWith(fontWeight: FontWeight.w700),
+        ),
+      ),
+      if (!phone) ?button,
+    ]);
     return Container(
       padding: EdgeInsets.symmetric(
-          horizontal: 14, vertical: compact ? 7 : 11),
+          horizontal: 14, vertical: slim ? 7 : 11),
       decoration: BoxDecoration(
         color: cc.error.withValues(alpha: cc.dark ? 0.16 : 0.08),
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.error, width: 2),
       ),
-      child: Row(children: [
-        Container(
-          width: compact ? 30 : 42,
-          height: compact ? 30 : 42,
-          decoration: BoxDecoration(color: cc.error, shape: BoxShape.circle),
-          child: Icon(Icons.warning_amber_rounded,
-              size: compact ? 19 : 27, color: Colors.white),
-        ),
-        const SizedBox(width: 12),
-        Text('$count',
-            style: AppType.h2(color: cc.error).copyWith(
-                fontSize: compact ? 20 : 28,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()])),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            message,
-            style: AppType.body(color: cc.textPrimary)
-                .copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        if (actionLabel != null && onAction != null)
-          FilledButton(
-            onPressed: onAction,
-            style: FilledButton.styleFrom(backgroundColor: cc.error),
-            child: Text(actionLabel!),
-          ),
-      ]),
+      child: phone && button != null
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              line,
+              const SizedBox(height: AppSpace.sm),
+              button,
+            ])
+          : line,
     );
   }
 }
