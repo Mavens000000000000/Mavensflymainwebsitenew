@@ -502,6 +502,12 @@ void main() {
       expect((owes(one), owes(two)), (-45000, 45000));
       expect(doc('inv1').status, 'unpaid');
       onAccount(_rcp, one, 45000);
+      // What Two gives when the invoice is handed over is new money.
+      await repo.saveInvoice(onAnother(doc('inv1'), two, paid: 5000),
+          existingId: 'inv1');
+      await settle();
+      expect((owes(one), owes(two), takenIn), (-45000, 40000, 50000));
+      agrees('inv1', two);
     });
 
     run('goes back with the invoice, and everything is as it was', () async {
@@ -1285,6 +1291,19 @@ void main() {
       expect(renamed('Cheque 77 of the agency'), 'Cheque 77 of the agency');
       expect(renamed('AUTO · Payment $_no — cheque 77'),
           'AUTO · Payment $_no — cheque 77');
+    });
+    test('money on account is free for Excess Amount, whatever its number',
+        () {
+      // Older invoices are numbered without MF-, and so are their receipts.
+      num free(String offInvoice) => excessTotalPkr(one, [
+            FinTxn(
+                voucher: VoucherType.receipt, date: _paidOn,
+                debitAccountId: 'cash', creditAccountId: 'ar_agents',
+                amountPkr: 5000, partyId: one.id,
+                refNo: 'RCP-20260401-0003-P5000', offInvoice: offInvoice),
+          ]);
+      expect(free('INV-20260401-0003'), 5000);
+      expect(free(''), 0, reason: 'it is on its invoice');
     });
     test('a receipt number leads back to its invoice', () {
       expect(invoiceNumberFromReceipt('$_rcp-P20000'), _no);
