@@ -488,6 +488,37 @@ String _manualNarration(String details, String voucherLabel,
 String _asSentence(String text) =>
     text.endsWith('.') ? text : '$text.';
 
+final _costBillHead = RegExp(
+    r'^(Reversal of vendor|Vendor) bill .+ · Against invoice ');
+
+/// A vendor's cost bill, told word for word as the screen and the Excel
+/// tell it (costStatementDetails): the service with its travellers, then
+/// the cost. Read as a line we sold, "Visa — Umrah Visa · Saudi Arabia —
+/// A, B" gave the visa type as the traveller, named nobody and counted one
+/// traveller for any number (22 Dec). Null for every other entry.
+(String, String)? _costBillNarrative(String details) {
+  final lines = [
+    for (final l in details.split('\n'))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+  if (lines.isEmpty || !_costBillHead.hasMatch(lines.first)) return null;
+  final reversed = lines.removeAt(0).startsWith('Reversal');
+  // "Visa — Umrah Visa · Saudi Arabia" and "Visa: Umrah visa - Adult x 2"
+  // are both headed "Visa"; a bill for two services names both.
+  final title = {
+    for (final l in lines)
+      if (!l.startsWith('Cost: ')) l.split(' — ').first.split(': ').first,
+  }.join(' · ');
+  if (title.isEmpty) return null;
+  return (
+    reversed ? 'Reversal — $title' : title,
+    [
+      for (final l in lines)
+        if (l != title) _asSentence(l),
+    ].join(' '),
+  );
+}
+
 (String, String) statementEntryNarrative(
   String details, {
   String voucherLabel = '',
@@ -495,6 +526,7 @@ String _asSentence(String text) =>
   String currency = 'Rs',
   String partyName = '',
 }) {
+  if (_costBillNarrative(details) case final bill?) return bill;
   final (rawTitle, groups) = _compactGroups(details);
   final manual = _manualNarration(details, voucherLabel,
       hasServices: groups.isNotEmpty);

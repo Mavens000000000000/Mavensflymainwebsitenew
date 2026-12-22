@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../data/invoice_costs.dart' show costEntryWords;
 import '../../../data/models/cms_models.dart' show Department;
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
@@ -388,7 +389,8 @@ Future<Uint8List> buildVoucherPdfBytes({
           color: _light,
           padding: const pw.EdgeInsets.all(10),
           child: pw.Text(
-            txn.description.isNotEmpty ? txn.description : '-',
+            // A vendor's cost never says here what we charge.
+            txn.description.isNotEmpty ? costEntryWords(txn) : '-',
             style: const pw.TextStyle(fontSize: 11, color: _dark),
           ),
         ),
