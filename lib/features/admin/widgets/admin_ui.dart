@@ -1128,21 +1128,27 @@ class DetailRow extends StatelessWidget {
     if (value.trim().isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 150,
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11.5)),
-          ),
-          Expanded(
-              child: SelectableText(value,
-                  style: AppType.bodySmall()
-                      .copyWith(color: cc.textPrimary))),
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, box) {
+        // The label column takes 150 px where there is room; in a
+        // phone's dialog that left the value 110 px and broke an
+        // invoice number in two.
+        final labelWidth = box.maxWidth < 420 ? 96.0 : 150.0;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: labelWidth,
+              child: Text(label,
+                  style: AppType.bodySmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 11.5)),
+            ),
+            Expanded(
+                child: SelectableText(value,
+                    style: AppType.bodySmall()
+                        .copyWith(color: cc.textPrimary))),
+          ],
+        );
+      }),
     );
   }
 }

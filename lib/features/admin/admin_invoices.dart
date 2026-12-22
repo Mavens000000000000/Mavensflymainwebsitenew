@@ -508,7 +508,14 @@ class _AdminInvoicesSectionState
                     items: const [
                       'all', 'unpaid', 'partial', 'paid', 'cancelled'
                     ],
-                    display: (v) => v == 'all' ? 'Any' : v,
+                    // Read by staff, so sentence case, never the raw key.
+                    display: (v) => switch (v) {
+                      'unpaid' => 'Unpaid',
+                      'partial' => 'Partial',
+                      'paid' => 'Paid',
+                      'cancelled' => 'Cancelled',
+                      _ => 'Any',
+                    },
                     onChanged: (v) => setState(() => _status = v),
                   ),
                   FilterDropdown<String>(
@@ -1338,7 +1345,8 @@ class _InvoiceDetailDialogState
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
                 style: AppType.h2Page())),
-        StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
+        StatusPill(isReceipt ? 'RECEIPT' : doc.status.toUpperCase(),
+            _docColor(doc)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
@@ -1474,6 +1482,19 @@ class _InvoiceDetailDialogState
         ),
       ),
       actions: [
+        // The icon tools as ONE action: AlertDialog.actions is an
+        // OverflowBar, which on a phone stacks every child on its own
+        // line — fifteen lines of footer under a document. In a Wrap
+        // they share a line and give way only when they must. The Wrap
+        // is held to the document's width, or it would stretch the
+        // dialog to the screen's edge.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-tools'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
         IconButton(
           key: const ValueKey('invoice-preview-pdf'),
           tooltip: 'Preview the PDF',
@@ -1601,6 +1622,20 @@ class _InvoiceDetailDialogState
             ],
           ),
         ),
+          ],
+          ),
+        ),
+        // The named actions, Close last, as one more Wrap for the same
+        // reason: on a phone they stacked seven lines deep.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-actions'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          children: [
         if (!isReceipt)
           TextButton.icon(
             key: const ValueKey('invoice-transaction'),
@@ -1893,6 +1928,9 @@ class _InvoiceDetailDialogState
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
+          ],
+          ),
+        ),
       ],
     );
   }
