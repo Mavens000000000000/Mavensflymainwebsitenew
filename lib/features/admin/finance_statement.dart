@@ -863,7 +863,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   customerName: party.name,
                   periodText:
                       '${_d.format(range.start)} to ${_d.format(range.end)}',
-                  dueText: closing > 0 ? formatPkr(closing) : '',
+                  // The e-mail can only call it "Balance due": what we
+                  // owe a vendor is left to the statement it carries.
+                  dueText: closing > 0 && party.isReceivable
+                      ? formatPkr(closing)
+                      : '',
                   fileTitle: 'statement-${party.name}',
                   buildPdf: () => buildPartyStatementPdfBytes(
                     party: party,
@@ -893,7 +897,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   message: 'Assalam o Alaikum ${party.name},\n'
                       'Your statement from ${_d.format(range.start)} to '
                       '${_d.format(range.end)} is attached.'
-                      '${closing > 0 ? ' Balance due: ${formatPkr(closing)}.' : ''}'
+                      '${closing > 0 ? ' Balance ${party.isReceivable ? 'due' : 'payable to you'}: ${formatPkr(closing)}.' : ''}'
                       '\nThank you, MavensFLY.',
                   filename: 'statement-${party.name}.pdf',
                   buildPdf: () => buildPartyStatementPdfBytes(
