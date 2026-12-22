@@ -3953,7 +3953,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                       _type == 'vendor'
                                           ? 'tap for statement & ledger'
                                           : 'tap for ledger & aging',
-                                  ].join(' · '),
+                                  ].where((s) => s.isNotEmpty).join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall()
