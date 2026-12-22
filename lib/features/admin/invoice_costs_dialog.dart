@@ -567,13 +567,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
-  /// How the figure in the box reads, in the question and the label.
-  String get _rateWord => !_isHotel
+  /// How the figure in the box reads, in the question for [lines] lines.
+  String _rateWord(int lines) => !_isHotel
       ? 'per $_unitWord'
       : switch (_hotelMode) {
           HotelRateMode.perPerson => 'per person per night',
           HotelRateMode.perRoomNight => 'per room per night',
-          HotelRateMode.total => 'for the stay, on each line',
+          HotelRateMode.total =>
+            'for the stay${lines == 1 ? '' : ', on each line'}',
         };
 
   String get _costWords =>
@@ -1021,6 +1022,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     if (closed != null) return setState(() => _error = closed);
     final targets = _allUncosted(txns, lines);
     final n = targets.length;
+    final one = n == 1;
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     // Entered per unit: each line's bill is unit cost × its units
@@ -1034,14 +1036,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         targets.fold<num>(0, (a, i) => a + billPkrOf(i));
     final sure = await confirmDialog(
       context,
-      title: 'Post this cost on $n services?',
+      title: 'Post this cost on $n service${one ? '' : 's'}?',
       message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          '$_rateWord, ${moneyPkr(allPkr)} '
+          '${_rateWord(n)}, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
-          '$n ${kCostServices[_service]} lines on invoice '
-          '${inv.number}. Each line gets its own entry in the vendor '
-          'ledger, so one can be reversed without the others.',
-      confirmLabel: 'Post $n costs',
+          '$n ${kCostServices[_service]} line${one ? '' : 's'} on invoice '
+          '${inv.number}. ${one ? 'It' : 'Each line'} gets its own entry in '
+          'the vendor ledger, so ${one ? 'it' : 'one'} can be reversed '
+          'without the others.',
+      confirmLabel: 'Post $n cost${one ? '' : 's'}',
       destructive: false,
     );
     if (!sure || !mounted) return;
@@ -1074,7 +1077,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 '${vendor.name}');
         done++;
       }
-    }, 'Cost posted on $n services to ${vendor.name}.');
+    }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.');
     if (!mounted) return;
     if (_error != null && done > 0) {
       setState(() => _error = '$done of $n were posted, then: $_error'
@@ -1936,8 +1939,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           FilledButton.tonal(
             key: const ValueKey('cost-post-all'),
             onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
-            child: Text('Post same cost on all '
-                '${_allUncosted(txns, lines).length} uncosted'),
+            child: Text(switch (_allUncosted(txns, lines).length) {
+              1 => 'Post same cost on the 1 uncosted line',
+              final n => 'Post same cost on all $n uncosted',
+            }),
           ),
       ],
     );

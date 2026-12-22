@@ -804,6 +804,29 @@ void main() {
     });
   }
 
+  testWidgets('the same cost on the one line that is left: the button and '
+      'the question speak of one', (t) async {
+    await _open(t, store, _invoice(14, [_hotel('Makkah'), _hotel('Madinah')]));
+    await _enterTotal(t, '90000');
+    expect(find.text('Post same cost on all 2 uncosted'), findsOneWidget);
+    store.wire.addAll([Wire.clear, ...lineDown]);
+    await _say(t, key: 'cost-post-all');
+    expect(
+        find.text('Post same cost on the 1 uncosted line'), findsOneWidget);
+    expect(
+        await _say(t, key: 'cost-post-all'),
+        allOf(
+            startsWith('Post this cost on 1 service?'),
+            contains('PKR 90,000 for the stay, PKR 90,000 in all, will be '
+                'owed to ${_desk.name} for 1 Hotel line on invoice '
+                '${_number(14)}. It gets its own entry in the vendor ledger, '
+                'so it can be reversed without the others.'),
+            endsWith('Post 1 cost')));
+    expect(find.text('Cost posted on 1 service to ${_desk.name}.'),
+        findsOneWidget);
+    expect(_onLines(store), ['COST-1 90000 line 1', 'COST-2 90000 line 2']);
+  });
+
   testWidgets('a cost sent on no line without an answer is not joined by the '
       'same cost on all lines', (t) async {
     await _open(t, store, _invoice(15, [_visa(1), _visa(1)], dept: 'visas'),
