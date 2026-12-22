@@ -1827,14 +1827,14 @@ class _State extends ConsumerState<PostToAccountDialog> {
     );
     final changed = _changedRoes;
     return [
-      Wrap(spacing: AppSpace.sm, children: [
-        Text('Post to ${_accountWords(accounts)}',
-            style: AppType.h3().copyWith(fontSize: 20)),
-        if (whom.isNotEmpty)
-          Text('· $whom',
-              key: const ValueKey('post-whom'),
-              style: AppType.h3(color: cc.gold600).copyWith(fontSize: 20)),
-      ]),
+      Text.rich(
+          TextSpan(text: 'Post to ${_accountWords(accounts)}', children: [
+            if (whom.isNotEmpty) ...[
+              const TextSpan(text: ': '),
+              TextSpan(text: whom, style: TextStyle(color: cc.gold600)),
+            ],
+          ]),
+          style: AppType.h3().copyWith(fontSize: 20)),
       if (folded) ...[
         const SizedBox(height: AppSpace.sm),
         // Without an account nothing posts: it is asked for in sight.

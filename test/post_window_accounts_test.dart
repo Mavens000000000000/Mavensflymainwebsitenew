@@ -116,8 +116,7 @@ void main() {
         await open(t, [_visa('1', 'AG1'), _visa('2', 'AG2')], sent: sent);
     await w.tap('post-agent-false');
     await w.press('Test Agent Two');
-    expect(find.text('Post to agent account'), findsOneWidget);
-    expect(w.say('post-whom'), '· Test Agent Two');
+    expect(find.text('Post to agent account: Test Agent Two'), findsOneWidget);
     expect(w.has('post-account-AG1'), isFalse);
     expect(find.textContaining('One invoice is raised for Test Agent Two with'),
         findsOneWidget);
@@ -137,8 +136,8 @@ void main() {
     final sent = <PostingRequest>[];
     final w =
         await open(t, [_visa('1', 'CU1'), _visa('2', 'CU1')], sent: sent);
-    expect(find.text('Post to customer account'), findsOneWidget);
-    expect(w.say('post-whom'), '· Test Customer One');
+    expect(find.text('Post to customer account: Test Customer One'),
+        findsOneWidget);
     expect(inBox(w, true, 'Test Customer One'), findsOneWidget);
     expect(find.text('Agent *'), findsNothing);
     expect(w.button, 'Post 2 to customer account');
@@ -165,7 +164,7 @@ void main() {
     expect(w.say('post-account-'), 'Agent not selected · 1 row');
     expect(w.say('post-account-AG1'),
         'Test Agent One · 1 row · PKR 45,000 · own invoice');
-    expect(w.say('post-whom'), '· Test Agent One');
+    expect(find.text('Post to agent account: Test Agent One'), findsOneWidget);
     expect(w.button, 'Post the 1 ready');
   });
 
