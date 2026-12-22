@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/format.dart' show moneyPkr;
 
+import '../../core/debug/mobile_before.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -918,7 +919,7 @@ class _ServiceCostingScreenState
                       // name's width: "Executive Umr…" at 390px, nothing
                       // at 360px, where the tile threw. Below 600px they
                       // go under the name; the icons keep the right.
-                      final phoneRow =
+                      final phoneRow = !kMobileBefore &&
                           MediaQuery.sizeOf(context).width < 600;
                       final detail = Text(
                           item.enabled
