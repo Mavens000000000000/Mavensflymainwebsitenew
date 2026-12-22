@@ -276,6 +276,10 @@ class QuotationDraft {
         'return': _day(header.returnDate),
         'preparedBy': preparedBy,
       },
+      if (header.remarks.trim().isNotEmpty) 'remarks': header.remarks.trim(),
+      if (header.documentTitle.trim().isNotEmpty)
+        'documentTitle': header.documentTitle.trim(),
+      'language': language.name,
       'lines': {
         'hotels': [
           for (final h in hotels)
@@ -444,6 +448,8 @@ class QuotationDraft {
         takeOff: _parseDate(trip['takeOff']),
         returnDate: _parseDate(trip['return']),
         preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
+        remarks: _jsonString(json['remarks']),
+        documentTitle: _jsonString(json['documentTitle']),
         // M4 (2026-12-06): restore Valid Until — payload top level
         // first, then the trip block (both are spots the server
         // expiry checks), then the caller's fallback (the stored
@@ -556,7 +562,9 @@ class QuotationDraft {
           ? null
           : _jsonDoubleOrNull(pricing['discountValue']),
       theme: theme,
-      language: language,
+      language: DocumentLanguage.values.asNameMap()[
+              _jsonString(json['language'])] ??
+          language,
       preparedBy: preparedBy.isNotEmpty ? preparedBy : preparedByFallback,
       status: QuotationStatus.values.firstWhere(
         (s) => s.wire == _jsonString(json['status']),

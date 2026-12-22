@@ -85,6 +85,14 @@ class QuotationRow {
   final DocumentTheme theme;
 }
 
+/// Set while the console's top bar asks for the cursor in this list's
+/// search box.
+final _searchAsked = ValueNotifier<bool>(false);
+
+/// Puts the cursor in the search box of the quotation list: at once when
+/// the list is open, else as soon as it stands.
+void askQuotationSearch() => _searchAsked.value = true;
+
 /// Quotation list + entry point to the builder.
 ///
 /// `viewer` decides scope: super-admin (ADMIN) sees all rows; everyone else
@@ -190,7 +198,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   List<QuotationRow> _rows = const [];
 
   late final QuotationDraftStore _draftStore;
-  AutosavedQuotationDraft? _autosave;
+  List<AutosavedQuotationDraft> _autosaves = const [];
+
+  /// The newest unfinished quotation has its card; the others open on a
+  /// press, so that they never push the list off the screen.
+  bool _allUnfinished = false;
 
   bool _bannerDismissed = false;
   static const _bannerKey = 'mf.quotation.numberingBanner.dismissed';
@@ -230,10 +242,22 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
     _reloadAutosave();
     _load();
+    _searchAsked.addListener(_answerSearch);
+    _answerSearch();
+  }
+
+  final _searchFocus = FocusNode();
+
+  /// The box is not there while the rows load: a focus asked for before
+  /// it stands is taken when it does.
+  void _answerSearch() {
+    if (!_searchAsked.value) return;
+    _searchAsked.value = false;
+    _searchFocus.requestFocus();
   }
 
   void _reloadAutosave() {
-    _autosave = _draftStore.load(widget.viewer.name);
+    _autosaves = _draftStore.loadAll(widget.viewer.name);
   }
 
   Future<void> _load({bool keepRows = false}) async {
@@ -288,6 +312,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   @override
   void dispose() {
     _loadTimer?.cancel();
+    _searchAsked.removeListener(_answerSearch);
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -440,9 +466,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   }
 
   /// Continue the autosaved draft exactly where it was left.
-  Future<void> _continueDraft() async {
-    final saved = _autosave;
-    if (saved == null) return;
+  Future<void> _continueDraft(AutosavedQuotationDraft saved) async {
     await _pushBuilder(
       AdminQuotationBuilder(
         viewer: widget.viewer,
@@ -453,21 +477,22 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         initialStep: saved.step,
         onSaved: _onBuilderSaved,
         draftStore: _draftStore,
+        draftId: saved.id,
       ),
     );
   }
 
-  Future<void> _discardDraft() async {
+  Future<void> _discardDraft(AutosavedQuotationDraft saved) async {
     // One mis-tap on a small red button under "Continue building"
     // must not permanently lose an in-progress quotation.
-    final who = _autosave?.draft.header.customer.trim() ?? '';
+    final who = saved.draft.header.customer.trim();
     final ok = await confirmDialog(context,
         title: 'Discard autosaved draft?',
         message: 'Discard the autosaved draft'
             '${who.isEmpty ? '' : ' for $who'}? This cannot be undone.',
         confirmLabel: 'Discard');
     if (!ok || !mounted) return;
-    _draftStore.clear(widget.viewer.name);
+    _draftStore.clear(widget.viewer.name, id: saved.id);
     setState(_reloadAutosave);
   }
 
@@ -500,8 +525,12 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         header: draft.header.copyWith(
           quotationNo: '',
           status: QuotationStatus.draft,
+          preparedBy: widget.viewer.name,
+          clearValidUntil: true,
         ),
-        hotels: draft.hotels,
+        hotels: [
+          for (final h in draft.hotels) h.copyWith(confirmationNo: ''),
+        ],
         visas: draft.visas,
         transport: draft.transport,
         services: draft.services,
@@ -719,7 +748,21 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         ),
         if (!_loading && _error == null) _kpiStrip(),
         if (!_loading && _error == null) _statusSegmented(),
-        if (_autosave != null) _continueCard(),
+        for (final saved in _allUnfinished ? _autosaves : _autosaves.take(1))
+          _continueCard(saved),
+        if (_autosaves.length > 1)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('quotation-more-unfinished'),
+              onPressed: () =>
+                  setState(() => _allUnfinished = !_allUnfinished),
+              child: Text(_allUnfinished
+                  ? 'Show only the newest unfinished quotation'
+                  : 'Show ${_autosaves.length - 1} more unfinished '
+                      'quotation${_autosaves.length == 2 ? '' : 's'}'),
+            ),
+          ),
         // The numbering explanation banner renders BELOW the table
         // (layout restructure §2.2): reference text must not consume
         // prime space above the rows on every visit.
@@ -784,6 +827,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               rows: rows,
               rowId: (r) => r.number,
               searchHint: 'Search number, customer…',
+              searchFocus: _searchFocus,
               // Layout restructure (§2.2): the row cluster is Open +
               // PDF + overflow only (Print / WhatsApp / Duplicate
               // moved into the overflow, handlers unchanged), so the
@@ -1129,7 +1173,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
 
     final tiles = [
       stat('Drafts', drafts,
-          caption: _autosave != null ? 'incl. 1 autosaved draft' : 'not sent',
+          caption: _autosaves.isEmpty
+              ? 'not sent'
+              : 'incl. ${_autosaves.length} autosaved '
+                  '${_autosaves.length == 1 ? 'draft' : 'drafts'}',
           color: cc.textSecondary,
           icon: Icons.edit_note_outlined,
           status: QuotationStatus.draft),
@@ -1194,8 +1241,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// "Continue where you left off" (Phase 2, item 9): the autosaved
   /// draft as a first-class card — type, customer, step progress,
   /// age — with Continue and Discard.
-  Widget _continueCard() {
-    final saved = _autosave!;
+  Widget _continueCard(AutosavedQuotationDraft saved) {
     final d = saved.draft;
     final titles = _stepTitles(d.type);
     final total = titles.length;
@@ -1276,11 +1322,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               ),
               const SizedBox(height: 8),
               FilledButton(
-                onPressed: _continueDraft,
+                onPressed: () => _continueDraft(saved),
                 child: const Text('Continue building'),
               ),
               TextButton(
-                onPressed: _discardDraft,
+                onPressed: () => _discardDraft(saved),
                 child: Text(
                   'Discard draft',
                   style: AppType.bodySmall(color: cc.error),
@@ -1365,6 +1411,34 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
       } catch (_) {}
       if (mounted) unawaited(_load());
     }
+  }
+
+  /// The statuses a person sets by hand; a confirmed quotation has none
+  /// of them, its invoice and payments say how far it is.
+  Future<void> _changeStatus(QuotationRow r) async {
+    final to = await showDialog<QuotationStatus>(
+      context: context,
+      builder: (d) => SimpleDialog(
+        title: Text('Status of ${r.number}'),
+        children: [
+          for (final s in QuotationStatus.lifecycle)
+            if (s != r.status)
+              SimpleDialogOption(
+                key: ValueKey('quotation-status-${s.name}'),
+                onPressed: () => Navigator.pop(d, s),
+                child: Text(s.label),
+              ),
+        ],
+      ),
+    );
+    if (to == null || !mounted) return;
+    try {
+      await widget.adapter.changeStatus(quotationNo: r.number, status: to);
+      showRootSnack('${r.number} is now ${to.label}.');
+    } on QuotationAdapterException catch (e) {
+      showRootSnack(e.message, error: true);
+    }
+    if (mounted) unawaited(_load(keepRows: true));
   }
 
   Future<void> _renderRowPdf(QuotationRow r, String mode) async {
@@ -1535,7 +1609,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
               style: OutlinedButton.styleFrom(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                textStyle: const TextStyle(fontSize: 12.5),
+                textStyle: AppType.button().copyWith(fontSize: 12.5),
               ),
             );
         void closeThen(VoidCallback act) {
@@ -1562,9 +1636,24 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          'Quotation ${r.number}',
-                          style: AppType.h2(color: cc.textPrimary),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Quotation',
+                              style: AppType.bodySmall(
+                                color: cc.textSecondary,
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                r.number,
+                                softWrap: false,
+                                style: AppType.h2(color: cc.textPrimary),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       _statusChip(r.status),
@@ -1811,6 +1900,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           }
         case 'email':
           await _emailRow(r);
+        case 'status':
+          await _changeStatus(r);
       }
     }
 
@@ -1836,6 +1927,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         itemBuilder: (_) => [
           item('open', Icons.edit_outlined, 'Open / Edit'),
           item('detail', Icons.account_tree_outlined, 'Progress and history'),
+          if (!r.status.isConfirmedFamily)
+            item('status', Icons.flag_outlined, 'Change status'),
           item('download', Icons.download_outlined, 'Download PDF',
               on: fileEnabled),
           item('print', Icons.print_outlined, 'Print PDF', on: fileEnabled),
@@ -1883,7 +1976,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 12.5),
+        textStyle: AppType.button().copyWith(fontSize: 12.5),
       ),
     );
 
@@ -1906,7 +1999,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            textStyle: const TextStyle(fontSize: 12.5),
+            textStyle: AppType.button().copyWith(fontSize: 12.5),
           ),
         ),
         const SizedBox(width: 6),
@@ -1921,7 +2014,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            textStyle: const TextStyle(fontSize: 12.5),
+            textStyle: AppType.button().copyWith(fontSize: 12.5),
           ),
         ),
         PopupMenuButton<String>(
@@ -1932,6 +2025,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           itemBuilder: (_) => [
             item('detail', Icons.account_tree_outlined,
                 'Progress and history'),
+            if (!r.status.isConfirmedFamily)
+              item('status', Icons.flag_outlined, 'Change status'),
             item('print', Icons.print_outlined, 'Print PDF',
                 on: fileEnabled),
             item('whatsapp', Icons.chat_outlined, 'Share on WhatsApp',

@@ -45,6 +45,7 @@ library;
 
 import '../../../core/utils/speed_log.dart';
 import '../../../data/document_email.dart';
+import '../../../data/safeguards_api.dart' show whatsappNumber;
 import '../widgets/send_email_dialog.dart';
 import 'dart:typed_data';
 
@@ -88,9 +89,7 @@ String quotationShareText({
 /// the hotel desk uses) it opens that chat; without one it opens
 /// WhatsApp's share picker.
 String quotationWhatsAppUrl({String? phone, required String text}) {
-  final digits = (phone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-  final intl =
-      digits.startsWith('0') ? '92${digits.substring(1)}' : digits;
+  final intl = whatsappNumber(phone ?? '');
   final base = intl.isEmpty ? 'https://wa.me/' : 'https://wa.me/$intl';
   return '$base?text=${Uri.encodeComponent(text)}';
 }

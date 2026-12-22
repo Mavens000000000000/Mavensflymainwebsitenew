@@ -63,6 +63,38 @@ class PickedRate {
   PricingBasis get basis => pricingBasis(rateBasisId(tab, basisText));
 }
 
+/// What the hotel rate [title] is for, asked when its own Rate Basis is
+/// empty: 'Per Room' or 'Per Person', null when cancelled. The quotation
+/// and the invoice both ask; until then the one counted rooms and the
+/// other people.
+Future<String?> askHotelBasis(
+        BuildContext context, String title, String price) =>
+    showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: Text('This rate does not say what $price is for. Is it per '
+            'room or per person?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          for (final w in const ['Per Room', 'Per Person'])
+            OutlinedButton(
+                key: ValueKey('hotel-basis-$w'),
+                onPressed: () => Navigator.pop(d, w),
+                child: Text(w)),
+        ],
+      ),
+    );
+
+/// The night's price of a hotel rate on a quotation line, which is always
+/// counted by nights: a rate per stay is spread over the [nights]. Null
+/// while a per-stay rate has no nights to be spread over.
+double? hotelRatePerNight(String basisText, num rate, int? nights) {
+  if (!basisText.toLowerCase().contains('stay')) return rate.toDouble();
+  return (nights ?? 0) > 0 ? rate / nights! : null;
+}
+
 /// The pricing basis a rate's "Rate Basis" wording stands for.
 String rateBasisId(String tab, String basisText) {
   final t = basisText.toLowerCase();
@@ -361,18 +393,27 @@ class _State extends ConsumerState<_Picker> {
                                                   color: cc.textSecondary)
                                               .copyWith(height: 1.2)),
                                     ]),
-                                onTap: () => Navigator.pop(
-                                    context,
-                                    PickedRate(
-                                        title: [
-                                          '${r['name'] ?? ''}'.trim(),
-                                          if (words.isNotEmpty) words,
-                                        ].join(' · '),
-                                        tab: tab.key,
-                                        basisText: basisText,
-                                        rate: rate,
-                                        currency: cur,
-                                        row: r)),
+                                onTap: () async {
+                                  final title = [
+                                    '${r['name'] ?? ''}'.trim(),
+                                    if (words.isNotEmpty) words,
+                                  ].join(' · ');
+                                  final said = tab.key == 'hotel' &&
+                                          basisText.isEmpty
+                                      ? await askHotelBasis(
+                                          context, title, '$cur $rate')
+                                      : basisText;
+                                  if (said == null || !context.mounted) return;
+                                  Navigator.pop(
+                                      context,
+                                      PickedRate(
+                                          title: title,
+                                          tab: tab.key,
+                                          basisText: said,
+                                          rate: rate,
+                                          currency: cur,
+                                          row: r));
+                                },
                               );
                             }),
           ),

@@ -58,6 +58,7 @@ import '../widgets/send_email_dialog.dart' show showSendDocumentEmail;
 import 'quotation_confirm.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
+import '../service_rate_picker.dart' show askHotelBasis, hotelRatePerNight;
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
 import 'document/document_pdf.dart';
@@ -123,6 +124,7 @@ class AdminQuotationBuilder extends StatefulWidget {
     this.confirmQuotation = confirmQuotationOnServer,
     this.onSaved,
     this.draftStore,
+    this.draftId,
     this.loadAgents = fetchQuotationAgents,
     this.dailyRate = _liveDailyRate,
     super.key,
@@ -163,6 +165,10 @@ class AdminQuotationBuilder extends StatefulWidget {
   /// Autosave store (Phase 2, item 9). Injectable for tests; defaults
   /// to the localStorage-backed store.
   final QuotationDraftStore? draftStore;
+
+  /// The unfinished quotation this builder continues; null for a new one,
+  /// which is kept beside the others and never over them.
+  final String? draftId;
 
   @override
   State<AdminQuotationBuilder> createState() => _AdminQuotationBuilderState();
@@ -217,13 +223,31 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Future<void> _loadDailyRoe() async {
     try {
       final s = await widget.dailyRate('SAR');
-      if (!mounted || _roeTouched || s.missing || s.value <= 0) return;
+      if (!mounted || _roeTouched) return;
+      if (s.missing || s.value <= 0) {
+        setState(() => _roeWarning = 'No Daily ROE is saved for today. '
+            '${_roeText()} is the built-in figure: check it before saving.');
+        return;
+      }
       setState(() {
         _roe = s.value;
+        _roeOfToday = true;
         _roeSeed++;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (mounted && !_roeTouched) {
+        setState(() => _roeWarning = 'The Daily ROE could not be read. '
+            '${_roeText()} is the built-in figure: check it before saving.');
+      }
+    }
   }
+
+  /// Where the ROE in the box came from: today's Daily ROE, or the
+  /// built-in figure with the reason why.
+  bool _roeOfToday = false;
+  String _roeWarning = '';
+  String _roeText() =>
+      _roe == _roe.roundToDouble() ? '${_roe.round()}' : '$_roe';
 
   bool _discountInvalid = false;
 
@@ -236,6 +260,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // 4-second tick serialises the draft and writes only on change,
   // so typing is never taxed and an idle tab writes nothing.
   late final QuotationDraftStore _draftStore;
+  late String _draftId = widget.draftId ??
+      'q${DateTime.now().microsecondsSinceEpoch}';
   Timer? _autosaveTimer;
   String? _lastAutosaveJson;
   DateTime? _autosavedAt;
@@ -288,15 +314,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Returns true when a write actually landed (S1-15 feedback).
   bool _autosaveTick({bool updateUi = true}) {
     if (!mounted || _saving) return false;
-    // E-1: while a restore offer is pending, the offered draft
-    // still lives in the single autosave slot. Writing the fresh
-    // (blank/new) draft now would silently destroy the very draft
-    // the banner is offering. Pause until Restore/Discard decides.
-    if (_restoreOffer != null) return false;
     final draft = _draft();
     final json = draft.toJson().toString();
     if (json == _lastAutosaveJson) return false;
-    if (_draftStore.save(widget.viewer.name, draft, step: _step)) {
+    // Opened and nothing typed yet: no draft to keep.
+    if (_lastAutosaveJson == null && json == _baselineJson) return false;
+    if (_draftStore.save(widget.viewer.name, draft,
+        step: _step, id: _draftId)) {
       _lastAutosaveJson = json;
       _autosaveUnavailable = false;
       // No setState on the dispose path — the element is defunct.
@@ -322,7 +346,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   void _finishAutosave() {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
-    _draftStore.clear(widget.viewer.name);
+    _draftStore.clear(widget.viewer.name, id: _draftId);
   }
 
   // Staged save progress (Console UX Phase 1, item 3): which stage
@@ -1051,7 +1075,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     discountValue: _discountValue,
     theme: _theme,
     language: _language,
-    preparedBy: widget.viewer.name,
+    // The person who made it stays on it, whoever saves it next.
+    preparedBy: _header.quotationNo.isNotEmpty && _header.preparedBy.isNotEmpty
+        ? _header.preparedBy
+        : widget.viewer.name,
     status: _status,
   );
 
@@ -1420,8 +1447,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
     if (!mounted || next == 'stay') return;
     if (next == 'pdf') {
-      await _exportPdf();
-      if (mounted && _status == QuotationStatus.draft) {
+      final done = await _exportPdf();
+      if (done && mounted && _status == QuotationStatus.draft) {
         _newStatus = QuotationStatus.sent;
         await _changeStatus();
       }
@@ -1810,15 +1837,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// plain-words message on failure — the old local catch
   /// double-reported with deliverPdf's own message and mislabelled
   /// a download failure as a build failure.
-  Future<void> _exportPdf() async {
+  Future<bool> _exportPdf() async {
     final messenger = ScaffoldMessenger.of(context);
-    if (_documentBlocked(messenger)) return;
-    await _runDocument(
-      () => runPdfGuarded(() async {
+    if (_documentBlocked(messenger)) return false;
+    var done = false;
+    await _runDocument(() async {
+      done = await runPdfGuarded(() async {
         final (bytes, title) = await _renderQuotationBytes();
         await deliverPdf(bytes, title);
-      }),
-    );
+      });
+    });
+    return done;
   }
 
   /// Preview PDF — renders the current draft locally and opens it in
@@ -2251,7 +2280,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           '${_header.totalPax} (${_header.adults}A / '
               '${_header.children}C / ${_header.infants}I)',
         ),
-        _summaryKv('Valid until', '3 days from the save date'),
+        _summaryKv(
+          'Valid until',
+          _header.validUntil == null
+              ? '3 days from the save date'
+              : dayOf(_header.validUntil),
+        ),
       ],
     );
   }
@@ -2388,15 +2422,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               onPressed: _saving
                   ? null
                   : () {
-                      if (_restoreOffer != null) {
-                        showRootSnack(
-                          'Restore or discard the autosaved draft '
-                          'offered above first — saving now would '
-                          'replace it.',
-                          error: true,
-                        );
-                        return;
-                      }
                       final wrote = _autosaveTick();
                       if (wrote) {
                         showRootSnack('Draft saved.');
@@ -2519,7 +2544,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           TextButton(
             onPressed: () => setState(() {
               _restoreOffer = null;
-              _draftStore.clear(widget.viewer.name);
+              _draftStore.clear(widget.viewer.name, id: offer.id);
             }),
             child: const Text('Discard'),
           ),
@@ -2551,6 +2576,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               }
               setState(() {
                 _restoreOffer = null;
+                // From here on this builder is that quotation.
+                _draftStore.clear(widget.viewer.name, id: _draftId);
+                _draftId = offer.id;
                 _applyDraft(offer.draft);
                 _step = offer.step;
                 _lastAutosaveJson = null;
@@ -3372,11 +3400,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var pickNote = '';
     var open = true;
 
-    void applyPick(MasterRow m, void Function(VoidCallback) setDlg) {
+    Future<void> applyPick(
+        MasterRow m, void Function(VoidCallback) setDlg) async {
       // QA-05: a rate per person prices by travellers, a rate per room
-      // by rooms; a rate naming no basis leaves the line's own.
-      final basis = hotelBasisOf(m.basis);
-      final rate = _masterRate(m);
+      // by rooms; a rate naming no basis asks, as on the invoice.
+      final said = m.basis.trim().isNotEmpty
+          ? m.basis
+          : await askHotelBasis(context, m.name,
+              '${rateCurrencyOf(m.currency)} ${_masterRate(m)}');
+      if (said == null || !mounted || !open) return;
+      final basis = hotelBasisOf(said);
+      final stay = said.toLowerCase().contains('stay');
+      final perNight = hotelRatePerNight(said, _masterRate(m), draft.nights);
+      final rate = perNight ?? 0;
       _withPickPrice(m, (price) {
         if (!open) return;
         setDlg(() {
@@ -3397,8 +3433,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             dlgInvalid.remove('hotel-$k-rate');
             dlgInvalid.remove('hotel-$k-bedrate');
           }
-          pickWarning = price.warning;
-          pickNote = price.note;
+          pickWarning = perNight == null
+              ? 'This rate is for the whole stay. Choose the dates first, '
+                    'then pick it again.'
+              : price.warning;
+          pickNote = stay && perNight != null
+              ? '${price.currency} ${_masterRate(m)} for the stay, spread '
+                        'over ${draft.nights} '
+                        '${draft.nights == 1 ? 'night' : 'nights'}. Pick it '
+                        'again when the dates change. ${price.note}'
+                    .trim()
+              : price.note;
           pickEpoch++;
           nameCtrl.text = m.name;
           nameCtrl.selection = TextSelection.collapsed(
@@ -5330,7 +5375,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                   ],
                 ),
-                _helperText('Per quotation — freezes on save.'),
+                if (_roeWarning.isNotEmpty && !_roeTouched)
+                  _errorText(_roeWarning),
+                _helperText('${_roeOfToday && !_roeTouched ? 'Daily ROE of '
+                    'today. ' : ''}Per quotation — freezes on save.'),
                 if (_roeInvalid)
                   _errorText(
                     'Enter the ROE as a number above 0 — e.g. 74.50. '
@@ -8211,11 +8259,13 @@ class _ActionBar extends StatelessWidget {
                 children: [
                   Icon(Icons.check_circle_outline, size: 16, color: cc.success),
                   const SizedBox(width: 6),
-                  Text(
-                    'Saved. Quotation number: $savedNumber',
-                    style: AppType.bodySmall(
-                      color: cc.success,
-                    ).copyWith(fontWeight: FontWeight.w700),
+                  Expanded(
+                    child: Text(
+                      'Saved. Quotation number: $savedNumber',
+                      style: AppType.bodySmall(
+                        color: cc.success,
+                      ).copyWith(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),

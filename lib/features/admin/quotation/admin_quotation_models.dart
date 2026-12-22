@@ -302,6 +302,7 @@ class QuotationHeader {
     String? agentOrAgency,
     String? agentCode,
     String? agentId,
+    bool clearValidUntil = false,
   }) {
     return QuotationHeader(
       clientType: clientType ?? this.clientType,
@@ -320,7 +321,7 @@ class QuotationHeader {
       takeOff: takeOff ?? this.takeOff,
       returnDate: returnDate ?? this.returnDate,
       preparedBy: preparedBy ?? this.preparedBy,
-      validUntil: validUntil ?? this.validUntil,
+      validUntil: clearValidUntil ? null : validUntil ?? this.validUntil,
       remarks: remarks ?? this.remarks,
       agentOrAgency: agentOrAgency ?? this.agentOrAgency,
       agentCode: agentCode ?? this.agentCode,
