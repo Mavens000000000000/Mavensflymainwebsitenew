@@ -584,4 +584,36 @@ void main() {
       expect(p.say('posting-picked'), '1 ticked · PKR 45,000');
     });
   });
+
+  testWidgets('the CEO\'s Delete stays after a save, also while the list is '
+      'read again or cannot be read', (t) async {
+    final p = await PostingFrame.open(t, server: _ordinary()..canDelete = true);
+    void deletes(String when) {
+      expect(p.has('posting-delete-picked'), isTrue, reason: when);
+      expect(t.widget<IconButton>(p.key('posting-delete-6')).tooltip,
+          'Delete this row', reason: when);
+    }
+
+    deletes('at the start');
+    final hold = p.server.holdBoard = Completer<void>();
+    await p.tap('posting-view-6');
+    await p.tap('posting-entry-edit');
+    await p.text('posting-entry-name', 'Test Traveller Uno');
+    await p.see('posting-entry-save-only');
+    await t.tap(p.key('posting-entry-save-only'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(p.server.rows['6']!.text('name'), 'Test Traveller Uno');
+    deletes('while the list is read');
+    p.server
+      ..holdBoard = null
+      ..failBoard = 'No connection.';
+    hold.complete();
+    await t.pumpAndSettle();
+    deletes('when the list could not be read');
+    await p.tap('posting-view-more');
+    expect(p.has('posting-full-delete'), isTrue);
+    expect(t.widget<IconButton>(p.key('posting-delete-6').last).tooltip,
+        'Delete this row');
+  });
 }
