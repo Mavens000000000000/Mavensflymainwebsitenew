@@ -654,6 +654,7 @@ class PostingBoard {
     required this.canPost,
     this.canSetDates = false,
     this.canDelete = false,
+    this.canFullImport = false,
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
@@ -666,6 +667,9 @@ class PostingBoard {
   /// Delete (owner, 22 Dec): only the CEO removes traveller rows from
   /// the Posting Center; everyone else can only set a row aside.
   final bool canDelete;
+
+  /// The Full detail import, every service from one file: the CEO alone.
+  final bool canFullImport;
 
   /// Direct customers (B2C / cash sale); empty for a login that may
   /// not post.
@@ -698,6 +702,7 @@ class PostingBoard {
         ],
         agents: agents,
         batches: batches,
+        canFullImport: canFullImport,
         services: services,
         canImport: canImport,
         canPost: canPost,
@@ -1457,6 +1462,7 @@ class HttpServicePostingApi implements PricedPostingApi {
       canPost: m['canPost'] == true,
       canSetDates: m['canSetDates'] == true,
       canDelete: m['canDelete'] == true,
+      canFullImport: m['canFullImport'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
