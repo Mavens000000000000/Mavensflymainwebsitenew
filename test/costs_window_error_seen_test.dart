@@ -26,6 +26,7 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/cost_register.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
@@ -230,10 +231,9 @@ void main() {
 
       final error = find.byKey(const ValueKey('cost-error'));
       expect(error, findsOneWidget, reason: '$w: the refusal is not told');
-      expect(
-        t.widget<Text>(error).data,
-        'Nothing was posted. Check your connection and try again.',
-      );
+      // Since the vendor-balance repair the window says that the ledger
+      // refused, not that the connection failed.
+      expect(t.widget<Text>(error).data, ledgerRefusedWords());
       final box = t.getRect(error);
       expect(
         box.bottom,
