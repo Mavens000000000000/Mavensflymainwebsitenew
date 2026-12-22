@@ -899,7 +899,7 @@ String? _partWithoutRupees(String part) {
   if (s == part) return part;
   s = s
       .replaceAll(RegExp(r'\(\s*\)'), '')
-      .replaceAll(RegExp(r'\s*=\s*(?=[).,;—]|$)'), '')
+      .replaceAll(RegExp(r'\s*=(?=\s*(?:[).,;—]|$))'), '')
       .replaceAll(RegExp(r'—\s*(?=—)|^[\s—/=]+|[\s—/=]+$'), '')
       .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
       .replaceAllMapped(RegExp(r' +([).,;])'), (m) => m[1]!)
@@ -936,12 +936,12 @@ final _rupees = RegExp('(?:\\bat\\s+|@\\s*)?$_rupeeFigure'
 
 /// "SAR 620 at 77", "SAR 400 at ROE 77.5", "SAR 100 received at 77".
 final _amountAtRate = RegExp(
-    '(\\b[A-Z]{3}\\s?$_figure(?:\\s+[a-z]+){0,3})\\s+at\\s+'
+    '(\\b[A-Z]{3}\\s?$_figure(?:\\s+(?:received|paid|billed|booked))?)\\s+at\\s+'
     '(?:(?:the\\s+)?(?:ROE|rate)(?:\\s+of)?\\s+)?$_figure$_ends');
 
 /// "at ROE 77", "ROE 77", "@ 77", wherever they stand.
 final _rateAlone =
-    RegExp('(?:\\bat\\s+)?\\bROE\\s*:?\\s*$_figure|@\\s*$_figure');
+    RegExp('(?:\\bat\\s+)?\\bROE\\s*:?\\s*$_figure|@\\s*$_figure$_ends');
 
 /// "cleared at the invoice rate 75".
 final _invoiceRate = RegExp('(\\binvoice rate)\\s+$_figure');

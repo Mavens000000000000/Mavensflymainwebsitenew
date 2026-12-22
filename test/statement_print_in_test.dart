@@ -397,6 +397,25 @@ void main() {
           'Rooms, SAR 620, paid');
       expect(strip('SAR 620 at Rs 77 per SAR 1'), 'SAR 620');
       expect(strip('Rs. 1,500 courier fee'), 'courier fee');
+      expect(strip('Rooms @ 77, SAR 620'), 'Rooms, SAR 620');
+    });
+
+    test('an hour, a day or a place typed after "at" or "@" is no rate', () {
+      for (final kept in [
+        'SAR 200 each at 4, 5 and 6 Jan',
+        'SAR 300 pickup at 10, Makkah',
+        'Pickup @ 14:00 from Jeddah Airport',
+        'Check-in @ 3 pm, SAR 620',
+      ]) {
+        expect(strip(kept), kept);
+      }
+    });
+
+    test('the dash after a cost keeps its space', () {
+      expect(
+          strip('Cost of invoice MF-INV-1 — Hotel — SAR 1,000 at 75 = '
+              'PKR 75,000 — Line 1: Hotel'),
+          'Cost of invoice MF-INV-1 — Hotel — SAR 1,000 — Line 1: Hotel');
     });
 
     test('a fact that is only a rate or only rupees goes with its label; '
