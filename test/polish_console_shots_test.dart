@@ -61,6 +61,8 @@ import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/staff_access_problem.dart';
+import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
+import 'package:mavensfly/features/admin/widgets/admin_topbar.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 import 'package:mavensfly/features/admin/widgets/console_components.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
@@ -541,6 +543,66 @@ Widget _section(Widget body,
         List<InvoiceDoc> invoices = const []}) =>
     _app(Scaffold(body: body), me: me, bookings: bookings, invoices: invoices);
 
+/// Presses [label] in the console's menu: the fixed rail on a laptop,
+/// the drawer on a phone (opened first). A row further down the menu is
+/// scrolled to; a row in a folded group (a long menu starts with FINANCE
+/// folded) is reached by opening its [group] from the heading, as a
+/// clerk does.
+Future<void> _openFromMenu(WidgetTester t, String label,
+    {String? group}) async {
+  if (find.byType(AdminSidebar).evaluate().isEmpty) {
+    await t.tap(find.byTooltip('Open navigation'));
+    await _settle(t);
+  }
+  final menu = find.byType(AdminSidebar);
+  final list = find.descendant(of: menu, matching: find.byType(Scrollable));
+  String menuWords() => t
+      .widgetList<Text>(find.descendant(of: menu, matching: find.byType(Text)))
+      .map((x) => x.data)
+      .join(', ');
+  Future<void> scrollTo(Finder f) async {
+    final atFirst = menuWords();
+    final seen = <String>{};
+    if (f.evaluate().isEmpty && list.evaluate().isNotEmpty) {
+      t.state<ScrollableState>(list.first).position.jumpTo(0);
+      await t.pump();
+    }
+    for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+      if (list.evaluate().isEmpty) break;
+      seen.add(menuWords());
+      await t.drag(list.first, const Offset(0, -120), warnIfMissed: false);
+      await t.pump();
+    }
+    expect(f, findsWidgets,
+        reason: 'not in the menu. At first it held: $atFirst. While '
+            'scrolling: ${seen.join(' | ')}. At the end: ${menuWords()}');
+    await t.ensureVisible(f.first);
+    await _settle(t);
+  }
+
+  final row = find.descendant(of: menu, matching: find.text(label));
+  if (row.evaluate().isEmpty && group != null) {
+    final heading = find.descendant(of: menu, matching: find.text(group));
+    await scrollTo(heading);
+    if (row.evaluate().isEmpty) {
+      await t.tap(heading.first);
+      await _settle(t);
+    }
+  }
+  await scrollTo(row);
+  await t.tap(row.first);
+  await _settle(t);
+}
+
+/// The Journal Entry page's narration box.
+Finder get _narration => find.byWidgetPredicate((w) =>
+    w is TextField &&
+    (w.decoration?.labelText ?? '').startsWith('Narration'));
+
+/// The title the top bar shows: the open screen's name.
+String _pageTitle(WidgetTester t) =>
+    t.widget<AdminTopBar>(find.byType(AdminTopBar)).title;
+
 /// Opens [open] from a button on an empty page, so a dialog can be
 /// photographed on its own.
 Future<void> _openDialog(WidgetTester t, double width, double height,
@@ -830,6 +892,75 @@ void main() {
         expect(find.textContaining('You are offline'), findsOneWidget);
         await _shot(t, 'offline-bar', w);
         _check(t, 'offline-bar-$w');
+      });
+    }
+
+    // Release 23 review, major 1: on a phone the menu was dead once a
+    // narration was typed in Journal Entry, because the close meant for
+    // the drawer closed "Leave without saving?" in the same moment it
+    // opened. The drawer closes first now and the question stands:
+    // Cancel keeps the page and the text, Leave goes. "Switch
+    // department" in the same menu asks too. On a laptop the fixed
+    // menu behaves the same.
+    for (final w in [390.0, 1366.0]) {
+      testWidgets('a typed Journal Entry asks before the menu leaves it, '
+          'and before Switch department, at $w', (t) async {
+        _window(t, w, w > 600 ? 650 : 664);
+        portalWorkspace.value = Workspace.finance;
+        await t.pumpWidget(_app(const AdminDashboard()));
+        await _settle(t);
+        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
+        expect(_narration, findsOneWidget);
+
+        Future<void> type() async {
+          await t.ensureVisible(_narration);
+          await t.enterText(_narration, 'ZZ rent of December');
+          await _settle(t);
+        }
+
+        // The question comes, and stays until it is answered.
+        await type();
+        await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
+        expect(find.text('Leave without saving?'), findsOneWidget);
+        expect(find.byType(Drawer), findsNothing,
+            reason: 'the drawer is closed before the question is asked');
+        await _shot(t, 'journal-leave-question', w);
+        // Cancel: the page and the typed text are still there.
+        await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await _settle(t);
+        expect(find.text('Leave without saving?'), findsNothing);
+        expect(find.text('ZZ rent of December'), findsOneWidget);
+        expect(_pageTitle(t), 'Journal Entry');
+        // Leave: Vouchers opens and the text is gone.
+        await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
+        expect(find.text('Leave without saving?'), findsOneWidget);
+        await t.tap(find.widgetWithText(FilledButton, 'Leave'));
+        await _settle(t);
+        expect(find.text('Leave without saving?'), findsNothing);
+        expect(_pageTitle(t), 'Vouchers');
+        expect(find.text('ZZ rent of December'), findsNothing);
+        // An untouched journal goes without a question.
+        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
+        expect(_pageTitle(t), 'Journal Entry');
+        await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
+        expect(find.text('Leave without saving?'), findsNothing);
+        expect(_pageTitle(t), 'Vouchers');
+
+        // Switch department asks the same question.
+        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
+        await type();
+        await _openFromMenu(t, 'Switch department');
+        expect(find.text('Leave without saving?'), findsOneWidget);
+        await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+        await _settle(t);
+        expect(find.byType(DepartmentChooser), findsNothing);
+        expect(find.text('ZZ rent of December'), findsOneWidget);
+        await _openFromMenu(t, 'Switch department');
+        await t.tap(find.widgetWithText(FilledButton, 'Leave'));
+        await _settle(t);
+        expect(find.byType(DepartmentChooser), findsOneWidget);
+        expect(find.text('ZZ rent of December'), findsNothing);
+        _check(t, 'journal-leave-$w');
       });
     }
   });

@@ -5229,6 +5229,15 @@ Future<String?> showPartyDialog(
   }
 }
 
+/// One ledger row's words: the voucher's name, then what the entry says.
+/// A cost bill's own words begin with that name ("Vendor bill MF-…"), so
+/// it is not said twice (release 23 review, minor 4c).
+String ledgerRowWords(String voucher, String said) {
+  if (said.isEmpty) return voucher;
+  if (said.toLowerCase().startsWith(voucher.toLowerCase())) return said;
+  return '$voucher — $said';
+}
+
 /// Full ledger statement of one party with running balance + aging.
 class _PartyStatementDialog extends ConsumerWidget {
   const _PartyStatementDialog({required this.party});
@@ -5272,8 +5281,7 @@ class _PartyStatementDialog extends ConsumerWidget {
       // while this on-screen ledger called it "Vendor Payment".
       List<String> row(String said) => [
             _d(t.date),
-            '${statementVoucherLabel(party, t)}'
-                '${said.isEmpty ? '' : ' — $said'}',
+            ledgerRowWords(statementVoucherLabel(party, t), said),
             signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
             _n.format(running),
           ];

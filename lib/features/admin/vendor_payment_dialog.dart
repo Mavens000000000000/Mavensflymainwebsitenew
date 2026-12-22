@@ -634,11 +634,17 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                     Text('No payment yet.',
                         style: AppType.bodySmall(color: cc.textTertiary)),
                   for (final p in b.shares)
+                    // Only what is known: an older payment may have no
+                    // number and no name, and "· · by" said nothing.
                     Text(
-                        '${_day(p.date)} · ${p.payGroup} · '
-                        '${b.foreign ? '${p.currency} ${_amt(p.amountFx)} at ROE ${p.fxRate} = ' : ''}'
-                        '${moneyPkr(p.amountPkr)} · by ${p.createdBy}'
-                        '${p.approved ? '' : ' · awaiting approval'}',
+                        [
+                          _day(p.date),
+                          p.payGroup,
+                          '${b.foreign ? '${p.currency} ${_amt(p.amountFx)} at ROE ${p.fxRate} = ' : ''}'
+                              '${moneyPkr(p.amountPkr)}',
+                          if (p.createdBy.isNotEmpty) 'by ${p.createdBy}',
+                          if (!p.approved) 'awaiting approval',
+                        ].where((x) => x.isNotEmpty).join(' · '),
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   if (b.earlier > 0)
                     Text(

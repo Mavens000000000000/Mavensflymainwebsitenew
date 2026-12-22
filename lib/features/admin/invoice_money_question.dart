@@ -36,7 +36,10 @@ class InvoiceMoneyQuestion extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = AppType.bodySmall(color: cc.textSecondary);
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      // 16 px from the edges: on a normal phone (390 x 664, text 1.0)
+      // the whole question, its two receipts, both answers and Back
+      // then stand in sight without scrolling.
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: Semantics(
@@ -49,7 +52,7 @@ class InvoiceMoneyQuestion extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Row(children: [
                   Container(
                     padding: const EdgeInsets.all(6),
@@ -68,63 +71,66 @@ class InvoiceMoneyQuestion extends StatelessWidget {
                   ),
                 ]),
               ),
+              // The question, the receipts, both answers with their
+              // explanations and the way back are ONE scroll view. As a
+              // fixed block under a scrolling question, the answers took
+              // the whole of a phone with larger text and the question
+              // got nothing, and with a long agency name "Back to the
+              // invoice" could not be reached (release 23 review, minor 3).
               Flexible(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(money.lead, style: AppType.body()),
-                      const SizedBox(height: AppSpace.smd),
+                      const SizedBox(height: AppSpace.sm),
                       _Received(money: money),
                       for (final n in money.notes) ...[
                         const SizedBox(height: AppSpace.sm),
                         Text(n, style: words),
                       ],
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        key: const ValueKey('invoice-money-move'),
+                        autofocus: money.mayMove,
+                        style: FilledButton.styleFrom(
+                            backgroundColor: cc.ink800,
+                            foregroundColor: cc.onAccent),
+                        onPressed: money.mayMove
+                            ? () => Navigator.pop(
+                                context, InvoiceMoneyAnswer.move)
+                            : null,
+                        child:
+                            Text(money.moveLabel, textAlign: TextAlign.center),
+                      ),
+                      const SizedBox(height: AppSpace.xs2),
+                      Text(money.moveWords(doc), style: words),
+                      const SizedBox(height: AppSpace.sm),
+                      OutlinedButton(
+                        key: const ValueKey('invoice-money-leave'),
+                        onPressed: money.cannotLeave.isEmpty
+                            ? () => Navigator.pop(
+                                context, InvoiceMoneyAnswer.leave)
+                            : null,
+                        child: Text(money.leaveLabel,
+                            textAlign: TextAlign.center),
+                      ),
+                      const SizedBox(height: AppSpace.xs2),
+                      Text(money.leaveWords(doc), style: words),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          key: const ValueKey('invoice-money-back'),
+                          style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 36),
+                              visualDensity: VisualDensity.compact),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Back to the invoice'),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton(
-                      key: const ValueKey('invoice-money-move'),
-                      autofocus: money.mayMove,
-                      style: FilledButton.styleFrom(
-                          backgroundColor: cc.ink800,
-                          foregroundColor: cc.onAccent),
-                      onPressed: money.mayMove
-                          ? () =>
-                              Navigator.pop(context, InvoiceMoneyAnswer.move)
-                          : null,
-                      child: Text(money.moveLabel, textAlign: TextAlign.center),
-                    ),
-                    const SizedBox(height: AppSpace.xs2),
-                    Text(money.moveWords(doc), style: words),
-                    const SizedBox(height: AppSpace.smd),
-                    OutlinedButton(
-                      key: const ValueKey('invoice-money-leave'),
-                      onPressed: money.cannotLeave.isEmpty
-                          ? () =>
-                              Navigator.pop(context, InvoiceMoneyAnswer.leave)
-                          : null,
-                      child:
-                          Text(money.leaveLabel, textAlign: TextAlign.center),
-                    ),
-                    const SizedBox(height: AppSpace.xs2),
-                    Text(money.leaveWords(doc), style: words),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        key: const ValueKey('invoice-money-back'),
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Back to the invoice'),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -143,7 +149,7 @@ class _Received extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget line(String number, String about, num amountPkr) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(
@@ -163,7 +169,7 @@ class _Received extends StatelessWidget {
           ]),
         );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: BoxDecoration(
         color: cc.mist.withValues(alpha: .5),
         borderRadius: BorderRadius.circular(AppRadius.sm),

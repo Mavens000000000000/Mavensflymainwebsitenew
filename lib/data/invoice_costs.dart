@@ -1139,10 +1139,14 @@ FinTxn buildCostBill({
   num fxAmount = 0,
   double fxRate = 1,
   String invoiceId = '',
+  String replacesRef = '',
 }) =>
     FinTxn(
       voucher: VoucherType.bill,
       date: now,
+      // Set when the cost takes the place of one whose removal still waits
+      // for an approver: the two are then settled together.
+      replacesRef: replacesRef,
       debitAccountId: cosAccountFor(service),
       creditAccountId: kAccountsPayableId,
       amountPkr: amountPkr,

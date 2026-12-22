@@ -491,7 +491,11 @@ class _FxConvertState extends ConsumerState<FxConvert> {
               ]),
           ],
           _currency == 'PKR'
-              ? SizedBox(width: 150, child: _currencyBox(codes))
+              // In a row: it takes the width of the form, or a form that
+              // centres what is narrower moves all of these boxes in.
+              ? Row(children: [
+                  SizedBox(width: 150, child: _currencyBox(codes)),
+                ])
               : _foreign(codes),
           if (_currency != 'PKR')
             Padding(

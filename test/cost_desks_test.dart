@@ -64,6 +64,13 @@ void main() {
       buildCostBill(
           invoice: _invoice,
           n: nextCostNumber(_number, desk.list),
+          // As the costs window does: a cost entered on a line whose
+          // removal still waits takes that cost's place, and says so.
+          replacesRef: onLine
+              ? costAwaitingRemovalOn(_number, line, _services[line], desk.list)
+                      ?.refNo ??
+                  ''
+              : '',
           vendorId: 'VE-1',
           vendorName: 'ZZ Test Desk',
           service: _services[line],
