@@ -1391,26 +1391,29 @@ class _InvoiceDetailDialogState
               for (final item in doc.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(withCityNames(item.title),
-                            style: AppType.bodySmall().copyWith(
-                                color: cc.textPrimary))),
-                    Text(
-                        // A line priced in SAR says its SAR price: its
-                        // rupees are qty × SAR × rate, rounded once.
-                        doc.isForeign && item.unitFx > 0
-                            ? '${item.qty} × ${doc.currency} '
-                                '${MoneyFormat().format(item.unitFx)}'
-                                '  =  ${formatPkr(item.totalPkr)}'
-                            : '${item.qty} × ${formatPkr(item.unitPkr)}'
-                                '  =  ${formatPkr(item.totalPkr)}',
-                        softWrap: false,
-                        style: AppType.bodySmall().copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
-                  ]),
+                  // Title and price side by side; on a phone the price
+                  // (never broken across lines) sits under the title,
+                  // where at 320 it overflowed the row.
+                  child: _lineItem(
+                      Text(withCityNames(item.title),
+                          style: AppType.bodySmall()
+                              .copyWith(color: cc.textPrimary)),
+                      Text(
+                          // A line priced in SAR says its SAR price: its
+                          // rupees are qty × SAR × rate, rounded once.
+                          doc.isForeign && item.unitFx > 0
+                              ? '${item.qty} × ${doc.currency} '
+                                  '${MoneyFormat().format(item.unitFx)}'
+                                  '  =  ${formatPkr(item.totalPkr)}'
+                              : '${item.qty} × ${formatPkr(item.unitPkr)}'
+                                  '  =  ${formatPkr(item.totalPkr)}',
+                          key: ValueKey('invoice-line-price-${item.title}'),
+                          softWrap: false,
+                          style: AppType.bodySmall().copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                      compact: context.isCompact),
                 ),
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
@@ -1934,6 +1937,20 @@ class _InvoiceDetailDialogState
       ],
     );
   }
+
+  /// One line item: [title] with [price] beside it, or under it on a
+  /// phone ([compact]).
+  Widget _lineItem(Widget title, Widget price, {required bool compact}) =>
+      compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                Align(alignment: Alignment.centerRight, child: price),
+              ],
+            )
+          : Row(children: [Expanded(child: title), price]);
 
   Widget _totalRow(String label, num amount,
       {bool bold = false, Color? color}) {
