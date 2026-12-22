@@ -320,17 +320,27 @@ class _State extends ConsumerState<PostToAccountDialog> {
   }
 
   /// Rows that came back from one invoice still have its Description.
-  late final _description =
-      TextEditingController(text: _shared((r) => r.description));
+  late final String _sharedDescription = _shared((r) => r.description);
+  late final _description = TextEditingController(text: _sharedDescription);
   String _agentId = '';
   String _allVendor = '';
   bool _tried = false;
 
-  /// How many rows are on their way to the server, 0 while none are.
+  /// How many rows are on their way to the server, 0 while none are, and
+  /// whether any ever were.
   int _sending = 0;
+  bool _sent = false;
 
-  /// Why the last press of Post was refused.
+  /// Why the last press of Post was refused, or did not post every row.
   String _refused = '';
+
+  /// What this window has posted so far, and how many of its rows somebody
+  /// deleted meanwhile.
+  PostingOutcome? _done;
+  int _gone = 0;
+
+  /// The server takes this many rows in one posting.
+  static const _most = 200;
 
   /// What Apply to all rows did last, and what Undo left alone.
   _Applied? _applied;
@@ -846,30 +856,206 @@ class _State extends ConsumerState<PostToAccountDialog> {
     if (send == null) return Navigator.pop(context, ask);
     setState(() {
       _sending = ask.ids.length;
+      _sent = true;
       _refused = '';
     });
     try {
-      final r = await send(ask);
-      if (!mounted) return;
-      final posted = r.postings.fold<int>(0, (n, p) => n + p.rows) + r.already;
-      final refused = r.blocked.length + r.failed.length;
-      Navigator.pop(
-          context,
-          PostWindowResult(
-              done: r,
-              held: _lines.length - ask.ids.length + refused,
-              gone: ask.ids.length - posted - refused,
-              tried: true));
-      return;
+      await _answered(ask, await send(ask));
     } on PostingFailure catch (e) {
-      _refused = '${e.message} Everything typed is still here.';
+      if (e.unanswered) {
+        await _unanswered(ask);
+      } else {
+        _refused = '${e.message} $_kept';
+      }
     } catch (e, trace) {
       // Nothing the server said. The window must not stay locked.
       FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
-      _refused = 'That did not work. Everything typed is still here. Try '
-          'again.';
+      _refused = 'That did not work. $_kept Try again.';
     }
     if (mounted) setState(() => _sending = 0);
+  }
+
+  static const _kept = 'Everything typed is still here.';
+
+  /// The server has said what it did with the rows of [ask]. All of them
+  /// posted: the window has done its work. The ones it did not take stay
+  /// here, with what was typed for them and why.
+  Future<void> _answered(PostingRequest ask, PostingOutcome r) async {
+    final refused = r.blocked.length + r.failed.length;
+    final posted = r.postings.fold<int>(0, (n, p) => n + p.rows) + r.already;
+    final gone = ask.ids.length - posted - refused;
+    final before = _lines.length;
+    _count(r);
+    if (posted + gone > 0) {
+      // Which ones they are the answer does not say, but the list does.
+      final board = refused == 0 ? null : await widget.refresh?.call();
+      if (!mounted) return;
+      if (board == null) {
+        _gone += gone;
+        return _close(away: posted + gone);
+      }
+      _leaves(board);
+    }
+    final left = _left(ask);
+    if (left == 0) return _close();
+    final why = _whyNot(r).join('\n');
+    _refused = _lines.length < before
+        ? '${_rows(left)} not posted. $why'
+        : 'Nothing was posted. $why\n$_kept';
+  }
+
+  /// How many of the rows that were sent are still here.
+  int _left(PostingRequest ask) =>
+      _lines.where((l) => ask.ids.contains(l.id)).length;
+
+  /// No answer came, so nobody knows whether it was posted: the list does.
+  Future<void> _unanswered(PostingRequest ask) async {
+    final board = await widget.refresh?.call();
+    if (!mounted) return;
+    const again = 'Press Post again: nothing is charged twice.';
+    if (board == null) {
+      _refused = 'No answer came, and the list cannot be read either. It may '
+          'have been posted all the same. $_kept $again';
+      return;
+    }
+    final posted = _leaves(board), left = _left(ask);
+    _count(PostingOutcome(postings: _postingsOf(posted), already: 0));
+    if (left == 0) return _close();
+    _refused = posted.isEmpty
+        ? 'No answer came, and nothing is posted so far. $_kept Wait a '
+            'moment and press Post again: nothing is charged twice.'
+        : 'No answer came. ${_rows(left)} not posted so far. $again';
+  }
+
+  /// Adds [r] to what this window has posted.
+  void _count(PostingOutcome r) => _done = PostingOutcome(
+      postings: [...?_done?.postings, ...r.postings],
+      already: (_done?.already ?? 0) + r.already,
+      blocked: r.blocked,
+      failed: r.failed);
+
+  /// The rows that are posted on [board] now, or are no longer there, leave
+  /// the window. Hands back the posted ones.
+  List<PostingRow> _leaves(PostingBoard board) {
+    final now = {for (final r in board.rows) r.id: r};
+    final away = [
+      for (final l in _lines)
+        if (now[l.id]?.posted ?? true) l,
+    ];
+    setState(() => _lines.removeWhere(away.contains));
+    if (_applied case final done?) {
+      _applied = (
+        words: done.words,
+        top: done.top,
+        rows: [
+          for (final x in done.rows)
+            if (!away.contains(x.line)) x,
+        ],
+      );
+    }
+    // Their boxes are on the screen until the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final l in away) {
+        l.dispose();
+      }
+    });
+    final posted = [for (final l in away) ?now[l.id]];
+    _gone += away.length - posted.length;
+    return posted;
+  }
+
+  /// [rows] that turned out to be posted, as the answer would have said it.
+  static List<PostingDone> _postingsOf(List<PostingRow> rows) {
+    final by = <String, List<PostingRow>>{};
+    for (final r in rows) {
+      (by[r.invoice] ??= []).add(r);
+    }
+    num sum(List<PostingRow> all, num Function(PostingRow r) of) =>
+        money2(all.fold<num>(0, (a, r) => a + of(r)));
+    return [
+      for (final e in by.entries)
+        PostingDone(e.value.first.postingRef, e.key, e.value.first.agentName,
+            e.value.length, sum(e.value, (r) => r.salePkr),
+            costPkr: sum(e.value, (r) => r.costPkr)),
+    ];
+  }
+
+  /// Each reason once, with whose it is: "Traveller One, Traveller Two:
+  /// Rate required."
+  static List<String> _whyNot(PostingOutcome r) {
+    const most = 3;
+    final by = <String, List<String>>{};
+    for (final b in r.blocked) {
+      (by[b.reason] ??= []).add(b.name);
+    }
+    for (final why in r.failed) {
+      (by[why] ??= []).add('');
+    }
+    String who(List<String> names) {
+      final said = [
+        for (final n in names)
+          if (n.isNotEmpty) n,
+      ];
+      if (said.length < names.length) return _rows(names.length);
+      return '${said.take(most).join(', ')}'
+          '${said.length > most ? ' and ${said.length - most} more' : ''}';
+    }
+
+    return [
+      for (final e in by.entries.take(most))
+        '${who(e.value)}: ${e.key}${e.key.endsWith('.') ? '' : '.'}',
+      if (by.length > most)
+        'And ${_rows([
+              for (final e in by.entries.skip(most)) ...e.value
+            ].length)} for other reasons.',
+    ];
+  }
+
+  // ── Out of the window ────────────────────────────────────────────────
+
+  /// Hands the page what was done. [away]: rows still in the list here that
+  /// are not unposted any more.
+  void _close({int away = 0}) => Navigator.pop(
+      context,
+      widget.send == null
+          ? null
+          : PostWindowResult(
+              done: _done,
+              held: _lines.length - away,
+              gone: _gone,
+              tried: _sent));
+
+  /// Something was typed here that is lost with the window.
+  bool get _typed =>
+      _description.text.trim() != _sharedDescription ||
+      _departure != _sharedDeparture ||
+      _return != _sharedReturn ||
+      _rate.figure > 0 ||
+      _cost.figure > 0 ||
+      _lines.any((l) =>
+          l.rate.touched ||
+          l.cost.touched ||
+          l.vendorId != l.row.costVendorId);
+
+  /// Cancel, or the back key: not while an answer is awaited, and not
+  /// without a word when something was typed.
+  Future<void> _leave() async {
+    if (_sending > 0) return;
+    if (_typed) {
+      final sure = await _ask(
+          'post-leave',
+          'Close without posting?',
+          'What you typed in this window is lost.',
+          no: 'Go back',
+          yes: 'Close without posting');
+      if (sure != true || !mounted) return;
+    }
+    // A press that posted nothing has said so here already.
+    if (_done case final done?
+        when done.postings.isEmpty && done.already == 0) {
+      _done = null;
+    }
+    _close();
   }
 
   PostingRequest _request(List<_Line> ok) {
@@ -957,6 +1143,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   bool get _phone => MediaQuery.sizeOf(context).width < 700;
 
+  /// What is on its way is what stands here: while the answer is awaited
+  /// no box takes a press or a key.
+  Widget _locked(Widget boxes) => ExcludeFocus(
+      excluding: _sending > 0,
+      child: AbsorbPointer(absorbing: _sending > 0, child: boxes));
+
   @override
   Widget build(BuildContext context) {
     // On a phone the window is the whole screen. The boxes and the entries
@@ -1032,11 +1224,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
     ];
     final cancel = TextButton(
         key: const ValueKey('post-cancel'),
-        onPressed: _sending > 0 ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'));
+        onPressed: _sending > 0 ? null : _leave,
+        child: Text(_done == null ? 'Cancel' : 'Close'));
     final post = FilledButton.icon(
       key: const ValueKey('post-confirm'),
-      onPressed: _sending > 0 ? null : () => _submit(ok),
+      onPressed:
+          _sending > 0 || ok.length > _most ? null : () => _submit(ok),
       icon: const Icon(Icons.point_of_sale_outlined, size: 18),
       label: Text(_sending > 0
           ? 'Posting $_sending…'
@@ -1047,7 +1240,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
     // One long row, the whole width of the popup (owner, 21 Dec): extra
     // information about this invoice, so it is not only the names that
     // go. Optional.
-    final description = SizedBox(
+    final description = _locked(SizedBox(
       width: double.infinity,
       child: TextField(
         key: const ValueKey('post-description'),
@@ -1064,7 +1257,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
           counterText: '',
         ),
       ),
-    );
+    ));
     // What keeps the button from posting, beside it: its own box may be
     // scrolled out of sight.
     final wrong = TravelDatesEditor.problem(_departure, _return);
@@ -1075,7 +1268,26 @@ class _State extends ConsumerState<PostToAccountDialog> {
               style: AppType.bodySmall(color: cc.error)
                   .copyWith(fontWeight: FontWeight.w600)),
         );
+    final tooMany = _lines.where((l) => !l.row.failed).length - _most;
     final stops = [
+      // Said at the opening, before a rate is typed.
+      if (tooMany > 0)
+        stop(
+            'post-most',
+            'At most $_most rows go in one posting and ${_most + tooMany} are '
+                'ticked here. Close this window and untick $tooMany, then '
+                'post ${tooMany == 1 ? 'it' : 'them'} after these.'),
+      if (_done?.postings case final went? when went.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+              'Posted: ${[
+                for (final p in went) '${p.rows} to ${p.agent} on ${p.invoice}',
+              ].join('; ')}.',
+              key: const ValueKey('post-went'),
+              style: AppType.bodySmall(color: cc.success)
+                  .copyWith(fontWeight: FontWeight.w600)),
+        ),
       if (_refused.isNotEmpty) stop('post-refused', _refused),
       if (_tried)
         if (_notApplied case final why when why.isNotEmpty)
@@ -1169,8 +1381,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
                   ]),
                 ]),
     );
-    final content = Column(children: [Expanded(child: page), foot]);
-    return phone
+    final content = Column(children: [Expanded(child: _locked(page)), foot]);
+    final window = phone
         ? Dialog(
             insetPadding: EdgeInsets.zero,
             // At once over the keyboard, or the box that is typed in would
@@ -1188,6 +1400,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
               child: content,
             ),
           );
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (gone, _) {
+          if (!gone) unawaited(_leave());
+        },
+        child: window);
   }
 
   // ── The top of the window ────────────────────────────────────────────
@@ -1612,9 +1830,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
   /// The travelling dates of the ticked visas: how many of them have
   /// none, and what becomes of a date picked here.
   Widget _dates(bool phone) {
-    final n = widget.rows.length;
+    final n = _lines.length;
     final left = [
-      for (final r in widget.rows)
+      for (final _Line(row: r) in _lines)
         (
           departure: _after(
               r.shown('travelDate'), _departure, _sharedDeparture),
