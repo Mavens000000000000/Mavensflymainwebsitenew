@@ -569,6 +569,26 @@ void main() {
       expect(sent.workings.rates['1'].toString(), 'perRoomNight PKR 30000');
     });
 
+    testWidgets('of a visa sends its rupees, and no riyals behind them',
+        (t) async {
+      final d = await PostingDesk.open(t, [
+        for (final i in [1, 2]) visaRow('$i', 'Test Traveller $i',
+            back: true, sale: 0),
+      ], visas: true);
+      await d.tap('posting-view-unallocated');
+      await d.post();
+      await d.tap('post-agent-false');
+      await d.press('Test Agent One');
+      await d.header(rate: 470);
+      await d.tap('post-apply-all');
+      await d.tap('post-rate-switch-1');
+      await d.text('post-rate-1', '30000');
+      expect(d.say('post-total'), 'PKR 66,190', reason: '30,000 + 470 × 77');
+      final sent = await d.confirm();
+      expect(sent.rates, {'1': 30000, '2': 36190});
+      expect(sent.rateFx.keys, ['2']);
+    });
+
     testWidgets('keeps the currency and the rate it was typed in when the top '
         'is changed', (t) async {
       final d = await PostingDesk.open(t, _stays(2),

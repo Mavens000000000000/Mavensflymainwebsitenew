@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/format.dart' show parseAmount;
 import 'package:mavensfly/data/invoice_costs.dart' show ServiceCostLink;
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -210,6 +211,40 @@ void main() {
     await f.costPer('Per room / night');
     expect(sum(), 'PKR 36,190 per room per night × 1 room × 10 nights = '
         'PKR 361,900');
+  });
+
+  // The deliberate fault "factor upside down" passed every test there was
+  // (screens 18 c): they all sold in the way they bought.
+  testWidgets('"Use as hotel rate" turns the price into the way it is sold',
+      (t) async {
+    final f = await _Form.open(t, _laptop);
+    String rate() => t
+        .widget<TextField>(find.descendant(
+            of: f.key('svc-rate'),
+            matching: find.byType(TextField),
+            matchRoot: true))
+        .controller!
+        .text;
+    await f.sellPer('Per person / night');
+    await f.costPer('Per room / night');
+    await f.cost();
+    await t.ensureVisible(f.key('svc-pricing-apply'));
+    await t.tap(f.key('svc-pricing-apply'));
+    await t.pumpAndSettle();
+    // 36,190 a room and night x 150 = 5,428,500 for the stay, shared over
+    // 60 persons x 10 nights = 9,047.50.
+    expect(parseAmount(rate()), 9047.5);
+
+    // And the other way round: 1,000 a person and night is 600,000 for the
+    // stay, over 15 rooms x 10 nights = 4,000.
+    await f.sellPer('Per room / night');
+    await f.costPer('Per person / night');
+    await f.type('svc-pRate', '1');
+    await f.type('svc-pCost', '1000');
+    await t.ensureVisible(f.key('svc-pricing-apply'));
+    await t.tap(f.key('svc-pricing-apply'));
+    await t.pumpAndSettle();
+    expect(parseAmount(rate()), 4000);
   });
 
   testWidgets('each row of buttons says whose price it is', (t) async {
