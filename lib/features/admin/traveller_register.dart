@@ -289,16 +289,27 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                     subtitle: where.isEmpty
                                         ? null
                                         : Text(where,
-                                            // Two lines on a phone:
+                                            // On a phone the line wraps
+                                            // as far as it needs: it
+                                            // carries the invoice and
+                                            // booking numbers, and
                                             // "Male · ZZ …" was all a
-                                            // 390 row showed.
+                                            // 390 row showed. (Ellipsis
+                                            // with no line count is ONE
+                                            // line to the engine, so
+                                            // the ellipsis goes too.)
                                             maxLines:
                                                 MediaQuery.sizeOf(context)
                                                             .width <
                                                         600
-                                                    ? 2
+                                                    ? null
                                                     : 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            overflow:
+                                                MediaQuery.sizeOf(context)
+                                                            .width <
+                                                        600
+                                                    ? TextOverflow.clip
+                                                    : TextOverflow.ellipsis,
                                             style: AppType.bodySmall(
                                                 color: cc.textSecondary)),
                                     trailing: Row(
