@@ -16,6 +16,8 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_costs.dart'
+    show buildCostBill, costLineTag;
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -577,7 +579,93 @@ void main() {
       expect(_box(t, 'cost-amount'), '');
       expect(find.byKey(const ValueKey('cost-from-booking')), findsNothing,
           reason: 'the visa has no figure from the booking');
-      expect(_text(t, 'cost-entered-on-booking'), contains('Not yet posted'));
+      expect(_text(t, 'cost-entered-on-booking'),
+          endsWith('PKR 240,000. Not yet posted to the vendor.'));
+
+      // Back on the hotel its figure is in the box again.
+      await _press(t, 'cost-line-0');
+      expect(_box(t, 'cost-amount'), '240000');
+      expect(find.byKey(const ValueKey('cost-from-booking')), findsOneWidget);
+      expect(_text(t, 'cost-entered-on-booking'),
+          contains('It is filled in below'));
+    });
+
+    // "It is filled in below", "as entered there", "nothing needs typing
+    // again" stood over an empty box and over the clerk's own figure.
+    group('the green notes speak of the figure in the box', () {
+      void filledIn(WidgetTester t, bool yes) {
+        expect(find.byKey(const ValueKey('cost-from-booking')),
+            yes ? findsOneWidget : findsNothing);
+        expect(
+            _text(t, 'cost-entered-on-booking'),
+            yes
+                ? contains('It is filled in below: check it and post')
+                : endsWith('PKR 240,000. Not yet posted to the vendor.'));
+      }
+
+      testWidgets('typed over with no line chosen, then in another currency '
+          'and on a hotel', (t) async {
+        await openTwo(t, 77);
+        filledIn(t, true);
+        await t.enterText(find.byKey(const ValueKey('cost-amount')), '3200');
+        await _settle(t);
+        filledIn(t, false);
+        await _press(t, 'cost-currency');
+        await t.tap(find.text('SAR').last);
+        await _settle(t);
+        filledIn(t, false);
+        await _press(t, 'cost-line-0');
+        expect(_box(t, 'cost-amount'), '');
+        filledIn(t, false);
+      });
+
+      testWidgets('the booking\'s rupees read as riyals, and as rupees again',
+          (t) async {
+        await openTwo(t, 78);
+        for (final (currency, yes) in [('SAR', false), ('PKR', true)]) {
+          await _press(t, 'cost-currency');
+          await t.tap(find.text(currency).last);
+          await _settle(t);
+          filledIn(t, yes);
+        }
+      });
+
+      testWidgets('on the line: as it stands, read by the night, typed over',
+          (t) async {
+        await openTwo(t, 79);
+        await _press(t, 'cost-line-0');
+        filledIn(t, true);
+        await t.tap(find.text('Per room / night'));
+        await _settle(t);
+        filledIn(t, false);
+
+        await openTwo(t, 79);
+        await _press(t, 'cost-line-0');
+        await t.enterText(find.byKey(const ValueKey('cost-amount')), '250000');
+        await _settle(t);
+        filledIn(t, false);
+      });
+
+      testWidgets('a posted cost opened with Edit', (t) async {
+        final d = await openTwo(t, 80);
+        await FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo).post(
+            buildCostBill(
+                invoice: d,
+                n: 1,
+                vendorId: _hotelDesk.id,
+                vendorName: _hotelDesk.name,
+                service: 'hotels',
+                amountPkr: 70000,
+                by: _ceo.email,
+                approved: true,
+                now: DateTime.now(),
+                note: costLineTag(1, d.items.last.title)),
+            logAs: 'entered on another screen');
+        await _settle(t);
+        await _press(t, 'cost-line-edit-1');
+        expect(_box(t, 'cost-amount'), '70000');
+        filledIn(t, false);
+      });
     });
 
     testWidgets('one visa cost of 90,000, a line for adults and one for a '

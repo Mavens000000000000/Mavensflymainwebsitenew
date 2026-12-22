@@ -186,7 +186,7 @@ InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
 
 /// A fact whose value is private: it never stands in a title either.
 final _privateLabel = RegExp(
-    r'passport|national|birth|expiry|gender|dob|cnic',
+    r'passport|national|birth|expiry|gender|\bsex\b|dob|cnic',
     caseSensitive: false);
 
 /// A part of a title that says what it is: "Passport ZZ1000001", "Male".
@@ -196,6 +196,10 @@ final _privatePart = _rule(
 
 /// A part that is nothing but a passport number.
 final _passportLike = _rule(r'^[a-z]{1,3}\d{5,}$');
+
+/// "Male" is a city too, and "Passport renewal" a service.
+final _cityOrService = _rule(
+    r'^(?:(?:fe)?male$|(?:passport|cnic|nationality|gender) [a-z])');
 
 /// The Posting Center's visa entry: "Visa: " and then the name, passport,
 /// nationality and expiry with commas between. Its order tells the parts
@@ -331,8 +335,18 @@ String costedLineWords(InvoiceItem item) {
             d.value.trim().toLowerCase(),
       };
   final private = values(_privateLabel.hasMatch);
-  final public = values(
-      (l) => !_privateLabel.hasMatch(l) && !_personLabel.hasMatch(l));
+  var title = withoutOurRate(item.title)
+      .replaceFirstMapped(_visaEntry, (m) => m[1]!);
+  // What the line says openly: its other facts, and the title's first
+  // words, the service itself. "Details" only repeats the title.
+  final public = values((l) =>
+      !_privateLabel.hasMatch(l) &&
+      !_personLabel.hasMatch(l) &&
+      l.trim().toLowerCase() != 'details');
+  String first(String words) =>
+      words.split(RegExp(' · |, ')).first.trim().toLowerCase();
+  public.addAll([for (final words in public) first(words)]);
+  if (!_onlyFacts.hasMatch(first(title))) public.add(first(title));
   // "<name> · Passport X · Male · DOB ... · Pakistani", a row picked from the
   // register, is the whole title of a billed traveller: what follows the
   // name is private too, unless another fact of the line says the same.
@@ -340,11 +354,17 @@ String costedLineWords(InvoiceItem item) {
     for (final row in _personRows(item))
       for (final part in row.split(' · ').skip(1)) part.trim().toLowerCase(),
   }.difference(public);
+  // The city of a hotel and the name of a service stay when the line says
+  // them openly and no number or date is in them.
   bool hidden(String part) {
     final p = part.trim().toLowerCase();
+    final stays = _cityOrService.hasMatch(p) &&
+        public.contains(first(p)) &&
+        !p.contains(RegExp(r'\d{3}')) &&
+        !_tail.hasMatch(p);
     return private.contains(p) ||
-        _privatePart.hasMatch(p) ||
-        _passportLike.hasMatch(p);
+        _passportLike.hasMatch(p) ||
+        _privatePart.hasMatch(p) && !stays;
   }
 
   // With its facts gone a nationality is told by its place: beside a
@@ -356,7 +376,9 @@ String costedLineWords(InvoiceItem item) {
 
   String open(String part) {
     final cut = part.replaceAll(_passportInside, '');
-    return cut == part ? part : cut.replaceFirst(RegExp(r'[\s:]+$'), '');
+    return cut == part
+        ? part
+        : cut.replaceFirst(_lastFact, '').replaceFirst(RegExp(r'[\s:]+$'), '');
   }
 
   // The end of a bracket goes with the passport: "(<name>, passport X)".
@@ -365,8 +387,6 @@ String costedLineWords(InvoiceItem item) {
     return left(now) > left(was) ? '$now)' : now;
   }
 
-  var title = withoutOurRate(item.title)
-      .replaceFirstMapped(_visaEntry, (m) => m[1]!);
   // What was typed with a name stands the same way in the title: "Umrah
   // visa · <name> - ZZ1000001".
   for (final typed in _typedNames(item)) {
@@ -1178,6 +1198,56 @@ FinTxn buildCostReversal(FinTxn bill,
       createdBy: by,
       approved: approved,
     );
+
+/// A corrected cost in the place of [replaces], a bill in the ledger. The
+/// writer puts it in together with [reversal]: the old bill is out and the
+/// new one in, or nothing has changed. Two separate writes left the vendor
+/// with no bill at all when the second one was lost.
+class CorrectedCost extends FinTxn {
+  CorrectedCost(FinTxn bill, {required this.replaces})
+      : super(
+          voucher: bill.voucher,
+          date: bill.date,
+          debitAccountId: bill.debitAccountId,
+          creditAccountId: bill.creditAccountId,
+          amountPkr: bill.amountPkr,
+          partyId: bill.partyId,
+          dept: bill.dept,
+          service: bill.service,
+          serviceLabel: bill.serviceLabel,
+          invoiceId: bill.invoiceId,
+          description: bill.description,
+          refNo: bill.refNo,
+          currency: bill.currency,
+          fxRate: bill.fxRate,
+          amountFx: bill.amountFx,
+          createdBy: bill.createdBy,
+          approved: bill.approved,
+        );
+
+  final FinTxn replaces;
+
+  /// Takes the old bill out, dated the moment it is asked for.
+  late final FinTxn reversal = buildCostReversal(replaces,
+      by: createdBy, approved: approved, now: DateTime.now());
+}
+
+/// True when [a] and [b] are one and the same entry: all that was entered
+/// agrees, and the date to the moment. The moment tells a bill taken back
+/// here from the same bill taken back on another screen under the same
+/// login. Approving an entry does not make it another one.
+bool sameCostEntry(FinTxn a, FinTxn b) =>
+    a.createdBy == b.createdBy &&
+    a.date.isAtSameMomentAs(b.date) &&
+    a.partyId == b.partyId &&
+    a.debitAccountId == b.debitAccountId &&
+    a.creditAccountId == b.creditAccountId &&
+    money2(a.amountPkr) == money2(b.amountPkr) &&
+    a.currency == b.currency &&
+    money2(a.amountFx) == money2(b.amountFx) &&
+    a.fxRate == b.fxRate &&
+    a.description == b.description &&
+    a.voided == b.voided;
 
 /// PKR for a foreign amount at a rate, to the whole rupee.
 num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);

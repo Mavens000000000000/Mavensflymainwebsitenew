@@ -742,6 +742,20 @@
    "names": []
   },
   {
+   "about": "Typed by hand with dashes, the nationality behind the passport",
+   "title": "Umrah visa - Test Traveller One - ZZ1000001 - Pakistani",
+   "details": [],
+   "clean": "Umrah visa - Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the gender behind the passport",
+   "title": "Umrah visa Male Khan ZZ1000001 Male",
+   "details": [],
+   "clean": "Umrah visa Male Khan",
+   "names": []
+  },
+  {
    "about": "The passport typed before the name",
    "title": "Umrah visa · ZZ1000001 Test Traveller One",
    "details": [
@@ -775,6 +789,113 @@
    "title": "Hotel · Sample Hotel, conf no 1234567 · 5 nights",
    "details": [],
    "clean": "Hotel · Sample Hotel, conf no 1234567 · 5 nights",
+   "names": []
+  },
+  {
+   "about": "A hotel in Male, the capital of the Maldives",
+   "title": "Hotel · Sample Resort, Male · 2 guests · 10 Jan 2027 › 14 Jan 2027 · 4 nights × 1 room",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Resort"
+    },
+    {
+     "l": "City",
+     "v": "Male"
+    },
+    {
+     "l": "Guests",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Five · Passport ZZ1000005 · Male"
+    }
+   ],
+   "clean": "Hotel · Sample Resort, Male · 2 guests · 10 Jan 2027 › 14 Jan 2027 · 4 nights × 1 room",
+   "names": [
+    "Test Traveller Five"
+   ]
+  },
+  {
+   "about": "Posting Center, Add entry, Transport, picked up in Male",
+   "title": "Transport: Test Traveller One, Male, Sample Resort, Speedboat",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller One"
+    },
+    {
+     "l": "Pickup",
+     "v": "Male"
+    },
+    {
+     "l": "Drop-off",
+     "v": "Sample Resort"
+    },
+    {
+     "l": "Vehicle",
+     "v": "Speedboat"
+    }
+   ],
+   "clean": "Transport: Test Traveller One, Male, Sample Resort, Speedboat",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "Typed by hand, a service that begins with the word passport",
+   "title": "Passport renewal 10 years, urgent · Test Traveller One - ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One - ZZ1000001"
+    }
+   ],
+   "clean": "Passport renewal 10 years, urgent · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "Booking, other service, what was booked begins with CNIC",
+   "title": "Other service · CNIC attestation, urgent · 10 Jan 2027",
+   "details": [
+    {
+     "l": "What was booked",
+     "v": "CNIC attestation, urgent"
+    },
+    {
+     "l": "Travellers",
+     "v": "1"
+    }
+   ],
+   "clean": "Other service · CNIC attestation, urgent · 10 Jan 2027",
+   "names": []
+  },
+  {
+   "about": "The fact Details repeats a word of the title and makes it no less private",
+   "title": "Visa · Test Traveller Nine · Passport ZZ1000009 · Male · Pakistani",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Nine · Passport ZZ1000009"
+    },
+    {
+     "l": "Details",
+     "v": "Pakistani"
+    }
+   ],
+   "clean": "Visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "A title that begins with the passport itself",
+   "title": "Passport ZZ1000001, expiry 2031-02-02 · Test Traveller One",
+   "details": [],
+   "clean": "Test Traveller One",
    "names": []
   }
  ],

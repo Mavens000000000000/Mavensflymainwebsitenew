@@ -469,7 +469,7 @@ console.log('\n5. what a bill says of the line it costed');
   const caseOf = (r) => table[Number(/INV-T(\d+)-/.exec(r.refNo)[1])];
   const wrong = tagged.filter((r) => r.serviceTitle !== caseOf(r).clean || r.passengers !== caseOf(r).names.join(', '));
   check(`service and passengers are the words of the shared table, all ${table.length} rows`,
-    table.length >= 45 && tagged.length === table.length * 2 && !wrong.length,
+    table.length >= 53 && tagged.length === table.length * 2 && !wrong.length,
     wrong.slice(0, 40).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
   for (const [group, forms] of Object.entries(typed)) {
     const off = Object.entries(forms).filter(([words, names]) =>
@@ -478,7 +478,8 @@ console.log('\n5. what a bill says of the line it costed');
       off.slice(0, 20).map(([words, names]) => `${JSON.stringify(words)}: "${bc.costedNames({ details: [{ l: 'Traveller names', v: words }] }).join(' | ')}", not "${names}"`).join('\n        '));
   }
   const secret = /\bZZ|Pakistani|United Kingdom|\b(fe)?male\b|2031-|1990|35202-|@ (SAR|PKR)/i;
-  const leaks = rows.filter((r) => secret.test(JSON.stringify(r).replaceAll('Male Khan', '')));
+  // A name and a city that begin with Male are no gender.
+  const leaks = rows.filter((r) => secret.test(JSON.stringify(r).replace(/Male Khan|Sample Resort, Male|Male, Sample Resort/g, '')));
   check('no passport, birth date, nationality, gender, CNIC or selling rate in any field of any row, the bill\'s own text included',
     !leaks.length, leaks.slice(0, 4).map((r) => `${r.refNo}: ${r.description}`).join('\n        '));
   const one = (ref) => rows.find((r) => r.refNo === ref) || {};

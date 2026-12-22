@@ -7,6 +7,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -330,16 +332,16 @@ Future<void> _shot(WidgetTester t, String screen, double width) async {
   });
 }
 
-Widget _scope(Widget home) =>
+Widget _scope(Widget home, List<FinTxn> txns, List<FinAccount> accounts) =>
     ProviderScope(
       overrides: [
         staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
         finPermsProvider.overrideWithValue(_finManager),
-        finTxnsProvider.overrideWith((ref) => Stream.value(_txns)),
+        finTxnsProvider.overrideWith((ref) => Stream.value(txns)),
         partiesProvider.overrideWith(
             (ref) => Stream.value(const [_agent, _customer, _vendor])),
         invoicesProvider.overrideWith((ref) => Stream.value([_invoice])),
-        finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
+        finAccountsProvider.overrideWith((ref) => Stream.value(accounts)),
         bookingFilesProvider
             .overrideWith((ref) => Stream.value(const <BookingFile>[])),
         docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
@@ -359,12 +361,18 @@ Widget _scope(Widget home) =>
       ),
     );
 
-Future<void> _mount(WidgetTester t, Widget home, double width) async {
+/// [scale] is the size of the text the reader has chosen.
+Future<void> _mount(WidgetTester t, Widget home, double width,
+    {double scale = 1,
+    List<FinTxn>? txns,
+    List<FinAccount> accounts = _accounts}) async {
   await t.runAsync(_loadFonts);
   t.view.physicalSize = Size(width, width >= 1000 ? 800 : 844);
   t.view.devicePixelRatio = 1;
+  t.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(t.view.reset);
-  await t.pumpWidget(_scope(home));
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+  await t.pumpWidget(_scope(home, txns ?? _txns, accounts));
   await _settle(t);
 }
 
@@ -418,6 +426,93 @@ void main() {
           reason: '$text is cut short at 1024');
     }
     await _check(t, 'vouchers', 1024);
+  });
+
+  // On a narrow window Credit and Balance lie off to the right. The bar that
+  // says so stood under the last row, far below a ledger of many rows.
+  testWidgets('a long ledger: the sideways bar stands in the window, and the '
+      'mouse pulls it', (t) async {
+    final many = [
+      for (var i = 0; i < 60; i++)
+        FinTxn(
+            id: 'm$i',
+            voucher: VoucherType.sale,
+            date: DateTime(2026, 1, 1).add(Duration(days: i)),
+            debitAccountId: kAccountsReceivableId,
+            creditAccountId: 'sales_visas',
+            amountPkr: 1000000 + i,
+            partyId: 'a1',
+            refNo: 'MF-INV-20260101-${1000 + i}',
+            description: _longNarration),
+    ];
+    for (final width in [390.0, 480.0]) {
+      await t.pumpWidget(const SizedBox());
+      await _mount(t, const ChartOfAccountsScreen(), width, txns: many);
+      final account = find.byKey(const ValueKey('account-row-ar'));
+      await t.ensureVisible(account);
+      await _settle(t);
+      await t.tap(account);
+      await _settle(t);
+      final table = find.byKey(const ValueKey('report-table'));
+      expect(t.getRect(table).height, greaterThan(844));
+      final sideways = t
+          .stateList<ScrollableState>(
+              find.ancestor(of: table, matching: find.byType(Scrollable)))
+          .firstWhere((s) =>
+              axisDirectionToAxis(s.axisDirection) == Axis.horizontal);
+      expect(sideways.position.maxScrollExtent, greaterThan(0),
+          reason: 'nothing lies off to the right at ${width.round()} px');
+      final bar = t.getRect(find.byWidgetPredicate((w) =>
+          w is Scrollbar && w.controller == sideways.widget.controller));
+      expect(bar.bottom, lessThan(844), reason: 'at ${width.round()} px');
+      // The bar lies on the last few pixels of its box.
+      final pull = await t.startGesture(bar.bottomLeft + const Offset(40, -4),
+          kind: PointerDeviceKind.mouse);
+      await pull.moveBy(const Offset(40, 0));
+      await _settle(t);
+      await pull.up();
+      await _settle(t);
+      expect(sideways.position.pixels, greaterThan(0),
+          reason: 'the bar cannot be pulled at ${width.round()} px');
+    }
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('the trial balance on a phone: a total stands on one line, '
+      'also with large text', (t) async {
+    for (final scale in [1.0, 1.3]) {
+      for (final width in [320.0, 360.0, 390.0, 430.0]) {
+        await t.pumpWidget(const SizedBox());
+        await _mount(t, const FinanceReportsScreen(), width,
+            scale: scale,
+            txns: const [],
+            accounts: const [
+              // Words beside the figures: they are what the width of a
+              // column is limited for.
+              FinAccount(
+                  id: 'bank_main',
+                  name: 'ZZ Bank — Main Account 0000001',
+                  type: AccountType.asset,
+                  isCash: true,
+                  openingPkr: 153488445.5),
+            ]);
+        await t.ensureVisible(find.text('Trial Balance'));
+        await _settle(t);
+        await t.tap(find.text('Trial Balance'));
+        await _settle(t);
+        final total = find.text('153,488,445.50');
+        expect(total, findsWidgets);
+        for (final cell in t.renderObjectList<RenderParagraph>(total)) {
+          final lines = cell
+              .getBoxesForSelection(
+                  const TextSelection(baseOffset: 0, extentOffset: 14))
+              .map((b) => b.top.round())
+              .toSet();
+          expect(lines, hasLength(1),
+              reason: 'at ${width.round()} px, text at $scale');
+        }
+      }
+    }
   });
 
   for (final width in _widths) {
@@ -520,6 +615,15 @@ void main() {
     testWidgets('travel agents at $w', (t) async {
       await _mount(t, const FinPartiesScreen(type: 'agent'), width);
       expect(find.text('ZZ Noor Travels'), findsWidgets);
+      // This list shows no balance, so the menu stays beside the name: a
+      // line of its own for the menu alone doubled every row on a phone.
+      if (width < 600) {
+        final name = t.getRect(find.text('ZZ Noor Travels'));
+        final menu =
+            t.getRect(find.byKey(const ValueKey('party-actions-menu')));
+        expect(menu.top, lessThan(name.bottom));
+        expect(menu.left, greaterThan(name.left));
+      }
       await _check(t, 'travel-agents', width);
     });
 
@@ -644,9 +748,14 @@ void main() {
       await _mount(t, const DocBrandingScreen(), width);
       expect(find.text('Document Branding'), findsOneWidget);
       // A four-line field carries its label at the top, not mid-field.
-      final terms = t.widget<TextField>(
-          find.widgetWithText(TextField, 'Quotation terms & conditions'));
-      expect(terms.decoration?.alignLabelWithHint, isTrue);
+      for (final label in [
+        'Terms & conditions (on invoices and receipts)',
+        'Quotation terms & conditions',
+      ]) {
+        final terms =
+            t.widget<TextField>(find.widgetWithText(TextField, label));
+        expect(terms.decoration?.alignLabelWithHint, isTrue, reason: label);
+      }
       await _check(t, 'document-branding', width);
     });
 

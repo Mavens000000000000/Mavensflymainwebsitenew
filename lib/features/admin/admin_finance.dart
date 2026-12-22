@@ -1424,13 +1424,14 @@ Color _voucherColor(VoucherType t) => switch (t) {
       VoucherType.journal => cc.textTertiary,
     };
 
-// Voucher # holds a cost reference (`MF-INV-20261218-0001-COST-1`) and
-// Type holds "CUSTOMER RECEIPT" whole: at 184 / 132 both were cut with
-// an ellipsis on a 1024 px laptop, the same cut the phone card had.
+// The party's name has the width these columns leave it: 58 px more for
+// Voucher # and Type cut "ZZ Makkah Towers Hotel" on a 1280 px laptop and
+// gained nothing. A cost reference (`MF-INV-20261218-0001-COST-1`) folds in
+// either width, and the type's tag fits itself to its column.
 const kVoucherCols = [
   LedgerCol('Date', width: 88),
-  LedgerCol('Voucher #', width: 200),
-  LedgerCol('Type', width: 150),
+  LedgerCol('Voucher #', width: 184),
+  LedgerCol('Type', width: 132),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Debit', flex: 4),
   LedgerCol('Credit', flex: 4),
@@ -1443,8 +1444,8 @@ const kVoucherCols = [
 /// the narration instead of taking a column each.
 const kVoucherColsCompact = [
   LedgerCol('Date', width: 84),
-  LedgerCol('Voucher #', width: 200),
-  LedgerCol('Type', width: 150),
+  LedgerCol('Voucher #', width: 168),
+  LedgerCol('Type', width: 124),
   LedgerCol('Party / narration', flex: 6),
   LedgerCol('Amount (PKR)', width: 108, right: true),
   LedgerCol('Status', width: 86),
@@ -1610,14 +1611,19 @@ class _VoucherTile extends ConsumerWidget {
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
           // A cost reference (`…-0001-COST-1`) is longer than the
-          // column: it folds onto a second line instead of ending in
-          // an ellipsis.
+          // column: it folds onto a second line, and with large text a
+          // third, instead of ending in an ellipsis.
           Text(txn.refNo,
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: moneyStyle(
                   color: cc.textSecondary, size: 12, weight: FontWeight.w500)),
-          TypeTag(txn.voucher.label, color),
+          // Whole at every text size: "CUSTOMER RECEIPT" shrinks to the
+          // column, a hair at the normal size.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: TypeTag(txn.voucher.label, color)),
           Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1637,11 +1643,17 @@ class _VoucherTile extends ConsumerWidget {
               ]),
           if (!compact) cell(debit, lines: 2),
           if (!compact) cell(credit, lines: 2),
-          Text(_n.format(txn.amountPkr),
-              style: moneyStyle(
-                      color: txn.voided ? cc.textTertiary : cc.textPrimary,
-                      weight: FontWeight.w700)
-                  .copyWith(decoration: strike)),
+          // One line at every size: "12,345,678.5" with a "0" under it is
+          // no amount.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(_n.format(txn.amountPkr),
+                  style: moneyStyle(
+                          color:
+                              txn.voided ? cc.textTertiary : cc.textPrimary,
+                          weight: FontWeight.w700)
+                      .copyWith(decoration: strike))),
           txn.voided
               ? const StatusChip.cancelled('VOID')
               : txn.approved
@@ -4168,39 +4180,50 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                       // name; a desktop keeps them on the right. A vendor
                       // row carries the Statement button too, so it folds
                       // under 720 (the General Ledger's cut): at 600 the
-                      // desktop row left the name 80px.
+                      // desktop row left the name 80px. A list that shows
+                      // no balance has only its menu there and room for it
+                      // beside the name.
                       final phoneRow = !kMobileBefore &&
+                          !bookOnly &&
+                          !accountOnly &&
                           MediaQuery.sizeOf(context).width <
                               (_type == 'vendor' ? 720 : 600);
+                      // Whole in every window and at every text size: it
+                      // shrinks before it is cut, for a balance cut at the
+                      // edge of its room ("Rs 1,158," for Rs 1,158,570)
+                      // is read as another balance.
                       final money = bookOnly || accountOnly
                           ? null
-                          : Column(
-                              crossAxisAlignment: phoneRow
-                                  ? CrossAxisAlignment.start
-                                  : CrossAxisAlignment.end,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                  Text(_rs(bal),
-                                      softWrap: false,
-                                      style: AppType.h3().copyWith(
-                                          fontSize: 15,
-                                          color: bal > 0
-                                              ? (p.isReceivable
-                                                  ? cc.success
-                                                  : cc.error)
-                                              : AppColors
-                                                  .textTertiary,
-                                          fontFeatures: const [
-                                            FontFeature
-                                                .tabularFigures()
-                                          ])),
-                                  Text(
-                                      p.isReceivable
-                                          ? 'owes us'
-                                          : 'we owe',
-                                      style: AppType.bodySmall()
-                                          .copyWith(fontSize: 10)),
-                              ],
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                crossAxisAlignment: phoneRow
+                                    ? CrossAxisAlignment.start
+                                    : CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                    Text(_rs(bal),
+                                        softWrap: false,
+                                        style: AppType.h3().copyWith(
+                                            fontSize: 15,
+                                            color: bal > 0
+                                                ? (p.isReceivable
+                                                    ? cc.success
+                                                    : cc.error)
+                                                : AppColors
+                                                    .textTertiary,
+                                            fontFeatures: const [
+                                              FontFeature
+                                                  .tabularFigures()
+                                            ])),
+                                    Text(
+                                        p.isReceivable
+                                            ? 'owes us'
+                                            : 'we owe',
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 10)),
+                                ],
+                              ),
                             );
                       final tools = Row(
                         mainAxisSize: MainAxisSize.min,
@@ -4213,8 +4236,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               // statement/ledger could not be found.
                               if (_type == 'vendor' && !bookOnly)
                                 Padding(
-                                  padding: const EdgeInsets.only(
-                                      left: AppSpace.sm),
+                                  padding: EdgeInsets.only(
+                                      left: phoneRow ? 0 : AppSpace.sm),
                                   child: OutlinedButton.icon(
                                     key: ValueKey(
                                         'vendor-statement-${p.id}'),
@@ -4334,12 +4357,18 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               if (phoneRow)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: money ??
-                                            const SizedBox.shrink()),
-                                    tools,
-                                  ]),
+                                  // The buttons stand under the balance
+                                  // where the two do not fit on one line.
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: AppSpace.sm,
+                                        runSpacing: 4,
+                                        children: [?money, tools]),
+                                  ),
                                 ),
                             ],
                           ),
@@ -7597,7 +7626,9 @@ class _ReportTable extends StatefulWidget {
 class _ReportTableState extends State<_ReportTable> {
   // One controller for the sideways scroll and its bar, so the bar
   // is drawn and stays visible: a reader on a phone could not tell
-  // that the columns off the right edge were there at all.
+  // that the columns off the right edge were there at all. The bar
+  // stands outside the up-and-down scroller, at the foot of the
+  // window: inside it, it lay under the last row of a long ledger.
   final _sideways = ScrollController();
 
   @override
@@ -7619,10 +7650,11 @@ class _ReportTableState extends State<_ReportTable> {
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
-    return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-      child: Scrollbar(
-        controller: _sideways,
-        thumbVisibility: true,
+    return LayoutBuilder(builder: (context, box) => Scrollbar(
+      controller: _sideways,
+      thumbVisibility: true,
+      notificationPredicate: (n) => n.depth == 1,
+      child: SingleChildScrollView(
         child: SingleChildScrollView(
         controller: _sideways,
         scrollDirection: Axis.horizontal,
@@ -7665,8 +7697,13 @@ class _ReportTableState extends State<_ReportTable> {
                         horizontal: 8, vertical: 6),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                          maxWidth: _ReportTable.wordsWidth(
-                              box.maxWidth, headers.length, wordColumns)),
+                          // A figure keeps its one line however large
+                          // the text is.
+                          maxWidth: i < row.length &&
+                                  _ReportTable.isWords(row[i])
+                              ? _ReportTable.wordsWidth(
+                                  box.maxWidth, headers.length, wordColumns)
+                              : double.infinity),
                       child: Text(i < row.length ? row[i] : '',
                           style: AppType.bodySmall(
                                   color: cc.textPrimary)

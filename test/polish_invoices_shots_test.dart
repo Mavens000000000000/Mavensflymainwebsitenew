@@ -930,6 +930,36 @@ void main() {
     await _loadFonts();
   });
 
+  // The field moves from beside its invoice to under it where the window
+  // gets as narrow as a phone: turned, resized or zoomed while a clerk is
+  // typing, it lost the cursor and the next keys went nowhere.
+  testWidgets('Receive payment: the share being typed keeps the cursor when '
+      'the window crosses the phone width', (t) async {
+    _size(t, 700);
+    await t.pumpWidget(_app(
+        _opener((c) => showCombinedReceipt(c, startWith: _agentInvoice)),
+        overrides: _invoiceOverrides()));
+    await _open(t);
+    final share = find.byKey(const ValueKey('combined-share-inv2'));
+    await t.ensureVisible(share);
+    await t.enterText(share, '5,000');
+    await t.pump();
+    final number = find.text('MF-INV-20261219-0002');
+    final places = <bool>[];
+    for (final width in [700.0, 620.0, 700.0]) {
+      _size(t, width);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      final typing = t.state<EditableTextState>(
+          find.descendant(of: share, matching: find.byType(EditableText)));
+      expect(typing.widget.focusNode.hasFocus, isTrue, reason: 'at $width');
+      expect(typing.textEditingValue.text, '5,000', reason: 'at $width');
+      places.add(t.getRect(share).top > t.getRect(number).bottom);
+    }
+    expect(places, [false, true, false], reason: 'the field never moved');
+    _noFaults(t, 'receive payment across the phone width');
+  });
+
   group('Invoices & Receipts', () {
     // The price stood under the title up to 420 px only. On the big
     // iPhones it was beside it, and a hotel line was a thin column of
