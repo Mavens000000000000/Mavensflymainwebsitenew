@@ -973,6 +973,37 @@ void main() {
       expect(_shown(t), ['100066']);
       expect(opened, hasLength(2));
     });
+
+    testWidgets('while the older dates load, the board\'s own bookings are '
+        'not shown as if they were all of them', (t) async {
+      final older = StreamController<OpsRangeResult>();
+      addTearDown(older.close);
+      final c = await _pump(t, 984,
+          range: (key) => key.contains('|')
+              ? older.stream
+              : Stream.value(OpsRangeResult(sampleInvoiceDay())));
+      // What the board read last, as the real listener records it.
+      c
+          .read(lastOpsRangeProvider.notifier)
+          .record(OpsRangeResult(sampleInvoiceDay()));
+      c.read(hotelListQueryProvider.notifier).show(const StayQuery(
+          view: StayListView.completed,
+          checkIn: (from: OpsDay(2026, 11, 1), to: OpsDay(2027, 1, 10))));
+      await _settle(t);
+      // One of the board's stays is in these dates; there may be more.
+      expect(find.byType(ConsoleTableSkeleton), findsOneWidget);
+      expect(find.byType(StayCard), findsNothing);
+      older.add(OpsRangeResult([
+        invoiceBooking('MF-BKG-261101-200010',
+            names: 'Old Sample',
+            checkIn: '2026-11-10',
+            checkOut: '2026-11-14',
+            ops: stayOps('checkedOut', '2026-11-10',
+                DateTime.utc(2026, 11, 14, 7))),
+      ]));
+      await _settle(t);
+      expect(_shown(t), ['100066', '200010']);
+    });
   });
 
   testWidgets('the 30-second timer keeps the words, the filters, the group '
