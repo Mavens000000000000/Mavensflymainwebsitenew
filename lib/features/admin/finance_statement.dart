@@ -27,6 +27,7 @@ import '../../data/invoice_costs.dart'
         linkedInvoiceOf,
         passengerNamesOnLine,
         statementServiceOf;
+import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
     show
@@ -197,6 +198,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   num _stmtCacheOpening = 0;
   num _stmtCacheFxOpening = 0;
   num _stmtCacheFxPosted = 0;
+  int _stmtCacheOtherEntries = 0;
+  num _stmtCacheOtherPkr = 0;
   bool _stmtCacheAnyFx = false;
   String _stmtCacheCur = kVendorStatementCurrency;
   List<num> _stmtCacheAging = const [0, 0, 0, 0];
@@ -240,12 +243,51 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // "not in ledger yet" and both post (audit H-14).
   bool _importing = false;
 
-  /// The currency the statement is printed in: PKR, or the currency
-  /// this party's entries were recorded in (SAR for a Saudi vendor).
-  /// A SAR print shows the actual SAR amount of every SAR entry and
-  /// no rupee figure; nothing is converted at a typed rate (owner,
-  /// 22 Dec — the "PKR per 1 SAR" option is gone).
+  /// What "Print in" stands on. PKR prints the ledger as it is; another
+  /// currency divides it by the rupees per one of it in [_printRate];
+  /// "SAR as recorded" prints the actual SAR amount of every SAR entry
+  /// and no rupee figure (owner, 22 Dec).
   String _printCur = 'PKR';
+  final _printRate = TextEditingController();
+  static const _asRecorded = ' as recorded';
+
+  @override
+  void dispose() {
+    _printRate.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPrintCurrency(String cur) async {
+    setState(() {
+      _printCur = cur;
+      _printRate.text = '';
+    });
+    if (cur == 'PKR' || cur.endsWith(_asRecorded)) return;
+    try {
+      final stamp = await ref.read(fxApiProvider).rate(cur);
+      if (!mounted || _printCur != cur || _printRate.text.isNotEmpty) return;
+      if (!stamp.missing && stamp.value > 0) {
+        setState(() => _printRate.text = stamp.rate);
+      }
+    } catch (_) {
+      // No daily rate to offer: the operator types one.
+    }
+  }
+
+  /// Why the recorded amounts alone would not be this account, in a line.
+  String _whyNotRecorded(FxStatement fx, DateTime until) {
+    final n = fx.otherEntries;
+    final entries = '$n ${n == 1 ? 'entry' : 'entries'} up to '
+        '${_d.format(until)}';
+    final why = fx.otherOpeningPkr == 0
+        ? '$entries ${n == 1 ? 'is' : 'are'} not in ${fx.currency} '
+            '(Rs ${_n.format(fx.otherPkr)})'
+        : n == 0
+            ? 'the opening balance is in rupees '
+                '(Rs ${_n.format(fx.otherOpeningPkr.abs())})'
+            : 'the opening balance and $entries are not in ${fx.currency}';
+    return '${fx.currency}$_asRecorded is not offered: $why.';
+  }
 
   static final _d = DateFormat('d MMM yy');
   static final _n = MoneyFormat();
@@ -443,6 +485,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     var stmtCur = kVendorStatementCurrency;
     // Exchange gain (+) or loss (−) already posted inside the period.
     num fxPosted = 0;
+    // What the whole account holds outside that currency, up to the
+    // period's end and whatever service is on show.
+    var otherEntries = 0;
+    num otherPkr = 0;
     var lines = <StatementLine>[];
     // The ledger entry behind each line, same index: a statement row
     // opens its invoice or voucher (owner, 20 Dec), it is not a dead
@@ -462,6 +508,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       opening = _stmtCacheOpening;
       fxOpening = _stmtCacheFxOpening;
       fxPosted = _stmtCacheFxPosted;
+      otherEntries = _stmtCacheOtherEntries;
+      otherPkr = _stmtCacheOtherPkr;
       anyFx = _stmtCacheAnyFx;
       stmtCur = _stmtCacheCur;
       aging = _stmtCacheAging;
@@ -582,6 +630,19 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ));
         lineTxns.add(t);
       }
+      // A rupee entry before the period, or of another service, is as
+      // much a part of what is owed as one on show. An exchange
+      // difference is rupees by nature and leaves nothing out.
+      for (final t in history) {
+        if (!t.date.isBefore(rangeEnd) ||
+            t.refNo.startsWith(kFxDiffPrefix) ||
+            (t.currency == stmtCur && t.amountFx > 0) ||
+            isReversedCostPair(t, reversalRefs)) {
+          continue;
+        }
+        otherEntries++;
+        otherPkr += t.amountPkr;
+      }
       // As of the statement's own period end — a Jan–Mar statement
       // must not print today's buckets under a Jan–Mar heading.
       //
@@ -601,6 +662,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _stmtCacheOpening = opening;
       _stmtCacheFxOpening = fxOpening;
       _stmtCacheFxPosted = fxPosted;
+      _stmtCacheOtherEntries = otherEntries;
+      _stmtCacheOtherPkr = otherPkr;
       _stmtCacheAnyFx = anyFx;
       _stmtCacheCur = stmtCur;
       _stmtCacheAging = aging;
@@ -609,15 +672,29 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
     final fx = party != null && anyFx
-        ? FxStatement(stmtCur, fxOpening, lines)
+        ? FxStatement(stmtCur, fxOpening, lines,
+            otherEntries: otherEntries,
+            otherPkr: otherPkr,
+            otherOpeningPkr: party.openingPkr)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
-    // Only a currency this party actually has entries in can be
-    // printed; anything else falls back to PKR rather than offering
-    // a conversion.
-    final printCur =
-        _printCur != 'PKR' && fx != null && fx.currency == _printCur
-            ? _printCur
+    // "SAR as recorded" is a choice only while the whole account is in
+    // SAR; chosen for one period or party, it falls back to PKR on
+    // another where it is not.
+    final recorded =
+        fx != null && fx.whole ? '${fx.currency}$_asRecorded' : '';
+    final printChoice =
+        _printCur.endsWith(_asRecorded) && _printCur != recorded
+            ? 'PKR'
+            : _printCur;
+    final printAtRate = printChoice != 'PKR' && printChoice != recorded;
+    final printRate =
+        printAtRate ? (double.tryParse(_printRate.text.trim()) ?? 0) : 0.0;
+    // Until the rate is typed the paper stays in rupees.
+    final printCur = printChoice == recorded
+        ? stmtCur
+        : printRate > 0
+            ? printChoice
             : 'PKR';
     // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
     // change an entry from the statement; every other reader opens
@@ -771,6 +848,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
                     printCurrency: printCur,
+                    printRate: printRate,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -801,6 +879,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
                     printCurrency: printCur,
+                    printRate: printRate,
                   ),
                 ),
                 icon: const Icon(Icons.chat_outlined, size: 16),
@@ -828,6 +907,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         ref.read(docSettingsProvider).value,
                     fx: fx,
                     printCurrency: printCur,
+                    printRate: printRate,
                   ),
                   label: 'statement PDF',
                 ),
@@ -850,6 +930,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         ref.read(docSettingsProvider).value,
                     fx: fx,
                     printCurrency: printCur,
+                    printRate: printRate,
                   ),
                   label: 'statement PDF',
                 ),
@@ -924,23 +1005,46 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
               ),
             ],
-            // Print in rupees, or in the currency the entries were
-            // recorded in — actual amounts, never a conversion.
-            if (fx != null)
-              SizedBox(
-                width: 130,
-                child: DropdownButtonFormField<String>(
-                  key: const ValueKey('statement-print-currency'),
-                  initialValue: printCur,
-                  decoration: const InputDecoration(
-                      labelText: 'Print in', isDense: true),
-                  items: [
-                    const DropdownMenuItem(value: 'PKR', child: Text('PKR')),
+            // Print in rupees, as the entries were recorded, or in
+            // another currency at a typed rate.
+            SizedBox(
+              width: recorded.isEmpty ? 130 : 200,
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('statement-print-currency'),
+                initialValue: printChoice,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                    labelText: 'Print in', isDense: true),
+                items: [
+                  for (final c in <String>{
+                    'PKR',
+                    if (recorded.isNotEmpty) recorded,
+                    for (final c
+                        in ref.watch(fxCurrenciesProvider).value ??
+                            const <FxCurrency>[])
+                      c.code,
+                    'SAR', 'USD', 'AED',
+                  })
                     DropdownMenuItem(
-                        value: fx.currency, child: Text(fx.currency)),
-                  ],
-                  onChanged: (v) =>
-                      setState(() => _printCur = v ?? 'PKR'),
+                        value: c, child: Text(c, maxLines: 1)),
+                ],
+                onChanged: (v) => _pickPrintCurrency(v ?? 'PKR'),
+              ),
+            ),
+            if (printAtRate)
+              SizedBox(
+                width: 190,
+                child: TextField(
+                  key: const ValueKey('statement-print-rate'),
+                  controller: _printRate,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'ROE (PKR per 1 $printChoice)',
+                    errorText: printRate > 0 ? null : 'Enter the rate',
+                  ),
                 ),
               ),
             SizedBox(
@@ -1024,6 +1128,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 'against them.'),
           ],
         ),
+        if (fx != null && !fx.whole)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(_whyNotRecorded(fx, range.end),
+                key: const ValueKey('statement-print-why'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
         const SizedBox(height: AppSpace.md),
         if (party == null)
           // The statements list (owner, 20 Dec): every customer or
