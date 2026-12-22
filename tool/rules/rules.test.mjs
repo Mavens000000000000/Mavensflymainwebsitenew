@@ -16,7 +16,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, where, limit, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, where, limit, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'mavensfly-rules-test',
@@ -1377,6 +1377,41 @@ console.log('\n── Department walls: bookings, invoices, activity, payments �
     assertSucceeds(updateDoc(doc(lockAcc, 'finTxns/lock-new'), { description: 'c' })));
   await check('Accounts cannot edit the lock itself', () =>
     assertFails(setDoc(doc(lockAcc, 'settings/books'), { closedUntilIso: '' })));
+
+  // A corrected vendor cost is one write: the entry that takes the old bill
+  // out, the new bill, and a line in the log for each, as "Costs and
+  // vendors" sends them (FirestoreInvoiceCostWriter). Every one of them
+  // asks for the staff record, the finance record, the month and the
+  // invoice, so this is also the write that reads the most documents.
+  const correctCost = (db, n, date, approved) => {
+    const entry = (more) => ({
+      date: '2026-12-22T07:00:00.000Z', amountPkr: 246400, currency: 'SAR',
+      fxRate: 77, amountFx: 3200, partyId: 'VE-1', dept: 'ticketing',
+      invoiceId: 'inv-ticketing', approved, voided: false, ...more });
+    const old = `MF-INV-260821-000002-COST-${n}`;
+    const refs = [`${old}-REV`, `MF-INV-260821-000002-COST-${n + 1}`]
+      .map((id) => doc(db, `finTxns/${id}`));
+    return runTransaction(db, async (tx) => {
+      for (const ref of refs) await tx.get(ref);
+      tx.set(refs[0], entry({ voucher: 'journal', refNo: `${old}-REV`,
+        debitAccountId: 'ap', creditAccountId: 'cos_ticketing' }));
+      tx.set(doc(collection(db, 'activity')), { action: 'finance', summary: 'reversed' });
+      tx.set(refs[1], entry({ voucher: 'bill', refNo: refs[1].id, date,
+        debitAccountId: 'cos_ticketing', creditAccountId: 'ap' }));
+      tx.set(doc(collection(db, 'activity')), { action: 'finance', summary: 'posted' });
+    });
+  };
+  await check('a corrected cost goes in as one write, waiting for approval', () =>
+    assertSucceeds(correctCost(lockAcc, 1, '2026-12-20T07:00:00.000Z', false)));
+  await check('and approved, from a login that may approve', () =>
+    assertSucceeds(correctCost(as('asif@mavensfly.dev'), 3, '2026-12-20T07:00:00.000Z', true)));
+  await check('with the new bill dated in the closed month it is refused', () =>
+    assertFails(correctCost(as('asif@mavensfly.dev'), 5, '2026-11-20T07:00:00.000Z', true)));
+  await check('as a whole: the old bill was not taken out', async () => {
+    const rev = await getDoc(doc(as('asif@mavensfly.dev'),
+      'finTxns/MF-INV-260821-000002-COST-5-REV'));
+    if (rev.exists()) throw new Error('the reversal is in the ledger');
+  });
   await env.withSecurityRulesDisabled(async (ctx) => {
     await deleteDoc(doc(ctx.firestore(), 'settings/books'));
   });

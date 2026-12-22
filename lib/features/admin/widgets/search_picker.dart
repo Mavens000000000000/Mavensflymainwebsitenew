@@ -17,8 +17,14 @@ const kPickerAddNew = '__add__';
 
 class PickOption {
   const PickOption(this.id, this.title,
-      {this.subtitle = '', this.tag = '', this.search = ''});
+      {this.subtitle = '',
+      this.tag = '',
+      this.search = '',
+      this.opensMore = false});
   final String id, title, subtitle, tag;
+
+  /// True for a row that is no account: it opens a longer list.
+  final bool opensMore;
 
   /// Extra words the search matches but the row does not show
   /// (a phone number, a city, another spelling).
@@ -102,7 +108,7 @@ class SearchPickerField extends StatelessWidget {
 
 /// Opens the big account popup card. Returns the chosen id, '' for the
 /// none choice, [kPickerAddNew] for add-new, or null when closed
-/// without choosing.
+/// without choosing. [onQuery] is told what is typed in the search.
 Future<String?> showSearchPicker(BuildContext context,
         {required List<PickOption> options,
         String selected = '',
@@ -111,6 +117,7 @@ Future<String?> showSearchPicker(BuildContext context,
         String? noneLabel,
         String? addLabel,
         String initialQuery = '',
+        ValueChanged<String>? onQuery,
         IconData icon = Icons.person_outline}) =>
     showDialog<String>(
         context: context,
@@ -122,6 +129,7 @@ Future<String?> showSearchPicker(BuildContext context,
             addLabel: addLabel,
             searchHint: searchHint,
             initialQuery: initialQuery,
+            onQuery: onQuery,
             icon: icon));
 
 class _Search extends StatefulWidget {
@@ -132,10 +140,12 @@ class _Search extends StatefulWidget {
       required this.searchHint,
       required this.icon,
       this.initialQuery = '',
+      this.onQuery,
       this.noneLabel,
       this.addLabel});
   final List<PickOption> options;
   final String selected, title, searchHint, initialQuery;
+  final ValueChanged<String>? onQuery;
   final String? noneLabel, addLabel;
   final IconData icon;
 
@@ -165,6 +175,12 @@ class _SearchState extends State<_Search> {
   late final _digits = [
     for (final h in _hay) h.replaceAll(RegExp(r'[^0-9]'), '')
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(() => widget.onQuery?.call(_query.text));
+  }
 
   @override
   void dispose() {
@@ -198,6 +214,13 @@ class _SearchState extends State<_Search> {
       if (widget.noneLabel != null && words.isEmpty)
         PickOption('', widget.noneLabel!),
       ...hits,
+      // Nothing matches but the way to a longer list: the one wanted is
+      // there, or it is new.
+      if (widget.addLabel != null &&
+          words.isNotEmpty &&
+          hits.isNotEmpty &&
+          hits.every((o) => o.opensMore))
+        PickOption(kPickerAddNew, widget.addLabel!),
     ];
   }
 

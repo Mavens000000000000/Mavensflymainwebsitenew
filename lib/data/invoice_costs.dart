@@ -1179,6 +1179,56 @@ FinTxn buildCostReversal(FinTxn bill,
       approved: approved,
     );
 
+/// A corrected cost in the place of [replaces], a bill in the ledger. The
+/// writer puts it in together with [reversal]: the old bill is out and the
+/// new one in, or nothing has changed. Two separate writes left the vendor
+/// with no bill at all when the second one was lost.
+class CorrectedCost extends FinTxn {
+  CorrectedCost(FinTxn bill, {required this.replaces})
+      : super(
+          voucher: bill.voucher,
+          date: bill.date,
+          debitAccountId: bill.debitAccountId,
+          creditAccountId: bill.creditAccountId,
+          amountPkr: bill.amountPkr,
+          partyId: bill.partyId,
+          dept: bill.dept,
+          service: bill.service,
+          serviceLabel: bill.serviceLabel,
+          invoiceId: bill.invoiceId,
+          description: bill.description,
+          refNo: bill.refNo,
+          currency: bill.currency,
+          fxRate: bill.fxRate,
+          amountFx: bill.amountFx,
+          createdBy: bill.createdBy,
+          approved: bill.approved,
+        );
+
+  final FinTxn replaces;
+
+  /// Takes the old bill out, dated the moment it is asked for.
+  late final FinTxn reversal = buildCostReversal(replaces,
+      by: createdBy, approved: approved, now: DateTime.now());
+}
+
+/// True when [a] and [b] are one and the same entry: all that was entered
+/// agrees, and the date to the moment. The moment tells a bill taken back
+/// here from the same bill taken back on another screen under the same
+/// login. Approving an entry does not make it another one.
+bool sameCostEntry(FinTxn a, FinTxn b) =>
+    a.createdBy == b.createdBy &&
+    a.date.isAtSameMomentAs(b.date) &&
+    a.partyId == b.partyId &&
+    a.debitAccountId == b.debitAccountId &&
+    a.creditAccountId == b.creditAccountId &&
+    money2(a.amountPkr) == money2(b.amountPkr) &&
+    a.currency == b.currency &&
+    money2(a.amountFx) == money2(b.amountFx) &&
+    a.fxRate == b.fxRate &&
+    a.description == b.description &&
+    a.voided == b.voided;
+
 /// PKR for a foreign amount at a rate, to the whole rupee.
 num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);
 

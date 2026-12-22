@@ -65,7 +65,8 @@ class CostPostRefused implements Exception {
 
 abstract interface class InvoiceCostWriter {
   /// Posts [txn] once. Refused when its reference is already in the
-  /// ledger.
+  /// ledger. A [CorrectedCost] also takes the bill it replaces out: both
+  /// entries are written, or neither.
   Future<void> post(FinTxn txn, {required String logAs});
 }
 
@@ -77,25 +78,46 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
   @override
   Future<void> post(FinTxn txn, {required String logAs}) async {
     await seedDefaultAccounts();
-    final ref = _db.collection('finTxns').doc(costDocId(txn.refNo));
+    final entries = [
+      if (txn is CorrectedCost)
+        (txn.reversal, 'Cost ${txn.replaces.refNo} reversed to correct it'),
+      (txn, logAs),
+    ];
+    final refs = [
+      for (final (entry, _) in entries)
+        _db.collection('finTxns').doc(costDocId(entry.refNo)),
+    ];
     final refused = await _db.runTransaction<String?>((tx) async {
-      if ((await tx.get(ref)).exists) {
-        return '${txn.refNo} is already in the ledger. Nothing was posted '
-            'again.';
+      final there = [for (final ref in refs) (await tx.get(ref)).data()];
+      // When the answer to a try is lost the Firestore client tries again
+      // by itself, and so may the clerk: what stands under the number is
+      // then this very entry, posted. The new bill of a correction tells
+      // for its reversal, for the two are only written together.
+      if (there.every((found) => found != null) &&
+          sameCostEntry(FinTxn.fromMap('', there.last!), txn)) {
+        return null;
       }
-      tx.set(ref, {
-        ...txn.toMap()..['attachmentData'] = null,
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-      });
-      tx.set(
-        _db.collection('activity').doc(),
-        ActivityEntry(
-          byEmail: _me?.email ?? '',
-          dept: _me?.department.id ?? '',
-          action: 'finance',
-          summary: logAs,
-        ).toMap(),
-      );
+      for (final (i, found) in there.indexed) {
+        if (found != null) {
+          return '${entries[i].$1.refNo} is already in the ledger. Nothing '
+              'was posted again.';
+        }
+      }
+      for (final (i, (entry, log)) in entries.indexed) {
+        tx.set(refs[i], {
+          ...entry.toMap()..['attachmentData'] = null,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        });
+        tx.set(
+          _db.collection('activity').doc(),
+          ActivityEntry(
+            byEmail: _me?.email ?? '',
+            dept: _me?.department.id ?? '',
+            action: 'finance',
+            summary: log,
+          ).toMap(),
+        );
+      }
       return null;
     });
     if (refused != null) throw CostPostRefused(refused);
@@ -108,6 +130,12 @@ final invoiceCostWriterProvider = Provider<InvoiceCostWriter>(
     ref.watch(staffSelfProvider).value,
   ),
 );
+
+/// The costs of an invoice, by its number, that were sent without an
+/// answer, until the clerk knows what became of them. Kept while the
+/// console is open: the window may be closed before the ledger shows them.
+final unansweredCostsProvider =
+    Provider<Map<String, List<FinTxn>>>((ref) => {});
 
 /// Which months are closed, asked of the server before a cost is dated
 /// in an earlier month.
@@ -293,13 +321,19 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// the corrected one in its place.
   InvoiceCostLine? _editing;
 
-  /// The bill this form asked to take back and got no answer: its
-  /// reversal may be in the ledger all the same.
-  String _askedBack = '';
+  /// The cost in the form, as often as it was sent and no answer came: it
+  /// may be in the ledger all the same. Each time it went out under the
+  /// next free number of the list, so no more than one of them got in.
+  final _sent = <FinTxn>[];
 
-  /// The bill a correction took back while the new one did not get
-  /// through: it is out of the ledger, whatever the list still shows.
-  String _takenBack = '';
+  /// These, and those of a form or a window that was left since.
+  List<FinTxn> get _unanswered => ref
+      .read(unansweredCostsProvider)
+      .putIfAbsent(widget.invoice.number, () => []);
+
+  /// True when [entry] is one of [bills], not merely one like it.
+  static bool _isOneOf(List<FinTxn> bills, FinTxn entry) => bills
+      .any((b) => b.refNo == entry.refNo && sameCostEntry(b, entry));
 
   /// The whole bill the box was filled from: the cost entered on the
   /// booking or the quotation, or the posted bill being corrected. It is
@@ -328,14 +362,22 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         : _isHotel
         ? _hotelMode
         : HotelRateMode.perPerson;
-    // The sum of a posted bill stays with that bill's own line.
-    if (_editing != null) _carried = null;
+    // The bills behind the form: the posted one being corrected, and what
+    // was sent without an answer. One that stands on no line is put on this
+    // line: saving takes it back and posts it here, or there would be two
+    // bills for one cost. Any other pick starts a cost of its own.
+    final onNoLine =
+        [?_editing?.bill, ..._sent].any((b) => _lineOf(b) == null);
+    if (!onNoLine || service != _service) {
+      // The sum of a posted bill stays with that bill's own line.
+      if (_editing != null) _carried = null;
+      _editing = null;
+      _sent.clear();
+    }
     _line = i;
     _other = false;
     _service = service;
     _error = null;
-    _editing = null;
-    _takenBack = '';
     final bill = _carriedFor(service);
     if (bill != null) return _fill(bill);
     if (_carried != null) _amount.clear();
@@ -364,6 +406,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         : (service: c.service, currency: _currency, amount: _whole);
   });
 
+  /// The line of this invoice [bill] stands on, or null.
+  int? _lineOf(FinTxn bill) {
+    final i = costLineIndexOf(bill.description);
+    return i != null && i < widget.invoice.items.length ? i : null;
+  }
+
   /// True when [l] is the one cost of a single-service line, which
   /// carries its own Edit and Remove.
   bool _onLine(List<InvoiceCostLine> lines, InvoiceCostLine l) {
@@ -383,11 +431,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// Opens the form on a posted cost, filled with what was posted.
   void _edit(InvoiceCostLine l) {
-    final i = costLineIndexOf(l.bill.description);
     final service = costServiceOf(l.bill);
     final foreign = l.bill.currency != 'PKR' && l.bill.amountFx > 0;
     setState(() {
-      _line = i != null && i < widget.invoice.items.length ? i : null;
+      // Another cost than the one sent without an answer.
+      if (_editing?.bill.refNo != l.bill.refNo) _sent.clear();
+      _line = _lineOf(l.bill);
       _other = _line == null;
       // The bill's own cost account first: an edit re-posts the service
       // the cost was posted as. The line's single choice names it only
@@ -427,8 +476,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _note.clear();
       _error = null;
       _editing = l;
-      _askedBack = '';
-      _takenBack = '';
       _carried = (service: _service, currency: _currency, amount: total);
     });
   }
@@ -524,13 +571,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
-  /// How the figure in the box reads, in the question and the label.
-  String get _rateWord => !_isHotel
+  /// How the figure in the box reads, in the question for [lines] lines.
+  String _rateWord(int lines) => !_isHotel
       ? 'per $_unitWord'
       : switch (_hotelMode) {
           HotelRateMode.perPerson => 'per person per night',
           HotelRateMode.perRoomNight => 'per room per night',
-          HotelRateMode.total => 'for the stay, on each line',
+          HotelRateMode.total =>
+            'for the stay${lines == 1 ? '' : ', on each line'}',
         };
 
   String get _costWords =>
@@ -576,13 +624,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   String _bookingSource = '';
   String _bookingCost = '';
 
-  /// The service that cost is for, '' when it names none.
-  String _bookingService = '';
+  /// The cost the booking filled in; its service is '' when it names none.
+  ({String service, String currency, num amount})? _booked;
 
   /// The form is on the service the booking's cost is for.
   bool get _onBooking =>
       _bookingSource.isNotEmpty &&
-      (_bookingService.isEmpty || _bookingService == _service);
+      (_booked!.service.isEmpty || _booked!.service == _service);
+
+  /// The booking's own figure stands in the box: not typed over, not in
+  /// another currency, and not the sum of a posted bill.
+  bool get _filledIn =>
+      _onBooking &&
+      _editing == null &&
+      _carried == _booked &&
+      _carriedFor(_service) != null;
 
   /// Opened without a prefill on an invoice raised from a booking: the
   /// vendor and purchase cost entered on that booking fill the form, so
@@ -634,7 +690,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           lineTitle: '',
         ));
         _bookingSource = number;
-        _bookingService = _carried!.service;
+        _booked = _carried;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
                 '${moneyPkr(costs.components[c.id]!)}'
@@ -703,19 +759,27 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       messenger.showSnackBar(SnackBar(content: Text(done)));
     } on CostPostRefused catch (e) {
       _error = e.message;
-    } catch (_) {
-      _error = _nothingPosted;
+    } catch (e) {
+      _error = _refused(e) ? _nothingPosted : _noAnswer;
     }
     if (mounted) setState(() => _busy = false);
   }
 
+  /// True when [e] is an answer: the ledger did not take the entry. Any
+  /// other error may be the loss of the answer alone.
+  static bool _refused(Object e) =>
+      e is CostPostRefused ||
+      e is FirebaseException && e.code == 'permission-denied';
+
   static const _nothingPosted =
       'Nothing was posted. Check your connection and try again.';
+  static const _noAnswer =
+      'No answer came back, so this may have gone through already. Check '
+      'your connection and try again; nothing is entered twice.';
 
   /// Why no cost can be dated on the cost date, or null. The ledger takes
-  /// nothing dated in a closed month, and a correction would have taken
-  /// the old bill out before the new one is refused. No answer from the
-  /// server is no refusal: the ledger's own rules still stand.
+  /// nothing dated in a closed month, and does not say why. No answer from
+  /// the server is no refusal: the ledger's own rules still stand.
   Future<String?> _closedMonth() async {
     final month = monthKey(_costDate);
     // The month that is running cannot be closed.
@@ -731,8 +795,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           .timeout(const Duration(seconds: 10));
       if (books.isClosed(_costDate)) {
         closed = '${monthName(month)} is closed, so no cost can be dated in '
-            'it. ${_takenBack.isEmpty ? 'Nothing was changed.' : '$_takenBack '
-                'is still taken back.'} Choose a later cost date, or ask the '
+            'it. Nothing was changed. Choose a later cost date, or ask the '
             'CEO to reopen the month.';
       }
     } catch (_) {}
@@ -740,16 +803,99 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     return closed;
   }
 
-  /// The costing standing on line [i] for the service of the form. The
-  /// bill this form has just taken back is none, whatever the list still
-  /// shows.
+  /// The costing standing on line [i] for the service of the form.
   LineCosting? _costingOn(int i, List<FinTxn> txns, List<Party> vendors) =>
-      costingForLine(widget.invoice, i,
-          [for (final t in txns) if (t.refNo != _takenBack) t],
+      costingForLine(widget.invoice, i, txns,
           service: _service,
           vendorNameOf: (id) =>
               vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
           personsOf: costUnitsOnInvoiceLine);
+
+  /// The cost the form holds now, as bill [n] of the invoice.
+  FinTxn _cost(int n, Party vendor) {
+    final perms = ref.read(finPermsProvider);
+    return buildCostBill(
+      invoice: widget.invoice,
+      n: n,
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      service: _service,
+      amountPkr: _pkr,
+      by: perms.email,
+      approved: perms.can('approve'),
+      now: _costDate,
+      note: _fullNote,
+      currency: _currency,
+      fxAmount: _billFx,
+      fxRate: _num(_rate),
+    );
+  }
+
+  /// What is said when [bill] is in the ledger.
+  static String _done(FinTxn bill, Party vendor) => bill is CorrectedCost
+      ? 'Cost changed.'
+      : bill.approved
+          ? 'Cost posted to ${vendor.name}.'
+          : 'Cost saved. It counts once a finance approver approves it.';
+
+  /// The cost in the form is posted: the form is closed.
+  void _close() {
+    _unanswered.removeWhere(_sent.contains);
+    // The next cost has a moment of its own: also when it is just like this
+    // one, it is not taken for the same one sent again (sameCostEntry).
+    _costDate = _costDate.add(const Duration(milliseconds: 1));
+    _amount.clear();
+    _note.clear();
+    setState(() {
+      // Posted: no longer "not yet posted, filled in below".
+      if (_editing == null && _onBooking) _bookingSource = '';
+      _line = null;
+      _other = false;
+      _editing = null;
+      _sent.clear();
+      _carried = null;
+      _error = null;
+    });
+  }
+
+  /// The one of [bills] that the ledger shows standing.
+  FinTxn? _standing(List<FinTxn> bills, List<FinTxn> txns) {
+    if (bills.isEmpty) return null;
+    final there =
+        standingCostBills(txns)[widget.invoice.number] ?? const <FinTxn>[];
+    return bills.where((b) => _isOneOf(there, b)).firstOrNull;
+  }
+
+  /// Said once, before a new cost is posted beside it: a cost sent without
+  /// an answer, from a form left since, is in the ledger after all. What is
+  /// in the form now may be that cost, entered again.
+  String? _foundSince(List<FinTxn> txns, List<Party> vendors) {
+    final found = _standing(_unanswered, txns);
+    if (found == null) return null;
+    _unanswered.remove(found);
+    final to = vendors.where((v) => v.id == found.partyId).firstOrNull?.name;
+    return '${found.refNo}, sent before without an answer, is in the ledger: '
+        '${moneyPkr(found.amountPkr)}${to == null ? '' : ' to $to'}. Nothing '
+        'was posted now. Press again only if this is another cost.';
+  }
+
+  /// The answer that was lost is read from the list: the cost stands in
+  /// the ledger, and the form, when it still holds that very cost, closes
+  /// as after any other. True when it did.
+  bool _heard(List<FinTxn>? txns, List<Party> vendors) {
+    final there = _busy || txns == null ? null : _standing(_sent, txns);
+    final vendor = vendors.where((v) => v.id == _vendorId).firstOrNull;
+    if (there == null ||
+        vendor == null ||
+        !kCostServices.containsKey(_service) ||
+        !sameCostEntry(there, _cost(0, vendor))) {
+      return false;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(_done(there, vendor))));
+    _close();
+    return true;
+  }
 
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
     final inv = widget.invoice;
@@ -763,18 +909,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
-    // This form's own reversal arrived and only the answer was lost: the
-    // bill is not taken back again, what is left is to post the new one.
-    final open = _editing;
-    final old = open != null &&
-            open.bill.refNo == _askedBack &&
-            txns.any((t) =>
-                !t.voided && t.refNo == costReversalRef(open.bill.refNo))
-        ? null
-        : open;
+    if (_heard(txns, vendors)) return;
+    // Sent before, posted after all, and changed in the form since: that is
+    // a correction of the posted cost, never one more.
+    final old = _standing(_sent, txns) ?? _editing?.bill;
     // Duplicate guard: this service already has a costing (entered
     // here, on the invoice, or in Booking CRM) — edit that one.
-    if (old == null && _line != null) {
+    if (_line != null && (old == null || _lineOf(old) != _line)) {
       final standing = _costingOn(_line!, txns, vendors);
       if (standing != null) {
         return setState(() => _error =
@@ -782,26 +923,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             'Edit that costing instead of adding another.');
       }
     }
+    final found = old == null ? _foundSince(txns, vendors) : null;
+    if (found != null) return setState(() => _error = found);
     final closed = await _closedMonth();
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
-    final perms = ref.read(finPermsProvider);
-    final bill = buildCostBill(
-      invoice: inv,
-      n: nextCostNumber(inv.number, txns),
-      vendorId: vendor.id,
-      vendorName: vendor.name,
-      service: _service,
-      amountPkr: _pkr,
-      by: perms.email,
-      approved: perms.can('approve'),
-      now: _costDate,
-      note: _fullNote,
-      currency: _currency,
-      fxAmount: _billFx,
-      fxRate: _num(_rate),
-    );
+    final cost = _cost(nextCostNumber(inv.number, txns), vendor);
+    final bill = old == null ? cost : CorrectedCost(cost, replaces: old);
     final foreign = _currency == 'PKR'
         ? ''
         : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
@@ -813,7 +942,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               '${vendor.name} for ${kCostServices[_service]} on invoice '
               '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
               'It can be edited or removed afterwards from this screen.'
-          : '${old.bill.refNo} (${moneyPkr(old.bill.amountPkr)}) is taken '
+          : '${old.refNo} (${moneyPkr(old.amountPkr)}) is taken '
               'back out of the vendor ledger and ${moneyPkr(bill.amountPkr)}'
               '$foreign to ${vendor.name} is posted in its place as '
               '${bill.refNo}. Both entries stay on record.',
@@ -821,62 +950,31 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       destructive: false,
     );
     if (!sure || !mounted) return;
-    final writer = ref.read(invoiceCostWriterProvider);
+    final unanswered = _unanswered;
     await _guard(
       () async {
-        if (old != null) {
-          try {
-            await writer.post(
-              buildCostReversal(old.bill,
-                  by: perms.email,
-                  approved: perms.can('approve'),
-                  now: DateTime.now()),
-              logAs: 'Cost ${old.bill.refNo} reversed to correct it',
-            );
-          } on CostPostRefused {
-            rethrow;
-          } catch (_) {
-            _askedBack = old.bill.refNo;
-            rethrow;
+        // Noted before it goes out: the window may be closed meanwhile.
+        _sent.add(bill);
+        unanswered.add(bill);
+        try {
+          await ref.read(invoiceCostWriterProvider).post(
+                bill,
+                logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                    '${vendor.name}',
+              );
+        } catch (e) {
+          if (_refused(e)) {
+            _sent.remove(bill);
+            unanswered.remove(bill);
           }
-          _takenBack = old.bill.refNo;
+          rethrow;
         }
-        await writer.post(
-          bill,
-          logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-              '${vendor.name}',
-        );
       },
-      old != null
-          ? 'Cost changed.'
-          : bill.approved
-              ? 'Cost posted to ${vendor.name}.'
-              : 'Cost saved. It counts once a finance approver approves it.',
+      _done(bill, vendor),
     );
-    // The old cost is out and the new one is not in: say so, and let the
-    // next press post it.
-    if (mounted &&
-        _takenBack.isNotEmpty &&
-        (_error == _nothingPosted || (_error != null && old != null))) {
-      setState(() {
-        _editing = null;
-        _error = '$_takenBack was taken back, but the new cost was not '
-            'posted. Press "Post cost" to post it.';
-      });
-    }
-    if (_error == null && mounted) {
-      _amount.clear();
-      _note.clear();
-      setState(() {
-        _line = null;
-        _other = false;
-        _editing = null;
-        _takenBack = '';
-        _carried = null;
-        // Posted: no longer "not yet posted, filled in below".
-        if (old == null && _onBooking) _bookingSource = '';
-      });
-    }
+    if (!mounted) return;
+    if (_error == null) return _close();
+    if (_error == _noAnswer) _heard(ref.read(finTxnsProvider).value, vendors);
   }
 
   /// The lines of the same service that have no cost yet, other than
@@ -921,10 +1019,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
+    final found = _foundSince(txns, vendors);
+    if (found != null) return setState(() => _error = found);
     final closed = await _closedMonth();
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
     final targets = _allUncosted(txns, lines);
+    final n = targets.length;
+    final one = n == 1;
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     // Entered per unit: each line's bill is unit cost × its units
@@ -938,14 +1040,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         targets.fold<num>(0, (a, i) => a + billPkrOf(i));
     final sure = await confirmDialog(
       context,
-      title: 'Post this cost on ${targets.length} services?',
+      title: 'Post this cost on $n service${one ? '' : 's'}?',
       message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          '$_rateWord, ${moneyPkr(allPkr)} '
+          '${_rateWord(n)}, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
-          '${targets.length} ${kCostServices[_service]} lines on invoice '
-          '${inv.number}. Each line gets its own entry in the vendor '
-          'ledger, so one can be reversed without the others.',
-      confirmLabel: 'Post ${targets.length} costs',
+          '$n ${kCostServices[_service]} line${one ? '' : 's'} on invoice '
+          '${inv.number}. ${one ? 'It' : 'Each line'} gets its own entry in '
+          'the vendor ledger, so ${one ? 'it' : 'one'} can be reversed '
+          'without the others.',
+      confirmLabel: 'Post $n cost${one ? '' : 's'}',
       destructive: false,
     );
     if (!sure || !mounted) return;
@@ -978,23 +1081,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 '${vendor.name}');
         done++;
       }
-    }, 'Cost posted on ${targets.length} services to ${vendor.name}.');
+    }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.');
     if (!mounted) return;
     if (_error != null && done > 0) {
-      setState(() => _error = '$done of ${targets.length} were posted, then: '
-          '$_error Post the rest again; nothing is entered twice.');
+      setState(() => _error = '$done of $n were posted, then: $_error'
+          '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
+              'entered twice.'}');
     }
-    if (_error == null) {
-      _amount.clear();
-      _note.clear();
-      setState(() {
-        _line = null;
-        _other = false;
-        _takenBack = '';
-        _carried = null;
-        if (_onBooking) _bookingSource = '';
-      });
-    }
+    if (_error == null) _close();
   }
 
   Future<void> _reverse(InvoiceCostLine l, String vendorName) async {
@@ -1226,6 +1320,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         if (p.type == 'vendor' && p.enabled) p,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final nameOf = {for (final p in parties) p.id: p.name};
+    ref.listen(finTxnsProvider, (_, now) => _heard(now.value, vendors));
     // Only the vendors that supply the service being costed.
     final shown = vendorsForService(vendors, _service,
         servicesOf: (v) => v.services,
@@ -1392,8 +1487,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                         'Entered on booking $_bookingSource: $_bookingCost. '
-                        'Not yet posted to the vendor. It is filled in '
-                        'below: check it and post, nothing is typed again.',
+                        'Not yet posted to the vendor.'
+                        '${_filledIn ? ' It is filled in below: check it and '
+                            'post, nothing is typed again.' : ''}',
                         key: const ValueKey('cost-entered-on-booking'),
                         style: AppType.bodySmall(color: cc.success)
                             .copyWith(fontWeight: FontWeight.w700)),
@@ -1706,7 +1802,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
-                      if (_onBooking)
+                      if (_filledIn)
                         SizedBox(
                           width: double.infinity,
                           child: Text(
@@ -1847,8 +1943,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           FilledButton.tonal(
             key: const ValueKey('cost-post-all'),
             onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
-            child: Text('Post same cost on all '
-                '${_allUncosted(txns, lines).length} uncosted'),
+            child: Text(switch (_allUncosted(txns, lines).length) {
+              1 => 'Post same cost on the 1 uncosted line',
+              final n => 'Post same cost on all $n uncosted',
+            }),
           ),
       ],
     );

@@ -26,6 +26,15 @@ const _transport = (
   services: ['transport']
 );
 
+/// Marked for hotels too; its first word is no transport vendor's.
+const _noor = (
+  id: 'v4',
+  name: 'Noor Hotel Desk',
+  code: 'VN-4',
+  city: '',
+  services: ['hotels']
+);
+
 /// Not marked for any service in the Vendor Master.
 const _unmarked = (
   id: 'v3',
@@ -68,6 +77,10 @@ List<String> _listed(WidgetTester t) => [
     ];
 
 final _all = find.text('Show all vendors');
+final _new = find.text('Add new vendor…');
+
+/// What stands in the search of the popup.
+String _sought(WidgetTester t) => t.widget<TextField>(_search).controller!.text;
 
 void main() {
   testWidgets('typing the whole name links the vendor; a part does not',
@@ -110,7 +123,7 @@ void main() {
   });
 
   testWidgets('a tap opens the list, with this service\'s vendors only; one '
-      'tap more opens them all', (t) async {
+      'tap more opens them all, and the search goes along', (t) async {
     final picked = await _pump(
         t, 'transport', () async => const [_hotels, _transport, _unmarked]);
     await t.tap(_box);
@@ -124,8 +137,12 @@ void main() {
     expect(_all, findsOneWidget);
     await t.tap(_all);
     await t.pumpAndSettle();
-    expect(_listed(t), ['Makkah Hotels Co', 'Makkah Transport', 'Sample Coaches']);
+    expect(_sought(t), 'coaches');
+    expect(_listed(t), ['Sample Coaches']);
     expect(_all, findsNothing);
+    await t.enterText(_search, '');
+    await t.pumpAndSettle();
+    expect(_listed(t), ['Makkah Hotels Co', 'Makkah Transport', 'Sample Coaches']);
     await t.tap(find.text('Sample Coaches'));
     await t.pumpAndSettle();
     expect(picked.last, 'v3');
@@ -135,6 +152,48 @@ void main() {
     await t.tap(_box);
     await t.pumpAndSettle();
     expect(_listed(t), ['Makkah Transport', 'Sample Coaches']);
+  });
+
+  // The words of a new vendor may all occur in other vendors' names. Then
+  // "Show all vendors" was found, and the way to add the vendor was gone.
+  testWidgets('a new vendor can be added while only "Show all vendors" is '
+      'found, there and in the full list', (t) async {
+    await _pump(t, 'transport',
+        () async => const [_hotels, _transport, _unmarked, _noor],
+        mayAdd: true);
+    await t.tap(_box);
+    await t.pumpAndSettle();
+    await t.enterText(_search, 'makkah');
+    await t.pumpAndSettle();
+    expect(_listed(t), ['Makkah Transport']);
+    expect(_new, findsNothing, reason: 'the one wanted may be listed');
+
+    await t.enterText(_search, 'Noor Coaches');
+    await t.pumpAndSettle();
+    expect(_listed(t), isEmpty);
+    expect(_all, findsOneWidget);
+    expect(_new, findsOneWidget);
+    // Enter looks among all the vendors first, for the same words.
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(_sought(t), 'Noor Coaches');
+    expect(_listed(t), isEmpty);
+    expect(_all, findsNothing);
+    await t.tap(_new);
+    await t.pumpAndSettle();
+    expect(find.text('New transport vendor'), findsOneWidget);
+  });
+
+  testWidgets('a login that may not add a vendor is not offered it either',
+      (t) async {
+    await _pump(t, 'transport',
+        () async => const [_hotels, _transport, _unmarked, _noor]);
+    await t.tap(_box);
+    await t.pumpAndSettle();
+    await t.enterText(_search, 'Noor Coaches');
+    await t.pumpAndSettle();
+    expect(_all, findsOneWidget);
+    expect(_new, findsNothing);
   });
 
   testWidgets('nobody is marked for transport: everybody is offered',
