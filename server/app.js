@@ -4100,6 +4100,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /**
+   * The vendor bills of posting [rows] that "Costs and vendors" has
+   * already taken out of the books: a "-REV" entry stands beside them.
+   * Voiding such a bill too would take it off the vendor's account twice.
+   * Read before the first write of [tx].
+   */
+  const billsTakenBack = async (tx, rows) => {
+    const bills = rows.map((r) => (r.cost || {}).bill).filter(Boolean);
+    const revs = await Promise.all(bills.map((b) => tx.get(
+      db.collection("finTxns").doc(`${b}-REV`.replace(/\//g, "_")))));
+    return new Set(bills.filter((_, i) =>
+      revs[i].exists && (revs[i].data() || {}).voided !== true));
+  };
+
   app.post("/admin/posting/reverse", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -4163,6 +4177,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
+        const gone = await billsTakenBack(tx, fresh.map((f) => f.row));
         tx.update(invRef, { status: "cancelled", cancelReason: reason,
           cancelledBy: who.email, cancelledAt: at });
         if (hasTxn) {
@@ -4172,7 +4187,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         for (const { row } of fresh) {
           // The vendor bill posted with the row goes with it.
-          if (row.cost && row.cost.bill) {
+          if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
             tx.update(db.collection("finTxns").doc(row.cost.bill), {
               voided: true, voidReason: `Posting reversed: ${reason}`,
               voidedBy: who.email, voidedAt: at });
@@ -4373,6 +4388,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const sale = saleSnap.exists ? saleSnap.data() || {} : null;
         const saleMine = sale &&
           String(sale.invoiceId || oldInvoice) === oldInvoice;
+        const oldCost = fresh.cost && fresh.cost.vendorId
+          ? fresh.cost : null;
+        const oldBill = oldCost && oldCost.bill ? oldCost.bill : "";
+        const costChanged = (oldCost ? oldCost.vendorId : "") !==
+            (cost ? cost.vendorId : "") ||
+          (oldCost ? Number(oldCost.costPkr) || 0 : 0) !==
+            (cost ? Number(cost.costPkr) || 0 : 0);
+        if (costChanged && (await billsTakenBack(tx, [fresh])).has(oldBill)) {
+          throw fail("The cost of this entry was changed or removed in " +
+            "Costs and vendors. Change it there. Nothing was changed.");
+        }
         let invoice = oldInvoice;
         let oldTotal = sp.invoiceTotal(inv);
         let newTotal = oldTotal;
@@ -4437,13 +4463,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
             attachmentData: "", attachmentName: "" });
         }
         // The vendor bill follows the line.
-        const oldCost = fresh.cost && fresh.cost.vendorId
-          ? fresh.cost : null;
-        const oldBill = oldCost && oldCost.bill ? oldCost.bill : "";
-        const costChanged = (oldCost ? oldCost.vendorId : "") !==
-            (cost ? cost.vendorId : "") ||
-          (oldCost ? Number(oldCost.costPkr) || 0 : 0) !==
-            (cost ? Number(cost.costPkr) || 0 : 0);
         let bill = "";
         if (cost && oldBill && !costChanged) {
           bill = oldBill;
@@ -4570,6 +4589,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const decisions = sp.syncDecisions(fresh, inv, opts);
+      const off = decisions.filter((d) => d.action === "unpost")
+        .map((d) => d.id);
+      const gone = await billsTakenBack(tx, fresh
+        .filter((f) => off.includes(f.id)).map((f) => f.row));
       const out = { unposted: [], amountSynced: [], manual: [], kept: 0 };
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
@@ -4612,7 +4635,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
             : `Removed from invoice ${number}`) +
           ` by ${who.name}; back to Unposted, account cleared, ` +
           `selling amount retained.${paidNote}`;
-        if (row.cost && row.cost.bill) {
+        if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
           tx.update(db.collection("finTxns").doc(row.cost.bill), {
             voided: true, voidReason: reason,
             voidedBy: who.email, voidedAt: at });
@@ -4910,7 +4933,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
               "Accounts must move it to the right account — this " +
               "did not move any money."
             : "");
-        if (row.cost && row.cost.bill) {
+        if (row.cost && row.cost.bill &&
+            !(await billsTakenBack(tx, [row])).size) {
           tx.update(db.collection("finTxns").doc(row.cost.bill), {
             voided: true, voidReason: reason,
             voidedBy: who.email, voidedAt: at });

@@ -636,5 +636,96 @@ console.log('\n8. the costs of a cancelled invoice');
   close();
 }
 
+console.log('\n9. a vendor\'s bill leaves his account once');
+{
+  // Removing or correcting a cost in Costs and vendors writes one entry
+  // beside the bill (buildCostReversal); the bill itself stays as it is.
+  // The Posting Center voids bills. A bill must never leave both ways.
+  const scene = async () => {
+    const o = await office([45000, 45000], [36000, 36000]);
+    const bill = (n) => o.db.store.get(`finTxns/${o.db.store.get(`postingRows/${o.idOf(n)}`).cost.bill}`);
+    return { ...o, bill,
+      row: (n) => o.db.store.get(`postingRows/${o.idOf(n)}`),
+      // What the vendor is owed: his approved entries that are not voided.
+      owed: () => [...o.db.store].filter(([k, t]) => k.startsWith('finTxns/') && t.partyId === 'V1' && t.voided !== true && t.approved !== false)
+        .reduce((s, [, t]) => s + (t.creditAccountId === 'ap' ? t.amountPkr : 0) - (t.debitAccountId === 'ap' ? t.amountPkr : 0), 0),
+      takeBack: (n, more = {}) => o.db.doc(`finTxns/${bill(n).refNo}-REV`).set({ voucher: 'journal', date: bill(n).date,
+        debitAccountId: 'ap', creditAccountId: bill(n).debitAccountId, amountPkr: bill(n).amountPkr, partyId: 'V1', invoiceId: o.N,
+        refNo: `${bill(n).refNo}-REV`, description: `Reversal of ${bill(n).refNo} — ${bill(n).description}`, approved: true, voided: false, ...more }),
+      edit: (n, body) => o.call('/admin/posting/edit-posted', { id: o.idOf(n), fields: {}, reason: 'a correction', ...body }) };
+  };
+  const SAID = 'The cost of this entry was changed or removed in Costs and vendors. Change it there. Nothing was changed.';
+  const said = (r) => `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`;
+
+  let s = await scene();
+  check('two visas bought at 36,000 each: he is owed 72,000', s.owed() === 72000, `${s.owed()}`);
+  await s.takeBack('One');
+  let was = JSON.stringify([...s.db.store]);
+  let r = await s.cost('One', 34000);
+  check('one cost removed in Costs and vendors, then changed in the Posting Center: refused, and says where',
+    r.status === 400 && r.body.error === SAID, said(r));
+  check('nothing was written, he is owed the other 36,000', JSON.stringify([...s.db.store]) === was && s.owed() === 36000, `${s.owed()}`);
+  r = await s.edit('One', { cost: null });
+  check('taking the vendor off is refused the same way', r.status === 400 && r.body.error === SAID && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  r = await s.edit('One', { fields: { name: 'Test Traveller One Corrected' }, cost: { vendorId: 'V1', costPkr: 36000 } });
+  check('his name can still be corrected with the cost as it was', r.status === 200 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.cost('One', 35000);
+  await s.takeBack('One');
+  r = await s.cost('One', 34000);
+  check('the same when that cost had been changed in the Posting Center before', r.status === 400 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One', { approved: false });
+  r = await s.cost('One', 34000);
+  check('refused too while the removal waits for approval', r.status === 400 && s.owed() === 72000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One', { voided: true });
+  r = await s.cost('One', 34000);
+  check('the removal voided: the bill stands again and its cost can be changed', r.status === 200 && s.owed() === 70000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One');
+  r = await s.call('/admin/posting/reverse', { invoice: s.N, reason: 'wrong agent' });
+  check('the posting reversed: done as before, and he is owed nothing', r.status === 200 && r.body.rows === 2 && s.owed() === 0, `${said(r)}, owed ${s.owed()}`);
+  check('both entries are free again, each with its cost and no bill', ['One', 'Two'].every((n) =>
+    s.row(n).posting === null && s.row(n).cost.costPkr === 36000 && s.row(n).cost.bill === ''));
+  r = await s.call('/admin/posting/post', { ids: ['One', 'Two'].map(s.idOf), agentId: 'AG1' });
+  check('posted again: 72,000 once more', r.status === 200 && s.owed() === 72000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One');
+  await s.db.doc(`invoices/${s.N}`).update({ items: s.db.store.get(`invoices/${s.N}`).items.slice(1) });
+  r = await s.call('/admin/posting/sync-invoice', { number: s.N });
+  check('the traveller taken off the invoice: back to Unposted, and the other 36,000 is still owed',
+    r.status === 200 && r.body.unposted.length === 1 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  await s.db.doc(`invoices/${s.N}`).update({ status: 'cancelled' });
+  r = await s.call('/admin/posting/sync-invoice', { number: s.N });
+  check('the invoice cancelled: a bill that still stood is voided as before', r.body.unposted.length === 1 && s.owed() === 0, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One');
+  await s.db.doc(`invoices/${s.N}`).update({ items: s.db.store.get(`invoices/${s.N}`).items.slice(1) });
+  r = await s.call('/admin/posting/reconcile', { ids: [s.idOf('One')] });
+  check('the same from the list of stuck rows', r.status === 200 && r.body.unposted === 1 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+
+  s = await scene();
+  await s.takeBack('One');
+  r = await s.call('/admin/posting/manual-resolve', { id: s.idOf('One'), action: 'unpost' });
+  check('put back by hand from the manual check: the other 36,000 is still owed', r.status === 200 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
+  r = await s.call('/admin/posting/manual-resolve', { id: s.idOf('Two'), action: 'unpost' });
+  check('and a bill that still stood is voided as before', r.status === 200 && s.owed() === 0, `${said(r)}, owed ${s.owed()}`);
+  s.close();
+}
+
 console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
