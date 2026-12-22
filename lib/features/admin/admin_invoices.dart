@@ -37,6 +37,8 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
+import '../../data/invoice_money_move.dart';
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -57,6 +59,7 @@ import 'safeguards.dart';
 import 'receipt_edit_dialog.dart';
 import 'invoice_duplicates_dialog.dart';
 import 'invoice_costs_dialog.dart';
+import 'invoice_money_question.dart';
 import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
@@ -308,11 +311,7 @@ class _AdminInvoicesSectionState
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt') continue;
-          final inv = (d.relatedNumber ?? '').isNotEmpty
-              ? d.relatedNumber!
-              : d.number
-                  .replaceFirst('RCP', 'INV')
-                  .replaceAll(RegExp(r'-P[\d.]+$'), '');
+          final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
@@ -1000,13 +999,14 @@ String categoryOfService(InvoiceService s) => switch (s) {
       InvoiceService.umrahPackage => 'umrah',
     };
 
-/// The invoice number a receipt was issued against.
-String invoiceNumberOfReceipt(InvoiceDoc d) =>
-    (d.relatedNumber ?? '').isNotEmpty
-        ? d.relatedNumber!
-        : d.number
-            .replaceFirst('RCP', 'INV')
-            .replaceAll(RegExp(r'-P[\d.]+$'), '');
+/// The invoice number a receipt was issued against; '' for money on
+/// account, whose number still has the shape of the invoice it was on.
+String invoiceNumberOfReceipt(InvoiceDoc d) {
+  if (d.offInvoice.isNotEmpty) return '';
+  return (d.relatedNumber ?? '').isNotEmpty
+      ? d.relatedNumber!
+      : invoiceNumberFromReceipt(d.number);
+}
 
 /// Receipts by the number of their invoice, oldest first.
 Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
@@ -3764,6 +3764,8 @@ Future<void> showInvoiceEditor(
           FilledButton(
             key: const ValueKey('invoice-save'),
             onPressed: saveNow = saving ? null : () async {
+              // A second press in the same moment is not a second save.
+              if (saving) return;
               // Every amount goes through the one money parser. A
               // comma-typed price ("250,000") now saves as 250000;
               // an amount that cannot be read BLOCKS the save with
@@ -4108,7 +4110,7 @@ Future<void> showInvoiceEditor(
               // Status was recomputed from the amounts above (full
               // payment upfront → paid), so the draft IS the
               // document to post — no second status override here.
-              final doc = draft;
+              var doc = draft;
               // Saving posts sale/tax/advance vouchers to the
               // ledger — read the figures back before they land,
               // like the journal and voucher posts (audit M-2).
@@ -4142,6 +4144,37 @@ Future<void> showInvoiceEditor(
                         'Ask the CEO to reopen the month, or raise a credit '
                         'in the current month.')));
                 return;
+              }
+              // The invoice goes to another account: whoever saves says
+              // where the money already received on it belongs, before
+              // anything is written.
+              InvoiceMoney? money;
+              InvoiceMoneyAnswer? answer;
+              if (existing != null && moneyMayStay(existing, doc)) {
+                try {
+                  money = await container
+                      .read(adminRepoProvider)
+                      .moneyOnMovedInvoice(existing, doc);
+                } catch (e) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError(e is StateError
+                        ? e.message
+                        : 'Not saved: the money received on $docNumber could '
+                            'not be read. Try again. ($e)');
+                  });
+                  return;
+                }
+                if (!context.mounted) return;
+                if (money != null) {
+                  answer = await askInvoiceMoney(context, money, doc);
+                  if (!context.mounted) return;
+                  if (answer == null) {
+                    setLocal(() => saving = false);
+                    return;
+                  }
+                  doc = money.invoiceAfter(doc, answer);
+                }
               }
               final discountNow = doc.subtotalPkr +
                   doc.marginPkr +
@@ -4186,6 +4219,11 @@ Future<void> showInvoiceEditor(
                     'docId': savedId ?? '',
                     'existingId': savedId,
                     'doc': doc.toMap(),
+                    if (money != null) ...{
+                      'moneyAnswer': answer!.name,
+                      'moneyPkr': money.totalPkr,
+                      'moneyFrom': money.from.id,
+                    },
                   })) {
                 if (context.mounted) Navigator.pop(context);
                 return;
@@ -4195,8 +4233,9 @@ Future<void> showInvoiceEditor(
                   title: 'Save this invoice?',
                   message: 'Invoice $docNumber for ${name.text.trim()} '
                       '— total ${doc.isForeign ? '${doc.currency} ${MoneyFormat().format(doc.totalFx)} (${formatPkr(doc.totalPkr)} at ${doc.fxRate})' : formatPkr(doc.totalPkr)}'
-                      '${paidAmount > 0 ? ', paid ${formatPkr(paidAmount)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
-                      'will be saved and posted to the ledger.',
+                      '${doc.paidPkr > 0 ? ', paid ${formatPkr(doc.paidPkr)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
+                      'will be saved and posted to the ledger.'
+                      '${money == null ? '' : ' ${money.decided(answer!)}'}',
                   confirmLabel: 'Save invoice',
                   destructive: false);
               if (!sure || !context.mounted) {
@@ -4233,11 +4272,15 @@ Future<void> showInvoiceEditor(
                   return;
                 }
               }
+              var stored = false;
               try {
-                final saved = await container
-                    .read(adminRepoProvider)
-                    .saveInvoice(doc, existingId: savedId);
+                final repo = container.read(adminRepoProvider);
+                final saved = money == null
+                    ? await repo.saveInvoice(doc, existingId: savedId)
+                    : await repo.saveInvoiceWithMoney(doc,
+                        money: money, answer: answer!);
                 savedId = saved.id;
+                stored = true;
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
                 // no money. A failure is said out loud; the invoice
@@ -4335,6 +4378,7 @@ Future<void> showInvoiceEditor(
                   content: Text('${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
                           'ledger.' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
+                      '${money == null ? '' : ' ${money.done(answer!)}'}'
                       '${offlineNumber ? ' The server did not answer, so '
                           'this invoice has a time-stamped number instead '
                           'of the running daily number.' : ''}'),
@@ -4343,7 +4387,11 @@ Future<void> showInvoiceEditor(
                 // The document itself did not save. Re-arm the button —
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
-                setLocal(() => saving = false);
+                setLocal(() {
+                  saving = false;
+                  // A refusal in words stays in the form until it is read.
+                  if (e is StateError && !stored) showFormError(e.message);
+                });
                 if (existing == null && rowIds.isNotEmpty) {
                   // Nothing was saved: the travellers go back.
                   unawaited(linkInvoiceTravellers(
@@ -4352,10 +4400,29 @@ Future<void> showInvoiceEditor(
                           partyType: doc.partyType)
                       .catchError((_) {}));
                 }
+                if (existing != null && !stored && (rowIds.isNotEmpty || hadRows)) {
+                  // The invoice is as it was, so its travellers are too.
+                  unawaited(linkInvoiceTravellers(
+                      number: docNumber,
+                      ids: [
+                        for (final i in existing.items)
+                          if (i.rowId.isNotEmpty) i.rowId,
+                      ],
+                      partyType: existing.partyType,
+                      agentId: existing.agentId,
+                      agentName: existing.customerName,
+                      customerName: existing.customerName,
+                      service: serviceCategoryLabel(existing.dept),
+                      amounts: {
+                        for (final i in existing.items)
+                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+                      }).catchError((_) {}));
+                }
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   backgroundColor: cc.error,
-                  content: Text('Invoice not saved: $e'),
+                  content: Text('Invoice not saved: '
+                      '${e is StateError ? e.message : e}'),
                 ));
               }
             },

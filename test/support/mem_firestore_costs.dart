@@ -7,9 +7,10 @@
 /// order and limit; batches and transactions. Nothing leaves the test
 /// process.
 ///
-/// Trimmed from the read-only audit's harness of 22 Dec (audit 23,
-/// zz_mem.dart): the hooks that made a read or a write fail half-way
-/// are left out.
+/// A test may refuse writes as the rules do ([MemStore.refuse]), let
+/// somebody else save in the middle of a transaction
+/// ([MemStore.meanwhile]) and lose the words of an error thrown inside one,
+/// as the web does ([MemStore.asOnTheWeb]).
 ///
 ///     late MemStore store;
 ///     setUpAll(() async => store = await installMemFirestore());
@@ -34,7 +35,29 @@ class MemStore {
   /// Fires after every commit, for live lists.
   final changes = StreamController<void>.broadcast();
 
-  void clear() => docs.clear();
+  /// Why a write of [path] is refused, as a Firestore error code, or null.
+  /// [was] and [now] are the document before and after the commit, [stored]
+  /// reads any document as it stood before it. One refused write undoes the
+  /// whole commit.
+  String? Function(String path, Map<String, dynamic>? was,
+      Map<String, dynamic>? now, Map<String, dynamic>? Function(String) stored)?
+      refuse;
+
+  /// Runs once, between the reads of the next transaction and its commit:
+  /// another person's save. A transaction that read what this changed runs
+  /// again from the start, as the database does it.
+  Future<void> Function()? meanwhile;
+
+  /// An error thrown in the body of a transaction comes back on the web
+  /// without its type and its words.
+  bool asOnTheWeb = false;
+
+  void clear() {
+    docs.clear();
+    refuse = null;
+    meanwhile = null;
+    asOnTheWeb = false;
+  }
 
   String autoId() => 'auto${(++_n).toString().padLeft(4, '0')}';
 
@@ -89,10 +112,25 @@ class _Fs extends FirebaseFirestorePlatform {
   Future<T?> runTransaction<T>(TransactionHandler<T> transactionHandler,
       {Duration timeout = const Duration(seconds: 30),
       int maxAttempts = 5}) async {
-    final tx = _Txn(this);
-    final out = await transactionHandler(tx);
-    await tx.batch.commit();
-    return out;
+    for (var attempt = 1;; attempt++) {
+      final tx = _Txn(this);
+      final T? out;
+      try {
+        out = await transactionHandler(tx);
+      } catch (e) {
+        if (!store.asOnTheWeb) rethrow;
+        throw Exception('Dart exception thrown from converted Future.');
+      }
+      final other = store.meanwhile;
+      store.meanwhile = null;
+      await other?.call();
+      if (tx.read.entries.any((r) => !identical(store.docs[r.key], r.value))) {
+        if (attempt < maxAttempts) continue;
+        throw FirebaseException(plugin: 'fake', code: 'aborted');
+      }
+      await tx.batch.commit();
+      return out;
+    }
   }
 }
 
@@ -100,9 +138,14 @@ class _Txn extends TransactionPlatform {
   _Txn(this.fs) : batch = _Batch(fs);
   final _Fs fs;
   final _Batch batch;
+
+  /// The documents read, as they stood.
+  final read = <String, Map<String, dynamic>?>{};
   @override
-  Future<DocumentSnapshotPlatform> get(String documentPath) async =>
-      _snap(fs, documentPath);
+  Future<DocumentSnapshotPlatform> get(String documentPath) async {
+    read[documentPath] = fs.store.docs[documentPath];
+    return _snap(fs, documentPath);
+  }
 
   @override
   TransactionPlatform delete(String documentPath) {
@@ -321,8 +364,18 @@ class _Batch extends WriteBatchPlatform {
         throw FirebaseException(plugin: 'fake', code: 'not-found', message: p);
       }
     }
+    final was = Map.of(fs.store.docs);
     for (final (_, apply) in _ops) {
       apply();
+    }
+    for (final path in {for (final (p, _) in _ops) p}) {
+      final why = fs.store.refuse
+          ?.call(path, was[path], fs.store.docs[path], (p) => was[p]);
+      if (why == null) continue;
+      fs.store.docs
+        ..clear()
+        ..addAll(was);
+      throw FirebaseException(plugin: 'fake', code: why, message: path);
     }
     fs.store.changes.add(null);
   }

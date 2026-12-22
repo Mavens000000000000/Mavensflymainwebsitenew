@@ -39,6 +39,26 @@ String instalmentReceiptNumber(String invoiceNumber, num paidAfterPkr) =>
 String instalmentRefPrefix(String invoiceNumber) =>
     '${invoiceNumber.replaceFirst('INV', 'RCP')}-P';
 
+/// The invoice a receipt was issued against, read from the receipt's own
+/// number: `MF-RCP-260821-000001-P65000-2` was received on
+/// `MF-INV-260821-000001`.
+String invoiceNumberFromReceipt(String receiptNumber) => receiptNumber
+    .replaceFirst('RCP', 'INV')
+    .replaceAll(RegExp(r'-P[\d.]+(-\d+)?$'), '');
+
+/// [wanted], or the first free `-2`, `-3` … after it when [taken] says it
+/// is held by money that stayed with another account when the invoice went
+/// from there (invoice_money_move.dart). Posted under that number, the new
+/// payment would replace the other account's receipt.
+Future<String> freeReceiptNumber(
+    String wanted, Future<bool> Function(String number) taken) async {
+  var number = wanted;
+  for (var n = 2; await taken(number); n++) {
+    number = '$wanted-$n';
+  }
+  return number;
+}
+
 /// Why a payment amount cannot be recorded, in the operator's words —
 /// or null when it can. The same three refusals the Mark-paid path
 /// and the editor's overpayment guard make: nothing, more than is
@@ -88,17 +108,19 @@ String statusAfterPayment({
 ///
 /// [oldAmountPkr] is what the receipt stands at in the ledger;
 /// [paidPkr] is everything received on the invoice so far, this
-/// receipt included.
+/// receipt included. Both are null for money on account, which is on
+/// no invoice and has no limit.
 String? receiptEditError({
   required num amountPkr,
   required num oldAmountPkr,
-  required num totalPkr,
-  required num paidPkr,
+  required num? totalPkr,
+  required num? paidPkr,
 }) {
   if (amountPkr <= 0) {
     return 'Enter the amount received. To take a receipt out '
         'altogether, delete it.';
   }
+  if (totalPkr == null || paidPkr == null) return null;
   final paidAfter = money2(paidPkr - oldAmountPkr + amountPkr);
   if (paidAfter > totalPkr) {
     return 'That would make PKR $paidAfter received on an invoice of '

@@ -917,6 +917,8 @@ class InvoiceDoc {
     this.bookingNumber = '',
     this.travel = const {},
     this.receiptGroup = '',
+    this.offInvoice = '',
+    this.ledgerPending = false,
     this.currency = 'PKR',
     this.fxRate = '',
     this.totalFx = 0,
@@ -1005,6 +1007,15 @@ class InvoiceDoc {
   /// A receipt that is one share of a combined payment: the combined
   /// receipt's number, the same on every share. '' otherwise.
   final String receiptGroup;
+
+  /// A receipt whose money stayed with its account when the invoice it
+  /// was received on went to another one: that invoice's number. It is
+  /// money on account now, on no invoice. '' otherwise.
+  final String offInvoice;
+
+  /// The ledger does not hold this invoice as it was saved. The server
+  /// and the save write it beside the invoice; it is only read here.
+  final bool ledgerPending;
 
   bool get isB2b => partyType == 'b2b';
 
@@ -1100,6 +1111,7 @@ class InvoiceDoc {
         if (bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
         if (travel.isNotEmpty) 'travel': travel,
         if (receiptGroup.isNotEmpty) 'receiptGroup': receiptGroup,
+        if (offInvoice.isNotEmpty) 'offInvoice': offInvoice,
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
         if (currency != 'PKR') 'totalFx': money2(totalFx),
@@ -1145,6 +1157,8 @@ class InvoiceDoc {
             ? Map<String, dynamic>.from(m['travel'] as Map)
             : const {},
         receiptGroup: m['receiptGroup'] as String? ?? '',
+        offInvoice: m['offInvoice'] as String? ?? '',
+        ledgerPending: m['ledgerPending'] == true,
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: '${m['fxRate'] ?? ''}',
         totalFx: m['totalFx'] as num? ?? 0,

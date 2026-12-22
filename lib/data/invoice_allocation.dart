@@ -57,6 +57,8 @@ Party? partyForInvoice(InvoiceDoc invoice, List<Party> parties) {
 /// construction and must never appear as excess.
 bool _alreadyInvoicePayment(FinTxn t) {
   if ((t.invoiceId ?? '').isNotEmpty) return true;
+  // Its invoice went to another account and it stayed: on account now.
+  if (t.offInvoice.isNotEmpty) return false;
   final ref = t.refNo.trim().toUpperCase();
   if (ref.startsWith('RCP-') || ref.startsWith('MF-CRV-')) return true;
   if (ref.endsWith('-ADV')) return true;

@@ -19,6 +19,7 @@ import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_vault.dart' show docSize;
+import '../../data/invoice_money_move.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
@@ -320,9 +321,27 @@ Future<void> showOverdue(BuildContext context,
 /// Applies an approved change with the requester's own login.
 Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   final repo = ref.read(adminRepoProvider);
+  final held = a['payload'];
+  // The invoice also goes to another account, and it was answered where
+  // the money received on it belongs. That money has to be on it still,
+  // on the same account, before anything is used up or written.
+  final answer = held is Map
+      ? InvoiceMoneyAnswer.values.asNameMap()['${held['moneyAnswer']}']
+      : null;
+  InvoiceMoney? money;
+  if (answer != null && held is Map) {
+    final id = '${held['existingId']}';
+    money = await repo.moneyOnStoredInvoice(id,
+        InvoiceDoc.fromMap(id, Map<String, dynamic>.from(held['doc'] as Map)));
+    if (money?.totalPkr != held['moneyPkr'] ||
+        money?.from.id != held['moneyFrom']) {
+      throw StateError('The money received on ${a['number']} changed since '
+          'this was sent for approval. Nothing was saved. Open the invoice '
+          'and save it again.');
+    }
+  }
   // The imported travellers held for a discounted invoice become its
   // own before the approval is used up: one taken meanwhile stops here.
-  final held = a['payload'];
   if ('${a['type']}' == 'discount' && held is Map && held['doc'] is Map) {
     final d = InvoiceDoc.fromMap(
         '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
@@ -349,7 +368,9 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
       '${p['docId']}', Map<String, dynamic>.from(p['doc'] as Map));
   switch ('${a['type']}') {
     case 'discount':
-      await repo.saveInvoice(doc, existingId: p['existingId'] as String?);
+      money == null
+          ? await repo.saveInvoice(doc, existingId: p['existingId'] as String?)
+          : await repo.saveInvoiceWithMoney(doc, money: money, answer: answer!);
     case 'refund':
       await repo.cancelInvoiceDoc(doc,
           refund: true, refundPkr: (p['refundPkr'] as num));

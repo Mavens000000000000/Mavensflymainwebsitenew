@@ -20,8 +20,9 @@ import '../../data/payment_submissions.dart' show kPaymentMethods;
 import 'admin_providers.dart';
 
 /// What the form needs of the ledger: the amount the receipt stands
-/// at, and the invoice's total and paid figure.
-typedef ReceiptFacts = ({num amountPkr, num totalPkr, num paidPkr});
+/// at, and the invoice's total and paid figure (null for money on
+/// account, which is on no invoice).
+typedef ReceiptFacts = ({num amountPkr, num? totalPkr, num? paidPkr});
 
 typedef ReceiptSave = Future<void> Function(
     {required num amountPkr,
@@ -41,8 +42,8 @@ Future<bool> showReceiptEditor(
                   final r = await repo.receiptInLedger(receipt);
                   return (
                     amountPkr: r.amountPkr,
-                    totalPkr: r.invoice.totalPkr,
-                    paidPkr: r.invoice.paidPkr
+                    totalPkr: r.invoice?.totalPkr,
+                    paidPkr: r.invoice?.paidPkr
                   );
                 },
                 save: (
@@ -167,8 +168,8 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
           reference: _reference.text.trim());
       if (!mounted) return;
       Navigator.pop(context, true);
-      showRootSnack('${widget.receipt.number} corrected. The ledger and '
-          'the invoice follow.');
+      showRootSnack('${widget.receipt.number} corrected. The ledger '
+          '${f.totalPkr == null ? 'follows' : 'and the invoice follow'}.');
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -196,8 +197,12 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                 children: [
                   if (f != null) ...[
                     Text(
-                        'Invoice total ${formatPkr(f.totalPkr)} · received '
-                        'so far ${formatPkr(f.paidPkr)}',
+                        f.totalPkr == null || f.paidPkr == null
+                            ? 'Money on account of '
+                                '${widget.receipt.customerName}, on no '
+                                'invoice.'
+                            : 'Invoice total ${formatPkr(f.totalPkr!)} · '
+                                'received so far ${formatPkr(f.paidPkr!)}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                     const SizedBox(height: AppSpace.md),
                     TextField(
