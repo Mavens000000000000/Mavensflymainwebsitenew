@@ -32,6 +32,7 @@ import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_check_window.dart';
 import 'posting_dialog.dart';
 import 'posting_download.dart';
+import 'posting_import_history.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
@@ -1725,16 +1726,21 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ),
           ),
         if (b.batches.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-                'Last import: ${b.batches.first.source.isEmpty ? 'file' : b.batches.first.source}, '
-                '${dayOf(DateTime.tryParse(b.batches.first.at))} by ${b.batches.first.by}: '
-                '${b.batches.first.valid} valid, ${b.batches.first.invalid} failed, '
-                '${b.batches.first.duplicates} already imported. '
-                '${b.batches.length} import${b.batches.length == 1 ? '' : 's'} in the history.',
-                key: const ValueKey('posting-history'),
-                style: AppType.bodySmall(color: cc.textSecondary)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('posting-history-open'),
+              onPressed: () => showImportHistory(context,
+                  serviceLabel: serviceLabel, batches: b.batches),
+              icon: const Icon(Icons.history, size: 16),
+              label: Text(
+                  'Last import: ${b.batches.first.source.isEmpty ? 'file' : b.batches.first.source}, '
+                  '${dayOf(DateTime.tryParse(b.batches.first.at))} by ${b.batches.first.by}: '
+                  '${b.batches.first.valid} valid, ${b.batches.first.invalid} failed, '
+                  '${b.batches.first.duplicates} already imported. '
+                  '${b.batches.length} import${b.batches.length == 1 ? '' : 's'} in the history.',
+                  key: const ValueKey('posting-history')),
+            ),
           ),
       ];
     // On a phone the counters, steps, views, search and actions are
