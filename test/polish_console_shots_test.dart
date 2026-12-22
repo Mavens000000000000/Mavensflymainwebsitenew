@@ -13,6 +13,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -285,6 +286,29 @@ class _EmptyPosting implements ServicePostingApi {
   dynamic noSuchMethod(Invocation invocation) =>
       super.noSuchMethod(invocation);
 }
+
+/// [n] bookings that wait for an invoice, the oldest first.
+List<ConfirmedBooking> _waiting(int n) => [
+      for (var i = 1; i <= n; i++)
+        ConfirmedBooking(
+          number: 'MF-BKG-261201-${120000 + i}',
+          customerName: 'ZZ Person $i',
+          stage: BookingStage.confirmed,
+          dept: 'sales',
+          createdBy: 'zz.sales@example.test',
+          components: [
+            BookingComponent(
+                id: 'c1',
+                kind: 'hotel',
+                status: ComponentStatus.confirmed,
+                supplierRef: 'ZZREF$i',
+                sellPkr: 45000,
+                startAt: _now),
+          ],
+          createdAt: _now,
+          updatedAt: _now.subtract(Duration(hours: 200 - i)),
+        ),
+    ];
 
 /// [n] invoices of [pkr] rupees that are not in the ledger, raised today.
 List<InvoiceDoc> _unposted(int n, {num pkr = 45000}) => [
@@ -885,6 +909,57 @@ void main() {
           await _settle(t);
           expect(find.byType(AccountsQueueDialog), findsNothing);
         }
+      });
+
+      // 7 of 12 could be pressed on a laptop: the list ran out of the
+      // window and nothing moved it.
+      testWidgets('12 bookings without an invoice at $w: every one can be '
+          'reached and posted', (t) async {
+        final h = w > 600 ? 650.0 : 664.0;
+        _window(t, w, h);
+        await t.pumpWidget(_section(
+            const SingleChildScrollView(child: AccountsQueue()),
+            me: _accountant,
+            bookings: _waiting(12)));
+        await _settle(t);
+        final tile = find.byKey(const ValueKey('accounts-queue-bookings'));
+        await t.ensureVisible(tile);
+        await _settle(t);
+        await t.tap(tile);
+        await _settle(t);
+        await _shot(t, 'accounts-queue-12-bookings', w);
+        Finder post(int i) => find
+            .byKey(ValueKey('waiting-post-MF-BKG-261201-${120000 + i}'))
+            .hitTestable();
+        expect(post(1), findsOneWidget);
+        expect(post(12), findsNothing, reason: 'the test needs a long list');
+        // A finger on a phone, the wheel on a laptop.
+        final middle = Offset(w / 2, h / 2);
+        final wheel = TestPointer(9, PointerDeviceKind.mouse)..hover(middle);
+        for (var i = 0; i < 20 && post(12).evaluate().isEmpty; i++) {
+          if (w > 600) {
+            await t.sendEventToBinding(wheel.scroll(const Offset(0, 120)));
+          } else {
+            await t.dragFrom(middle, const Offset(0, -200));
+          }
+          await _settle(t);
+        }
+        expect(post(12), findsOneWidget);
+        // The window's own hint: Up and Down choose a booking. The one
+        // they stand on is in view.
+        if (w > 600) {
+          for (var i = 0; i < 12; i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          }
+          await _settle(t);
+          expect(post(1), findsOneWidget);
+          for (var i = 0; i < 11; i++) {
+            await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          }
+          await _settle(t);
+          expect(post(12), findsOneWidget);
+        }
+        _check(t, 'accounts-queue-12-bookings-$w');
       });
 
       // The Posting Center in its full-screen window: what it answers to
