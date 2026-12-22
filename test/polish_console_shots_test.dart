@@ -340,7 +340,8 @@ List<InvoiceDoc> _unposted(int n, {num pkr = 45000}) => [
 // ignore: strict_top_level_inference
 _overrides(StaffMember? me,
         {List<ConfirmedBooking> bookings = const [],
-        List<InvoiceDoc> invoices = const []}) =>
+        List<InvoiceDoc> invoices = const [],
+        List<Party> parties = const []}) =>
     [
       // Accounts presses Post while the connection is down.
       invoicePosterProvider.overrideWithValue(
@@ -378,7 +379,7 @@ _overrides(StaffMember? me,
       internalQueueProvider.overrideWith((ref) => Stream.value(_logRows())),
       deskMetricsProvider.overrideWith((ref) => _noDesk),
       finTxnsProvider.overrideWith((ref) => Stream.value(<FinTxn>[])),
-      partiesProvider.overrideWith((ref) => Stream.value(<Party>[])),
+      partiesProvider.overrideWith((ref) => Stream.value(parties)),
       finAccountsProvider.overrideWith((ref) => Stream.value(<FinAccount>[])),
       rateTableProvider.overrideWith((ref) => Stream.value(RateTable.empty)),
       rateHistoryProvider
@@ -517,10 +518,11 @@ void _check(WidgetTester t, String scene) {
 Widget _app(Widget home,
         {StaffMember? me,
         List<ConfirmedBooking> bookings = const [],
-        List<InvoiceDoc> invoices = const []}) =>
+        List<InvoiceDoc> invoices = const [],
+        List<Party> parties = const []}) =>
     ProviderScope(
-      overrides:
-          _overrides(me ?? _owner, bookings: bookings, invoices: invoices),
+      overrides: _overrides(me ?? _owner,
+          bookings: bookings, invoices: invoices, parties: parties),
       child: RepaintBoundary(
         key: const ValueKey('shot'),
         child: MaterialApp(
@@ -735,8 +737,17 @@ void main() {
             'the tiles of a row are level', (t) async {
           _window(t, w, 1600, text: text);
           portalWorkspace.value = Workspace.ceo;
+          // What is owed is the sum of the accounts, as on the Finance
+          // dashboard, and not of the newest papers.
           await t.pumpWidget(_app(const Scaffold(body: AdminDashboardHome()),
-              invoices: _unposted(1, pkr: 12345678)));
+              invoices: _unposted(1, pkr: 12345678),
+              parties: const [
+                Party(
+                    id: 'zz-1',
+                    name: 'ZZ Person 1',
+                    type: 'customer',
+                    openingPkr: 12345678),
+              ]));
           await _settle(t);
           await _shot(t, 'ceo-figures${text == 1 ? '' : '-large-text'}', w);
           final heights = <double, Set<int>>{};
