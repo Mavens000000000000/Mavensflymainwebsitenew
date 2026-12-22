@@ -20,6 +20,18 @@ export const VIEWER = 'viewer@example.test';
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /**
+ * [data] as Firestore takes it. For one `undefined` in it Firestore
+ * refuses the whole save; the in-memory database would drop the field.
+ */
+function noGaps(data, at = '') {
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) throw new Error(`Cannot use "undefined" as a Firestore value (found in field "${at}${k}").`);
+    if (v && typeof v === 'object') noGaps(v, `${at}${k}.`);
+  }
+  return data;
+}
+
+/**
  * The database with two notebooks: `seen` counts what was read the way
  * Firestore bills it (one per document, at least one per question), and
  * `updates` keeps every change made to a record that already existed.
@@ -29,7 +41,9 @@ function watched(db) {
   const updates = [];
   const wrapDoc = (ref, path) => ({ ...ref,
     get: async () => { seen.queries++; seen.docs++; return ref.get(); },
-    update: async (patch) => { updates.push({ path, patch: clone(patch) }); return ref.update(patch); },
+    set: (data, opts) => ref.set(noGaps(data), opts),
+    create: (data) => ref.create(noGaps(data)),
+    update: (patch) => { updates.push({ path, patch: clone(noGaps(patch)) }); return ref.update(patch); },
   });
   const raw = db.collection;
   db.collection = (col) => {

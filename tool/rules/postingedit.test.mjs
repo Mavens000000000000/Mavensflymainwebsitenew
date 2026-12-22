@@ -472,6 +472,20 @@ console.log('\n6. another account');
     && w.line('one').unitPkr === 46000 && w.sale().partyId === 'AG2', JSON.stringify(w.row('one').agentName));
   done(w, 'account left alone');
 }
+{
+  // A customer's own account, as Post raises an invoice for one.
+  const w = await posting({ one: [45000, 0], two: [45000, 0] });
+  let r = await w.edit('two', { agentId: 'CU1' });
+  const { invoice: n } = w.row('two').posting;
+  const whose = (inv) => [inv.partyType, inv.agentId, inv.customerName, inv.agencyName, inv.phone, inv.email].join('|');
+  check('an entry that leaves for a customer is on a new invoice of that customer', r.status === 200 && n !== w.invoice
+    && whose(w.inv(n)) === 'b2c||Test Customer|||' && w.sale(n).partyId === 'CU1' && w.sale(n).amountPkr === 45000
+    && w.row('two').agentId === 'CU1' && w.row('two').agentName === 'Test Customer', JSON.stringify([r.body, w.inv(n)]));
+  r = await w.edit('two', { agentId: 'AG2' });
+  check('and from there to an agent: the same invoice, the agent\'s now', r.status === 200 && w.row('two').posting.invoice === n
+    && whose(w.inv(n)) === 'b2b|AG2|Test Agent Two|||' && w.sale(n).partyId === 'AG2' && w.inv(n).items.length === 1, JSON.stringify(w.inv(n)));
+  done(w, 'a customer');
+}
 
 console.log('\n7. a sale entry that was voided');
 {

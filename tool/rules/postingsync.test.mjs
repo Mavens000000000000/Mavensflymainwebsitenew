@@ -517,5 +517,45 @@ console.log('\n9. what one opening of Review reads (A9)');
     b.none && b.queries <= 14 && b.docs <= 40 + 80 + 80 + 10, JSON.stringify(b));
 }
 
+console.log('\n10. an old entry with next to nothing on it');
+{
+  // Rows and invoices from before today have fewer fields. Whatever is
+  // not there may not stop a save: Firestore refuses a missing value.
+  const bare = async (items) => {
+    const w = await postingWorld();
+    w.put('postingRows/old', { service: 'visa', fields: { name: ONE[0] }, posting: { invoice: 'INV-1' } });
+    w.put('invoices/INV-1', { number: 'INV-1', items });
+    return w;
+  };
+  const sync = (w) => w.call(SALES, '/admin/posting/sync-invoice', { number: 'INV-1' });
+  let w = await bare([{ title: `Umrah visa — ${ONE[0]}`, unitPkr: 47000 }]);
+  let r = await sync(w);
+  check('its amount follows its line', r.status === 200 && same(r.body.amountSynced, ['old'])
+    && w.get('postingRows/old').posting.amountPkr === 47000, JSON.stringify(r.body));
+  r = await w.call(ACCOUNTS, '/admin/posting/edit-posted', { id: 'old', agentId: 'AG1',
+    fields: { passportNumber: ONE[1], visaType: 'Umrah', salePkr: '48000' } });
+  check('it can be corrected, with its first account', r.status === 200 && w.get('invoices/INV-1').items[0].unitPkr === 48000
+    && w.get('postingRows/old').agentId === 'AG1', JSON.stringify(r.body));
+  w.close();
+  w = await bare([]);
+  r = await sync(w);
+  check('taken off, it comes back', r.status === 200 && same(r.body.unposted, ['old'])
+    && w.get('postingRows/old').posting === null, JSON.stringify(r.body));
+  w.close();
+  for (const action of ['confirm', 'line', 'unpost']) {
+    w = await bare([{ title: 'Umrah visa for Mr One', unitPkr: 47000 }]);
+    const { manual } = (await w.call(ACCOUNTS, '/admin/posting/stuck-rows?service=visa')).body;
+    r = await w.call(ACCOUNTS, '/admin/posting/manual-resolve', { id: 'old', action, invoice: 'INV-1',
+      ...(action === 'line' ? { line: manual[0].openLines[0] } : {}), notOnInvoice: action === 'unpost' });
+    check(`the manual-check card lists it and takes "${action}"`, manual.length === 1 && r.status === 200, JSON.stringify([manual, r.body]));
+    w.close();
+  }
+  w = await bare([{ title: `Umrah visa — ${ONE[0]}`, unitPkr: 47000 }]);
+  r = await w.call(ACCOUNTS, '/admin/posting/reverse', { invoice: 'INV-1', reason: 'test' });
+  check('its posting can be reversed', r.status === 200 && w.get('postingRows/old').posting === null
+    && w.get('invoices/INV-1').status === 'cancelled', JSON.stringify(r.body));
+  w.close();
+}
+
 console.log(`\npostingsync: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -4207,19 +4207,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
             ...sp.keptOnReturn(row, sp.lineForRow(id, row, inv)),
             ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
             reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
-              { ref: row.posting.ref, invoice: number,
+              { ref: row.posting.ref || "", invoice: number,
                 amountPkr: row.posting.amountPkr || 0,
                 postedBy: row.posting.by || "", postedAt: row.posting.at || "",
                 by: who.email, byName: who.name, at, reason }] });
         }
         tx.set(db.collection("postingReversals").doc(), {
-          service: first.service, ref: first.posting.ref, invoice: number,
+          service: first.service, ref: first.posting.ref || "", invoice: number,
           agentId: first.agentId || "", agentName: first.agentName || "",
           rows: fresh.length, totalPkr: total, reason,
           by: who.email, byName: who.name, at });
         tx.set(db.collection("activity").doc(), { user: who.email,
           action: "Posting reversed",
-          detail: `${number} (${first.posting.ref}): ${fresh.length} rows, PKR ${total}, ${first.agentName}. Reason: ${reason}`,
+          detail: `${number} (${first.posting.ref || "no reference"}): ${fresh.length} rows, PKR ${total}, ${first.agentName || "no account"}. Reason: ${reason}`,
           at, module: "posting" });
         return { rows: fresh.length, totalPkr: total, ref: first.posting.ref };
       });
