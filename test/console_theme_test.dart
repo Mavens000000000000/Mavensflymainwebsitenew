@@ -77,6 +77,36 @@ void main() {
     });
   });
 
+  group('a switched-off button looks switched off', () {
+    const off = {WidgetState.disabled};
+    test('grey ground, quiet letters, a faint edge', () {
+      final filled = console.filledButtonTheme.style!;
+      expect(filled.backgroundColor!.resolve(off), AppColors.line);
+      expect(filled.foregroundColor!.resolve(off), AppColors.textTertiary);
+      final outlined = console.outlinedButtonTheme.style!;
+      expect(outlined.foregroundColor!.resolve(off), AppColors.textTertiary);
+      expect(outlined.side!.resolve(off)!.color, AppColors.line);
+      expect(console.textButtonTheme.style!.foregroundColor!.resolve(off),
+          AppColors.textTertiary);
+    });
+
+    test('one that works looks as before', () {
+      final filled = console.filledButtonTheme.style!;
+      expect(filled.backgroundColor!.resolve({}), AppColors.ink800);
+      expect(filled.backgroundColor!.resolve({WidgetState.hovered}),
+          AppColors.ink600);
+      expect(filled.foregroundColor!.resolve({}), Colors.white);
+      final outlined = console.outlinedButtonTheme.style!;
+      expect(outlined.foregroundColor!.resolve({}), AppColors.ink800);
+      expect(outlined.side!.resolve({})!.color, AppColors.lineStrong);
+    });
+
+    test('the public site keeps its own buttons', () {
+      expect(site.filledButtonTheme.style!.backgroundColor!.resolve(off),
+          AppColors.ink800);
+    });
+  });
+
   group('the four surfaces Material was left to style by itself', () {
     // 95 dialogs, 4 TabBars, 239 snackbars and every list tile were
     // rendering at Material's defaults — grey, r28, Roboto.
