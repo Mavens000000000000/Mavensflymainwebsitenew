@@ -15,11 +15,12 @@
 // The REAL costs window, the REAL cost writer and the REAL Vouchers register
 // run on every desk over an in-memory Firestore (support/cost_desks.dart).
 // Made-up names only.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/cost_register.dart'
-    show ledgerRefusedWords;
+    show groupRefusedWords, ledgerRefusedWords;
 
 import 'support/cost_desks.dart';
 
@@ -28,6 +29,64 @@ const _n = 'MF-INV-261222-0001';
 void main() {
   setUpAll(() async => store = await installMemFirestore());
   setUp(() => store.clear());
+
+  // What the window and Enter all costs say when the ledger's rules refuse
+  // a write they did not foresee. A new cost's invoice can only have
+  // changed while the window was open; a group of which some landed never
+  // says "Nothing was changed".
+  group('the words of the ledger\'s refusal', () {
+    const reasons =
+        'Your account may not have the right to it, the month of one of '
+        'these entries is closed, or the ';
+
+    test('for a correction, a removal, an approval or a void', () {
+      expect(
+        ledgerRefusedWords(),
+        'The ledger did not take this. ${reasons}category of the invoice '
+        'was changed after this cost was entered. Nothing was changed.',
+      );
+    });
+
+    test('for a new cost', () {
+      expect(
+        ledgerRefusedWords(correction: false),
+        'The ledger did not take this. ${reasons}invoice\'s category was '
+        'changed while this window was open. Nothing was changed.',
+      );
+    });
+
+    test('when the invoice could not be read beforehand', () {
+      expect(
+        ledgerRefusedWords(unread: true),
+        'The ledger did not take this. ${reasons}category of the invoice '
+        'was changed after this cost was entered (the invoice itself could '
+        'not be read from this account, so that was not checked '
+        'beforehand). Nothing was changed.',
+      );
+    });
+
+    test('for a group of which some landed', () {
+      final why =
+          'your account may not have the right to it, the month of one of '
+          'these entries is closed, or the invoice\'s category was changed '
+          'while this window was open';
+      expect(
+        groupRefusedWords(1, 2),
+        '1 of 2 were posted. The ledger did not take the second: $why. The '
+        'first stands; post the rest again, nothing is entered twice.',
+      );
+      expect(
+        groupRefusedWords(2, 5),
+        '2 of 5 were posted. The ledger did not take the third: $why. The '
+        'first two stand; post the rest again, nothing is entered twice.',
+      );
+      expect(groupRefusedWords(10, 12), startsWith('10 of 12 were posted. '));
+      expect(groupRefusedWords(10, 12), contains('did not take the 11th: '));
+      expect(groupRefusedWords(10, 12), contains('. The first ten stand; '));
+      expect(groupRefusedWords(21, 30), contains('did not take the 22nd: '));
+      expect(groupRefusedWords(21, 30), contains('. The first 21 stand; '));
+    });
+  });
 
   late Desk clerk, ceo;
   late InvoiceDoc inv;
@@ -241,8 +300,113 @@ void main() {
       expect(question(t, ceo), contains('Post this cost?'));
       store.blocks = (path, data) => path.startsWith('finTxns/');
       await yes(t, ceo);
-      expect(error(t, ceo), ledgerRefusedWords());
+      expect(error(t, ceo), ledgerRefusedWords(correction: false));
       expect(entries(), isEmpty);
+    });
+
+    // A refusal that no longer applies must not be read beside the next
+    // question: a press takes it away before the question opens.
+    group('an older refusal is gone when the next press asks', () {
+      /// COST-1 opened with Edit, 260,000 typed, Save change refused by
+      /// the ledger: the refusal stands under the form.
+      Future<void> refusedChange(WidgetTester t) async {
+        await counted(t);
+        await costsWindow(t, ceo, inv);
+        await press(t, ceo, 'cost-line-edit-0');
+        await type(t, ceo, 'cost-amount', '260000');
+        store.blocks = (path, data) => path.startsWith('finTxns/');
+        await press(t, ceo, 'cost-post');
+        expect(question(t, ceo), contains('Change this cost?'));
+        await yes(t, ceo);
+        expect(error(t, ceo), ledgerRefusedWords());
+        expect(entries(), ['COST-1']);
+        store.blocks = null;
+      }
+
+      testWidgets('"Change this cost?"', (t) async {
+        await refusedChange(t);
+        await press(t, ceo, 'cost-post');
+        expect(question(t, ceo), contains('Change this cost?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
+        expect(owed(), 260000);
+      });
+
+      testWidgets('"Remove this cost?"', (t) async {
+        await refusedChange(t);
+        await press(t, ceo, 'cost-line-remove-0');
+        expect(question(t, ceo), contains('Remove this cost?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-1-REV']);
+        expect(owed(), 0);
+      });
+
+      testWidgets('"Post this cost on 2 services?"', (t) async {
+        inv = invoice('0001', [visa('ZZ Test One'), visa('ZZ Test Two')]);
+        await desks(t);
+        await costsWindow(t, ceo, inv);
+        await fill(t, ceo, 'cost-line-0', '100000');
+        store.blocks = (path, data) => path.startsWith('finTxns/');
+        await press(t, ceo, 'cost-post-all');
+        expect(question(t, ceo), contains('Post this cost on 2 services?'));
+        await yes(t, ceo);
+        expect(error(t, ceo), ledgerRefusedWords(correction: false));
+        expect(entries(), isEmpty);
+        store.blocks = null;
+        await press(t, ceo, 'cost-post-all');
+        expect(question(t, ceo), contains('Post this cost on 2 services?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-2']);
+        expect(owed(), 200000);
+      });
+    });
+
+    // A group of which the first bill landed before the ledger refused the
+    // second used to end "... Nothing was changed. Post the rest again".
+    group('a group post of which some lines landed', () {
+      Future<void> twoLines(WidgetTester t) async {
+        inv = invoice('0001', [visa('ZZ Test One'), visa('ZZ Test Two')]);
+        await desks(t);
+        store.blocks = (path, data) => path.endsWith('-COST-2');
+      }
+
+      testWidgets('"Post same cost on all": the first stands, said so', (
+        t,
+      ) async {
+        await twoLines(t);
+        await costsWindow(t, ceo, inv);
+        await fill(t, ceo, 'cost-line-0', '100000');
+        await press(t, ceo, 'cost-post-all');
+        expect(await yes(t, ceo), contains('Post this cost on 2 services?'));
+        expect(error(t, ceo), groupRefusedWords(1, 2));
+        expect(error(t, ceo), isNot(contains('Nothing was changed')));
+        expect(told(t, ceo), '');
+        expect(entries(), ['COST-1']);
+        expect(owed(), 100000);
+      });
+
+      testWidgets('Enter all costs: the first stands, said so', (t) async {
+        await twoLines(t);
+        await allCosts(t, ceo, inv);
+        await t.tap(on(ceo, find.byKey(const ValueKey('steps-all-vendor-'))));
+        await settle(t);
+        await t.tap(on(ceo, find.text(vendorA.name)).last);
+        await settle(t);
+        await type(t, ceo, 'steps-all-amount', '100000');
+        await press(t, ceo, 'steps-apply-all');
+        await press(t, ceo, 'steps-next');
+        await press(t, ceo, 'steps-post');
+        final line = byKey(ceo, 'steps-error');
+        expect(t.widget<Text>(line).data, groupRefusedWords(1, 2));
+        expect(entries(), ['COST-1']);
+        expect(owed(), 100000);
+      });
     });
   });
 }

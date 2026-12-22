@@ -128,12 +128,72 @@ Future<CostLock> costLockFor({String? dept}) async {
 
 /// Said when the ledger's rules refuse a write the screen did not foresee.
 /// [unread] adds that the invoice itself could not be read beforehand.
-String ledgerRefusedWords({bool unread = false}) =>
+/// [correction] is false for a cost being entered now ("Post this cost?",
+/// "Post same cost on all", Enter all costs): its invoice can only have
+/// changed while the window was open, not after the cost was entered
+/// (release 23, round 3).
+String ledgerRefusedWords({bool unread = false, bool correction = true}) =>
     'The ledger did not take this. Your account may not have the right to '
-    'it, the month of one of these entries is closed, or the category of the '
-    'invoice was changed after this cost was entered'
+    'it, the month of one of these entries is closed, or the '
+    '${_categoryReason(correction)}'
     '${unread ? ' (the invoice itself could not be read from this account, so that was not checked beforehand)' : ''}'
     '. Nothing was changed.';
+
+/// The third of the ledger's reasons, for a [correction] or a new cost.
+String _categoryReason(bool correction) => correction
+    ? 'category of the invoice was changed after this cost was entered'
+    : "invoice's category was changed while this window was open";
+
+/// Said when [done] of [n] costs posted as one group are in the ledger and
+/// its rules refused the next. What landed stands and is said to stand, so
+/// this never says "Nothing was changed"; the rest is posted again, and
+/// nothing is entered twice (release 23, round 3).
+String groupRefusedWords(int done, int n) =>
+    '$done of $n were posted. The ledger did not take the ${_nth(done + 1)}: '
+    'your account may not have the right to it, the month of one of these '
+    'entries is closed, or the ${_categoryReason(false)}. '
+    '${done == 1 ? 'The first stands' : 'The first ${_count(done)} stand'}; '
+    'post the rest again, nothing is entered twice.';
+
+const _ordinals = [
+  '',
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+];
+const _counts = [
+  '',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
+
+/// 'second', 'third', ... '11th', '22nd'.
+String _nth(int i) {
+  if (i < _ordinals.length) return _ordinals[i];
+  final tens = i % 100;
+  final suffix = tens >= 11 && tens <= 13
+      ? 'th'
+      : switch (i % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' };
+  return '$i$suffix';
+}
+
+/// 'two', 'three', ... '11'.
+String _count(int i) => i < _counts.length ? _counts[i] : '$i';
 
 /// The costs [step] leaves as they are, named: what waits of them cannot be
 /// approved now and counts nowhere, so that nobody looks for it in the
@@ -366,6 +426,14 @@ Future<List<FinTxn>?> _entriesOf(
   ];
 }
 
+/// Said when the cost entries of [of] (a bill, or an invoice) could not be
+/// read from the database after a question was answered. The list behind
+/// the screen may lag behind another desk's write, so it is no leave to
+/// write: nothing is (release 23, round 3).
+String entriesUnreadWords(String of) =>
+    'Could not read the entries that belong to $of. Nothing was changed. Try '
+    'again in a moment.';
+
 /// The cost entries of [bill]'s invoice as the database has them now; null
 /// when it does not answer.
 Future<List<FinTxn>?> _costEntriesOf(String bill) async {
@@ -399,25 +467,26 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
     // Another cost may have been entered for the service since. The
     // entries are read from the database, not from the desk's own list,
     // which may lag behind another desk's write while the question was
-    // open; the list when the database does not answer.
-    final listed =
-        await _costEntriesOf(bill) ?? ref.read(finTxnsProvider).value;
+    // open. When the database does not answer, the list is no leave to
+    // write: it may be the lagging one (release 23, round 3).
+    final listed = await _costEntriesOf(bill);
     if (!context.mounted) return false;
-    if (listed != null) {
-      final now = rule([
-        for (final c in costsWith(bill, listed)) ...[c.bill, ?c.back]
-      ]);
-      if (now.refused.isEmpty &&
-          _besides(now, bill) != _besides(asked, bill)) {
-        _say(
-            messenger,
-            'Another cost of this service changed on another desk while the '
-            'question was open.'
-            '${_besides(now, bill)} Nothing was changed. Look at the cost '
-            'again.',
-            error: true);
-        return false;
-      }
+    if (listed == null) {
+      _say(messenger, entriesUnreadWords(bill), error: true);
+      return false;
+    }
+    final now = rule([
+      for (final c in costsWith(bill, listed)) ...[c.bill, ?c.back]
+    ]);
+    if (now.refused.isEmpty && _besides(now, bill) != _besides(asked, bill)) {
+      _say(
+          messenger,
+          'Another cost of this service changed on another desk while the '
+          'question was open.'
+          '${_besides(now, bill)} Nothing was changed. Look at the cost '
+          'again.',
+          error: true);
+      return false;
     }
   }
   final repo = ref.read(adminRepoProvider);

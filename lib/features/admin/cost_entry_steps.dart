@@ -26,7 +26,7 @@ import '../../data/models/booking_crm.dart';
 import 'admin_providers.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
-import 'cost_register.dart' show ledgerRefusedWords;
+import 'cost_register.dart' show groupRefusedWords, ledgerRefusedWords;
 import 'invoice_costs_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/fx_convert.dart';
@@ -461,16 +461,22 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       _error = e.message;
     } catch (e) {
       // The ledger's rules refused it, or no answer came back.
-      _error = isCostPostRefusal(e) ? ledgerRefusedWords() : _noAnswer;
+      _error = isCostPostRefusal(e)
+          ? ledgerRefusedWords(correction: false)
+          : _noAnswer;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _posted += done;
       if (_error != null) {
-        _error = '$done of ${rows.length} costs were posted, then: $_error'
-            '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
-                'entered twice.'}';
+        // Some of the group stand: that is said, and never "Nothing was
+        // changed" (release 23, round 3).
+        _error = done > 0 && _error == ledgerRefusedWords(correction: false)
+            ? groupRefusedWords(done, rows.length)
+            : '$done of ${rows.length} costs were posted, then: $_error'
+                '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
+                    'is entered twice.'}';
         _step = 1;
       } else {
         _step = 2;

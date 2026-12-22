@@ -16,7 +16,11 @@
 // - A question left open on one desk was answered after another desk had
 //   changed the cost: an un-void beside a new cost (490,000), a new cost
 //   beside an un-void (490,000), a removal of a bill whose sum had been
-//   edited (minus 40,000). Now the checks made before the question are made
+//   edited (minus 40,000); and when the fresh read after the answer did not
+//   answer, the lagging list was used in its place and the same doubles
+//   came back (490,000, said as "Cost posted" and "un-voided"). Now a read
+//   that does not answer is a refusal: nothing is written on a list that
+//   may lag. The checks made before the question are made
 //   again with the current list, and the writer refuses when the bill it
 //   reads differs from the bill it was asked to cancel.
 //
@@ -26,6 +30,10 @@
 // The REAL costs window, the REAL cost writer and the REAL Vouchers register
 // run on every desk over an in-memory Firestore (support/cost_desks.dart);
 // every case reads back finTxns. Made-up names only.
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/cost_steps.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
@@ -504,6 +512,153 @@ void main() {
       );
       expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
       expect(owed(), 250000);
+    });
+  });
+
+  // The fresh read after the answer may not answer: the line is down for a
+  // moment. The desk's own list is then no leave to write, for it may be
+  // the lagging one; writing on it gave the same doubles as before the
+  // fresh read (490,000 for a cost of 250,000, said as a success).
+  group('a question is left open while another desk acts, the list of the '
+      'desk that asked lags, and the fresh read after the answer', () {
+    /// Every query of the cost entries fails, as a broken line would; the
+    /// writes right after it would go through.
+    void queriesFail() => store.onRead = (kind, path) async {
+      if (kind == 'query' && path == 'finTxns') {
+        throw FirebaseException(plugin: 'fake', code: 'unavailable');
+      }
+    };
+
+    /// COST-1 of 240,000, voided, and the two desks.
+    Future<void> voided(WidgetTester t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000, voided: true);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      manager = Desk('manager');
+      await office(t, [ceo, manager]);
+    }
+
+    testWidgets('fails: "Post this cost?", and the old cost was brought '
+        'back meanwhile: refused, nothing written', (t) async {
+      await voided(t);
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      expect(question(t, manager), contains('Post this cost?'));
+      manager.behind = true;
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      await answer(t, ceo, 'Un-void entry');
+      expect(owed(), 240000);
+      queriesFail();
+      await yes(t, manager);
+      expect(error(t, manager), entriesUnreadWords(_n));
+      expect(told(t, manager), '');
+      expect(entries(), ['COST-1']);
+      expect(owed(), 240000);
+    });
+
+    testWidgets('fails: "Un-void?", and a new cost was posted on the line '
+        'meanwhile: refused, nothing written', (t) async {
+      await voided(t);
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      expect(question(t, ceo), contains('Un-void $_n-COST-1?'));
+      ceo.behind = true;
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      await answer(t, manager, 'Post cost');
+      expect(owed(), 250000);
+      queriesFail();
+      await yes(t, ceo);
+      expect(told(t, ceo), entriesUnreadWords('$_n-COST-1'));
+      expect(entries(), ['COST-1 void', 'COST-2']);
+      expect(owed(), 250000);
+    });
+
+    testWidgets('answers: "Un-void?", and the new cost on the line is '
+        'named, as before', (t) async {
+      await voided(t);
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, 'voucher-detail-unvoid');
+      ceo.behind = true;
+      await costsWindow(t, manager, inv);
+      await fill(t, manager, 'cost-line-0', '250000');
+      await press(t, manager, 'cost-post');
+      await answer(t, manager, 'Post cost');
+      var asked = 0;
+      store.onRead = (kind, path) async {
+        if (kind == 'query' && path == 'finTxns') asked++;
+      };
+      await yes(t, ceo);
+      expect(asked, 1, reason: 'the entries are read afresh once');
+      expect(
+        told(t, ceo),
+        'Another cost of this service changed on another desk while the '
+        'question was open. $_n-COST-2, Rs 250,000, stands for the same '
+        'service as well. Nothing was changed. Look at the cost again.',
+      );
+      expect(entries(), ['COST-1 void', 'COST-2']);
+      expect(owed(), 250000);
+    });
+
+    // On a slow line the clerk saw nothing happen after the answer: the
+    // buttons stayed live until the write began, and a second press asked
+    // the same question again.
+    testWidgets('is slow: the window is busy from the answer to the end of '
+        'the write, and takes no second press', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      houseRules();
+      ceo = Desk('ceo', ceo: true);
+      await office(t, [ceo]);
+      final gate = Completer<void>();
+      var asked = 0;
+      store.onRead = (kind, path) async {
+        if (kind == 'query' && path == 'finTxns') {
+          asked++;
+          await gate.future;
+        }
+      };
+      await costsWindow(t, ceo, inv);
+      await fill(t, ceo, 'cost-line-0', '250000');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), contains('Post this cost?'));
+      await yes(t, ceo);
+      // The read is under way: the window says it is working, and its
+      // buttons take no press.
+      expect(asked, 1);
+      final post = byKey(ceo, 'cost-post');
+      expect(t.widget<FilledButton>(post).onPressed, isNull);
+      expect(
+        t
+            .widget<Text>(
+              find.descendant(of: post, matching: find.byType(Text)),
+            )
+            .data,
+        'Posting…',
+      );
+      expect(error(t, ceo), '');
+      await press(t, ceo, 'cost-post');
+      expect(question(t, ceo), '');
+      expect(asked, 1);
+      // The line answers: one bill, said once, and the window is free.
+      gate.complete();
+      await settle(t);
+      await settle(t);
+      expect(told(t, ceo), 'Cost posted to ZZ Test Desk.');
+      expect(error(t, ceo), '');
+      expect(entries(), ['COST-1']);
+      expect(owed(), 250000);
+      expect(
+        t
+            .widget<TextButton>(
+              on(ceo, find.widgetWithText(TextButton, 'Close')),
+            )
+            .onPressed,
+        isNotNull,
+      );
     });
   });
 
