@@ -4440,9 +4440,17 @@ Future<void> showInvoiceEditor(
                       'moneyAnswer': answer!.name,
                       'moneyPkr': received.totalPkr,
                       'moneyFrom': received.from.id,
+                      // The part applied with Excess Amount: exchanged for
+                      // a receipt of the same amount meanwhile, the total
+                      // alone would not tell (money review 6).
+                      'moneyAppliedPkr': received.allocatedPkr,
                     },
                     // Applied only while Paid is still what it was.
                     'paidWhenOpened': existing?.paidPkr,
+                    // The copy as it was opened: a price or an account
+                    // changed since is refused instead of put back (money
+                    // review 15).
+                    'opened': existing?.toMap(),
                   })) {
                 if (context.mounted) Navigator.pop(context);
                 return;
@@ -4497,9 +4505,13 @@ Future<void> showInvoiceEditor(
                 final saved = received == null
                     ? await repo.saveInvoice(doc,
                         existingId: savedId,
-                        paidWhenOpened: existing?.paidPkr)
+                        paidWhenOpened: existing?.paidPkr,
+                        opened: existing)
                     : await repo.saveInvoiceWithMoney(doc,
-                        money: received, answer: answer!);
+                        money: received,
+                        answer: answer!,
+                        paidWhenOpened: existing?.paidPkr,
+                        opened: existing);
                 savedId = saved.id;
                 stored = true;
                 // Travellers chosen from the register post to the

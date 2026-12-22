@@ -45,6 +45,8 @@ import 'package:mavensfly/features/admin/general_ledger.dart'
 import 'package:mavensfly/features/admin/invoice_money_question.dart';
 import 'package:mavensfly/features/admin/receipt_edit_dialog.dart';
 import 'package:mavensfly/features/admin/safeguards.dart' show applyApproved;
+import 'package:mavensfly/features/admin/widgets/console_components.dart'
+    show MoneyField;
 
 import 'support/mem_firestore_costs.dart';
 import 'support/test_output.dart';
@@ -1642,14 +1644,169 @@ void main() {
       expect((owes(one), owes(two), takenIn), (0, 20000, 20000));
       agrees('inv1', two);
 
-      // Applied again, the money is no longer what was answered about.
+      // Applied again: the invoice is on Sample Agency Two now, not on the
+      // account the copy was opened with, and the money is no longer what
+      // was answered about. Refused, the approval kept, nothing written.
       final after = everything;
       sent.clear();
       await apply();
-      expect('$failed', contains('changed since this was sent for approval'));
+      expect(
+          '$failed',
+          contains('$_no is on Sample Agency Two now: it was changed after '
+              'you opened it. Nothing was saved.'));
       expect(sentTo('approvals/applied'), isEmpty, reason: 'not used up');
       expect(everything, after);
     });
+
+    // The form hands over the invoice as it was opened, with every save and
+    // inside every approval it asks for, so that an older copy cannot put a
+    // price or an account back (money review 15, and the approval half of
+    // 6). The reviewers' probes U4, T3a and T3b, through the real form.
+    widgets('U4: the editor opened before another desk corrected the price '
+        'is refused and puts nothing back', (t) async {
+      await t.runAsync(() => raise(invoice(price: 300000)));
+      await form(t);
+      // Desk 2 corrects the price to Rs 350,000 while this editor is open.
+      await t.runAsync(() async {
+        await repo.saveInvoice(onAnother(doc('inv1'), one, price: 350000),
+            existingId: 'inv1', paidWhenOpened: 0, opened: doc('inv1'));
+        await settle();
+      });
+      expect(doc('inv1').totalPkr, 350000);
+      final invoiceBefore = json.encode(store.docs['invoices/inv1']);
+      final entriesBefore = txns.length;
+      await tap(t, 'invoice-save');
+      await confirm(t);
+      expect(
+          said('The price of $_no changed after you opened it (Rs 300,000 '
+              'then, Rs 350,000 now). Nothing was saved. Close this window '
+              'and open the invoice again.'),
+          findsOneWidget);
+      expect(json.encode(store.docs['invoices/inv1']), invoiceBefore);
+      expect(txns.length, entriesBefore);
+      expect(doc('inv1').totalPkr, 350000);
+    });
+
+    widgets('T3: the approval carries the copy as opened and the part '
+        'applied with Excess Amount', (t) async {
+      approvalLimit = 10000;
+      await t.runAsync(() async {
+        await raise(invoice(price: 300000));
+        await receive('inv1', 30000);
+        store.docs['finTxns/crv'] = FinTxn(
+          voucher: VoucherType.receipt, date: _paidOn,
+          debitAccountId: 'bank_two', creditAccountId: 'ar_agents',
+          amountPkr: 50000, partyId: one.id, refNo: 'BR-50',
+          description: 'Received from Sample Agency One',
+        ).toMap();
+        await repo.allocateExcessAmount(
+            txn: txns.singleWhere((t) => t.id == 'crv'),
+            invoice: doc('inv1'),
+            amountPkr: 50000);
+        await settle();
+        // A discount over the limit, as the form finds it when it opens.
+        store.docs['invoices/inv1'] = {
+          ...store.docs['invoices/inv1']!,
+          'discountPkr': 20000,
+        };
+      });
+      expect(doc('inv1').paidPkr, 80000);
+      final opened = doc('inv1');
+      await form(t);
+      await chooseTwo(t);
+      await tap(t, 'invoice-save');
+      expect(question, findsOneWidget);
+      await tap(t, 'invoice-money-move');
+      final queued = sentTo('approvals');
+      expect(queued, hasLength(1));
+      final payload = queued.single['payload'] as Map<String, dynamic>;
+      expect(payload['moneyAnswer'], 'move');
+      expect(payload['moneyPkr'], 80000);
+      expect(payload['moneyFrom'], one.id);
+      expect(payload['moneyAppliedPkr'], 50000);
+      expect(payload['paidWhenOpened'], 80000);
+      expect(payload['opened'], isA<Map>());
+      expect(
+          InvoiceDoc.fromMap(
+                  'inv1', Map<String, dynamic>.from(payload['opened'] as Map))
+              .toMap(),
+          opened.toMap());
+      // Nothing was saved: the invoice stays on Sample Agency One.
+      expect(doc('inv1').agentId, one.id);
+      expect(doc('inv1').discountPkr, 20000);
+    });
+
+    // T3a and T3b: a discount over the limit is asked for in the form; before
+    // it is approved and applied, the invoice goes to another account (T3a)
+    // or its price is corrected (T3b) at another desk. Apply is refused and
+    // puts neither the account nor the price back; the approval is kept.
+    for (final (what, meanwhile, refused)
+        in <(String, Future<void> Function(), List<String>)>[
+      (
+        'T3a: the unpaid invoice goes to another account',
+        () => repo.saveInvoice(onAnother(doc('inv1'), two),
+            existingId: 'inv1', paidWhenOpened: 0, opened: doc('inv1')),
+        ['$_no is on Sample Agency Two now', 'Nothing was saved'],
+      ),
+      (
+        'T3b: the price is corrected to Rs 350,000',
+        () => repo.saveInvoice(onAnother(doc('inv1'), one, price: 350000),
+            existingId: 'inv1', paidWhenOpened: 0, opened: doc('inv1')),
+        [
+          'The price of $_no changed after you opened it (Rs 300,000 then, '
+              'Rs 350,000 now)',
+          'Nothing was saved',
+        ],
+      ),
+    ]) {
+      widgets('$what while the discount asked for in the form waits for '
+          'approval: Apply is refused and puts nothing back', (t) async {
+        approvalLimit = 10000;
+        await t.runAsync(() => raise(invoice(price: 300000)));
+        await form(t);
+        final field = find.descendant(
+            of: find.byWidgetPredicate(
+                (w) => w is MoneyField && w.label == 'Discount PKR'),
+            matching: find.byType(TextField));
+        await t.ensureVisible(field);
+        await t.enterText(field, '20000');
+        await pumps(t);
+        await tap(t, 'invoice-save');
+        expect(question, findsNothing);
+        final payload =
+            sentTo('approvals').single['payload'] as Map<String, dynamic>;
+        expect((payload['doc'] as Map)['discountPkr'], 20000);
+        expect(payload['paidWhenOpened'], 0);
+        expect(payload['opened'], isA<Map>());
+        expect(doc('inv1').discountPkr, 0, reason: 'nothing before approval');
+        // Meanwhile, at another desk.
+        await t.runAsync(() async {
+          await meanwhile();
+          await settle();
+        });
+        final before = everything;
+        Object? failed;
+        await page(t, (c, ref) async {
+          try {
+            await applyApproved(ref, {
+              'id': 'ap1', 'type': 'discount', 'number': _no,
+              'status': 'approved', 'mine': true,
+              'payload': payload,
+            });
+          } catch (e) {
+            failed = e;
+          }
+        });
+        expect(failed, isA<StateError>(), reason: 'the discount was applied');
+        for (final words in refused) {
+          expect((failed as StateError).message, contains(words));
+        }
+        expect(everything, before, reason: 'nothing was written');
+        expect(doc('inv1').discountPkr, 0);
+        expect(sentTo('approvals/applied'), isEmpty,
+            reason: 'the approval is kept');
+      });
+    }
   });
 
   group('The question fits', () {
