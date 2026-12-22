@@ -396,6 +396,65 @@ void main() {
         contains('Posts PKR 450,000.32 to the vendor.'));
   });
 
+  // One figure on several lines fits only lines worked out the same way.
+  // A package's hotel part is per person, a hotel line by the night:
+  // "PKR 50,000 per person" posted 200,000 on the one and 2,000,000 on
+  // the other.
+  group('"Post same cost on all" keeps to lines worked out the same way', () {
+    const package = InvoiceItem(
+        title: 'Umrah package · ZZ Economy · 10 nights',
+        qty: 4,
+        unitPkr: 200000,
+        details: [
+          ItemDetail('Package', 'ZZ Economy'),
+          ItemDetail('Travellers', '4'),
+        ]);
+    final transfer = transportLine(
+        route: 'Jeddah - Makkah', vehicle: 'HiAce', vehicles: 2, ratePkr: 1);
+
+    String button() =>
+        find
+            .descendant(
+                of: find.byKey(const ValueKey('cost-post-all')),
+                matching: find.byType(Text))
+            .evaluate()
+            .map((e) => (e.widget as Text).data)
+            .firstOrNull ??
+        'no button';
+
+    testWidgets('a hotel line and the hotel part of a package', (t) async {
+      final d = _invoice(21, [package, _hotel('Makkah'), _hotel('Madinah')],
+          dept: 'umrah');
+      await _open(t, store, d);
+      await _press(t, 'cost-line-0-hotels');
+      expect(button(), 'no button');
+      await _press(t, 'cost-line-1');
+      expect(button(), 'Post same cost on all 2 uncosted');
+      await _vendor(t);
+      await _type(t, '1000');
+      expect(await _say(t, key: 'cost-post-all'),
+          contains('PKR 1,000 per person per night, PKR 80,000 in all'));
+      expect(_standing(store), ['COST-1 40000', 'COST-2 40000']);
+    });
+
+    testWidgets('a transfer and the transport part of a package', (t) async {
+      final d = _invoice(22, [package, transfer], dept: 'umrah');
+      await _open(t, store, d);
+      await _press(t, 'cost-line-0-transport');
+      expect(button(), 'no button');
+      await _press(t, 'cost-line-1');
+      expect(button(), 'no button');
+    });
+
+    testWidgets('visas on their own lines and the visa part of a package are '
+        'both per person', (t) async {
+      final d = _invoice(23, [package, _visa(3)], dept: 'umrah');
+      await _open(t, store, d);
+      await _press(t, 'cost-line-1');
+      expect(button(), 'Post same cost on all 2 uncosted');
+    });
+  });
+
   // SAR 32,000 at 76.3549 is PKR 2,443,356.80; the bill, the statement
   // and the PDF said "at 76.35 = PKR 2,443,356.80", which is not.
   group('the rate of exchange in the words of a bill', () {

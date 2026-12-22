@@ -515,6 +515,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             amountPkr: amountPkr);
   }
 
+  /// How the bill of line [i] is worked out from the figure in the box.
+  String _wayOf(int i) => _hotelAt(i)
+      ? 'night'
+      : isTransportLine(widget.invoice.items[i])
+      ? 'vehicle'
+      : 'person';
+
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
   /// How the figure in the box reads, in the question and the label.
@@ -867,7 +874,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   }
 
   /// The lines of the same service that have no cost yet, other than
-  /// the one the form is open on.
+  /// the one the form is open on, and worked out the same way: "PKR
+  /// 50,000 per person" for a package is no rate for a hotel's nights.
   List<int> _sameUncosted(List<InvoiceCostLine> lines) {
     if (_line == null) return const [];
     final costed = {
@@ -878,7 +886,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       for (var i = 0; i < widget.invoice.items.length; i++)
         if (i != _line &&
             !costed.contains(i) &&
-            _choices(i).services.contains(_service))
+            _choices(i).services.contains(_service) &&
+            _wayOf(i) == _wayOf(_line!))
           i,
     ];
   }
