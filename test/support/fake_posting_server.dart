@@ -3,6 +3,8 @@
 // was shown is no change. Every name, passport and account is made up.
 import 'dart:async';
 
+import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/hotel_pricing.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 
@@ -79,6 +81,207 @@ PostingRow visaRow(String id, String name,
           : const [],
     );
 
+/// A hotel stay as the server sends it: its two dates, its counts (0: the
+/// sheet did not say) and, when it has one already, its price: a plain
+/// amount ([sale], [cost]), or one with its sum ([price], [costPrice]), as
+/// the pencil and the CEO's sheet save it.
+PostingRow hotelRow(String id, String name,
+    {String hotel = 'Sample Tower Makkah',
+    String city = '',
+    String checkIn = '2027-01-10',
+    String checkOut = '2027-01-14',
+    int rooms = 2,
+    int guests = 4,
+    num sale = 0,
+    PostingFx? pricedAt,
+    HotelPrice? price,
+    String vendor = '',
+    num cost = 0,
+    PostingFx? costFx,
+    HotelPrice? costPrice,
+    String agent = '',
+    String? agentName,
+    String invoice = '',
+    String description = '',
+    List<String> errors = const []}) {
+    final stay = {
+      'checkIn': checkIn,
+      'checkOut': checkOut,
+      'rooms': rooms,
+      'guests': guests,
+    };
+    final sold = price == null ? null : workOut(price, stay);
+    final spent = costPrice == null ? null : workOut(costPrice, stay);
+    return PostingRow(
+      id: id,
+      line: int.parse(id),
+      fields: {
+        'name': name,
+        'hotel': hotel,
+        'city': city,
+        ...stay,
+        'roomType': '',
+        'confirmationNumber': 'HCN00$id',
+        'agent': '',
+        'salePkr': sold?.amountPkr ?? sale,
+        'note': '',
+      },
+      errors: errors,
+      state: errors.isEmpty ? 'imported' : 'failed',
+      agentId: agent,
+      agentName: agentName ?? kTestAccounts[agent]!,
+      importedAt: '2026-12-20T08:00:00Z',
+      source: 'hotel-group.xlsx',
+      postingRef: invoice.isEmpty ? '' : 'MF-PST-1',
+      invoice: invoice,
+      postedBy: invoice.isEmpty ? '' : 'Test Accounts',
+      postedAt: invoice.isEmpty ? '' : '2026-12-20T09:00:00Z',
+      paidPkr: 0,
+      invoiceTotalPkr: invoice.isEmpty ? 0 : sold?.amountPkr ?? sale,
+      importStatus: '',
+      allocation: '',
+      posting: '',
+      payment: '',
+      block: '',
+      missing: [
+        if (city.isEmpty) 'City',
+        if (checkIn.isEmpty) 'Check-in',
+        if (checkOut.isEmpty) 'Check-out',
+      ],
+      costVendorId: vendor,
+      costVendor: kTestVendors[vendor] ?? '',
+      costPkr: spent?.amountPkr ?? cost,
+      costFx: spent == null ? costFx : spent.fx,
+      costPricing: spent?.pricing,
+      pricedAt: sold == null ? pricedAt : sold.fx,
+      pricing: sold?.pricing,
+      description: description,
+    );
+}
+
+/// What a price comes to, by the paper that server and console are both
+/// built after (the contract of 22 December): one unit in rupees to the
+/// paisa first, then times the quantity. Counted here in whole paisa and
+/// not with the console's own sums, so that the two have to agree.
+class WorkedOut {
+  WorkedOut._(this.price, this.rooms, this.nights, this.persons, this.qty,
+      this.unitPkr, this.amountFx, this.amountPkr);
+  final HotelPrice price;
+  final int rooms, nights, persons, qty;
+  final num unitPkr, amountFx, amountPkr;
+
+  bool get foreign => price.currency != 'PKR';
+  PostingFx? get fx => !foreign || amountFx <= 0
+      ? null
+      : (
+          currency: price.currency,
+          amount: _plain(amountFx),
+          rate: price.roe,
+        );
+
+  /// The price as the console is sent it.
+  HotelPricing get pricing => HotelPricing(
+      basis: price.basis,
+      rate: num.parse(price.rate),
+      currency: price.currency,
+      roe: foreign ? num.parse(price.roe) : 1,
+      roeReason: price.roeReason,
+      words: words);
+
+  /// The sentence of the contract, written out by hand.
+  String get words {
+    String some(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
+    final c = price.currency;
+    final sum = '$c ${_comma(amountFx)}'
+        '${foreign ? ' at ${price.roe} = PKR ${_comma(amountPkr)}' : ''}';
+    final rate = '$c ${_comma(num.parse(price.rate))}';
+    return switch (price.basis) {
+      HotelRateMode.perRoomNight => '$rate × ${some(rooms, 'room')} × '
+          '${some(nights, 'night')} = $sum',
+      HotelRateMode.perPerson => '$rate per person × '
+          '${some(persons, 'person')} × ${some(nights, 'night')} = $sum '
+          '(${some(rooms, 'room')})',
+      HotelRateMode.perPersonStay => '$rate per person for the stay × '
+          '${some(persons, 'person')} = $sum '
+          '(${some(rooms, 'room')}, ${some(nights, 'night')})',
+      HotelRateMode.total => 'Total for the stay: $sum '
+          '(${some(nights, 'night')} × ${some(rooms, 'room')}, '
+          '${some(persons, 'person')})',
+    };
+  }
+
+  static String _plain(num v) => v == v.roundToDouble()
+      ? '${v.round()}'
+      : v.toStringAsFixed(2);
+  static String _comma(num v) => _plain(v)
+      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+}
+
+/// The hundredths of a figure, or its [parts] of one.
+int _whole(String figure, [int parts = 100]) =>
+    (num.parse(figure.replaceAll(',', '')) * parts).round();
+
+WorkedOut workOut(HotelPrice price, Map<String, dynamic> fields) {
+  final from = DateTime.tryParse('${fields['checkIn'] ?? ''}T00:00:00Z');
+  final to = DateTime.tryParse('${fields['checkOut'] ?? ''}T00:00:00Z');
+  int count(String key) => int.tryParse('${fields[key] ?? ''}') ?? 0;
+  final nights = from == null || to == null || to.isBefore(from)
+      ? 0
+      : to.difference(from).inDays;
+  final rooms = count('rooms'), persons = count('guests');
+  final qty = switch (price.basis) {
+    HotelRateMode.perRoomNight => rooms * nights,
+    HotelRateMode.perPerson => persons * nights,
+    HotelRateMode.perPersonStay => persons,
+    HotelRateMode.total => 1,
+  };
+  final rate = _whole(price.rate);
+  const million = 1000000;
+  final roe =
+      price.currency == 'PKR' ? million : _whole(price.roe, million);
+  // Half a paisa counts as one.
+  final unit = (rate * roe * 2 + million) ~/ (2 * million);
+  return WorkedOut._(price, rooms, nights, persons, qty, unit / 100,
+      rate * qty / 100, unit * qty / 100);
+}
+
+/// What keeps a hotel price from being one, in the server's words.
+List<String> waitingFor(HotelPrice price, Map<String, dynamic> fields) {
+  final w = workOut(price, fields);
+  final dated = ['checkIn', 'checkOut']
+      .every((k) => DateTime.tryParse('${fields[k] ?? ''}') != null);
+  final night = [HotelRateMode.perRoomNight, HotelRateMode.perPerson]
+      .contains(price.basis);
+  return [
+    if (price.basis == HotelRateMode.perRoomNight && w.rooms == 0)
+      'Rooms not stated — needed to price per room per night',
+    if ([HotelRateMode.perPerson, HotelRateMode.perPersonStay]
+            .contains(price.basis) &&
+        w.persons == 0)
+      'Guests not stated — needed to price per person',
+    if (night && w.nights == 0)
+      dated
+          ? 'Same-day stay: 0 nights — price it as a total'
+          : 'Dates missing — needed to price per night',
+  ];
+}
+
+/// The columns of the hotel service, as the server names them.
+const kHotelFields = [
+  PostingField('name', 'Guest name', 'text', true),
+  PostingField('hotel', 'Hotel', 'text', true),
+  PostingField('city', 'City', 'text', false, need: true),
+  PostingField('checkIn', 'Check-in', 'date', false, need: true),
+  PostingField('checkOut', 'Check-out', 'date', false, need: true),
+  PostingField('rooms', 'Rooms', 'int', false),
+  PostingField('guests', 'Guests', 'int', false),
+  PostingField('roomType', 'Room type', 'text', false),
+  PostingField('confirmationNumber', 'Confirmation number', 'text', false),
+  PostingField('agent', 'Agent', 'text', false),
+  PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+  PostingField('note', 'Note', 'text', false),
+];
+
 const kTestAccounts = {
   '': '',
   'AG1': 'Test Agent One',
@@ -88,10 +291,38 @@ const kTestVendors = {'V1': 'Test Vendor One', 'V2': 'Test Vendor Two'};
 
 /// The server, as far as these windows need it: it keeps what it is
 /// sent, and a date sent back as it was shown changes nothing.
-class FakePostingServer implements ServicePostingApi, VisaTravelApi {
+class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   FakePostingServer(this.rows);
   Map<String, PostingRow> rows;
   final calls = <String>[];
+
+  /// The server of before 22 December: it reads today's parts alone and
+  /// sends no working of a price.
+  bool old = false;
+
+  /// Today's Daily ROE.
+  Map<String, String> roe = {'SAR': '77'};
+
+  /// Every posting and every correction as it was asked for.
+  final posts = <
+      ({
+    List<String> ids,
+    PostingWorkings workings,
+    Map<String, num> rates,
+    Map<String, ({String vendorId, num costPkr})> costs,
+    Map<String, PostingFx> rateFx,
+    Map<String, PostingFx> costFx,
+  })>[];
+  final corrections = <
+      ({
+    String id,
+    Map<String, String> fields,
+    ({PostingFx? fx})? pricedAt,
+    ({HotelPrice? price})? pricing,
+    ({String vendorId, num costPkr})? cost,
+    HotelPrice? costPrice,
+    String roeReason,
+  })>[];
   bool canPost = true, canImport = true, canSetDates = true;
 
   /// The sheet has a gender column.
@@ -137,15 +368,21 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   @override
   Future<PostingBoard> board(String service) async {
     boards++;
+    bool stay(PostingRow r) => r.fields.containsKey('checkIn');
+    // Hotel stays stand with the other rows, and show under Hotel.
     final now = [
-      for (final r in service == 'visa' ? rows.values : hotels) _worded(r),
+      for (final r in service == 'visa'
+          ? rows.values.where((r) => !stay(r))
+          : [...hotels, ...rows.values.where(stay)])
+        _worded(r),
     ];
+    final stays = service != 'visa' && now.any(stay);
     final hold = holdBoard, fail = failBoard;
     if (hold != null) await hold.future;
     if (fail != null) throw PostingFailure(fail);
     return PostingBoard(
       service: service,
-      fields: [
+      fields: stays ? kHotelFields : [
         const PostingField('name', 'Passenger name', 'text', true),
         const PostingField(
             'passportNumber', 'Passport number', 'passport', true),
@@ -156,10 +393,15 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
         const PostingField('agent', 'Agent', 'text', false),
         const PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
       ],
-      template: const [
-        ['Passenger name', 'Passport number', 'Visa type', 'Travel date'],
-        ['', '', '', '']
-      ],
+      template: stays
+          ? const [
+              ['Guest name', 'Hotel', 'Check-in', 'Check-out'],
+              ['', '', '', '']
+            ]
+          : const [
+              ['Passenger name', 'Passport number', 'Visa type', 'Travel date'],
+              ['', '', '', '']
+            ],
       rows: now,
       agents: agents,
       vendors: canPost
@@ -176,13 +418,17 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
 
   /// [r] with its badges as the real server words them, from what it
   /// holds now.
-  static PostingRow _worded(PostingRow r) {
+  PostingRow _worded(PostingRow r) {
+    final pricing = old ? null : _holding(r.pricing, r.fields, r.salePkr);
     final why = [
       if (r.setAside)
         'Set aside'
+      else if (r.failed)
+        'Validation required'
       else if (!r.posted) ...[
         if (r.agentId.isEmpty) 'Agent not selected',
         if (r.salePkr <= 0) 'Rate required',
+        if (pricing != null) ...waitingFor(pricing.typed, r.fields),
       ],
     ];
     return PostingRow(
@@ -190,6 +436,7 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       line: r.line,
       fields: r.fields,
       errors: r.errors,
+      missing: r.missing,
       state: r.state,
       agentId: r.agentId,
       agentName: r.agentName,
@@ -202,13 +449,17 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       postedAt: r.postedAt,
       paidPkr: r.paidPkr,
       invoiceTotalPkr: r.invoiceTotalPkr,
-      importStatus: r.setAside ? 'Rejected' : 'Imported',
-      allocation: r.setAside
+      importStatus: r.setAside
+          ? 'Rejected'
+          : r.failed
+              ? 'Failed'
+              : 'Imported',
+      allocation: r.failed
           ? ''
           : r.agentId.isEmpty
               ? 'Not Allocated'
               : 'Allocated',
-      posting: r.setAside
+      posting: r.failed
           ? ''
           : r.posted
               ? 'Posted to Agent Account'
@@ -221,14 +472,49 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       costVendor: r.costVendor,
       costPkr: r.costPkr,
       costFx: r.costFx,
+      costPricing: old ? null : _holding(r.costPricing, r.fields, r.costPkr),
       linkCheck: r.linkCheck,
       travelDeparture: r.travelDeparture,
       travelReturn: r.travelReturn,
       travelReturned: r.travelReturned,
       description: r.description,
       pricedAt: r.pricedAt,
+      pricing: pricing,
     );
   }
+
+  /// A working is believed only while it still comes to the rupees beside
+  /// it, with the rooms, nights and guests the row has now.
+  static HotelPricing? _holding(
+      HotelPricing? kept, Map<String, dynamic> fields, num pkr) {
+    if (kept == null) return null;
+    final now = workOut(kept.typed, fields);
+    return (now.amountPkr - pkr).abs() < 0.005 ? now.pricing : null;
+  }
+
+  /// Why [p] cannot be taken at its rate of exchange; '' when it can. The
+  /// rate a row was saved with is never asked about again.
+  String _roeProblem(String currency, String rate, String reason,
+      ({String currency, num roe})? kept) {
+    final daily = num.tryParse(roe[currency] ?? '');
+    final now = num.tryParse(rate) ?? 0;
+    return currency == 'PKR' ||
+            daily == null ||
+            now == daily ||
+            (kept?.currency == currency && kept?.roe == now) ||
+            reason.trim().length >= 3
+        ? ''
+        : 'Say why the rate was changed: $currency $rate, '
+            "today's Daily ROE is ${roe[currency]}.";
+  }
+
+  static ({String currency, num roe})? _keptRoe(
+          HotelPricing? pricing, PostingFx? fx) =>
+      pricing != null
+          ? (currency: pricing.currency, roe: pricing.roe)
+          : fx == null
+              ? null
+              : (currency: fx.currency, roe: num.tryParse(fx.rate) ?? 0);
 
   @override
   Future<PostingSummary> summary() async {
@@ -353,9 +639,30 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
 
   @override
   Future<List<String>> update(String id, Map<String, String> fields,
+          {TravelSeen? travelSeen,
+          ({PostingFx? fx})? pricedAt,
+          String? description}) =>
+      updatePriced(id, fields,
+          travelSeen: travelSeen,
+          pricedAt: pricedAt,
+          description: description);
+
+  @override
+  Future<List<String>> updatePriced(String id, Map<String, String> fields,
       {TravelSeen? travelSeen,
       ({PostingFx? fx})? pricedAt,
-      String? description}) async {
+      String? description,
+      ({HotelPrice? price})? pricing,
+      String roeReason = ''}) async {
+    corrections.add((
+      id: id,
+      fields: fields,
+      pricedAt: pricedAt,
+      pricing: pricing,
+      cost: null,
+      costPrice: null,
+      roeReason: roeReason,
+    ));
     calls.add('update $id $fields${_seen(travelSeen)}'
         '${pricedAt == null ? '' : ' price=${switch (pricedAt.fx) {
             final fx? => '${fx.currency} ${fx.amount} at ${fx.rate}',
@@ -364,12 +671,36 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
         '${description == null ? '' : ' description="$description"'}');
     await holdSave?.future;
     if (breakSave case final broken?) throw broken;
+    final was = rows[id]!, price = old ? null : pricing?.price;
+    final fx = pricedAt?.fx;
+    if (!old && price != null || fx != null && !old) {
+      final why = _roeProblem(
+          price?.currency ?? fx!.currency,
+          price?.roe ?? fx!.rate,
+          price?.roeReason ?? roeReason,
+          _keptRoe(was.pricing, was.pricedAt));
+      if (why.isNotEmpty) {
+        throw const PostingFailure('Say why the rate was changed.');
+      }
+    }
+    final now = {...was.fields, ..._stored(fields)};
+    // With a price the rupees beside it are not read: they follow from it
+    // and the rooms, nights and guests the row has now.
+    final sum = price == null ? null : workOut(price, now);
+    if (sum != null) now['salePkr'] = sum.amountPkr;
     // Checked again, so one that was set aside is taken back in.
-    rows[id] = rows[id]!.saved(
-        fields: _stored(fields),
+    rows[id] = was.saved(
+        fields: now,
         state: 'imported',
-        pricedAt: pricedAt,
-        description: description);
+        pricedAt: sum == null ? pricedAt : (fx: sum.fx),
+        description: description,
+        pricing: (
+          sum: sum?.pricing ??
+              (!old && pricing != null && pricing.price == null
+                  ? null
+                  : _holding(was.pricing, now, (now['salePkr'] as num?) ?? 0))
+        ),
+        costPricing: (sum: _holding(was.costPricing, now, was.costPkr)));
     _dates(id, fields['travelDate'], fields['returnDate'], travelSeen);
     return const [];
   }
@@ -387,6 +718,90 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
 
   @override
   Future<PostingOutcome> post(List<String> ids,
+          {String agentId = '',
+          Map<String, num> rates = const {},
+          Map<String, ({String vendorId, num costPkr})> costs = const {},
+          Map<String, PostingFx> rateFx = const {},
+          Map<String, PostingFx> costFx = const {},
+          String departure = '',
+          String returnDate = '',
+          List<String> datesOver = const [],
+          String description = ''}) =>
+      postPriced(ids, const PostingWorkings(),
+          agentId: agentId,
+          rates: rates,
+          costs: costs,
+          rateFx: rateFx,
+          costFx: costFx,
+          departure: departure,
+          returnDate: returnDate,
+          datesOver: datesOver,
+          description: description);
+
+  static const _oneRupee = 1;
+  static String _comma(num v) => WorkedOut._comma(v);
+
+  /// Why the price of one row is not posted as it was sent, and what is
+  /// posted when it is.
+  ({String why, num pkr, PostingFx? fx, HotelPricing? pricing}) _side(
+      PostingRow r, HotelPrice? typed, num? sent, PostingFx? fx,
+      Map<String, String> reasons,
+      {required num stored,
+      required PostingFx? storedFx,
+      required HotelPricing? storedPricing}) {
+    ({String why, num pkr, PostingFx? fx, HotelPricing? pricing}) no(
+            String why) =>
+        (why: why, pkr: 0, fx: null, pricing: null);
+    // Nothing sent: what is stored on the row.
+    final price = old
+        ? null
+        : typed ??
+            (sent == null
+                ? _holding(storedPricing, r.fields, stored)?.typed
+                : null);
+    if (price != null) {
+      final waits = waitingFor(price, r.fields);
+      if (waits.isNotEmpty) return no(waits.join('. '));
+      final sum = workOut(price, r.fields);
+      if (sent != null && (sent - sum.amountPkr).abs() > _oneRupee) {
+        return no('Working does not add up: ${price.currency} '
+            '${_comma(num.parse(price.rate))} at ${price.roe} is '
+            'PKR ${_comma(sum.unitPkr)}, not PKR ${_comma(sent)}. Open the '
+            'row again.');
+      }
+      final roe = _roeProblem(
+          price.currency,
+          price.roe,
+          reasons['${price.currency}|${price.roe}'] ?? price.roeReason,
+          _keptRoe(storedPricing, storedFx));
+      if (roe.isNotEmpty) return no(roe);
+      return (
+        why: '',
+        pkr: sum.amountPkr,
+        fx: sum.fx,
+        pricing: sum.pricing
+      );
+    }
+    final pkr = sent ?? stored;
+    final note = sent == null ? storedFx : fx;
+    if (note != null && !old) {
+      final comes = num.parse(note.amount.replaceAll(',', '')) *
+          num.parse(note.rate);
+      if ((comes - pkr).abs() > _oneRupee) {
+        return no('Working does not add up: ${note.currency} ${note.amount} '
+            'at ${note.rate} is PKR ${_comma(comes)}, not PKR '
+            '${_comma(pkr)}. Open the row again.');
+      }
+      final roe = _roeProblem(note.currency, note.rate,
+          reasons['${note.currency}|${note.rate}'] ?? '',
+          _keptRoe(storedPricing, storedFx));
+      if (roe.isNotEmpty) return no(roe);
+    }
+    return (why: '', pkr: pkr, fx: note, pricing: null);
+  }
+
+  @override
+  Future<PostingOutcome> postPriced(List<String> ids, PostingWorkings workings,
       {String agentId = '',
       Map<String, num> rates = const {},
       Map<String, ({String vendorId, num costPkr})> costs = const {},
@@ -396,6 +811,14 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       String returnDate = '',
       List<String> datesOver = const [],
       String description = ''}) async {
+    posts.add((
+      ids: ids,
+      workings: workings,
+      rates: rates,
+      costs: costs,
+      rateFx: rateFx,
+      costFx: costFx,
+    ));
     calls.add('post ${ids.join(',')} $agentId rates=$rates'
         '${departure.isEmpty && returnDate.isEmpty && datesOver.isEmpty
             ? '' : ' dates=$departure/$returnDate'}'
@@ -408,7 +831,7 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     final why = blockPost ??
         (first.setAside
             ? 'Set aside'
-            : first.salePkr <= 0
+            : (rates[ids.first] ?? first.salePkr) <= 0
                 ? 'Rate required'
                 : null);
     if (why != null) {
@@ -416,8 +839,25 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
           postings: const [], already: 0, blocked: [(name: 'x', reason: why)]);
     }
     final refused = <({String name, String reason})>[];
+    final blocked = <({String name, String reason})>[];
+    var posted = 0;
+    num total = 0, spent = 0;
     for (final id in ids) {
       final r = rows[id]!;
+      final sale = _side(r, workings.rates[id], rates[id], rateFx[id],
+          workings.roeReasons,
+          stored: r.salePkr, storedFx: r.pricedAt, storedPricing: r.pricing);
+      final cost = _side(r, workings.costs[id], costs[id]?.costPkr, costFx[id],
+          workings.roeReasons,
+          stored: r.costPkr, storedFx: r.costFx, storedPricing: r.costPricing);
+      final held = [sale.why, cost.why].where((x) => x.isNotEmpty);
+      if (held.isNotEmpty) {
+        blocked.add((name: r.text('name'), reason: held.first));
+        continue;
+      }
+      posted++;
+      total += sale.pkr;
+      spent += cost.pkr;
       // A date fills what is empty, unless it goes on every one.
       String of(String key, String box, String had) =>
           datesOver.contains(key) || had.isEmpty ? box : had;
@@ -427,7 +867,18 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       );
       final why = refuseDates[id];
       if (why != null) refused.add((name: r.text('name'), reason: why));
+      final vendor = costs[id]?.vendorId ?? r.costVendorId;
       rows[id] = r.saved(
+          fields: {'salePkr': sale.pkr},
+          pricedAt: (fx: sale.fx),
+          pricing: (sum: sale.pricing),
+          cost: (
+            vendorId: vendor,
+            vendor: kTestVendors[vendor] ?? '',
+            pkr: cost.pkr,
+            fx: cost.fx,
+          ),
+          costPricing: (sum: cost.pricing),
           invoice: 'MF-INV-7',
           agentId: agentId,
           agentName: kTestAccounts[agentId],
@@ -438,22 +889,53 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
           unanswered: true);
     }
     return PostingOutcome(postings: [
-      PostingDone('MF-PST-7', 'MF-INV-7', kTestAccounts[agentId]!, ids.length,
-          first.salePkr, costPkr: first.costPkr, datesRefused: refused),
-    ], already: 0);
+      if (posted > 0)
+        PostingDone('MF-PST-7', 'MF-INV-7', kTestAccounts[agentId]!, posted,
+            total, costPkr: spent, datesRefused: refused),
+    ], already: 0, blocked: blocked);
   }
 
   /// The vendor bill of an entry has the first cost number of its
   /// invoice; one raised again on that invoice takes the second.
   @override
   Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) =>
+      editPostedPriced(id,
+          agentId: agentId,
+          fields: fields,
+          cost: cost,
+          costFx: costFx,
+          clearCost: clearCost,
+          reason: reason,
+          travelSeen: travelSeen);
+
+  @override
+  Future<PostedEdit> editPostedPriced(String id,
       {required String agentId,
       required Map<String, String> fields,
       ({String vendorId, num costPkr})? cost,
       PostingFx? costFx,
       bool clearCost = false,
       String reason = '',
-      TravelSeen? travelSeen}) async {
+      TravelSeen? travelSeen,
+      HotelPrice? price,
+      HotelPrice? costPrice,
+      String roeReason = ''}) async {
+    corrections.add((
+      id: id,
+      fields: fields,
+      pricedAt: null,
+      pricing: price == null ? null : (price: price),
+      cost: cost,
+      costPrice: costPrice,
+      roeReason: roeReason,
+    ));
     calls.add('editPosted $id agent=$agentId $fields'
         '${cost == null ? '' : ' cost=${cost.vendorId}/${cost.costPkr}'}'
         '${costFx == null ? '' : ' at ${costFx.currency} ${costFx.amount} '
@@ -464,8 +946,35 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     final was = rows[id]!;
     final moved = agentId.isNotEmpty && agentId != was.agentId;
     final changed = cost != null || clearCost;
+    if (!old) {
+      for (final (p, kept) in [
+        (price, _keptRoe(was.pricing, was.pricedAt)),
+        (costPrice, _keptRoe(was.costPricing, was.costFx)),
+      ]) {
+        if (p == null) continue;
+        final said = p.roeReason.isEmpty ? roeReason : p.roeReason;
+        if (_roeProblem(p.currency, p.roe, said, kept).isNotEmpty) {
+          throw const PostingFailure('Say why the rate was changed.');
+        }
+      }
+    }
+    final now = {...was.fields, ..._stored(fields)};
+    final sum = old || price == null ? null : workOut(price, now);
+    final spent = old || costPrice == null || cost == null
+        ? null
+        : workOut(costPrice, now);
+    if (sum != null) now['salePkr'] = sum.amountPkr;
     rows[id] = was.saved(
-        fields: _stored(fields),
+        fields: now,
+        pricedAt: sum == null ? null : (fx: sum.fx),
+        pricing: (
+          sum: sum?.pricing ??
+              _holding(was.pricing, now, (now['salePkr'] as num?) ?? 0)
+        ),
+        costPricing: (
+          sum: spent?.pricing ??
+              (changed ? null : _holding(was.costPricing, now, was.costPkr))
+        ),
         agentId: moved ? agentId : null,
         agentName: moved ? kTestAccounts[agentId] : null,
         invoice: moved ? 'MF-INV-9' : null,
@@ -474,8 +983,8 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
             : (
                 vendorId: cost?.vendorId ?? '',
                 vendor: kTestVendors[cost?.vendorId] ?? '',
-                pkr: cost?.costPkr ?? 0,
-                fx: costFx,
+                pkr: spent?.amountPkr ?? cost?.costPkr ?? 0,
+                fx: spent == null ? costFx : spent.fx,
               ));
     _dates(id, fields['travelDate'], fields['returnDate'], travelSeen);
     final r = rows[id]!;
@@ -555,4 +1064,30 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   @override
   dynamic noSuchMethod(Invocation i) =>
       throw UnimplementedError('${i.memberName}');
+}
+
+/// Daily ROE Management as the windows read it: [daily] is today's rate
+/// of each currency; one that is not in it has none.
+class FakeFxApi extends FxApi {
+  FakeFxApi([this.daily = const {'SAR': '77'}]);
+  Map<String, String> daily;
+
+  /// The rates cannot be read.
+  bool down = false;
+
+  /// What the answers wait for.
+  Completer<void>? hold;
+
+  @override
+  Future<FxStamp> rate(String currency, {String date = ''}) async {
+    await hold?.future;
+    if (down) throw const FxFailure('Could not reach the server. Try again.');
+    final rate = daily[currency];
+    return FxStamp(
+        currency: currency,
+        rate: rate ?? '',
+        source: rate == null ? '' : 'daily',
+        rateDate: rate == null ? '' : '2026-12-22',
+        missing: rate == null);
+  }
 }

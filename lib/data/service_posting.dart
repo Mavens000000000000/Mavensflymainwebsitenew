@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
+import 'fx_api.dart' show fxRateText;
+import 'hotel_pricing.dart' show HotelPrice, HotelPricing;
 import 'visa_travel.dart' show TravelSeen, travelSeenJson;
 
 export 'visa_travel.dart' show TravelSeen;
@@ -192,12 +194,14 @@ class PostingRow {
     this.costVendor = '',
     this.costPkr = 0,
     this.costFx,
+    this.costPricing,
     this.importedBy = '',
     this.travelDeparture = '',
     this.travelReturn = '',
     this.travelReturned = '',
     this.description = '',
     this.pricedAt,
+    this.pricing,
     this.linkCheck = '',
   });
 
@@ -217,6 +221,10 @@ class PostingRow {
   /// The price in another currency the vendor cost comes from; null when
   /// it was entered in rupees.
   final PostingFx? costFx;
+
+  /// How the cost of a hotel stay is worked out (per room per night, SAR
+  /// 400 at 77…); null when it is a plain amount.
+  final HotelPricing? costPricing;
   final String importedBy;
 
   /// Travelling dates as Visa Travel Tracking reads them.
@@ -234,6 +242,10 @@ class PostingRow {
   /// The price in another currency the selling rate comes from; null
   /// when it was priced in rupees.
   final PostingFx? pricedAt;
+
+  /// The same for the selling rate of a hotel stay ([costPricing]). Null
+  /// also from a server that does not send it yet.
+  final HotelPricing? pricing;
 
   /// Why a person has to look at it before it is posted: a traveller of
   /// the same name is on an invoice already. '' for nothing.
@@ -314,7 +326,8 @@ class PostingRow {
       };
 
   /// This row as a save just left it, to show until the list is read
-  /// again.
+  /// again. A sum is kept only beside the facts and the amount it was
+  /// worked out for: a save that changes them says the new one.
   PostingRow saved({
     Map<String, dynamic> fields = const {},
     String? state,
@@ -325,6 +338,8 @@ class PostingRow {
     ({PostingFx? fx})? pricedAt,
     String? description,
     ({String vendorId, String vendor, num pkr, PostingFx? fx})? cost,
+    ({HotelPricing? sum})? pricing,
+    ({HotelPricing? sum})? costPricing,
   }) =>
       PostingRow(
         id: id,
@@ -365,12 +380,22 @@ class PostingRow {
         costVendor: cost?.vendor ?? costVendor,
         costPkr: cost?.pkr ?? costPkr,
         costFx: cost == null ? costFx : cost.fx,
+        costPricing: costPricing != null
+            ? costPricing.sum
+            : cost == null && fields.isEmpty
+                ? this.costPricing
+                : null,
         importedBy: importedBy,
         travelDeparture: dates?.departure ?? travelDeparture,
         travelReturn: dates?.returnDate ?? travelReturn,
         travelReturned: travelReturned,
         description: description ?? this.description,
         pricedAt: pricedAt == null ? this.pricedAt : pricedAt.fx,
+        pricing: pricing != null
+            ? pricing.sum
+            : pricedAt == null && fields.isEmpty
+                ? this.pricing
+                : null,
         linkCheck: linkCheck,
       );
 
@@ -392,6 +417,7 @@ class PostingRow {
       postingRef: '${p['ref'] ?? ''}',
       description: '${p['description'] ?? m['description'] ?? ''}',
       pricedAt: _fxOf(m['pricedAt']),
+      pricing: HotelPricing.fromJson(m['pricing']),
       linkCheck: '${m['linkCheck'] ?? ''}',
       invoice: '${p['invoice'] ?? ''}',
       postedBy: '${p['by'] ?? ''}',
@@ -411,6 +437,9 @@ class PostingRow {
           ? (m['cost']['costPkr'] as num?) ?? 0
           : 0,
       costFx: m['cost'] is Map ? _fxOf(m['cost']['fx']) : null,
+      costPricing: m['cost'] is Map
+          ? HotelPricing.fromJson(m['cost']['pricing'])
+          : null,
       importedBy: '${m['importedBy'] ?? ''}',
       travelDeparture: m['travel'] is Map
           ? '${m['travel']['departure'] ?? ''}'
@@ -852,6 +881,263 @@ abstract class ServicePostingApi {
       throw const PostingFailure('Not available here.');
 }
 
+/// What goes with a posting beside its rupees: how the price and the cost
+/// of each hotel row were typed, and why a rate of exchange was changed.
+class PostingWorkings {
+  const PostingWorkings(
+      {this.rates = const {},
+      this.costs = const {},
+      this.roeReasons = const {}});
+
+  /// By row.
+  final Map<String, HotelPrice> rates, costs;
+
+  /// By currency and rate ([key]). One reason serves the sale and the
+  /// cost.
+  final Map<String, String> roeReasons;
+
+  /// "SAR|78".
+  static String key(String currency, num roe) =>
+      '$currency|${fxRateText(roe)}';
+}
+
+/// A server that also takes how a price was worked out (22 Dec). Every
+/// call still carries today's parts, the rupees and the price in another
+/// currency, so one that does not know the new parts yet saves and posts
+/// the same amounts.
+abstract interface class PricedPostingApi implements ServicePostingApi {
+  /// [ServicePostingApi.update] with the price of a hotel row: [pricing]
+  /// is what was typed, or none to take it off; not sent it stays as it
+  /// is. [roeReason]: why the ROE of [pricedAt] was changed.
+  Future<List<String>> updatePriced(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description,
+      ({HotelPrice? price})? pricing,
+      String roeReason = ''});
+
+  /// [ServicePostingApi.post] with the [workings] of the prices sent.
+  Future<PostingOutcome> postPriced(List<String> ids, PostingWorkings workings,
+      {String agentId = '',
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
+      String departure = '',
+      String returnDate = '',
+      List<String> datesOver = const [],
+      String description = ''});
+
+  /// [ServicePostingApi.editPosted] with how the selling rate ([price])
+  /// and the cost ([costPrice], which goes with [cost]) of a hotel stay
+  /// were typed; null for one that was not changed.
+  Future<PostedEdit> editPostedPriced(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen,
+      HotelPrice? price,
+      HotelPrice? costPrice,
+      String roeReason = ''});
+}
+
+/// The same calls on any server the windows are given: one that does not
+/// take the new parts gets today's alone.
+extension PricedCalls on ServicePostingApi {
+  Future<List<String>> updatePriced(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description,
+      ({HotelPrice? price})? pricing,
+      String roeReason = ''}) {
+    final api = this;
+    return api is PricedPostingApi
+        ? api.updatePriced(id, fields,
+            travelSeen: travelSeen,
+            pricedAt: pricedAt,
+            description: description,
+            pricing: pricing,
+            roeReason: roeReason)
+        : api.update(id, fields,
+            travelSeen: travelSeen,
+            pricedAt: pricedAt,
+            description: description);
+  }
+
+  Future<PostingOutcome> postPriced(List<String> ids, PostingWorkings workings,
+      {String agentId = '',
+      Map<String, num> rates = const {},
+      Map<String, ({String vendorId, num costPkr})> costs = const {},
+      Map<String, PostingFx> rateFx = const {},
+      Map<String, PostingFx> costFx = const {},
+      String departure = '',
+      String returnDate = '',
+      List<String> datesOver = const [],
+      String description = ''}) {
+    final api = this;
+    return api is PricedPostingApi
+        ? api.postPriced(ids, workings,
+            agentId: agentId,
+            rates: rates,
+            costs: costs,
+            rateFx: rateFx,
+            costFx: costFx,
+            departure: departure,
+            returnDate: returnDate,
+            datesOver: datesOver,
+            description: description)
+        : api.post(ids,
+            agentId: agentId,
+            rates: rates,
+            costs: costs,
+            rateFx: rateFx,
+            costFx: costFx,
+            departure: departure,
+            returnDate: returnDate,
+            datesOver: datesOver,
+            description: description);
+  }
+
+  Future<PostedEdit> editPostedPriced(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen,
+      HotelPrice? price,
+      HotelPrice? costPrice,
+      String roeReason = ''}) {
+    final api = this;
+    return api is PricedPostingApi
+        ? api.editPostedPriced(id,
+            agentId: agentId,
+            fields: fields,
+            cost: cost,
+            costFx: costFx,
+            clearCost: clearCost,
+            reason: reason,
+            travelSeen: travelSeen,
+            price: price,
+            costPrice: costPrice,
+            roeReason: roeReason)
+        : api.editPosted(id,
+            agentId: agentId,
+            fields: fields,
+            cost: cost,
+            costFx: costFx,
+            clearCost: clearCost,
+            reason: reason,
+            travelSeen: travelSeen);
+  }
+}
+
+/// What a correction of a row sends. A key that is not there says that
+/// nothing was said about it: the server keeps what it has.
+Map<String, Object?> updateBody(String id, Map<String, String> fields,
+        {TravelSeen? travelSeen,
+        ({PostingFx? fx})? pricedAt,
+        String? description,
+        ({HotelPrice? price})? pricing,
+        String roeReason = ''}) =>
+    {
+      'id': id,
+      'fields': fields,
+      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
+      if (pricedAt != null)
+        'pricedAt': switch (pricedAt.fx) {
+          // The reason is said also when there is none: without the key
+          // the server takes this for a console that never asked for one.
+          final fx? => {..._fxJson(fx), 'roeReason': roeReason},
+          _ => null,
+        },
+      'description': ?description,
+      if (pricing != null) 'pricing': pricing.price?.toJson(),
+    };
+
+/// What one press of Post sends.
+Map<String, Object?> postBody(List<String> ids, PostingWorkings workings,
+    {String agentId = '',
+    Map<String, num> rates = const {},
+    Map<String, ({String vendorId, num costPkr})> costs = const {},
+    Map<String, PostingFx> rateFx = const {},
+    Map<String, PostingFx> costFx = const {},
+    String departure = '',
+    String returnDate = '',
+    List<String> datesOver = const [],
+    String description = ''}) {
+  Map<String, Object> fx(Map<String, PostingFx> m) =>
+      {for (final e in m.entries) e.key: _fxJson(e.value)};
+  Map<String, Object> typed(Map<String, HotelPrice> m) =>
+      {for (final e in m.entries) e.key: e.value.toJson()};
+  return {
+    'ids': ids,
+    if (rateFx.isNotEmpty || costFx.isNotEmpty)
+      'fx': {'rates': fx(rateFx), 'costs': fx(costFx)},
+    if (departure.isNotEmpty || returnDate.isNotEmpty || datesOver.isNotEmpty)
+      'travel': {
+        'departure': departure,
+        'return': returnDate,
+        'over': datesOver,
+      },
+    if (description.trim().isNotEmpty) 'description': description.trim(),
+    if (agentId.isNotEmpty) 'agentId': agentId,
+    if (rates.isNotEmpty) 'rates': rates,
+    if (costs.isNotEmpty)
+      'costs': {
+        for (final e in costs.entries)
+          e.key: {'vendorId': e.value.vendorId, 'costPkr': e.value.costPkr},
+      },
+    if (workings.rates.isNotEmpty || workings.costs.isNotEmpty)
+      'pricing': {
+        'rates': typed(workings.rates),
+        'costs': typed(workings.costs),
+      },
+    // Said also when there is none: without it the server takes this for
+    // a console from before the question, and asks nobody.
+    'roeReasons': workings.roeReasons,
+  };
+}
+
+/// What the correction of a posted entry sends.
+Map<String, Object?> editPostedBody(String id,
+        {required String agentId,
+        required Map<String, String> fields,
+        ({String vendorId, num costPkr})? cost,
+        PostingFx? costFx,
+        bool clearCost = false,
+        String reason = '',
+        TravelSeen? travelSeen,
+        HotelPrice? price,
+        HotelPrice? costPrice,
+        String roeReason = ''}) =>
+    {
+      'id': id,
+      if (agentId.isNotEmpty) 'agentId': agentId,
+      'fields': fields,
+      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
+      if (clearCost)
+        'cost': null
+      else if (cost != null) ...{
+        'cost': {
+          'vendorId': cost.vendorId,
+          'costPkr': cost.costPkr,
+          'pricing': ?costPrice?.toJson(),
+        },
+        // Said also when there is none: without it the server keeps the
+        // currency the cost had.
+        'costFx': costFx == null ? null : _fxJson(costFx),
+      },
+      if (reason.isNotEmpty) 'reason': reason,
+      'pricing': ?price?.toJson(),
+      // As in [updateBody]: "" is an answer, no key is none.
+      'roeReason': roeReason,
+    };
+
 /// What the correction of a posted entry did: where the entry stands now,
 /// the vendor bill it raised ([bill], for [vendorName]) and the one it
 /// voided, '' for none.
@@ -892,7 +1178,7 @@ PostingFx? _fxOf(Object? fx) => fx is Map
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
 
-class HttpServicePostingApi implements ServicePostingApi {
+class HttpServicePostingApi implements PricedPostingApi {
   const HttpServicePostingApi();
 
   Future<Map<String, dynamic>> _call(String path,
@@ -1014,20 +1300,28 @@ class HttpServicePostingApi implements ServicePostingApi {
 
   @override
   Future<List<String>> update(String id, Map<String, String> fields,
+          {TravelSeen? travelSeen,
+          ({PostingFx? fx})? pricedAt,
+          String? description}) =>
+      updatePriced(id, fields,
+          travelSeen: travelSeen,
+          pricedAt: pricedAt,
+          description: description);
+
+  @override
+  Future<List<String>> updatePriced(String id, Map<String, String> fields,
       {TravelSeen? travelSeen,
       ({PostingFx? fx})? pricedAt,
-      String? description}) async {
-    final m = await _call('/admin/posting/update', body: {
-      'id': id,
-      'fields': fields,
-      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
-      if (pricedAt != null)
-        'pricedAt': switch (pricedAt.fx) {
-          final fx? => _fxJson(fx),
-          _ => null,
-        },
-      'description': ?description,
-    });
+      String? description,
+      ({HotelPrice? price})? pricing,
+      String roeReason = ''}) async {
+    final m = await _call('/admin/posting/update',
+        body: updateBody(id, fields,
+            travelSeen: travelSeen,
+            pricedAt: pricedAt,
+            description: description,
+            pricing: pricing,
+            roeReason: roeReason));
     return [for (final e in (m['errors'] as List? ?? const [])) '$e'];
   }
 
@@ -1052,6 +1346,28 @@ class HttpServicePostingApi implements ServicePostingApi {
 
   @override
   Future<PostingOutcome> post(List<String> ids,
+          {String agentId = '',
+          Map<String, num> rates = const {},
+          Map<String, ({String vendorId, num costPkr})> costs = const {},
+          Map<String, PostingFx> rateFx = const {},
+          Map<String, PostingFx> costFx = const {},
+          String departure = '',
+          String returnDate = '',
+          List<String> datesOver = const [],
+          String description = ''}) =>
+      postPriced(ids, const PostingWorkings(),
+          agentId: agentId,
+          rates: rates,
+          costs: costs,
+          rateFx: rateFx,
+          costFx: costFx,
+          departure: departure,
+          returnDate: returnDate,
+          datesOver: datesOver,
+          description: description);
+
+  @override
+  Future<PostingOutcome> postPriced(List<String> ids, PostingWorkings workings,
       {String agentId = '',
       Map<String, num> rates = const {},
       Map<String, ({String vendorId, num costPkr})> costs = const {},
@@ -1061,32 +1377,21 @@ class HttpServicePostingApi implements ServicePostingApi {
       String returnDate = '',
       List<String> datesOver = const [],
       String description = ''}) async {
-    Map<String, Object> fx(Map<String, PostingFx> m) =>
-        {for (final e in m.entries) e.key: _fxJson(e.value)};
     List<({String name, String reason})> named(Object? list) => [
           for (final x in (list as List? ?? const []))
             (name: '${x['name'] ?? ''}', reason: '${x['reason'] ?? ''}'),
         ];
-    final m = await _call('/admin/posting/post', body: {
-      'ids': ids,
-      if (rateFx.isNotEmpty || costFx.isNotEmpty)
-        'fx': {'rates': fx(rateFx), 'costs': fx(costFx)},
-      if (departure.isNotEmpty || returnDate.isNotEmpty || datesOver.isNotEmpty)
-        'travel': {
-          'departure': departure,
-          'return': returnDate,
-          'over': datesOver,
-        },
-      if (description.trim().isNotEmpty)
-        'description': description.trim(),
-      if (agentId.isNotEmpty) 'agentId': agentId,
-      if (rates.isNotEmpty) 'rates': rates,
-      if (costs.isNotEmpty)
-        'costs': {
-          for (final e in costs.entries)
-            e.key: {'vendorId': e.value.vendorId, 'costPkr': e.value.costPkr},
-        },
-    });
+    final m = await _call('/admin/posting/post',
+        body: postBody(ids, workings,
+            agentId: agentId,
+            rates: rates,
+            costs: costs,
+            rateFx: rateFx,
+            costFx: costFx,
+            departure: departure,
+            returnDate: returnDate,
+            datesOver: datesOver,
+            description: description));
     return PostingOutcome(
       postings: [
         for (final p in (m['postings'] as List? ?? const []))
@@ -1128,28 +1433,46 @@ class HttpServicePostingApi implements ServicePostingApi {
 
   @override
   Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) =>
+      editPostedPriced(id,
+          agentId: agentId,
+          fields: fields,
+          cost: cost,
+          costFx: costFx,
+          clearCost: clearCost,
+          reason: reason,
+          travelSeen: travelSeen);
+
+  @override
+  Future<PostedEdit> editPostedPriced(String id,
       {required String agentId,
       required Map<String, String> fields,
       ({String vendorId, num costPkr})? cost,
       PostingFx? costFx,
       bool clearCost = false,
       String reason = '',
-      TravelSeen? travelSeen}) async {
-    final m = await _call('/admin/posting/edit-posted', body: {
-      'id': id,
-      if (agentId.isNotEmpty) 'agentId': agentId,
-      'fields': fields,
-      if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
-      if (clearCost)
-        'cost': null
-      else if (cost != null) ...{
-        'cost': {'vendorId': cost.vendorId, 'costPkr': cost.costPkr},
-        // Said also when there is none: without it the server keeps the
-        // currency the cost had.
-        'costFx': costFx == null ? null : _fxJson(costFx),
-      },
-      if (reason.isNotEmpty) 'reason': reason,
-    });
+      TravelSeen? travelSeen,
+      HotelPrice? price,
+      HotelPrice? costPrice,
+      String roeReason = ''}) async {
+    final m = await _call('/admin/posting/edit-posted',
+        body: editPostedBody(id,
+            agentId: agentId,
+            fields: fields,
+            cost: cost,
+            costFx: costFx,
+            clearCost: clearCost,
+            reason: reason,
+            travelSeen: travelSeen,
+            price: price,
+            costPrice: costPrice,
+            roeReason: roeReason));
     return (
       invoice: '${m['invoice'] ?? ''}',
       agentName: '${m['agentName'] ?? ''}',
