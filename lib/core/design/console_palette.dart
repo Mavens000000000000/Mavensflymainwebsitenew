@@ -40,6 +40,7 @@ import 'package:flutter/material.dart';
 import '../storage/local_store_stub.dart'
     if (dart.library.js_interop) '../storage/local_store_web.dart';
 import 'tokens.dart';
+import 'typography.dart';
 
 /// The semantic slots the console paints with.
 ///
@@ -425,9 +426,12 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
       displayColor: p.textPrimary,
     ),
     iconTheme: IconThemeData(color: p.textSecondary),
+    // The bars' letters in the console's own type at night as by day
+    // (Material's dark theme names no font, so the letters fell back to
+    // the platform's).
     snackBarTheme: dark.snackBarTheme.copyWith(
       backgroundColor: p.mist,
-      contentTextStyle: TextStyle(color: p.textPrimary),
+      contentTextStyle: AppType.bodySmall(color: p.textPrimary),
     ),
   );
 }
