@@ -171,6 +171,57 @@ InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
   return null;
 }
 
+// The words of an invoice line a vendor may read. A line's title is
+// written for our customer: "Umrah visa · <name> · Passport <number>",
+// "Visa: <name>, <passport>, <nationality>, <expiry>", "Visa: Umrah visa
+// - Adult x 2 @ SAR 555", where 555 is what WE charge. None of that may
+// stand on a vendor's paper. The stored titles stay as they are and the
+// words are cleaned as they print. functions/booking-costs.js cleans the
+// same words for the Vendor bills sheet and the Costing report; one
+// table, tool/rules/fixtures/costed-line-words.json, pins both.
+
+/// A fact whose value is private: it never stands in a title either.
+final _privateLabel = RegExp(
+    r'passport|national|birth|expiry|gender|dob|cnic',
+    caseSensitive: false);
+
+/// A part of a title that says what it is: "Passport ZZ1000001".
+final _privatePart = RegExp(
+    r'^(passport|gender|dob|date of birth|nationality|cnic)\b',
+    caseSensitive: false);
+
+/// A part that is nothing but a passport number.
+final _passportLike = RegExp(r'^[a-z]{1,3}\d{5,}$', caseSensitive: false);
+
+/// The rate we sell at, as every line of a quotation carries it:
+/// " @ SAR 555", " @ SAR 50/night".
+final _ourRate = RegExp(r'\s*@\s*[A-Z]{3}\s*[\d,.]+(?:/night)?');
+
+/// [item]'s title without what a vendor must not read: no passport,
+/// birth date, nationality, gender or CNIC, and never our selling rate.
+String costedLineWords(InvoiceItem item) {
+  final private = {
+    for (final d in item.details)
+      if (_privateLabel.hasMatch(d.label)) d.value.trim().toLowerCase(),
+  };
+  bool hidden(String part) {
+    final p = part.trim().toLowerCase();
+    return p.isEmpty ||
+        private.contains(p) ||
+        _privatePart.hasMatch(p) ||
+        _passportLike.hasMatch(p);
+  }
+
+  return [
+    for (final part in item.title.replaceAll(_ourRate, '').split(' · '))
+      if (!hidden(part))
+        [
+          for (final p in part.split(', '))
+            if (!hidden(p)) p,
+        ].join(', '),
+  ].where((part) => part.isNotEmpty).join(' · ').trim();
+}
+
 /// Passenger names written on one invoice line, in entered order.
 /// A traveller fact is written "Name · Passport X · Gender" (the
 /// service form and the import both do), so only its first part is
@@ -245,17 +296,18 @@ List<String> costStatementDetails(
     return 'Cost: ${per}PKR ${money.format(txn.amountPkr)}';
   }
 
+  final service = kCostServices[costServiceOf(txn)] ?? 'Service';
   return [
     'Vendor bill ${txn.refNo} · Against invoice ${invoice.number}',
     if (indexes.isEmpty)
       // A bill against the invoice as a whole: name its service
       // from the cost account, passengers from every line.
-      '${kCostServices[costServiceOf(txn)] ?? 'Service'}'
+      '$service'
           '${_namesSuffix([
             for (final item in invoice.items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes) _costedServiceLine(invoice.items[i]),
+      for (final i in indexes) _costedServiceLine(invoice.items[i], service),
     costLine(),
   ];
 }
@@ -264,9 +316,12 @@ List<String> costStatementDetails(
 /// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
 /// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
 /// The bare heading alone ("Visa") told a visa vendor nothing about
-/// which visa it was paid for.
-String _costedServiceLine(InvoiceItem item) {
-  final label = item.calculationLabel;
+/// which visa it was paid for. A title with nothing left to say reads
+/// as the [service] of the cost.
+String _costedServiceLine(InvoiceItem item, String service) {
+  final words =
+      InvoiceItem(title: costedLineWords(item), unitPkr: 0).calculationLabel;
+  final label = words.isEmpty ? service : words;
   final said = label.toLowerCase();
   return '$label${_namesSuffix([
     for (final n in passengerNamesOnLine(item))
