@@ -367,8 +367,10 @@ void main() {
       expect(stayTabCounts(stays, day: _today, todayPk: _today), {
         StayTab.arrivals: 10,
         StayTab.inHouse: 5,
-        StayTab.departures: 6,
-        StayTab.all: 17,
+        // Mansoor returned yesterday: he stands under his own heading
+        // with its own number, and is no work of today.
+        StayTab.departures: 5,
+        StayTab.all: 16,
       });
     });
     test('order ignores case and goes city, hotel, guest', () {
