@@ -274,22 +274,27 @@ function storedRows(service, docs) {
 }
 
 /**
- * A pilgrim without a travel date is told from himself by the package
- * alone, so another spelling of it makes him two. That may be right, and
- * the check window asks.
+ * Two trips of one pilgrim are told apart by their travel dates. When one
+ * of them has none, only the package is left to go by: another spelling of
+ * it, or a date filled in since, makes him two. That may be right, and the
+ * check window asks.
  */
 function secondTrips(service, docs) {
-  const by = new Map(); // passport -> what is known of his other trips
+  const by = new Map(); // passport -> { last, undated }: his rows, in words
   const add = (row) => {
     const f = row.fields || {};
     if (service !== "umrah" || row.state !== "imported" ||
         !f.passportNumber) return;
-    by.set(f.passportNumber, `${clip(f.package, 60)}, ${f.travelDate
-      ? dayWords(f.travelDate) : "no travel date"}`);
+    const words = `${clip(f.package, 60)}, ${f.travelDate
+      ? dayWords(f.travelDate) : "no travel date"}`;
+    const { undated } = by.get(f.passportNumber) || {};
+    by.set(f.passportNumber, { last: words,
+      undated: f.travelDate ? undated : words });
   };
   for (const d of docs) add(d.row || {});
-  return { add, note: (r) => {
-    const other = r.fields.travelDate ? "" : by.get(r.fields.passportNumber);
+  return { add, note: ({ fields: f }) => {
+    const his = by.get(f.passportNumber) || {};
+    const other = f.travelDate ? his.undated : his.last;
     return other ? [`This passport is on another row already (${other}). ` +
       "Is this a second trip?"] : [];
   } };
@@ -401,7 +406,9 @@ const severalNotes = (accounts) => [...accounts.values()]
 
 // ── What is remembered ─────────────────────────────────────────────────
 
+/** One document holds what is remembered: so many of a kind, so many bytes. */
 const MAX_KEPT = 1500;
+const MAX_BYTES = 400000;
 const importMap = (db) => db.collection("postingSettings").doc("importMap");
 const listOf = (v) => (Array.isArray(v) ? v : []);
 
@@ -409,6 +416,18 @@ const listOf = (v) => (Array.isArray(v) ? v : []);
 async function readMemory(db) {
   const d = (await importMap(db).get()).data() || {};
   return { agents: listOf(d.agents), vendors: listOf(d.vendors) };
+}
+
+/** [list] without its oldest that are not the CEO's, until it fits. */
+function fitting(list) {
+  const bytes = (m) => Buffer.byteLength(JSON.stringify(m)) + 1;
+  const all = [...list];
+  let size = all.reduce((n, m) => n + bytes(m), 0);
+  while (all.length > MAX_KEPT || size > MAX_BYTES) {
+    const [gone] = all.splice(Math.max(0, all.findIndex((m) => !m.ceo)), 1);
+    size -= bytes(gone);
+  }
+  return all;
 }
 
 /**
@@ -435,12 +454,7 @@ function remember(db, who, at, chosen) {
           by: who.email, byName: who.name, at, ceo: who.owner === true });
         written++;
       }
-      // One document holds them all; the oldest that is not the CEO's goes.
-      const all = [...kept.values()];
-      while (all.length > MAX_KEPT) {
-        all.splice(Math.max(0, all.findIndex((m) => !m.ceo)), 1);
-      }
-      next[kind] = all;
+      next[kind] = fitting(kept.values());
     }
     if (written) tx.set(importMap(db), next);
     return written;
