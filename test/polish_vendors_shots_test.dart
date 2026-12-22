@@ -355,7 +355,11 @@ class _Writer implements InvoiceCostWriter {
 
 // ── Pumping, pictures and the judgement ─────────────────────────────────
 
+bool _fontsLoaded = false;
+
 Future<void> _loadFonts() async {
+  if (_fontsLoaded) return;
+  _fontsLoaded = true;
   Future<void> load(String family, String file) async {
     final loader = FontLoader(family)
       ..addFont(File('assets/google_fonts/$file')
@@ -373,21 +377,29 @@ Future<void> _loadFonts() async {
   await loadMaterialIconsFont();
 }
 
-void _size(WidgetTester t, double w) {
+void _size(WidgetTester t, double w, {double scale = 1}) {
   t.view.physicalSize = Size(w, w >= 600 ? 800 : 844);
   t.view.devicePixelRatio = 1;
+  t.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
-Future<void> _pump(WidgetTester t, double w, Widget body) async {
-  _size(t, w);
+/// [menu] is the width the console's side menu takes from the window,
+/// [scale] the size of the text the reader has chosen.
+Future<void> _pump(WidgetTester t, double w, Widget body,
+    {double scale = 1,
+    double menu = 0,
+    List<FinTxn>? txns,
+    List<Party> parties = _parties}) async {
+  _size(t, w, scale: scale);
   await t.runAsync(_loadFonts);
   await t.pumpWidget(ProviderScope(
     overrides: [
       staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
       finPermsProvider.overrideWithValue(_fin),
-      finTxnsProvider.overrideWith((ref) => Stream.value(_txns)),
-      partiesProvider.overrideWith((ref) => Stream.value(_parties)),
+      finTxnsProvider.overrideWith((ref) => Stream.value(txns ?? _txns)),
+      partiesProvider.overrideWith((ref) => Stream.value(parties)),
       finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
       invoicesProvider.overrideWith((ref) => Stream.value(_invoices)),
       docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
@@ -411,7 +423,11 @@ Future<void> _pump(WidgetTester t, double w, Widget body) async {
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: rootMessengerKey,
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
-        home: Scaffold(body: body),
+        home: Scaffold(
+            body: Row(children: [
+          SizedBox(width: menu),
+          Expanded(child: body),
+        ])),
       ),
     ),
   ));
@@ -476,7 +492,98 @@ void _expectWayOut() {
   expect(doors, greaterThan(0), reason: 'no Close or Cancel on screen');
 }
 
+// ── Figures read whole ──────────────────────────────────────────────────
+
+/// How many lines [text] is drawn on.
+int _linesOf(WidgetTester t, Finder text) {
+  final p = t.renderObject<RenderParagraph>(text);
+  return p
+      .getBoxesForSelection(TextSelection(
+          baseOffset: 0, extentOffset: p.text.toPlainText().length))
+      .map((b) => b.top.round())
+      .toSet()
+      .length;
+}
+
+/// [money] on its row is all there: not clipped, not run out of its card,
+/// on one line, and never drawn smaller than at the normal text size.
+void _expectWhole(WidgetTester t, String money, String where, double scale) {
+  final text = find.text(money);
+  expect(text, findsOneWidget, reason: where);
+  final p = t.renderObject<RenderParagraph>(text);
+  final full = p.getMaxIntrinsicWidth(double.infinity);
+  final drawn = t.getRect(text);
+  final card = t.getRect(
+      find.ancestor(of: text, matching: find.byType(ListTile)).first);
+  expect(p.size.width, greaterThan(full - 1),
+      reason: '$money is cut to ${p.size.width.round()} of ${full.round()} '
+          'px, $where');
+  expect(drawn.width * scale, greaterThan(full - 1),
+      reason: '$money is too small to read, $where');
+  expect(card.expandToInclude(drawn), card,
+      reason: '$money runs out of its card, $where');
+  expect(_linesOf(t, text), 1, reason: '$money, $where');
+}
+
 void main() {
+  // "Rs 1,158," stood on a phone for Rs 1,158,570 (polish review, 22 Dec):
+  // the balance was clipped where its room ended, with no dots, and no
+  // check for an overflow can see that.
+  group('A balance is read whole', () {
+    const owed = {'v1': 1158570.0, 'v2': 12345678.5, 'v4': 96000.0};
+    const airline2 = Party(
+        id: 'v4', name: 'ZZ Test Transport', type: 'vendor', code: 'VN-0004');
+    for (final type in ['vendor', 'customer']) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('on the $type list at every width, text at $scale',
+            (t) async {
+          final parties = [
+            for (final p in [_hotel, _airline, airline2])
+              Party(id: p.id, name: p.name, type: type, code: p.code),
+          ];
+          final txns = [
+            for (final MapEntry(key: id, value: amount) in owed.entries)
+              FinTxn(
+                  id: 'o-$id',
+                  voucher: type == 'vendor'
+                      ? VoucherType.bill
+                      : VoucherType.sale,
+                  date: DateTime(2026, 12, 19),
+                  debitAccountId:
+                      type == 'vendor' ? 'cost_hotels' : kAccountsReceivableId,
+                  creditAccountId:
+                      type == 'vendor' ? kAccountsPayableId : 'sales_hotels',
+                  amountPkr: amount,
+                  partyId: id,
+                  refNo: 'MF-ZZ-$id',
+                  approved: true),
+          ];
+          for (final w in [
+            320.0, 360.0, 375.0, 390.0, 412.0, 430.0, 480.0, 560.0, 599.0, //
+            600.0, 640.0, 700.0, 719.0, 720.0, 760.0, 1024.0, 1280.0, 1920.0,
+          ]) {
+            await _pump(t, w, FinPartiesScreen(type: type),
+                scale: scale,
+                menu: w >= 1100 ? 248 : 0,
+                txns: txns,
+                parties: parties);
+            for (final money in [
+              'Rs 1,158,570', 'Rs 12,345,678.50', 'Rs 96,000', //
+            ]) {
+              await t.ensureVisible(find.text(money));
+              await t.pumpAndSettle();
+              _expectWhole(t, money, 'at ${w.round()} px', scale);
+            }
+            // (At 320 px with large text the Supplies filter above the
+            // list runs over, as it always has.)
+            final e = t.takeException();
+            if (w > 320) expect(e, isNull, reason: 'at ${w.round()} px');
+          }
+        });
+      }
+    }
+  });
+
   group('Vendors', () {
     for (final w in _allWidths) {
       testWidgets('the vendor list at ${w.toInt()}', (t) async {

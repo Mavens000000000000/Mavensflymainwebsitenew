@@ -4168,39 +4168,50 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                       // name; a desktop keeps them on the right. A vendor
                       // row carries the Statement button too, so it folds
                       // under 720 (the General Ledger's cut): at 600 the
-                      // desktop row left the name 80px.
+                      // desktop row left the name 80px. A list that shows
+                      // no balance has only its menu there and room for it
+                      // beside the name.
                       final phoneRow = !kMobileBefore &&
+                          !bookOnly &&
+                          !accountOnly &&
                           MediaQuery.sizeOf(context).width <
                               (_type == 'vendor' ? 720 : 600);
+                      // Whole in every window and at every text size: it
+                      // shrinks before it is cut, for a balance cut at the
+                      // edge of its room ("Rs 1,158," for Rs 1,158,570)
+                      // is read as another balance.
                       final money = bookOnly || accountOnly
                           ? null
-                          : Column(
-                              crossAxisAlignment: phoneRow
-                                  ? CrossAxisAlignment.start
-                                  : CrossAxisAlignment.end,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                  Text(_rs(bal),
-                                      softWrap: false,
-                                      style: AppType.h3().copyWith(
-                                          fontSize: 15,
-                                          color: bal > 0
-                                              ? (p.isReceivable
-                                                  ? cc.success
-                                                  : cc.error)
-                                              : AppColors
-                                                  .textTertiary,
-                                          fontFeatures: const [
-                                            FontFeature
-                                                .tabularFigures()
-                                          ])),
-                                  Text(
-                                      p.isReceivable
-                                          ? 'owes us'
-                                          : 'we owe',
-                                      style: AppType.bodySmall()
-                                          .copyWith(fontSize: 10)),
-                              ],
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                crossAxisAlignment: phoneRow
+                                    ? CrossAxisAlignment.start
+                                    : CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                    Text(_rs(bal),
+                                        softWrap: false,
+                                        style: AppType.h3().copyWith(
+                                            fontSize: 15,
+                                            color: bal > 0
+                                                ? (p.isReceivable
+                                                    ? cc.success
+                                                    : cc.error)
+                                                : AppColors
+                                                    .textTertiary,
+                                            fontFeatures: const [
+                                              FontFeature
+                                                  .tabularFigures()
+                                            ])),
+                                    Text(
+                                        p.isReceivable
+                                            ? 'owes us'
+                                            : 'we owe',
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 10)),
+                                ],
+                              ),
                             );
                       final tools = Row(
                         mainAxisSize: MainAxisSize.min,
@@ -4213,8 +4224,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               // statement/ledger could not be found.
                               if (_type == 'vendor' && !bookOnly)
                                 Padding(
-                                  padding: const EdgeInsets.only(
-                                      left: AppSpace.sm),
+                                  padding: EdgeInsets.only(
+                                      left: phoneRow ? 0 : AppSpace.sm),
                                   child: OutlinedButton.icon(
                                     key: ValueKey(
                                         'vendor-statement-${p.id}'),
@@ -4334,12 +4345,18 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               if (phoneRow)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: money ??
-                                            const SizedBox.shrink()),
-                                    tools,
-                                  ]),
+                                  // The buttons stand under the balance
+                                  // where the two do not fit on one line.
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: AppSpace.sm,
+                                        runSpacing: 4,
+                                        children: [?money, tools]),
+                                  ),
                                 ),
                             ],
                           ),

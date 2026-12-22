@@ -520,6 +520,15 @@ void main() {
     testWidgets('travel agents at $w', (t) async {
       await _mount(t, const FinPartiesScreen(type: 'agent'), width);
       expect(find.text('ZZ Noor Travels'), findsWidgets);
+      // This list shows no balance, so the menu stays beside the name: a
+      // line of its own for the menu alone doubled every row on a phone.
+      if (width < 600) {
+        final name = t.getRect(find.text('ZZ Noor Travels'));
+        final menu =
+            t.getRect(find.byKey(const ValueKey('party-actions-menu')));
+        expect(menu.top, lessThan(name.bottom));
+        expect(menu.left, greaterThan(name.left));
+      }
       await _check(t, 'travel-agents', width);
     });
 
