@@ -290,7 +290,9 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                               'number (whatsapp:+9230…). Sandbox '
                               'testing: the Twilio sandbox number from '
                               'Console › Try WhatsApp.',
-                      helperMaxLines: 3,
+                      // Four lines at a phone's width; three cut the
+                      // sandbox sentence short.
+                      helperMaxLines: 4,
                     ),
                   ),
                   const SizedBox(height: AppSpace.md),

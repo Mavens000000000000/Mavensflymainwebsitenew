@@ -199,7 +199,9 @@ class _AdminWhatsAppTemplatesState
                         child: Row(children: [
                           Flexible(
                             child: Text(e.label,
-                                maxLines: 2,
+                                // Three lines: "Lead / customer
+                                // assigned" needs them at 390 px.
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.h3()
                                     .copyWith(fontSize: 15)),
