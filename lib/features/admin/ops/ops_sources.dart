@@ -83,8 +83,8 @@ class OpsRangeResult {
   final DateTime? lastEnd;
 }
 
-/// The last range result that arrived, whatever its key: what a board
-/// shows while a new key loads (C4).
+/// The last range result that arrived for a board, whatever its key: what
+/// a board shows while a new key loads (C4).
 class LastOpsRangeNotifier extends Notifier<OpsRangeResult?> {
   @override
   OpsRangeResult? build() => null;
@@ -110,9 +110,12 @@ final opsRangeBookingsProvider =
   ref.onResume(() => release?.cancel());
   ref.onDispose(() => release?.cancel());
 
-  // Each result is remembered, in the stream and never during a build.
+  // Each result is remembered, in the stream and never during a build;
+  // the List's older dates never, they are no board's days.
   OpsRangeResult remember(OpsRangeResult r) {
-    ref.read(lastOpsRangeProvider.notifier).record(r);
+    if (rangeUpperBoundIso(key) == null) {
+      ref.read(lastOpsRangeProvider.notifier).record(r);
+    }
     return r;
   }
 

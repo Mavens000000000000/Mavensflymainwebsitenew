@@ -476,6 +476,18 @@ void main() {
     });
   });
 
+  test('the List\'s older dates are never what a board shows while its own '
+      'days load', () async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    c.listen(opsRangeBookingsProvider('2026-08-17|2026-11-30'), (_, _) {});
+    await _settle();
+    expect(c.read(lastOpsRangeProvider), isNull);
+    c.listen(opsRangeBookingsProvider('2026-11-22'), (_, _) {});
+    await _settle();
+    expect(c.read(lastOpsRangeProvider), isNotNull);
+  });
+
   group('The Hotel board\'s three views (D17)', () {
     test('it opens on the Board, and the List on Upcoming check-ins', () {
       final c = ProviderContainer();
