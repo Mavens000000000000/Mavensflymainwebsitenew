@@ -186,6 +186,32 @@ void main() {
     expect(f.costIs('stay (total)'), isTrue);
   });
 
+  // "x 600 persons per night" for 60 persons and 10 nights was a false figure
+  // to the eye (screens 17 of the same review).
+  testWidgets('the sum under the boxes names what it multiplies by',
+      (t) async {
+    final f = await _Form.open(t, _laptop);
+    String sum() =>
+        t.widget<Text>(f.key('svc-pricing-result')).data!.split('Selling ').last;
+    await f.cost();
+    // SAR 470 at 77 = PKR 36,190; x 15 x 10 = 5,428,500.
+    expect(sum(), 'PKR 36,190 per room per night × 15 rooms × 10 nights = '
+        'PKR 5,428,500');
+    await f.costPer('Per person / night');
+    expect(sum(), 'PKR 36,190 per person per night × 60 persons × 10 nights = '
+        'PKR 21,714,000');
+    await f.costPer('Per person / stay');
+    expect(sum(), 'PKR 36,190 per person for the stay × 60 persons = '
+        'PKR 2,171,400');
+    await f.costPer('Total');
+    expect(sum(), 'PKR 36,190 per stay (total)');
+    // One of a kind is one.
+    await f.type('svc-rooms', '1');
+    await f.costPer('Per room / night');
+    expect(sum(), 'PKR 36,190 per room per night × 1 room × 10 nights = '
+        'PKR 361,900');
+  });
+
   testWidgets('each row of buttons says whose price it is', (t) async {
     final f = await _Form.open(t, _laptop);
     expect(find.text('The vendor charges'), findsOneWidget);
