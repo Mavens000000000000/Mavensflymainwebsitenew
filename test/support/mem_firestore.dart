@@ -35,12 +35,24 @@ class MemStore {
   /// somebody else change the database between two steps of a save.
   void Function(String path)? onRead;
 
+  /// Answers true for a path this login may neither read nor write: the
+  /// database refuses it, as the rules do.
+  bool Function(String path)? denied;
+
+  /// Called after a commit landed, with what it wrote. True: the answer is
+  /// lost on its way back. The library then runs a transaction again, as
+  /// the web SDK does for an error that is not permanent; anything else
+  /// throws.
+  bool Function(List<String> paths, bool transaction)? answerLost;
+
   void clear() {
     docs.clear();
     writes.clear();
     readFails = null;
     writeFails = null;
     onRead = null;
+    denied = null;
+    answerLost = null;
     _inTransaction = false;
     _next.clear();
   }
@@ -92,8 +104,18 @@ class MemStore {
             e,
       ];
 
+  void _refuse(String path) {
+    if (denied?.call(path) ?? false) {
+      throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'permission-denied',
+          message: 'Missing or insufficient permissions.');
+    }
+  }
+
   void _read(String path) {
     onRead?.call(path);
+    _refuse(path);
     if (readFails?.call(path) ?? false) {
       throw FirebaseException(
           plugin: 'fake', code: 'unavailable', message: 'no answer for $path');
@@ -101,6 +123,7 @@ class MemStore {
   }
 
   void _write(String path) {
+    _refuse(path);
     if (writeFails?.call(path) ?? false) {
       throw FirebaseException(
           plugin: 'fake', code: 'unavailable', message: 'no answer for $path');
@@ -108,6 +131,8 @@ class MemStore {
     writes.add(path);
   }
 }
+
+class _AnswerLost implements Exception {}
 
 Object? _plain(Object? v) {
   if (v is FieldValuePlatform) return '<fieldvalue>';
@@ -170,7 +195,12 @@ class _Fs extends FirebaseFirestorePlatform {
           if (attempt < maxAttempts) continue;
           throw FirebaseException(plugin: 'fake', code: 'aborted');
         }
-        await tx.batch.commit();
+        try {
+          await tx.batch.commit(true);
+        } on _AnswerLost {
+          if (attempt < maxAttempts) continue;
+          throw FirebaseException(plugin: 'fake', code: 'unavailable');
+        }
         return out;
       }
     } finally {
@@ -408,8 +438,9 @@ class _Batch extends WriteBatchPlatform {
       _ops.add((documentPath, () => fs.store.docs.remove(documentPath)));
 
   /// All of it or none of it, as the database commits a batch.
+  /// [transaction]: this is the commit of a transaction.
   @override
-  Future<void> commit() async {
+  Future<void> commit([bool transaction = false]) async {
     for (final p in _mustExist) {
       if (!fs.store.docs.containsKey(p)) {
         throw FirebaseException(plugin: 'fake', code: 'not-found', message: p);
@@ -423,6 +454,11 @@ class _Batch extends WriteBatchPlatform {
     }
     for (final tell in [...fs.store._watchers]) {
       tell();
+    }
+    final wrote = [for (final (p, _) in _ops) p];
+    if (fs.store.answerLost?.call(wrote, transaction) ?? false) {
+      if (transaction) throw _AnswerLost();
+      throw FirebaseException(plugin: 'fake', code: 'unavailable');
     }
   }
 }

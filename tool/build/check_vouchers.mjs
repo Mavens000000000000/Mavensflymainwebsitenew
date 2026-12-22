@@ -33,9 +33,10 @@
 //
 // ── WHAT IT REQUIRES ───────────────────────────────────────────────────
 //
-// For every `refNo: '${…}-SUFFIX'` passed to autoPost, EITHER a
-// matching `_voidAutoVoucher('${…}-SUFFIX'` in the same file, OR an
-// explicit opt-out comment naming the suffix:
+// For every `refNo: '${…}-SUFFIX'` passed to autoPost (or minted by a
+// helper named after the suffix, `refundNumber(…)`), EITHER a matching
+// `_voidAutoVoucher('${…}-SUFFIX'` in the same file, OR an explicit
+// opt-out comment naming the suffix:
 //
 //     // check_vouchers: -REFUND is terminal — <why>
 //
@@ -68,6 +69,13 @@ const FILES = dartFiles('lib');
 
 // `refNo: '${doc.number}-TAX',` → suffix TAX
 const POSTED = /refNo:\s*'\$\{[^}]+\}-([A-Z]+)'/g;
+// `final refNo = refundNumber(doc.number, i);` → suffix REFUND. A
+// reference minted by a helper named after its suffix (lib/data/
+// invoice_cancel.dart, refundNumber): the shares of one refund take
+// -REFUND, -REFUND-2, -REFUND-3 …, so the suffix is no longer spelled
+// out at the posting site. The helper's name is the suffix in lower
+// case followed by `Number(`.
+const MINTED = /\brefNo\s*[:=]\s*([a-z]+)Number\(/g;
 // `_voidAutoVoucher('${doc.number}-TAX', …` — the retraction. Also
 // matches the multi-line form, where the argument is on its own line.
 const VOIDED = /_voidAutoVoucher\(\s*\n?\s*'\$\{[^}]+\}-([A-Z]+)'/g;
@@ -84,13 +92,15 @@ const suffixes = new Set(); // every suffix seen anywhere
 for (const file of FILES) {
   const src = readFileSync(file, 'utf8');
   if (!src.includes('refNo:')) continue;
-  for (const m of src.matchAll(POSTED)) {
-    const key = `${file}:${m[1]}`;
-    suffixes.add(m[1]);
-    if (posted.has(key)) continue;
+  const seen = (m, suffix) => {
+    const key = `${file}:${suffix}`;
+    suffixes.add(suffix);
+    if (posted.has(key)) return;
     posted.set(key,
-      { file, suffix: m[1], line: src.slice(0, m.index).split('\n').length });
-  }
+      { file, suffix, line: src.slice(0, m.index).split('\n').length });
+  };
+  for (const m of src.matchAll(POSTED)) seen(m, m[1]);
+  for (const m of src.matchAll(MINTED)) seen(m, m[1].toUpperCase());
   for (const m of src.matchAll(VOIDED)) covered.add(`${file}:${m[1]}`);
   for (const m of src.matchAll(EXEMPT)) covered.add(`${file}:${m[1]}`);
 }

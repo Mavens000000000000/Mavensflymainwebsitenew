@@ -3631,17 +3631,29 @@ class AdminRepo {
   /// Refused, with nothing written, when Paid is not what it was on [doc]:
   /// the question was answered, or the refund approved, for that amount.
   /// Money taken off since would be paid out and still wait on the
-  /// account; money applied since would be neither refunded nor free.
-  Future<void> cancelInvoiceDoc(InvoiceDoc doc,
+  /// account; money applied since would be neither refunded nor free. Also
+  /// refused when the invoice went to another account since [doc] was read.
+  ///
+  /// The refund is what the ledger holds for the invoice, paid back to the
+  /// account and from the money account each entry stands in
+  /// ([refundPlan]); [refundPkr] says that a refund is wanted, and what the
+  /// question was asked for. The answer says what was paid back, and why
+  /// that is not simply Paid when it is not.
+  Future<CancelResult> cancelInvoiceDoc(InvoiceDoc doc,
       {bool refund = false, num refundPkr = 0}) async {
-    await _cancelInvoiceDoc(doc, refund: refund, refundPkr: refundPkr);
+    final result =
+        await _cancelInvoiceDoc(doc, refund: refund, refundPkr: refundPkr);
     unawaited(addRecordHistory(
         recordId: doc.id,
         number: doc.number,
         kind: doc.kind,
         action: 'cancelled',
         changes: [(field: 'Status', from: doc.status, to: 'cancelled')],
-        note: refund ? 'Refund of Rs $refundPkr posted' : ''));
+        note: result.refunded.isNotEmpty
+            ? 'Refund of Rs ${money(result.refundedPkr)} posted: '
+                '${refundSharesWords(result.refunded)}'
+            : result.note));
+    return result;
   }
 
   /// Whether an approved change can still be carried out on the books as
@@ -3722,6 +3734,12 @@ class AdminRepo {
       throw StateError(
           cancelPaidMovedText(doc.number, doc.paidPkr, now.paidPkr));
     }
+    // The question, or the request for approval, was for the invoice on the
+    // account it had then. Given to another account since, with its money,
+    // the refund would be worked out for the wrong one.
+    if (invoiceChangesAccount(doc, now)) {
+      throw StateError(cancelMovedText(now));
+    }
   }
 
   /// The entries that go when [doc] is cancelled.
@@ -3733,22 +3751,9 @@ class AdminRepo {
   /// refunded, the customer's statement showing them owing money they
   /// had just been handed back) is one a test can now state outright.
   Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _voidedByCancel(
-      InvoiceDoc doc,
-      {required bool refundPosted}) async {
-    final found = await _db
-        .collection('finTxns')
-        .where('refNo', isGreaterThanOrEqualTo: doc.number)
-        .where('refNo', isLessThan: '${doc.number}\uf8ff')
-        .get();
-    return [
-      for (final d in found.docs)
-        if (voidsOnCancel(FinTxn.fromMap(d.id, d.data()),
-            invoiceNumber: doc.number,
-            invoiceId: doc.id,
-            refundPosted: refundPosted))
-          d,
-    ];
-  }
+          InvoiceDoc doc,
+          {required bool refundPosted}) async =>
+      _voidsAmong(await _entriesUnder(doc), doc, refundPosted: refundPosted);
 
   /// Stops a cancellation that would change a closed month: the database
   /// refuses it, and says no more than that.
@@ -3765,12 +3770,40 @@ class AdminRepo {
     }
   }
 
-  Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
+  Future<CancelResult> _cancelInvoiceDoc(InvoiceDoc doc,
       {bool refund = false, num refundPkr = 0}) async {
     final invoiceRef = _db.collection('invoices').doc(doc.id);
+    final txns = _db.collection('finTxns');
     _checkCancel(doc, await invoiceRef.get());
-    final refundPosted = refund && refundPkr > 0;
-    final voids = await _voidedByCancel(doc, refundPosted: refundPosted);
+    final refundAsked = refund && refundPkr > 0;
+    final under = await _entriesUnder(doc);
+    final voids = _voidsAmong(under, doc, refundPosted: refundAsked);
+    // Refunds an earlier cancellation of this invoice posted, live or
+    // voided; the cancellation then did not finish.
+    final earlier = [
+      for (final d in under)
+        if (isRefundEntry(FinTxn.fromMap(d.id, d.data()),
+            invoiceNumber: doc.number, invoiceId: doc.id))
+          d.reference,
+    ];
+    // The entries the refund is worked out from: the invoice's own receipts
+    // and advance, and the vouchers whose money is applied to it. Found
+    // here, read again inside the step.
+    final candidates = <String, DocumentReference<Map<String, dynamic>>>{};
+    if (refundAsked) {
+      try {
+        final (entries, applied) =
+            await (_ownEntriesOf(doc), _readApplied(doc)).wait;
+        for (final t in [...entries, ...applied.lines.map((a) => a.txn)]) {
+          candidates[t.id] = txns.doc(t.id);
+        }
+      } on Exception catch (e) {
+        if (e.toString().contains('permission-denied')) rethrow;
+        throw StateError('${doc.number} was not cancelled: what was received '
+            'on it could not be read just now. Try again in a minute.');
+      }
+    }
+    final me = _me;
     // ── One step: the refund, the vouchers and the status ─────────────
     //
     // The refund used to run AFTER the rest. If it threw, AR and revenue
@@ -3779,98 +3812,172 @@ class AdminRepo {
     // Cancel button hides once status == 'cancelled', so the refund
     // could never be retried through the UI. Then it ran before, and a
     // failure after it left money paid out on an invoice still open. Now
-    // all of it lands or none of it does, and Paid is read once more
-    // where it is written.
-    Future<void Function()> cancel(Transaction tx) async {
+    // all of it lands or none of it does, and the invoice and its money are
+    // read once more where the refund is written: the refund is worked out
+    // from the entries as they stand in this very step ([refundPlan]),
+    // every account and money account getting back what its entries hold.
+    //
+    // ── Dr ACCOUNTS RECEIVABLE, not 'Sales Refunds' ─────────────────
+    //
+    // The customer had paid, so a receipt had already credited AR;
+    // cancelling voids the SALE voucher but not that receipt. Debiting AR
+    // clears exactly that, and the revenue reversal is already accounted
+    // for by voiding the sale voucher. Debiting 'Sales Refunds' as well
+    // would reverse the revenue TWICE. The credit goes to the money account
+    // the receipt stands in: the refund used to leave the account the
+    // invoice's last payment method named, and a cash receipt refunded
+    // after a bank one left the bank short and the till over by the same
+    // amount.
+    final result = await _inTransaction((tx) async {
       final inv = await tx.get(invoiceRef);
       _checkCancel(doc, inv);
       _checkCancelMonth(doc, voids, await tx.get(_db.doc('settings/books')));
+      final now = InvoiceDoc.fromMap(doc.id, inv.data()!);
       final dept = inv.data()!['dept'];
-      return () {
-        for (final v in voids) {
-          final t = FinTxn.fromMap(v.id, v.data());
-          tx.update(v.reference, {
-            'voided': true,
-            // The database holds an entry against its invoice's department,
-            // and the rupees of a foreign one against its amount at its
-            // rate. The server posts the sale of a foreign invoice without
-            // the tax, but with the foreign amount of all of it.
-            if ((t.invoiceId ?? '').isNotEmpty && v.data()['dept'] != dept)
-              'dept': dept,
-            if (!t.agreesWithItsRate && t.fxRate > 0)
-              'amountFx': t.amountPkr / t.fxRate,
-          });
-        }
-        tx.update(invoiceRef, {'status': 'cancelled'});
+      final held = await Future.wait([
+        for (final ref in candidates.values) tx.get(ref),
+        for (final ref in earlier) tx.get(ref),
+      ]);
+      final entries = [
+        for (final d in held.take(candidates.length))
+          if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+      ];
+      final refunds = [
+        for (final d in held.skip(candidates.length))
+          if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+      ];
+      final voidedRefund = refunds.where((t) => t.voided).firstOrNull;
+      if (refundAsked && voidedRefund != null) {
+        throw StateError('${doc.number} was not cancelled: an earlier refund '
+            'of it, ${voidedRefund.refNo}, was voided, and a voided entry is '
+            'not posted again. Un-void it in Vouchers, then cancel the '
+            'invoice.');
+      }
+      // The shares, then the names for their words.
+      var plan = refundAsked ? refundPlan(entries, now) : const <RefundShare>[];
+      if (refundAsked && refunds.isNotEmpty) plan = const [];
+      final parties = {
+        for (final s in plan)
+          if (s.partyId.isNotEmpty) s.partyId: _db.collection('parties').doc(s.partyId),
       };
-    }
+      final accounts = {
+        for (final s in plan)
+          s.accountId: _db.collection('finAccounts').doc(s.accountId),
+      };
+      final named = await Future.wait([
+        for (final ref in parties.values) tx.get(ref),
+        for (final ref in accounts.values) tx.get(ref),
+      ]);
+      final names = {
+        for (final d in named)
+          if (d.exists && '${d.data()!['name'] ?? ''}'.trim().isNotEmpty)
+            d.reference.path: '${d.data()!['name']}'.trim(),
+      };
+      if (plan.isNotEmpty) {
+        plan = refundPlan(entries, now,
+            partyName: (id) =>
+                names['parties/$id'] ??
+                (id == now.agentId ? now.customerName.trim() : id),
+            accountName: (id) => names['finAccounts/$id'] ?? id);
+      }
+      final note = !refundAsked
+          ? ''
+          : refunds.isNotEmpty
+              ? 'The refund of ${doc.number} was posted earlier '
+                  '(${refunds.map((t) => t.refNo).join(', ')}) and stands, so '
+                  'it was not posted again.'
+              : refundNote(doc.number, refundPkr, plan);
 
-    if (!refundPosted) {
-      await _inTransaction((tx) async => (await cancel(tx))());
-    } else {
-      final partyId = doc.agentId.isNotEmpty
-          ? doc.agentId
-          : await partyIdFor(name: doc.customerName, phone: doc.phone);
-      // ── Dr ACCOUNTS RECEIVABLE, not 'Sales Refunds' ─────────────────
+      // ── The writes ───────────────────────────────────────────────────
+      for (final v in voids) {
+        final t = FinTxn.fromMap(v.id, v.data());
+        tx.update(v.reference, {
+          'voided': true,
+          // The database holds an entry against its invoice's department,
+          // and the rupees of a foreign one against its amount at its
+          // rate. The server posts the sale of a foreign invoice without
+          // the tax, but with the foreign amount of all of it.
+          if ((t.invoiceId ?? '').isNotEmpty && v.data()['dept'] != dept)
+            'dept': dept,
+          if (!t.agreesWithItsRate && t.fxRate > 0)
+            'amountFx': t.amountPkr / t.fxRate,
+        });
+      }
+      // Deliberately dated today, not `doc.createdAt`. Every other auto
+      // voucher takes its document's date, but a refund is its own event:
+      // the cash leaves the drawer the day the invoice is cancelled, not
+      // the day it was raised.
       //
-      // The old entry was Dr 'Sales Refunds' Cr Cash. Neither leg
-      // touches AR, so `_partySigned` scored it zero and the refund was
-      // invisible in the party balance, the aging, the statement lines
-      // and the statement PDF — while the comment above it claimed the
-      // opposite.
-      //
-      // Worse than invisible, it was WRONG. The customer had paid, so a
-      // receipt had already credited AR; cancelling voids the SALE
-      // voucher (this invoice's own AUTO entries) but not that receipt,
-      // which carries the RCP number. AR was therefore left NEGATIVE by
-      // the full amount — the statement saying we still owed the
-      // customer money we had just handed back — permanently.
-      //
-      // Debiting AR clears exactly that, and the revenue reversal is
-      // already accounted for by voiding the sale voucher. Debiting
-      // 'Sales Refunds' as well would reverse the revenue TWICE.
       // check_vouchers: -REFUND is terminal — it is posted once, during
       // cancellation, and _postInvoiceLedger refuses to post anything
       // for an invoice whose status is 'cancelled'. There is no second
       // save that could re-sync it and therefore no drop-to-zero edit
-      // to guard against, unlike -ADV and -TAX.
-      // Credited to the account the money CAME INTO — the same switch
-      // markInvoicePaid and the advance receipt use. Hard-coding Cash
-      // here left Bank overstated by every refunded bank transfer.
-      final (refundFrom, _) = _cashAccountFor(doc.paymentMethod ?? '');
-      final posted = await _autoPost(
-        invoiceId: doc.id,
-        voucher: VoucherType.payment,
-        refNo: '${doc.number}-REFUND',
-        amountPkr: refundPkr,
-        debitAccountId: kAccountsReceivableId,
-        creditAccountId: refundFrom == 'Bank Account' ? kBankId : kCashId,
-        description: 'Refund — ${doc.number} ${doc.customerName}',
-        dept: doc.dept,
-        partyId: partyId,
-        // Deliberately NOT `doc.createdAt`. Every other auto voucher
-        // takes its document's date, but a refund is its own event:
-        // the cash leaves the drawer the day the invoice is cancelled,
-        // not the day it was raised. Back-dating it would move a cash
-        // outflow into a period that has already been read and reported
-        // — which is the very thing `date:` exists to prevent.
-        along: (tx, _) => cancel(tx),
-      );
-      if (posted == AutoPostResult.blockedByVoid) {
-        throw StateError('${doc.number} was not cancelled: an earlier refund '
-            'of it, ${doc.number}-REFUND, was voided, and a voided entry is '
-            'not posted again. Un-void it in Vouchers, then cancel the '
-            'invoice.');
+      // to guard against, unlike -ADV and -TAX. One share per account
+      // the money sits in: -REFUND, then -REFUND-2, -REFUND-3 …
+      for (final (i, share) in plan.indexed) {
+        final refNo = refundNumber(doc.number, i);
+        tx.set(
+            txns.doc(autoVoucherDocId(refNo, VoucherType.payment)),
+            FinTxn(
+              voucher: VoucherType.payment,
+              date: DateTime.now(),
+              debitAccountId: kAccountsReceivableId,
+              creditAccountId: share.accountId,
+              amountPkr: share.amountPkr,
+              partyId: share.partyId.isEmpty ? null : share.partyId,
+              dept: now.dept,
+              invoiceId: doc.id,
+              description: 'AUTO · Refund — ${doc.number} ${share.partyName}',
+              refNo: refNo,
+              createdBy: me?.email ?? 'auto-post',
+              approved: canApprovePostings,
+            ).toMap());
       }
+      tx.update(invoiceRef, {'status': 'cancelled'});
+      return CancelResult(refunded: plan, note: note);
+    });
+    if (result.refunded.isNotEmpty) {
+      await _logBestEffort(
+          'auto-post',
+          'Payment ${refundNumber(doc.number, 0)} (PKR '
+              '${result.refundedPkr})');
+      // Filed under the party's sub-head (the server does it too).
+      unawaited(syncPartyAccounts());
     }
     await _logBestEffort(
         'cancel',
         'Invoice ${doc.number} cancelled (${voids.length} voucher'
             '${voids.length == 1 ? '' : 's'} voided'
-            '${refundPosted ? ', refund posted' : ''})');
+            '${result.refunded.isEmpty ? '' : ', refund of Rs ${money(result.refundedPkr)} posted'})');
     // Its Posting Center rows go back to Unposted (owner, 21 Dec).
     await syncPostingInvoice(doc.number);
+    return result;
   }
+
+  /// Every entry under the invoice's number and its suffixes (`-TAX`,
+  /// `-ADV`, `-REFUND`, `-COST-1` …).
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _entriesUnder(
+          InvoiceDoc doc) async =>
+      (await _db
+              .collection('finTxns')
+              .where('refNo', isGreaterThanOrEqualTo: doc.number)
+              .where('refNo', isLessThan: '${doc.number}\uf8ff')
+              .get())
+          .docs;
+
+  /// Those of [under] that go when [doc] is cancelled ([voidsOnCancel]).
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _voidsAmong(
+          List<QueryDocumentSnapshot<Map<String, dynamic>>> under,
+          InvoiceDoc doc,
+          {required bool refundPosted}) =>
+      [
+        for (final d in under)
+          if (voidsOnCancel(FinTxn.fromMap(d.id, d.data()),
+              invoiceNumber: doc.number,
+              invoiceId: doc.id,
+              refundPosted: refundPosted))
+            d,
+      ];
 
   /// Works out one payment without writing anything: the invoice as it
   /// stands in the database, whether [copy] of it is still good, and the

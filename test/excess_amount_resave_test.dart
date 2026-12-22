@@ -819,8 +819,13 @@ void main() {
               };
         await server.run(() => then(
             id,
-            () => applyApproved(
-                ref, {'id': 'ap1', 'type': type, 'payload': payload}),
+            () => applyApproved(ref, {
+                  'id': 'ap1',
+                  'type': type,
+                  'status': 'approved',
+                  'mine': true,
+                  'payload': payload,
+                }),
             () => server.sent.any((r) => r.$1 == '/admin/approvals/applied')));
       });
     }
@@ -925,35 +930,45 @@ void main() {
     });
 
     testWidgets('Paid changes in the very moment an approval is used: nothing '
-        'else does, and a new approval has to be asked for', (t) async {
+        'else does, the approval is kept, and a new one has to be asked for',
+        (t) async {
       for (final (type, ask, why) in [
         ('discount', askDiscount, 'Paid on $kInv changed while'),
         ('refund', askRefund, 'Paid on $kInv is Rs 270,000 now, not'),
       ]) {
         await withApproval(t, type, ask, (id, apply, used) async {
+          // The check before the change reads the invoice once and finds it
+          // as it was asked for; the change itself reads it again, and by
+          // then Paid has moved.
+          var reads = 0;
+          store.onRead = (path) {
+            if (path == 'invoices/$id' && ++reads == 2) {
+              store.docs['invoices/$id'] = {
+                ...store.docs['invoices/$id']!,
+                'paidPkr': 270000,
+              };
+            }
+          };
           Object? error;
           try {
             await apply();
           } catch (e) {
             error = e;
           }
+          store.onRead = null;
           expect(
               (error as StateError).message,
               allOf(
                   startsWith(why),
-                  endsWith('This approval cannot be used again: ask for a new '
-                      'one.')),
+                  endsWith('Ask for a new approval; this one cannot be used '
+                      'any more.')),
               reason: type);
-          expect(used(), isTrue);
+          expect(used(), isFalse,
+              reason: 'the change is made first and the approval used after');
           final now = inv(id);
           expect((now.paidPkr, now.discountPkr, now.status),
               (270000, 0, 'partial'));
           expect(bank(), 250000);
-        }, asItIsUsed: (id) {
-          store.docs['invoices/$id'] = {
-            ...store.docs['invoices/$id']!,
-            'paidPkr': 270000,
-          };
         });
       }
     });

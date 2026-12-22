@@ -1625,6 +1625,7 @@ void main() {
             try {
               await applyApproved(ref, {
                 'id': 'ap1', 'type': 'discount', 'number': _no,
+                'status': 'approved', 'mine': true,
                 'payload': payload,
               });
             } catch (e) {
