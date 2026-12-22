@@ -54,6 +54,10 @@ PostingRow _row(int i) => PostingRow(
 
 class _Api implements ServicePostingApi {
   @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
+  @override
   Future<PostingBoard> board(String service) async => PostingBoard(
         service: service,
         fields: const [

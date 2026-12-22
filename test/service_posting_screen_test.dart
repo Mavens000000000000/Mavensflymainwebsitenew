@@ -66,9 +66,27 @@ PostingRow _row(String id, String name,
     );
 
 class _FakeApi implements ServicePostingApi {
-  _FakeApi(this.rows, {this.canPost = true, this.stuckResult});
+  /// Delete (owner, 22 Dec): like the server, a posted row stays. A
+  /// test may dictate the server's answer with [deleteResult].
+  ({int done, int skipped, int posted})? deleteResult;
+  @override
+  Future<({int done, int skipped, int posted})> delete(
+      List<String> ids) async {
+    calls.add('delete ${ids.join(',')}');
+    final posted = rows.where((r) => ids.contains(r.id) && r.posted).length;
+    rows = [
+      for (final r in rows)
+        if (!ids.contains(r.id) || r.posted) r,
+    ];
+    return deleteResult ??
+        (done: ids.length - posted, skipped: posted, posted: posted);
+  }
+
+  _FakeApi(this.rows,
+      {this.canPost = true, this.canDelete = false, this.stuckResult});
   List<PostingRow> rows;
   final bool canPost;
+  final bool canDelete;
   final ({List<StuckRow> stuck, List<StuckRow> manual})? stuckResult;
   final calls = <String>[];
 
@@ -99,6 +117,7 @@ class _FakeApi implements ServicePostingApi {
         services: const ['visa', 'ticket', 'hotel', 'transport'],
         canImport: true,
         canPost: canPost,
+        canDelete: canDelete,
       );
 
   @override
@@ -124,7 +143,11 @@ class _FakeApi implements ServicePostingApi {
     calls.add('allocate ${ids.join(',')} $agentId reject=$reject');
     rows = [
       for (final r in rows)
-        ids.contains(r.id) ? _row(r.id, r.text('name'), agent: 'Al Noor Travels') : r,
+        ids.contains(r.id)
+            ? reject
+                ? _row(r.id, r.text('name'), state: 'rejected')
+                : _row(r.id, r.text('name'), agent: 'Al Noor Travels')
+            : r,
     ];
     return (done: ids.length, skipped: 0);
   }
@@ -329,11 +352,13 @@ Future<_VisaApi> _pumpVisa(WidgetTester t, List<PostingRow> rows) async {
 
 Future<_FakeApi> _pump(WidgetTester t, List<PostingRow> rows,
     {bool canPost = true,
+    bool canDelete = false,
     ({List<StuckRow> stuck, List<StuckRow> manual})? stuckResult}) async {
   t.view.physicalSize = const Size(1800, 1000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final api = _FakeApi(rows, canPost: canPost, stuckResult: stuckResult);
+  final api = _FakeApi(rows,
+      canPost: canPost, canDelete: canDelete, stuckResult: stuckResult);
   await t.pumpWidget(ProviderScope(
     overrides: [
       servicePostingApiProvider.overrideWithValue(api),
@@ -407,10 +432,16 @@ void main() {
     // The posting screen: every row with its rate, the total, one press.
     expect(find.byKey(const ValueKey('post-total')), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('post-total'))).data, 'PKR 135,000');
-    expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
+    // The top tick marks the failed row too (owner, 22 Dec); the
+    // posting holds it with its reason and posts the three ready ones.
+    expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '1');
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
     expect(api.calls.last, 'post 1,2,3 agent=AG1 rates=45000,45000,45000');
+    // The failed row is still unposted, so the screen stays on the
+    // Unposted view; the three posted rows are in their own view.
+    await t.tap(find.byKey(const ValueKey('posting-view-posted')));
+    await t.pump();
     expect(_chip('Posted to Agent Account'), findsNWidgets(3));
     expect(_chip('Payment Pending'), findsNWidgets(3));
     expect(find.text('MF-INV-20261212-0001'), findsNWidgets(3));
@@ -464,8 +495,8 @@ void main() {
     expect(api.calls.last, 'post 1,2 agent=AG1 rates=45000,52000');
   });
 
-  testWidgets('keys: Ctrl+A ticks what can be posted, Ctrl+Enter posts, Esc '
-      'clears', (t) async {
+  testWidgets('keys: Ctrl+A ticks every row on show, Ctrl+Enter posts the '
+      'ready ones, Esc clears', (t) async {
     final api = await _pump(t, [
       _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
       _row('2', 'Sara Raza', agent: 'Al Noor Travels'),
@@ -474,8 +505,9 @@ void main() {
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.keyA);
     await t.pump();
-    expect(find.text('2 ticked · PKR 90,000'), findsOneWidget,
-        reason: 'the failed row is not ticked');
+    expect(find.text('3 ticked · PKR 135,000'), findsOneWidget,
+        reason: 'the failed row is ticked too (owner, 22 Dec); the '
+            'posting holds it with its reason');
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pumpAndSettle();
@@ -894,4 +926,211 @@ void main() {
           findsNothing);
     });
   });
+
+  // Owner, 22 Dec: "when I click at the top they do not all get marked".
+  testWidgets('the top tick marks every unposted row on show, the failed one '
+      'too, and it is alive in the Failed view', (t) async {
+    await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('posting-picked'))).data,
+        startsWith('4 ticked'));
+    // The same tick again clears them all.
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('posting-picked'))).data,
+        startsWith('0 ticked'));
+    // Failed view: the head tick used to be dead here.
+    await t.tap(find.byKey(const ValueKey('posting-view-failed')));
+    await t.pump();
+    expect(
+        t
+            .widget<Checkbox>(find.byKey(const ValueKey('posting-tick-all')))
+            .onChanged,
+        isNotNull);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('posting-picked'))).data,
+        startsWith('1 ticked'));
+  });
+
+  testWidgets('Set aside says what it did: kept as Rejected, nothing deleted',
+      (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-reject')));
+    await t.pumpAndSettle();
+    expect(find.text('Set 4 rows aside as Rejected?'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Set aside'));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('allocate 1,2,3,4  reject=true'));
+    expect(
+        find.text('4 set aside as Rejected: kept in the Failed or rejected '
+            'view, nothing deleted.'),
+        findsOneWidget);
+  });
+
+  testWidgets('without the CEO right there is no Delete; the row icon only '
+      'sets aside and says so', (t) async {
+    final api = await _pump(t, rows);
+    expect(find.byKey(const ValueKey('posting-delete-picked')), findsNothing);
+    expect(
+        t
+            .widget<IconButton>(find.byKey(const ValueKey('posting-delete-2')))
+            .tooltip,
+        'Set aside as Rejected (nothing is deleted)');
+    await t.tap(find.byKey(const ValueKey('posting-delete-2')));
+    await t.pumpAndSettle();
+    expect(find.text('Set this row aside as Rejected?'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Set aside'));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('allocate 2  reject=true'));
+    expect(api.calls.where((c) => c.startsWith('delete')), isEmpty);
+    expect(
+        find.text('Set aside as Rejected: kept in the Failed or rejected '
+            'view, nothing deleted.'),
+        findsOneWidget);
+  });
+
+  testWidgets('CEO: Delete takes the ticked rows away after one confirmation; '
+      'a posted row keeps no tick and stays', (t) async {
+    final api = await _pump(t, [
+      _row('1', 'Ali Raza',
+          agent: 'Al Noor Travels',
+          invoice: 'MF-INV-20261212-0001',
+          payment: 'Payment Pending'),
+      _row('2', 'Sara Raza'),
+      _row('3', 'Bilal Khan'),
+      _row('4', 'No Passport', state: 'failed'),
+    ], canDelete: true);
+    expect(find.byKey(const ValueKey('posting-delete-picked')), findsOneWidget);
+    // Nothing ticked: told, nothing called.
+    await t.tap(find.byKey(const ValueKey('posting-delete-picked')));
+    await t.pumpAndSettle();
+    expect(find.text('Tick the rows to delete first.'), findsOneWidget);
+    expect(api.calls.where((c) => c.startsWith('delete')), isEmpty);
+    await t.pump(const Duration(seconds: 5));
+    // The top tick leaves the posted row alone; the rest go.
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('posting-picked'))).data,
+        startsWith('3 ticked'));
+    await t.tap(find.byKey(const ValueKey('posting-delete-picked')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-delete-confirm')), findsOneWidget);
+    expect(find.text('Delete 3 traveller rows?'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-delete-go')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('delete 2,3,4'));
+    expect(find.text('3 deleted.'), findsOneWidget);
+    expect(find.text('Sara Raza'), findsNothing);
+    expect(find.text('Bilal Khan'), findsNothing);
+    // The posted row is the only one left (it lives in the Posted view).
+    expect(api.rows.map((r) => r.id), ['1']);
+    expect(t.widget<Text>(find.byKey(const ValueKey('posting-picked'))).data,
+        startsWith('0 ticked'));
+  });
+
+  testWidgets('CEO: one row\'s bin icon deletes that row after confirmation; '
+      'Cancel keeps it', (t) async {
+    final api = await _pump(t, rows, canDelete: true);
+    expect(
+        t
+            .widget<IconButton>(find.byKey(const ValueKey('posting-delete-2')))
+            .tooltip,
+        'Delete this row');
+    await t.tap(find.byKey(const ValueKey('posting-delete-2')));
+    await t.pumpAndSettle();
+    expect(find.text('Delete 1 traveller row?'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('delete')), isEmpty);
+    expect(find.text('Sara Raza'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('posting-delete-2')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-delete-go')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('delete 2'));
+    expect(find.text('Sara Raza'), findsNothing);
+    expect(find.text('1 deleted.'), findsOneWidget);
+  });
+
+  testWidgets('View More page: the CEO has Delete there too, nobody else',
+      (t) async {
+    await _pump(t, rows, canDelete: true);
+    await t.tap(find.byKey(const ValueKey('posting-view-more')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-full-delete')), findsOneWidget);
+    // The page's own table sits over the screen's: its tick is the last.
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')).last);
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-full-delete')));
+    await t.pumpAndSettle();
+    expect(find.text('Delete 4 traveller rows?'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('View More page without the CEO right shows no Delete',
+      (t) async {
+    await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-view-more')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('posting-full-delete')), findsNothing);
+    expect(find.byKey(const ValueKey('posting-full-allocate')), findsOneWidget);
+  });
+
+
+  testWidgets('Allocate says how many ticked failed rows it skipped',
+      (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-agent')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Al Noor Travels').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-allocate')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('allocate 1,2,3 AG1 reject=false'));
+    expect(
+        find.text('3 allocated to Al Noor Travels. 1 failed or rejected row '
+            'skipped: they cannot be allocated.'),
+        findsOneWidget);
+  });
+
+  testWidgets('Allocate with only failed rows ticked says they cannot be '
+      'allocated', (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.byKey(const ValueKey('posting-view-failed')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-allocate')));
+    await t.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('allocate')), isEmpty);
+    expect(
+        find.text('Only failed or rejected rows are ticked: they cannot be '
+            'allocated. Fix the failed ones first.'),
+        findsOneWidget);
+  });
+
+  testWidgets('the delete words count the posted rows kept and the rows '
+      'not found', (t) async {
+    final api = await _pump(t, rows, canDelete: true);
+    api.deleteResult = (done: 1, skipped: 3, posted: 2);
+    await t.tap(find.byKey(const ValueKey('posting-tick-all')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-delete-picked')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-delete-go')));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('delete 1,2,3,4'));
+    expect(
+        find.text('1 deleted. 2 posted rows kept. 1 not found or not open '
+            'to your login.'),
+        findsOneWidget);
+  });
+
 }

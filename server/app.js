@@ -3084,12 +3084,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
       transport: "transport", umrah: "umrah", tours: "tour" }[department];
     return { email: gate.email, name: String(staff.name || gate.email),
-      department, finance,
+      department, finance, owner,
       services: finance || !desk
         ? ["visa", "ticket", "hotel", "transport", "umrah", "tour"]
         : [desk],
       canImport: post.ok || update.ok,
-      canPost: finance && post.ok };
+      canPost: finance && post.ok,
+      // Delete (owner, 22 Dec): only the CEO removes traveller rows.
+      canDelete: owner };
   };
   const postingService = (who, res, id) => {
     // eslint-disable-next-line global-require
@@ -3210,7 +3212,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
-        canPost: who.canPost });
+        canPost: who.canPost, canDelete: who.canDelete === true });
     } catch (e) {
       next(e);
     }
@@ -3535,6 +3537,99 @@ function createApp(db, { log, auth = null, FieldValue = null,
         await b.commit();
       }
       res.status(200).json({ ok: true, done, skipped });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Delete (owner, 22 Dec): the CEO removes imported traveller rows in
+   * bulk, ticked rows or one row. A row posted to an account never goes
+   * (its invoice line points at it: reverse the posting first). A copy
+   * of every removed row is kept in `postingRowsBin` with who removed
+   * it and when, so nothing is lost for good. Opened by no Firestore
+   * rule; this route is the only door.
+   */
+  app.post("/admin/posting/delete", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (who.canDelete !== true) {
+        res.status(403).json({ error: "Only the CEO can delete traveller rows." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const ids = Array.isArray(body.ids)
+        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
+      if (!ids.length) {
+        res.status(400).json({ error: "Tick at least one row." });
+        return;
+      }
+      if (ids.length > sp.MAX_ROWS) {
+        res.status(400).json({ error: `At most ${sp.MAX_ROWS} rows in one `
+          + "delete: tick fewer, or delete in parts." });
+        return;
+      }
+      const at = new Date().toISOString();
+      let done = 0;
+      let skipped = 0;
+      let posted = 0;
+      // The activity line carries both vocabularies: the server's
+      // (user, detail, module) and the console's (byEmail, summary,
+      // dept, day), so the CEO's Recent activity tile shows it.
+      const logDeleted = (tail) => {
+        const detail = `${done} deleted from the Posting Center`
+          + `${posted ? `, ${posted} posted kept` : ""}`
+          + `${skipped - posted ? `, ${skipped - posted} not found` : ""}`
+          + ` (copies in the bin; ids ${ids.slice(0, 20).join(", ")}`
+          + `${ids.length > 20 ? ` and ${ids.length - 20} more` : ""})${tail}`;
+        return db.collection("activity").doc().set({
+          user: who.email, byEmail: who.email,
+          dept: who.department || "super", day: at.slice(0, 10),
+          action: "Traveller rows deleted", detail, summary: detail,
+          at, module: "posting" });
+      };
+      // Read, decide and delete inside ONE transaction per slice, so a
+      // row that Accounts posts in the same moment is seen posted and
+      // stays (the transaction re-reads on contention). Two writes per
+      // row (the copy and the delete): 200 rows a slice stays under
+      // the 500-write limit. A slice is atomic; slices are not, so an
+      // error after the first slice still logs what was removed.
+      try {
+        for (let i = 0; i < ids.length; i += 200) {
+          const slice = ids.slice(i, i + 200);
+          const refs = slice.map((id) => db.collection("postingRows").doc(id));
+          // eslint-disable-next-line no-await-in-loop
+          const decided = await db.runTransaction(async (tx) => {
+            const snaps = typeof tx.getAll === "function"
+              ? await tx.getAll(...refs)
+              : await Promise.all(refs.map((r) => tx.get(r)));
+            const d = sp.deleteDecisions(snaps.map((s, n) => ({
+              id: slice[n], row: s.exists ? s.data() || {} : null })), who);
+            for (const id of d.go) {
+              const n = slice.indexOf(id);
+              // Every deletion keeps its own copy: a traveller imported
+              // again under the same row id and deleted again does not
+              // overwrite the first copy.
+              tx.set(db.collection("postingRowsBin").doc(), {
+                ...(snaps[n].data() || {}), rowId: id,
+                deletedBy: who.email, deletedAt: at, deletedFrom: "postingRows" });
+              tx.delete(refs[n]);
+            }
+            return d;
+          });
+          done += decided.go.length;
+          skipped += decided.stay.length;
+          posted += decided.stay.filter((s) => s.why === "posted").length;
+        }
+      } catch (e) {
+        if (done > 0) await logDeleted(`; stopped by an error after ${done}`);
+        throw e;
+      }
+      if (done > 0) await logDeleted("");
+      res.status(200).json({ ok: true, done, skipped, posted });
     } catch (e) {
       next(e);
     }
