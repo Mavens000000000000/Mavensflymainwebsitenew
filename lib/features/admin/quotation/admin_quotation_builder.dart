@@ -48,6 +48,7 @@ import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/admin_api.dart' show quotationShareLink;
+import '../../../data/invoice_service_lines.dart' show roomsNeeded;
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart' show staffCan;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
@@ -3367,6 +3368,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var showOptions = false;
     String? pickedName;
     var pickEpoch = 0;
+    // Bumped by the "Use N" rooms button, so the Rooms field shows the
+    // suggested count (a TextFormField reads initialValue once).
+    var roomsEpoch = 0;
     // QA-03/QA-04: what the picked rate's currency did to the line.
     String? pickWarning;
     var pickNote = '';
@@ -3419,11 +3423,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           final cur = draft.inPkr ? 'PKR' : 'SAR';
           final perRoom = draft.basis == RateBasis.perRoom;
           final nights = draft.nights;
+          // The priced factor in the sum, the other count after it, so
+          // the rooms and the guests are both in sight (owner, 22 Dec).
+          final roomsWords =
+              '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}';
+          final guestsWords =
+              '${draft.pax} ${_plural(draft.pax, 'guest', 'guests')}';
           final digest = total > 0 && nights != null
               ? '$cur ${_grouped(draft.rateSar)} × '
-                    '${perRoom ? '${draft.rooms} ${_plural(draft.rooms, 'room', 'rooms')}' : '${draft.pax} ${_plural(draft.pax, 'traveller', 'travellers')}'}'
+                    '${perRoom ? roomsWords : guestsWords}'
                     ' × $nights ${_plural(nights, 'night', 'nights')}'
                     '${draft.extraBeds > 0 ? ' + ${draft.extraBeds} ${_plural(draft.extraBeds, 'extra bed', 'extra beds')}' : ''}'
+                    '${perRoom && draft.pax > 0 ? ' · $guestsWords' : ''}'
+                    '${!perRoom && draft.rooms > 0 ? ' · $roomsWords' : ''}'
               : '';
           final moreDigest = [
             if (draft.city.isNotEmpty) draft.city,
@@ -3439,18 +3451,60 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             initialValue: draft.rooms,
             invalid: dlgInvalid,
             setDlg: setDlg,
+            epoch: roomsEpoch,
             onChanged: (v) => draft = draft.copyWith(rooms: v),
-            helper: 'Rooms booked.',
+            helper: 'Rooms booked. Prices the line when the basis is '
+                'Per Room.',
           );
           Widget paxField() => _dlgIntField(
             fieldKey: 'hotel-$k-pax',
-            label: 'Travellers in room',
+            label: 'Guests',
             initialValue: draft.pax,
             invalid: dlgInvalid,
             setDlg: setDlg,
             onChanged: (v) => draft = draft.copyWith(pax: v),
-            helper: 'Prices the line when basis is not Per Room.',
+            helper: 'Prices the line when the basis is Per Person.',
           );
+          // How many rooms the guests need in the room type typed
+          // (60 in Quad › 15), offered with one button; never written
+          // by itself, and quiet once Rooms is enough or the type says
+          // nothing about sharing.
+          Widget roomsHelper() {
+            final type = draft.roomType
+                .trim()
+                .replaceAll(RegExp(r'\s+rooms?$', caseSensitive: false), '');
+            final needed = roomsNeeded(draft.pax, type);
+            if (needed == null || draft.rooms >= needed) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '${draft.pax} ${_plural(draft.pax, 'guest', 'guests')} '
+                    'in ${needed == 1 ? 'a $type room' : '$type rooms'} '
+                    '${draft.pax == 1 ? 'needs' : 'need'} '
+                    '$needed ${_plural(needed, 'room', 'rooms')}',
+                    key: ValueKey('quote-hotel-$k-rooms-needed'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                  OutlinedButton(
+                    key: ValueKey('quote-hotel-$k-rooms-use'),
+                    onPressed: () => setDlg(() {
+                      draft = draft.copyWith(rooms: needed);
+                      dlgInvalid.remove('hotel-$k-rooms');
+                      roomsEpoch++;
+                    }),
+                    child: Text('Use $needed'),
+                  ),
+                ],
+              ),
+            );
+          }
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add hotel line' : 'Edit hotel line',
@@ -3583,8 +3637,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ),
                 ]),
 
+                // Rooms and Guests both stand in the Price row now
+                // (owner, 22 Dec); only the extra beds stay here.
                 _fieldRow([
-                  if (perRoom) paxField() else roomsField(),
                   _dlgIntField(
                     fieldKey: 'hotel-$k-beds',
                     label: 'Extra beds',
@@ -3640,13 +3695,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       ),
                       _helperText(
                         'Per Room prices by rooms; Per Person by '
-                        'travellers.',
+                        'guests.',
                       ),
                     ],
                   ),
                 ),
-                if (perRoom) roomsField() else paxField(),
               ]),
+              // Both counts in sight whichever basis prices the line:
+              // a group of 60 in quads is 15 rooms however it is priced.
+              _fieldRow([roomsField(), paxField()]),
+              roomsHelper(),
               _dlgNumField(
                 fieldKey: 'hotel-$k-rate',
                 epoch: pickEpoch,
@@ -4932,6 +4990,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required Set<String> invalid,
     required void Function(VoidCallback) setDlg,
     String? helper,
+    int epoch = 0,
   }) {
     final bad = invalid.contains(fieldKey);
     return Padding(
@@ -4944,7 +5003,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             height: 52,
             child: TextFormField(
               style: AppType.body(color: cc.textPrimary),
-              key: ValueKey(fieldKey),
+              // As in [_dlgNumField]: a value set from outside (the
+              // "Use 15" rooms button) only shows when the epoch bumps
+              // and the field is rebuilt with its new initialValue.
+              key: ValueKey(epoch == 0 ? fieldKey : '$fieldKey@$epoch'),
               initialValue: '$initialValue',
               keyboardType: TextInputType.number,
               decoration: _inputDecoration(error: bad),

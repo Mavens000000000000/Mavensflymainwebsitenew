@@ -78,6 +78,150 @@ void main() {
     expect(d['Traveller 1'], contains('ALI KHAN'));
     expect(d['Traveller 2'], contains('SARA KHAN'));
     expect(d['Calculation'], contains('2 rooms × 5 nights'));
+    // The basis the unit price is the rate of (owner, 22 Dec), so the
+    // costing windows open the line in it.
+    expect(d['Rate basis'], 'Per room per night');
+    expect(l.title, contains('2 rooms × 5 nights'));
+  });
+
+  // Owner, 22 Dec: the rooms are said in every hotel title, and the
+  // line says which basis its unit price is the rate of.
+  group('a hotel line says its rooms and its basis', () {
+    BookingComponent hotel(Map<String, String> fields,
+            {int pax = 4, num sell = 300000, int nights = 10}) =>
+        BookingComponent(
+            id: 'c1',
+            kind: 'hotel',
+            startAt: DateTime(2027, 1, 10),
+            endAt: DateTime(2027, 1, 10 + nights),
+            pax: pax,
+            sellPkr: sell,
+            fields: {
+              'hotelName': 'ZZ Test Hotel',
+              'city': 'Makkah',
+              'roomType': 'Quad',
+              ...fields,
+            });
+    Map<String, String> facts(InvoiceItem l) =>
+        {for (final x in l.details) x.label: x.value};
+
+    test('priced as a total: rooms × nights and the guests in the title',
+        () {
+      final l = bookingInvoiceLines(_b(hotel({'rooms': '2', 'adults': '4'})))
+          .single;
+      expect(l.title, contains('2 rooms × 10 nights · 4 guests'));
+      expect(l.title, isNot(contains('travellers')));
+      expect([l.qty, l.unitPkr], [1, 300000]);
+      expect(facts(l)['Rate basis'], 'Total');
+      expect(facts(l)['Calculation'],
+          'PKR 300,000 for the whole stay: 2 rooms × 10 nights');
+      // The PDF's per-person row reads the total with its rooms.
+      expect(perPersonCalculation(l),
+          'Total for the stay: PKR 300,000 (10 nights × 2 rooms, 4 persons)');
+      // With neither rooms nor dates the old words stay.
+      final bare = bookingInvoiceLines(_b(BookingComponent(
+          id: 'c1',
+          kind: 'hotel',
+          pax: 4,
+          sellPkr: 300000,
+          fields: const {'hotelName': 'ZZ Test Hotel', 'city': 'Makkah'})))
+          .single;
+      expect(bare.title, contains('4 travellers'));
+      // Rooms known before the dates: the total says the rooms and the
+      // guests, never "0 nights".
+      final undated = bookingInvoiceLines(_b(BookingComponent(
+          id: 'c1',
+          kind: 'hotel',
+          pax: 6,
+          sellPkr: 450000,
+          fields: const {
+            'hotelName': 'ZZ Test Hotel',
+            'city': 'Makkah',
+            'rooms': '3',
+            'adults': '6',
+          }))).single;
+      expect(undated.title, contains('3 rooms · 6 guests'));
+      expect(facts(undated)['Rate basis'], 'Total');
+      expect(perPersonCalculation(undated),
+          'Total for the stay: PKR 450,000 (3 rooms, 6 persons)');
+    });
+
+    test('per person per night: the rooms in front of the working', () {
+      final l = bookingInvoiceLines(_b(hotel({
+        'rooms': '15',
+        'adults': '60',
+        'sellBasis_basis': 'personNight',
+        'sellBasis_rate': '2500',
+        'sellBasis_persons': '60',
+        'sellBasis_nights': '10',
+        'sellBasis_qty': '600',
+      }, pax: 60, sell: 1500000)))
+          .single;
+      expect(l.title,
+          contains('15 rooms · 60 persons × 10 nights (per person per night)'));
+      expect([l.qty, l.unitPkr], [600, 2500]);
+      expect(facts(l)['Rate basis'], 'Per person per night');
+      expect(hotelModeOfInvoiceLine(l), HotelRateMode.perPerson);
+    });
+
+    test('per person for the stay', () {
+      final l = bookingInvoiceLines(_b(hotel({
+        'rooms': '15',
+        'adults': '60',
+        'sellBasis_basis': 'person',
+        'sellBasis_rate': '60000',
+        'sellBasis_persons': '60',
+        'sellBasis_qty': '60',
+      }, pax: 60, sell: 3600000)))
+          .single;
+      expect(l.title, contains('15 rooms · 60 persons (per person)'));
+      expect([l.qty, l.unitPkr], [60, 60000]);
+      expect(facts(l)['Rate basis'], 'Per person for the stay');
+      expect(hotelModeOfInvoiceLine(l), HotelRateMode.perPersonStay);
+    });
+
+    test('per room per night keeps its title; per room and by age carry '
+        'no basis', () {
+      final roomNight = bookingInvoiceLines(_b(hotel({
+        'rooms': '2',
+        'adults': '4',
+        'sellBasis_basis': 'roomNight',
+        'sellBasis_rate': '15000',
+        'sellBasis_rooms': '2',
+        'sellBasis_nights': '10',
+        'sellBasis_qty': '20',
+      })))
+          .single;
+      expect(roomNight.title, contains('2 rooms × 10 nights (per room per night)'));
+      expect(roomNight.title, isNot(contains('2 rooms · 2 rooms')));
+      expect(facts(roomNight)['Rate basis'], 'Per room per night');
+      // "Per room" is qty = rooms at the room's stay rate: no hotel way
+      // is that, so no basis is written and the window opens as before.
+      final room = bookingInvoiceLines(_b(hotel({
+        'rooms': '2',
+        'adults': '4',
+        'sellBasis_basis': 'room',
+        'sellBasis_rate': '150000',
+        'sellBasis_rooms': '2',
+        'sellBasis_qty': '2',
+      })))
+          .single;
+      expect(facts(room).containsKey('Rate basis'), isFalse);
+      expect(hotelModeOfInvoiceLine(room), isNull);
+      final byAge = bookingInvoiceLines(_b(hotel({
+        'rooms': '2',
+        'sellBasis_basis': 'paxType',
+        'sellBasis_adults': '2',
+        'sellBasis_children': '1',
+        'sellBasis_rateAdult': '100000',
+        'sellBasis_rateChild': '100000',
+        'sellBasis_qty': '3',
+      })));
+      expect(byAge, hasLength(2));
+      for (final l in byAge) {
+        expect(facts(l).containsKey('Rate basis'), isFalse, reason: l.title);
+      }
+    });
   });
 
   test('priced by age: one line each for adults, children and infants', () {

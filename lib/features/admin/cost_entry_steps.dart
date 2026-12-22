@@ -17,7 +17,21 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
-    show costUnitsOnInvoiceLine, isTransportLine, travellerNamesOnInvoiceLine;
+    show
+        HotelRateMode,
+        costUnitsOnInvoiceLine,
+        hotelModeCalculation,
+        hotelModeOfInvoiceLine,
+        hotelModeTotal,
+        hotelStayFacts,
+        isHotelLine,
+        isTransportLine,
+        nightsOnInvoiceLine,
+        nightsStatedOnInvoiceLine,
+        personsOnInvoiceLine,
+        roomsOnInvoiceLine,
+        roomsStatedOnInvoiceLine,
+        travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
@@ -40,7 +54,14 @@ Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
 
 class _Row {
   _Row(this.line, this.service, this.title, this.salePkr, this.units,
-      this.perVehicle, this.travellers);
+      this.perVehicle, this.travellers,
+      {this.hotelMode,
+      this.rooms = 1,
+      this.roomsStated = 0,
+      this.nights = 1,
+      this.nightsStated = 0,
+      this.persons = 1,
+      this.personsStated = 0});
   final int line;
   final String service;
   final String title;
@@ -52,12 +73,34 @@ class _Row {
   final int units;
   final bool perVehicle;
   final List<String> travellers;
+
+  /// A hotel row takes its figure in a rate basis of its own: the
+  /// basis the invoice line was sold in, changed on the row when the
+  /// vendor charges another way. Its rooms, nights and persons are the
+  /// invoice line's (never typed here): [rooms], [nights] and
+  /// [persons] are what the sums use (at least 1), [roomsStated],
+  /// [nightsStated] and [personsStated] what the line itself says (0 =
+  /// not stated). Null for every other row.
+  HotelRateMode? hotelMode;
+  final int rooms, roomsStated, nights, nightsStated, persons, personsStated;
+  bool get hotel => hotelMode != null;
+  String get stayFacts => hotelStayFacts(
+      rooms: roomsStated, nights: nightsStated, persons: personsStated);
   String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
   final amount = TextEditingController();
   num get whole => parseAmount(amount.text) ?? 0;
 }
+
+/// The four hotel bases as the row's dropdown and its amount box say
+/// them: the same words as the invoice form's buttons.
+String _hotelBasisWord(HotelRateMode m) => switch (m) {
+      HotelRateMode.perPerson => 'Per person / night',
+      HotelRateMode.perPersonStay => 'Per person / stay',
+      HotelRateMode.perRoomNight => 'Per room / night',
+      HotelRateMode.total => 'Total for the stay',
+    };
 
 class CostEntrySteps extends ConsumerStatefulWidget {
   const CostEntrySteps({super.key, required this.invoice});
@@ -156,11 +199,16 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       // not split by guesswork.
       if (_rows.where((x) => x.line == r.line).length > 1) continue;
       final f = costs.fx[c.id];
-      // The booking figure is a total; the box is per unit.
+      // The booking figure is a total; the box is per unit. A hotel
+      // row takes the figure as the Total it is (the rule the window
+      // Costs and vendors follows since 22 Dec): shared over persons
+      // and multiplied back by persons × nights, PKR 240,000 once
+      // posted as PKR 2,400,000.
       final total = cur != 'PKR' && f != null
           ? (num.tryParse(f.amount) ?? 0)
           : pkr;
-      final perUnit = total / r.units;
+      if (r.hotel) r.hotelMode = HotelRateMode.total;
+      final perUnit = r.hotel ? total : total / r.units;
       r.amount.text = perUnit == perUnit.roundToDouble()
           ? perUnit.toStringAsFixed(0)
           : perUnit.toStringAsFixed(2);
@@ -248,19 +296,35 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             ? own.isNotEmpty
             : own.any((l) => costServiceOf(l.bill) == s);
         if (has) continue;
+        final item = inv.items[i];
+        // A hotel stay is costed in the basis its line was sold in,
+        // with the line's own rooms, nights and persons (owner, 22
+        // Dec). A transfer to a hotel, or a package with a hotel in
+        // its name, keeps its own rule.
+        final hotel = s == 'hotels' && isHotelLine(item);
+        final persons = personsOnInvoiceLine(item);
         _rows.add(_Row(
             i,
             s,
             c.services.length == 1
-                ? inv.items[i].title
-                : '${inv.items[i].title} · '
+                ? item.title
+                : '${item.title} · '
                     '${costChoiceLabel(s, package: c.package)}',
-            inv.items[i].totalPkr ~/ c.services.length,
-            costUnitsOnInvoiceLine(inv.items[i]) < 1
+            item.totalPkr ~/ c.services.length,
+            costUnitsOnInvoiceLine(item) < 1
                 ? 1
-                : costUnitsOnInvoiceLine(inv.items[i]),
-            isTransportLine(inv.items[i]),
-            travellerNamesOnInvoiceLine(inv.items[i])));
+                : costUnitsOnInvoiceLine(item),
+            isTransportLine(item),
+            travellerNamesOnInvoiceLine(item),
+            hotelMode: hotel
+                ? hotelModeOfInvoiceLine(item) ?? HotelRateMode.perPerson
+                : null,
+            rooms: hotel ? roomsOnInvoiceLine(item) : 1,
+            roomsStated: hotel ? roomsStatedOnInvoiceLine(item) : 0,
+            nights: hotel ? nightsOnInvoiceLine(item) : 1,
+            nightsStated: hotel ? nightsStatedOnInvoiceLine(item) : 0,
+            persons: hotel ? (persons < 1 ? 1 : persons) : 1,
+            personsStated: hotel ? persons : 0));
       }
     }
   }
@@ -277,24 +341,46 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   }
 
   double get _fx => double.tryParse(_rate.text.trim()) ?? 0;
-  num _billFx(_Row r) => money2(r.whole * r.units);
+
+  /// The bill for one row: a hotel by its basis (the line's rooms,
+  /// nights and persons), every other row unit cost × units.
+  num _billFx(_Row r) => r.hotel
+      ? hotelModeTotal(r.hotelMode!, r.whole,
+          persons: r.persons, rooms: r.rooms, nights: r.nights)
+      : money2(r.whole * r.units);
   num _pkr(_Row r) =>
       _currency == 'PKR' ? _billFx(r) : pkrFor(_billFx(r), _fx);
-  String _words(_Row r) => r.perVehicle
-      ? perVehicleCostWords(
-          currency: _currency,
-          perVehicleFx: r.whole,
-          vehicles: r.units,
-          fxAmount: _billFx(r),
-          fxRate: _fx,
-          amountPkr: _pkr(r))
-      : perPersonCostWords(
-          currency: _currency,
-          perPersonFx: r.whole,
-          persons: r.units,
-          fxAmount: _billFx(r),
-          fxRate: _fx,
-          amountPkr: _pkr(r));
+
+  /// The working written on the row's bill, the same words Costs and
+  /// vendors writes: a hotel in its basis, transport per vehicle,
+  /// everything else per person.
+  String _words(_Row r) {
+    if (r.hotel) {
+      return hotelModeCalculation(r.hotelMode!, _currency, r.whole,
+          persons: r.persons,
+          rooms: r.rooms,
+          nights: r.nights,
+          then: _currency == 'PKR'
+              ? ''
+              : ' at ${MoneyFormat().format(_fx)} '
+                  '= PKR ${MoneyFormat().format(_pkr(r))}');
+    }
+    return r.perVehicle
+        ? perVehicleCostWords(
+            currency: _currency,
+            perVehicleFx: r.whole,
+            vehicles: r.units,
+            fxAmount: _billFx(r),
+            fxRate: _fx,
+            amountPkr: _pkr(r))
+        : perPersonCostWords(
+            currency: _currency,
+            perPersonFx: r.whole,
+            persons: r.units,
+            fxAmount: _billFx(r),
+            fxRate: _fx,
+            amountPkr: _pkr(r));
+  }
   List<_Row> get _ticked => [
         for (final r in _rows)
           if (r.on) r,
@@ -342,14 +428,27 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     final shares = splitCostTotal(total, <num>[for (final r in rows) r.salePkr]);
     setState(() {
       for (var i = 0; i < rows.length; i++) {
-        rows[i].amount.text = '${money2(shares[i] / rows[i].units)}';
+        // A hotel row's share is the Total it is; every other box is
+        // per unit.
+        if (rows[i].hotel) {
+          rows[i].hotelMode = HotelRateMode.total;
+          rows[i].amount.text = '${money2(shares[i])}';
+        } else {
+          rows[i].amount.text = '${money2(shares[i] / rows[i].units)}';
+        }
         if (_allVendor.isNotEmpty) rows[i].vendorId = _allVendor;
       }
       // The box is per person, so a share over two persons is rounded
       // to the paisa and the bills can miss the total by one. A line
       // for one person takes the difference: what was typed is posted.
+      // A hotel Total box is also exact (box = bill), so it can take
+      // it too, but only when no other line can.
       final drift = money2(total - rows.fold<num>(0, (a, r) => a + _billFx(r)));
-      final one = rows.where((r) => r.units == 1 && r.whole > 0).lastOrNull;
+      int unitsOf(_Row r) =>
+          r.hotel && r.hotelMode == HotelRateMode.total ? 1 : r.units;
+      final exact = rows.where((r) => unitsOf(r) == 1 && r.whole > 0);
+      final one =
+          exact.where((r) => !r.hotel).lastOrNull ?? exact.lastOrNull;
       if (drift != 0 && one != null) {
         one.amount.text = '${money2(one.whole + drift)}';
       }
@@ -443,12 +542,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     });
   }
 
-  Widget _head() => Row(children: [
+  // The three step chips wrap on a phone (390 px) instead of running
+  // off the right of the title.
+  Widget _head() => Wrap(spacing: 6, runSpacing: 6, children: [
         for (final (i, label) in const [
           (0, '1 · Enter costs'),
           (1, '2 · Check'),
           (2, '3 · Posted'),
-        ]) ...[
+        ])
           Container(
             key: ValueKey('cost-step-$i'),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -462,8 +563,6 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     fontWeight:
                         _step == i ? FontWeight.w700 : FontWeight.w400)),
           ),
-          const SizedBox(width: 6),
-        ],
       ]);
 
   Widget _enter(List<Party> vendors) {
@@ -602,7 +701,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               Text(
                   '"Share it out" divides one supplier bill over the '
                   'ticked services by their sale price. Every figure can '
-                  'still be changed below.',
+                  'still be changed below. A hotel line reads a figure in '
+                  'the basis shown on its row.',
                   style: AppType.bodySmall(color: cc.textSecondary)),
             ],
           ),
@@ -612,38 +712,33 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           Padding(
             key: ValueKey('steps-row-$n'),
             padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                Checkbox(
-                  value: r.on,
-                  onChanged: (v) => setState(() => r.on = v ?? false),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(r.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.bodySmall(color: cc.textPrimary)
-                              .copyWith(fontWeight: FontWeight.w600)),
-                      if (r.travellers.isNotEmpty)
-                        Text('Travellers: ${r.travellers.join(', ')}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.bodySmall(
-                                color: cc.textSecondary)),
-                      Text(
-                          '${kCostServices[r.service]} · sold '
-                          '${moneyPkr(r.salePkr)} · ${r.units} '
-                          '${r.unitWord}${r.units == 1 ? '' : 's'}'
-                          '${r.whole > 0 ? ' · ${_words(r)}' : ''}',
-                          style:
-                              AppType.bodySmall(color: cc.textSecondary)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
+            child: LayoutBuilder(builder: (context, box) {
+              final words = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w600)),
+                  if (r.travellers.isNotEmpty)
+                    Text('Travellers: ${r.travellers.join(', ')}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  // A hotel row says the rooms, nights and persons it
+                  // reads from the invoice line; every other row its
+                  // units.
+                  Text(
+                      '${kCostServices[r.service]} · sold '
+                      '${moneyPkr(r.salePkr)} · '
+                      '${r.hotel ? r.stayFacts : '${r.units} ${r.unitWord}${r.units == 1 ? '' : 's'}'}'
+                      '${r.whole > 0 ? ' · ${_words(r)}' : ''}',
+                      key: ValueKey('steps-row-words-$n'),
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                ],
+              );
+              final controls = [
                 SizedBox(
                   width: 230,
                   child: SearchPickerField(
@@ -656,9 +751,41 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     onChanged: (v) => setState(() => r.vendorId = v),
                   ),
                 ),
-                const SizedBox(width: AppSpace.sm),
+                // The one control this window adds (22 Dec): the
+                // basis a hotel figure is read in, so a vendor's room
+                // rate can be entered here at all. Rooms, nights and
+                // persons stay the invoice line's.
+                if (r.hotel)
+                  SizedBox(
+                    width: 190,
+                    // Labelled like the boxes beside it, so the row says
+                    // what the choice is.
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          isDense: true, labelText: 'Rate basis'),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<HotelRateMode>(
+                          key: ValueKey('steps-hotel-mode-$n'),
+                          isDense: true,
+                          isExpanded: true,
+                          value: r.hotelMode,
+                          style: AppType.bodySmall(color: cc.textPrimary),
+                          items: [
+                            for (final m in HotelRateMode.values)
+                              DropdownMenuItem(
+                                  value: m,
+                                  child: Text(_hotelBasisWord(m))),
+                          ],
+                          onChanged: r.on
+                              ? (m) => setState(
+                                  () => r.hotelMode = m ?? r.hotelMode)
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
                 SizedBox(
-                  width: 130,
+                  width: r.hotel ? 170 : 130,
                   child: TextField(
                     key: ValueKey('steps-amount-$n'),
                     controller: r.amount,
@@ -666,11 +793,52 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     inputFormatters: digits,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                        isDense: true, labelText: 'Cost per ${r.unitWord} ($_currency)'),
+                        isDense: true,
+                        labelText: r.hotel
+                            ? '${_hotelBasisWord(r.hotelMode!)} ($_currency)'
+                            : 'Cost per ${r.unitWord} ($_currency)'),
                   ),
                 ),
-              ],
-            ),
+              ];
+              final tick = Checkbox(
+                value: r.on,
+                onChanged: (v) => setState(() => r.on = v ?? false),
+              );
+              // A phone has no room for the words and the boxes side by
+              // side: the boxes go under the words and wrap.
+              if (box.maxWidth < 720) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    tick,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          words,
+                          const SizedBox(height: AppSpace.xs),
+                          Wrap(
+                              spacing: AppSpace.sm,
+                              runSpacing: AppSpace.sm,
+                              crossAxisAlignment: WrapCrossAlignment.end,
+                              children: controls),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  tick,
+                  Expanded(child: words),
+                  for (final c in controls) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    c,
+                  ],
+                ],
+              );
+            }),
           ),
       ],
     );

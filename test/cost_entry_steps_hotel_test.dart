@@ -1,0 +1,277 @@
+// Owner, 22 Dec: "Enter all costs at once" knew no hotel basis (per
+// person only, and per person for the whole stay where Costs and
+// vendors meant per night). A hotel row now shows the invoice line's
+// rooms, nights and persons, opens in the basis the line was sold in,
+// and takes the vendor's own basis from a dropdown on the row. A
+// figure that arrives as a sum (the booking's cost, a shared-out bill)
+// is a Total, as in Costs and vendors.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/booking_costs.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_cost_providers.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
+import 'package:mavensfly/features/admin/cost_entry_steps.dart';
+import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
+
+const _desk = Party(
+    id: 'VE-ZZ',
+    name: 'ZZ Test Hotel Desk',
+    type: 'vendor',
+    services: ['hotels']);
+const _visaDesk = Party(
+    id: 'VE-V',
+    name: 'ZZ Test Visa Desk',
+    type: 'vendor',
+    services: ['visas']);
+const _ceo = StaffMember(
+    email: 'ceo@example.test',
+    name: 'CEO',
+    department: Department.superAdmin,
+    enabled: true,
+    perms: {},
+    permsConfigured: true);
+const _number = 'MF-INV-261222-0002';
+const _bookingNumber = 'MF-BKG-261222-0002';
+
+/// Sold per room per night: 15 quad rooms, 60 guests, 10 nights at
+/// PKR 12,000 (PKR 1,800,000), and a visa for three at 45,000.
+final _hotel = hotelLine(
+    hotel: 'ZZ Test Hotel',
+    city: 'Makkah',
+    roomType: 'Quad',
+    checkIn: DateTime(2027, 1, 10),
+    checkOut: DateTime(2027, 1, 20),
+    rooms: 15,
+    guests: 60,
+    ratePerNightPkr: 12000,
+    mode: HotelRateMode.perRoomNight);
+final _visa = visaLine(
+    visaType: 'Umrah', country: 'Saudi Arabia', travellers: 3, feePkr: 45000);
+
+InvoiceDoc _invoice(List<InvoiceItem> items, {String booking = ''}) =>
+    InvoiceDoc(
+        id: 'id-2',
+        number: _number,
+        customerName: 'ZZ Test Agency',
+        phone: '',
+        dept: 'hotels',
+        partyType: 'b2b',
+        createdBy: 'staff@example.test',
+        bookingNumber: booking,
+        items: items);
+
+class _Writer implements InvoiceCostWriter {
+  final posted = <FinTxn>[];
+  @override
+  Future<void> post(FinTxn txn, {required String logAs}) async =>
+      posted.add(txn);
+}
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}
+
+Future<_Writer> _pump(WidgetTester t, InvoiceDoc d,
+    {Size size = const Size(1280, 1200),
+    List<ConfirmedBooking> bookings = const [],
+    Map<String, BookingCosts> costs = const {}}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final writer = _Writer();
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
+      finPermsProvider.overrideWith(
+          (ref) => const FinanceUser(email: 'ceo@example.test', admin: true)),
+      finTxnsProvider.overrideWith((ref) => Stream.value(const <FinTxn>[])),
+      invoicesProvider.overrideWith((ref) => Stream.value([d])),
+      partiesProvider
+          .overrideWith((ref) => Stream.value(const [_desk, _visaDesk])),
+      invoiceCostWriterProvider.overrideWithValue(writer),
+      bookingCostsProvider.overrideWith((ref) async => costs),
+      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
+    ],
+    child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        home: Consumer(builder: (context, ref, child) {
+          ref.watch(bookingCostsProvider);
+          ref.watch(confirmedBookingsProvider);
+          return child!;
+        }, child: Scaffold(body: CostEntrySteps(invoice: d)))),
+  ));
+  await _settle(t);
+  return writer;
+}
+
+String _box(WidgetTester t, String key) =>
+    t.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+String _label(WidgetTester t, String key) =>
+    t.widget<TextField>(find.byKey(ValueKey(key))).decoration!.labelText ??
+    '';
+String _words(WidgetTester t, int n) =>
+    t.widget<Text>(find.byKey(ValueKey('steps-row-words-$n'))).data ?? '';
+HotelRateMode? _basisOf(WidgetTester t, int n) => t
+    .widget<DropdownButton<HotelRateMode>>(
+        find.byKey(ValueKey('steps-hotel-mode-$n')))
+    .value;
+
+Future<void> _type(WidgetTester t, String key, String v) async {
+  await t.enterText(find.byKey(ValueKey(key)), v);
+  await t.pumpAndSettle();
+}
+
+Future<void> _press(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await t.ensureVisible(f);
+  await t.pump(const Duration(milliseconds: 300));
+  await t.tap(f);
+  await _settle(t);
+}
+
+/// Chooses [name] in row [n]'s vendor popup.
+Future<void> _vendor(WidgetTester t, int n, String name) async {
+  await t.tap(find.byWidgetPredicate((w) =>
+      w is SearchPickerField && '${w.key}'.contains('steps-vendor-$n-')));
+  await _settle(t);
+  await t.tap(find.text(name).last);
+  await _settle(t);
+}
+
+Future<void> _pickBasis(WidgetTester t, int n, String label) async {
+  await t.tap(find.byKey(ValueKey('steps-hotel-mode-$n')));
+  await t.pumpAndSettle();
+  await t.tap(find.text(label).last);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets(
+      'the hotel row shows the stay, opens per room per night and posts the '
+      'room rate × rooms × nights', (t) async {
+    final w = await _pump(t, _invoice([_hotel, _visa]));
+    expect(_words(t, 0), contains('Rooms 15 · Nights 10 · Persons 60'));
+    expect(_basisOf(t, 0), HotelRateMode.perRoomNight);
+    // The dropdown is labelled like the boxes beside it.
+    expect(find.text('Rate basis'), findsOneWidget);
+    expect(_label(t, 'steps-amount-0'), 'Per room / night (PKR)');
+    // The visa row is per person, as it always was.
+    expect(find.byKey(const ValueKey('steps-hotel-mode-1')), findsNothing);
+    expect(_label(t, 'steps-amount-1'), 'Cost per person (PKR)');
+    await _type(t, 'steps-amount-0', '9000');
+    expect(_words(t, 0),
+        contains('PKR 9,000 × 15 rooms × 10 nights = PKR 1,350,000'));
+    await _type(t, 'steps-amount-1', '30000');
+    await _vendor(t, 0, _desk.name);
+    await _vendor(t, 1, _visaDesk.name);
+    await _press(t, 'steps-next');
+    expect(find.byKey(const ValueKey('steps-error')), findsNothing);
+    expect(
+        t.widget<Text>(find.byKey(const ValueKey('steps-total'))).data,
+        contains('1,440,000'));
+    await _press(t, 'steps-post');
+    expect(w.posted, hasLength(2));
+    final hotel = w.posted.firstWhere((b) => b.partyId == _desk.id);
+    expect(hotel.amountPkr, 1350000);
+    expect(hotel.description,
+        contains('PKR 9,000 × 15 rooms × 10 nights = PKR 1,350,000'));
+    expect(w.posted.firstWhere((b) => b.partyId == _visaDesk.id).amountPkr,
+        90000);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('the vendor\'s own basis: per person for the stay', (t) async {
+    await _pump(t, _invoice([_hotel, _visa]));
+    await _pickBasis(t, 0, 'Per person / stay');
+    expect(_basisOf(t, 0), HotelRateMode.perPersonStay);
+    expect(_label(t, 'steps-amount-0'), 'Per person / stay (PKR)');
+    await _type(t, 'steps-amount-0', '60000');
+    expect(
+        _words(t, 0),
+        contains('PKR 60,000 per person for the stay × 60 persons = '
+            'PKR 3,600,000 (15 rooms, 10 nights)'));
+    await _pickBasis(t, 0, 'Per person / night');
+    await _type(t, 'steps-amount-0', '2500');
+    expect(
+        _words(t, 0),
+        contains('PKR 2,500 per person × 60 persons × 10 nights = '
+            'PKR 1,500,000 (15 rooms)'));
+  });
+
+  testWidgets('one bill shared out: the hotel row takes its share as a '
+      'Total, the visa row per person', (t) async {
+    await _pump(t, _invoice([_hotel, _visa]));
+    await _type(t, 'steps-bill-total', '1500000');
+    await _press(t, 'steps-split');
+    // Shares by sale price: 1,800,000 : 135,000 of 1,500,000.
+    expect(_basisOf(t, 0), HotelRateMode.total);
+    expect(_label(t, 'steps-amount-0'), 'Total for the stay (PKR)');
+    expect(_box(t, 'steps-amount-0'), '1395348.84');
+    expect(_box(t, 'steps-amount-1'), '34883.72');
+    expect(_words(t, 0), contains('Total for the stay: PKR 1,395,348.84'));
+    expect(_words(t, 1), contains('PKR 34,883.72 per person × 3 persons'));
+    await _vendor(t, 0, _desk.name);
+    await _vendor(t, 1, _visaDesk.name);
+    await _press(t, 'steps-next');
+    expect(
+        t.widget<Text>(find.byKey(const ValueKey('steps-total'))).data,
+        contains('1,500,000'));
+  });
+
+  testWidgets('the booking\'s hotel figure is the Total it is, not a '
+      'per-person share', (t) async {
+    final b = ConfirmedBooking(
+        number: _bookingNumber,
+        customerName: 'ZZ Test Agency',
+        dept: 'hotels',
+        invoiceNumber: _number,
+        components: [
+          BookingComponent(
+              id: 'c1',
+              kind: 'hotel',
+              supplierId: _desk.id,
+              supplierName: _desk.name,
+              startAt: DateTime.utc(2027, 1, 10),
+              endAt: DateTime.utc(2027, 1, 20),
+              pax: 60,
+              sellPkr: 1800000,
+              fields: const {
+                'hotelName': 'ZZ Test Hotel',
+                'city': 'Makkah',
+                'rooms': '15',
+                'adults': '60',
+              }),
+        ]);
+    await _pump(t, _invoice([_hotel], booking: b.number),
+        bookings: [b],
+        costs: {b.number: const BookingCosts(components: {'c1': 240000})});
+    expect(find.byKey(const ValueKey('steps-from-booking')), findsOneWidget);
+    expect(_basisOf(t, 0), HotelRateMode.total);
+    expect(_box(t, 'steps-amount-0'), '240000');
+    expect(_words(t, 0),
+        contains('Total for the stay: PKR 240,000 (10 nights × 15 rooms, 60 persons)'));
+  });
+
+  testWidgets('on a phone the rows wrap and nothing overflows', (t) async {
+    await _pump(t, _invoice([_hotel, _visa]), size: const Size(390, 844));
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const ValueKey('steps-hotel-mode-0')), findsOneWidget);
+    await _type(t, 'steps-amount-0', '9000');
+    expect(t.takeException(), isNull);
+  });
+}

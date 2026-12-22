@@ -241,5 +241,50 @@ void main() {
       expect(p.dept, 'hotels');
       expect(p.serviceCategory, 'Hotel');
     });
+
+    // Owner, 22 Dec: the rooms in sight whichever basis prices the
+    // line, and the line says its unit is the stay total.
+    test('hotel lines say rooms and pax in the title and carry Rate basis '
+        'Total', () {
+      HotelLine zz(RateBasis basis) => HotelLine(
+            city: 'Makkah',
+            hotel: 'ZZ Test Hotel',
+            roomType: 'Quad',
+            rooms: 15,
+            pax: 60,
+            checkIn: DateTime(2027, 1, 10),
+            checkOut: DateTime(2027, 1, 20),
+            rateSar: 100,
+            basis: basis,
+          );
+      final perRoom = quotationToInvoicePrefill(
+        draft(hotels: [zz(RateBasis.perRoom)], roe: 75),
+        quotationNo: 'MFLY-HTL-2027-0001',
+      ).items.single;
+      expect(perRoom.title,
+          'Hotel: ZZ Test Hotel (Makkah, Quad) - 10 nights x 15 rooms (60 pax) @ SAR 100');
+      expect(perRoom.unitPkr, 15 * 10 * 100 * 75);
+      final perPerson = quotationToInvoicePrefill(
+        draft(hotels: [zz(RateBasis.perPerson)], roe: 75),
+        quotationNo: 'MFLY-HTL-2027-0002',
+      ).items.single;
+      expect(perPerson.title,
+          'Hotel: ZZ Test Hotel (Makkah, Quad) - 10 nights x 60 pax (15 rooms) @ SAR 100');
+      expect(perPerson.unitPkr, 60 * 10 * 100 * 75);
+      for (final l in [perRoom, perPerson]) {
+        final d = {for (final x in l.details) x.label: x.value};
+        expect(d['Rooms'], '15');
+        expect(d['Guests'], '60');
+        expect(d['Nights'], '10');
+        expect(d['Rate basis'], 'Total');
+        expect(l.qty, 1);
+      }
+      // A count of 0 is left out of the brackets.
+      final noRooms = quotationToInvoicePrefill(
+        draft(hotels: [zz(RateBasis.perPerson).copyWith(rooms: 0)], roe: 75),
+        quotationNo: 'MFLY-HTL-2027-0003',
+      ).items.single;
+      expect(noRooms.title, contains('10 nights x 60 pax @ SAR 100'));
+    });
   });
 }

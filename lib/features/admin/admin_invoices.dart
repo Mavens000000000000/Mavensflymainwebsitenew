@@ -2626,15 +2626,15 @@ Future<void> showInvoiceEditor(
     var roe = '';
     RupeeSource? source;
     final basis = r.basis;
-    // The facts of the line at a price in the invoice's currency.
-    List<ItemDetail> rateFacts(num price, String cur) => [
-          ItemDetail(
-              'Rate',
-              basis.factors.isEmpty
-                  ? '$cur ${MoneyFormat().format(price)}'
-                  : '${priceBreakdown(price, basis, counts, cur)} '
-                      '(${basis.label.toLowerCase()})'),
-        ];
+    // The facts of the line at a price in the invoice's currency: the
+    // rate, and for a hotel its rooms, nights, guests and basis.
+    final hotel = r.tab == 'hotel';
+    List<ItemDetail> rateFacts(num price, String cur) => serviceRateFacts(
+        basis: basis,
+        counts: counts,
+        price: price,
+        currency: cur,
+        hotel: hotel);
     if (r.currency != currency && currency != 'PKR') {
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
@@ -2686,17 +2686,19 @@ Future<void> showInvoiceEditor(
             detailsFor: (u) => rateFacts(u, currency));
         return;
       }
-      addItem(title: r.title, qty: qty, unit: unit, details: [
-        ItemDetail(
-            'Rate',
-            basis.factors.isEmpty
-                ? '${r.currency} ${r.rate}'
-                : '${priceBreakdown(r.rate, basis, counts, r.currency)} '
-                    '(${basis.label.toLowerCase()})'),
-        // A foreign rate on a rupee invoice: the line's own rate is the
-        // only one there is.
-        if (roe.isNotEmpty) ItemDetail('ROE', '1 ${r.currency} = PKR $roe'),
-      ]);
+      // A foreign rate on a rupee invoice: the line's own rate is the
+      // only one there is, so the ROE goes on the line too.
+      addItem(
+          title: r.title,
+          qty: qty,
+          unit: unit,
+          details: serviceRateFacts(
+              basis: basis,
+              counts: counts,
+              price: r.rate,
+              currency: r.currency,
+              hotel: hotel,
+              roe: roe));
     });
   }
 
@@ -3417,12 +3419,38 @@ Future<void> showInvoiceEditor(
                     // description instead of squeezing into it.
                     // Same controllers, same keys, same handlers.
                     child: LayoutBuilder(builder: (context, box) {
+                      // A hotel line's rooms, nights, persons and basis
+                      // under its description (owner, 22 Dec), read from
+                      // the facts the line carries while its wording is
+                      // as the form wrote it. They are edited on the
+                      // line's own form, booking or quotation, not here.
+                      final kept = lineDetails[row.$1];
+                      final stayLine = kept != null &&
+                              (kept.$1.trim() == row.$1.text.trim() ||
+                                  (lineRows[row.$1] ?? '').isNotEmpty)
+                          ? InvoiceItem(
+                              title: row.$1.text, unitPkr: 0, details: kept.$2)
+                          : null;
+                      final stay = stayLine != null && isHotelLine(stayLine)
+                          ? [
+                              hotelStayFacts(
+                                  rooms: roomsStatedOnInvoiceLine(stayLine),
+                                  nights: nightsStatedOnInvoiceLine(stayLine),
+                                  persons: personsOnInvoiceLine(stayLine)),
+                              if (hotelModeOfInvoiceLine(stayLine)
+                                  case final m?)
+                                m.label,
+                            ].join(' · ')
+                          : null;
                       final desc = TextField(
+                          key: ValueKey('inv-line-stay-$i'),
                           controller: row.$1,
                           // Feeds the live totals (M-5).
                           onChanged: (_) => setLocal(() {}),
                           decoration: InputDecoration(
                               labelText: 'Item ${i + 1} description',
+                              helperText: stay,
+                              helperMaxLines: 2,
                               isDense: true));
                       final qty = TextField(
                           controller: row.$2,

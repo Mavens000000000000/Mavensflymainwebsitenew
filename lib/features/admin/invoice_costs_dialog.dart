@@ -25,12 +25,16 @@ import '../../data/invoice_service_lines.dart'
         HotelRateMode,
         costUnitsOnInvoiceLine,
         hotelModeCalculation,
+        hotelModeOfInvoiceLine,
         hotelModeTotal,
+        hotelStayFacts,
         isHotelLine,
         isTransportLine,
         nightsOnInvoiceLine,
+        nightsStatedOnInvoiceLine,
         personsOnInvoiceLine,
         roomsOnInvoiceLine,
+        roomsStatedOnInvoiceLine,
         travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -40,6 +44,7 @@ import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/hotel_basis_buttons.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -292,7 +297,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _service = service;
     _error = null;
     _editing = null;
-    _hotelMode = HotelRateMode.perPerson;
+    // The window opens in the basis the invoice line was sold in
+    // (owner, 22 Dec): a hotel sold per room per night is costed per
+    // room per night unless Accounts taps another button. A line
+    // that does not say its basis opens as it always did.
+    _hotelMode = hotelModeOfInvoiceLine(widget.invoice.items[i]) ??
+        HotelRateMode.perPerson;
   });
 
   /// True when [l] is the one cost of a single-service line, which
@@ -392,6 +402,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   int get _hotelNights =>
       _line == null ? 1 : nightsOnInvoiceLine(widget.invoice.items[_line!]);
 
+  /// Rooms, nights and persons as the line itself states them (0 when
+  /// it does not), for the words; the sums use [_hotelRooms],
+  /// [_hotelNights] and [_hotelPersons], which answer at least 1.
+  String _stayFactsOf(InvoiceItem item) => hotelStayFacts(
+      rooms: roomsStatedOnInvoiceLine(item),
+      nights: nightsStatedOnInvoiceLine(item),
+      persons: personsOnInvoiceLine(item));
+
   /// The bill total for one line in the form's own terms: a hotel
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
@@ -411,16 +429,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   String _costWordsFor(int i, num billFx, num amountPkr) {
     final item = widget.invoice.items[i];
     if (_hotelAt(i)) {
-      final working = hotelModeCalculation(_hotelMode, _currency, _whole,
+      return hotelModeCalculation(_hotelMode, _currency, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
               : personsOnInvoiceLine(item),
           rooms: roomsOnInvoiceLine(item),
-          nights: nightsOnInvoiceLine(item));
-      return _currency == 'PKR'
-          ? working
-          : '$working at ${MoneyFormat().format(_num(_rate))} '
-              '= PKR ${MoneyFormat().format(amountPkr)}';
+          nights: nightsOnInvoiceLine(item),
+          then: _currency == 'PKR'
+              ? ''
+              : ' at ${MoneyFormat().format(_num(_rate))} '
+                  '= PKR ${MoneyFormat().format(amountPkr)}');
     }
     final units = costUnitsOnInvoiceLine(item);
     return isTransportLine(item)
@@ -447,6 +465,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       ? 'per $_unitWord'
       : switch (_hotelMode) {
           HotelRateMode.perPerson => 'per person per night',
+          HotelRateMode.perPersonStay => 'per person for the stay',
           HotelRateMode.perRoomNight => 'per room per night',
           HotelRateMode.total => 'for the stay, on each line',
         };
@@ -893,6 +912,29 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     }
 
     final single = c.services.length == 1;
+    // The row's own buttons: Edit and Remove of its one costing, or the
+    // one button that opens the form on it.
+    final actions = <Widget>[
+      if (single && open && own.length == 1) ...[
+        OutlinedButton(
+          key: ValueKey('cost-line-edit-$i'),
+          onPressed: _busy ? null : () => _edit(own.single),
+          child: Text(_editing == own.single ? 'Editing' : 'Edit'),
+        ),
+        OutlinedButton(
+          key: ValueKey('cost-line-remove-$i'),
+          style: OutlinedButton.styleFrom(foregroundColor: cc.error),
+          onPressed: _busy
+              ? null
+              : () => _reverse(
+                  own.single,
+                  nameOf[own.single.bill.partyId] ?? 'the vendor',
+                ),
+          child: const Text('Remove'),
+        ),
+      ] else if (single && open)
+        button(c.services.single, own.isNotEmpty),
+    ];
     return Container(
       key: ValueKey('cost-line-row-$i'),
       margin: const EdgeInsets.only(bottom: 6),
@@ -908,70 +950,81 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: AppType.bodySmall(
-                        color: cc.textPrimary,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    if (travellerNamesOnInvoiceLine(item).isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Travellers: '
-                        '${travellerNamesOnInvoiceLine(item).join(', ')}',
-                        key: ValueKey('cost-line-travellers-$i'),
-                        style: AppType.bodySmall(color: cc.textSecondary),
-                      ),
-                    ],
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (single) costChoiceLabel(c.services.single),
-                        if (c.package) 'Package',
-                        'Sale ${moneyPkr(item.qty * item.unitPkr)}',
-                        if (single)
-                          own.isEmpty ? 'no cost yet' : said(own)
-                        else if (own.isEmpty)
-                          'no cost yet',
-                      ].join('  ·  '),
-                      style: AppType.bodySmall(
-                        color: own.isEmpty ? cc.warning : cc.success,
-                      ),
-                    ),
-                  ],
+          LayoutBuilder(builder: (context, box) {
+            final words = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: AppType.bodySmall(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
-              ),
-              if (single && open && own.length == 1) ...[
-                const SizedBox(width: AppSpace.sm),
-                OutlinedButton(
-                  key: ValueKey('cost-line-edit-$i'),
-                  onPressed: _busy ? null : () => _edit(own.single),
-                  child: Text(_editing == own.single ? 'Editing' : 'Edit'),
+                if (travellerNamesOnInvoiceLine(item).isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Travellers: '
+                    '${travellerNamesOnInvoiceLine(item).join(', ')}',
+                    key: ValueKey('cost-line-travellers-$i'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                ],
+                // A hotel line's rooms, nights and persons, in sight
+                // on the row itself (owner, 22 Dec).
+                if (isHotelLine(item)) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    _stayFactsOf(item),
+                    key: ValueKey('cost-line-stay-$i'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    if (single) costChoiceLabel(c.services.single),
+                    if (c.package) 'Package',
+                    'Sale ${moneyPkr(item.qty * item.unitPkr)}',
+                    if (single)
+                      own.isEmpty ? 'no cost yet' : said(own)
+                    else if (own.isEmpty)
+                      'no cost yet',
+                  ].join('  ·  '),
+                  style: AppType.bodySmall(
+                    color: own.isEmpty ? cc.warning : cc.success,
+                  ),
                 ),
-                const SizedBox(width: 6),
-                OutlinedButton(
-                  key: ValueKey('cost-line-remove-$i'),
-                  style: OutlinedButton.styleFrom(foregroundColor: cc.error),
-                  onPressed: _busy
-                      ? null
-                      : () => _reverse(
-                          own.single,
-                          nameOf[own.single.bill.partyId] ?? 'the vendor',
-                        ),
-                  child: const Text('Remove'),
-                ),
-              ] else if (single && open) ...[
-                const SizedBox(width: AppSpace.sm),
-                button(c.services.single, own.isNotEmpty),
               ],
-            ],
-          ),
+            );
+            // On a phone the words had the width left over from the
+            // buttons, a word per line. There the buttons go under
+            // the words.
+            if (box.maxWidth < 520) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  words,
+                  if (actions.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.xs),
+                      child: Wrap(
+                          spacing: AppSpace.xs2,
+                          runSpacing: AppSpace.xs,
+                          children: actions),
+                    ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: words),
+                for (final (j, a) in actions.indexed) ...[
+                  SizedBox(width: j == 0 ? AppSpace.sm : AppSpace.xs2),
+                  a,
+                ],
+              ],
+            );
+          }),
           if (!single)
             for (final s in c.services)
               Builder(
@@ -1269,45 +1322,54 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   style: AppType.eyebrow(color: cc.textTertiary),
                 ),
                 const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _line != null
-                            ? 'For: ${inv.items[_line!].title}'
-                            : inv.items.isEmpty
-                            ? 'For this invoice.'
-                            : _other
-                            ? 'A cost that belongs to no service '
-                                  'listed on the invoice.'
-                            : 'Choose a service above to enter '
-                                  'what its vendor charged.',
-                        key: const ValueKey('cost-for'),
-                        style:
-                            AppType.bodySmall(
-                              color: _line == null
-                                  ? cc.textSecondary
-                                  : cc.textPrimary,
-                            ).copyWith(
-                              fontWeight: _line == null
-                                  ? FontWeight.w400
-                                  : FontWeight.w700,
-                            ),
-                      ),
-                    ),
-                    if (inv.items.isNotEmpty && !_other)
-                      TextButton(
-                        key: const ValueKey('cost-other'),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _line = null;
-                                _other = true;
-                              }),
-                        child: const Text('A cost not listed above'),
-                      ),
-                  ],
-                ),
+                LayoutBuilder(builder: (context, box) {
+                  final forLine = Text(
+                    _line != null
+                        ? 'For: ${inv.items[_line!].title}'
+                        : inv.items.isEmpty
+                        ? 'For this invoice.'
+                        : _other
+                        ? 'A cost that belongs to no service '
+                              'listed on the invoice.'
+                        : 'Choose a service above to enter '
+                              'what its vendor charged.',
+                    key: const ValueKey('cost-for'),
+                    style:
+                        AppType.bodySmall(
+                          color: _line == null
+                              ? cc.textSecondary
+                              : cc.textPrimary,
+                        ).copyWith(
+                          fontWeight: _line == null
+                              ? FontWeight.w400
+                              : FontWeight.w700,
+                        ),
+                  );
+                  final other = inv.items.isNotEmpty && !_other
+                      ? TextButton(
+                          key: const ValueKey('cost-other'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _line = null;
+                                  _other = true;
+                                }),
+                          child: const Text('A cost not listed above'),
+                        )
+                      : null;
+                  // On a phone the title had the width left over from
+                  // the button, a word per line. There the button goes
+                  // under the words.
+                  if (box.maxWidth < 520) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [forLine, ?other],
+                    );
+                  }
+                  return Row(
+                    children: [Expanded(child: forLine), ?other],
+                  );
+                }),
                 if (_entering) ...[
                   const SizedBox(height: AppSpace.sm),
                   if (_line != null &&
@@ -1325,33 +1387,25 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       ),
                     ),
                   if (_isHotel) ...[
-                    SegmentedButton<HotelRateMode>(
-                      key: const ValueKey('cost-hotel-mode'),
-                      segments: const [
-                        ButtonSegment(
-                            value: HotelRateMode.perPerson,
-                            label: Text('Per person / night')),
-                        ButtonSegment(
-                            value: HotelRateMode.perRoomNight,
-                            label: Text('Per room / night')),
-                        ButtonSegment(
-                            value: HotelRateMode.total,
-                            label: Text('Total')),
-                      ],
-                      selected: {_hotelMode},
-                      onSelectionChanged: _busy
+                    // Four bases, the same words as the invoice form:
+                    // one segmented control where it fits, chips that
+                    // wrap on a phone so all four stay in sight.
+                    HotelBasisButtons(
+                      controlKey: const ValueKey('cost-hotel-mode'),
+                      selected: _hotelMode,
+                      onChanged: _busy
                           ? null
-                          : (v) =>
-                              setState(() => _hotelMode = v.single),
+                          : (m) => setState(() => _hotelMode = m),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(
                           top: 4, bottom: AppSpace.sm),
+                      // The rooms, nights and persons are the invoice
+                      // line's own: the bill mirrors the line, and a
+                      // box here would let the two disagree.
                       child: Text(
-                        '$_hotelPersons person${_hotelPersons == 1 ? '' : 's'}'
-                        ' · $_hotelRooms room${_hotelRooms == 1 ? '' : 's'}'
-                        ' · $_hotelNights night${_hotelNights == 1 ? '' : 's'}'
-                        ' on this line',
+                        '${_stayFactsOf(inv.items[_line!])} (from the '
+                        'invoice line; change them on the line, not here)',
                         key: const ValueKey('cost-hotel-facts'),
                         style:
                             AppType.bodySmall(color: cc.textSecondary),
@@ -1512,6 +1566,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                 ? switch (_hotelMode) {
                                     HotelRateMode.perPerson =>
                                       'Per person per night ($_currency) *',
+                                    HotelRateMode.perPersonStay =>
+                                      'Per person for the stay ($_currency) *',
                                     HotelRateMode.perRoomNight =>
                                       'Per room per night ($_currency) *',
                                     HotelRateMode.total =>

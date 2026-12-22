@@ -52,7 +52,8 @@ class UmrahStayRow {
       this.confirmNo = '',
       this.checkIn,
       this.checkOut,
-      this.nights = 0});
+      this.nights = 0,
+      this.rooms = 0});
   final String hotel;
   final String city;
   final String roomType;
@@ -61,6 +62,10 @@ class UmrahStayRow {
   final DateTime? checkIn;
   final DateTime? checkOut;
   final int nights;
+
+  /// Rooms booked, from the hotel service's Rooms box; 0 when the
+  /// booking does not say (a package's stays never do).
+  final int rooms;
 }
 
 class UmrahTransportRow {
@@ -230,7 +235,8 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
             confirmNo: c.supplierRef,
             checkIn: c.startAt,
             checkOut: c.endAt,
-            nights: nights < 0 ? 0 : nights));
+            nights: nights < 0 ? 0 : nights,
+            rooms: _n(c, 'rooms')));
       case 'umrah' || 'hajj':
         package = _f(c, 'packageName');
         var from = c.startAt;
@@ -519,26 +525,29 @@ Future<Uint8List> buildUmrahVoucherPdfBytes(UmrahVoucherData v,
         _bar('Accommodation details'),
         _table(
           const [
-            'Hotel', 'City', 'Room type', 'Meal plan', 'Confirm no.',
-            'Check-in', 'Check-out', 'Nights' //
+            'Hotel', 'City', 'Room type', 'Rooms', 'Meal plan',
+            'Confirm no.', 'Check-in', 'Check-out', 'Nights' //
           ],
           [
             for (final s in v.stays)
               [
-                s.hotel, s.city, s.roomType, s.mealPlan, s.confirmNo,
+                s.hotel, s.city, s.roomType,
+                s.rooms > 0 ? '${s.rooms}' : '',
+                s.mealPlan, s.confirmNo,
                 _date(s.checkIn), _date(s.checkOut),
                 s.nights > 0 ? '${s.nights}' : '' //
               ],
           ],
           widths: const {
-            0: pw.FlexColumnWidth(2.6),
+            0: pw.FlexColumnWidth(2.3),
             1: pw.FlexColumnWidth(1.1),
             2: pw.FlexColumnWidth(1.2),
-            3: pw.FlexColumnWidth(1.1),
-            4: pw.FlexColumnWidth(1.3),
-            5: pw.FlexColumnWidth(1.4),
+            3: pw.FixedColumnWidth(34),
+            4: pw.FlexColumnWidth(1.1),
+            5: pw.FlexColumnWidth(1.3),
             6: pw.FlexColumnWidth(1.4),
-            7: pw.FixedColumnWidth(36),
+            7: pw.FlexColumnWidth(1.4),
+            8: pw.FixedColumnWidth(36),
           },
           empty: 'No hotel on this booking.',
         ),

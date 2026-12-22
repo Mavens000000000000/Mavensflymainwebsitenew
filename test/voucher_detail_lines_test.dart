@@ -171,6 +171,41 @@ void main() {
     expect(bytes.length, greaterThan(1000));
   });
 
+  test('a hotel bill repeats its own working as the calculation line, '
+      'never a per-person rate worked back from the sum', () {
+    // Costs and vendors wrote the vendor's room rate: that is what the
+    // paper shows the vendor, not SAR 7,500 shared over 3 persons.
+    const working =
+        'SAR 50 × 15 rooms × 10 nights = SAR 7,500 at 75 = PKR 562,500';
+    final bill = buildCostBill(
+      invoice: _invoice,
+      n: 9,
+      vendorId: 'VE-ZZ',
+      vendorName: 'ZZ Test Hotel Desk',
+      service: 'hotels',
+      amountPkr: 562500,
+      by: 'ceo@example.test',
+      approved: true,
+      now: _now,
+      note: '${costLineTag(2, _invoice.items[2].title)} — $working',
+      currency: 'SAR',
+      fxAmount: 7500,
+      fxRate: 75,
+    );
+    final text = voucherDetailLines(bill, const [_invoice]).join('\n');
+    expect(text, contains('Calculation: $working'));
+    expect(text, isNot(contains('per person ×')));
+    expect(text, contains('Badar Al Maasa'));
+    expect(text, isNot(contains('Umrah Visa')));
+    // Its reversal, which only refers to the bill, repeats the same.
+    final rev = buildCostReversal(bill,
+        by: 'ceo@example.test', approved: true, now: _now);
+    final revText =
+        voucherDetailLines(rev, const [_invoice], txns: [bill, rev])
+            .join('\n');
+    expect(revText, contains('Calculation: $working'));
+  });
+
   test('a new reversal carries the bill words in its own description',
       () {
     final rev = buildCostReversal(_bill(),

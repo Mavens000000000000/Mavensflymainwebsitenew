@@ -290,6 +290,7 @@ String costWorkingWords(FinTxn bill) {
   for (final part in bill.description.split(' — ')) {
     final p = part.trim();
     if (p.contains(' per person × ') ||
+        p.contains(' per person for the stay × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
         _roomNights.hasMatch(p) ||
@@ -309,6 +310,13 @@ final _roomNights = RegExp(
 final _personNights = RegExp(
     r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
 
+/// `PKR 60,000 per person for the stay × 60 persons = `. Deliberately
+/// NOT `per person × N persons =`: that is every visa bill's working,
+/// and an Enter-costs hotel bill from before 22 Dec, which re-opens as
+/// a Total of the same figure.
+final _personStay = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) per person for the stay × \d+ persons? = ');
+
 /// How a hotel cost was entered, read back from its bill; null for a
 /// total and for a bill from before the hotel ways.
 ({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
@@ -316,6 +324,7 @@ final _personNights = RegExp(
     final p = part.trim();
     for (final (mode, words) in [
       (HotelRateMode.perRoomNight, _roomNights),
+      (HotelRateMode.perPersonStay, _personStay),
       (HotelRateMode.perPerson, _personNights),
     ]) {
       final rate = num.tryParse(
