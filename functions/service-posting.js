@@ -18,12 +18,23 @@ const MAX_POST = 200;
 const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. */
-function sheetDate(raw) {
+// Excel's own day count of a date cell, read from 2000 on: a bare "10" is a
+// day of the month and no date, not January 1900. People are born earlier:
+// their count goes back to 1 Jan 1920, and a bare "1985" is still no date.
+const SERIAL_FROM = 36526;
+const BIRTH_SERIAL_FROM = 7306;
+
+/**
+ * `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. A
+ * [birth] lies behind us: "15/03/85" is 1985, not 2085.
+ */
+function sheetDate(raw, birth = false) {
   const s = clip(raw, 40);
   if (!s) return "";
   const ymd = (y, m, d) => {
-    const yy = y < 100 ? 2000 + y : y;
+    const near = y < 100 ? 2000 + y : y;
+    const yy = birth && y < 100 && near > new Date().getUTCFullYear()
+      ? near - 100 : near;
     const t = new Date(Date.UTC(yy, m - 1, d));
     return t.getUTCFullYear() === yy && t.getUTCMonth() === m - 1 &&
       t.getUTCDate() === d
@@ -40,10 +51,8 @@ function sheetDate(raw) {
       "oct", "nov", "dec"].indexOf(m[2].toLowerCase());
     return mo < 0 ? null : ymd(+m[3], mo + 1, +m[1]);
   }
-  // Excel's own day count, from 2000 on: a bare "10" is a day of the month
-  // and no date, not January 1900.
-  const serial = Number(s);
-  if (Number.isFinite(serial) && serial >= 36526 && serial < 110000) {
+  const serial = /^[1-9]\d*(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  if (serial >= (birth ? BIRTH_SERIAL_FROM : SERIAL_FROM) && serial < 110000) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
     return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
@@ -316,7 +325,7 @@ function cleanField(field, raw) {
       : { value: field.type === "money" || field.type === "int" ? 0 : "" };
   }
   if (field.type === "date") {
-    const d = sheetDate(v);
+    const d = sheetDate(v, field.key === "dateOfBirth");
     return d ? { value: d }
       : { value: v, error: `${field.label} "${v}" is not a date.` };
   }
