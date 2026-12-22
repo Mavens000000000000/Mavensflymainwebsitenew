@@ -13,6 +13,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_steps.dart' show costAwaitingRemovalOn;
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
@@ -375,13 +376,27 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     return null;
   }
 
+  static const _noAnswer =
+      'No answer came back, so this may have gone through already. Check '
+      'your connection and try again; nothing is entered twice.';
+
   Future<void> _postAll(List<Party> vendors) async {
     final inv = widget.invoice;
     final rows = _ticked;
     final perms = ref.read(finPermsProvider);
     final writer = ref.read(invoiceCostWriterProvider);
-    final first = nextCostNumber(
-        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    final txns = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+    String nameOf(String id) =>
+        vendors.where((v) => v.id == id).firstOrNull?.name ?? '';
+    // A cost sent from here, or from the costs window, without an answer
+    // may be in the ledger after all: that is said first, and nothing is
+    // posted again.
+    final unanswered =
+        ref.read(unansweredCostsProvider).putIfAbsent(inv.number, () => []);
+    final found = costFoundSince(inv.number, unanswered, txns, nameOf,
+        quietWhenThere: true);
+    if (found != null) return setState(() => _error = found);
+    final first = nextCostNumber(inv.number, txns);
     setState(() {
       _busy = true;
       _error = null;
@@ -391,11 +406,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       for (final r in rows) {
         // Re-check at post time: costed in another tab meanwhile is
         // not duplicated under the next COST number.
-        final standing = costingForLine(inv, r.line,
-            ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+        final now = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+        final standing = costingForLine(inv, r.line, now,
             service: r.service,
-            vendorNameOf: (id) =>
-                vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+            vendorNameOf: nameOf,
             personsOf: costUnitsOnInvoiceLine);
         if (standing != null) {
           throw CostPostRefused(
@@ -422,25 +436,41 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           currency: _currency,
           fxAmount: _billFx(r),
           fxRate: _fx,
+          // A line whose removal still waits: the new cost takes its place.
+          replacesRef:
+              costAwaitingRemovalOn(inv.number, r.line, r.service, now)
+                      ?.refNo ??
+                  '',
         );
-        await writer.post(bill,
-            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                '${vendor.name}');
+        // Noted before it goes out: the answer may be lost.
+        unanswered.add(bill);
+        try {
+          await writer.post(bill,
+              logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                  '${vendor.name}');
+        } catch (e) {
+          if (isCostPostRefusal(e)) unanswered.remove(bill);
+          rethrow;
+        }
+        unanswered.remove(bill);
         done++;
         r.on = false;
       }
     } on CostPostRefused catch (e) {
       _error = e.message;
-    } catch (_) {
-      _error = 'Check your connection and try again.';
+    } catch (e) {
+      _error = isCostPostRefusal(e)
+          ? 'Nothing was posted. Check your connection and try again.'
+          : _noAnswer;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _posted += done;
       if (_error != null) {
-        _error = '$done of ${rows.length} costs were posted, then: $_error '
-            'Post the rest again; nothing is entered twice.';
+        _error = '$done of ${rows.length} costs were posted, then: $_error'
+            '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
+                'entered twice.'}';
         _step = 1;
       } else {
         _step = 2;

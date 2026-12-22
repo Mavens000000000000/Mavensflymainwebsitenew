@@ -129,8 +129,9 @@ Future<void> _pump(WidgetTester t, MemStore store, Widget child,
       finTxnsProvider.overrideWith((ref) => _ledger(store)),
       invoicesProvider.overrideWith((ref) => Stream.value([invoice])),
       partiesProvider.overrideWith((ref) => Stream.value(vendors)),
-      invoiceCostWriterProvider.overrideWithValue(
-          FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo)),
+      invoiceCostWriterProvider.overrideWithValue(FirestoreInvoiceCostWriter(
+          FirebaseFirestore.instance, _ceo,
+          ledger: () => const [])),
       bookingCostsProvider.overrideWith((ref) async => costs),
       confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
     ],
@@ -648,19 +649,21 @@ void main() {
 
       testWidgets('a posted cost opened with Edit', (t) async {
         final d = await openTwo(t, 80);
-        await FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo).post(
-            buildCostBill(
-                invoice: d,
-                n: 1,
-                vendorId: _hotelDesk.id,
-                vendorName: _hotelDesk.name,
-                service: 'hotels',
-                amountPkr: 70000,
-                by: _ceo.email,
-                approved: true,
-                now: DateTime.now(),
-                note: costLineTag(1, d.items.last.title)),
-            logAs: 'entered on another screen');
+        await FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo,
+                ledger: () => const [])
+            .post(
+                buildCostBill(
+                    invoice: d,
+                    n: 1,
+                    vendorId: _hotelDesk.id,
+                    vendorName: _hotelDesk.name,
+                    service: 'hotels',
+                    amountPkr: 70000,
+                    by: _ceo.email,
+                    approved: true,
+                    now: DateTime.now(),
+                    note: costLineTag(1, d.items.last.title)),
+                logAs: 'entered on another screen');
         await _settle(t);
         await _press(t, 'cost-line-edit-1');
         expect(_box(t, 'cost-amount'), '70000');

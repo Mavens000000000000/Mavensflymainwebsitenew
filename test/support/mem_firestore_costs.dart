@@ -77,9 +77,10 @@ class MemStore {
   /// The transactions that nobody waits for, not yet run.
   final underWay = <Future<void> Function()>[];
 
-  /// The rules of the database: a document that may not be written, and
-  /// with it all that was to be written in the same go.
-  bool Function(String path, Map<String, dynamic> data)? refuses;
+  /// A document the database will not take at all, and with it all that
+  /// was to be written in the same go. For the rules themselves, with the
+  /// document before and after, see [refuse].
+  bool Function(String path, Map<String, dynamic> data)? blocks;
 
   /// Why a write of [path] is refused, as a Firestore error code, or null.
   /// [was] and [now] are the document before and after the commit, [stored]
@@ -103,7 +104,7 @@ class MemStore {
     wire.clear();
     gate = null;
     underWay.clear();
-    refuses = null;
+    blocks = null;
     refuse = null;
     meanwhile = null;
     asOnTheWeb = false;
@@ -438,7 +439,7 @@ class _Batch extends WriteBatchPlatform {
       }
     }
     for (final (path, data) in _sets) {
-      if (fs.store.refuses?.call(path, data) ?? false) {
+      if (fs.store.blocks?.call(path, data) ?? false) {
         throw FirebaseException(
             plugin: 'cloud_firestore', code: 'permission-denied');
       }

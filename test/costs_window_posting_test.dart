@@ -70,8 +70,10 @@ InvoiceItem _hotel(String city, {int nights = 10, int rooms = 2}) => hotelLine(
 InvoiceItem _visa(int travellers) => visaLine(
     visaType: 'Umrah', country: 'Saudia', travellers: travellers, feePkr: 1);
 
-/// The real writer over the in-memory database.
-final _writer = FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo);
+/// The real writer over the in-memory database, with no list behind it: it
+/// settles no earlier cost.
+final _writer = FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo,
+    ledger: () => const []);
 
 List<FinTxn> _txns(MemStore store) => [
       for (final e in store.col('finTxns'))
@@ -374,7 +376,7 @@ void main() {
       expect(
           await _say(t),
           allOf(startsWith('Change this cost?'),
-              contains('COST-1 (PKR 240,000) is taken back out')));
+              contains('COST-1 (PKR 240,000) is cancelled')));
       expect(_standing(store), ['COST-2 260000']);
     });
 
@@ -566,7 +568,7 @@ void main() {
         expect(_text(t, 'cost-error'), contains('already in the ledger'));
         expect(_standing(store), ['COST-2 250000']);
         await _catchUp(t, store);
-        expect(await _say(t), contains('COST-2 (PKR 250,000) is taken back'));
+        expect(await _say(t), contains('COST-2 (PKR 250,000) is cancelled'));
         expect(_standing(store), ['COST-3 260000']);
       });
 
@@ -586,12 +588,12 @@ void main() {
     testWidgets('a new bill the ledger refuses leaves the old one standing',
         (t) async {
       await correct(t, 45);
-      store.refuses = (path, data) => path.endsWith('COST-2');
+      store.blocks = (path, data) => path.endsWith('COST-2');
       await _say(t);
       expect(_refs(store), ['COST-1']);
       expect(_standing(store), ['COST-1 240000']);
       expect(_text(t, 'cost-error'), startsWith('Nothing was posted.'));
-      store.refuses = null;
+      store.blocks = null;
       await _say(t);
       expect(_standing(store), ['COST-2 250000']);
     });
@@ -646,7 +648,7 @@ void main() {
       expect(
           await _say(t),
           allOf(startsWith('Change this cost?'),
-              contains('COST-1 (PKR 240,000) is taken back out')));
+              contains('COST-1 (PKR 240,000) is cancelled')));
       expect(_refs(store), ['COST-1', 'COST-1-REV', 'COST-2']);
       expect(_onLines(store), ['COST-2 240000 line 1']);
     });
@@ -663,7 +665,7 @@ void main() {
       await _press(t, 'cost-line-1');
       await _type(t, '250000');
       await _catchUp(t, store);
-      expect(await _say(t), contains('COST-2 (PKR 250,000) is taken back'));
+      expect(await _say(t), contains('COST-2 (PKR 250,000) is cancelled'));
       expect(_onLines(store), ['COST-3 250000 line 2']);
     });
 
