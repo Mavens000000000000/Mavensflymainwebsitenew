@@ -196,7 +196,11 @@ const billLine = (description) => {
  * "Cost pending, Rs 0" to everyone but Accounts.
  */
 function withPosted(costs, bookings, bills, vendorNames) {
+  // A voided reversal brings the cost back. One still waiting for
+  // approval counts as done here: the corrected cost waits beside it, and
+  // the two together would double the booking's cost.
   const reversed = new Set(bills.filter((t) => t.voucher === "journal" &&
+    t.voided !== true &&
     String(t.refNo || "").endsWith("-REV")).map((t) => String(t.refNo)));
   const byInvoice = new Map();
   for (const t of bills) {
@@ -427,6 +431,14 @@ const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
     allocations };
 };
 
+/** The reversals that took a bill out of its vendor's account. A voided
+ * one brings the bill back; one waiting for approval has not taken it out
+ * yet. */
+const reversalsIn = (journals) => new Set(journals.docs
+  .map((d) => d.data() || {})
+  .filter((t) => t.voided !== true && t.approved !== false)
+  .map((t) => String(t.refNo || "")).filter((r) => r.endsWith("-REV")));
+
 async function vendorBills(db, vendorId) {
   const id = text(vendorId, 80);
   if (!id) return [];
@@ -440,9 +452,7 @@ async function vendorBills(db, vendorId) {
     [String((d.data() || {}).number || d.id), d.data() || {}]));
   const vendorName = party.exists
     ? String((party.data() || {}).name || "") : "";
-  const reversedRefs = new Set(journals.docs
-    .map((d) => String((d.data() || {}).refNo || ""))
-    .filter((r) => r.endsWith("-REV")));
+  const reversedRefs = reversalsIn(journals);
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => ({ ...billRow(d, linked.docs, invoices, vendorName,
       reversedRefs), vendorName }))
@@ -468,12 +478,10 @@ async function allBills(db, { vendorId = "", open = false } = {}) {
   const names = new Map(parties.docs.map((d) =>
     [d.id, String((d.data() || {}).name || "")]));
   const withLinks = linked.docs.filter((d) => (d.data() || {}).links);
+  const reversedRefs = reversalsIn(journals);
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => {
       const vendorName = names.get(String((d.data() || {}).partyId || "")) || "";
-      const reversedRefs = new Set(journals.docs
-        .map((x) => String((x.data() || {}).refNo || ""))
-        .filter((r) => r.endsWith("-REV")));
       const r = billRow(d, withLinks, invoices, vendorName, reversedRefs);
       return { ...r, vendorName };
     })

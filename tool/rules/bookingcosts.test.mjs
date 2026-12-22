@@ -488,6 +488,26 @@ console.log('\n5. what a bill says of the line it costed');
   check('a note on the bill is left alone, and is never a passenger',
     / — HCN12345 — 5 rooms @ SAR 94 — Booking MF-BKG-1 — Customer Sample Agency$/.test(noted.description) && noted.passengers === '',
     JSON.stringify(noted));
+
+  // A reversal takes a bill out only while it stands itself.
+  await db.doc('confirmedBookings/BK-R').set({ number: 'BK-R', invoiceNumber: 'INV-R', components: [{ id: 'inv1', kind: 'visa' }] });
+  await db.doc('invoices/INV-R').set({ number: 'INV-R', customerName: 'Sample Agency', items: [{ title: 'Umrah Visa', qty: 1, unitPkr: 45000 }] });
+  await put('INV-R-COST-1', 'Cost of invoice INV-R — Visa — Sample Vendor — Line 1: Umrah Visa', { amountPkr: 40000 });
+  const after = async (reversal) => {
+    if (reversal) await db.doc('finTxns/INV-R-COST-1-REV').set({ voucher: 'journal', partyId: 'V1', refNo: 'INV-R-COST-1-REV', amountPkr: 40000, ...reversal });
+    const pick = (list) => list.find((r) => r.refNo === 'INV-R-COST-1').status;
+    return [pick(await bc.allBills(db)), pick(await bc.vendorBills(db, 'V1')),
+      ((await bc.readAll(db))['BK-R'] || { components: {} }).components.inv1 || 0].join(' | ');
+  };
+  const got = [await after(null), await after({ approved: true, voided: false }), await after({ approved: true, voided: true }),
+    await after({ approved: false, voided: false })];
+  check('no reversal: the bill stands, on the sheet, the vendor\'s list and the booking', got[0] === 'Fully allocated | Fully allocated | 40000', got[0]);
+  check('reversed: it says so and the booking has no cost', got[1] === 'Reversed | Reversed | 0', got[1]);
+  check('the reversal voided: the bill stands again in all three', got[2] === 'Fully allocated | Fully allocated | 40000', got[2]);
+  // The booking keeps reading a waiting reversal as done: its corrected
+  // cost waits beside it, and the two would show as one doubled cost.
+  check('a reversal waiting for approval has not taken the bill out of the vendor\'s account yet',
+    got[3] === 'Fully allocated | Fully allocated | 0', got[3]);
 }
 
 console.log('\n6. the cost of a posted entry changed afterwards');
