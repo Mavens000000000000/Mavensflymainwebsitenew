@@ -733,8 +733,9 @@ class _AdminBookingCrmSectionState
                     id: 'actions',
                     label: 'Actions',
                     text: (_) => '',
-                    width: canDelete ? 96 : 56,
-                    minWidth: 56,
+                    // 56 cut the header to "Acti…".
+                    width: canDelete ? 96 : 72,
+                    minWidth: 72,
                     searchable: false,
                     cell: (context, b) => FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1443,7 +1444,9 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'travel',
       label: 'Travel date',
-      width: 104,
+      // "25 Dec 2026" needs 86; the 4 px keep the whole table on a
+      // 1280 laptop now that the booking number has a width of its own.
+      width: 100,
       // The actual departure day (2026-12-06 sweep: this board had
       // only a days-count, no date — staff could not read WHEN a
       // booking travels without opening it).
@@ -1464,7 +1467,12 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       flex: 3,
       text: (b) => b.customerName.isEmpty ? b.number : b.customerName,
     ),
-    AppColumn(id: 'number', label: 'Booking', flex: 2, text: (b) => b.number),
+    // MF-BKG-261213-123001 is 20 characters and always the same
+    // length: as a flex column it got its share of what was left and
+    // the laptop table showed "MF-BKG-261…". A fixed width, like the
+    // dates beside it.
+    AppColumn(
+        id: 'number', label: 'Booking', width: 150, text: (b) => b.number),
     AppColumn(
       id: 'stage',
       label: 'Status',
@@ -1476,14 +1484,15 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       // gives way (its label ends in an ellipsis) and READY stays whole.
       width: 228,
       text: (b) => b.stage.label,
-      cell: (context, b) => Row(
-        mainAxisSize: MainAxisSize.min,
+      // Two pills side by side cut the first to "CONFI…" in a phone
+      // card's half-width cell; a Wrap puts READY on the next line.
+      cell: (context, b) => Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Flexible(child: stageChip(b.stage)),
-          if (b.isTravelReady) ...[
-            const SizedBox(width: 4),
-            const StatusChip.confirmed('READY'),
-          ],
+          stageChip(b.stage),
+          if (b.isTravelReady) const StatusChip.confirmed('READY'),
         ],
       ),
     ),
@@ -1512,10 +1521,17 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         if (p.isEmpty) {
           return Text('—', style: AppType.bodyDense(color: cc.textTertiary));
         }
-        return Text(
-          p.join(' · '),
-          overflow: TextOverflow.ellipsis,
-          style: AppType.bodyDense(color: cc.error),
+        // What needs doing has to be readable: three lines in a phone
+        // card and two in the table, and the whole of it on hover.
+        final text = p.join(' · ');
+        return Tooltip(
+          message: text,
+          child: Text(
+            text,
+            maxLines: MediaQuery.sizeOf(context).width < 600 ? 3 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodyDense(color: cc.error),
+          ),
         );
       },
     ),
