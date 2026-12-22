@@ -231,10 +231,19 @@ void main() {
       await s.t.tap(find.text('Test Traveller $i').last);
       await s.t.pumpAndSettle();
     }
-    await s.tap('posting-full-agent');
-    await s.t.tap(find.text('Test Agent Two').last);
-    await s.t.pumpAndSettle();
     await s.shot('30-full-screen-list-ticked');
+    // The account shows its own travellers only: the three that are
+    // given to it.
+    Future<void> show(String account) async {
+      await s.tap('posting-full-agent');
+      await s.t.tap(find.text(account).last);
+      await s.t.pumpAndSettle();
+    }
+
+    await show('Test Agent Two');
+    await s.tap('posting-full-allocate');
+    await s.shot('33-full-screen-list-one-account');
+    await show('All accounts — show everyone');
     await s.text('posting-full-search', 'Traveller 1');
     await s.shot('31-full-screen-list-searched');
     await s.tap('posting-full-close');
