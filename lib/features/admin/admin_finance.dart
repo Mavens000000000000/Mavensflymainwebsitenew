@@ -6549,12 +6549,24 @@ class _LedgerDialog extends ConsumerWidget {
     }
     const headers = ['Date', 'Voucher', 'Debit', 'Credit', 'Balance'];
 
+    final balance = Text(_rs(accountDisplayBalance(account, txns)),
+        style: AppType.h3());
     return AlertDialog(
-      title: Row(children: [
-        Expanded(child: Text('${account.name} — Ledger')),
-        Text(_rs(accountDisplayBalance(account, txns)),
-            style: AppType.h3()),
-      ]),
+      // On a phone the name and the balance side by side folded the
+      // name onto four lines: there the balance sits under the name.
+      title: MediaQuery.sizeOf(context).width < 560
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${account.name} — Ledger'),
+                const SizedBox(height: 4),
+                balance,
+              ])
+          : Row(children: [
+              Expanded(child: Text('${account.name} — Ledger')),
+              balance,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 640),
         child: _ReportTable(
@@ -7277,28 +7289,61 @@ class _ReportsTab extends ConsumerWidget {
 }
 
 /// Compact scrollable report table used across statements and reports.
-class _ReportTable extends StatelessWidget {
+class _ReportTable extends StatefulWidget {
   const _ReportTable({required this.headers, required this.rows});
 
   final List<String> headers;
   final List<List<String>> rows;
 
+  /// The widest a column of words may grow before it wraps. A
+  /// voucher narration on one line made the whole table wider than
+  /// its window and pushed the money columns out of sight; a figure
+  /// never reaches this width, so figures still stand on one line.
+  static const double maxWordsWidth = 360;
+
+  @override
+  State<_ReportTable> createState() => _ReportTableState();
+}
+
+class _ReportTableState extends State<_ReportTable> {
+  // One controller for the sideways scroll and its bar, so the bar
+  // is drawn and stays visible: a reader on a phone could not tell
+  // that the columns off the right edge were there at all.
+  final _sideways = ScrollController();
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final headers = widget.headers;
+    final rows = widget.rows;
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
     return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-      child: SingleChildScrollView(
+      child: Scrollbar(
+        controller: _sideways,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+        controller: _sideways,
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
         constraints: BoxConstraints(
             minWidth: box.maxWidth.isFinite ? box.maxWidth : 0),
         child: Table(
         key: const ValueKey('report-table'),
-        defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
+        // No flex: with it every column was raised to a fifth of the
+        // window whatever its words needed, so one wide column of
+        // words pushed Credit and Balance out of sight. Without it
+        // each column is as wide as its words and only the slack is
+        // shared; a table wider than its window scrolls sideways.
+        defaultColumnWidth: const IntrinsicColumnWidth(),
         border: TableBorder(
           horizontalInside:
               BorderSide(color: cc.line.withValues(alpha: .7)),
@@ -7325,17 +7370,21 @@ class _ReportTable extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 6),
-                    child: Text(i < row.length ? row[i] : '',
-                        softWrap: false,
-                        style: AppType.bodySmall(
-                                color: cc.textPrimary)
-                            .copyWith(fontSize: 12, fontFeatures: const [
-                          FontFeature.tabularFigures()
-                        ])),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                          maxWidth: _ReportTable.maxWordsWidth),
+                      child: Text(i < row.length ? row[i] : '',
+                          style: AppType.bodySmall(
+                                  color: cc.textPrimary)
+                              .copyWith(fontSize: 12, fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                    ),
                   ),
               ],
             ),
         ],
+        ),
         ),
         ),
       ),
