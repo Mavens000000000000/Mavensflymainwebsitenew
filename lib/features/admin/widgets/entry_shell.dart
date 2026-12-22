@@ -199,6 +199,8 @@ String cashKind(FinAccount a) {
   return a.id == kCashId || name.contains('cash') ? 'Cash' : 'Bank';
 }
 
+const kCashSearchHint = 'Type a name or account number';
+
 /// The popup row of a cash or bank account. It has no code: its id is
 /// the database's own and says nothing to a person. The account number
 /// kept in its notes finds it too.
@@ -232,6 +234,7 @@ class CashAccountField extends ConsumerWidget {
       key: ValueKey('cash-account-$value-${accounts.length}'),
       label: label,
       hint: 'Choose an account',
+      searchHint: kCashSearchHint,
       icon: Icons.account_balance_outlined,
       value: value,
       addLabel: 'Add a bank or cash account…',

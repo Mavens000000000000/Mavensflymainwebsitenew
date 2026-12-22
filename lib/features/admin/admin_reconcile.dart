@@ -10,7 +10,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
-import 'widgets/entry_shell.dart' show cashOption;
+import 'widgets/entry_shell.dart' show cashOption, kCashSearchHint;
 import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -144,6 +144,7 @@ class _BankReconcileScreenState
               child: SearchPickerField(
                 label: 'Cash / bank account',
                 hint: 'Choose an account',
+                searchHint: kCashSearchHint,
                 icon: Icons.account_balance_outlined,
                 value: _accountId ?? '',
                 options: [for (final a in accounts) cashOption(a)],

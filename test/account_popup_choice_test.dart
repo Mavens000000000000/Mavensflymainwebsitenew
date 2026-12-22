@@ -139,9 +139,11 @@ void main() {
         ('AG-0002', 'A2'),
         ('CU-0002', 'C2'),
         ('VN-0002', 'V2'),
-        // Small letters, and a code pasted with the blanks around it.
+        // Small letters, a code pasted with the blanks around it, and a
+        // code with its name as the closed box shows them.
         ('cu-0001', 'C1'),
         ('  VN-0002 ', 'V2'),
+        ('CU-0002 · Test Person Two', 'C2'),
       ]) {
         await _box(t);
         await _open(t);

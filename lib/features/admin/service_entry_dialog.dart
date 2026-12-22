@@ -857,11 +857,13 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           children: [
             Icon(icon, size: 15, color: cc.accentStrong),
             const SizedBox(width: 8),
-            Text(
-              title,
-              style: AppType.eyebrow(
-                color: cc.textSecondary,
-              ).copyWith(fontSize: 10.5, letterSpacing: 1.4),
+            Expanded(
+              child: Text(
+                title,
+                style: AppType.eyebrow(
+                  color: cc.textSecondary,
+                ).copyWith(fontSize: 10.5, letterSpacing: 1.4),
+              ),
             ),
           ],
         ),
