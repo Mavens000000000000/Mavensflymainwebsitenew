@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
+import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/core/utils/export/xlsx_read.dart';
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
@@ -363,6 +364,79 @@ void main() {
       }
       expect(paper, contains('SAR 470 per person × 2 persons'));
     }
+  });
+
+  testWidgets('the PDF says of a bill what the screen says, every traveller '
+      'by name', (t) async {
+    final docs = [
+      _invoice('E', [
+        _visaForm('Test Traveller One · Passport ZZ1000001 · Male\n'
+            'Test Traveller Two · Passport ZZ1000002 · Female\n'
+            'Test Traveller Three · Passport ZZ1000003 · Male'),
+      ]),
+      _invoice('G', [_transportForm]),
+      _invoice('H', _bookingVisa()),
+      _invoice('A', [_addTravellers('Test Traveller Four', 'ZZ1000004')]),
+    ];
+    final papers = await _statement(
+        t, docs, [for (final d in docs) ...await _costs(d, persons: 3)]);
+    final pdf = _pdf(papers);
+    if (pdf == null) return markTestSkipped('pdftotext is not installed');
+    for (final MapEntry(key: ref, value: details) in _excel(papers).entries) {
+      final [_, service, cost] = details.split('  ·  ');
+      expect(pdf, contains('$service. '), reason: ref);
+      expect(pdf, contains('$cost.'), reason: ref);
+    }
+    expect(pdf, contains('— Test Traveller One, Test Traveller Two, '
+        'Test Traveller Three.'));
+    expect(pdf, isNot(contains('for one traveller')));
+    expect(pdf, isNot(contains('the guests')));
+  });
+
+  test('the sentence of a bill: its service, then his cost', () {
+    (String, String) told(List<String> details) =>
+        statementEntryNarrative(details.join('\n'),
+            voucherLabel: 'Vendor Bill',
+            amount: 72380,
+            partyName: 'ZZ Test Desk');
+    const head = 'Vendor bill MF-INV-E-COST-1 · Against invoice MF-INV-E';
+    const cost = 'Cost: SAR 470 per person × 2 persons = SAR 940 at 77 '
+        '= PKR 72,380';
+    expect(
+        told([
+          head,
+          'Visa — Umrah Visa · Saudi Arabia — Test Traveller One, '
+              'Test Traveller Two',
+          cost,
+        ]),
+        (
+          'Visa',
+          'Visa — Umrah Visa · Saudi Arabia — Test Traveller One, '
+              'Test Traveller Two. $cost.'
+        ));
+    expect(told([head, 'Visa: Umrah visa - Adult x 2', cost]),
+        ('Visa', 'Visa: Umrah visa - Adult x 2. $cost.'));
+    // One bill for two lines of the invoice.
+    expect(
+        told([head, 'Hotel — Sample Hotel, Makkah', 'Visa — Umrah Visa', cost]),
+        (
+          'Hotel · Visa',
+          'Hotel — Sample Hotel, Makkah. Visa — Umrah Visa. $cost.'
+        ));
+    // The invoice is not loaded: the service is the heading, said once.
+    expect(told([head, 'Visa', cost]), ('Visa', '$cost.'));
+    expect(
+        told([
+          'Reversal of vendor bill MF-INV-E-COST-1 · Against invoice MF-INV-E',
+          'Visa',
+          cost,
+        ]),
+        ('Reversal — Visa', '$cost.'));
+    // What staff wrote on a bill of their own stands as it was written, and
+    // an entry with nothing written stays empty.
+    expect(told(['Vendor bill for the December group']).$2,
+        'Vendor bill for the December group.');
+    expect(told(['']), ('Vendor Bill', ''));
   });
 
   testWidgets('a bill whose invoice is not in the loaded list is told from '
