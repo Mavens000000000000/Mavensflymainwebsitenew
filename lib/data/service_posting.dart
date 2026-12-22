@@ -12,7 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
-import 'visa_travel.dart' show TravelSeen, travelSeenJson;
+import 'pricing_basis.dart' show nightsOf;
+import 'visa_travel.dart' show TravelSeen, travelSeenJson, ymdDate;
 
 export 'visa_travel.dart' show TravelSeen;
 
@@ -37,6 +38,53 @@ class PostingField {
   final String type;
   final bool required;
 }
+
+/// The columns of a service's lists, as the server names them: [table]
+/// for the main list and the check of a sheet, [wide] for View More,
+/// [line] for a row's second line in the posting window. Empty from a
+/// server that does not send them yet.
+///
+/// They are not the template's: a longer template must not make a longer
+/// table. `nights` is one of them for a hotel, and is no field (nobody
+/// types it), so it is not in [PostingBoard.fields].
+class PostingColumns {
+  const PostingColumns(
+      {this.table = const [], this.wide = const [], this.line = const []});
+
+  factory PostingColumns.fromJson(Object? v) {
+    final m = v is Map ? v : const {};
+    return PostingColumns(
+        table: listOf(m['table']),
+        wide: listOf(m['wide']),
+        line: listOf(m['line']));
+  }
+
+  static List<PostingField> listOf(Object? v) => [
+        for (final c in (v is List ? v : const []))
+          if (c is Map && '${c['key'] ?? ''}'.isNotEmpty)
+            PostingField('${c['key']}', '${c['label'] ?? c['key']}',
+                '${c['type'] ?? 'text'}', false),
+      ];
+
+  final List<PostingField> table, wide, line;
+}
+
+/// The nights of a hotel stay in the [fields] of a row: check-out less
+/// check-in. The server keeps the same number on the row
+/// (`fields.nights`); it is worked out from the two dates here, so it can
+/// never stand beside dates it does not belong to. Null when a date is
+/// missing or is none, when they are the wrong way round (an error of the
+/// row, not a stay of 0 nights), and for a row that is no hotel stay.
+int? stayNights(Map<String, dynamic> fields) {
+  final from = ymdDate('${fields['checkIn'] ?? ''}');
+  final to = ymdDate('${fields['checkOut'] ?? ''}');
+  return from == null || to == null || to.isBefore(from)
+      ? null
+      : nightsOf(from, to);
+}
+
+/// "4 nights", "1 night".
+String nightsWords(int n) => '$n night${n == 1 ? '' : 's'}';
 
 class PostingAgent {
   const PostingAgent(this.id, this.name, {this.code = ''});
@@ -187,6 +235,10 @@ class PostingRow {
     this.allocatedAt = '',
     this.reasons = const [],
     this.missing = const [],
+    this.notes = const [],
+    this.saleWords = '',
+    this.costWords = '',
+    this.costBill = '',
     this.postError = '',
     this.costVendorId = '',
     this.costVendor = '',
@@ -207,6 +259,20 @@ class PostingRow {
   /// Details still empty (nationality, passport expiry…). A reminder:
   /// posting does not wait on them.
   final List<String> missing;
+
+  /// What the sheet said and the import could not take, in whole
+  /// sentences (`Guests "2 adults" not read; fill in later.`). Shown in
+  /// amber; never a reason to hold the row back.
+  final List<String> notes;
+
+  /// A hotel row's price and its vendor cost with their sums, in the
+  /// server's words ("SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77 =
+  /// PKR 289,520"). '' when there is none, or when it does not come to
+  /// the row's rupees any more.
+  final String saleWords, costWords;
+
+  /// The vendor bill the posting raised, '' for none.
+  final String costBill;
 
   /// Why the last posting attempt failed on the server; '' when none.
   final String postError;
@@ -304,14 +370,21 @@ class PostingRow {
   num get salePkr => (fields['salePkr'] as num?) ?? 0;
   String text(String key) => '${fields[key] ?? ''}';
 
-  /// What the list and the windows show for [key]: its [text], and for
-  /// a visa's two dates the ones tracking reads, wherever they were
-  /// typed.
+  /// What the list and the windows show for [key]: its [text], for a
+  /// visa's two dates the ones tracking reads, wherever they were typed,
+  /// and for a hotel's nights what its two dates come to.
   String shown(String key) => switch (key) {
         'travelDate' when travelDeparture.isNotEmpty => travelDeparture,
         'returnDate' when travelReturn.isNotEmpty => travelReturn,
+        'nights' when isStay => '${nights ?? ''}',
         _ => text(key),
       };
+
+  /// A hotel row: it has a check-in and a check-out. The nights of an
+  /// Umrah package are typed.
+  bool get isStay =>
+      fields.containsKey('checkIn') || fields.containsKey('checkOut');
+  int? get nights => stayNights(fields);
 
   /// This row as a save just left it, to show until the list is read
   /// again.
@@ -360,6 +433,12 @@ class PostingRow {
         allocatedAt: allocatedAt,
         reasons: reasons,
         missing: missing,
+        notes: notes,
+        // A sum is said only of the price it was worked out for: the
+        // list that is read next brings the new one.
+        saleWords: fields.isEmpty && pricedAt == null ? saleWords : '',
+        costWords: fields.isEmpty && cost == null ? costWords : '',
+        costBill: cost == null ? costBill : '',
         postError: postError,
         costVendorId: cost?.vendorId ?? costVendorId,
         costVendor: cost?.vendor ?? costVendor,
@@ -404,6 +483,10 @@ class PostingRow {
       block: '${m['block'] ?? ''}',
       reasons: [for (final e in (m['reasons'] as List? ?? const [])) '$e'],
       missing: [for (final e in (m['missing'] as List? ?? const [])) '$e'],
+      notes: [for (final e in (m['notes'] as List? ?? const [])) '$e'],
+      saleWords: _wordsOf(m['pricing']),
+      costWords: m['cost'] is Map ? _wordsOf(m['cost']['pricing']) : '',
+      costBill: m['cost'] is Map ? '${m['cost']['bill'] ?? ''}' : '',
       postError: '${m['postError'] ?? ''}',
       costVendorId: m['cost'] is Map ? '${m['cost']['vendorId'] ?? ''}' : '',
       costVendor: m['cost'] is Map ? '${m['cost']['vendorName'] ?? ''}' : '',
@@ -498,7 +581,11 @@ class PostingEdit {
 
 class PostingBatch {
   const PostingBatch(this.source, this.by, this.at, this.total, this.valid,
-      this.invalid, this.duplicates);
+      this.invalid, this.duplicates,
+      {this.id = ''});
+
+  /// The number of the import (B…), as the activity list names it.
+  final String id;
   final String source;
   final String by;
   final String at;
@@ -524,7 +611,11 @@ class PostingBoard {
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
+    this.columns = const PostingColumns(),
   });
+
+  /// What the lists of this service show.
+  final PostingColumns columns;
 
   /// Delete (owner, 22 Dec): only the CEO removes traveller rows from
   /// the Posting Center; everyone else can only set a row aside.
@@ -565,31 +656,102 @@ class PostingBoard {
         canImport: canImport,
         canPost: canPost,
         canSetDates: canSetDates,
+        canDelete: canDelete,
         reversals: reversals,
         vendors: vendors,
         customers: customers,
+        columns: columns,
       );
 }
 
 /// One row of a checked sheet, before it is stored.
 class PreviewRow {
   const PreviewRow(this.line, this.fields, this.errors, this.already,
-      this.agentName);
+      this.agentName,
+      {this.notes = const []});
   final int line;
   final Map<String, dynamic> fields;
   final List<String> errors;
   final String already;
   final String agentName;
+
+  /// What looks wrong and stops nothing, in whole sentences.
+  final List<String> notes;
+}
+
+/// The account an agent name of the sheet means.
+class SheetAccount {
+  const SheetAccount(
+      {required this.sheet,
+      required this.key,
+      this.rows = 0,
+      this.agentId = '',
+      this.agentName = '',
+      this.code = '',
+      this.how = '',
+      this.by = '',
+      this.at = ''});
+
+  factory SheetAccount.fromJson(Map<String, dynamic> m) => SheetAccount(
+      sheet: '${m['sheet'] ?? ''}',
+      key: '${m['key'] ?? keyOf('${m['sheet'] ?? ''}')}',
+      rows: _i(m['rows']),
+      agentId: '${m['agentId'] ?? ''}',
+      agentName: '${m['agentName'] ?? ''}',
+      code: '${m['code'] ?? ''}',
+      how: '${m['how'] ?? ''}',
+      by: '${m['by'] ?? ''}',
+      at: '${m['at'] ?? ''}');
+
+  /// How a name of the sheet is asked for and remembered: trimmed, in
+  /// small letters.
+  static String keyOf(String sheet) => sheet.trim().toLowerCase();
+
+  /// The name as the sheet writes it, its [keyOf], and how many rows
+  /// carry it.
+  final String sheet, key;
+  final int rows;
+
+  /// The account; '' when no account is known, or none was chosen.
+  final String agentId, agentName, code;
+
+  /// How it was found: "code", "name", "remembered" (somebody chose it
+  /// for this name before), "chosen" (just now), "none" (just now:
+  /// allocate later), or '' when no account matches the name.
+  final String how;
+
+  /// Who made a remembered choice, and when.
+  final String by, at;
+
+  /// No account matches the name and nobody said what to do about it.
+  bool get unknown => agentId.isEmpty && how != 'none';
 }
 
 class ImportResult {
   const ImportResult(this.total, this.valid, this.invalid, this.duplicates,
-      this.rows);
+      this.rows,
+      {this.accounts = const [],
+      this.unread = const [],
+      this.notes = const [],
+      this.columns = const []});
   final num total;
   final int valid;
   final int invalid;
   final int duplicates;
   final List<PreviewRow> rows;
+
+  /// Every agent name on the sheet with the account it means.
+  final List<SheetAccount> accounts;
+
+  /// The headings of the sheet no column was read from.
+  final List<String> unread;
+
+  /// What the check says about the whole sheet, in whole sentences: how
+  /// its dates were read, an amount that looks like no price.
+  final List<String> notes;
+
+  /// What each row shows; empty from a server that does not say.
+  final List<PostingField> columns;
 }
 
 class PostingDone {
@@ -772,9 +934,15 @@ class StuckRow {
 
 abstract class ServicePostingApi {
   Future<PostingBoard> board(String service);
+
+  /// Checks a sheet and, unless [dryRun], stores it. [accounts]: the
+  /// account somebody chose for an agent name of the sheet
+  /// ([SheetAccount.key]), '' for "No account — allocate later". The
+  /// server remembers them once the sheet is stored, so what it found by
+  /// itself is not sent back as a choice.
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun});
+      {required bool dryRun, Map<String, String> accounts = const {}});
 
   /// Corrects a row that is not posted yet; [fields] are the ones that
   /// changed. [travelSeen]: the dates the window showed when opened.
@@ -889,6 +1057,10 @@ PostingFx? _fxOf(Object? fx) => fx is Map
       )
     : null;
 
+/// The sum of a price the server worked out, in words; '' without one.
+String _wordsOf(Object? pricing) =>
+    pricing is Map ? '${pricing['words'] ?? ''}' : '';
+
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
 
@@ -938,8 +1110,11 @@ class HttpServicePostingApi implements ServicePostingApi {
   }
 
   @override
-  Future<PostingBoard> board(String service) async {
-    final m = await _call('/admin/posting/rows', query: {'service': service});
+  Future<PostingBoard> board(String service) async => boardOf(service,
+      await _call('/admin/posting/rows', query: {'service': service}));
+
+  /// The answer to `/admin/posting/rows`.
+  static PostingBoard boardOf(String service, Map<String, dynamic> m) {
     return PostingBoard(
       service: service,
       fields: [
@@ -970,8 +1145,10 @@ class HttpServicePostingApi implements ServicePostingApi {
         for (final b in (m['batches'] as List? ?? const []))
           PostingBatch('${b['source'] ?? ''}', '${b['byName'] ?? b['by'] ?? ''}',
               '${b['at'] ?? ''}', _i(b['total']), _i(b['valid']),
-              _i(b['invalid']), _i(b['duplicates'])),
+              _i(b['invalid']), _i(b['duplicates']),
+              id: '${b['id'] ?? ''}'),
       ],
+      columns: PostingColumns.fromJson(m['columns']),
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
@@ -992,13 +1169,21 @@ class HttpServicePostingApi implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun, Map<String, String> accounts = const {}}) async {
     final m = await _call('/admin/posting/import', body: {
       'service': service,
       'source': source,
       'table': table,
       'dryRun': dryRun,
+      if (accounts.isNotEmpty) 'accounts': accounts,
     });
+    return importOf(m);
+  }
+
+  /// The answer to `/admin/posting/import`, checked or stored.
+  static ImportResult importOf(Map<String, dynamic> m) {
+    List<String> words(Object? v) =>
+        [for (final e in (v is List ? v : const [])) '$e'];
     final c = Map<String, dynamic>.from(m['count'] as Map? ?? const {});
     return ImportResult(
         _i(c['total']), _i(c['valid']), _i(c['invalid']), _i(c['duplicates']), [
@@ -1006,10 +1191,18 @@ class HttpServicePostingApi implements ServicePostingApi {
         PreviewRow(
             _i(r['line']),
             Map<String, dynamic>.from(r['fields'] as Map? ?? const {}),
-            [for (final e in (r['errors'] as List? ?? const [])) '$e'],
+            words(r['errors']),
             '${r['already'] ?? ''}',
-            '${r['agentName'] ?? ''}'),
-    ]);
+            '${r['agentName'] ?? ''}',
+            notes: words(r['notes'])),
+    ],
+        accounts: [
+          for (final a in (m['accounts'] as List? ?? const []))
+            if (a is Map) SheetAccount.fromJson(Map<String, dynamic>.from(a)),
+        ],
+        unread: words(m['unread']),
+        notes: words(m['notes']),
+        columns: PostingColumns.listOf(m['columns']));
   }
 
   @override

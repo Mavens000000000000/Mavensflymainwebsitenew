@@ -127,7 +127,8 @@ class _FakeApi implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun,
+      Map<String, String> accounts = const {}}) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [
       for (var i = 1; i < table.length; i++)

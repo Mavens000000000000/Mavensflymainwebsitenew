@@ -29,6 +29,7 @@ import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart' show invoicesProvider;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
+import 'posting_check_window.dart';
 import 'posting_dialog.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/profit_gate.dart';
@@ -350,13 +351,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
         backgroundColor: good ? cc.success : null,
       ));
 
-  Future<T?> _run<T>(Future<T> Function() work) async {
+  /// Runs [work] with the buttons locked. A failure is said in the bar
+  /// below, or by [failed].
+  Future<T?> _run<T>(Future<T> Function() work,
+      {void Function(PostingFailure e)? failed}) async {
     if (_busy) return null;
     setState(() => _busy = true);
     try {
       return await work();
     } on PostingFailure catch (e) {
-      if (mounted) _say(e.message);
+      if (mounted) failed == null ? _say(e.message) : failed(e);
       return null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -421,26 +425,43 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say(e.message);
       return;
     }
+    final service = _service, board = _board!;
     final preview = await _run(
-        () => _api.import(_service, file.name, table, dryRun: true));
+        () => _api.import(service, file.name, table, dryRun: true),
+        // Refused as it stands (a column is missing, it is the CEO's
+        // sheet): why is a sentence to read, not one that is gone in
+        // four seconds. No answer says nothing about the file.
+        failed: (e) => e.unanswered
+            ? _say(e.message)
+            : showSheetRefused(context,
+                file: file.name, why: e.message, template: _template));
     if (preview == null || !mounted) return;
-    final go = await showDialog<bool>(
-        context: context,
-        builder: (_) => _PreviewDialog(
-            file: file.name,
-            result: preview,
-            // The template's columns first, then what the check always
-            // showed; empty values are left out of each line anyway.
-            fields: {...keyFields(_board!), ..._board!.fields.take(4)}
-                .toList()));
-    if (go != true || !mounted) return;
-    final done = await _run(
-        () => _api.import(_service, file.name, table, dryRun: false));
-    if (done == null || !mounted) return;
-    _say('${done.valid} imported, ${done.invalid} failed, '
-        '${done.duplicates} already imported.');
-    setState(() => _view = done.valid > 0 ? 'all' : 'failed');
-    await _load(quiet: true);
+    final (:done, :tried) = await showPostingCheck(context,
+        file: file.name,
+        result: preview,
+        board: board,
+        columns: checkColumns(board),
+        send: (accounts, {required dryRun}) => _api.import(
+            service, file.name, table,
+            dryRun: dryRun, accounts: accounts));
+    if (!mounted) return;
+    if (done != null) {
+      // Stored, but on nobody's account: the sheet names an agent no
+      // account matches.
+      final waiting = done.rows
+          .where((r) =>
+              r.errors.isEmpty &&
+              r.already.isEmpty &&
+              r.agentName.isEmpty &&
+              '${r.fields['agent'] ?? ''}'.trim().isNotEmpty)
+          .length;
+      _say('${done.valid} imported, ${done.invalid} failed, '
+          '${done.duplicates} already imported.'
+          '${waiting == 0 ? '' : ' $waiting without an account yet: '
+              'allocate ${waiting == 1 ? 'it' : 'them'} in Step 3.'}');
+      setState(() => _view = done.valid > 0 ? 'all' : 'failed');
+    }
+    if (tried) await _load(quiet: true);
   }
 
   Future<void> _allocate() async {
@@ -1756,9 +1777,54 @@ List<PostingField> keyFields(PostingBoard board) {
   return out;
 }
 
+/// The columns of the main list: the server's, else the template's first
+/// five. The nights of a hotel stand under its check-out.
+@visibleForTesting
+List<PostingField> tableColumns(PostingBoard board) {
+  final sent = board.columns.table;
+  if (sent.isEmpty) return keyFields(board).take(5).toList();
+  return sent.any((f) => f.key == 'checkOut')
+      ? [for (final f in sent) if (f.key != 'nights') f]
+      : sent;
+}
+
+/// The columns of View More, which has the whole screen: the server's
+/// longer list, else those of the main list.
+@visibleForTesting
+List<PostingField> wideColumns(PostingBoard board) =>
+    board.columns.wide.isEmpty ? tableColumns(board) : board.columns.wide;
+
+/// What the check of a sheet shows of each row, unless it says so itself:
+/// the main list's columns; from a server without lists the template's,
+/// then what the check always showed (empty values are left out of each
+/// line anyway).
+List<PostingField> checkColumns(PostingBoard board) =>
+    board.columns.table.isNotEmpty
+        ? board.columns.table
+        : {...keyFields(board), ...board.fields.take(4)}.take(6).toList();
+
+/// The amber badges of what a sheet said and the import could not take:
+/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests".
+/// The whole sentence stands in the tooltip and in the entry's window.
+@visibleForTesting
+List<String> noteBadges(List<String> notes) {
+  final unread = <String>[], other = <String>[];
+  for (final n in notes) {
+    final what = RegExp(r'^(.+?) ".*" not read').firstMatch(n)?.group(1);
+    what == null
+        ? other.add(n.split(RegExp(r'[.;:](\s|$)')).first)
+        : unread.add(what);
+  }
+  return [
+    if (unread.isNotEmpty) 'Not read: ${unread.join(', ')}',
+    ...other,
+  ];
+}
+
 class _Table extends StatelessWidget {
   const _Table({
     required this.board,
+    required this.columns,
     required this.rows,
     required this.picked,
     required this.onTick,
@@ -4284,89 +4350,6 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-class _PreviewDialog extends StatelessWidget {
-  const _PreviewDialog(
-      {required this.file, required this.result, required this.fields});
-  final String file;
-  final ImportResult result;
-  final List<PostingField> fields;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = result;
-    return AlertDialog(
-      title: Text('Check $file'),
-      content: SizedBox(
-        width: 640,
-        height: 420,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-                '${r.total} rows: ${r.valid} valid, ${r.invalid} with '
-                'problems, ${r.duplicates} already imported.',
-                key: const ValueKey('posting-preview-count'),
-                style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text(
-                'Rows with problems are imported as Failed so they can be '
-                'corrected; rows already imported are skipped.',
-                style: AppType.bodySmall(color: cc.textSecondary)),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.builder(
-                itemCount: r.rows.length,
-                itemBuilder: (context, i) {
-                  final x = r.rows[i];
-                  final bad = x.errors.isNotEmpty || x.already.isNotEmpty;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                            bad
-                                ? Icons.error_outline
-                                : Icons.check_circle_outline,
-                            size: 16,
-                            color: bad ? cc.error : cc.success),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                              'Row ${x.line}: ${[
-                                for (final f in fields.take(6))
-                                  '${x.fields[f.key] ?? ''}',
-                              ].where((s) => s.isNotEmpty).join(' · ')}'
-                              '${x.agentName.isEmpty ? '' : ' › ${x.agentName}'}'
-                              '${bad ? '\n${[...x.errors, if (x.already.isNotEmpty) x.already].join(' ')}' : ''}',
-                              style: AppType.bodySmall(
-                                  color: bad ? cc.error : cc.textPrimary)),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
-        FilledButton(
-            key: const ValueKey('posting-preview-import'),
-            autofocus: true,
-            onPressed: r.valid + r.invalid == 0
-                ? null
-                : () => Navigator.pop(context, true),
-            child: Text('Import ${r.valid + r.invalid} rows')),
-      ],
     );
   }
 }
