@@ -160,8 +160,13 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                   'touched follows the built-in default, so a future '
                   'change to that default still reaches you.',
                   style: AppType.bodySmall(color: cc.textTertiary));
-              final buttons = Row(
-                mainAxisSize: MainAxisSize.min,
+              // A Wrap: on the narrowest phones the two buttons do
+              // not fit one line, and a Row would overflow.
+              final buttons = Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.sm,
+                runSpacing: 4,
                 children: [
                   TextButton(
                     onPressed: _events.isEmpty
@@ -169,7 +174,6 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                         : () => setState(_events.clear),
                     child: const Text('Reset all to defaults'),
                   ),
-                  const SizedBox(width: AppSpace.sm),
                   FilledButton.icon(
                     icon: const Icon(Icons.save_outlined, size: 16),
                     label: const Text('Save'),
@@ -219,8 +223,8 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
               kNotifyAudienceLabels[e.audience] ?? e.audience,
               if (e.about.isNotEmpty) e.about,
             ].join(' · '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            // No line cap: this is the only place the description
+            // of an event can be read.
             style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 10.5)),
       ],
