@@ -58,7 +58,12 @@ Future<void> showSheetRefused(BuildContext context,
         {required String file, required String why, VoidCallback? template}) =>
     showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) {
+          // As wide as the window on a phone, one under the other.
+          Widget button(Widget b) => MediaQuery.sizeOf(context).width < 700
+              ? SizedBox(width: double.infinity, height: 44, child: b)
+              : b;
+          return AlertDialog(
               key: const ValueKey('posting-sheet-refused'),
               insetPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -90,19 +95,20 @@ Future<void> showSheetRefused(BuildContext context,
               actionsOverflowButtonSpacing: AppSpace.sm,
               actions: [
                 if (template != null)
-                  OutlinedButton.icon(
+                  button(OutlinedButton.icon(
                       key: const ValueKey('posting-sheet-refused-template'),
                       onPressed: () {
                         Navigator.pop(context);
                         template();
                       },
                       icon: const Icon(Icons.download_outlined, size: 18),
-                      label: const Text('Download the template')),
-                FilledButton(
+                      label: const Text('Download the template'))),
+                button(FilledButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Close')),
+                    child: const Text('Close'))),
               ],
-            ));
+            );
+        });
 
 /// How the check window says a value: a date in words, a count with what
 /// it counts ("4 passengers"), and nothing for a count left blank.
@@ -240,11 +246,13 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     }
   }
 
+  static String _titleOf(SheetAccount a) => 'Account for "${a.sheet}"';
+
   Future<void> _change(SheetAccount a) async {
     final id = await showSearchPicker(context,
         options: _options,
         selected: a.agentId,
-        title: 'Account for "${a.sheet}"',
+        title: _titleOf(a),
         noneLabel: kAllocateLater,
         icon: Icons.business_outlined);
     if (id != null && mounted) await _choose(a.key, id);
@@ -325,29 +333,40 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
   /// The account a name means, or the box to choose it in.
   Widget _account(SheetAccount a) {
     if (a.unknown) {
-      final later = TextButton(
-          key: ValueKey('posting-account-later-${a.key}'),
-          onPressed: _busy ? null : () => _choose(a.key, ''),
-          style: TextButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              foregroundColor: cc.accentStrong),
-          child: const Text(kAllocateLater));
+      final theme = Theme.of(context);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 6),
-        SearchPickerField(
-            key: ValueKey('posting-account-${a.key}'),
-            label: 'Account',
-            hint: 'Choose an account',
-            icon: Icons.business_outlined,
-            value: '',
-            noneLabel: kAllocateLater,
-            errorText:
-                'No account matches this name. Choose one; it will be '
-                'remembered.',
-            options: _options,
-            onChanged: _busy ? null : (id) => _choose(a.key, id)),
-        later,
+        Theme(
+          data: theme.copyWith(
+              inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+                  errorMaxLines: 3,
+                  errorStyle: AppType.bodySmall(color: cc.error)
+                      .copyWith(fontWeight: FontWeight.w600))),
+          child: SearchPickerField(
+              key: ValueKey('posting-account-${a.key}'),
+              label: 'Account',
+              title: _titleOf(a),
+              hint: 'Choose an account',
+              icon: Icons.business_outlined,
+              // Nothing is chosen yet, "No account" neither.
+              value: '?',
+              noneLabel: kAllocateLater,
+              errorText: 'No account matches this name. Choose one; it will '
+                  'be remembered.',
+              options: _options,
+              onChanged: _busy ? null : (id) => _choose(a.key, id)),
+        ),
+        TextButton(
+            key: ValueKey('posting-account-later-${a.key}'),
+            onPressed: _busy ? null : () => _choose(a.key, ''),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                foregroundColor: cc.accentStrong),
+            child: Text(kAllocateLater,
+                style: TextStyle(
+                    decoration: TextDecoration.underline,
+                    decorationColor: cc.accentStrong))),
       ]);
     }
     final none = a.agentId.isEmpty;
@@ -465,17 +484,19 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       );
 
   /// The account behind a row, with its colour; '' when its sheet names
-  /// none, and for a row that is stored already and stays as it is.
+  /// none, and for a row that is stored already and stays as it is. A row
+  /// with a problem is stored on nobody's account, so it says it in grey.
   (String, Color) _accountOf(PreviewRow r) {
     if (r.already.isNotEmpty) return ('', cc.textSecondary);
     final key = SheetAccount.keyOf('${r.fields['agent'] ?? ''}');
     final found = _result.accounts.where((a) => a.key == key).firstOrNull;
     final a = found == null ? null : _now(found);
+    Color ink(Color c) => r.errors.isEmpty ? c : cc.textSecondary;
     if (a == null || a.agentId.isNotEmpty) {
-      return (a?.agentName ?? r.agentName, cc.success);
+      return (a?.agentName ?? r.agentName, ink(cc.success));
     }
     return a.unknown
-        ? ('${a.sheet}: no account yet', cc.warning)
+        ? ('${a.sheet}: no account yet', ink(cc.warning))
         : ('${a.sheet}: allocate later', cc.textSecondary);
   }
 

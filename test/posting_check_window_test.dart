@@ -166,6 +166,12 @@ void main() {
       await t.drag(_key('posting-check-list'), const Offset(0, 2000));
       await t.pumpAndSettle();
       await _tap(t, 'posting-account-demo travels');
+      expect(find.text('Account for "Demo Travels"'), findsOneWidget);
+      // Nothing is ticked yet, "No account" neither.
+      expect(
+          find.descendant(
+              of: _key('picker-option-'), matching: find.byIcon(Icons.check_circle)),
+          findsNothing);
       // The search finds an account by its code.
       await t.enterText(_key('picker-search'), 'AG-0008');
       await t.pumpAndSettle();

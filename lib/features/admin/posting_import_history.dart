@@ -100,6 +100,7 @@ Future<void> showImportHistory(BuildContext context,
                             padding: EdgeInsets.symmetric(horizontal: side),
                             children: [for (final b in batches) line(b)]),
                       ),
+                      Divider(height: 1, color: cc.lineStrong),
                       Padding(
                         padding: EdgeInsets.fromLTRB(side, 10, side, 12),
                         child: Row(children: [

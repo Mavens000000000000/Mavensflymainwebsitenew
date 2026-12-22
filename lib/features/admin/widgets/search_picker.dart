@@ -40,6 +40,7 @@ class SearchPickerField extends StatelessWidget {
       this.noneLabel,
       this.addLabel,
       this.errorText,
+      this.title,
       this.icon = Icons.person_outline});
   final List<PickOption> options;
 
@@ -57,6 +58,9 @@ class SearchPickerField extends StatelessWidget {
   /// it hands back [kPickerAddNew].
   final String? addLabel;
   final String? errorText;
+
+  /// What the popup is headed with; the [label] when it is not said.
+  final String? title;
   final IconData icon;
 
   @override
@@ -69,7 +73,7 @@ class SearchPickerField extends StatelessWidget {
       final picked = await showSearchPicker(context,
           options: options,
           selected: value ?? '',
-          title: label,
+          title: title ?? label,
           noneLabel: noneLabel,
           addLabel: addLabel,
           searchHint: searchHint,
