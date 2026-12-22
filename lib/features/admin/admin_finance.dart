@@ -2259,35 +2259,166 @@ class _VoucherDetailDialog extends ConsumerWidget {
   }
 }
 
+/// Every row a voucher number has in the ledger: from the ledger stream
+/// when a screen is watching it, else asked of the database by number (a
+/// stream nobody listens to never answers). Null when the database could
+/// not be asked. A journal of several lines is one row per line against
+/// Journal Clearing, so one row never tells the whole entry.
+Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
+  if (t.refNo.isEmpty) return [t];
+  final known = ref.read(finTxnsProvider).value;
+  if (known != null) {
+    return [
+      for (final x in known)
+        if (x.refNo == t.refNo && x.voucher == t.voucher) x,
+    ];
+  }
+  try {
+    final got = await FirebaseFirestore.instance
+        .collection('finTxns')
+        .where('refNo', isEqualTo: t.refNo)
+        .where('voucher', isEqualTo: t.voucher.name)
+        .get();
+    return [for (final d in got.docs) FinTxn.fromMap(d.id, d.data())];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The one-row editor is refused for an entry of several lines (22 Dec):
+/// one leg changed in place left the other leg and Journal Clearing out of
+/// balance (an agent's balance moved by 5,000 while the bank's did not).
+/// The door stays, with the reason and the right way: void every line
+/// together, then post the entry again. Release 3 edits a whole entry.
+Future<void> _refuseLegEdit(
+    BuildContext context, WidgetRef ref, FinTxn t, int? lines) {
+  final n = lines == null ? 'several' : '$lines';
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      key: const ValueKey('voucher-edit-refused'),
+      title: Text('${t.refNo} is not edited line by line'),
+      content: Text(
+          'This voucher has $n lines. A posted journal is voided or '
+          'reversed as a whole, never edited line by line (Release 3 '
+          'brings whole-entry editing). To change it, void all its lines '
+          'together and post the entry again.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+        if (!t.voided)
+          TextButton.icon(
+            key: const ValueKey('voucher-edit-refused-void'),
+            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+            label: Text('Void all $n lines', style: TextStyle(color: cc.error)),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _setVoucherVoided(context, ref, t, true);
+            },
+          ),
+      ],
+    ),
+  );
+}
+
 /// Void / un-void with a clear confirm either way. Un-void is the
 /// CEO / Finance Manager's correction (owner, 21 Dec): the entry
-/// comes back exactly as posted and counts everywhere again.
+/// comes back exactly as posted and counts everywhere again. An entry
+/// of several rows (a journal: one row per line) goes as a whole, in
+/// one batch, never one leg (22 Dec): a half-voided journal left 45,000
+/// in Journal Clearing and the books out of balance.
 Future<void> _setVoucherVoided(
     BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+  final rows = await _rowsOfNumber(ref, t);
+  if (!context.mounted) return;
+  if (rows == null && t.voucher == VoucherType.journal) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        content: Text('Could not read the other lines of ${t.refNo}. A '
+            'journal is ${voided ? 'voided' : 'un-voided'} as a whole, '
+            'never one line. Try again in a moment.')));
+    return;
+  }
+  var targets = [
+    for (final x in rows ?? [t])
+      if (x.voided != voided) x,
+  ];
+  if (targets.isEmpty) targets = [t];
+  final several = targets.length > 1;
+  // A journal carries each line once, against Journal Clearing: its total
+  // is one side of the entry, not both.
+  final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
+  final total =
+      several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
   final ok = await confirmDialog(context,
       title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
-      message: voided
-          ? '${_rs(t.amountPkr)} will be excluded from every balance, '
-              'statement and report, but stays visible for the audit '
-              'trail. Entries are voided, never deleted.'
-          : '${_rs(t.amountPkr)} will count again in every balance, '
-              'statement and report, exactly as originally posted.',
+      message: (several
+              ? 'This voucher has ${targets.length} lines; they are '
+                  '${voided ? 'voided' : 'brought back'} together, never '
+                  'one leg. '
+              : '') +
+          (voided
+              ? '${_rs(total)} will be excluded from every balance, '
+                  'statement and report, but stays visible for the audit '
+                  'trail. Entries are voided, never deleted.'
+              : '${_rs(total)} will count again in every balance, '
+                  'statement and report, exactly as originally posted.'),
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
   if (!ok || !context.mounted) return;
+  final said = 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}';
+  if (!several) {
+    await runGuarded(
+        context,
+        () => ref.read(adminRepoProvider).saveDoc(
+            'finTxns', targets.single.id, {'voided': voided},
+            logAs: said),
+        success:
+            'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
+    return;
+  }
   await runGuarded(
       context,
-      () => ref.read(adminRepoProvider).saveDoc(
-          'finTxns', t.id, {'voided': voided},
-          logAs: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}'),
-      success:
-          'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
+      () async {
+        // ONE batch: every line lands together, or none does.
+        final db = FirebaseFirestore.instance;
+        final batch = db.batch();
+        for (final x in targets) {
+          batch.update(db.collection('finTxns').doc(x.id), {'voided': voided});
+        }
+        await batch.commit();
+        try {
+          await ref.read(adminRepoProvider).logChange(
+              action: 'save', summary: '$said (${targets.length} lines)');
+        } catch (_) {
+          // The change is in the ledger; the note is best effort, as it is
+          // for every other save.
+        }
+      },
+      success: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live '
+          'again'} (${targets.length} lines).');
 }
 
 /// CEO / Finance Manager correction of a hand-posted entry: date,
-/// narration, amount. A sale/receipt is edited on its document.
+/// narration, amount. A sale/receipt is edited on its document. An
+/// entry of several rows is never edited one row at a time (22 Dec):
+/// the door refuses with the reason and the right way.
 Future<void> _editVoucherEntry(
     BuildContext context, WidgetRef ref, FinTxn t) async {
+  final rows = await _rowsOfNumber(ref, t);
+  if (!context.mounted) return;
+  final live = [
+    for (final x in rows ?? const <FinTxn>[])
+      if (!x.voided) x,
+  ];
+  // A journal always has at least two rows; when the database could not
+  // be asked, the one-row editor still does not open on one.
+  if (live.length > 1 || (rows == null && t.voucher == VoucherType.journal)) {
+    await _refuseLegEdit(context, ref, t, rows == null ? null : live.length);
+    return;
+  }
   final narration = TextEditingController(text: t.description);
   final amount = TextEditingController(text: '${t.amountPkr.round()}');
   var date = t.date;

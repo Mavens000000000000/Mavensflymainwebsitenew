@@ -150,6 +150,38 @@ bool journalBalanced(List<JournalLineSpec> lines) {
   return dr > 0 && money2(dr) == money2(cr);
 }
 
+/// The database's own check of a saved pair, with the same arithmetic
+/// as its rule (firestore.rules, fxAgrees): the rupees lie within one
+/// rupee of the foreign amount times the rate, and both are above zero.
+/// The database refuses a pair that fails under the same error as a
+/// closed month or a missing right, which names nothing, so the screens
+/// test it here first and name the line.
+bool fxAgrees(num amountPkr, num amountFx, num fxRate) =>
+    amountFx > 0 &&
+    fxRate > 0 &&
+    amountPkr >= amountFx * fxRate - 1 &&
+    amountPkr <= amountFx * fxRate + 1;
+
+/// The first row of a journal the database would refuse for its saved
+/// pair, and why, in the operator's words; null when every row agrees.
+/// A whole-rupee amount shown in a foreign currency is read back as a
+/// two-decimal amount times the rate, which at a high rate (USD at 278.5)
+/// can land more than a rupee away from the rupees typed.
+({int line, String message})? journalFxFault(List<FinTxn> rows) {
+  for (final (i, r) in rows.indexed) {
+    if (r.currency == 'PKR' || fxAgrees(r.amountPkr, r.amountFx, r.fxRate)) {
+      continue;
+    }
+    return (
+      line: i + 1,
+      message: 'Line ${i + 1}: PKR ${MoneyFormat().format(r.amountPkr)} at '
+          '${fxRateText(r.fxRate)} cannot be written as a two-decimal '
+          '${r.currency} amount; round the rupees or the rate.',
+    );
+  }
+  return null;
+}
+
 /// The ledger rows one journal voucher writes: one FinTxn per line
 /// against Journal Clearing, partyId on control lines, narration +
 /// party + sub-head + reference in the description every statement
@@ -221,7 +253,7 @@ List<FinTxn> buildJournalTxns({
           if (currency == 'PKR' && savedFx(l).currency != 'PKR')
             'PKR ${MoneyFormat().format(l.amount)} = '
                 '${savedFx(l).currency} ${MoneyFormat().format(savedFx(l).fx)} '
-                'at ROE ${savedFx(l).rate}',
+                'at ROE ${fxRateText(savedFx(l).rate)}',
           if (reference.trim().isNotEmpty) 'Ref ${reference.trim()}',
           '(compound $refNo)',
         ].join(' — '),
@@ -826,6 +858,27 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final cur = _cur, rate = _rate, roe = _roe.text.trim();
     final date = _date, day = _fxDay, lines = _specs(parties);
     final ownRate = cur != 'PKR' && _rateChanged;
+    // The database tests every saved pair (rupees within a rupee of the
+    // foreign amount times the rate) and refuses the whole batch under a
+    // permissions error that names nothing. The same test runs here first
+    // and names the line, before anyone is asked to confirm.
+    final fault = journalFxFault(buildJournalTxns(
+      lines: lines,
+      clearingId: 'journal_clearing',
+      date: date,
+      narration: _description.text,
+      refNo: '',
+      currency: cur,
+      rate: rate,
+      approved: false,
+      createdBy: '',
+    ));
+    if (fault != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('Nothing was posted. ${fault.message}')));
+      return;
+    }
     _asking = true;
     final sure = await confirmDialog(context,
         title: 'Post this journal voucher?',
@@ -844,6 +897,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     // Handed to the database: from there on an error alone does not say
     // that nothing is in the ledger.
     var sent = false;
+    // The rows as written, kept for the refusal's words.
+    var rows = const <FinTxn>[];
     try {
       final db = FirebaseFirestore.instance;
       final txns = db.collection('finTxns');
@@ -871,7 +926,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   'directly.',
             ).toMap());
       }
-      final rows = buildJournalTxns(
+      rows = buildJournalTxns(
         lines: lines,
         clearingId: clearingId,
         date: date,
@@ -985,18 +1040,26 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     } catch (e) {
       if (sent) _unsure = !journalRefused(e);
       if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        // The rules refuse a saved pair they cannot reconcile under the
+        // same error as a closed month or a missing right: the pairs are
+        // tested here first, so the line is named when it is the cause.
+        final fault = denied ? journalFxFault(rows) : null;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: cc.error,
             content: Text(_unsure
                 ? 'We could not confirm this entry. Press Post again: it '
                     'will not be entered twice.'
-                : e.toString().contains('permission-denied')
-                    // The database does not say which of the two it was.
-                    ? 'Nothing was posted. Either '
-                        '${DateFormat('MMMM yyyy').format(date)} is closed '
-                        'for new entries, or your login may not post. Change '
-                        'the date, or ask your Accounts Admin.'
-                    : 'Journal failed — nothing was posted: $e')));
+                : fault != null
+                    ? 'Nothing was posted. ${fault.message}'
+                    : denied
+                        // The database does not say which of the two it was.
+                        ? 'Nothing was posted. Either '
+                            '${DateFormat('MMMM yyyy').format(date)} is '
+                            'closed for new entries, or your login may not '
+                            'post. Change the date, or ask your Accounts '
+                            'Admin.'
+                        : 'Journal failed — nothing was posted: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1925,8 +1988,11 @@ class JournalPostedCard extends StatelessWidget {
                   key: const ValueKey('journal-chain-edit'),
                   onPressed:
                       shown == null ? null : () => onEdit(shown.ref),
-                  icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('Open / edit this voucher'),
+                  // It opens the entry window. A posted journal is voided
+                  // or reversed as a whole, never edited line by line, so
+                  // the button does not promise an edit.
+                  icon: const Icon(Icons.open_in_new, size: 17),
+                  label: const Text('Open this voucher'),
                 ),
                 FilledButton.icon(
                   key: const ValueKey('journal-add-another'),

@@ -75,6 +75,9 @@ num? fxFromPkr(num? pkr, num? rate, {int decimals = 2}) {
 String fxAmountText(num v) =>
     v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
 
+/// A rate as people write it: 77, 77.5, 278.5 — never "77.0".
+String fxRateText(num r) => r == r.roundToDouble() ? '${r.round()}' : '$r';
+
 /// Whether a typed [rate] needs a reason on record. Only a rate that
 /// truly differs from the daily one does: the daily rate itself, and
 /// a rate typed when there is no daily rate to differ from, post
