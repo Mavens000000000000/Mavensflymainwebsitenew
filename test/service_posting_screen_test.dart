@@ -491,6 +491,63 @@ void main() {
     expect(find.text('Ready for posting 0'), findsOneWidget);
   });
 
+  // Audit 29, posting-E2: ticks stayed on rows that had left the view,
+  // and the next Allocate moved those travellers to the next agent too.
+  testWidgets('a row that Allocate takes out of sight keeps no tick',
+      (t) async {
+    final api = await _pump(t, [...rows, _row('5', 'Hina Noor')]);
+    Future<void> allocateTo(String agent) async {
+      await t.tap(find.byKey(const ValueKey('posting-agent')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(agent).last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-allocate')));
+      await t.pumpAndSettle();
+    }
+
+    await t.tap(find.byKey(const ValueKey('posting-view-unallocated')));
+    await t.pump();
+    await t.tap(find.text('Sara Raza'));
+    await t.tap(find.text('Bilal Khan'));
+    await t.pump();
+    await allocateTo('Al Noor Travels');
+    expect(api.calls.last, 'allocate 2,3 AG1 reject=false');
+    expect(find.text('Sara Raza'), findsNothing);
+    expect(find.text('0 ticked · PKR 0'), findsOneWidget);
+    await t.tap(find.text('Hina Noor'));
+    await t.pump();
+    await allocateTo('Gill Travel');
+    expect(api.calls.last, 'allocate 5 AG2 reject=false');
+  });
+
+  testWidgets('rows of another account move only on a yes, and what is on '
+      'show stays ticked', (t) async {
+    final api = await _pump(t, rows);
+    await t.tap(find.text('Ali Raza'));
+    await t.tap(find.text('Sara Raza'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('posting-agent')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gill Travel').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-allocate')));
+    await t.pumpAndSettle();
+    expect(
+        find.text('1 of the 2 ticked rows already stands with Al Noor '
+            'Travels. Move it to Gill Travel too?'),
+        findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(api.calls.where((c) => c.startsWith('allocate')), isEmpty);
+    await t.tap(find.byKey(const ValueKey('posting-allocate')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Move'));
+    await t.pumpAndSettle();
+    expect(api.calls, contains('allocate 1,2 AG2 reject=false'));
+    // Allocate, then Post or Add costing, is one chain of work.
+    expect(find.textContaining('2 ticked'), findsOneWidget);
+  });
+
   testWidgets('a row that is not ready stops the posting with its reason',
       (t) async {
     final api = await _pump(t, rows);
