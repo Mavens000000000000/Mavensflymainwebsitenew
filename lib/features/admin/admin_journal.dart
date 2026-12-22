@@ -16,7 +16,7 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
-import 'admin_finance.dart' show showPartyDialog;
+import 'admin_finance.dart' show showPartyDialog, showVoucherDetail;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -52,6 +52,14 @@ typedef JournalLineSpec = ({
   String? partyId,
   bool debit,
   num amount,
+
+  /// PKR entry only (owner, 22 Dec): also show this line in a
+  /// foreign currency at this rate of exchange (PKR per 1 unit).
+  /// 'PKR' = rupees only. The amount stays the actual rupees; the
+  /// foreign figure is PKR / ROE, saved with the entry so the
+  /// statement comes out in either currency.
+  String showCurrency,
+  double showRate,
 });
 
 
@@ -132,6 +140,7 @@ bool journalBalanced(List<JournalLineSpec> lines) {
   num dr = 0, cr = 0;
   for (final l in lines) {
     if (l.amount <= 0 || l.accountId.isEmpty) return false;
+    if (l.showCurrency != 'PKR' && l.showRate <= 0) return false;
     if (journalNeedsParty(l.accountId) &&
         (l.partyId == null || l.partyId!.isEmpty)) {
       return false;
@@ -146,7 +155,10 @@ bool journalBalanced(List<JournalLineSpec> lines) {
 /// party + sub-head + reference in the description every statement
 /// shows. Foreign-currency lines keep currency/rate/amount; rupees
 /// are authoritative and a rounding paisa lands on the lighter side
-/// so the entry balances in rupees too.
+/// so the entry balances in rupees too. A PKR line the operator also
+/// shows in a foreign currency keeps its actual rupees untouched
+/// and saves currency/ROE/foreign amount (PKR / ROE) beside them,
+/// so the same entry reads in rupees or in riyals on a statement.
 List<FinTxn> buildJournalTxns({
   required List<JournalLineSpec> lines,
   required String clearingId,
@@ -173,6 +185,22 @@ List<FinTxn> buildJournalTxns({
     final i = lines.lastIndexWhere((l) => l.debit == (dr < cr));
     if (i >= 0) pkr[i] = money2(pkr[i] + (dr - cr).abs());
   }
+  // Per line, what is saved beside the rupees: a foreign-currency
+  // entry as before, or a PKR line also shown in a foreign currency.
+  ({String currency, double rate, num fx}) savedFx(JournalLineSpec l) {
+    if (currency != 'PKR') {
+      return (currency: currency, rate: rate, fx: l.amount);
+    }
+    if (l.showCurrency != 'PKR' && l.showRate > 0) {
+      return (
+        currency: l.showCurrency,
+        rate: l.showRate,
+        fx: fxFromPkr(l.amount, l.showRate) ?? 0,
+      );
+    }
+    return (currency: 'PKR', rate: 1, fx: 0);
+  }
+
   return [
     for (final (i, l) in lines.indexed)
       FinTxn(
@@ -182,14 +210,18 @@ List<FinTxn> buildJournalTxns({
         creditAccountId: l.debit ? clearingId : l.accountId,
         amountPkr: pkr[i],
         partyId: l.partyId,
-        currency: currency,
-        fxRate: currency == 'PKR' ? 1 : rate,
-        amountFx: currency == 'PKR' ? 0 : l.amount,
+        currency: savedFx(l).currency,
+        fxRate: savedFx(l).rate,
+        amountFx: savedFx(l).fx,
         description: [
           narration.trim(),
           if (l.partyId != null && (partyNames[l.partyId] ?? '').isNotEmpty)
             '${partyNames[l.partyId]}'
                 '${(accountNames[l.accountId] ?? '').isEmpty ? '' : ' (${accountNames[l.accountId]})'}',
+          if (currency == 'PKR' && savedFx(l).currency != 'PKR')
+            'PKR ${MoneyFormat().format(l.amount)} = '
+                '${savedFx(l).currency} ${MoneyFormat().format(savedFx(l).fx)} '
+                'at ROE ${savedFx(l).rate}',
           if (reference.trim().isNotEmpty) 'Ref ${reference.trim()}',
           '(compound $refNo)',
         ].join(' — '),
@@ -215,7 +247,18 @@ class _JLine {
   String? detail;
   bool debit = true;
   final amount = TextEditingController();
-  void dispose() => amount.dispose();
+
+  /// Also show this PKR line in this currency at [roe] (owner,
+  /// 22 Dec). 'PKR' = rupees only.
+  String showCur = 'PKR';
+  final roe = TextEditingController();
+  double get showRate =>
+      showCur == 'PKR' ? 1 : (parseRateInput(roe.text).value ?? 0);
+  num? get showFx => fxFromPkr(value, showRate);
+  void dispose() {
+    amount.dispose();
+    roe.dispose();
+  }
 
   /// The one shared money parser. An unusable amount reads as 0,
   /// which keeps the entry unbalanced and Post disabled, while the
@@ -239,6 +282,34 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   final List<_JLine> _lines = [_JLine(), _JLine()..debit = false];
   bool _saving = false;
   String? _savedRef;
+
+  /// Vouchers posted in this sitting, oldest first (owner, 22 Dec):
+  /// the posted card walks Back/Forward through them, any of them
+  /// opens for edit, and Add another keeps the chain going.
+  final List<PostedVoucher> _postedChain = [];
+  int _chainIndex = -1;
+
+  void _rememberPosted(String ref, List<Party> parties,
+      Map<String, String> accountNames) {
+    if (_postedChain.any((v) => v.ref == ref)) {
+      _chainIndex = _postedChain.indexWhere((v) => v.ref == ref);
+      return;
+    }
+    String words(_JLine l) {
+      final party = _partyOf(l, parties);
+      final where =
+          party?.name ?? l.label ?? accountNames[l.accountId] ?? '';
+      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}';
+    }
+
+    _postedChain.add((
+      ref: ref,
+      narration: _description.text.trim(),
+      lines: [for (final l in _lines) words(l)],
+      total: _rs(_drTotal),
+    ));
+    _chainIndex = _postedChain.length - 1;
+  }
   String? _attachmentData;
   String _attachmentName = '';
 
@@ -303,8 +374,31 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             partyId: l.partyId,
             debit: l.debit,
             amount: l.value,
+            showCurrency: _cur == 'PKR' ? l.showCur : 'PKR',
+            showRate: _cur == 'PKR' ? l.showRate : 1,
           ),
       ];
+
+  /// Pick a line's show-in currency; the daily ROE fills in when
+  /// there is one, the operator can type over it.
+  Future<void> _pickShowCurrency(_JLine l, String c) async {
+    setState(() {
+      l.showCur = c;
+      l.roe.text = '';
+    });
+    if (c == 'PKR') return;
+    try {
+      final stamp = await ref
+          .read(fxApiProvider)
+          .rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
+      if (!mounted || l.showCur != c || l.roe.text.isNotEmpty) return;
+      if (!stamp.missing && stamp.value > 0) {
+        setState(() => l.roe.text = stamp.rate);
+      }
+    } catch (_) {
+      // No daily rate: the operator types the ROE.
+    }
+  }
 
   bool _isBalanced(List<Party> parties) =>
       _rate > 0 && journalBalanced(_specs(parties));
@@ -545,7 +639,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           l.label ??
           accountNames[l.accountId] ??
           '';
-      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}';
+      final fx = _cur == 'PKR' && l.showCur != 'PKR' && l.showFx != null
+          ? ' = ${l.showCur} ${MoneyFormat().format(l.showFx!)} '
+              'at ROE ${l.roe.text.trim()}'
+          : '';
+      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}$fx';
     }
 
     final sure = await confirmDialog(context,
@@ -563,7 +661,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       final refNo = _refNo ??= docNumber('JV', on: _date);
       final db = FirebaseFirestore.instance;
       if (await ledgerRefExists(db, refNo, VoucherType.journal)) {
-        setState(() => _savedRef = refNo);
+        setState(() {
+          _rememberPosted(refNo, parties, accountNames);
+          _savedRef = refNo;
+        });
         return;
       }
       final canApprove = ref.read(finPermsProvider).can('approve');
@@ -614,7 +715,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         postCommitNote = 'Journal $refNo posted. The audit note '
             'could not be saved — do not post it again.';
       }
-      setState(() => _savedRef = refNo);
+      setState(() {
+        _rememberPosted(refNo, parties, accountNames);
+        _savedRef = refNo;
+      });
       if (postCommitNote != null && mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(postCommitNote)));
@@ -668,37 +772,28 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final balanced = _isBalanced(parties);
 
     if (_savedRef != null) {
-      return Center(
-        child: Container(
-          padding: const EdgeInsets.all(AppSpace.md),
-          decoration: BoxDecoration(
-            color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: cc.line),
-            boxShadow: AppShadows.e1,
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.check_circle, size: 52, color: cc.success),
-            const SizedBox(height: AppSpace.md),
-            Text('Journal $_savedRef posted',
-                style: AppType.h2().copyWith(fontSize: 22)),
-            const SizedBox(height: 6),
-            Text('${_lines.length} lines · ${_rs(_drTotal)} balanced',
-                style: AppType.body()),
-            const SizedBox(height: AppSpace.lg),
-            FilledButton.icon(
-              onPressed: _reset,
-              style: FilledButton.styleFrom(
-                  backgroundColor: cc.ink800,
-                  foregroundColor: cc.onAccent),
-              icon: const Icon(Icons.add, size: 17),
-              label: const Text('New journal voucher'),
-            ),
-          ]),
-        ),
+      return JournalPostedCard(
+        chain: _postedChain,
+        index: _chainIndex,
+        fallbackRef: _savedRef!,
+        fallbackSummary: '${_lines.length} lines · ${_rs(_drTotal)} balanced',
+        onBack: () => setState(() => _chainIndex--),
+        onForward: () => setState(() => _chainIndex++),
+        onAddAnother: _reset,
+        onEdit: (refNo) {
+          final txns =
+              ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+          final txn = txns.where((t) => t.refNo == refNo).firstOrNull;
+          if (txn == null) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content:
+                    Text('Still loading — try again in a moment.')));
+            return;
+          }
+          showVoucherDetail(context, txn);
+        },
       );
     }
-
     final narrated = _description.text.trim().isNotEmpty;
     final allAccounts = _lines.every((l) => l.accountId != null);
     final allParties = _lines.every((l) =>
@@ -887,6 +982,78 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 .copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
       );
       final fields = accountField(i, l);
+      // PKR amounts, also shown in a foreign currency (owner,
+      // 22 Dec): pick the currency, write the ROE, the foreign
+      // amount comes by itself — PKR / ROE — beside the actual
+      // rupees. The entry still balances in PKR.
+      final fxRow = _cur != 'PKR'
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 10, left: 38),
+              child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 170,
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey('journal-show-cur-$i'),
+                        initialValue: l.showCur,
+                        decoration: const InputDecoration(
+                            labelText: 'Also show in', isDense: true),
+                        items: [
+                          for (final c in <String>{
+                            'PKR', 'SAR', 'USD', 'AED',
+                            for (final c in ref
+                                    .watch(fxCurrenciesProvider)
+                                    .value ??
+                                const <FxCurrency>[])
+                              if (c.active) c.code,
+                          })
+                            DropdownMenuItem(
+                                value: c,
+                                child: Text(
+                                    c == 'PKR' ? 'PKR only' : c)),
+                        ],
+                        onChanged: (v) =>
+                            _pickShowCurrency(l, v ?? 'PKR'),
+                      ),
+                    ),
+                    if (l.showCur != 'PKR') ...[
+                      SizedBox(
+                        width: 190,
+                        child: TextField(
+                          key: ValueKey('journal-show-roe-$i'),
+                          controller: l.roe,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(
+                                  decimal: true),
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: 'ROE (PKR per 1 ${l.showCur})',
+                            errorText: parseRateInput(l.roe.text).error ??
+                                (l.showRate > 0
+                                    ? null
+                                    : 'Write the ROE'),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        l.showFx == null
+                            ? 'PKR amount / ROE = ${l.showCur} amount'
+                            : '= ${l.showCur} '
+                                '${MoneyFormat().format(l.showFx!)}'
+                                '  ·  PKR '
+                                '${MoneyFormat().format(l.value)} actual',
+                        key: ValueKey('journal-show-fx-$i'),
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ]),
+            );
       return Container(
         key: ValueKey('journal-line-$i'),
         decoration: BoxDecoration(
@@ -897,7 +1064,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           ),
         ),
         padding: const EdgeInsets.fromLTRB(13, 12, 8, 12),
-        child: wide
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              wide
             ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(
                     padding: const EdgeInsets.only(top: 28), child: number),
@@ -925,6 +1095,8 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   amount,
                 ],
               ),
+              ?fxRow,
+            ]),
       );
     }
 
@@ -963,6 +1135,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         check('An account on every line', allAccounts),
         check('An amount on every line', allAmounts),
         check('Debits equal credits', equal),
+        if (_cur == 'PKR' &&
+            _lines.any((l) => l.showCur != 'PKR'))
+          check(
+              'ROE written on every foreign-currency line',
+              _lines.every(
+                  (l) => l.showCur == 'PKR' || l.showRate > 0)),
         Divider(height: 24, color: cc.line),
         figure('Total debits', _drTotal),
         figure('Total credits', _crTotal),
@@ -1024,7 +1202,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                           key: const ValueKey('journal-currency'),
                           initialValue: _cur,
                           decoration: const InputDecoration(
-                              labelText: 'Currency', isDense: true),
+                              labelText: 'Amounts in', isDense: true),
                           items: [
                             for (final c in <String>{
                               'PKR', 'SAR', 'USD', 'AED',
@@ -1199,6 +1377,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             ? 'PICK AN ACCOUNT ON EVERY LINE'
                             : !allParties
                                 ? 'PICK AN ACCOUNT ON EVERY LINE'
+                                : _cur == 'PKR' &&
+                                    _lines.any((l) =>
+                                        l.showCur != 'PKR' &&
+                                        l.showRate <= 0)
+                                ? 'WRITE THE ROE'
                                 : _drTotal == _crTotal
                                     ? 'EVERY LINE NEEDS AN AMOUNT'
                                     : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}');
@@ -1270,6 +1453,124 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 fontSize: 14,
                 fontFeatures: const [FontFeature.tabularFigures()])),
       ],
+    );
+  }
+}
+
+
+/// One voucher posted this sitting, as the posted card shows it.
+typedef PostedVoucher = ({
+  String ref,
+  String narration,
+  List<String> lines,
+  String total,
+});
+
+/// Posted popup card (owner, 22 Dec): Add another voucher keeps
+/// the chain going (third, fourth…), Back/Forward walk the
+/// vouchers posted this sitting, and any of them opens for edit.
+class JournalPostedCard extends StatelessWidget {
+  const JournalPostedCard({
+    super.key,
+    required this.chain,
+    required this.index,
+    required this.fallbackRef,
+    required this.fallbackSummary,
+    required this.onBack,
+    required this.onForward,
+    required this.onAddAnother,
+    required this.onEdit,
+  });
+
+  final List<PostedVoucher> chain;
+  final int index;
+  final String fallbackRef;
+  final String fallbackSummary;
+  final VoidCallback onBack;
+  final VoidCallback onForward;
+  final VoidCallback onAddAnother;
+  final void Function(String ref) onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = chain.isEmpty ? -1 : index.clamp(0, chain.length - 1);
+    final shown = at < 0 ? null : chain[at];
+    return Center(
+      child: SingleChildScrollView(
+        child: Container(
+          key: const ValueKey('journal-posted-card'),
+          constraints: const BoxConstraints(maxWidth: 560),
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            boxShadow: AppShadows.e1,
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.check_circle, size: 52, color: cc.success),
+            const SizedBox(height: AppSpace.md),
+            Text('Journal ${shown?.ref ?? fallbackRef} posted',
+                style: AppType.h2().copyWith(fontSize: 22)),
+            const SizedBox(height: 6),
+            Text(
+                shown == null
+                    ? fallbackSummary
+                    : '${shown.lines.length} lines · ${shown.total} balanced'
+                        '${chain.length > 1 ? ' · voucher ${at + 1} of ${chain.length} this sitting' : ''}',
+                style: AppType.body()),
+            if (shown != null && shown.narration.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(shown.narration,
+                  textAlign: TextAlign.center, style: AppType.bodySmall()),
+            ],
+            if (shown != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              for (final line in shown.lines)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(line, style: AppType.bodySmall()),
+                ),
+            ],
+            const SizedBox(height: AppSpace.lg),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('journal-chain-back'),
+                  onPressed: at > 0 ? onBack : null,
+                  icon: const Icon(Icons.arrow_back, size: 17),
+                  label: const Text('Back'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('journal-chain-forward'),
+                  onPressed: at < chain.length - 1 ? onForward : null,
+                  icon: const Icon(Icons.arrow_forward, size: 17),
+                  label: const Text('Forward'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('journal-chain-edit'),
+                  onPressed:
+                      shown == null ? null : () => onEdit(shown.ref),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Open / edit this voucher'),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('journal-add-another'),
+                  onPressed: onAddAnother,
+                  style: FilledButton.styleFrom(
+                      backgroundColor: cc.ink800,
+                      foregroundColor: cc.onAccent),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('Add another voucher'),
+                ),
+              ],
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
