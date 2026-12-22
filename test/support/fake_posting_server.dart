@@ -21,7 +21,9 @@ PostingRow visaRow(String id, String name,
         bool aside = false,
         PostingFx? pricedAt,
         String description = '',
-        num cost = 0}) =>
+        num cost = 0,
+        PostingFx? costFx,
+        String linkCheck = ''}) =>
     PostingRow(
       id: id,
       line: int.parse(id),
@@ -57,6 +59,8 @@ PostingRow visaRow(String id, String name,
       costVendorId: cost > 0 ? 'V1' : '',
       costVendor: cost > 0 ? 'Test Vendor One' : '',
       costPkr: cost,
+      costFx: costFx,
+      linkCheck: linkCheck,
       pricedAt: pricedAt,
       description: description,
       reversals: back
@@ -80,6 +84,7 @@ const kTestAccounts = {
   'AG1': 'Test Agent One',
   'AG2': 'Test Agent Two',
 };
+const kTestVendors = {'V1': 'Test Vendor One', 'V2': 'Test Vendor Two'};
 
 /// The server, as far as these windows need it: it keeps what it is
 /// sent, and a date sent back as it was shown changes nothing.
@@ -122,6 +127,10 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
   /// The rows of the other service, when a test opens one.
   List<PostingRow> hotels = const [];
 
+  /// The sheets imported and the postings reversed so far.
+  List<PostingBatch> batches = const [];
+  List<PostingReversal> reversals = const [];
+
   @override
   Future<PostingBoard> board(String service) async {
     boards++;
@@ -149,12 +158,10 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       rows: now,
       agents: agents,
       vendors: canPost
-          ? const [
-              PostingAgent('V1', 'Test Vendor One'),
-              PostingAgent('V2', 'Test Vendor Two'),
-            ]
+          ? [for (final v in kTestVendors.entries) PostingAgent(v.key, v.value)]
           : const [],
-      batches: const [],
+      batches: batches,
+      reversals: reversals,
       services: const ['visa', 'hotel'],
       canImport: canImport,
       canPost: canPost,
@@ -208,6 +215,8 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
       costVendorId: r.costVendorId,
       costVendor: r.costVendor,
       costPkr: r.costPkr,
+      costFx: r.costFx,
+      linkCheck: r.linkCheck,
       travelDeparture: r.travelDeparture,
       travelReturn: r.travelReturn,
       travelReturned: r.travelReturned,
@@ -412,33 +421,53 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     ], already: 0);
   }
 
+  /// The vendor bill of an entry has the first cost number of its
+  /// invoice; one raised again on that invoice takes the second.
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = '',
-          TravelSeen? travelSeen}) async {
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen}) async {
     calls.add('editPosted $id agent=$agentId $fields'
         '${cost == null ? '' : ' cost=${cost.vendorId}/${cost.costPkr}'}'
+        '${costFx == null ? '' : ' at ${costFx.currency} ${costFx.amount} '
+            'x ${costFx.rate}'}'
         '${clearCost ? ' cost off' : ''}'
         '${reason.isEmpty ? '' : ' reason=$reason'}${_seen(travelSeen)}');
     if (refuseEdit case final why?) throw PostingFailure(why);
-    final moved = agentId.isNotEmpty && agentId != rows[id]!.agentId;
-    rows[id] = rows[id]!.saved(
+    final was = rows[id]!;
+    final moved = agentId.isNotEmpty && agentId != was.agentId;
+    final changed = cost != null || clearCost;
+    rows[id] = was.saved(
         fields: _stored(fields),
         agentId: moved ? agentId : null,
         agentName: moved ? kTestAccounts[agentId] : null,
-        invoice: moved ? 'MF-INV-9' : null);
+        invoice: moved ? 'MF-INV-9' : null,
+        cost: !changed
+            ? null
+            : (
+                vendorId: cost?.vendorId ?? '',
+                vendor: kTestVendors[cost?.vendorId] ?? '',
+                pkr: cost?.costPkr ?? 0,
+                fx: costFx,
+              ));
     _dates(id, fields['travelDate'], fields['returnDate'], travelSeen);
     final r = rows[id]!;
+    final raised = r.costPkr > 0 && (changed || moved);
     return (
       invoice: r.invoice,
       agentName: r.agentName,
       amountPkr: r.salePkr,
       moved: moved,
+      bill: raised ? '${r.invoice}-COST-${moved ? 1 : 2}' : '',
+      billPkr: raised ? r.costPkr : 0,
+      vendorName: raised ? r.costVendor : '',
+      voidedBill: was.costPkr > 0 && (changed || moved)
+          ? '${was.invoice}-COST-1' : '',
     );
   }
 

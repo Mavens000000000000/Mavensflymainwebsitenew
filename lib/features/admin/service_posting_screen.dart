@@ -160,6 +160,7 @@ Widget postingBadge(String text) {
     'Posted to Customer Account' ||
     'Fully Paid' => StatusChip.confirmed(text),
     'Ready for posting' => StatusChip.sent(text),
+    'Check manually' ||
     'Rate required' ||
     'Agent not selected' ||
     'Vendor missing' ||
@@ -627,8 +628,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: Text('${r.invoice} · ${r.agent} · ${r.rows} row'
                         '${r.rows == 1 ? '' : 's'} · ${moneyPkr(r.totalPkr)}'),
-                    subtitle: Text(
-                        '${(DateTime.tryParse(r.at)?.toLocal().toString() ?? r.at).split('.').first} '
+                    subtitle: Text('${momentOfRaw(r.at)} '
                         'by ${r.by}. Reason: ${r.reason}'),
                   ),
               ]),
@@ -1518,7 +1518,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
                 'Last import: ${b.batches.first.source.isEmpty ? 'file' : b.batches.first.source}, '
-                '${b.batches.first.at.length >= 10 ? b.batches.first.at.substring(0, 10) : ''} by ${b.batches.first.by}: '
+                '${dayOf(DateTime.tryParse(b.batches.first.at))} by ${b.batches.first.by}: '
                 '${b.batches.first.valid} valid, ${b.batches.first.invalid} failed, '
                 '${b.batches.first.duplicates} already imported. '
                 '${b.batches.length} import${b.batches.length == 1 ? '' : 's'} in the history.',
@@ -1756,6 +1756,7 @@ class _Table extends StatelessWidget {
                                 ? const SizedBox.shrink()
                                 : Tooltip(
                                     message: [
+                                      if (r.linkCheck.isNotEmpty) r.linkCheck,
                                       ...r.reasons,
                                       if (r.missing.isNotEmpty)
                                         'To fill in later: '
@@ -1766,6 +1767,10 @@ class _Table extends StatelessWidget {
                                     child: SingleChildScrollView(
                                       scrollDirection: Axis.horizontal,
                                       child: Row(children: [
+                                        if (r.linkCheck.isNotEmpty) ...[
+                                          postingBadge('Check manually'),
+                                          const SizedBox(width: 4),
+                                        ],
                                         if (r.postError.isNotEmpty) ...[
                                           postingBadge('Posting failed'),
                                           const SizedBox(width: 4),
@@ -1834,7 +1839,7 @@ class _Table extends StatelessWidget {
                             wRef,
                             r.posted
                                 ? Tooltip(
-                                    message: 'Posted ${r.postedAt.length >= 10 ? r.postedAt.substring(0, 10) : ''} '
+                                    message: 'Posted ${dayOf(DateTime.tryParse(r.postedAt))} '
                                         'by ${r.postedBy} (${r.postingRef}). '
                                         'Paid ${moneyPkr(r.paidPkr)}.',
                                     child: txt(r.invoice))
@@ -1982,6 +1987,11 @@ class _EntryDialogState extends State<_EntryDialog> {
   late PostingFx? _fx = r.pricedAt;
   String _fxProblem = '';
   late final _description = TextEditingController(text: r.description);
+
+  /// The same for the vendor cost of a posted entry. It starts as it is
+  /// saved: the currency box speaks up only when it is changed.
+  late PostingFx? _costFx = r.costFx;
+  String _costFxProblem = '';
   // Travelling dates as tracking reads them, picked in Edit (owner,
   // 22 Dec: the Edit had no way to add them).
   late String _departure = r.shown('travelDate');
@@ -2031,15 +2041,30 @@ class _EntryDialogState extends State<_EntryDialog> {
             f.key: _c[f.key]!.text,
       };
 
-  /// The price typed in another currency, while the rupees are what it
-  /// comes to.
-  PostingFx? get _pricedAt {
-    num n(String v) => num.tryParse(v.replaceAll(',', '').trim()) ?? 0;
-    final rupees = _rupees(_c['salePkr']?.text ?? '') ?? 0;
-    return switch (_fx) {
-      final fx? when (n(fx.amount) * n(fx.rate) - rupees).abs() < 1 => fx,
-      _ => null,
-    };
+  static num _n(String v) => num.tryParse(v.replaceAll(',', '').trim()) ?? 0;
+
+  /// A price typed in another currency, while [rupees] are what it comes
+  /// to; null once other rupees were typed over it.
+  static PostingFx? _comesTo(PostingFx? fx, num rupees) =>
+      fx != null && (_n(fx.amount) * _n(fx.rate) - rupees).abs() < 1
+          ? fx
+          : null;
+  PostingFx? get _pricedAt =>
+      _comesTo(_fx, _rupees(_c['salePkr']?.text ?? '') ?? 0);
+
+  /// The vendor cost typed, and the price it comes from.
+  num get _costPkr => _rupees(_cost.text) ?? 0;
+  PostingFx? get _costPricedAt => _comesTo(_costFx, _costPkr);
+
+  /// Another vendor, other rupees, or the same rupees from another price:
+  /// what the vendor is owed is not what is saved. 400.00 is 400.
+  bool get _newCost {
+    final now = _costPricedAt, was = _comesTo(r.costFx, r.costPkr);
+    return _vendorId != r.costVendorId ||
+        _costPkr != r.costPkr ||
+        now?.currency != was?.currency ||
+        _n(now?.amount ?? '') != _n(was?.amount ?? '') ||
+        _n(now?.rate ?? '') != _n(was?.rate ?? '');
   }
 
   TravelSeen get _seen =>
@@ -2070,17 +2095,15 @@ class _EntryDialogState extends State<_EntryDialog> {
     super.dispose();
   }
 
-  String _when(String at) => at.length >= 16
-      ? '${at.substring(0, 10)} ${at.substring(11, 16)}'
-      : at;
-
   /// [post] false is Save only: nothing is posted.
   Future<void> _save({bool post = true}) async {
     final wrong = _fxProblem.isNotEmpty
         ? _fxProblem
-        : _datesChanged
-            ? TravelDatesEditor.problem(_departure, _return)
-            : null;
+        : _costFxProblem.isNotEmpty
+            ? _costFxProblem
+            : _datesChanged
+                ? TravelDatesEditor.problem(_departure, _return)
+                : null;
     setState(() {
       _error = wrong ?? '';
       _saving = wrong == null;
@@ -2110,8 +2133,7 @@ class _EntryDialogState extends State<_EntryDialog> {
   /// window has to stay open.
   Future<_Saved?> _savePosted() async {
     final typed = _typed;
-    final cost = _rupees(_cost.text) ?? 0;
-    final newCost = _vendorId != r.costVendorId || cost != r.costPkr;
+    final cost = _costPkr, costFx = _costPricedAt, newCost = _newCost;
     final moved = _agentId != r.agentId;
     final reason = _reason.text.trim();
     if (typed.isEmpty && !newCost && !moved) {
@@ -2149,6 +2171,7 @@ class _EntryDialogState extends State<_EntryDialog> {
         cost: newCost && _vendorId.isNotEmpty
             ? (vendorId: _vendorId, costPkr: cost)
             : null,
+        costFx: newCost && _vendorId.isNotEmpty ? costFx : null,
         clearCost: newCost && _vendorId.isEmpty,
         reason: reason);
     return _Saved(
@@ -2159,6 +2182,12 @@ class _EntryDialogState extends State<_EntryDialog> {
                   'longer carries this entry.'
               : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
                   '${moneyPkr(done.amountPkr)}.',
+          if (done.bill.isNotEmpty)
+            'Vendor bill ${done.bill} of ${moneyPkr(done.billPkr)} raised '
+                'for ${done.vendorName}${done.voidedBill.isEmpty ? '.' : '; '
+                    '${done.voidedBill} is voided.'}'
+          else if (done.voidedBill.isNotEmpty)
+            'Vendor bill ${done.voidedBill} is voided.',
           if (_datesChanged) _datesSaved(_dates),
         ].join(' '),
         r.saved(
@@ -2166,8 +2195,36 @@ class _EntryDialogState extends State<_EntryDialog> {
             agentId: moved ? _agentId : null,
             agentName: done.agentName,
             invoice: done.invoice,
-            dates: _datesChanged ? _dates : null));
+            dates: _datesChanged ? _dates : null,
+            cost: !newCost
+                ? null
+                : _vendorId.isEmpty
+                    ? (vendorId: '', vendor: '', pkr: 0, fx: null)
+                    : (
+                        vendorId: _vendorId,
+                        vendor: [
+                          for (final v in widget.board.vendors)
+                            if (v.id == _vendorId) v.name,
+                        ].firstOrNull ?? r.costVendor,
+                        pkr: cost,
+                        fx: costFx,
+                      )));
   }
+
+  /// Out of Edit. What was typed stays in its box, except an amount that
+  /// could not be worked out: it is as it was saved again.
+  void _backToView() => setState(() {
+        _editing = false;
+        if (_fxProblem.isNotEmpty) {
+          _fx = r.pricedAt;
+          _c['salePkr']?.text = r.salePkr > 0 ? '${r.salePkr}' : '';
+        }
+        if (_costFxProblem.isNotEmpty) {
+          _costFx = r.costFx;
+          _cost.text = r.costPkr > 0 ? '${r.costPkr}' : '';
+        }
+        _error = _fxProblem = _costFxProblem = '';
+      });
 
   /// Saves an entry that is not posted yet and, with an account chosen,
   /// posts it into that account at once (owner, 22 Dec), unless [post]
@@ -2340,10 +2397,24 @@ class _EntryDialogState extends State<_EntryDialog> {
         ),
       );
 
+  /// A traveller of the same name is invoiced already. A person says
+  /// whether this is somebody else, before he is billed here.
+  Widget _sameNameNote() => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(r.linkCheck,
+            key: const ValueKey('posting-entry-link-check'),
+            style: AppType.bodySmall(color: cc.warning)
+                .copyWith(fontWeight: FontWeight.w600)),
+      );
+
+  String _fxWords(PostingFx fx) =>
+      '${fx.currency} ${fx.amount} at ROE ${fx.rate}';
+
   List<Widget> _viewBody() {
     final b = widget.board;
     return [
       if (_aside) _asideNote(),
+      if (r.linkCheck.isNotEmpty) _sameNameNote(),
       Wrap(spacing: 6, runSpacing: 6, children: [
         postingBadge(r.posting),
         if (b.service == 'visa' && r.missingTravelDates)
@@ -2364,11 +2435,12 @@ class _EntryDialogState extends State<_EntryDialog> {
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
       _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
-      if (r.pricedAt case final fx?)
-        _detail('Priced at', '${fx.currency} ${fx.amount} at ROE ${fx.rate}'),
-      if (r.costVendor.isNotEmpty)
+      if (r.pricedAt case final fx?) _detail('Priced at', _fxWords(fx)),
+      if (r.costVendor.isNotEmpty) ...[
         _detail('Vendor cost',
             '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
+        if (r.costFx case final fx?) _detail('Cost priced at', _fxWords(fx)),
+      ],
       if (!r.posted && r.description.isNotEmpty)
         _detail('Description', r.description),
       if (r.posted) ...[
@@ -2377,22 +2449,22 @@ class _EntryDialogState extends State<_EntryDialog> {
         if (r.description.isNotEmpty)
           _detail('Description', r.description),
         _detail('Posting reference', r.postingRef),
-        _detail('Posted by', '${r.postedBy} · ${_when(r.postedAt)}'),
+        _detail('Posted by', '${r.postedBy} · ${momentOfRaw(r.postedAt)}'),
         _detail('Invoice total', moneyPkr(r.invoiceTotalPkr)),
         _detail('Paid on invoice', moneyPkr(r.paidPkr)),
         _detail('Balance on invoice',
             moneyPkr(r.invoiceTotalPkr - r.paidPkr)),
       ],
       _section('IMPORT'),
-      _detail('Imported by', '${r.importedBy} · ${_when(r.importedAt)}'),
+      _detail('Imported by', '${r.importedBy} · ${momentOfRaw(r.importedAt)}'),
       if (r.allocatedBy.isNotEmpty)
         _detail(
-            'Allocated by', '${r.allocatedBy} · ${_when(r.allocatedAt)}'),
+            'Allocated by', '${r.allocatedBy} · ${momentOfRaw(r.allocatedAt)}'),
       if (r.edits.isNotEmpty) ...[
         _section('CORRECTIONS'),
         for (final e in r.edits)
           _detail(
-              '${e.by} · ${_when(e.at)}',
+              '${e.by} · ${momentOfRaw(e.at)}',
               '${e.fromAgent} ${moneyPkr(e.fromAmountPkr)} '
                   '(${e.fromInvoice}) to ${e.toAgent} '
                   '${moneyPkr(e.toAmountPkr)} (${e.toInvoice})'
@@ -2402,7 +2474,7 @@ class _EntryDialogState extends State<_EntryDialog> {
       if (r.reversals.isNotEmpty) ...[
         _section('REVERSED BEFORE'),
         for (final x in r.reversals)
-          _detail('${x.by} · ${_when(x.at)}',
+          _detail('${x.by} · ${momentOfRaw(x.at)}',
               '${x.invoice} reversed: ${x.reason}'),
       ],
       if (r.posted && !_canEdit)
@@ -2468,6 +2540,7 @@ class _EntryDialogState extends State<_EntryDialog> {
       if (_aside)
         _asideNote(' Saving takes it back into the Unposted list and does '
             'not post it.'),
+      if (r.linkCheck.isNotEmpty) _sameNameNote(),
       if (r.posted)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -2477,7 +2550,8 @@ class _EntryDialogState extends State<_EntryDialog> {
               '${r.agentName} at once; change the rate and the invoice, '
               'statement and balance take the new amount. A changed '
               'vendor cost voids the old vendor bill and raises a new '
-              'one. A vendor bill that is paid, or dated in a closed '
+              'one under the invoice\'s next cost number, in the currency '
+              'you enter. A vendor bill that is paid, or dated in a closed '
               'month, is never changed here. Nothing is duplicated, and '
               'the correction is kept in the entry\'s history.',
               style: AppType.bodySmall(color: cc.textSecondary)),
@@ -2564,6 +2638,16 @@ class _EntryDialogState extends State<_EntryDialog> {
           onChanged: (v) => setState(() => _vendorId = v),
         ),
         const SizedBox(height: 8),
+        // Bought in riyals: the bill is raised in riyals, as at posting.
+        FxConvert(
+            key: const ValueKey('posting-entry-cost-fx'),
+            what: 'Cost',
+            pkr: _cost,
+            initial: _costFx,
+            stacked: MediaQuery.sizeOf(context).width < 700,
+            onProblem: (p) => _costFxProblem = p,
+            onChanged: (fx) => setState(() => _costFx = fx)),
+        const SizedBox(height: 8),
         TextField(
           key: const ValueKey('posting-entry-cost'),
           controller: _cost,
@@ -2624,12 +2708,7 @@ class _EntryDialogState extends State<_EntryDialog> {
           if (_editing)
             TextButton(
                 key: const ValueKey('posting-entry-back'),
-                onPressed: _saving
-                    ? null
-                    : () => setState(() {
-                          _editing = false;
-                          _error = _fxProblem = '';
-                        }),
+                onPressed: _saving ? null : _backToView,
                 child: const Text('Back to view')),
           TextButton(
               onPressed: _saving ? null : () => Navigator.maybePop(context),
@@ -3618,9 +3697,12 @@ class _ManualCheckDialogState
         ]),
         const SizedBox(height: 4),
         Text(
-            'Posted to ${r.agentName.isEmpty ? 'no account' : r.agentName}'
-            ' · Invoice ${r.invoice}'
-            '${r.invoiceStatus.isEmpty ? '' : ' (${r.invoiceStatus})'}',
+            r.notPosted
+                ? 'Not posted · ${r.agentName.isEmpty ? 'No account chosen'
+                    : 'Account chosen: ${r.agentName}'}'
+                : 'Posted to ${r.agentName.isEmpty ? 'no account' : r.agentName}'
+                    ' · Invoice ${r.invoice}'
+                    '${r.invoiceStatus.isEmpty ? '' : ' (${r.invoiceStatus})'}',
             style: AppType.bodySmall(color: cc.textSecondary)),
         const SizedBox(height: 4),
         Text('Why here: ${r.reason}',
@@ -3675,7 +3757,7 @@ class _ManualCheckDialogState
               icon: const Icon(Icons.check, size: 16),
               label: const Text('Posted correctly — confirm'),
             ),
-          if (!r.needsAccounts)
+          if (!r.needsAccounts && !r.notPosted)
             OutlinedButton.icon(
               key: ValueKey('manual-unpost-${r.id}'),
               onPressed: unlessBusy(_wrong),
@@ -3760,12 +3842,22 @@ class _ManualCheckDialogState
           ]
         : [
             ..._part('Need a manual check',
-                [for (final r in _manual) if (!r.needsAccounts) r],
+                [
+                  for (final r in _manual)
+                    if (!r.needsAccounts && !r.notPosted) r,
+                ],
                 manual: true,
                 about: 'Put back to Unposted, the account is cleared and the '
                     'selling amount kept. The vendor bill named on the row is '
                     'voided; it is raised again when the row is posted '
                     'again.'),
+            ..._part('Check manually — not changed by this',
+                [for (final r in _manual) if (r.notPosted) r],
+                key: const ValueKey('posting-same-name'),
+                about: 'Nothing is unposted or moved for these '
+                    '${widget.serviceLabel} rows here. Somebody else: open '
+                    'the entry and post it. The same person: tick the row in '
+                    'the Unposted list and press Set aside.'),
             ..._part('Needs Accounts — not changed by this',
                 [for (final r in _manual) if (r.needsAccounts) r],
                 key: const ValueKey('posting-stuck-accounts'),

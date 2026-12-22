@@ -119,15 +119,16 @@ class _Api implements ServicePostingApi {
       (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-              {required String agentId,
-              required Map<String, String> fields,
-              ({String vendorId, num costPkr})? cost,
-              bool clearCost = false,
-              String reason = '',
-              TravelSeen? travelSeen}) async =>
-          (invoice: '', agentName: '', amountPkr: 0, moved: false);
+  Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) async =>
+      (invoice: '', agentName: '', amountPkr: 0, moved: false,
+          bill: '', billPkr: 0, vendorName: '', voidedBill: '');
 
   @override
   Future<PostingSummary> summary() async => PostingSummary(

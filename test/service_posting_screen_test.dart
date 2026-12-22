@@ -145,14 +145,14 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = '',
-          TravelSeen? travelSeen}) async {
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen}) async {
     final names = {
       'AG1': 'Al Noor Travels',
       'AG2': 'Gill Travel',
@@ -182,6 +182,10 @@ class _FakeApi implements ServicePostingApi {
       agentName: moved ? names[agentId]! : before.agentName,
       amountPkr: sale,
       moved: moved,
+      bill: '',
+      billPkr: 0,
+      vendorName: '',
+      voidedBill: '',
     );
   }
 

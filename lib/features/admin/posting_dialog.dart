@@ -584,6 +584,14 @@ class _State extends State<PostToAccountDialog> {
                                       overflow: TextOverflow.ellipsis,
                                       style: AppType.bodySmall(
                                           color: cc.textSecondary)),
+                                  // The last door before he is billed.
+                                  if (r.linkCheck.isNotEmpty)
+                                    Text(r.linkCheck,
+                                        key: ValueKey('post-check-${r.id}'),
+                                        style: AppType.bodySmall(
+                                                color: cc.warning)
+                                            .copyWith(
+                                                fontWeight: FontWeight.w600)),
                                   if (r.missing.isNotEmpty)
                                     Text(
                                         'To fill in later: '

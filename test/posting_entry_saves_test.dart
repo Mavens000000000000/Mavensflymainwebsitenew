@@ -1,11 +1,15 @@
 // What the Posting Center's windows save, and what they show of it
-// (Release 4, part A): only what somebody changed is sent, so an old
-// rate or an old date cannot come back; a visa's row leaves its popup as
-// soon as its save is answered; the words say what was saved and how
-// many are left; nothing of one service stays on screen under another.
+// (Release 4): only what somebody changed is sent, so an old rate or an
+// old date cannot come back, and a cost in riyals stays in riyals; a
+// visa's row leaves its popup as soon as its save is answered; the words
+// say what was saved and how many are left; nothing of one service stays
+// on screen under another; an entry with the name of a traveller already
+// invoiced is shown to a person before it is posted.
 //
-// Every name, passport and account here is made up.
+// Every name, passport and account here is made up. Run with
+// TZ=Asia/Karachi as well as plainly: the times are this computer's.
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -25,6 +29,8 @@ import 'package:mavensfly/features/admin/admin_providers.dart'
     show invoicesProvider;
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/travel_dates_editor.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart'
+    show StatusChip;
 
 import 'support/fake_posting_server.dart';
 
@@ -109,6 +115,17 @@ Future<void> _account(WidgetTester t, String name) async {
   await _tap(t, 'posting-entry-agent');
   await t.tap(find.text(name).last);
   await t.pumpAndSettle();
+}
+
+/// One moment reads differently on a Lahore computer and on a UTC one,
+/// and both are right. Another zone is not checked.
+void _onThisClock(String actual, {required Object lahore, required Object utc}) {
+  final offset = DateTime(2026, 12, 20).timeZoneOffset;
+  if (offset == const Duration(hours: 5)) {
+    expect(actual, lahore, reason: 'on a Lahore computer');
+  } else if (offset == Duration.zero) {
+    expect(actual, utc, reason: 'on a UTC computer');
+  }
 }
 
 String _said(WidgetTester t) => [
@@ -723,6 +740,309 @@ void main() {
       await t.pumpAndSettle();
       expect(box(t, 'post-description'), words);
       expect(s.calls, isEmpty);
+    });
+  });
+
+  group('the vendor cost of a posted entry, in riyals', () {
+    const sar = (currency: 'SAR', amount: '400', rate: '75');
+    String box(WidgetTester t, String k) =>
+        t.widget<TextField>(_key(k)).controller!.text;
+    Future<void> type(WidgetTester t, String k, String text) async {
+      await t.ensureVisible(_key(k));
+      await t.enterText(_key(k), text);
+      await t.pump();
+    }
+
+    Future<FakePostingServer> card(WidgetTester t,
+        {PostingFx? cost = sar, Size size = const Size(1900, 1100)}) async {
+      final s = await _open(t, [
+        visaRow('1', 'Test Traveller One',
+            dates: (_d, _r), cost: 30000, costFx: cost),
+      ], size: size);
+      await _tap(t, 'posting-view-posted');
+      await t.ensureVisible(_key('posting-row-1'));
+      await _tap(t, 'posting-view-1');
+      expect(_inCard('Test Vendor One · PKR 30,000'), findsOneWidget);
+      expect(_inCard('SAR 400 at ROE 75'),
+          cost == null ? findsNothing : findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      return s;
+    }
+
+    testWidgets('is in its boxes, and a new rate leaves it alone', (t) async {
+      final s = await card(t);
+      expect(box(t, 'fx-convert-Cost-amount'), '400');
+      expect(box(t, 'fx-convert-Cost-roe'), '75');
+      expect(box(t, 'posting-entry-cost'), '30000');
+      expect(find.text(
+          'Saving moves the invoice and ledger with this entry. Move it to '
+          'another account and it leaves Test Agent One at once; change the '
+          'rate and the invoice, statement and balance take the new amount. A '
+          'changed vendor cost voids the old vendor bill and raises a new one '
+          "under the invoice's next cost number, in the currency you enter. A "
+          'vendor bill that is paid, or dated in a closed month, is never '
+          'changed here. Nothing is duplicated, and the correction is kept in '
+          "the entry's history."), findsOneWidget);
+      await type(t, 'posting-entry-salePkr', '52000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, 'editPosted 1 agent= {salePkr: 52000, '
+          'travelDate: $_d, returnDate: $_r} seen=$_d/$_r');
+      expect(s.rows['1']!.costFx, sar);
+      expect(_said(t), 'Saved: Test Agent One, invoice MF-INV-1, PKR 52,000.');
+    });
+
+    testWidgets('another price in riyals fills the rupees; the words name the '
+        'new bill and the old one', (t) async {
+      final s = await card(t);
+      await type(t, 'fx-convert-Cost-amount', '410');
+      expect(box(t, 'posting-entry-cost'), '30,750');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, 'editPosted 1 agent= {travelDate: $_d, '
+          'returnDate: $_r} cost=V1/30750 at SAR 410 x 75 seen=$_d/$_r');
+      expect(_said(t), 'Saved: Test Agent One, invoice MF-INV-1, PKR 45,000. '
+          'Vendor bill MF-INV-1-COST-2 of PKR 30,750 raised for Test Vendor '
+          'One; MF-INV-1-COST-1 is voided.');
+      await _tap(t, 'posting-view-1');
+      expect(_inCard('Test Vendor One · PKR 30,750'), findsOneWidget);
+      expect(_inCard('SAR 410 at ROE 75'), findsOneWidget);
+    });
+
+    testWidgets('the same rupees from another price and rate, with a date: '
+        'the cost is not dropped', (t) async {
+      final s = await card(t);
+      await _pickDay(t, 'travel-departure', 12);
+      await type(t, 'fx-convert-Cost-amount', '300');
+      await type(t, 'fx-convert-Cost-roe', '100');
+      expect(box(t, 'posting-entry-cost'), '30,000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, startsWith('editPosted 1 agent= {travelDate: '
+          '2027-01-12, returnDate: $_r} cost=V1/30000 at SAR 300 x 100'));
+    });
+
+    testWidgets('typed again as it was, it is no change', (t) async {
+      final s = await card(t);
+      await type(t, 'fx-convert-Cost-amount', '400.00');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Nothing was changed, so nothing was saved.');
+      expect(s.calls, isEmpty);
+    });
+
+    testWidgets('rupees typed over it by hand are a cost in rupees',
+        (t) async {
+      final s = await card(t);
+      await type(t, 'posting-entry-cost', '31000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, contains(' cost=V1/31000 seen='));
+      expect(s.rows['1']!.costFx, isNull);
+    });
+
+    testWidgets('riyals without a rate are not dropped in silence, and going '
+        'back leaves the cost as it was', (t) async {
+      final s = await card(t);
+      await type(t, 'fx-convert-Cost-roe', '');
+      await type(t, 'posting-entry-salePkr', '52000');
+      await _tap(t, 'posting-entry-save');
+      expect(_error(t), 'Cost is typed in SAR but has no ROE, so it has no '
+          'rupee amount. Type the ROE beside it, or change its currency to '
+          'PKR. Nothing was saved.');
+      expect(s.calls, isEmpty);
+      await _tap(t, 'posting-entry-back');
+      await _tap(t, 'posting-entry-edit');
+      expect(box(t, 'fx-convert-Cost-roe'), '75');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, isNot(contains('cost')));
+      expect(s.rows['1']!.costFx, sar);
+    });
+
+    testWidgets('a cost taken off: the bill is voided, and it says so',
+        (t) async {
+      final s = await card(t);
+      await _tap(t, 'posting-entry-vendor');
+      await t.tap(find.text('No vendor cost').last);
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, contains('} cost off seen='));
+      expect(_said(t), endsWith('Vendor bill MF-INV-1-COST-1 is voided.'));
+      expect(s.rows['1']!.costPkr, 0);
+    });
+
+    testWidgets('a cost in rupees has no other price, and stays in rupees',
+        (t) async {
+      final s = await card(t, cost: null);
+      expect(_key('fx-convert-Cost-amount'), findsNothing);
+      expect(_key('posting-entry-cost-fx'), findsOneWidget);
+      await type(t, 'posting-entry-cost', '31000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, contains(' cost=V1/31000 seen='));
+    });
+
+    testWidgets('moved to another account, its bill goes with it, and the '
+        'words say so', (t) async {
+      final s = await card(t);
+      await _account(t, 'Test Agent Two');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, isNot(contains('cost')));
+      expect(_said(t), endsWith('no longer carries this entry. Vendor bill '
+          'MF-INV-9-COST-1 of PKR 30,000 raised for Test Vendor One; '
+          'MF-INV-1-COST-1 is voided.'));
+    });
+
+    for (final w in [390.0, 360.0]) {
+      testWidgets('on a phone of ${w.round()} every box fits, and Save can be '
+          'reached', (t) async {
+        final s = await card(t, size: Size(w, 740));
+        expect(t.takeException(), isNull);
+        await t.ensureVisible(_key('fx-convert-Cost-amount'));
+        await t.pumpAndSettle();
+        // Wide enough to read a price in it.
+        expect(t.getSize(_key('fx-convert-Cost-amount')).width,
+            greaterThan(110));
+        for (final k in ['fx-convert-Cost-amount', 'fx-convert-Cost-roe']) {
+          final r = t.getRect(_key(k));
+          expect(r.left >= 0 && r.right <= w, isTrue, reason: '$k $r');
+        }
+        await type(t, 'fx-convert-Cost-amount', '410');
+        await _tap(t, 'posting-entry-save');
+        expect(s.calls.single, contains('cost=V1/30750 at SAR 410 x 75'));
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+
+  group('an entry with the name of a traveller who is invoiced already', () {
+    const says = 'Same name as Test Traveller Two on invoice MF-INV-7 (Test '
+        'Agent One), but there is no passport to compare and this row has no '
+        'agent. Post it only if it is a different person. If it is the same '
+        'person, set it aside: MF-INV-7 already bills them.';
+    const flagged = StuckRow(id: '2', name: 'Test Traveller Two', passport: '',
+        agentName: '', amountPkr: 45000, invoice: 'MF-INV-7', paidPkr: 0,
+        invoiceStatus: 'unpaid', reasonCode: 'same-name', notPosted: true,
+        reason: says);
+    List<PostingRow> rows() => [
+          visaRow('1', 'Test Traveller One', back: true),
+          visaRow('2', 'Test Traveller Two', back: true, linkCheck: says),
+        ];
+
+    testWidgets('has the badge before its other badges, with the reason',
+        (t) async {
+      await _open(t, rows());
+      await _tap(t, 'posting-view-unallocated');
+      List<String> badges(String id) => [
+            for (final c in t.widgetList<StatusChip>(find.descendant(
+                of: _key('posting-row-$id'), matching: find.byType(StatusChip))))
+              c.text,
+          ];
+      expect(badges('1').first, 'Agent not selected');
+      expect(badges('2').take(2), ['Check manually', 'Agent not selected']);
+      final badge = find.descendant(
+          of: _key('posting-row-2'), matching: find.byType(StatusChip)).first;
+      expect(t.widget<Tooltip>(find.ancestor(
+          of: badge, matching: find.byType(Tooltip)).first).message,
+          '$says\nAgent not selected');
+    });
+
+    testWidgets('its window says it, also where it can be posted', (t) async {
+      await _open(t, rows());
+      await _tap(t, 'posting-view-unallocated');
+      await _tap(t, 'posting-view-2');
+      expect(_inCard(says), findsOneWidget);
+      await _tap(t, 'posting-entry-edit');
+      expect(_inCard(says), findsOneWidget);
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-view-1');
+      expect(find.textContaining('Same name as'), findsNothing);
+    });
+
+    testWidgets('the Post window says it on his row', (t) async {
+      await _open(t, rows());
+      await _tap(t, 'posting-view-unallocated');
+      await _tap(t, 'posting-tick-all');
+      await _tap(t, 'posting-post');
+      expect(t.widget<Text>(_key('post-check-2')).data, says);
+      expect(_key('post-check-1'), findsNothing);
+    });
+
+    testWidgets('Review lists it apart: nothing is unposted or moved, the '
+        'entry and the invoice can be opened', (t) async {
+      final s = await _open(t, rows(), before: (s) =>
+          s.manual['visa'] = [flagged]);
+      expect(find.textContaining('1 Visa row needs a manual check — nothing is '
+          'changed for it until a person checks.'), findsOneWidget);
+      await _tap(t, 'posting-sync-alert-check');
+      expect(find.text('Check manually — not changed by this (1)'),
+          findsOneWidget);
+      expect(find.textContaining('Nothing is unposted or moved for these Visa '
+          'rows here.'), findsOneWidget);
+      expect(find.text('Why here: $says'), findsOneWidget);
+      // He is not posted anywhere, and the card does not say he is.
+      expect(find.text('Not posted · No account chosen'), findsOneWidget);
+      expect(find.textContaining('Posted to no account'), findsNothing);
+      expect(find.textContaining('Need a manual check'), findsNothing);
+      expect(_key('manual-open-2'), findsOneWidget);
+      expect(_key('manual-invoice-2'), findsOneWidget);
+      for (final k in ['confirm', 'unpost', 'line-of']) {
+        expect(_key('manual-$k-2'), findsNothing, reason: k);
+      }
+      // Somebody else: posted from here, it leaves the card.
+      await _tap(t, 'manual-open-2');
+      await _tap(t, 'posting-entry-edit');
+      await _account(t, 'Test Agent Two');
+      s.manual['visa'] = const [];
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls, ['allocate 2 AG2', 'post 2 AG2 rates={}']);
+      expect(find.text('All sorted out'), findsOneWidget);
+    });
+  });
+
+  group("the times are on this computer's clock", () {
+    testWidgets('in the entry, the reversed postings, the last import and the '
+        'posting reference', (t) async {
+      final row = visaRow('1', 'Test Traveller One', dates: (_d, _r));
+      await _open(t, [row], before: (s) {
+        s.batches = const [
+          PostingBatch('visas.xlsx', 'Test Visa Desk',
+              '2026-12-20T20:30:00.000Z', 1, 1, 0, 0),
+        ];
+        s.reversals = const [
+          PostingReversal('MF-INV-1', 'Test Agent One', 1, 45000,
+              'Test Accounts', '2026-12-20T21:10:00.000Z', 'wrong agent'),
+        ];
+      });
+      _onThisClock(t.widget<Text>(_key('posting-history')).data!,
+          lahore: contains('visas.xlsx, 21 Dec 2026 by Test Visa Desk'),
+          utc: contains('visas.xlsx, 20 Dec 2026 by Test Visa Desk'));
+      await _tap(t, 'posting-reversals');
+      _onThisClock(
+          t.widget<Text>(find.textContaining('Reason: wrong agent')).data!,
+          lahore: '21 Dec, 02:10 by Test Accounts. Reason: wrong agent',
+          utc: '20 Dec, 21:10 by Test Accounts. Reason: wrong agent');
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-view-posted');
+      expect([
+        for (final x in t.widgetList<Tooltip>(find.descendant(
+            of: _key('posting-row-1'), matching: find.byType(Tooltip))))
+          x.message ?? '',
+      ], contains(startsWith('Posted 20 Dec 2026 by Test Accounts')));
+      await _tap(t, 'posting-view-1');
+      // Posted at 09:00 and imported at 08:00, UTC.
+      String says(String who) =>
+          t.widget<Text>(find.textContaining('$who · ').last).data!;
+      _onThisClock(says('Test Accounts'),
+          lahore: 'Test Accounts · 20 Dec, 14:00',
+          utc: 'Test Accounts · 20 Dec, 09:00');
+      _onThisClock(says('Test Visa Desk'),
+          lahore: 'Test Visa Desk · 20 Dec, 13:00',
+          utc: 'Test Visa Desk · 20 Dec, 08:00');
+    });
+
+    test('no time is cut out of the stored text', () {
+      final screen = File('lib/features/admin/service_posting_screen.dart')
+          .readAsStringSync();
+      expect(screen, isNot(contains('substring(11, 16)')));
+      expect(screen, isNot(contains('substring(0, 10)')));
+      expect(screen, isNot(contains('No money moves')));
     });
   });
 

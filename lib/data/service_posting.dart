@@ -191,12 +191,14 @@ class PostingRow {
     this.costVendorId = '',
     this.costVendor = '',
     this.costPkr = 0,
+    this.costFx,
     this.importedBy = '',
     this.travelDeparture = '',
     this.travelReturn = '',
     this.travelReturned = '',
     this.description = '',
     this.pricedAt,
+    this.linkCheck = '',
   });
 
   /// Every reason it is not posted yet, as the badges word them.
@@ -211,6 +213,10 @@ class PostingRow {
   final String costVendorId;
   final String costVendor;
   final num costPkr;
+
+  /// The price in another currency the vendor cost comes from; null when
+  /// it was entered in rupees.
+  final PostingFx? costFx;
   final String importedBy;
 
   /// Travelling dates as Visa Travel Tracking reads them.
@@ -228,6 +234,10 @@ class PostingRow {
   /// The price in another currency the selling rate comes from; null
   /// when it was priced in rupees.
   final PostingFx? pricedAt;
+
+  /// Why a person has to look at it before it is posted: a traveller of
+  /// the same name is on an invoice already. '' for nothing.
+  final String linkCheck;
   bool get hasTravelDeparture => shown('travelDate').isNotEmpty;
   bool get hasTravelReturn => shown('returnDate').isNotEmpty;
 
@@ -314,6 +324,7 @@ class PostingRow {
     TravelSeen? dates,
     ({PostingFx? fx})? pricedAt,
     String? description,
+    ({String vendorId, String vendor, num pkr, PostingFx? fx})? cost,
   }) =>
       PostingRow(
         id: id,
@@ -350,15 +361,17 @@ class PostingRow {
         reasons: reasons,
         missing: missing,
         postError: postError,
-        costVendorId: costVendorId,
-        costVendor: costVendor,
-        costPkr: costPkr,
+        costVendorId: cost?.vendorId ?? costVendorId,
+        costVendor: cost?.vendor ?? costVendor,
+        costPkr: cost?.pkr ?? costPkr,
+        costFx: cost == null ? costFx : cost.fx,
         importedBy: importedBy,
         travelDeparture: dates?.departure ?? travelDeparture,
         travelReturn: dates?.returnDate ?? travelReturn,
         travelReturned: travelReturned,
         description: description ?? this.description,
         pricedAt: pricedAt == null ? this.pricedAt : pricedAt.fx,
+        linkCheck: linkCheck,
       );
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
@@ -378,14 +391,8 @@ class PostingRow {
       source: '${m['source'] ?? ''}',
       postingRef: '${p['ref'] ?? ''}',
       description: '${p['description'] ?? m['description'] ?? ''}',
-      pricedAt: switch (m['pricedAt']) {
-        final Map f => (
-            currency: '${f['currency']}',
-            amount: '${f['amount']}',
-            rate: '${f['rate']}'
-          ),
-        _ => null,
-      },
+      pricedAt: _fxOf(m['pricedAt']),
+      linkCheck: '${m['linkCheck'] ?? ''}',
       invoice: '${p['invoice'] ?? ''}',
       postedBy: '${p['by'] ?? ''}',
       postedAt: '${p['at'] ?? ''}',
@@ -403,6 +410,7 @@ class PostingRow {
       costPkr: m['cost'] is Map
           ? (m['cost']['costPkr'] as num?) ?? 0
           : 0,
+      costFx: m['cost'] is Map ? _fxOf(m['cost']['fx']) : null,
       importedBy: '${m['importedBy'] ?? ''}',
       travelDeparture: m['travel'] is Map
           ? '${m['travel']['departure'] ?? ''}'
@@ -671,11 +679,6 @@ class PostingFailure implements Exception {
   String toString() => message;
 }
 
-/// One posted row whose line is no longer on its invoice (or whose
-/// invoice is cancelled): stuck "Posted" to an account that no longer
-/// holds it, until Accounts approves putting it back to Unposted. One
-/// that [needsAccounts] has a vendor bill that is paid or in a closed
-/// month, so it cannot be put back until Accounts has dealt with that.
 /// A line of the invoice that may be a posted entry's: its place on the
 /// invoice and what it charges. [single]: it is for one entry, so it can
 /// be said to be this one's; [named]: it carries the traveller's name.
@@ -687,6 +690,13 @@ typedef StuckLine = ({
   bool named
 });
 
+/// One posted row whose line is no longer on its invoice (or whose
+/// invoice is cancelled): stuck "Posted" to an account that no longer
+/// holds it, until Accounts approves putting it back to Unposted. One
+/// that [needsAccounts] has a vendor bill that is paid or in a closed
+/// month, so it cannot be put back until Accounts has dealt with that.
+/// One that is [notPosted] waits in the Unposted list, and has the name
+/// of a traveller on [invoice]: a person says whether it is he.
 class StuckRow {
   const StuckRow({
     required this.id,
@@ -698,6 +708,7 @@ class StuckRow {
     required this.paidPkr,
     required this.reason,
     this.needsAccounts = false,
+    this.notPosted = false,
     this.invoiceStatus = '',
     this.reasonCode = '',
     this.openLines = const [],
@@ -709,7 +720,7 @@ class StuckRow {
   final String id, name, passport, agentName, invoice, reason;
   final String invoiceStatus, reasonCode;
   final num amountPkr, paidPkr;
-  final bool needsAccounts;
+  final bool needsAccounts, notPosted;
 
   /// The lines of the invoice nobody else is matched to: any of them may
   /// still charge for this traveller.
@@ -730,6 +741,7 @@ class StuckRow {
         paidPkr: (m['paidPkr'] as num?) ?? 0,
         reason: '${m['reason'] ?? ''}',
         needsAccounts: m['needsAccounts'] == true,
+        notPosted: m['notPosted'] == true,
         invoiceStatus: '${m['invoiceStatus'] ?? ''}',
         reasonCode: '${m['reasonCode'] ?? ''}',
         openLines: [
@@ -787,16 +799,17 @@ abstract class ServicePostingApi {
   /// the entry move together on the server. Only what changed is sent:
   /// [agentId] '' keeps the account it is on, [fields] are the ones
   /// that changed, and [cost] null with [clearCost] takes the vendor
-  /// cost off; omitting both keeps it. [travelSeen]: the dates the
-  /// window showed when it was opened.
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = '',
-          TravelSeen? travelSeen});
+  /// cost off; omitting both keeps it. [costFx] goes with [cost]: the
+  /// price in another currency it comes from, null for one in rupees.
+  /// [travelSeen]: the dates the window showed when it was opened.
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen});
 
   /// The reconcile preview: rows certainly stuck, and rows whose
   /// line cannot be identified for certain (check manually). Read
@@ -819,6 +832,20 @@ abstract class ServicePostingApi {
       throw const PostingFailure('Not available here.');
 }
 
+/// What the correction of a posted entry did: where the entry stands now,
+/// the vendor bill it raised ([bill], for [vendorName]) and the one it
+/// voided, '' for none.
+typedef PostedEdit = ({
+  String invoice,
+  String agentName,
+  num amountPkr,
+  bool moved,
+  String bill,
+  num billPkr,
+  String vendorName,
+  String voidedBill
+});
+
 /// What the manual check did, with the entry's amount now and before.
 typedef ManualResolved = ({
   String name,
@@ -833,6 +860,14 @@ typedef PostingFx = ({String currency, String amount, String rate});
 
 Map<String, String> _fxJson(PostingFx fx) =>
     {'currency': fx.currency, 'amount': fx.amount, 'rate': fx.rate};
+
+PostingFx? _fxOf(Object? fx) => fx is Map
+    ? (
+        currency: '${fx['currency']}',
+        amount: '${fx['amount']}',
+        rate: '${fx['rate']}'
+      )
+    : null;
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
@@ -1053,14 +1088,14 @@ class HttpServicePostingApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = '',
-          TravelSeen? travelSeen}) async {
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen}) async {
     final m = await _call('/admin/posting/edit-posted', body: {
       'id': id,
       if (agentId.isNotEmpty) 'agentId': agentId,
@@ -1068,8 +1103,12 @@ class HttpServicePostingApi implements ServicePostingApi {
       if (travelSeen != null) 'travelSeen': travelSeenJson(travelSeen),
       if (clearCost)
         'cost': null
-      else if (cost != null)
+      else if (cost != null) ...{
         'cost': {'vendorId': cost.vendorId, 'costPkr': cost.costPkr},
+        // Said also when there is none: without it the server keeps the
+        // currency the cost had.
+        'costFx': costFx == null ? null : _fxJson(costFx),
+      },
       if (reason.isNotEmpty) 'reason': reason,
     });
     return (
@@ -1077,6 +1116,10 @@ class HttpServicePostingApi implements ServicePostingApi {
       agentName: '${m['agentName'] ?? ''}',
       amountPkr: _amt(m['amountPkr']),
       moved: m['moved'] == true,
+      bill: '${m['bill'] ?? ''}',
+      billPkr: _amt(m['billPkr']),
+      vendorName: '${m['vendorName'] ?? ''}',
+      voidedBill: '${m['voidedBill'] ?? ''}',
     );
   }
 

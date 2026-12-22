@@ -122,18 +122,22 @@ class _Api implements ServicePostingApi {
       labels: {'visa': 'Visa'});
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-              {required String agentId,
-              required Map<String, String> fields,
-              ({String vendorId, num costPkr})? cost,
-              bool clearCost = false,
-              String reason = '',
-              TravelSeen? travelSeen}) async =>
-          (invoice: 'MF-INV-20261220-0007',
-              agentName: 'Al Noor Travels',
-              amountPkr: 45000,
-              moved: false);
+  Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) async =>
+      (invoice: 'MF-INV-20261220-0007',
+          agentName: 'Al Noor Travels',
+          amountPkr: 45000,
+          moved: false,
+          bill: '',
+          billPkr: 0,
+          vendorName: '',
+          voidedBill: '');
 
   @override
   Future<ImportResult> import(String service, String source,
