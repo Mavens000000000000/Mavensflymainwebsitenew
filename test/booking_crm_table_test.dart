@@ -169,6 +169,29 @@ void main() {
       // is merely red makes the operator open it to find out why.
       expect(problems.join(' '), contains('awaiting supplier'));
     });
+
+    test('a ticket limit is said before everything else', () {
+      // The list is cut at the end where its cell is too small, and the
+      // limit stood last: the one thing that loses the seats.
+      final b = _booking(components: [
+        _flight(),
+        BookingComponent(
+          id: 'c2',
+          kind: 'flight',
+          status: ComponentStatus.confirmed,
+          deadlines: [
+            BookingDeadline(
+                kind: DeadlineKind.ticketing,
+                at: _now.add(const Duration(hours: 20))),
+          ],
+        ),
+      ]);
+      expect(bookingProblems(b, _now), [
+        'Ticketing time limit due',
+        '1 awaiting supplier confirmation',
+        'confirmed with no reference',
+      ]);
+    });
   });
 
   test('the columns are stable and unique — visibility is remembered by '

@@ -22,8 +22,6 @@
 /// behind `accounts.costing`. See [canSeeBookingCosts].
 library;
 
-import 'dart:math' as math;
-
 import 'widgets/fx_convert.dart';
 import '../../data/pricing_basis.dart';
 import 'widgets/vendor_field.dart';
@@ -248,6 +246,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     final nights = nightsBetween(_start, _end);
     // Room for the split view? Below this the form is the whole panel.
     final wide = MediaQuery.sizeOf(context).width >= 1080;
+    final room = dialogWidth(context, wide ? 980 : 620);
     // Only Super Admin and Accounts work across departments. For
     // everybody else the answer is their own desk and the question is
     // noise on a form that is meant to be one screen.
@@ -282,9 +281,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         // maximum height rather than a fixed one — a fixed 70% is taller
         // than the space an AlertDialog actually gets on a short window,
         // once its title, its actions and its inset padding are taken
-        // out.
+        // out. The width is a wish: the dialog gives less of it on a
+        // phone, after its own margins.
         constraints: BoxConstraints(
-          maxWidth: dialogWidth(context, wide ? 980 : 620),
+          minWidth: room,
+          maxWidth: room,
           maxHeight: MediaQuery.sizeOf(context).height * .62,
         ),
         child: Column(
@@ -292,14 +293,15 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           children: [
             Flexible(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(
-          // The dialog's own insets (40 a side) and this content
-          // padding (24 a side) come off the window before the form
-          // gets its width; `dialogWidth` alone takes only 48 off, and
-          // at 390 the form stood 80 px wider than the dialog, with
-          // every field cut on the right.
-          width: math.min(dialogWidth(context, 620),
-              MediaQuery.sizeOf(context).width - 80 - 2 * AppSpace.lg),
+          // Beside the session list the form is 620 px; on its own it
+          // takes what the window really leaves. Worked out from the
+          // screen's width it was wrong twice: 20 px too wide on a
+          // phone, and then 60 px too narrow, with no room for a date.
+          Flexible(
+          flex: wide ? 0 : 1,
+          fit: FlexFit.tight,
+          child: SizedBox(
+          width: wide ? 620 : null,
           child: SingleChildScrollView(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,18 +315,18 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     SegmentedButton<bool>(
                       key: const ValueKey('booking-party-type'),
                       showSelectedIcon: false,
-                      // Under 400 px the two icons cost the labels their
+                      // Under 480 px the two icons cost the labels their
                       // room ("B2C · Cu / stomer"); the words stay.
                       segments: [
                         ButtonSegment(
                             value: false,
-                            icon: MediaQuery.sizeOf(context).width < 400
+                            icon: MediaQuery.sizeOf(context).width < 480
                                 ? null
                                 : const Icon(Icons.person_outline, size: 18),
                             label: const Text('B2C · Customer')),
                         ButtonSegment(
                             value: true,
-                            icon: MediaQuery.sizeOf(context).width < 400
+                            icon: MediaQuery.sizeOf(context).width < 480
                                 ? null
                                 : const Icon(Icons.business_outlined,
                                     size: 18),
@@ -429,22 +431,22 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                       ],
                     ),
                     const SizedBox(height: AppSpace.sm2),
-                    Row(children: [
+                    // One under the other on a phone: side by side a
+                    // picked date had no room and could not be read.
+                    AdaptiveRow(spacing: AppSpace.sm, children: [
                       Expanded(
                           child: _dateBox(BookingDateField(
                         label: spec.startLabel,
                         value: _start,
                         onSet: (d) => setState(() => _start = d),
                       ))),
-                      if (spec.wantsEnd) ...[
-                        const SizedBox(width: AppSpace.sm),
+                      if (spec.wantsEnd)
                         Expanded(
                             child: _dateBox(BookingDateField(
                           label: spec.endLabel,
                           value: _end,
                           onSet: (d) => setState(() => _end = d),
                         ))),
-                      ],
                     ]),
                     if (nights != null && spec.wantsEnd) ...[
                       const SizedBox(height: 6),
@@ -461,13 +463,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                   icon: Icons.route_outlined,
                   title: 'Travel details',
                   children: [
-                    Row(children: [
+                    AdaptiveRow(spacing: AppSpace.sm, children: [
                       Expanded(
                           child: VendorField(
                               controller: _supplier,
                               service: _kind,
                               onPicked: (id) => _supplierId = id)),
-                      const SizedBox(width: AppSpace.sm),
                       Expanded(
                           child: TextField(
                               controller: _ref,
@@ -616,6 +617,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                   ]),
                 const SizedBox(height: AppSpace.md),
               ]),
+          ),
           ),
           ),
           // ── the run of work behind you ──────────────────────────────
