@@ -41,6 +41,7 @@ import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
 import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/search_picker.dart';
@@ -1089,7 +1090,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       color: cc.mist,
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: cc.line)),
-                  child: Row(children: [
+                  // Row on a laptop; on a phone the sentence sat beside
+                  // the button one letter to a line.
+                  child: AdaptiveRow(
+                      spacing: AppSpace.sm,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
                     Expanded(
                       child: Text(
                           'Cost every service on this invoice in one go: the '
@@ -1097,7 +1103,6 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           'shared out.',
                           style: AppType.bodySmall(color: cc.textSecondary)),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     FilledButton.icon(
                       key: const ValueKey('cost-steps'),
                       onPressed: _busy
