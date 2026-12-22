@@ -3396,23 +3396,25 @@ class AdminRepo {
   ///
   /// So the cleanup queries finTxns for refNo in [number, number\uf8ff)
   /// — the number itself plus its suffixed entries — and deletes ONLY
-  /// rows whose description carries the "AUTO ·" stamp. A voucher an
-  /// accountant typed by hand against the same reference is theirs, and
-  /// stays. Rules allow all of this for the Super Admin only.
+  /// the entries the invoice posted for itself ([isInvoicesOwnEntry]). A
+  /// voucher an accountant typed by hand against the same reference is
+  /// theirs, and stays. Rules allow all of this for the Super Admin only.
   ///
   /// A PAID invoice has a separate receipt DOCUMENT (INV to RCP number):
-  /// that is its own row with its own delete — this one names it in the
-  /// returned note so the operator knows it exists.
+  /// that is its own row with its own delete ([_deleteReceipt]) — the
+  /// question before this one says that it stays.
   ///
   /// Refused while money is applied to the invoice with Excess Amount:
   /// the vouchers would go on naming an invoice that is not there, and
   /// with no invoice to open, no screen could release their money. A
   /// cancelled invoice can be deleted: its money was refunded when it
   /// was cancelled and cannot be taken off it any more. What is live of
-  /// its entries then stays in the ledger: the refund, and the advance it
+  /// that money then stays in the ledger: the refund, and the advance it
   /// handed back. That money moved, and deleting the document must not put
-  /// it back into the bank.
+  /// it back into the bank. Its sale and its tax go, also where an earlier
+  /// cancellation left them standing.
   Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+    if (doc.kind == 'receipt') return _deleteReceipt(doc);
     if (doc.kind == 'invoice' && doc.status != 'cancelled') {
       final applied = await excessAppliedTo(doc);
       if (applied == null) {
@@ -3430,26 +3432,25 @@ class AdminRepo {
         .get();
     final batch = _db.batch();
     var vouchers = 0;
-    for (final t in txns.docs) {
-      final desc = (t.data()['description'] as String?) ?? '';
-      if (!desc.startsWith('AUTO ·')) continue; // hand entries stay
-      // A receipt has one entry, under its own number. The others found
-      // here belong to other receipts of the invoice, whose numbers begin
-      // the same way: -P50000 and -P5000-2 beside -P5000.
-      if (doc.kind == 'receipt' && t.data()['refNo'] != doc.number) continue;
-      if (doc.kind == 'invoice' &&
-          doc.status == 'cancelled' &&
-          t.data()['voided'] != true) {
+    for (final d in txns.docs) {
+      final t = FinTxn.fromMap(d.id, d.data());
+      if (!isInvoicesOwnEntry(t,
+          invoiceNumber: doc.number, invoiceId: doc.id)) {
+        continue;
+      }
+      if (doc.status == 'cancelled' &&
+          !t.voided &&
+          (t.voucher == VoucherType.receipt ||
+              t.voucher == VoucherType.payment)) {
         continue; // the refund, and the money it handed back
       }
-      batch.delete(t.reference);
+      batch.delete(d.reference);
       vouchers++;
     }
     batch.delete(_db.collection('invoices').doc(doc.id));
     await batch.commit();
     await _log('delete',
-        '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
-        'deleted with $vouchers auto ledger entr'
+        'Invoice ${doc.number} deleted with $vouchers auto ledger entr'
         '${vouchers == 1 ? 'y' : 'ies'}');
     // Its Posting Center rows come back Unposted at once (owner,
     // 21 Dec) — automatically, no click anywhere.
@@ -3457,6 +3458,161 @@ class AdminRepo {
       await syncPostingInvoice(doc.number, deleted: true);
     }
     return vouchers;
+  }
+
+  /// Deletes a receipt, in one step: the document, its entry in the ledger
+  /// (and the exchange difference beside it), and its amount from what the
+  /// invoice shows as paid. How many entries went.
+  ///
+  /// The amount used to stay on the invoice: it said received, the ledger
+  /// did not, and the next save of the invoice posted the difference into
+  /// the bank as an advance (audit LINK-05). And a receipt in riyals kept
+  /// its entry, because the words of what the server posts are others.
+  ///
+  /// An entry somebody typed against the same number is theirs and stays.
+  Future<int> _deleteReceipt(InvoiceDoc receipt) async {
+    final number = receipt.number;
+    final invoices = _db.collection('invoices');
+    final txns = _db.collection('finTxns');
+    final found = await txns
+        .where('refNo', whereIn: [number, 'FXD-$number'])
+        .get();
+    final own = receiptsOwnEntries(
+        number, [for (final d in found.docs) FinTxn.fromMap(d.id, d.data())]);
+    final entry = own.firstOrNull;
+    // Its money may be on other invoices with Excess Amount by now.
+    if (entry != null && entry.invoiceAllocations.isNotEmpty) {
+      final named = await invoicesNamedBy([entry]);
+      if (named == null) throw StateError(allocationsUnreadText(entry));
+      final open = openAllocations(entry, named);
+      if (open.isNotEmpty) {
+        throw StateError(voidLockText(entry, open, delete: true));
+      }
+    }
+    // Money on account is on no invoice any more.
+    final onAccount =
+        receipt.offInvoice.isNotEmpty || (entry?.offInvoice ?? '').isNotEmpty;
+    final on = onAccount
+        ? null
+        : await _invoiceOfReceipt(receipt, entry?.invoiceId ?? '');
+    final beside = on == null ? null : await _moneyBeside(on, own);
+    final paid = await _inTransaction((tx) async {
+      final [paper, ...held] = await Future.wait([
+        tx.get(invoices.doc(receipt.id)),
+        for (final t in own) tx.get(txns.doc(t.id)),
+        if (on != null) tx.get(invoices.doc(on.id)),
+      ]);
+      if (!paper.exists) throw StateError('$number is deleted already.');
+      final entries = held.sublist(0, own.length);
+      // As they were read above, or not at all: corrected, applied or moved
+      // in the meantime, the money is somewhere else.
+      for (final (i, d) in entries.indexed) {
+        final was = own[i];
+        final now = d.exists ? FinTxn.fromMap(d.id, d.data()!) : null;
+        if (now == null ||
+            now.amountPkr != was.amountPkr ||
+            now.voided != was.voided ||
+            now.offInvoice != was.offInvoice ||
+            now.invoiceAllocations.length != was.invoiceAllocations.length) {
+          throw StateError('$number changed just now. Nothing was deleted. '
+              'Try again.');
+        }
+      }
+      for (final d in entries) {
+        tx.delete(d.reference);
+      }
+      tx.delete(paper.reference);
+      final inv = on == null ? null : held.last;
+      if (inv == null || !inv.exists) return null;
+      final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
+      // Of a cancelled invoice the money was paid back, and what had been
+      // paid on it is its history.
+      if (live.status == 'cancelled') return null;
+      final after = paidAfterTakeOff(live, entry?.amountPkr ?? receipt.paidPkr,
+          stillAppliedPkr: beside!.appliedPkr, own: beside.own);
+      if (after.paidPkr == money2(live.paidPkr)) return null;
+      tx.update(inv.reference, {
+        'paidPkr': after.paidPkr,
+        'status': after.status,
+        if (after.paidPkr <= 0) ...{'paidAt': null, 'paymentMethod': null},
+      });
+      return (from: 'Rs ${money(live.paidPkr)}', to: 'Rs ${money(after.paidPkr)}');
+    });
+    await _logBestEffort(
+        'delete',
+        'Receipt $number deleted with ${own.length} auto ledger entr'
+            '${own.length == 1 ? 'y' : 'ies'}'
+            '${paid == null ? '' : '. Paid on ${on!.number}: ${paid.from} '
+                'before, ${paid.to} now'}');
+    if (paid != null) {
+      unawaited(addRecordHistory(
+          recordId: on!.id,
+          number: on.number,
+          kind: 'invoice',
+          action: 'receipt deleted',
+          changes: [(field: 'Paid', from: paid.from, to: paid.to)],
+          note: '$number deleted'));
+    }
+    return own.length;
+  }
+
+  /// What [on] holds in the ledger beside the entries [without]: its own
+  /// money, and what is applied to it with Excess Amount.
+  Future<({OwnMoney own, num appliedPkr})> _moneyBeside(
+      InvoiceDoc on, List<FinTxn> without) async {
+    try {
+      final (entries, applied) =
+          await (_ownEntriesOf(on), _readApplied(on)).wait;
+      final ids = {for (final t in without) t.id};
+      return (
+        own: ownMoneyOf(on.number, entries.where((t) => !ids.contains(t.id))),
+        appliedPkr: applied.totalPkr,
+      );
+    } catch (_) {
+      throw StateError('Not deleted: what else was received on ${on.number} '
+          'could not be read just now. Try again in a minute.');
+    }
+  }
+
+  /// The invoice a receipt was received on, by the id its entry carries or
+  /// by its number; null when there is none.
+  Future<InvoiceDoc?> _invoiceOfReceipt(
+      InvoiceDoc receipt, String invoiceId) async {
+    final invoices = _db.collection('invoices');
+    if (invoiceId.isNotEmpty) {
+      final byId = await invoices.doc(invoiceId).get();
+      if (byId.exists) return InvoiceDoc.fromMap(byId.id, byId.data()!);
+    }
+    final related = receipt.relatedNumber ?? '';
+    final byNumber = await invoices
+        .where('number',
+            isEqualTo: related.isNotEmpty
+                ? related
+                : invoiceNumberFromReceipt(receipt.number))
+        .limit(1)
+        .get();
+    final d = byNumber.docs.firstOrNull;
+    return d == null ? null : InvoiceDoc.fromMap(d.id, d.data());
+  }
+
+  /// Every entry an invoice's money can stand in: those stamped with it, and
+  /// the older ones that carry only its number.
+  Future<List<FinTxn>> _ownEntriesOf(InvoiceDoc invoice) async {
+    final txns = _db.collection('finTxns');
+    final rcp = invoice.number.replaceFirst('INV', 'RCP');
+    final found = await Future.wait([
+      if (invoice.id.isNotEmpty)
+        txns.where('invoiceId', isEqualTo: invoice.id).get(),
+      txns
+          .where('refNo', isGreaterThanOrEqualTo: rcp)
+          .where('refNo', isLessThan: '$rcp\uf8ff')
+          .get(),
+      txns.where('refNo', isEqualTo: '${invoice.number}-ADV').get(),
+    ]);
+    return {
+      for (final s in found)
+        for (final d in s.docs) d.id: FinTxn.fromMap(d.id, d.data()),
+    }.values.toList();
   }
 
   /// Cancels an invoice WITHOUT destroying the record (§7: the B2C
@@ -3516,6 +3672,10 @@ class AdminRepo {
         await _checkCopy(now, doc, paidWhenOpened);
       case 'refund':
         _checkCancel(doc, await invoices.doc(doc.id).get());
+        _checkCancelMonth(
+            doc,
+            await _voidedByCancel(doc, refundPosted: true),
+            await _db.doc('settings/books').get());
       case 'receipt':
         final now = await receiptInLedger(doc);
         final error = receiptEditError(
@@ -3551,32 +3711,53 @@ class AdminRepo {
     }
   }
 
-  Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
-      {bool refund = false, num refundPkr = 0}) async {
-    final invoiceRef = _db.collection('invoices').doc(doc.id);
-    _checkCancel(doc, await invoiceRef.get());
-    final txns = await _db
+  /// The entries that go when [doc] is cancelled.
+  ///
+  /// Which of the invoice's own vouchers those are is decided by
+  /// voidsOnCancel (lib/data/invoice_cancel.dart) — a pure function,
+  /// because the shape that was wrong here (paid in full at invoicing,
+  /// then cancelled with a refund: the -ADV receipt voided AND
+  /// refunded, the customer's statement showing them owing money they
+  /// had just been handed back) is one a test can now state outright.
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _voidedByCancel(
+      InvoiceDoc doc,
+      {required bool refundPosted}) async {
+    final found = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
         .where('refNo', isLessThan: '${doc.number}\uf8ff')
         .get();
-    // Which of the invoice's own vouchers go is decided by
-    // voidsOnCancel (lib/data/invoice_cancel.dart) — a pure function,
-    // because the shape that was wrong here (paid in full at invoicing,
-    // then cancelled with a refund: the -ADV receipt voided AND
-    // refunded, the customer's statement showing them owing money they
-    // had just been handed back) is one a test can now state outright.
-    final refundPosted = refund && refundPkr > 0;
-    final voids = [
-      for (final t in txns.docs)
-        if (voidsOnCancel(
-            refNo: (t.data()['refNo'] as String?) ?? '',
-            description: (t.data()['description'] as String?) ?? '',
-            voided: t.data()['voided'] == true,
+    return [
+      for (final d in found.docs)
+        if (voidsOnCancel(FinTxn.fromMap(d.id, d.data()),
             invoiceNumber: doc.number,
+            invoiceId: doc.id,
             refundPosted: refundPosted))
-          t.reference,
+          d,
     ];
+  }
+
+  /// Stops a cancellation that would change a closed month: the database
+  /// refuses it, and says no more than that.
+  void _checkCancelMonth(
+      InvoiceDoc doc,
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> voids,
+      DocumentSnapshot<Map<String, dynamic>> books) {
+    final closed = _closedMonth(
+        books.data(), [for (final v in voids) '${v.data()['date'] ?? ''}']);
+    if (closed != null) {
+      throw StateError('${doc.number} was not cancelled: $closed is closed, '
+          'and its entries there cannot change. Ask the CEO to reopen the '
+          'month.');
+    }
+  }
+
+  Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
+      {bool refund = false, num refundPkr = 0}) async {
+    final invoiceRef = _db.collection('invoices').doc(doc.id);
+    _checkCancel(doc, await invoiceRef.get());
+    final refundPosted = refund && refundPkr > 0;
+    final voids = await _voidedByCancel(doc, refundPosted: refundPosted);
     // ── One step: the refund, the vouchers and the status ─────────────
     //
     // The refund used to run AFTER the rest. If it threw, AR and revenue
@@ -3588,10 +3769,24 @@ class AdminRepo {
     // all of it lands or none of it does, and Paid is read once more
     // where it is written.
     Future<void Function()> cancel(Transaction tx) async {
-      _checkCancel(doc, await tx.get(invoiceRef));
+      final inv = await tx.get(invoiceRef);
+      _checkCancel(doc, inv);
+      _checkCancelMonth(doc, voids, await tx.get(_db.doc('settings/books')));
+      final dept = inv.data()!['dept'];
       return () {
         for (final v in voids) {
-          tx.update(v, {'voided': true});
+          final t = FinTxn.fromMap(v.id, v.data());
+          tx.update(v.reference, {
+            'voided': true,
+            // The database holds an entry against its invoice's department,
+            // and the rupees of a foreign one against its amount at its
+            // rate. The server posts the sale of a foreign invoice without
+            // the tax, but with the foreign amount of all of it.
+            if ((t.invoiceId ?? '').isNotEmpty && v.data()['dept'] != dept)
+              'dept': dept,
+            if (!t.agreesWithItsRate && t.fxRate > 0)
+              'amountFx': t.amountPkr / t.fxRate,
+          });
         }
         tx.update(invoiceRef, {'status': 'cancelled'});
       };
@@ -4111,29 +4306,14 @@ class AdminRepo {
         entry: entry,
       );
     }
-    final owner = '${entry['invoiceId'] ?? ''}';
-    final byId = owner.isEmpty
-        ? null
-        : await _db.collection('invoices').doc(owner).get();
-    DocumentSnapshot<Map<String, dynamic>>? inv =
-        byId != null && byId.exists ? byId : null;
-    if (inv == null) {
-      final byNumber = await _db
-          .collection('invoices')
-          .where('number',
-              isEqualTo: (receipt.relatedNumber ?? '').isNotEmpty
-                  ? receipt.relatedNumber
-                  : invoiceNumberFromReceipt(receipt.number))
-          .limit(1)
-          .get();
-      if (byNumber.docs.isNotEmpty) inv = byNumber.docs.first;
-    }
-    if (inv == null) {
+    final invoice =
+        await _invoiceOfReceipt(receipt, '${entry['invoiceId'] ?? ''}');
+    if (invoice == null) {
       throw StateError('The invoice of ${receipt.number} was not found.');
     }
     return (
       amountPkr: ((entry['amountPkr'] as num?) ?? 0),
-      invoice: InvoiceDoc.fromMap(inv.id, inv.data() ?? const {}),
+      invoice: invoice,
       id: found.docs.first.id,
       entry: entry,
     );

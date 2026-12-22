@@ -101,6 +101,16 @@ String statusAfterPayment({
   return 'partial';
 }
 
+/// What goes when [receipt] is deleted, for the question before it. The
+/// invoice is named: what it shows as paid changes too.
+String receiptDeleteWords(InvoiceDoc receipt) {
+  final on = receipt.relatedNumber ?? '';
+  return 'This is permanent. The receipt and its entry in the ledger are '
+      'removed together'
+      '${receipt.offInvoice.isNotEmpty ? ', and the money is off the account.' : ', and its amount comes off what ${on.isEmpty ? 'its invoice' : on} '
+          'shows as paid.'}';
+}
+
 /// What is wrong with a corrected receipt amount, else null.
 ///
 /// [oldAmountPkr] is what the receipt stands at in the ledger;

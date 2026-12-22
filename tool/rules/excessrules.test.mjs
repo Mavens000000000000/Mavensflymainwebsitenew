@@ -10,7 +10,7 @@
  * gives it, or the other way round. The writes here are the ones
  * lib/features/admin/admin_providers.dart makes (allocateExcessAmount,
  * _takeOff, _planPayment, _heldUnder, _postPayment, editReceipt,
- * _cancelInvoiceDoc, _writeOver, _postAdvance).
+ * _cancelInvoiceDoc, _deleteReceipt, _writeOver, _postAdvance).
  *
  *   firebase emulators:exec --only firestore --project mavensfly-rules-test \
  *     "node tool/rules/excessrules.test.mjs"
@@ -57,6 +57,9 @@ const POSTER = 'accounts.poster@example.test';
 const DESK = 'sales.withdesk@example.test';
 const NOEDIT = 'accounts.noedit@example.test';
 const SALES = 'sales.person@example.test';
+// The owner's login is the one the rules name. It is never printed.
+const CEO = (/function isSuperAdmin\(\)[\s\S]*?\[([\s\S]*?)\]/.exec(RULES)
+  ?.[1].match(/'([^']+)'/) || [])[1] || '';
 
 const INV = 'MF-INV-261219-0001';
 const RCP = 'MF-RCP-261219-0001';
@@ -360,6 +363,58 @@ for (const [who, email, extra, books] of [
     same((await now('finTxns/sale1')).voided, false, 'the sale');
   });
 }
+
+// The sale of an invoice in riyals with tax, as the server posts it: the
+// rupees without the tax, beside the riyals of all of it. The rules hold the
+// two against each other on every change, so a plain void of it is refused;
+// the console's writes the riyals of the sale with it.
+const inRiyals = { 'finTxns/sale1': own(SALES, {
+  refNo: INV, voucher: 'sale', amountPkr: 300000, currency: 'SAR', fxRate: 75,
+  amountFx: 4160 }) };
+const voidSale = (d, change) => runTransaction(d, async (tx) => {
+  await tx.get(doc(d, 'invoices/inv1'));
+  await tx.get(doc(d, 'settings/books'));
+  tx.update(doc(d, 'finTxns/sale1'), change);
+  tx.update(doc(d, 'invoices/inv1'), { status: 'cancelled' });
+});
+await check('the server\'s sale of a riyal invoice with tax: voided with the '
+  + 'riyals of the sale, not without', async () => {
+  await seed(inRiyals);
+  await assertFails(voidSale(db(ACCOUNTS), { voided: true }));
+  await assertSucceeds(voidSale(db(ACCOUNTS),
+    { voided: true, amountFx: 300000 / 75 }));
+  same((await now('finTxns/sale1')).voided, true, 'the sale');
+});
+await check('the same after the invoice went to another department: the void '
+  + 'carries the department', async () => {
+  await seed({ ...vouchers, 'invoices/inv1': invoice({ dept: 'visas' }) });
+  await assertFails(voidSale(db(ACCOUNTS), { voided: true }));
+  await assertSucceeds(voidSale(db(ACCOUNTS), { voided: true, dept: 'visas' }));
+});
+
+console.log('\nexcessrules — deleting a receipt');
+/** The receipt, its entry and its amount on the invoice, in one step. */
+const remove = (d) => runTransaction(d, async (tx) => {
+  const paper = doc(d, `invoices/${RCP}-P100000`);
+  const entry = doc(d, 'finTxns/rcp1');
+  const i = doc(d, 'invoices/inv1');
+  await tx.get(paper); await tx.get(entry); await tx.get(i);
+  tx.delete(entry);
+  tx.delete(paper);
+  tx.update(i, { paidPkr: 150000, status: 'partial' });
+});
+await check('the CEO: all three', async () => {
+  await seed();
+  await assertSucceeds(remove(db(CEO)));
+  same((await now('invoices/inv1')).paidPkr, 150000, 'Paid');
+  same(await now('finTxns/rcp1'), undefined, 'the entry');
+});
+await check('Accounts: refused as a whole, Paid stays', async () => {
+  await seed();
+  await assertFails(remove(db(ACCOUNTS)));
+  same((await now('invoices/inv1')).paidPkr, 250000, 'Paid');
+  same((await now('finTxns/rcp1')).amountPkr, 100000, 'the entry');
+});
 
 console.log('\nexcessrules — saving an invoice');
 await check('Accounts, and the desk that raised it: read and written in one '

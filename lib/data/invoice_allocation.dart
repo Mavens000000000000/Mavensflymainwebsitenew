@@ -197,7 +197,8 @@ String statusAfterAllocation(InvoiceDoc invoice, num amountPkr) {
 typedef OwnMoney = ({num receiptsPkr, num advancePkr});
 
 /// The [OwnMoney] of [invoiceNumber] among [txns]: its receipts go by its
-/// RCP number, the instalments by that number and `-P…`.
+/// RCP number, the instalments by that number and `-P…`, those in riyals or
+/// dollars by `-F…`.
 OwnMoney ownMoneyOf(String invoiceNumber, Iterable<FinTxn> txns) {
   final receipt = invoiceNumber.replaceFirst('INV', 'RCP');
   final instalment = instalmentRefPrefix(invoiceNumber);
@@ -207,7 +208,9 @@ OwnMoney ownMoneyOf(String invoiceNumber, Iterable<FinTxn> txns) {
     // Money that stayed with another account when the invoice went from
     // there keeps its number, but is not the invoice's any more.
     if (t.offInvoice.isNotEmpty) continue;
-    if (t.refNo == receipt || t.refNo.startsWith(instalment)) {
+    if (t.refNo == receipt ||
+        t.refNo.startsWith(instalment) ||
+        t.refNo.startsWith('$receipt-F')) {
       receipts += t.amountPkr;
     } else if (t.refNo == '$invoiceNumber-ADV') {
       advance += t.amountPkr;
@@ -359,17 +362,21 @@ String _shares(List<OpenAllocation> open) => _list([
             '${o.invoiceNumber}',
     ]);
 
-/// Why [t] cannot be voided yet. [open] is not empty.
-String voidLockText(FinTxn t, List<OpenAllocation> open) {
+/// Why [t] cannot be voided yet, or its receipt deleted. [open] is not
+/// empty.
+String voidLockText(FinTxn t, List<OpenAllocation> open,
+    {bool delete = false}) {
   final one = open.length == 1;
   final what = one
       ? '${_rs(open.single.amountPkr)} of it is applied to invoice '
           '${open.single.invoiceNumber}'
       : _shares(open);
-  return '${_capital(voucherName(t))} cannot be voided yet: $what with '
+  return '${_capital(voucherName(t))} cannot be '
+      '${delete ? 'deleted' : 'voided'} yet: $what with '
       'Excess Amount. Take it off ${one ? 'that invoice' : 'those invoices'} '
-      'first, then void it. Otherwise the invoice${one ? '' : 's'} would '
-      'keep showing money that was never received.';
+      'first, then ${delete ? 'delete' : 'void'} it. Otherwise the '
+      'invoice${one ? '' : 's'} would keep showing money that was never '
+      'received.';
 }
 
 /// Why [t] cannot be changed when the invoices it names could not be

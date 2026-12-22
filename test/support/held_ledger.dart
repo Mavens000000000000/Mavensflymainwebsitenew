@@ -96,6 +96,21 @@ class _Doc extends DocumentReferencePlatform {
   _Doc(_Fs super.fs, super.path);
   _Fs get _fs => firestore as _Fs;
 
+  /// One document as it stands: an entry is looked at once more before it
+  /// is voided.
+  @override
+  Future<DocumentSnapshotPlatform> get(
+      [GetOptions options = const GetOptions()]) async {
+    final led = _fs.led;
+    if (led.failLookUp != null) throw led.failLookUp!;
+    final data = led.docs[path];
+    return DocumentSnapshotPlatform(
+        _fs,
+        path,
+        data == null ? null : Map.of(data),
+        InternalSnapshotMetadata(hasPendingWrites: false, isFromCache: false));
+  }
+
   /// A single write, as the repository's saveDoc makes one (merge) or a
   /// screen sets a document whole.
   @override

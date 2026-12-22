@@ -38,7 +38,8 @@ import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
-import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
+import '../../data/invoice_payment.dart'
+    show invoiceNumberFromReceipt, receiptDeleteWords;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -827,11 +828,13 @@ class _AdminInvoicesSectionState
                 Text('${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
-                const Text('This is permanent. The document AND the '
-                    'ledger entries it auto-posted are removed together '
-                    '— receivables and revenue go back to what they '
-                    'were before it existed. Entries an accountant '
-                    'posted by hand are not touched.'),
+                Text(isReceipt
+                    ? receiptDeleteWords(doc)
+                    : 'This is permanent. The document AND the '
+                        'ledger entries it auto-posted are removed together '
+                        '— receivables and revenue go back to what they '
+                        'were before it existed. Entries an accountant '
+                        'posted by hand are not touched.'),
                 if (!isReceipt && doc.status == 'paid') ...[
                   const SizedBox(height: 8),
                   const Text(
@@ -1983,9 +1986,10 @@ class _InvoiceDetailDialogState
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
-                            ' · ${formatPkr(doc.totalPkr)}. This '
-                            'permanently removes the document AND '
-                            'its auto-posted ledger vouchers.');
+                            ' · ${formatPkr(doc.totalPkr)}. '
+                            '${isReceipt ? receiptDeleteWords(doc) : 'This '
+                                'permanently removes the document AND '
+                                'its auto-posted ledger vouchers.'}');
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old

@@ -345,7 +345,7 @@ _overrides(StaffMember? me,
     [
       // Accounts presses Post while the connection is down.
       invoicePosterProvider.overrideWithValue(
-          (doc) async => throw StateError('no connection')),
+          (doc) async => throw Exception('no connection')),
       staffSelfProvider.overrideWith((ref) => Stream.value(me)),
       // The sample list minus the record that carries an owner's real
       // address: nothing real goes into a picture.
