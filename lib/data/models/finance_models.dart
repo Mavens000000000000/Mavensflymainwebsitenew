@@ -326,6 +326,7 @@ class FinTxn {
     this.billId = '',
     this.payGroup = '',
     this.invoiceAllocations = const [],
+    this.offInvoice = '',
   });
 
   final String id;
@@ -344,6 +345,13 @@ class FinTxn {
 
   num get allocatedToInvoicesPkr => invoiceAllocations.fold<num>(
       0, (s, a) => s + a.amountPkr);
+
+  /// The invoice this money was received on, when the invoice went to
+  /// another account and the money stayed on this one as money on
+  /// account; '' on every other entry. Its number still has the shape
+  /// of that invoice's receipts, so whatever reads an invoice out of a
+  /// number asks this first.
+  final String offInvoice;
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;
@@ -410,6 +418,16 @@ class FinTxn {
   /// firestore rule refuses to store one.
   num get impliedPkr => money2(amountFx * fxRate);
 
+  /// Whether the database takes a change to this voucher from the console:
+  /// a foreign one whose rupees are more than a rupee away from its amount
+  /// at its rate is refused (firestore.rules, fxAgrees). The sale of a
+  /// foreign invoice with tax is one: only the server writes it.
+  bool get agreesWithItsRate =>
+      currency == 'PKR' ||
+      (amountFx > 0 &&
+          fxRate > 0 &&
+          (amountPkr - amountFx * fxRate).abs() <= 1);
+
   final String createdBy;
   final DateTime? createdAt;
 
@@ -459,6 +477,7 @@ class FinTxn {
             for (final a in invoiceAllocations)
               {'invoiceNumber': a.invoiceNumber, 'amountPkr': money2(a.amountPkr)},
           ],
+        if (offInvoice.isNotEmpty) 'offInvoice': offInvoice,
         if (billId.isNotEmpty) 'billId': billId,
         if (payGroup.isNotEmpty) 'payGroup': payGroup,
         if (service.isNotEmpty) 'service': service,
@@ -501,6 +520,7 @@ class FinTxn {
                 amountPkr: (a['amountPkr'] as num?) ?? 0,
               ),
         ],
+        offInvoice: m['offInvoice'] as String? ?? '',
         billId: m['billId'] as String? ?? '',
         payGroup: m['payGroup'] as String? ?? '',
         details: [

@@ -133,9 +133,15 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
       "CEO to reopen it." } };
   }
   const number = String(inv.number || "");
-  const earlier = (await db.collection("finTxns")
+  let earlier = (await db.collection("finTxns")
     .where("invoiceId", "==", snap.id).get()).docs
     .filter((d) => (d.data() || {}).voucher === "receipt").length;
+  // A payment that stayed with another account when the invoice went from
+  // there (offInvoice) is not the invoice's any more and is not counted,
+  // but it keeps its number: the next free one is taken.
+  // eslint-disable-next-line no-await-in-loop
+  while ((await db.collection("finTxns")
+    .doc(`rcp_${snap.id}_${earlier + 1}`).get()).exists) earlier += 1;
   const rcp = `${number.replace("INV", "RCP")}-F${earlier + 1}`;
   const partyId = deps.partyIdFor ? await deps.partyIdFor(db, inv) : null;
   const arId = partyId ? subHeadOf((await db.collection("parties")

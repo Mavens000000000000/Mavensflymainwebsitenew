@@ -194,6 +194,28 @@ async function postInvoiceSale(db, id, who) {
         + "was not posted to the ledger and the other one was not "
         + "changed. Give this invoice a new number, or ask Accounts." } };
     }
+    // The sale does not leave an account while money received on this
+    // invoice stands there: the first account would keep the money, and
+    // the new one would be asked for all of it again. Whether it goes too
+    // is for Accounts to say (AdminRepo.moneyOnMovedInvoice).
+    const held = sale.mine && (sale.mine.data() || {}).partyId;
+    if (held && held !== partyId) {
+      const got = (await tx.get(db.collection("finTxns")
+        .where("invoiceId", "==", snap.id))).docs.map((d) => d.data() || {})
+        .filter((x) => x.voucher === "receipt" && x.voided !== true
+          && x.partyId === held)
+        .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
+      if (got > 0) {
+        const from = (await tx.get(db.collection("parties").doc(held)))
+          .data() || {};
+        return { status: 409, body: { moneyStays: true, error:
+          `PKR ${(Math.round(got * 100) / 100).toLocaleString("en-US")} `
+          + `received on ${number} stands on the account of `
+          + `${from.name || "another customer"}, so the ledger entries stay `
+          + "there. Ask Accounts to open the invoice and save it: they are "
+          + "asked whether the money goes to the new account too." } };
+      }
+    }
     // A closed month takes no new entry and no changed amount.
     const before = sale.mine ? (sale.mine.data() || {}) : null;
     if (isClosed(books, base.date) && (!before

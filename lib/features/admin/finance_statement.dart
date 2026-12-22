@@ -29,6 +29,7 @@ import '../../data/invoice_costs.dart'
         passengerNamesOnLine,
         staffCostDetails,
         statementServiceOf;
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
@@ -2631,6 +2632,8 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
 /// The invoice a ledger entry belongs to: its own number for a sale,
 /// the invoice it settles for a receipt.
 String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
+  // Money on account is on no invoice, whatever its number looks like.
+  if (t.offInvoice.isNotEmpty) return '';
   if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
   final costAt = t.refNo.indexOf('-COST-');
   if (costAt > 0 && invoiceByNumber.containsKey(t.refNo.substring(0, costAt))) {
@@ -2640,11 +2643,8 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   for (final d in invoiceByNumber.values) {
     if (viaId.isNotEmpty && d.id == viaId) return d.number;
   }
-  final m = RegExp(r'^(.*)RCP(.*?)(-P[\d.]+)?$').firstMatch(t.refNo);
-  if (m != null) {
-    final guess = '${m[1]}INV${m[2]}';
-    if (invoiceByNumber.containsKey(guess)) return guess;
-  }
+  final settled = invoiceNumberFromReceipt(t.refNo);
+  if (invoiceByNumber.containsKey(settled)) return settled;
   return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
 }
 
