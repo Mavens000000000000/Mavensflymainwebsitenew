@@ -546,15 +546,20 @@ function typedOver(row, ...typed) {
 
 /**
  * The notes of a [row] after a correction: the [fresh] ones, and of the
- * older those about a field that is still empty.
+ * older those about a field that is still empty. A question ("Is this the
+ * traveller?", "Is this a second trip?") stays for as long as nobody
+ * changed who and what it asks about: a corrected city answers none.
  */
 function notesLeft(row, fields, fresh) {
   const said = (f) => (f.key === "salePkr" ? "Sale " : `${f.label} `);
   const open = [...serviceOf(row.service).fields.filter((f) => !fields[f.key])
     .map(said), ...(row.service === "hotel" && !fields.nights
     ? ["Nights "] : [])].filter((w) => !fresh.some((n) => n.startsWith(w)));
+  const asked = ["name", "passportNumber", "package", "travelDate"]
+    .every((k) => flat((row.fields || {})[k]) === flat(fields[k]));
   return [...fresh, ...(Array.isArray(row.notes) ? row.notes : [])
-    .filter((n) => open.some((w) => String(n).startsWith(w)))];
+    .filter((n) => open.some((w) => String(n).startsWith(w)) ||
+      (asked && String(n).endsWith("?")))];
 }
 
 /** Every column a sheet of service [s] may have, by any of its names. */

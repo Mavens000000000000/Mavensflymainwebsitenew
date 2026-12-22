@@ -604,6 +604,21 @@ console.log('\n5. what is said of a sheet, and stops nothing');
   w.close();
 }
 {
+  // Where the two halves of the import meet: a correction works the notes
+  // out again (notesLeft), and answers no question by doing so.
+  const w = await world();
+  const ASK = 'Guest name is an agent\'s name. Is this the traveller?';
+  const TRIP = 'This passport is on another row already (Economy Umrah, no travel date). Is this a second trip?';
+  await w.store(HOTEL_DESK, 'hotel', [['Guest name', 'Hotel', 'Guests'], ['Test Tours One', 'Sample Tower Makkah', '2 adults']]);
+  await w.store(ACCOUNTS, 'umrah', [['Pilgrim name', 'Passport number', 'Package'], ['Traveller One', 'ZZ0000001', 'Economy Umrah'], ['Traveller One', 'ZZ0000001', 'Umrah Economy']]);
+  const [stay, , trip] = w.rows();
+  const notes = async (row, fields) => (await w.call(ACCOUNTS, '/admin/posting/update', { id: row.id, fields })).body.notes;
+  check('a question stays while something else on the row is corrected, and goes when what it asks about is changed',
+    same([await notes(stay, { city: 'Makkah' }), await notes(stay, { guests: 2 }), await notes(stay, { name: 'Traveller Two' })], [['Guests "2 adults" not read; fill in later.', ASK], [ASK], []]), JSON.stringify(w.rows()[0].notes));
+  check('so nobody types a supplier and loses the word that a pilgrim may be charged twice', same([await notes(trip, { supplier: 'Sample Supplier' }), await notes(trip, { travelDate: '2027-06-15' })], [[TRIP], []]), JSON.stringify(w.rows()[2].notes));
+  w.close();
+}
+{
   const w = await world();
   const HEAD = ['Pilgrim name', 'Passport number', 'Package', 'Travel date', 'Return'];
   const trip = (n, from, to) => [`Traveller ${n}`, `ZZ000000${n}`, 'Economy Umrah', from, to];
