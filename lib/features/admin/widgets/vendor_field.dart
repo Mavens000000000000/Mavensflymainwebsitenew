@@ -234,6 +234,9 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     final typed = widget.controller.text.trim();
     bool onForm(VendorName v) =>
         v.name.trim().toLowerCase() == typed.toLowerCase();
+    // What is typed and not yet a vendor goes on in the search, and from
+    // the short list into the full one.
+    var sought = all.any(onForm) ? '' : typed;
     Future<String?> popup(List<VendorName> offered) {
       final ids = {for (final v in offered) v.id};
       final others = [for (final v in all) if (!ids.contains(v.id)) v];
@@ -245,8 +248,8 @@ class _VendorFieldState extends ConsumerState<VendorField> {
           title: widget.label,
           icon: Icons.storefront_outlined,
           searchHint: 'Type a vendor name, code or city',
-          // What is typed and not yet a vendor goes on in the search.
-          initialQuery: all.any(onForm) ? '' : typed,
+          initialQuery: sought,
+          onQuery: (q) => sought = q,
           addLabel: mayAdd ? 'Add new vendor…' : null,
           options: [
             for (final v in sorted)
@@ -264,6 +267,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
             // Found by the name of a vendor that is not listed, too.
             if (others.isNotEmpty)
               PickOption(_everyVendor, 'Show all vendors',
+                  opensMore: true,
                   subtitle: 'Only ${_serviceWords[_want]} vendors are listed',
                   search: [
                     for (final v in others) '${v.name} ${v.code} ${v.city}',
