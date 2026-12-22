@@ -186,6 +186,14 @@ void main() {
       expect(open(guests: 2), [sale, who]);
       expect(open(guests: 2, rupees: 36190), [who],
           reason: 'a name stands there either way: that note stays');
+      const nights = 'Nights 4 in the sheet, but check-in or check-out is '
+          'missing; fill in the dates.';
+      List<String> stayed(String out) => PostingRow.fromJson({
+            'id': 'h5', 'line': 5, 'state': 'imported', 'notes': [nights],
+            'fields': {'checkIn': '2027-01-10', 'checkOut': out},
+          }).openNotes(fields);
+      expect(stayed(''), [nights]);
+      expect(stayed('2027-01-14'), isEmpty);
     });
 
     test('a badge for each kind of note', () {
@@ -202,12 +210,14 @@ void main() {
             "Guest name is an agent's name. Is this the traveller?",
             'Return date 5 Jan 2027 is before the travel date, so it was not '
                 'taken; fill in later.',
+            'This passport is on another row already (Economy Umrah, no travel '
+                'date). Is this a second trip?',
           ]),
           [
             'Sale 470 not taken',
             "Guest name is an agent's name",
-            'Return date 5 Jan 2027 is before the travel date, so it was not '
-                'taken',
+            'Return date 5 Jan 2027 is before the travel date',
+            'This passport is on another row already',
           ]);
     });
 

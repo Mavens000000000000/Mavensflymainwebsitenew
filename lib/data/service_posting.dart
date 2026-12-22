@@ -384,13 +384,16 @@ class PostingRow {
 
   /// The [notes] that still ask for something: one about a value of
   /// [fields] that was not read or not taken is done once somebody
-  /// filled it in.
+  /// filled it in, one about the nights once both dates are there.
   List<String> openNotes(List<PostingField> fields) => [
         for (final n in notes)
-          if (!RegExp('not (read|taken)').hasMatch(n) ||
-              !fields.any((f) => f.key == 'salePkr'
-                  ? n.startsWith('Sale ') && salePkr > 0
-                  : n.startsWith('${f.label} ') && shown(f.key).isNotEmpty))
+          if (n.startsWith('Nights ')
+              ? nights == null
+              : !n.contains(RegExp('not (read|taken)')) ||
+                  !fields.any((f) => f.key == 'salePkr'
+                      ? n.startsWith('Sale ') && salePkr > 0
+                      : n.startsWith('${f.label} ') &&
+                          shown(f.key).isNotEmpty))
             n,
       ];
 

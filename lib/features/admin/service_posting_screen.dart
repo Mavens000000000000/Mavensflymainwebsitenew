@@ -1875,7 +1875,7 @@ List<String> noteBadges(List<String> notes) {
   for (final n in notes) {
     final what = RegExp(r'^(.+?) ".*" not read').firstMatch(n)?.group(1);
     what == null
-        ? other.add(n.split(RegExp(r'[.;:](\s|$)')).first)
+        ? other.add(n.split(RegExp(r'[.,;:](\s|$)| \(')).first)
         : unread.add(what);
   }
   return [
