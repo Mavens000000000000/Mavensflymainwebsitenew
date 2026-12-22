@@ -27,11 +27,18 @@ import '../../data/invoice_service_lines.dart'
 import '../../data/invoice_costs.dart'
     show
         costLineIndexOf,
-        costLineIndexesOf,
+        costWorkingWords,
+        invoiceOfCost,
         kCostServices,
         perPersonCostWords,
         perVehicleCostWords;
-import '../../data/vendor_paper.dart' show costNarration, vendorVoucherRows;
+import '../../data/vendor_paper.dart'
+    show
+        BilledLine,
+        VendorBook,
+        billedLinesOf,
+        costNarration,
+        vendorVoucherRows;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -58,6 +65,7 @@ import 'widgets/entry_shell.dart';
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
+import '../../core/utils/export/statement_pdf.dart' show statementBlocks;
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
@@ -1528,6 +1536,8 @@ class _VoucherTile extends ConsumerWidget {
                 debit: debit,
                 credit: credit,
                 partyName: partyName,
+                narration: costNarration(txn,
+                    docs: ref.watch(invoicesProvider).value ?? const []),
                 details: voucherDetailLines(
                     txn, ref.watch(invoicesProvider).value ?? const [],
                     txns: ref.watch(finTxnsProvider).value ?? const [])),
@@ -2133,6 +2143,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     debitAccount: accName(t.debitAccountId),
                     creditAccount: accName(t.creditAccountId),
                     partyName: party?.name ?? '',
+                    narration: costNarration(t, docs: docs),
                     details: voucherDetailLines(t, docs, txns: all)),
                 label: 'voucher PDF'),
           ),
@@ -3829,6 +3840,18 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     itemBuilder: (context, i) {
                       final p = shown[i];
                       final bal = partyBalance(p, txns);
+                      final width = MediaQuery.sizeOf(context).width;
+                      final labelled = _type == 'vendor' && width >= 720;
+                      // On a phone the balance stands under the vendor's
+                      // name: beside it, it cut the chips of what he
+                      // supplies.
+                      final under = _type == 'vendor' &&
+                          width < 600 &&
+                          !bookOnly &&
+                          !accountOnly;
+                      final balColor = bal > 0
+                          ? (p.isReceivable ? cc.success : cc.error)
+                          : AppColors.textTertiary;
                       return Container(
                   decoration: BoxDecoration(
                     color: cc.surface,
@@ -3878,6 +3901,12 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall()
                                       .copyWith(fontSize: 11)),
+                              if (under)
+                                Text(
+                                    '${_rs(bal)} · '
+                                    '${p.isReceivable ? 'owes us' : 'we owe'}',
+                                    style: AppType.h3().copyWith(
+                                        fontSize: 14, color: balColor)),
                               if (_type == 'vendor')
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
@@ -3889,7 +3918,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (!bookOnly && !accountOnly)
+                              if (!bookOnly && !accountOnly && !under)
                               Column(
                                 crossAxisAlignment:
                                     CrossAxisAlignment.end,
@@ -3900,12 +3929,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                       softWrap: false,
                                       style: AppType.h3().copyWith(
                                           fontSize: 15,
-                                          color: bal > 0
-                                              ? (p.isReceivable
-                                                  ? cc.success
-                                                  : cc.error)
-                                              : AppColors
-                                                  .textTertiary,
+                                          color: balColor,
                                           fontFeatures: const [
                                             FontFeature
                                                 .tabularFigures()
@@ -3925,10 +3949,9 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               // statement/ledger could not be found.
                               // On a phone the labelled button left
                               // the vendor's name two letters wide, so
-                              // there it is in the row's menu.
-                              if (_type == 'vendor' &&
-                                  !bookOnly &&
-                                  MediaQuery.sizeOf(context).width >= 1000)
+                              // there it is in the row's menu, by its
+                              // name; never as an icon alone.
+                              if (labelled && !bookOnly)
                                 Padding(
                                   padding: const EdgeInsets.only(
                                       left: AppSpace.sm),
@@ -3951,11 +3974,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                 VoidCallback,
                                 bool
                               )>[
-                                if (!bookOnly &&
-                                    !accountOnly &&
-                                    !(_type == 'vendor' &&
-                                        MediaQuery.sizeOf(context).width >=
-                                            1000))
+                                if (!bookOnly && !accountOnly && !labelled)
                                   (
                                     null,
                                     Icons.description_outlined,
@@ -3994,7 +4013,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     () => _deleteParty(p, txns),
                                     true
                                   ),
-                              ].asPhoneMenu(context))
+                              ].asPhoneMenu(context,
+                                  below: _type == 'vendor' ? 720 : 600))
                                 a,
                             ],
                           ),
@@ -4716,15 +4736,24 @@ class _PartyStatementDialog extends ConsumerWidget {
     final mine = txns
         .where((t) => !t.voided && t.approved && t.partyId == party.id)
         .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+      ..sort(byEntryOrder);
     final aging = partyAging(party, txns, DateTime.now());
     final balance = partyBalance(party, txns);
+    // Both files of this window are statements with a line to sign. A
+    // vendor's goes to the vendor, so they say what his statement says;
+    // the window itself keeps the whole note.
+    final book = party.type == 'vendor'
+        ? VendorBook(
+            ref.watch(invoicesProvider).value ?? const [], txns,
+            parties: ref.watch(partiesProvider).value ?? const [])
+        : null;
 
     var running = party.openingPkr;
     final rows = <List<String>>[
       if (party.openingPkr != 0)
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
+    final fileRows = [...rows];
     for (final t in mine) {
       // The ONE signed-amount definition (finance_providers) — the
       // inline switch this replaced returned 0 for journal adjustments
@@ -4738,9 +4767,14 @@ class _PartyStatementDialog extends ConsumerWidget {
         // Named by who is reading it (statementVoucherLabel): the
         // PDF statement already called a customer refund "Refund"
         // while this on-screen ledger called it "Vendor Payment".
-        '${statementVoucherLabel(party, t)}${t.description.isEmpty ? '' : ' — ${t.description}'}',
+        '${statementVoucherLabel(party, t)}${t.description.isEmpty ? '' : ' — ${book?.narration(t) ?? t.description}'}',
         signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
         _n.format(running),
+      ]);
+      fileRows.add([
+        rows.last[0],
+        book?.paperWords(party, t) ?? rows.last[1],
+        ...rows.last.skip(2),
       ]);
     }
 
@@ -4804,7 +4838,7 @@ class _PartyStatementDialog extends ConsumerWidget {
           onPressed: () => exportSheet(
               'ledger-${party.name.toLowerCase().replaceAll(' ', '-')}.csv',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows),
+              fileRows),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
           label: const Text('Excel'),
         ),
@@ -4813,7 +4847,17 @@ class _PartyStatementDialog extends ConsumerWidget {
               'Statement of Account — ${party.name} '
               '(${Party.labelFor(party.type)})',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows,
+              // A row is never cut by the end of a page, so a long
+              // entry takes several.
+              [
+                for (final r in fileRows)
+                  for (final (i, words)
+                      in statementBlocks(r[1], most: 1200).indexed)
+                    i == 0 ? [r[0], words, r[2], r[3]] : ['', words, '', ''],
+              ],
+              // Without them a long entry left the date and the amounts
+              // one letter wide.
+              widths: const [70, 0, 90, 90],
               note: 'Closing balance: ${_rs(balance)}',
               signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
@@ -7281,20 +7325,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
   // A cost bill / reversal never equals the invoice number, so the
   // exact match above misses it: resolve by the linked invoice id,
   // else by the `<invoice>-COST-` reference prefix.
-  if (invoice == null) {
-    for (final d in docs) {
-      if (d.kind != 'invoice') continue;
-      if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
-        invoice = d;
-        break;
-      }
-      if (d.number.isNotEmpty &&
-          txn.refNo.startsWith('${d.number}-COST-')) {
-        invoice = d;
-        break;
-      }
-    }
-  }
+  invoice ??= invoiceOfCost(txn, docs);
   // The bill a reversal takes back, for reversals whose own
   // description is only "Reversal of …".
   FinTxn? reversedBill;
@@ -7312,6 +7343,25 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description
           : costWords);
+  final isCost =
+      txn.voucher == VoucherType.bill || txn.refNo.contains('-COST-');
+  // The words of the bill, and the line it was entered for: read the same
+  // way as on the vendor's statement, so that a line taken off the invoice
+  // never puts another customer's traveller on this voucher.
+  final costed = reversedBill == null ||
+          txn.description.contains('Cost of invoice ')
+      ? txn
+      : reversedBill;
+  final on = invoice;
+  final billed = on == null || !isCost
+      ? const <BilledLine>[]
+      : billedLinesOf(costed, on, costs: [
+          for (final t in txns)
+            if ((t.invoiceId == on.id ||
+                    t.refNo.startsWith('${on.number}-COST-')) &&
+                invoiceOfCost(t, docs)?.id == on.id)
+              t,
+        ]);
   return [
     if (named != null && named.kind == 'receipt') ...[
       if ((named.relatedNumber ?? '').isNotEmpty)
@@ -7323,7 +7373,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       'Against invoice ${invoice.number}',
     if (costWords.isNotEmpty &&
         !txn.description.contains(costWords))
-      costNarration(reversedBill!),
+      costNarration(reversedBill!, docs: docs),
     if (invoice != null) ...[
       'Customer: ${invoice.customerName}',
       if (invoice.agencyName.isNotEmpty)
@@ -7340,20 +7390,14 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // them, never the invoice's other services. The amount is
       // the vendor COST, so no selling price or price calculation
       // is printed here.
-      if (txn.voucher == VoucherType.bill ||
-          txn.refNo.contains('-COST-')) ...[
-        for (final i in costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords))
-          if (i < invoice.items.length)
-            for (final (n, row) in vendorVoucherRows(invoice.items[i]).indexed)
-              n == 0 &&
-                      invoice.items[i].qty > 1 &&
-                      !isLegacyPerPersonTransport(invoice.items[i])
-                  ? '${invoice.items[i].qty} × $row'
-                  : row,
+      if (isCost) ...[
+        for (final l in billed)
+          for (final (n, row) in vendorVoucherRows(l.item).indexed)
+            n == 0 &&
+                    l.item.qty > 1 &&
+                    !isLegacyPerPersonTransport(l.item)
+                ? '${l.item.qty} × $row'
+                : row,
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine
       else
@@ -7361,29 +7405,23 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     ],
     // The whole working at the end, unit rate first (per person,
     // or per vehicle for transport), then the total this voucher
-    // posts — for this vendor's service only.
-    if (invoice != null &&
-        (txn.voucher == VoucherType.bill ||
-            txn.refNo.contains('-COST-'))) ...[
+    // posts — for this vendor's service only. The bill's own working,
+    // as it was agreed (a hotel per room per night); an old bill of a
+    // total only is worked out from its line.
+    if (invoice != null && isCost) ...[
       () {
-        final inv = invoice!;
-        final indexes = costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords);
-        final units = indexes
-            .where((i) => i < inv.items.length)
-            .fold<int>(
-                0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
+        final said = costWorkingWords(costed);
+        if (said.isNotEmpty) return 'Calculation: $said';
+        final units = billed.every((l) => l.sure)
+            ? billed.fold<int>(
+                0, (a, l) => a + costUnitsOnInvoiceLine(l.item))
+            : 0;
         if (units < 1) {
           return 'Calculation: PKR '
               '${MoneyFormat().format(txn.amountPkr)}';
         }
         final foreign = txn.currency != 'PKR' && txn.amountFx > 0;
-        final perVehicle = indexes
-            .where((i) => i < inv.items.length)
-            .every((i) => isTransportLine(inv.items[i]));
+        final perVehicle = billed.every((l) => isTransportLine(l.item));
         final unitFx =
             money2((foreign ? txn.amountFx : txn.amountPkr) / units);
         return 'Calculation: '
@@ -7400,9 +7438,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
 // Four icons beside a name left the name a few letters wide on a
 // phone. There they fold into one menu; a desktop keeps the icons.
 extension on List<(String?, IconData, String, VoidCallback, bool)> {
-  List<Widget> asPhoneMenu(BuildContext context) {
+  List<Widget> asPhoneMenu(BuildContext context, {double below = 600}) {
     if (isEmpty) return const [];
-    if (kMobileBefore || MediaQuery.sizeOf(context).width >= 600) {
+    if (kMobileBefore || MediaQuery.sizeOf(context).width >= below) {
       return [
         for (final (key, icon, tip, run, danger) in this)
           IconButton(

@@ -95,10 +95,13 @@ String _sheetNameFrom(String filename) {
 /// Every report carries the company logo, name, contact line, report
 /// number and date; [note] adds a highlighted summary line and
 /// [signature] appends an authorized-signature area (for statements).
+/// [widths] fixes the columns, in points; 0 is a column that takes the
+/// room that is left.
 Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
     {String? note,
     bool signature = false,
+    List<double> widths = const [],
     Map<String, dynamic>? docSettings}) async {
   docSettings ??= await mfDocSettings();
   final doc = pw.Document(theme: await mfDocTheme());
@@ -138,6 +141,14 @@ Future<void> exportPdf(
         pw.TableHelper.fromTextArray(
           headers: headers,
           data: rows,
+          columnWidths: widths.isEmpty
+              ? null
+              : {
+                  for (final (i, w) in widths.indexed)
+                    i: w > 0
+                        ? pw.FixedColumnWidth(w)
+                        : const pw.FlexColumnWidth(),
+                },
           headerStyle: pw.TextStyle(
               color: mfNavy, fontSize: 9, fontWeight: pw.FontWeight.bold),
           headerDecoration: const pw.BoxDecoration(

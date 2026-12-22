@@ -21,8 +21,9 @@ import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
-import '../../data/models/cms_models.dart' show serviceCategoryLabel;
-import 'admin_providers.dart' show staffSelfProvider;
+import '../../data/models/cms_models.dart' show InvoiceDoc, serviceCategoryLabel;
+import '../../data/vendor_paper.dart' show VendorBook, costNarration;
+import 'admin_providers.dart' show invoicesProvider, staffSelfProvider;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -127,7 +128,7 @@ buildLedger({
         accounts[t.creditAccountId]?.name ?? '',
         '${t.amountPkr}',
       ].any((v) => v.toLowerCase().contains(q));
-  final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
+  final sorted = [...txns]..sort(byEntryOrder);
   var opening = single?.openingPkr ?? 0;
   var bal = opening;
   num dr = 0, cr = 0;
@@ -201,7 +202,7 @@ buildPartyLedger({
   String status = 'Posted',
 }) {
   final q = query.trim().toLowerCase();
-  final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
+  final sorted = [...txns]..sort(byEntryOrder);
   var opening = party.openingPkr;
   var bal = opening;
   num dr = 0, cr = 0;
@@ -387,6 +388,28 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         };
     String acctName(String id) =>
         id.startsWith('party:') ? singleName : accounts[id]?.name ?? id;
+    // The ledger of one vendor is handed to him like his statement: both
+    // files say what that says. The screen keeps the whole entry.
+    final vendor = party?.type == 'vendor' ? party : null;
+    final docs = vendor == null
+        ? const <InvoiceDoc>[]
+        : ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    late final book = VendorBook(docs, txns, parties: partyList);
+    String fileWords(FinTxn t) =>
+        vendor == null ? t.description : book.paperWords(vendor, t);
+    // The PDF has one cell of two lines for them, beside the type.
+    String cellWords(FinTxn t) => vendor == null
+        ? t.description
+        : fileWords(t)
+            .replaceFirst('${statementVoucherLabel(vendor, t)}\n', '')
+            .replaceAll(RegExp(r'\s*\n\s*'), ' · ');
+
+    // Opening and closing are the whole account's; the totals between
+    // them are only what the filter shows.
+    final part = _voucher != null ||
+        _query.trim().isNotEmpty ||
+        _status == 'Voided' ||
+        _status == 'Awaiting approval';
     final canJoin = party == null && _account.isEmpty && _type == null;
     final joined = canJoin && !_lines;
     final entries = joined ? ledgerEntries(r.lines) : const <FinTxn>[];
@@ -815,7 +838,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   ),
                 ),
                 small(
-                  [party, t.description].where((v) => v.isNotEmpty).join(' · '),
+                  [party, costNarration(t)]
+                      .where((v) => v.isNotEmpty)
+                      .join(' · '),
                   c: cc.textTertiary,
                 ),
               ],
@@ -872,7 +897,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               if (party.isNotEmpty) small(party, c: cc.textPrimary),
               if (t.description.isNotEmpty)
                 small(
-                  t.description,
+                  costNarration(t),
                   c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
                 ),
             ],
@@ -1162,12 +1187,17 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               ),
             ]
           : [
-        if (hasSingle) ('OPENING', moneyPkr(r.opening), null),
+        if (hasSingle)
+          (
+            part ? 'OPENING (ALL ENTRIES)' : 'OPENING',
+            moneyPkr(r.opening),
+            null,
+          ),
         ('TOTAL DEBITS', moneyPkr(r.debit), null),
         ('TOTAL CREDITS', moneyPkr(r.credit), null),
         if (hasSingle)
           (
-            'CLOSING BALANCE',
+            part ? 'CLOSING BALANCE (ALL ENTRIES)' : 'CLOSING BALANCE',
             moneyPkr(r.closing),
             (r.closing ?? 0) < 0 ? cc.error : cc.success,
           )
@@ -1290,8 +1320,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           type: l.txn.voucher.label,
                           ref: l.txn.refNo,
                           account: acctName(l.accountId),
-                          party: parties[l.txn.partyId] ?? '',
-                          description: l.txn.description,
+                          // The vendor's own name stands in each row.
+                          party: vendor == null
+                              ? parties[l.txn.partyId] ?? ''
+                              : '',
+                          description: cellWords(l.txn),
                           debit: l.debit,
                           credit: l.credit,
                           balance: l.balance,
@@ -1382,7 +1415,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                               l.txn.refNo,
                               acctName(l.accountId),
                               parties[l.txn.partyId] ?? '',
-                              l.txn.description,
+                              fileWords(l.txn),
                               '${l.debit}',
                               '${l.credit}',
                               '${l.balance ?? ''}',
@@ -1453,7 +1486,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           ),
                         ),
                       Expanded(
-                        child: r.lines.isEmpty
+                        // A row pressed on a phone shows it on this.
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: r.lines.isEmpty
                             ? empty
                             : ListView.builder(
                                 itemCount: count,
@@ -1520,6 +1556,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                   );
                                 },
                               ),
+                        ),
                       ),
                       totals,
                     ],
@@ -1562,9 +1599,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
   ) {
     // Owner, 22 Dec: an entry clicked in the General Ledger opens
     // the whole invoice/voucher/receipt/journal, as from a
-    // statement. Only an entry with no party account keeps this
-    // plain detail.
-    if (!t.voided && t.approved && showLedgerEntry(context, ref, t)) return;
+    // statement, also one that waits for approval or was voided: its
+    // buttons are needed there. Only an entry with no party account
+    // keeps this plain detail.
+    if (showLedgerEntry(context, ref, t)) return;
     showDialog<void>(
     context: context,
     builder: (context) {
@@ -1597,7 +1635,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         title: Text('${t.voucher.label} ${t.refNo}'),
         content: SizedBox(
           width: 520,
-          child: Column(
+          // It scrolls: a long note ran out of the window on a phone.
+          child: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1623,9 +1662,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               row('Invoice', t.invoiceId ?? ''),
               row('Description', t.description),
               row('Entered by', t.createdBy),
-              row('Entered at', t.createdAt == null ? '' : '${t.createdAt}'),
+              row('Entered at',
+                  t.createdAt == null ? '' : '${t.createdAt}'.split('.').first),
             ],
-          ),
+          )),
         ),
         actions: [
           TextButton(

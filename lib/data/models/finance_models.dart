@@ -325,10 +325,16 @@ class FinTxn {
     this.details = const [],
     this.billId = '',
     this.payGroup = '',
+    this.billedFor = '',
     this.invoiceAllocations = const [],
   });
 
   final String id;
+
+  /// On a vendor's cost bill: the travellers of the invoice line it was
+  /// entered for, since 22 Dec 2026. The line's title alone can be the
+  /// same for two families. '' when the line names nobody.
+  final String billedFor;
 
   /// On a vendor payment: the bill (its ledger id) this share settles,
   /// and the payment number the shares of one payment carry.
@@ -461,6 +467,7 @@ class FinTxn {
           ],
         if (billId.isNotEmpty) 'billId': billId,
         if (payGroup.isNotEmpty) 'payGroup': payGroup,
+        if (billedFor.isNotEmpty) 'billedFor': billedFor,
         if (service.isNotEmpty) 'service': service,
         if (service.isNotEmpty) 'serviceLabel': serviceLabel,
         if (service.isNotEmpty)
@@ -503,6 +510,7 @@ class FinTxn {
         ],
         billId: m['billId'] as String? ?? '',
         payGroup: m['payGroup'] as String? ?? '',
+        billedFor: m['billedFor'] as String? ?? '',
         details: [
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map) (l: '${d['l'] ?? ''}', v: '${d['v'] ?? ''}'),

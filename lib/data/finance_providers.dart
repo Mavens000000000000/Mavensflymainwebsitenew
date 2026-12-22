@@ -87,6 +87,16 @@ final docSettingsProvider = StreamProvider<Map<String, dynamic>?>((ref) {
 /// every balance on the same screen.
 bool isLiveTxn(FinTxn t) => !t.voided && t.approved;
 
+/// The order of an account's entries: by date, then as they were entered.
+/// One order for the list, its running balance and the window of an
+/// entry: on a busy day the window showed another balance than its row.
+int byEntryOrder(FinTxn a, FinTxn b) {
+  final day = a.date.compareTo(b.date);
+  if (day != 0) return day;
+  final made = (a.createdAt ?? a.date).compareTo(b.createdAt ?? b.date);
+  return made != 0 ? made : a.id.compareTo(b.id);
+}
+
 /// Raw ledger balance of an account: opening + Σdebits − Σcredits,
 /// expressed debit-positive. Voided/unapproved vouchers never count.
 num accountLedgerBalance(FinAccount a, List<FinTxn> txns) {

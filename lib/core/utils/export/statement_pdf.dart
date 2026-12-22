@@ -9,6 +9,10 @@ import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
+/// The kind of entry for money a vendor gave back
+/// (`statementVoucherLabel`).
+const kVendorRefund = 'Refund received';
+
 /// One line of a party account statement (already signed/aggregated by
 /// the caller; this file only renders).
 class StatementLine {
@@ -326,12 +330,29 @@ String _shortCalc(String s) {
 }
 
 class _ServiceGroup {
-  _ServiceGroup(this.heading, this.facts, this.names, this.count, this.calc);
+  _ServiceGroup(this.heading, this.facts, this.names, this.count, this.calc,
+      {this.hotel = '', this.moves = false});
   final String heading;
   final List<String> facts;
   final List<String> names;
   int count;
   final String calc;
+
+  /// The hotel by its name ("Badar Al Maasa in Makkah"), '' when the
+  /// line names none.
+  final String hotel;
+
+  /// The line has a vehicle, a pick-up or a drop-off.
+  final bool moves;
+
+  /// A night at a hotel. A ride "Jeddah airport to Makkah hotel" has the
+  /// word too, and said that the group had stayed at its driver.
+  bool get isStay {
+    final h = heading.toLowerCase();
+    return h.contains('hotel') &&
+        (RegExp(r'^(?:\d+ x )?hotel').hasMatch(h) ||
+            !moves && !RegExp(r'\bto\b[^—]*\bhotel\b').hasMatch(h));
+  }
 
   String get key => '$heading|${facts.join('|')}|$calc';
 
@@ -380,6 +401,17 @@ _ServiceGroup _parseService(String line) {
     if (f.isNotEmpty && !facts.contains(f)) facts.add(f);
   }
 
+  // The hotel stands as a fact of its own ("Hotel: Badar Al Maasa",
+  // "City: Makkah"). The selling desk's statement writes the first fact
+  // into the heading ("Hotel - Hotel: Badar Al Maasa"), and a line of the
+  // Posting Center names it in its title ("Hotel: guest, hotel, city, date").
+  final first = RegExp(r' - Hotel(?: name)?: (.+)$').firstMatch(heading);
+  final entry = RegExp(r'\bHotel: [^,]+, ([^,]+), ([^,]+), \d{4}-\d\d-\d\d')
+      .firstMatch(heading);
+  var hotel = (first ?? entry)?.group(1) ?? '';
+  var city = first == null ? (entry?.group(2) ?? '') : '';
+  var moves = false;
+
   for (final seg in segments.skip(1)) {
     // Unlabelled register facts from older lines.
     final trav = RegExp(r'^Traveller\s+\d+\s+(.+)$').firstMatch(seg);
@@ -401,6 +433,9 @@ _ServiceGroup _parseService(String line) {
     final label = seg.split(':').first.trim();
     final value = seg.split(':').skip(1).join(':').trim();
     final lower = label.toLowerCase();
+    if (lower == 'hotel' || lower == 'hotel name') hotel = value;
+    if (lower == 'city') city = value;
+    if (RegExp(r'^(?:vehicle|pick|drop)').hasMatch(lower)) moves = true;
     if (_noiseLabels.contains(lower)) {
       if (lower == 'calculation') calc = _shortCalc(value);
       continue;
@@ -435,7 +470,13 @@ _ServiceGroup _parseService(String line) {
     }
     addFact('${_shortLabels[lower] ?? label}: $value');
   }
-  return _ServiceGroup(heading, facts, names, count, calc);
+  return _ServiceGroup(heading, facts, names, count, calc,
+      hotel: hotel.isEmpty ||
+              city.isEmpty ||
+              hotel.toLowerCase().contains(city.toLowerCase())
+          ? hotel
+          : '$hotel in $city',
+      moves: moves);
 }
 
 /// Owner chose Sample 4 "Minimal Luxury" (21 Dec): the detail reads
@@ -453,26 +494,12 @@ _ServiceGroup _parseService(String line) {
   String partyName = '',
   bool toVendor = false,
 }) {
+  if (toVendor) return _vendorEntry(details, voucherLabel, amount);
   final (rawTitle, groups) = _compactGroups(details);
   if (groups.isEmpty) {
     // A payment / receipt / journal line: one flowing sentence.
     final text = rawTitle.trim();
     final lower = voucherLabel.toLowerCase();
-    // On a vendor's paper we are the one who pays. The entry's own words
-    // say which bill it settles, at what rate and what is still open, so
-    // they stay; only the heading is ours to choose.
-    if (toVendor) {
-      if (text.isEmpty) return (voucherLabel, '');
-      final body = text.endsWith('.') ? text : '$text.';
-      return (
-        amount < 0 && lower.contains('payment')
-            ? 'Payment made'
-            : voucherLabel.isEmpty
-                ? _entryTitle(text, groups)
-                : voucherLabel,
-        body == '$voucherLabel.' ? '' : body,
-      );
-    }
     if (amount != 0 &&
         (lower.contains('receipt') ||
             lower.contains('payment') ||
@@ -506,6 +533,76 @@ _ServiceGroup _parseService(String line) {
   return (_entryTitle(rawTitle, groups), sentences.join(' '));
 }
 
+/// A vendor's entry: the words of his paper (`vendorPaperDetails`) as they
+/// stand, the service as the heading and one line for each thing said
+/// under it. No sentence is built around them. A guess at the service
+/// told a transport company that the group had stayed at the hotel, and
+/// left out the names, the numbers and the dates he bills by.
+(String, String) _vendorEntry(String paper, String label, num amount) {
+  final lines = <String>[];
+  for (final l in paper.split('\n')) {
+    if (l.trim().isEmpty) continue;
+    // The facts of a service stand under it, indented.
+    if (l.startsWith('   ') && lines.isNotEmpty) {
+      lines.last = '${lines.last} · ${l.trim()}';
+    } else {
+      lines.add(l.trim());
+    }
+  }
+  if (lines.isNotEmpty && lines.first == label) lines.removeAt(0);
+  final low = label.toLowerCase();
+  if (low.contains('payment') || low.contains('refund')) {
+    // On his paper we are the one who pays.
+    return (
+      amount < 0 && low.contains('payment') ? 'Payment made' : label,
+      lines.join('\n'),
+    );
+  }
+  final about = RegExp(r'^(?:Against invoice |Reversal of |Request |Cost: |'
+      r'(?:Bill|Ref:?) \S*\d\S*$)');
+  final services = [for (final l in lines) if (!about.hasMatch(l)) l];
+  final heads = <String>[];
+  final body = <String>[];
+  for (final l in lines) {
+    final head = l.split(' · ').first;
+    if (!services.contains(l) || head.length > 60) {
+      body.add(l);
+      continue;
+    }
+    if (!heads.contains(head)) heads.add(head);
+    if (services.length > 1) {
+      body.add(l);
+    } else if (l.length > head.length) {
+      body.add(l.substring(head.length + 3));
+    }
+  }
+  return (heads.isEmpty ? label : heads.join(' · '), body.join('\n'));
+}
+
+/// The lines under a vendor's entry in blocks of a few lines each. A block
+/// is a row of the table, and a row is never cut in two, so an entry of
+/// a hundred travellers goes over to the next page between two of them.
+List<String> statementBlocks(String body, {int most = 420}) {
+  final out = <String>[];
+  for (final line in body.split('\n')) {
+    var rest = line;
+    while (rest.length > most) {
+      var at = rest.lastIndexOf(' · ', most);
+      if (at < 1) at = rest.lastIndexOf(', ', most) + 1;
+      if (at < 1) at = rest.lastIndexOf(' ', most);
+      if (at < 1) at = most;
+      out.add(rest.substring(0, at));
+      rest = rest.substring(at).replaceFirst(RegExp(r'^[\s·]+'), '');
+    }
+    if (out.isNotEmpty && out.last.length + rest.length < most) {
+      out.last = '${out.last}\n$rest';
+    } else {
+      out.add(rest);
+    }
+  }
+  return out;
+}
+
 String _countWord(int n) => switch (n) {
       1 => 'one',
       2 => 'two',
@@ -533,8 +630,9 @@ String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
     final t = rawTitle.split(' · ').first.split(' — ').first.trim();
     return t.isEmpty ? 'Entry' : t;
   }
-  bool has(String word) =>
-      groups.any((g) => g.heading.toLowerCase().contains(word));
+  bool has(String word) => groups.any((g) => word == 'hotel'
+      ? g.isStay
+      : g.heading.toLowerCase().contains(word));
   final visa = groups.where((g) => g.heading.toLowerCase().contains('visa'));
   final travellers = visa.fold<int>(0, (s, g) => s + g.count);
   final kinds = [
@@ -552,8 +650,7 @@ String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
         : 'Umrah visas for ${_countWord(travellers)} travellers';
   }
   if (has('hotel') && has('transport') && kinds.length == 2) {
-    final hotel = groups.firstWhere(
-        (g) => g.heading.toLowerCase().contains('hotel'));
+    final hotel = groups.firstWhere((g) => g.isStay);
     final city = hotel.facts.join(' ').contains('Madinah')
         ? 'Madinah'
         : hotel.facts.join(' ').contains('Makkah')
@@ -575,13 +672,9 @@ String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
   final labels = <String>[];
   for (final g in groups) {
     final h = g.heading.split(' — ').first.trim();
-    // The lines under a vendor bill that name no service.
-    if (RegExp(r'^(Against invoice|Reversal of|Cost:|Bill) ').hasMatch(h)) {
-      continue;
-    }
     if (!labels.contains(h)) labels.add(h);
   }
-  return labels.isEmpty ? rawTitle : labels.join(' · ');
+  return labels.join(' · ');
 }
 
 Map<String, String> _factMap(_ServiceGroup g) {
@@ -641,19 +734,14 @@ String _groupSentence(_ServiceGroup g) {
     return 'Umrah visas were issued for $who$names$rate'
         '${extra.isEmpty ? '' : ', $extra'}.';
   }
-  if (kind.contains('hotel')) {
-    // The hotel stands in the heading, as a fact of its own ("Hotel:
-    // Badar Al Maasa", "City: Makkah") or in the entered wording. Until
-    // 22 December the second form was not read, and the paper said "at
+  if (g.isStay) {
+    // Until 22 December only a hotel in the heading ("Hotel — Badar Al
+    // Maasa") or in the entered wording was read, and the paper said "at
     // the hotel" without naming it.
-    final named = fact(['hotel', 'hotel name']);
-    final city = fact(['city']);
     final name = heading.contains(' — ')
         ? heading.split(' — ').skip(1).join(' — ').trim()
-        : named.isNotEmpty
-            ? city.isEmpty || named.toLowerCase().contains(city.toLowerCase())
-                ? named
-                : '$named in $city'
+        : g.hotel.isNotEmpty
+            ? g.hotel
             : (bare.isNotEmpty ? bare.split(' · ').first : '');
     final room = fact(['room']);
     final checkIn = fact(['in']);
@@ -775,6 +863,16 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   final closing = lines.isEmpty ? opening : lines.last.balance;
   final isAgent = party.isAgent;
   final isVendor = party.type == 'vendor';
+  // Money of ours that a vendor still holds is an advance, and money he
+  // gave back is no bill of his.
+  final advance = isVendor && closing < 0;
+  final refunds = [
+    if (isVendor)
+      for (final l in lines)
+        if (l.voucherLabel == kVendorRefund) l,
+  ];
+  final refunded = refunds.fold<num>(0, (acc, l) => acc + l.debit);
+  final refundedFx = refunds.fold<num>(0, (acc, l) => acc + (l.fx ?? 0));
   final stmtNo =
       'MF-STM-${DateFormat('yyMMdd').format(DateTime.now())}-'
       '${DateTime.now().millisecondsSinceEpoch % 10000}';
@@ -838,7 +936,15 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     );
     final sentences = body.isEmpty
         ? const <String>[]
-        : body.split(RegExp(r'(?<=\.)\s+'));
+        : isVendor
+            ? statementBlocks(body)
+            : body.split(RegExp(r'(?<=\.)\s+'));
+    final balance = pw.Text(
+      'Balance\n$cur ${_rs(l.balance)}'
+      '${fx != null && l.fxBalance != null ? '\n${fx.currency} ${_rs(l.fxBalance!)}' : ''}',
+      textAlign: pw.TextAlign.right,
+      style: pw.TextStyle(fontSize: 7.8, color: _grey),
+    );
     pw.Widget cell(pw.Widget w, {double top = 0, double bottom = 0}) =>
         pw.Padding(
           padding: pw.EdgeInsets.only(top: top, bottom: bottom),
@@ -847,10 +953,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 7.5),
       child: pw.Table(
-        columnWidths: const {
-          0: pw.FixedColumnWidth(86),
-          1: pw.FlexColumnWidth(),
-          2: pw.FixedColumnWidth(108),
+        columnWidths: {
+          // A vendor's references are the long ones: they carry the
+          // invoice's number and the number of the cost on it.
+          0: pw.FixedColumnWidth(isVendor ? 114 : 86),
+          1: const pw.FlexColumnWidth(),
+          2: const pw.FixedColumnWidth(108),
         },
         children: [
           pw.TableRow(children: [
@@ -867,10 +975,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                     ),
                   ),
                   pw.SizedBox(height: 2),
-                  pw.Text(
-                    '${l.voucherLabel}'
-                    '${l.ref.isEmpty ? '' : '\n${l.ref}'}',
-                    style: pw.TextStyle(fontSize: 7.6, color: _grey),
+                  pw.Padding(
+                    padding: pw.EdgeInsets.only(right: isVendor ? 8 : 0),
+                    child: pw.Text(
+                      '${l.voucherLabel}'
+                      '${l.ref.isEmpty ? '' : '\n${l.ref}'}',
+                      style: pw.TextStyle(
+                          fontSize: isVendor ? 7 : 7.6, color: _grey),
+                    ),
                   ),
                 ],
               ),
@@ -925,6 +1037,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                       textAlign: pw.TextAlign.right,
                       style: pw.TextStyle(fontSize: 7.8, color: _grey),
                     ),
+                  // Beside every entry of a vendor, also a payment that
+                  // has one line only.
+                  if (isVendor) ...[pw.SizedBox(height: 3), balance],
                 ],
               ),
             ),
@@ -943,16 +1058,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 ),
                 bottom: 1.5,
               ),
-              cell(
-                i == 0
-                    ? pw.Text(
-                        'Balance\n$cur ${_rs(l.balance)}'
-                        '${fx != null && l.fxBalance != null ? '\n${fx.currency} ${_rs(l.fxBalance!)}' : ''}',
-                        textAlign: pw.TextAlign.right,
-                        style: pw.TextStyle(fontSize: 7.8, color: _grey),
-                      )
-                    : pw.SizedBox(),
-              ),
+              cell(i == 0 && !isVendor ? balance : pw.SizedBox()),
             ]),
         ],
       ),
@@ -1079,7 +1185,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   '${party.email.isEmpty ? '' : ' · ${party.email}'}',
                   style: pw.TextStyle(fontSize: 8.4, color: _grey),
                 ),
-                if (subHead.isNotEmpty)
+                // Our own filing: no word for a vendor.
+                if (subHead.isNotEmpty && !isVendor)
                   pw.Text(
                     'Chart of Accounts: $subHead',
                     style: pw.TextStyle(fontSize: 8.4, color: _grey),
@@ -1093,7 +1200,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                     style: labelStyle(color: mfAccent)),
                 pw.SizedBox(height: 2),
                 pw.Text(
-                  '$cur ${_rs(closing)}',
+                  '$cur ${_rs(advance ? -closing : closing)}',
                   style: pw.TextStyle(
                     fontSize: 17,
                     color: mfBlue,
@@ -1103,7 +1210,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 pw.Text(
                   party.isReceivable
                       ? 'payable by ${party.name}'
-                      : 'payable to ${party.name}',
+                      : advance
+                          ? 'advance with ${party.name}'
+                          : 'payable to ${party.name}',
                   style: pw.TextStyle(fontSize: 8.4, color: _grey),
                 ),
               ],
@@ -1123,8 +1232,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ('OPENING', '$cur ${_rs(opening)}'),
           (
             isAgent || party.isCustomer ? 'INVOICED' : 'BILLED',
-            '$cur ${_rs(totalDebit)}'
+            '$cur ${_rs(totalDebit - refunded)}'
           ),
+          if (refunds.isNotEmpty) ('REFUNDED', '$cur ${_rs(refunded)}'),
           (
             party.isReceivable ? 'RECEIVED' : 'PAID',
             '$cur ${_rs(totalCredit)}'
@@ -1135,7 +1245,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           pw.SizedBox(height: 10),
           summaryStrip([
             ('OPENING (${fx.currency})', '${fx.currency} ${_rs(fx.opening)}'),
-            ('BILLED (${fx.currency})', '${fx.currency} ${_rs(fx.billed)}'),
+            (
+              'BILLED (${fx.currency})',
+              '${fx.currency} ${_rs(money2(fx.billed - refundedFx))}'
+            ),
+            if (refundedFx != 0)
+              ('REFUNDED (${fx.currency})', '${fx.currency} ${_rs(refundedFx)}'),
             ('PAID (${fx.currency})', '${fx.currency} ${_rs(fx.paid)}'),
             ('CLOSING (${fx.currency})', '${fx.currency} ${_rs(fx.closing)}'),
           ]),
@@ -1174,12 +1289,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           mainAxisAlignment: pw.MainAxisAlignment.end,
           children: [
             pw.Text(
-              'Closing balance ${party.isReceivable ? 'payable by' : 'payable to'} '
+              '${advance ? 'Advance with' : 'Closing balance ${party.isReceivable ? 'payable by' : 'payable to'}'} '
               '${party.name}:   ',
               style: pw.TextStyle(fontSize: 9.5, color: _grey),
             ),
             pw.Text(
-              '$cur ${_rs(closing)}',
+              '$cur ${_rs(advance ? -closing : closing)}',
               style: pw.TextStyle(
                 fontSize: 14,
                 color: mfBlue,
@@ -1250,7 +1365,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             pw.Expanded(
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
+                // The terms are the ones we sell by ("refundable per our
+                // refund policy"): not on a paper for a supplier.
+                children: isVendor ? [] : [
                   pw.Text(
                     'TERMS',
                     style: pw.TextStyle(

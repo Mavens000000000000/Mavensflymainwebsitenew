@@ -24,6 +24,7 @@ class VoucherPdfDownloadButton extends StatelessWidget {
     required this.debit,
     required this.credit,
     this.partyName,
+    this.narration,
     this.details = const [],
   });
 
@@ -31,6 +32,9 @@ class VoucherPdfDownloadButton extends StatelessWidget {
   final String debit;
   final String credit;
   final String? partyName;
+
+  /// The Particulars, when they are not the entry's own note.
+  final String? narration;
 
   /// What the voucher is for, line by line, printed under Particulars.
   final List<String> details;
@@ -46,6 +50,7 @@ class VoucherPdfDownloadButton extends StatelessWidget {
               debitAccount: debit,
               creditAccount: credit,
               partyName: partyName,
+              narration: narration,
               details: details),
           label: 'voucher PDF'),
       icon: Icon(Icons.download, color: cc.ink500),

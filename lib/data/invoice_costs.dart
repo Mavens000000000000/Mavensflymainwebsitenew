@@ -9,7 +9,7 @@ import '../core/utils/format.dart';
 import 'finance_providers.dart';
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
-import 'vendor_paper.dart' show vendorScreenLine;
+import 'vendor_paper.dart' show billedLines, travellersOf, vendorScreenLine;
 
 /// The services a cost can belong to, and their cost-of-sales account.
 const kCostServices = <String, String>{
@@ -123,36 +123,42 @@ List<int> costLineIndexesOf(String description) => [
         if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
     ];
 
+/// The invoice a cost entry stands on: the one its own [FinTxn.invoiceId]
+/// names, for a posting moved to another account keeps the reference of
+/// the invoice it was first on; else the one of its reference.
+InvoiceDoc? invoiceOfCost(FinTxn txn, Iterable<InvoiceDoc> invoices) {
+  InvoiceDoc? byNumber;
+  for (final d in invoices) {
+    if (d.kind != 'invoice') continue;
+    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) return d;
+    if (d.number.isNotEmpty && txn.refNo.startsWith('${d.number}-COST-')) {
+      byNumber ??= d;
+    }
+  }
+  return byNumber;
+}
+
 /// The service detail a vendor's ledger / statement line carries ON OUR
 /// SCREEN for a cost bill (or its reversal): ONLY the costed service
 /// line(s), whole — hotel name, airline, visa type, travellers — never
 /// the invoice's other services and never a selling price. Empty for
 /// anything that is not a cost entry. What goes OUT to the vendor is
-/// written by `vendorPaperDetails` (vendor_paper.dart).
+/// written by `vendorPaperDetails` (vendor_paper.dart), of the same
+/// lines (`billedLines`). [costs] are the cost entries of the invoice.
 List<String> costStatementDetails(
-    FinTxn txn, Iterable<InvoiceDoc> invoices) {
+    FinTxn txn, Iterable<InvoiceDoc> invoices,
+    {Iterable<FinTxn> costs = const []}) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
-  InvoiceDoc? invoice;
-  for (final d in invoices) {
-    if (d.kind != 'invoice') continue;
-    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
-      invoice = d;
-      break;
-    }
-    if (d.number.isNotEmpty && txn.refNo.startsWith('${d.number}-COST-')) {
-      invoice = d;
-      break;
-    }
-  }
+  final invoice = invoiceOfCost(txn, invoices);
   if (invoice == null) return const [];
   return [
     'Against invoice ${invoice.number}'
         '${invoice.customerName.isEmpty ? '' : ' · ${invoice.customerName}'}'
         '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
-    for (final i in costLineIndexesOf(txn.description))
-      if (i < invoice.items.length) vendorScreenLine(invoice.items[i]),
+    for (final i in billedLines(txn, invoice, costs: costs))
+      vendorScreenLine(i),
     // The vendor ledger never shows a bare total: the per-pax (or
     // per-vehicle / hotel-mode) working stands with the amount.
     if (costWorkingWords(txn) case final String w when w.isNotEmpty)
@@ -160,22 +166,26 @@ List<String> costStatementDetails(
   ];
 }
 
+/// True for the part of a cost's note that says how the vendor's cost
+/// was worked out: `SAR 470 per person × 3 persons = …`, `SAR 500 × 2
+/// rooms × 4 nights = …`, `Total cost for the stay: …`. The invoice
+/// line's own title ("Line 1: …") is never one: a price typed in it with
+/// the same words is what WE sell for.
+bool isCostWorking(String part) => _working.hasMatch(part.trim());
+
+final _working = RegExp(
+    r'^(?:Total (?:cost|for the stay)|'
+    r'[A-Z]{3} [\d,.]+ (?:per [a-z ]+ )?× \d+ [^=]*= )');
+
 /// The cost working written on a bill — `SAR 470 per person × 3
 /// persons = SAR 1,410 at 77 = PKR 108,570` — recovered from its
 /// description, or '' when the bill carries none (an old total-only
-/// bill; callers derive the per-pax figure from the line instead).
-String costWorkingWords(FinTxn bill) {
-  for (final part in bill.description.split(' — ')) {
-    final p = part.trim();
-    if (p.contains(' per person × ') ||
-        p.contains(' per vehicle × ') ||
-        p.contains(' per room per night × ') ||
-        p.startsWith('Total cost')) {
-      return p;
-    }
-  }
-  return '';
-}
+/// bill; callers derive the per-pax figure from the line instead). It
+/// stands behind the title, so the last one is the vendor's.
+String costWorkingWords(FinTxn bill) => bill.description
+    .split(' — ')
+    .lastWhere(isCostWorking, orElse: () => '')
+    .trim();
 
 /// The one costing of one service line, wherever it was entered:
 /// the standing vendor bill tagged for that line and service. Every
@@ -618,6 +628,12 @@ FinTxn buildCostBill({
       amountFx: currency == 'PKR' ? 0 : fxAmount,
       createdBy: by,
       approved: approved,
+      // Two families can have the same title on one invoice. The names
+      // say which line this bill is for, also after one was taken off.
+      billedFor: {
+        for (final i in costLineIndexesOf(' — $note'))
+          if (i < invoice.items.length) ...travellersOf(invoice.items[i]),
+      }.join(', '),
     );
 
 /// The entry that takes [bill] back out: Dr payable, Cr the same cost
@@ -650,6 +666,7 @@ FinTxn buildCostReversal(FinTxn bill,
       amountFx: bill.amountFx,
       createdBy: by,
       approved: approved,
+      billedFor: bill.billedFor,
     );
 
 /// PKR for a foreign amount at a rate, to the whole rupee.
