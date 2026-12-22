@@ -188,7 +188,10 @@ final _quotation = _quoted();
 
 /// With its transport in rupees the invoice is in rupees, and every riyal
 /// line of it says its price a second time, as a fact ("Priced in SAR").
-List<InvoiceItem> _quoted({String transportIn = 'SAR'}) =>
+List<InvoiceItem> _quoted(
+        {String transportIn = 'SAR',
+        String hotel = 'Sample Hotel',
+        String route = 'JED to Makkah'}) =>
     quotationToInvoicePrefill(
   QuotationDraft(
     type: QuotationType.umrahFullPackage,
@@ -197,7 +200,7 @@ List<InvoiceItem> _quoted({String transportIn = 'SAR'}) =>
     hotels: [
       HotelLine(
         city: 'Makkah',
-        hotel: 'Sample Hotel',
+        hotel: hotel,
         roomType: 'Double',
         rooms: 2,
         pax: 4,
@@ -216,7 +219,7 @@ List<InvoiceItem> _quoted({String transportIn = 'SAR'}) =>
     transport: [
       TransportLine(
           service: 'Airport transfer',
-          route: 'JED to Makkah',
+          route: route,
           vehicle: 'GMC',
           qty: 1,
           rate: 444,
@@ -875,5 +878,46 @@ void main() {
           reason: x.refNo);
       expect(paper, contains('Calculation: $cost'));
     }
+  });
+
+  testWidgets('the voucher of an old bill never says what we charge, also '
+      'when a route or a hotel was typed with a long dash', (t) async {
+    // Before the working was written, a bill ended with its line's title.
+    final doc = _invoice(
+        'D', _quoted(hotel: 'Sample — Hotel', route: 'Jeddah — Makkah'));
+    FinTxn old(int i, String service, {String more = ''}) =>
+        _stored(buildCostBill(
+            invoice: doc,
+            n: i + 1,
+            vendorId: _vendor.id,
+            vendorName: _vendor.name,
+            service: service,
+            amountPkr: 36190,
+            by: 'acc@example.test',
+            approved: true,
+            now: DateTime(2026, 11, 1),
+            note: '${costLineTag(i, doc.items[i].title)}$more'));
+    final transfer = old(2, 'transport');
+    expect(doc.items[2].title, endsWith('Jeddah — Makkah - GMC x 1 @ SAR 444'));
+    expect(costEntryWords(transfer),
+        endsWith('Airport transfer - Jeddah — Makkah - GMC x 1'));
+    expect(
+        costEntryWords(old(0, 'hotels')),
+        endsWith('Hotel: Sample — Hotel (Makkah, Double) - 5 nights x 2 rooms '
+            '+ 1 extra beds'));
+    // His own rate, and what staff wrote behind, stay as they were written.
+    const working = 'SAR 300 per vehicle × 1 vehicle = SAR 300 at 77 '
+        '= PKR 23,100';
+    expect(costEntryWords(old(2, 'transport', more: ' — $working')),
+        endsWith('Jeddah — Makkah - GMC x 1 — $working'));
+    const note = ' — HCN12345 — 5 rooms @ SAR 94 — Booking MF-BKG-1';
+    expect(costEntryWords(old(1, 'visas', more: note)),
+        endsWith('Visa: Umrah visa - Adult x 2$note'));
+
+    final paper = _pdf(await _voucher(t, transfer, [doc], [transfer]));
+    if (paper == null) return markTestSkipped('pdftotext is not installed');
+    expect(paper, contains('Jeddah — Makkah - GMC x 1'));
+    expect(paper, isNot(contains('444')));
+    expect(paper, isNot(contains('@ SAR')));
   });
 }

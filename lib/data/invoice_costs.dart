@@ -418,16 +418,24 @@ String costEntryWords(FinTxn txn) {
   final words = txn.description;
   final tags = RegExp(r' — Line \d+: ').allMatches(words);
   if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
-  // The title ends where the working starts; in a bill from before the
-  // working was written, at the next long dash.
+  // The title ends where the working starts.
   final working = costWorkingWords(txn);
-  final end = working.isEmpty
-      ? words.indexOf(' — ', tags.last.end)
-      : words.indexOf(working);
-  return end < 0
-      ? withoutOurRate(words)
-      : withoutOurRate(words.substring(0, end)) + words.substring(end);
+  if (working.isNotEmpty) {
+    final end = words.indexOf(working);
+    return withoutOurRate(words.substring(0, end)) + words.substring(end);
+  }
+  // In a bill from before the working was written it ends at the next long
+  // dash, unless a route or a hotel was typed with one ("Jeddah — Makkah"):
+  // there our price is known by the words a quotation puts it in.
+  final end = words.indexOf(' — ', tags.last.end);
+  if (end < 0) return withoutOurRate(words);
+  return withoutOurRate(words.substring(0, end)) +
+      words.substring(end).replaceAllMapped(_quotedRate, (m) => m[1]!);
 }
+
+/// " x 1 @ SAR 444", " x 2 rooms @ SAR 300", "1 extra beds @ SAR 50/night".
+final _quotedRate = RegExp(r'( x \d+(?: rooms| pax)?|\d+ extra beds)'
+    r' @ [A-Z]{3} [\d,.]+(?:/night)?');
 
 /// A fact that says who a line is for.
 final _personLabel = RegExp(r'traveller|passenger|pilgrim|guest|^\s*name\s*$',
