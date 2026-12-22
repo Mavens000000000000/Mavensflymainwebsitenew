@@ -806,7 +806,8 @@ void main() {
           refusal('Paid on $kInv changed while this invoice was open '
               '(Rs 250,000 when it was opened, Rs 100,000 now), for example '
               'by Excess Amount, Take off or a payment. Nothing was saved. '
-              'Close the invoice and open it again.'));
+              'If you did not change Paid, set it to Rs 100,000 and save; '
+              'otherwise close the invoice and open it again.'));
       expect(txns().where((t) => t.refNo == kAdv), isEmpty);
       expect(bank(), 250000);
       expect(inv(id).paidPkr, 100000);
@@ -1439,9 +1440,9 @@ void main() {
       await expectLater(
           repo.deleteInvoiceDoc(inv(id)),
           refusal('$kInv cannot be deleted yet: Rs 150,000 from $kOnAccount '
-              'is applied to it with Excess Amount. Take it off first (press '
-              'the line Applied with Excess Amount, then Take off), then '
-              'delete.'));
+              'is applied to it with Excess Amount. Take it off first: open '
+              'Invoices, press the row of $kInv (not Open), then the line '
+              "'Applied with Excess Amount', then Take off. Then delete."));
       expect(store.docs, contains('invoices/$id'));
       expect(live(kInv), hasLength(1));
       store.readFails = (p) => p == 'parties';

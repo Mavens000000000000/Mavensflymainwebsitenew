@@ -1024,11 +1024,16 @@ class AdminPanel extends StatelessWidget {
 /// primaries in the region. API and return value unchanged.
 ///
 /// [maxWidth] keeps a [message] of several sentences from making the
-/// dialog as wide as the screen.
+/// dialog as wide as the screen. [cancelLabel] is the first button: where
+/// the question is asked by a Cancel button, "Cancel" would be two things.
+/// [note] is one sentence in bold under the message: what stays behind
+/// after a deletion, which must not be read over.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
+    String? note,
     String confirmLabel = 'Delete',
+    String cancelLabel = 'Cancel',
     bool destructive = true,
     double maxWidth = double.infinity}) async {
   final ok = await showDialog<bool>(
@@ -1057,12 +1062,26 @@ Future<bool> confirmDialog(BuildContext context,
       content: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: SingleChildScrollView(
-            child: Text(message, style: AppType.body())),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message, style: AppType.body()),
+              if (note != null) ...[
+                const SizedBox(height: 8),
+                Text(note,
+                    key: const ValueKey('confirm-note'),
+                    style: AppType.body()
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ],
+          ),
+        ),
       ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+            child: Text(cancelLabel)),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
@@ -1102,25 +1121,91 @@ Future<void> showRefusal(BuildContext context,
       ),
     );
 
+/// What a denial by the database means to the person.
+const deniedWords = 'Your account does not have permission for this action. '
+    'Ask an admin to grant it under User Management.';
+
 /// What went wrong, as the operator reads it: a denial by the database as
 /// what to do about it, a refusal in its own words without Dart's "Bad
-/// state: " before it, and anything else as it came.
-String failureText(Object e, {String? denied}) =>
-    e.toString().contains('permission-denied')
-        ? denied ??
-            'Your account does not have permission for this action. '
-                'Ask an admin to grant it under User Management.'
-        : e is StateError
-            ? e.message
-            : '$e';
+/// state: " before it, a lost connection in plain words, and anything else
+/// as it came. The database's own text ("[cloud_firestore/…]") never
+/// reaches a window.
+String failureText(Object e, {String? denied}) {
+  final raw = e.toString();
+  if (raw.contains('permission-denied')) return denied ?? deniedWords;
+  if (e is StateError) return e.message;
+  if (e is TimeoutException ||
+      raw.contains('unavailable') ||
+      raw.contains('deadline-exceeded') ||
+      raw.contains('SocketException') ||
+      raw.contains('Failed host lookup')) {
+    return 'The connection failed. Check the connection, then look whether '
+        'the change went through before trying again.';
+  }
+  return raw;
+}
 
 /// How long a failure stays on the screen: a refusal says what to do next,
 /// and it takes time to read.
 Duration failureTime(Object e) => Duration(seconds: e is StateError ? 10 : 4);
 
+/// The red bar at the bottom of the page, with letters that read on it
+/// by day and at night ([ConsolePalette.onAlert]).
+SnackBar failureBar(String message, {Duration? duration}) => SnackBar(
+      backgroundColor: cc.error,
+      duration: duration ?? const Duration(seconds: 10),
+      content: Text(message, style: TextStyle(color: cc.onAlert)),
+    );
+
+/// The green bar, the same way.
+SnackBar successBar(String message, {Duration? duration}) => SnackBar(
+      backgroundColor: cc.success,
+      duration: duration ?? const Duration(seconds: 4),
+      content: Text(message, style: TextStyle(color: cc.onAlert)),
+    );
+
+/// True inside a window (a dialog or any other route that pops up over
+/// the page): a bar at the bottom of the page would lie behind it.
+bool inWindow(BuildContext context) => ModalRoute.of(context) is PopupRoute;
+
+/// Says why something was not done, where the person is looking. Inside a
+/// window the words come in a small window on top, with one OK button:
+/// the bar at the bottom of the page lay behind the open window, unseen
+/// on a phone and dimmed on a laptop. On a page they are the red bar, as
+/// before. [context] may be gone by now (a window that closed mid-write):
+/// then the bar, through [messenger].
+Future<void> showFailure(BuildContext? context, String message,
+    {ScaffoldMessengerState? messenger, Duration? duration}) async {
+  if (context != null && context.mounted && inWindow(context)) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('refusal'),
+        title: const Text('Not done'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(child: Text(message)),
+        ),
+        actions: [
+          FilledButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+  final m = messenger ??
+      (context != null && context.mounted
+          ? ScaffoldMessenger.maybeOf(context)
+          : null);
+  m?.showSnackBar(failureBar(message, duration: duration));
+}
+
 /// Runs a write with honest feedback: success is quiet, a permission
 /// denial names the missing right in plain words, and any other
-/// failure surfaces instead of dying as an unhandled async exception.
+/// failure surfaces instead of dying as an unhandled async exception,
+/// where the person is looking ([showFailure]).
 /// Returns whether the write went through, so callers can skip their
 /// optimistic follow-ups when it did not.
 Future<bool> runGuarded(
@@ -1141,15 +1226,15 @@ Future<bool> runGuarded(
     }
     return true;
   } catch (e) {
-    final m = to();
-    if (m != null) {
-      final isDenied = e.toString().contains('permission-denied');
-      m.showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        duration: failureTime(e),
-        content: Text('${isDenied ? '' : 'Failed: '}'
-            '${failureText(e, denied: denied)}'),
-      ));
+    final words = failureText(e, denied: denied);
+    if (context.mounted && inWindow(context)) {
+      await showFailure(context, words);
+    } else {
+      // On a page the bar keeps its words. A denial is said as it is, as
+      // it always was: its sentence already says what did not happen.
+      final denial = '$e'.contains('permission-denied');
+      to()?.showSnackBar(failureBar(denial ? words : 'Failed: $words',
+          duration: failureTime(e)));
     }
     return false;
   }

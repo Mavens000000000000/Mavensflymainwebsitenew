@@ -419,9 +419,10 @@ void main() {
           'Paid on MF-INV-261219-0001 cannot be raised yet: it does not count '
           'the money applied with Excess Amount (Rs 150,000 from '
           'MF-VCH-261220-000077), so what is typed here would not reach the '
-          'ledger. Take that money off first: open the invoice in Invoices, '
-          'press the line Applied with Excess Amount, then Take off. Then '
-          'record what was received with Receive payment.');
+          'ledger. Take that money off first: open Invoices, press the row of '
+          "MF-INV-261219-0001 (not Open), then the line 'Applied with Excess "
+          "Amount', then Take off. Then record what was received with "
+          'Receive payment.');
       expect(typed(100000, 90000, receipts: 100000),
           startsWith('Paid cannot be less than Rs 150,000: '));
       // A receipt that Paid does not count yet is put right by typing it.
@@ -469,14 +470,34 @@ void main() {
           'MF-VCH-261220-000077 cannot be voided yet: Rs 150,000 of it is '
           'applied to invoice MF-INV-261219-0001 with Excess Amount. Take it '
           'off that invoice first, then void it. Otherwise the invoice would '
-          'keep showing money that was never received.');
+          'keep showing money that was never received. To take it off: open '
+          'Invoices, press the row of MF-INV-261219-0001 (not Open), then '
+          "the line 'Applied with Excess Amount', then Take off.");
       expect(
           voidLockText(t, two),
           'MF-VCH-261220-000077 cannot be voided yet: Rs 100,000 is applied '
           'to MF-INV-261219-0001 and Rs 50,000 to MF-INV-261219-0002 with '
           'Excess Amount. Take it off those invoices first, then void it. '
           'Otherwise the invoices would keep showing money that was never '
-          'received.');
+          "received. To take it off: open Invoices, press the invoice's row "
+          "(not Open), then the line 'Applied with Excess Amount', then Take "
+          'off.');
+      // Beside a button that opens the invoice, the way is left out.
+      expect(
+          voidLockText(t, one, beside: true),
+          'MF-VCH-261220-000077 cannot be voided yet: Rs 150,000 of it is '
+          'applied to invoice MF-INV-261219-0001 with Excess Amount. Take it '
+          'off that invoice first, then void it. Otherwise the invoice would '
+          'keep showing money that was never received.');
+      // The refusal of a receipt on account says the way too.
+      expect(
+          voidLockText(t, one, delete: true),
+          'MF-VCH-261220-000077 cannot be deleted yet: Rs 150,000 of it is '
+          'applied to invoice MF-INV-261219-0001 with Excess Amount. Take it '
+          'off that invoice first, then delete it. Otherwise the invoice '
+          'would keep showing money that was never received. To take it off: '
+          'open Invoices, press the row of MF-INV-261219-0001 (not Open), '
+          "then the line 'Applied with Excess Amount', then Take off.");
       expect(voidLockText(_txn('x', ref: ''), one),
           startsWith('This voucher cannot be voided yet: '));
     });
@@ -486,22 +507,23 @@ void main() {
           amountLockText(t, one),
           'The amount cannot change yet: Rs 150,000 of MF-VCH-261220-000077 '
           'is applied to invoice MF-INV-261219-0001 with Excess Amount. Take '
-          'it off that invoice first: open it in Invoices, press the line '
-          'Applied with Excess Amount, then Take off. The date and narration '
+          'it off that invoice first: open Invoices, press the row of '
+          "MF-INV-261219-0001 (not Open), then the line 'Applied with Excess "
+          "Amount', then Take off. The date and narration "
           'can still be changed.');
       expect(
           amountLockText(t, two),
           'The amount cannot change yet: of MF-VCH-261220-000077, Rs 100,000 '
           'is applied to MF-INV-261219-0001 and Rs 50,000 to '
           'MF-INV-261219-0002 with Excess Amount. Take it off those invoices '
-          'first: open each one in Invoices, press the line Applied with '
-          'Excess Amount, then Take off. The date and narration can still be '
-          'changed.');
+          "first: open Invoices, press the invoice's row (not Open), then the "
+          "line 'Applied with Excess Amount', then Take off. The date and "
+          'narration can still be changed.');
       // The line says what the money is.
       expect(
           amountLockText(
               _txn('cn', voucher: VoucherType.journal, ref: 'CN-1'), one),
-          contains('press the line Credited with Excess Amount, then Take '
+          contains("then the line 'Credited with Excess Amount', then Take "
               'off'));
     });
 
@@ -518,14 +540,16 @@ void main() {
           paidFloorText(appliedToInvoice(_inv, [t])),
           'Paid cannot be less than Rs 150,000: that money was applied to '
           'this invoice with Excess Amount (MF-VCH-261220-000077). To take it '
-          'off, open the invoice in Invoices, press the line Applied with '
-          'Excess Amount, then Take off.');
+          "off, open Invoices, press the invoice's row (not Open), then the "
+          "line 'Applied with Excess Amount', then Take off.");
+      // The way that keeps what was typed comes first (screens minor 16).
       expect(
           paidChangedText(_inv, 250000, 100000),
           'Paid on MF-INV-261219-0001 changed while this invoice was open '
           '(Rs 250,000 when it was opened, Rs 100,000 now), for example by '
-          'Excess Amount, Take off or a payment. Nothing was saved. Close the '
-          'invoice and open it again.');
+          'Excess Amount, Take off or a payment. Nothing was saved. If you '
+          'did not change Paid, set it to Rs 100,000 and save; otherwise '
+          'close the invoice and open it again.');
     });
 
     test('delete and take off refused', () {
@@ -538,15 +562,17 @@ void main() {
           ])),
           'MF-INV-261219-0001 cannot be deleted yet: Rs 150,000 from '
           'MF-VCH-261220-000077 and Rs 20,000 from CN-1 are applied to it '
-          'with Excess Amount. Take it off first (press the line Applied with '
-          'Excess Amount, then Take off), then delete.');
+          'with Excess Amount. Take it off first: open Invoices, press the row '
+          "of MF-INV-261219-0001 (not Open), then the line 'Applied with "
+          "Excess Amount', then Take off. Then delete.");
       expect(
           accountLockText(_inv, appliedToInvoice(_inv, [t])),
           'MF-INV-261219-0001 cannot move to another account yet: Rs 150,000 '
           'from MF-VCH-261220-000077 is applied to it with Excess Amount, and '
           'stays on the account it has now. Nothing was saved. Take it off '
-          'first (press the line Applied with Excess Amount, then Take off), '
-          'then change the account.');
+          'first: open Invoices, press the row of MF-INV-261219-0001 (not '
+          "Open), then the line 'Applied with Excess Amount', then Take off. "
+          'Then change the account.');
       expect(
           takeOffCancelledText(_inv),
           'MF-INV-261219-0001 is cancelled and its money was refunded when '
@@ -556,7 +582,7 @@ void main() {
     test('the books changed while something waited', () {
       expect(cancelledMeanwhileText(_inv),
           'MF-INV-261219-0001 was cancelled while this copy was open. Nothing '
-          'was saved.');
+          'was saved. Close this window.');
       expect(
           cancelPaidMovedText(_inv, 1800000, 300000),
           'Paid on MF-INV-261219-0001 is Rs 300,000 now, not Rs 1,800,000. '

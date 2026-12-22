@@ -87,35 +87,49 @@ Future<bool> refuseIfApplied(
     builder: (dialog) => AlertDialog(
       key: const ValueKey('applied-refusal'),
       title: const Text('Applied to an invoice'),
+      // The words, then one button per invoice under them, all of it in
+      // the scrolling content: a voucher spread over twelve invoices put
+      // twelve buttons in the actions, which pushed the words and Close
+      // off a phone's screen. Only Close stays in the actions, so the
+      // way out is always on the screen.
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _questionWidth),
         child: SingleChildScrollView(
-            child: Text(amount
-                ? amountLockText(held, open, beside: true)
-                : voidLockText(held, open))),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(amount
+                  ? amountLockText(held, open, beside: true)
+                  : voidLockText(held, open, beside: true)),
+              for (final o in open)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FilledButton(
+                    key: ValueKey('applied-open-${o.invoiceNumber}'),
+                    onPressed: () {
+                      Navigator.pop(dialog);
+                      final invoice = known.firstWhere((d) =>
+                          d.kind == 'invoice' &&
+                          d.status != 'cancelled' &&
+                          d.number == o.invoiceNumber);
+                      if (context.mounted) {
+                        showExcessAllocation(context, invoice);
+                      }
+                    },
+                    child: Text(
+                        'Open Excess Amount${_before(dialog)}${o.invoiceNumber}',
+                        textAlign: TextAlign.center),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
-      // Stacked on a phone, the way through stays on top.
-      actionsOverflowDirection: VerticalDirection.up,
-      actionsOverflowButtonSpacing: 8,
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(dialog),
             child: const Text('Close')),
-        for (final o in open)
-          FilledButton(
-            key: ValueKey('applied-open-${o.invoiceNumber}'),
-            onPressed: () {
-              Navigator.pop(dialog);
-              final invoice = known.firstWhere((d) =>
-                  d.kind == 'invoice' &&
-                  d.status != 'cancelled' &&
-                  d.number == o.invoiceNumber);
-              if (context.mounted) showExcessAllocation(context, invoice);
-            },
-            child: Text(
-                'Open Excess Amount${_before(dialog)}${o.invoiceNumber}',
-                textAlign: TextAlign.center),
-          ),
       ],
     ),
   );
@@ -182,7 +196,15 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
           id, () => TextEditingController(text: money(suggested)));
 
   Future<void> _allocate(ExcessSource source, InvoiceDoc invoice) async {
-    final amount = parseAmount(_ctl(source.txn.id, 0).text) ?? 0;
+    // Two taps before the screen redraws both reached here and applied the
+    // money twice (Paid 290,000 for 270,000 wanted). One press counts once.
+    if (_busy) return;
+    // A press on a screen that is being redrawn after the last Allocate:
+    // its boxes are gone until the next frame, so there is nothing to read
+    // and nothing to say; the new screen's figures speak.
+    final box = _amount[source.txn.id];
+    if (box == null) return;
+    final amount = parseAmount(box.text) ?? 0;
     final error =
         allocationError(source: source, invoice: invoice, amountPkr: amount);
     if (error != null) return _say(error: error);
@@ -196,7 +218,13 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
       if (!mounted) return;
       _carry(invoice, money2(invoice.paidPkr + amount),
           statusAfterAllocation(invoice, amount));
-      _amount.remove(source.txn.id)?.dispose();
+      // The invoice owes less now: every suggested amount is worked out
+      // afresh, as after Take off. The other boxes kept suggesting what
+      // was owed before, and pressed as suggested they were refused.
+      for (final c in _amount.values) {
+        c.dispose();
+      }
+      _amount.clear();
       _say(
           done: source.credited
               ? '${rs(amount)} credited to ${invoice.number} from '
@@ -283,10 +311,16 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
     // The live invoice, so paid/remaining move as allocations land.
     final invoice =
         invoices.where((d) => d.id == _opened.id).firstOrNull ?? _opened;
-    final party = partyForInvoice(invoice, parties);
+    // The account the invoice's own sale stands on: two customers of one
+    // name are two accounts, and the other one's money is never offered.
+    final party = partyForInvoice(invoice, parties, txns: txns);
     // ONLY this invoice's account — another agent's excess never shows.
     final sources = party == null ? const <ExcessSource>[] : excessSources(party, txns);
     final excess = sources.fold<num>(0, (s, e) => s + e.remainingPkr);
+    // Money of the account that waits for approval is not offered; the
+    // window says so instead of claiming that everything is applied.
+    final waiting =
+        party == null ? const <FinTxn>[] : waitingApprovalOf(party, txns);
     // Whatever account it came from: this is what Paid counts.
     final applied = appliedToInvoice(invoice.number, txns);
     final appliedPkr = appliedTotalPkr(applied);
@@ -367,12 +401,21 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
                 if (sources.isNotEmpty) const SizedBox(height: 8),
               ],
               if (sources.isNotEmpty) _heading('Not yet applied'),
-              if (party != null && sources.isEmpty)
+              if (party != null && sources.isEmpty && waiting.isEmpty)
                 Text(
                   'Nothing on this account is waiting to be applied: every '
                   'payment and credit is already applied to an invoice.',
                   key: const ValueKey('excess-none'),
                   style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+              if (party != null && waiting.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    waitingApprovalText(party, waiting),
+                    key: const ValueKey('excess-waiting'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
                 ),
               for (final s in sources)
                 _box(

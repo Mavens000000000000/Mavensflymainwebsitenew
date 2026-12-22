@@ -204,6 +204,12 @@ class ConsolePalette {
   /// a selected chip. Not a token, because it is always one of two and
   /// stating it twice is how they drift.
   Color get onAccent => dark ? ConsoleDark.paper : Colors.white;
+
+  /// The letters on a red or green message bar ([error], [success]). By
+  /// day those grounds are deep and white reads on them; at night they are
+  /// light (FF9483, 5FD39B), and the near-white body text read on them at
+  /// 1.85 and 1.61 to 1. The page ground gives 8.7 and 10.0 to 1.
+  Color get onAlert => dark ? ConsoleDark.paper : Colors.white;
 }
 
 /// The console's current brightness.

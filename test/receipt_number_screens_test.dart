@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/data/invoice_payment.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
@@ -112,7 +111,10 @@ void main() {
         await _press(t, key('combined-confirm'));
         t.view.viewInsets = FakeViewPadding(bottom: keyboard);
         await t.pumpAndSettle();
-        _readable(t, says, atOnce: keyboard == 0);
+        // The window says the sentence as the repository does, with its
+        // own way out (Share again, then Post payment).
+        _readable(t, combinedRefusalWords(StateError(says)),
+            atOnce: keyboard == 0);
         t.view.viewInsets = FakeViewPadding.zero;
         await t.pumpAndSettle();
       }
@@ -149,6 +151,10 @@ void main() {
   }
 
   group('a refused payment', () {
+    /// Types Rs 50,000 by bank into the form [receivePaymentOn] opens and
+    /// presses Record payment while the repository refuses it. The form
+    /// posts the payment itself, so it is still open afterwards, with
+    /// everything typed (release 24, B8).
     Future<ExcessBooks> receive(WidgetTester t, Object refusal) async {
       final b = ExcessBooks();
       await pumpConsole(
@@ -165,12 +171,17 @@ void main() {
       b.repo.refuses = refusal;
       await _press(t, key('receive-save'));
       expect(b.repo.calls, ['receive 50000 on $kInv']);
-      expect(key('receive-save'), findsNothing, reason: 'it closes first');
+      expect(key('receive-save'), findsOneWidget, reason: 'the form stays');
+      expect(t.widget<TextField>(key('receive-amount')).controller!.text,
+          '50000');
+      expect(t.widget<TextField>(key('receive-reference')).controller!.text,
+          'HBL-9');
       return b;
     }
 
-    testWidgets('says why in a window that stays until it is closed: it has '
-        'steps to follow, with amounts in them', (t) async {
+    testWidgets('says why in the form, which stays with what was typed '
+        'until it is closed: it has steps to follow, with amounts in them',
+        (t) async {
       for (final says in [
         uncountedReceiptText(receiptNo, 50000, kInv, 100000),
         paidMovedText(kInv, 250000, 100000),
@@ -178,28 +189,29 @@ void main() {
         takenReceiptText(receiptNo),
       ]) {
         await receive(t, StateError(says));
-        expect(find.text('Payment not recorded'), findsOneWidget);
-        expect(find.text(says), findsOneWidget);
-        // That window is closed by now, so nothing sends the clerk to it.
+        _readable(t, says, atOnce: false);
+        expect(key('refusal'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        // The form is open still, so nothing sends the clerk to a window
+        // that is gone.
         expect(says, isNot(contains('lose this window')));
         await t.pump(const Duration(minutes: 5));
         expect(find.text(says), findsOneWidget);
-        await _press(t, find.text('Close'));
-        expect(key('refusal'), findsNothing);
+        await _press(t, find.widgetWithText(TextButton, 'Cancel'));
+        expect(key('receive-save'), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
         await t.pumpWidget(const SizedBox());
       }
     });
 
-    testWidgets('any other failure stays the short bar it was', (t) async {
+    testWidgets('any other failure is said in the form too, as what did not '
+        'happen', (t) async {
       await receive(t, Exception('offline'));
       expect(key('refusal'), findsNothing);
-      final bar = t.widget<SnackBar>(find.byType(SnackBar));
-      expect((bar.content as Text).data,
-          '$kInv: payment not recorded — Exception: offline');
-      expect(bar.duration, const Duration(seconds: 4));
-      expect(bar.backgroundColor, cc.error);
-      await t.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.byType(SnackBar), findsNothing);
+      _readable(t, 'Payment not recorded. Exception: offline');
+      await _press(t, find.widgetWithText(TextButton, 'Cancel'));
+      expect(key('receive-save'), findsNothing);
     });
 
     testWidgets('and from the invoice\'s own window', (t) async {
@@ -216,10 +228,12 @@ void main() {
       final says = paidMovedText(kInv, 250000, 100000);
       b.repo.refuses = StateError(says);
       await _press(t, key('receive-save'));
-      expect(find.text(says), findsOneWidget);
-      await t.tap(find.descendant(
-          of: key('refusal'), matching: find.text('Close')));
-      await t.pumpAndSettle();
+      // Said in the form, which keeps what was typed.
+      _readable(t, says);
+      expect(t.widget<TextField>(key('receive-amount')).controller!.text,
+          '50000');
+      await _press(t, find.widgetWithText(TextButton, 'Cancel'));
+      expect(key('receive-save'), findsNothing);
       // Back on the invoice, whose button can be pressed again.
       expect(
           t

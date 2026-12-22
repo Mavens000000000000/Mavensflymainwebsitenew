@@ -43,7 +43,7 @@ import '../../data/invoice_payment.dart'
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/models/finance_models.dart' show FinTxn, VoucherType;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
@@ -237,7 +237,8 @@ class _AdminInvoicesSectionState
         };
         num excessFor(InvoiceDoc d) {
           if (ledger == null || !_takesMoney(d)) return 0;
-          final party = partyForInvoice(d, excessParties);
+          // The account the sale stands on, not a namesake's.
+          final party = partyForInvoice(d, excessParties, txns: ledger);
           return party == null ? 0 : (excessByParty[party.id] ?? 0);
         }
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
@@ -628,7 +629,8 @@ class _AdminInvoicesSectionState
                       final party = txns == null || !_takesMoney(now)
                           ? null
                           : partyForInvoice(now,
-                              ref.watch(partiesProvider).value ?? const []);
+                              ref.watch(partiesProvider).value ?? const [],
+                              txns: txns);
                       return _invoicePeek(now,
                           receiptsByInvoice(docs)[now.number] ?? const [], me,
                           excessPkr: party == null
@@ -816,6 +818,11 @@ class _AdminInvoicesSectionState
   Future<void> _confirmDeleteDoc(
       BuildContext context, InvoiceDoc doc) async {
     final isReceipt = doc.kind == 'receipt';
+    // What stays in the books, from the ledger as loaded: the question
+    // promised that everything goes, while a refund or the receipts stay.
+    final stays = isReceipt
+        ? null
+        : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -828,20 +835,13 @@ class _AdminInvoicesSectionState
                 Text('${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
-                Text(isReceipt
-                    ? receiptDeleteWords(doc)
-                    : 'This is permanent. The document AND the '
-                        'ledger entries it auto-posted are removed together '
-                        '— receivables and revenue go back to what they '
-                        'were before it existed. Entries an accountant '
-                        'posted by hand are not touched.'),
-                if (!isReceipt && doc.status == 'paid') ...[
+                Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
+                if (stays?.note != null) ...[
                   const SizedBox(height: 8),
-                  const Text(
-                    'This invoice was PAID: its receipt is a separate '
-                    'document in this list and stays until you delete '
-                    'it too.',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    stays!.note!,
+                    key: const ValueKey('delete-note'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -873,16 +873,14 @@ class _AdminInvoicesSectionState
       // /invoices and /finTxns allow deletes for the Super Admin only.
       // Naming the signed-in account makes the fix obvious.
       final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: e is StateError ? cc.error : null,
-            duration: Duration(seconds: e is StateError ? 10 : 4),
-            content: Text(e is StateError
-                ? e.message
-                : 'Delete failed: $e — you are signed in as '
-                    '$who; deleting financial documents needs the Super '
-                    'Admin account.')));
-      }
+      await showFailure(
+          context.mounted ? context : null,
+          e is StateError
+              ? e.message
+              : 'Delete failed: ${failureText(e)} — you are signed in as '
+                  '$who; deleting financial documents needs the Super '
+                  'Admin account.',
+          duration: failureTime(e));
     }
   }
 
@@ -1418,6 +1416,12 @@ class _InvoiceDetailDialogState
   // and re-enabled Mark paid mid-write (audit P-04).
   bool _recordingPayment = false;
   bool _deleting = false;
+  bool _cancelling = false;
+
+  /// One thing at a time: while a payment is being taken, a cancellation
+  /// or a deletion runs, the other money buttons are off. A second tap on
+  /// Record payment used to land on Delete behind the closing form.
+  bool get _busy => _recordingPayment || _deleting || _cancelling;
 
   @override
   Widget build(BuildContext context) {
@@ -1619,11 +1623,8 @@ class _InvoiceDetailDialogState
                   bankDetails: bank, docSettings: settings);
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: cc.error,
-                  content: Text(
-                      'Could not prepare the PDF for ${doc.number}: $e'),
-                ));
+                ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                    'Could not prepare the PDF for ${doc.number}: $e'));
               }
             }
           },
@@ -1830,37 +1831,35 @@ class _InvoiceDetailDialogState
             label: Text(_recordingPayment
                 ? 'Recording…'
                 : 'Receive payment'),
-            onPressed: _recordingPayment
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
                     setState(() => _recordingPayment = true);
                     try {
                       final messenger = ScaffoldMessenger.of(context);
-                      final payment = await _askPayment(context, doc);
-                      if (payment == null) return;
-                      InvoiceDoc receipt;
-                      try {
-                        receipt = await repo.recordInvoicePayment(
-                          doc,
-                          amountPkr: payment.amountPkr,
-                          currency: payment.currency,
-                          fxRate: payment.fxRate,
-                          amountFx: payment.amountFx,
-                          method: payment.method,
-                          paidAt: payment.paidAt,
-                          reference: payment.reference,
-                          accountId: payment.accountId,
-                          payerName: payment.payerName,
-                          remarks: payment.remarks,
+                      // The form posts the receipt itself and comes back
+                      // only once it is posted: refused or failed, it
+                      // stays open with everything typed and says why.
+                      InvoiceDoc? posted;
+                      final payment = await _askPayment(context, doc,
+                          post: (p, invoice) async {
+                        posted = await repo.recordInvoicePayment(
+                          invoice,
+                          amountPkr: p.amountPkr,
+                          currency: p.currency,
+                          fxRate: p.fxRate,
+                          amountFx: p.amountFx,
+                          method: p.method,
+                          paidAt: p.paidAt,
+                          reference: p.reference,
+                          accountId: p.accountId,
+                          payerName: p.payerName,
+                          remarks: p.remarks,
                         );
-                      } catch (e) {
-                        await _paymentNotRecorded(
-                            context.mounted ? context : null,
-                            messenger,
-                            doc.number,
-                            e);
-                        return;
-                      }
+                      });
+                      final receipt = posted;
+                      if (payment == null || receipt == null) return;
                       if (payment.attachments.isNotEmpty && context.mounted) {
                         final said = await attachReceiptFiles(
                             context,
@@ -1881,12 +1880,11 @@ class _InvoiceDetailDialogState
                         await printInvoicePdf(receipt,
                             bankDetails: bank, docSettings: settings);
                       } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            content: Text('Payment recorded and receipt '
-                                '${receipt.number} is posted, but its '
-                                'PDF could not be prepared — reprint '
-                                'it from the list. ($e)'),
-                            backgroundColor: cc.error,
+                        messenger.showSnackBar(failureBar(
+                            'Payment recorded and receipt '
+                            '${receipt.number} is posted, but its '
+                            'PDF could not be prepared — reprint '
+                            'it from the list. ($e)',
                             duration: const Duration(seconds: 10)));
                       }
                       if (context.mounted) {
@@ -1911,85 +1909,29 @@ class _InvoiceDetailDialogState
           TextButton.icon(
             icon: Icon(Icons.block_outlined,
                 size: 15, color: cc.error),
-            label: Text('Cancel invoice',
+            label: Text(_cancelling ? 'Cancelling…' : 'Cancel invoice',
                 style: TextStyle(color: cc.error)),
-            onPressed: () async {
-              final refundable = doc.paidPkr > 0;
-              final ok = await confirmDialog(context,
-                  title: 'Cancel ${doc.number}?',
-                  // The accounts named here must be the accounts the
-                  // posting actually uses. This said "Sales Refunds →
-                  // Cash" long after the entry stopped touching Sales
-                  // Refunds: debiting it as well as voiding the sale
-                  // voucher would reverse the revenue TWICE, so the
-                  // refund debits the RECEIVABLE instead. An accountant
-                  // reading the old wording went looking for a Sales
-                  // Refunds line that does not exist, and came away
-                  // with the wrong idea of what a cancellation does.
-                  message: refundable
-                      ? 'Its sale vouchers are voided and a refund '
-                          'of Rs ${doc.paidPkr} is posted back to '
-                          '${doc.customerName} (Accounts Receivable › '
-                          '${cashAccountNameFor(doc.paymentMethod)}), '
-                          'dated today. The receipt for the money '
-                          'received stays on the record.'
-                      : 'Its ledger vouchers are voided. The document '
-                          'stays on file marked CANCELLED.',
-                  confirmLabel: 'Cancel invoice');
-              if (!ok || !context.mounted) return;
-              if (refundable) {
-                final Books books;
-                try {
-                  books = await fetchBooks();
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Not cancelled: the approval limit '
-                            'could not be checked. $e')));
-                  }
-                  return;
-                }
-                if (!context.mounted) return;
-                if (await queueIfOverLimit(context,
-                    books: books,
-                    type: 'refund',
-                    amountPkr: doc.paidPkr,
-                    recordId: doc.id,
-                    number: doc.number,
-                    summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
-                        '${doc.number} for ${doc.customerName}',
-                    payload: {
-                      'docId': doc.id,
-                      'doc': doc.toMap(),
-                      'refundPkr': money2(doc.paidPkr),
-                    })) {
-                  return;
-                }
-                if (!context.mounted) return;
-              }
-              final done = await runGuarded(
-                  context,
-                  () => repo.cancelInvoiceDoc(doc,
-                      refund: refundable, refundPkr: doc.paidPkr),
-                  success: '${doc.number} cancelled'
-                      '${refundable ? ' — refund posted' : ''}.');
-              if (done && context.mounted) Navigator.pop(context);
-            },
+            onPressed: _busy ? null : () => _cancelInvoice(context, doc, repo),
           ),
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: _deleting
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
+                    // What stays in the books is said, from the ledger as
+                    // loaded: a refund, or the receipts as a credit.
+                    final stays = isReceipt
+                        ? null
+                        : invoiceDeleteWords(
+                            doc, ref.read(finTxnsProvider).value);
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                             ' · ${formatPkr(doc.totalPkr)}. '
-                            '${isReceipt ? receiptDeleteWords(doc) : 'This '
-                                'permanently removes the document AND '
-                                'its auto-posted ledger vouchers.'}');
+                            '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
+                        note: stays?.note);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
@@ -2012,19 +1954,21 @@ class _InvoiceDetailDialogState
                     } catch (e) {
                       // /invoices and /finTxns allow deletes for the
                       // Super Admin only. Naming the signed-in
-                      // account makes the fix obvious.
+                      // account makes the fix obvious. Said in a
+                      // window on top: this window hid the bar.
                       final who = FirebaseAuth
                               .instance.currentUser?.email ??
                           'nobody';
-                      messenger.showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: Duration(seconds: e is StateError ? 10 : 4),
-                          content: Text(e is StateError
+                      await showFailure(
+                          context.mounted ? context : null,
+                          e is StateError
                               ? e.message
-                              : 'Delete failed: $e — you are '
-                                  'signed in as $who; deleting financial '
-                                  'documents needs the Super Admin '
-                                  'account.')));
+                              : 'Delete failed: ${failureText(e)} — you '
+                                  'are signed in as $who; deleting '
+                                  'financial documents needs the Super '
+                                  'Admin account.',
+                          messenger: messenger,
+                          duration: failureTime(e));
                     } finally {
                       if (mounted) setState(() => _deleting = false);
                     }
@@ -2040,6 +1984,72 @@ class _InvoiceDetailDialogState
         ),
       ],
     );
+  }
+
+  /// Cancel invoice: asked first, then the refund waits for approval when
+  /// it is over the limit, else it is posted. Off while it works; a
+  /// refusal is said in a window on top of this one.
+  Future<void> _cancelInvoice(
+      BuildContext context, InvoiceDoc doc, AdminRepo repo) async {
+    if (_busy) return;
+    final refundable = doc.paidPkr > 0;
+    final ok = await confirmDialog(context,
+        title: 'Cancel ${doc.number}?',
+        // The accounts named here must be the accounts the
+        // posting actually uses. This said "Sales Refunds →
+        // Cash" long after the entry stopped touching Sales
+        // Refunds: debiting it as well as voiding the sale
+        // voucher would reverse the revenue TWICE, so the
+        // refund debits the RECEIVABLE instead. An accountant
+        // reading the old wording went looking for a Sales
+        // Refunds line that does not exist, and came away
+        // with the wrong idea of what a cancellation does.
+        message: cancelQuestionText(doc),
+        confirmLabel: 'Cancel invoice');
+    if (!ok || !context.mounted) return;
+    // Off, and "Cancelling…", from the answer on: nothing is cancelling
+    // while the question stands (as Delete does it).
+    setState(() => _cancelling = true);
+    try {
+      if (refundable) {
+        final Books books;
+        try {
+          books = await fetchBooks();
+        } catch (e) {
+          await showFailure(
+              context.mounted ? context : null,
+              'Not cancelled: the approval limit could not be '
+              'checked. ${failureText(e)}');
+          return;
+        }
+        if (!context.mounted) return;
+        if (await queueIfOverLimit(context,
+            books: books,
+            type: 'refund',
+            amountPkr: doc.paidPkr,
+            recordId: doc.id,
+            number: doc.number,
+            summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
+                '${doc.number} for ${doc.customerName}',
+            payload: {
+              'docId': doc.id,
+              'doc': doc.toMap(),
+              'refundPkr': money2(doc.paidPkr),
+            })) {
+          return;
+        }
+        if (!context.mounted) return;
+      }
+      final done = await runGuarded(
+          context,
+          () => repo.cancelInvoiceDoc(doc,
+              refund: refundable, refundPkr: doc.paidPkr),
+          success: '${doc.number} cancelled'
+              '${refundable ? ' — refund posted' : ''}.');
+      if (done && context.mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
   }
 
   /// One line item: [title] with [price] beside it, or under it on a
@@ -2089,9 +2099,89 @@ class _InvoiceDetailDialogState
   }
 
 
-  Future<InvoicePayment?> _askPayment(
-          BuildContext context, InvoiceDoc doc) =>
-      askInvoicePayment(context, doc);
+  Future<InvoicePayment?> _askPayment(BuildContext context, InvoiceDoc doc,
+          {PostInvoicePayment? post}) =>
+      askInvoicePayment(context, doc, post: post);
+}
+
+/// `a`, `a and b`, `a, b and c`.
+String _andList(List<String> parts) => parts.length < 2
+    ? parts.join()
+    : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+/// What the ledger holds as paid back on [invoiceNumber]: its live refund
+/// entries, `<number>-REFUND` and `-REFUND-2`, `-REFUND-3` … when the
+/// money stood in more than one account.
+num refundedPkrOf(String invoiceNumber, Iterable<FinTxn> txns) {
+  final first = '$invoiceNumber-REFUND';
+  num sum = 0;
+  for (final t in txns) {
+    if (t.voided || t.voucher != VoucherType.payment) continue;
+    if (t.refNo == first || t.refNo.startsWith('$first-')) sum += t.amountPkr;
+  }
+  return money2(sum);
+}
+
+/// The delete question of an invoice, true to what deleting does with the
+/// books as loaded ([txns]; null when this login cannot read the ledger).
+///
+/// A cancelled invoice whose money was paid back: its receipt and its
+/// refund stay, so nothing in the account or the bank moves. Any other
+/// invoice with receipts: the receipts stay, and until something uses them
+/// they are a credit on the account. The question used to promise that
+/// receivables go back to what they were, which was the opposite. [note]
+/// is that second sentence, for the bold line under the question.
+({String words, String? note}) invoiceDeleteWords(
+    InvoiceDoc doc, Iterable<FinTxn>? txns) {
+  final refunded = txns == null ? 0 : refundedPkrOf(doc.number, txns);
+  if (doc.status == 'cancelled' && refunded > 0) {
+    return (
+      words: '${doc.number} was cancelled and ${rs(refunded)} was paid back. '
+          'Deleting it removes the invoice and its sale and tax entries. The '
+          'receipt and the refund stay in the books, so the account and the '
+          'bank do not change.',
+      note: null,
+    );
+  }
+  // What stays: the receipts' own ledger entries; the advance goes with
+  // the invoice. Without the ledger, Paid is the nearest figure.
+  final credit = txns == null
+      ? money2(doc.paidPkr)
+      : ownMoneyOf(doc.number, txns).receiptsPkr;
+  final who = doc.customerName.isEmpty ? 'the customer' : doc.customerName;
+  return (
+    words: 'This is permanent. The document AND the ledger entries it '
+        'auto-posted are removed together — receivables and revenue go back '
+        'to what they were before it existed. Entries an accountant posted '
+        'by hand are not touched.',
+    note: credit > 0
+        ? 'Its receipts stay in the books as a credit of ${rs(credit)} on '
+            "$who's account: each receipt is a separate document in this "
+            'list and stays until you delete it too.'
+        : null,
+  );
+}
+
+/// The question before an invoice is cancelled. [refunds] is what each
+/// money account pays back (what the cancel rules' refundPlan gives), when
+/// the caller has it; without it, the one amount Paid stands at, from the
+/// account of the invoice's last method.
+String cancelQuestionText(InvoiceDoc doc,
+    {List<({String account, num amountPkr})>? refunds}) {
+  if (doc.paidPkr <= 0) {
+    return 'Its ledger vouchers are voided. The document stays on file '
+        'marked CANCELLED.';
+  }
+  if (refunds != null && refunds.isNotEmpty) {
+    return 'Its sale vouchers are voided and the money received is paid '
+        'back to ${doc.customerName} (Accounts Receivable), dated today: '
+        '${_andList([for (final r in refunds) '${rs(r.amountPkr)} from ${r.account}'])}. '
+        'The receipts for the money received stay on the record.';
+  }
+  return 'Its sale vouchers are voided and a refund of ${rs(doc.paidPkr)} '
+      'is posted back to ${doc.customerName} (Accounts Receivable › '
+      '${cashAccountNameFor(doc.paymentMethod)}), dated today. The receipt '
+      'for the money received stays on the record.';
 }
 
 /// Sends the receipt files picked with a payment, once the payment is
@@ -2106,57 +2196,43 @@ Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
         partyName: invoice.customerName,
         paymentId: receipt.number);
 
-/// Says that a payment on [number] was not recorded, and why. A refusal in
-/// words has steps to follow, with amounts in them: it stays until it is
-/// closed. [context] is null when the screen that asked is gone by now.
-Future<void> _paymentNotRecorded(BuildContext? context,
-    ScaffoldMessengerState messenger, String number, Object e) async {
-  if (e is StateError && context != null) {
-    return showRefusal(context,
-        title: 'Payment not recorded', message: e.message);
-  }
-  messenger.showSnackBar(SnackBar(
-      duration: failureTime(e),
-      content: Text('$number: payment not recorded — ${failureText(e)}'),
-      backgroundColor: cc.error));
-}
-
 /// Receives one payment against [doc]: asks the amount, posts the
-/// receipt through the one receipt path, and says what happened.
+/// receipt through the one receipt path while the form is still open,
+/// and says what happened. A posting that is refused or fails is said in
+/// the form, which keeps everything typed (receive_payment_dialog.dart).
 Future<void> receivePaymentOn(
     BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
   final messenger = ScaffoldMessenger.of(context);
-  final payment = await askInvoicePayment(context, doc);
-  if (payment == null) return;
-  try {
-    final receipt = await ref.read(adminRepoProvider).recordInvoicePayment(
-          doc,
-          amountPkr: payment.amountPkr,
-          currency: payment.currency,
-          fxRate: payment.fxRate,
-          amountFx: payment.amountFx,
-          method: payment.method,
-          paidAt: payment.paidAt,
-          reference: payment.reference,
-          accountId: payment.accountId,
-          payerName: payment.payerName,
-          remarks: payment.remarks,
+  InvoiceDoc? posted;
+  final payment =
+      await askInvoicePayment(context, doc, post: (p, invoice) async {
+    posted = await ref.read(adminRepoProvider).recordInvoicePayment(
+          invoice,
+          amountPkr: p.amountPkr,
+          currency: p.currency,
+          fxRate: p.fxRate,
+          amountFx: p.amountFx,
+          method: p.method,
+          paidAt: p.paidAt,
+          reference: p.reference,
+          accountId: p.accountId,
+          payerName: p.payerName,
+          remarks: p.remarks,
         );
-    // The payment is posted. Its receipt file is a separate matter: a
-    // file that cannot be sent leaves the payment exactly as it is.
-    final files = context.mounted
-        ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
-            payment.attachments, receipt, doc)
-        : '';
-    messenger.showSnackBar(SnackBar(
-        duration: Duration(seconds: files.isEmpty ? 4 : 8),
-        content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
-            '${doc.number} into ${payment.accountName}. Receipt '
-            '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
-  } catch (e) {
-    await _paymentNotRecorded(
-        context.mounted ? context : null, messenger, doc.number, e);
-  }
+  });
+  final receipt = posted;
+  if (payment == null || receipt == null) return;
+  // The payment is posted. Its receipt file is a separate matter: a
+  // file that cannot be sent leaves the payment exactly as it is.
+  final files = context.mounted
+      ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
+          payment.attachments, receipt, doc)
+      : '';
+  messenger.showSnackBar(SnackBar(
+      duration: Duration(seconds: files.isEmpty ? 4 : 8),
+      content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
+          '${doc.number} into ${payment.accountName}. Receipt '
+          '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
 }
 
 /// Invoice editor — also used by the Leads screen (prefilled) and
@@ -2783,14 +2859,12 @@ Future<void> showInvoiceEditor(
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
       if (r.currency != 'PKR' || inv <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(r.currency != 'PKR'
-                ? 'This rate is in ${r.currency} and the invoice is in '
-                    '$currency. Change the invoice currency, or type the '
-                    'price.'
-                : 'This rate is in PKR. Set the invoice\'s rate of '
-                    'exchange first, or type the $currency price.')));
+        messenger.showSnackBar(failureBar(r.currency != 'PKR'
+            ? 'This rate is in ${r.currency} and the invoice is in '
+                '$currency. Change the invoice currency, or type the '
+                'price.'
+            : 'This rate is in PKR. Set the invoice\'s rate of '
+                'exchange first, or type the $currency price.'));
         return;
       }
       // The rupee rate is kept, and the line says its price in
@@ -2805,10 +2879,9 @@ Future<void> showInvoiceEditor(
       } catch (_) {}
       final rate = num.tryParse(roe) ?? 0;
       if (rate <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text('There is no ${r.currency} rate for today. Add '
-                'it in Daily ROE Management first.')));
+        messenger.showSnackBar(failureBar(
+            'There is no ${r.currency} rate for today. Add it in Daily ROE '
+            'Management first.'));
         return;
       }
       unit = money2(r.rate * rate);
@@ -4449,12 +4522,10 @@ Future<void> showInvoiceEditor(
                     pickedTravellers.clear();
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the '
-                              'travellers did not post to the account: '
-                              '$e')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the travellers did not post '
+                          'to the account: $e',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4484,20 +4555,16 @@ Future<void> showInvoiceEditor(
                     );
                     lineCosts.clear();
                     if (posted.isNotEmpty && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.success,
-                          content: Text('Vendor bill '
-                              '${posted.join(', ')} posted to the '
-                              'vendor ledger.')));
+                      ScaffoldMessenger.of(context).showSnackBar(successBar(
+                          'Vendor bill ${posted.join(', ')} posted to the '
+                          'vendor ledger.'));
                     }
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the vendor '
-                              'cost did not post: $e Post it from '
-                              'Costs and vendors.')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the vendor cost did not post: '
+                          '$e Post it from Costs and vendors.',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4508,10 +4575,9 @@ Future<void> showInvoiceEditor(
                         (existing?.travel.isNotEmpty ?? false))) {
                   final why = await syncInvoiceTravel(saved.id);
                   if (why != null && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Invoice saved, but the travel '
-                            'details did not reach the voucher: $why')));
+                    ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                        'Invoice saved, but the travel details did not reach '
+                        'the voucher: $why'));
                   }
                 }
                 if (onSaved != null) await onSaved(doc);
@@ -4520,24 +4586,26 @@ Future<void> showInvoiceEditor(
                 // Posted, with something about its advance to be read.
                 final note = saved.ledgerPosted && saved.reason.isNotEmpty;
                 final plain = saved.ledgerPosted && !note;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: plain ? cc.success : cc.error,
-                  duration:
-                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
-                  content: Text('${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
+                // Green or red, with letters that read on it at night too.
+                ScaffoldMessenger.of(context).showSnackBar(
+                    (plain ? successBar : failureBar)(
+                  '${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
                           'ledger.${note ? ' ${saved.reason}' : ''}' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
                       '${received == null ? '' : ' ${received.done(answer!)}'}'
                       '${offlineNumber ? ' The server did not answer, so '
                           'this invoice has a time-stamped number instead '
-                          'of the running daily number.' : ''}'),
+                          'of the running daily number.' : ''}',
+                  duration:
+                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
                 ));
               } catch (e) {
                 // The document itself did not save. Re-arm the button —
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
-                // A refusal in words is told in its words.
-                final why = e is StateError ? e.message : '$e';
+                // A refusal in words is told in its words; a denial and
+                // a lost connection in plain words, not the database's.
+                final why = failureText(e);
                 setLocal(() {
                   saving = false;
                   showFormError(why.startsWith('Nothing was saved')

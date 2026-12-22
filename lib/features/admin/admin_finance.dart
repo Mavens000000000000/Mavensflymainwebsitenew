@@ -2291,13 +2291,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
             onPressed: () => _editVoucherEntry(context, ref, t),
           ),
         if (!t.voided && (canEdit || perms.can('void')))
-          TextButton.icon(
-            key: const ValueKey('voucher-detail-void'),
-            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text('Void entry',
-                style: TextStyle(color: cc.error)),
-            onPressed: () => _setVoucherVoided(context, ref, t, true),
-          ),
+          _VoidEntryButton(txn: t),
         if (t.voided && canEdit)
           FilledButton.icon(
             key: const ValueKey('voucher-detail-unvoid'),
@@ -2402,6 +2396,52 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
 }
 
 /// Void / un-void with a clear confirm either way. Un-void is the
+/// Void entry in the voucher's window. Off while it works: a second tap
+/// on a slow line asked the question twice and could void twice. The key
+/// stays the one the tests press.
+class _VoidEntryButton extends ConsumerStatefulWidget {
+  const _VoidEntryButton({required this.txn});
+  final FinTxn txn;
+
+  @override
+  ConsumerState<_VoidEntryButton> createState() => _VoidEntryButtonState();
+}
+
+class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
+  bool _busy = false;
+
+  /// True from the answer to the question until the write comes back:
+  /// only then does the button read "Voiding…"; nothing is voiding while
+  /// the question stands.
+  bool _working = false;
+
+  Future<void> _void() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _setVoucherVoided(context, ref, widget.txn, true, working: () {
+        if (mounted) setState(() => _working = true);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _working = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        key: const ValueKey('voucher-detail-void'),
+        icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+        label: Text(_working ? 'Voiding…' : 'Void entry',
+            style: TextStyle(color: cc.error)),
+        onPressed: _busy ? null : _void,
+      );
+}
+
 /// CEO / Finance Manager's correction (owner, 21 Dec): the entry
 /// comes back exactly as posted and counts everywhere again. An entry
 /// of several rows (a journal: one row per line) goes as a whole, in
@@ -2409,18 +2449,21 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
 /// in Journal Clearing and the books out of balance. True when the
 /// write landed.
 Future<bool> _setVoucherVoided(
-    BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+    BuildContext context, WidgetRef ref, FinTxn t, bool voided,
+    {void Function()? working}) async {
   if (costBillRef(t) != null) {
     return setCostEntryVoided(context, ref, t, voided);
   }
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return false;
   if (rows == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read the other lines of ${t.refNo}. A '
-            'journal is ${voided ? 'voided' : 'un-voided'} as a whole, '
-            'never one line. Try again in a moment.')));
+    // Inside the voucher's window the words come on top of it; on the
+    // register they are the red bar, readable at night too.
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is '
+        '${voided ? 'voided' : 'un-voided'} as a whole, never one line. Try '
+        'again in a moment.');
     return false;
   }
   var targets = [
@@ -2453,6 +2496,8 @@ Future<bool> _setVoucherVoided(
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
   if (!ok || !context.mounted) return false;
+  // Answered: the button that asked may say it is working now.
+  working?.call();
   final said = 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}';
   if (!several) {
     return runGuarded(
@@ -2506,11 +2551,10 @@ Future<void> _approveVoucherEntry(
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return;
   if (rows == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read the other lines of ${t.refNo}. A '
-            'journal is approved as a whole, never one line. Try again '
-            'in a moment.')));
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is approved '
+        'as a whole, never one line. Try again in a moment.');
     return;
   }
   // A voided line counts nowhere, approved or not: the live lines go.
@@ -2679,9 +2723,11 @@ Future<bool> _editVoucherEntry(
                         if (context.mounted) Navigator.pop(context);
                       } catch (e) {
                         if (context.mounted) {
+                          // A denial or a lost connection in plain words,
+                          // never the database's own text.
                           say(e is StateError
                               ? e.message
-                              : 'Could not save: $e');
+                              : 'Could not save: ${failureText(e)}');
                         }
                       }
                     },
@@ -4709,11 +4755,9 @@ extension on _PartiesTabState {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Import did not start — the '
-                'existing parties could not be loaded. Nothing '
-                'was imported; please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            'Import did not start — the existing parties could not be '
+            'loaded. Nothing was imported; please try again.'));
       }
       return;
     }
@@ -5360,10 +5404,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Could not load the bookings — '
-                'please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            failureBar('Could not load the bookings — please try again.'));
       }
       return;
     }
@@ -5609,16 +5651,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(e.toString().contains('permission-denied')
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            e.toString().contains('permission-denied')
                 ? 'Importing a booking needs finance posting rights — '
                     'ask your Accounts Admin (Finance Users).'
                 : fileCreated
                     ? 'File $fileNo was created, but posting failed: $e '
                         'Import the booking again to finish posting — '
                         'the file will not be duplicated.'
-                    : 'Import failed: $e')));
+                    : 'Import failed: $e'));
       }
       return;
     }

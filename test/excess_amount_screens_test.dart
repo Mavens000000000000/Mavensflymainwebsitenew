@@ -2,6 +2,8 @@
 // the Invoices list and its side panel, every place a ledger entry can be
 // voided or edited, the note dialog, the posting queue and the invoice
 // editor (owner, 21 Dec).
+import 'package:cloud_firestore/cloud_firestore.dart'
+    show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,8 @@ import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/console_components.dart'
     show MoneyField;
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart'
+    show deniedWords;
 
 import 'support/excess_books.dart';
 import 'support/shots.dart' show loadConsoleFonts;
@@ -203,8 +207,9 @@ void main() {
       final b = ExcessBooks();
       b.repo.refuses = null;
       const why = '$kInv cannot be deleted yet: Rs 150,000 from $kOnAccount '
-          'is applied to it with Excess Amount. Take it off first (press the '
-          'line Applied with Excess Amount, then Take off), then delete.';
+          'is applied to it with Excess Amount. Take it off first: open '
+          'Invoices, press the row of $kInv (not Open), then the line '
+          "'Applied with Excess Amount', then Take off. Then delete.";
       await pumpConsole(
           t,
           b,
@@ -400,14 +405,17 @@ void main() {
       await _refusedWithTheWayOut(t, b, takeOff: true);
       await _press(t, key('statement-entry-void'));
       expect(key('applied-refusal'), findsNothing);
-      // Any refusal the database still has is there to be read.
+      // Any refusal the database still has is there to be read: inside
+      // this window it comes in a small window on top, not in a bar at
+      // the bottom of the page behind it.
       b.repo.refuses = StateError('It is dated in a closed month.');
       await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
-      expect(_message(t), (
-        colour: cc.error,
-        words: 'Failed: It is dated in a closed month.',
-      ));
-      expect(_seconds(t), 10);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(wordsIn(t, key('refusal')),
+          'Not done | It is dated in a closed month. | OK');
+      await _press(t, find.widgetWithText(FilledButton, 'OK'));
+      expect(key('refusal'), findsNothing);
+      expect(key('statement-entry-void'), findsOneWidget);
     });
 
     testWidgets('the Posting Center\'s entry list', (t) async {
@@ -766,8 +774,9 @@ void main() {
         expect(
             find.text('Paid cannot be less than Rs 150,000: that money was '
                 'applied to this invoice with Excess Amount ($kOnAccount). To '
-                'take it off, open the invoice in Invoices, press the line '
-                'Applied with Excess Amount, then Take off.'),
+                "take it off, open Invoices, press the invoice's row (not "
+                "Open), then the line 'Applied with Excess Amount', then Take "
+                'off.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
         // The applied money itself is enough.
@@ -794,7 +803,8 @@ void main() {
             find.text('Paid on $kInv changed while this invoice was open '
                 '(Rs 250,000 when it was opened, Rs 100,000 now), for example '
                 'by Excess Amount, Take off or a payment. Nothing was saved. '
-                'Close the invoice and open it again.'),
+                'If you did not change Paid, set it to Rs 100,000 and save; '
+                'otherwise close the invoice and open it again.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
       });
@@ -810,7 +820,7 @@ void main() {
         await save(t);
         expect(
             find.text('$kInv was cancelled while this copy was open. Nothing '
-                'was saved.'),
+                'was saved. Close this window.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
       });
@@ -830,10 +840,10 @@ void main() {
             find.text('Paid on $kInv cannot be raised yet: it does not count '
                 'the money applied with Excess Amount (Rs 150,000 from '
                 '$kOnAccount), so what is typed here would not reach the '
-                'ledger. Take that money off first: open the invoice in '
-                'Invoices, press the line Applied with Excess Amount, then '
-                'Take off. Then record what was received with Receive '
-                'payment.'),
+                'ledger. Take that money off first: open Invoices, press the '
+                "row of $kInv (not Open), then the line 'Applied with Excess "
+                "Amount', then Take off. Then record what was received with "
+                'Receive payment.'),
             findsOneWidget);
         expect(b.repo.calls, isEmpty);
         await typePaid(t, '100,000');
@@ -924,6 +934,44 @@ void main() {
         await confirm(t);
         expect(b.repo.calls, hasLength(2));
         expect(uses.single.single.name, 'Bilal Ahmed');
+      });
+    });
+
+    testWidgets('a save the database denies, or cannot reach, is refused in '
+        'plain words, and what was typed stays', (t) async {
+      final b = ExcessBooks();
+      await FakeServer().run(() async {
+        await open(t, b);
+        await typePaid(t, '290,000');
+        clearMessages(t);
+        await save(t);
+        b.repo.refuses = FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+            message: 'Missing or insufficient permissions.');
+        await confirm(t);
+        // Not the database's "[cloud_firestore/permission-denied] Missing
+        // or insufficient permissions." (release 24 screens review, the
+        // editor probe): the standard sentence, in the form.
+        expect(find.text('Invoice not saved: $deniedWords'), findsOneWidget);
+        expect(find.textContaining('permission-denied'), findsNothing);
+        final paid = find.descendant(
+            of: find.widgetWithText(MoneyField, 'Paid amount (advance)'),
+            matching: find.byType(TextField));
+        expect(t.widget<TextField>(paid).controller!.text, '290,000');
+        clearMessages(t);
+        await save(t);
+        b.repo.refuses = FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'unavailable',
+            message: 'The service is currently unavailable.');
+        await confirm(t);
+        expect(
+            find.text('Invoice not saved: The connection failed. Check the '
+                'connection, then look whether the change went through '
+                'before trying again.'),
+            findsOneWidget);
+        expect(t.widget<TextField>(paid).controller!.text, '290,000');
       });
     });
   });
