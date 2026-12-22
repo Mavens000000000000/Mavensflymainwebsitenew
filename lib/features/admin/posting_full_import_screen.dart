@@ -2711,6 +2711,10 @@ class _RowView extends StatelessWidget {
                 : null;
     final name = r.name.isEmpty ? 'No name' : r.name;
     if (phone) {
+      // On the smallest phones the days have a line of their own.
+      final lines = MediaQuery.sizeOf(context).width < 380
+          ? about
+          : [about.join(_dot)];
       return Container(
         margin: const EdgeInsets.only(top: 9),
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
@@ -2734,11 +2738,8 @@ class _RowView extends StatelessWidget {
             const SizedBox(width: 8),
             chip,
           ]),
-          if (about.isNotEmpty)
-            Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Text(about.join(_dot),
-                    style: _t(13.5, c: cc.textSecondary))),
+          for (final l in lines)
+            if (l.isNotEmpty) Text(l, style: _t(13.5, c: cc.textSecondary)),
           if (sums.isNotEmpty) const SizedBox(height: 3),
           ...sums,
           if (says.isNotEmpty) const SizedBox(height: 3),
@@ -3079,7 +3080,7 @@ class _LeftRow extends StatelessWidget {
         style: _t(14.5, w: FontWeight.w600),
         children: [
           TextSpan(
-              text: '  $tab, row\u00A0$number',
+              text: '  ${_oneLine('$tab, row $number')}',
               style: _t(13, c: cc.textTertiary)),
         ]));
     final reason = Text(phone ? _ownLine(why) : why,
