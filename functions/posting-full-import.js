@@ -642,6 +642,25 @@ function findStored(service, f, stored, taken) {
       "Write the same here, or delete that row if it is another booking." };
 }
 
+/**
+ * What the stored [row] says of the days and the counts, where the [fields] of
+ * the sheet say otherwise: "travel date 12 Jan 2027 and rooms 2", or "". One
+ * passport and visa type is one visa here, and a pilgrim comes back: only the
+ * days tell his second visa from the first.
+ */
+function otherwise(service, fields, row) {
+  const was = { ...row.fields };
+  if (service === "visa") {
+    const { departure, return: back } = vt.datesOf(row);
+    Object.assign(was, { travelDate: departure, returnDate: back });
+  }
+  return listed(sp.serviceOf(service).fields.filter(({ key, type }) =>
+    ["date", "int"].includes(type) && fields[key] && was[key] &&
+    String(fields[key]) !== String(was[key])).map(({ key, label }) =>
+    `${label.toLowerCase()} ${isDay(was[key]) ? pi.dayWords(was[key])
+      : was[key]}`), "and");
+}
+
 /** The question about another row of the same person on the same day. */
 function questionFor(service, f, others) {
   const other = others.find(({ row }) => row.state !== "rejected" &&
@@ -790,10 +809,12 @@ function plan(book, ctx) {
       const f = whole(service, r.fields);
       const found = findStored(service, f, stored.get(service), taken);
       const { doc } = found;
+      const there = doc ? otherwise(service, r.fields, doc.row) : "";
       if (doc && posted(doc.row)) {
+        const { invoice } = doc.row.posting;
         Object.assign(row, { id: doc.id, status: "posted", fields: r.fields,
-          invoice: doc.row.posting.invoice, old: doc, why: [found.why ||
-            `Already imported and posted (${doc.row.posting.invoice}).`] });
+          invoice, old: doc, why: [found.why || "Already imported and posted " +
+            `(${invoice})${there && `, there with ${there}`}.`] });
         taken.add(doc.id);
         continue;
       }
@@ -813,7 +834,8 @@ function plan(book, ctx) {
       Object.assign(row, { fields, travel: read.travel, facts: read.notes,
         description: isBlank(r.own.description) ? was.description || ""
           : r.own.description });
-      row.notes.push(...read.notes);
+      row.notes.push(...read.notes, ...(there ? ["The row that is there says " +
+        `${there}; what the sheet says is taken.`] : []));
       // A row that says enough to be known is held against the rows of this
       // file first: the second of two is the second, whatever its price.
       const mine = inFile.get(service);

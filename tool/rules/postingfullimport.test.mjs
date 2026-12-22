@@ -562,6 +562,21 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   w.close();
 }
 {
+  // The stored row is for other days or rooms than the sheet: it is said, whether it is posted or not.
+  const w = await world();
+  const ids = await w.team('visa', ['Passenger name', 'Passport number', 'Visa type', 'Travel date'], [1, 2].map((n) => [`Test Visitor ${n}`, `ZZ000000${n}`, 'Umrah', '2027-01-10']));
+  await w.accounts('post', { ids: [ids['Test Visitor 1']], agentId: 'AG7', rates: { [ids['Test Visitor 1']]: 45000 } });
+  const { invoice } = w.row(ids['Test Visitor 1']).posting;
+  await w.call(VISA_DESK, '/admin/visa-travel', { id: ids['Test Visitor 1'], op: 'dates', departure: '2027-01-12', return: '2027-01-26' });
+  await w.team('hotel', TEAM, [theirs(1), theirs(2)]);
+  const seen = await w.look([visas(visa(1, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' }), visa(2, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' })), hotels(stay(1, { Rooms: '3', 'Check-out': '2027-01-15' }), stay(2, { Rooms: '', Guests: '4' }))]);
+  const [again, open] = seen.tabs[0].rows, [more, equal] = seen.tabs[1].rows;
+  check('a second visa of one traveller is told from the posted one by its days', again.status === 'posted' && same(again.why, [`Already imported and posted (${invoice}), there with travel date 12 Jan 2027 and return date 26 Jan 2027.`]), again);
+  check('and where the sheet goes over a day or a count that is there, the check says what stood there', open.status === 'ready' && same(open.notes, ['The row that is there says travel date 10 Jan 2027; what the sheet says is taken.']) && open.fields.travelDate === '2027-06-10'
+    && same(more.notes, ['The row that is there says check-out 14 Jan 2027 and rooms 2; what the sheet says is taken.']) && more.selling.rooms === 3 && more.selling.nights === 5 && !equal.notes.length, [open.notes, more.notes, equal.notes]);
+  w.close();
+}
+{
   // The same booking twice with the team: once set aside or failed, once good.
   const w = await world();
   const ids = await w.team('hotel', TEAM, [theirs(1), theirs(1, { 'Confirmation number': 'HCN00001', Rooms: '3' }), theirs(2)]);
