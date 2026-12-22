@@ -236,7 +236,7 @@ List<String> costStatementDetails(
               'per person × $persons persons = '
           : '';
       return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
-          'at ${money.format(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
+          'at ${costRateWords(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
     }
     final per = persons > 1
         ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
@@ -406,9 +406,9 @@ LineCosting? costingForLine(
 /// The vendors offered for a cost of [service]: those marked as
 /// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
 /// must not show under Air Ticket, nor a ticket vendor under Visa).
-/// Every vendor is offered only while NO vendor is marked for any
-/// service yet (the master is still unmarked), or when [all] is
-/// asked for. [keep] (the vendor already chosen) is never dropped.
+/// Every vendor is offered while none is marked for this service, so
+/// that the list is never a dead end, or when [all] is asked for.
+/// [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -418,7 +418,7 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
     for (final v in vendors)
       if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
   ];
-  return vendors.any((v) => servicesOf(v).isNotEmpty) ? marked : vendors;
+  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
 }
 
 /// How many lines of [invoice] have a cost still standing, of how many.
@@ -487,6 +487,16 @@ typedef ServiceCostLink = ({
   String working,
 });
 
+/// A rate of exchange in the words of a bill. Cut to two decimals the
+/// working does not multiply out: SAR 32,000 "at 76.35" is not PKR
+/// 2,443,356.80. A rate with more decimals is written with all of them
+/// (six at most, as the server takes them); every other one reads as on
+/// the bills already posted.
+String costRateWords(num rate) {
+  final all = rate.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  return all.length - all.indexOf('.') > 3 ? all : MoneyFormat().format(rate);
+}
+
 /// The per-person cost working as it is written on the vendor bill:
 /// `SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570`.
 String perPersonCostWords({
@@ -505,7 +515,7 @@ String perPersonCostWords({
   }
   return '$currency ${money.format(perPersonFx)} per person × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// The per-vehicle cost working of a transport vendor bill:
@@ -527,7 +537,7 @@ String perVehicleCostWords({
   }
   return '$currency ${money.format(perVehicleFx)} per vehicle × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// Is [link]'s bill for line [lineIndex] already standing in [txns]?

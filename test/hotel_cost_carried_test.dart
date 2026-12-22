@@ -415,4 +415,388 @@ void main() {
         contains(
             'PKR 60,000 per person × 4 persons × 4 nights = PKR 960,000'));
   });
+
+  // Two hotels on one invoice, the ordinary Umrah booking: the window
+  // cannot tell which line the booking's cost is for, so Accounts picks
+  // it. Picking turned the total into a rate per person per night: PKR
+  // 240,000 for 4 persons and 10 nights posted PKR 9,600,000.
+  group('a carried cost and a line picked by hand', () {
+    (ConfirmedBooking, InvoiceDoc) twoHotels(int n) {
+      final one = _booking(n);
+      final first = one.components.single;
+      final b = ConfirmedBooking(
+          number: one.number,
+          customerName: one.customerName,
+          dept: one.dept,
+          invoiceNumber: one.invoiceNumber,
+          components: [
+            first,
+            BookingComponent(
+                id: 'c2',
+                kind: 'hotel',
+                supplierId: _hotelDesk.id,
+                supplierName: _hotelDesk.name,
+                startAt: DateTime.utc(2027, 1, 20),
+                endAt: DateTime.utc(2027, 1, 25),
+                pax: 4,
+                sellPkr: 150000,
+                fields: const {
+                  'hotelName': 'ZZ Test Madinah Hotel',
+                  'city': 'Madinah',
+                  'rooms': '2',
+                  'adults': '4',
+                }),
+          ]);
+      return (b, _invoice(n, bookingInvoiceLines(b), booking: b.number));
+    }
+
+    Future<InvoiceDoc> openTwo(WidgetTester t, int n) async {
+      final (b, d) = twoHotels(n);
+      await _pump(t, store, InvoiceCostsDialog(invoice: d),
+          invoice: d,
+          bookings: [b],
+          costs: {
+            b.number:
+                const BookingCosts(components: {'c1': 240000, 'c2': 90000})
+          });
+      expect(_text(t, 'cost-for'),
+          'A cost that belongs to no service listed on the invoice.');
+      expect(_box(t, 'cost-amount'), '240000');
+      return d;
+    }
+
+    testWidgets('PKR 240,000 stays the total of the hotel that is picked',
+        (t) async {
+      await openTwo(t, 71);
+      await _press(t, 'cost-line-0');
+      expect(_mode(t), {HotelRateMode.total});
+      expect(_box(t, 'cost-amount'), '240000');
+      expect(_label(t, 'cost-amount'), 'Total for the stay (PKR) *');
+      expect(_text(t, 'cost-preview'),
+          contains('Posts PKR 240,000 to the vendor.'));
+
+      await _postCost(t);
+      final row = _bills(store).single;
+      expect(row['amountPkr'], 240000);
+      expect(
+          row['description'],
+          contains('Total for the stay: PKR 240,000 (10 nights × 2 rooms, '
+              '4 persons)'));
+
+      // It is posted: the second hotel does not open with it.
+      await _press(t, 'cost-line-1');
+      expect(_box(t, 'cost-amount'), '');
+      expect(_mode(t), {HotelRateMode.perPerson});
+      expect(find.byKey(const ValueKey('cost-entered-on-booking')),
+          findsNothing,
+          reason: 'it said the cost is not posted yet and stands below');
+    });
+
+    testWidgets('"Post to" on the booking: SAR 3,200 on the hotel of 5 nights',
+        (t) async {
+      final (b, d) = twoHotels(72);
+      await _pump(
+          t,
+          store,
+          InvoiceCostsDialog(invoice: d, prefill: (
+            vendorId: _hotelDesk.id,
+            service: 'hotels',
+            currency: 'SAR',
+            amount: 3200,
+            rate: 77,
+            note: 'Booking ${b.number}',
+            lineTitle: 'Hotel',
+          )),
+          invoice: d);
+      await _press(t, 'cost-line-1');
+      await _postCost(t);
+      final row = _bills(store).single;
+      expect(row['amountFx'], 3200);
+      expect(row['amountPkr'], 246400);
+      expect(row['description'], contains(' — Line 2: '));
+    });
+
+    testWidgets('on a line of another service the box is empty; back on a '
+        'hotel the cost is there again', (t) async {
+      final d = _invoice(73, [
+        for (final city in ['Makkah', 'Madinah'])
+          hotelLine(
+              hotel: 'ZZ Test $city Hotel',
+              checkIn: DateTime(2027, 1, 10),
+              checkOut: DateTime(2027, 1, 20),
+              guests: 4,
+              ratePerNightPkr: 1),
+        visaLine(
+            visaType: 'Umrah', country: 'Saudia', travellers: 4, feePkr: 1),
+      ], dept: 'umrah');
+      await _pump(
+          t,
+          store,
+          InvoiceCostsDialog(invoice: d, prefill: (
+            vendorId: _hotelDesk.id,
+            service: 'hotels',
+            currency: 'PKR',
+            amount: 240000,
+            rate: 0,
+            note: '',
+            lineTitle: '',
+          )),
+          invoice: d);
+      await _press(t, 'cost-line-2');
+      expect(_box(t, 'cost-amount'), '');
+      await _press(t, 'cost-line-1');
+      expect(_mode(t), {HotelRateMode.total});
+      expect(_box(t, 'cost-amount'), '240000');
+
+      // PKR 240,000 is not SAR 240,000.
+      await _press(t, 'cost-currency');
+      await t.tap(find.text('SAR').last);
+      await _settle(t);
+      await _press(t, 'cost-line-0');
+      expect(_box(t, 'cost-amount'), '');
+    });
+
+    testWidgets('the booking note stands only over the service it is for',
+        (t) async {
+      final one = _booking(76);
+      final d = _invoice(
+          76,
+          [
+            ...bookingInvoiceLines(one),
+            visaLine(
+                visaType: 'Umrah', country: 'Saudia', travellers: 4, feePkr: 1),
+          ],
+          booking: one.number);
+      await _pump(t, store, InvoiceCostsDialog(invoice: d),
+          invoice: d,
+          bookings: [one],
+          costs: {one.number: const BookingCosts(components: {'c1': 240000})},
+          vendors: const [_hotelDesk, _visaDesk]);
+      expect(find.byKey(const ValueKey('cost-from-booking')), findsOneWidget);
+      await _press(t, 'cost-line-1');
+      expect(_box(t, 'cost-amount'), '');
+      expect(find.byKey(const ValueKey('cost-from-booking')), findsNothing,
+          reason: 'the visa has no figure from the booking');
+      expect(_text(t, 'cost-entered-on-booking'), contains('Not yet posted'));
+    });
+
+    testWidgets('one visa cost of 90,000, a line for adults and one for a '
+        'child: 90,000 on the line picked, not 180,000', (t) async {
+      final d = _invoice(
+          74,
+          byAgeLines(
+              visaLine(
+                  visaType: 'Umrah',
+                  country: 'Saudia',
+                  travellers: 3,
+                  feePkr: 1),
+              adults: 2,
+              children: 1,
+              adultPkr: 50000,
+              childPkr: 40000),
+          dept: 'visas');
+      await _pump(
+          t,
+          store,
+          InvoiceCostsDialog(invoice: d, prefill: (
+            vendorId: _visaDesk.id,
+            service: 'visas',
+            currency: 'PKR',
+            amount: 90000,
+            rate: 0,
+            note: '',
+            lineTitle: 'Visa',
+          )),
+          invoice: d,
+          vendors: const [_visaDesk]);
+      await _press(t, 'cost-line-0');
+      expect(_box(t, 'cost-amount'), '45000');
+      await _postCost(t);
+      expect(_bills(store).single['amountPkr'], 90000);
+    });
+
+    // "Check it and post" invites a correction. The figure typed over
+    // the carried one is still the whole bill.
+    testWidgets('corrected to 250,000 before the hotel is picked, and the '
+        'button pressed once more', (t) async {
+      await openTwo(t, 75);
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '250000');
+      await _settle(t);
+      await _press(t, 'cost-line-0');
+      expect(_mode(t), {HotelRateMode.total});
+      expect(_box(t, 'cost-amount'), '250000');
+
+      // "Entering" on the same line, and "Add cost" on the other hotel,
+      // keep the way the figure in the box was typed in.
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '255000');
+      await _settle(t);
+      await _press(t, 'cost-line-0');
+      expect(_mode(t), {HotelRateMode.total});
+      await _press(t, 'cost-line-1');
+      expect(_mode(t), {HotelRateMode.total});
+      expect(_box(t, 'cost-amount'), '255000');
+      await _postCost(t);
+      expect(_bills(store).single['amountPkr'], 255000);
+    });
+  });
+
+  // Travel insurance on the booking has no cost service of its own. The
+  // window fell back on the service of the first line, so the insurance
+  // was posted to the Visa line and the Visa cost account, and the visa's
+  // real cost was then refused. It goes by the invoice's category, as on
+  // the console staff had until 22 December.
+  group('a booking cost that names no cost service (insurance)', () {
+    const insurer = Party(id: 'VE-C', name: 'ZZ Second Desk', type: 'vendor');
+
+    Future<void> open(WidgetTester t, int n, String dept) async {
+      final b = ConfirmedBooking(
+          number: 'MF-BKG-261221-${'$n'.padLeft(4, '0')}',
+          customerName: 'ZZ Test Agency',
+          dept: dept,
+          invoiceNumber: _number(n),
+          components: [
+            BookingComponent(
+                id: 'c9',
+                kind: 'other',
+                supplierId: insurer.id,
+                supplierName: insurer.name,
+                sellPkr: 9000,
+                fields: const {'title': 'Travel insurance'}),
+          ]);
+      final d = _invoice(
+          n,
+          [
+            visaLine(
+                visaType: 'Umrah', country: 'Saudia', travellers: 3, feePkr: 1),
+            const InvoiceItem(title: 'Travel insurance', unitPkr: 9000),
+          ],
+          dept: dept,
+          booking: b.number);
+      await _pump(t, store, InvoiceCostsDialog(invoice: d),
+          invoice: d,
+          bookings: [b],
+          costs: {b.number: const BookingCosts(components: {'c9': 6000})},
+          vendors: const [insurer, _visaDesk]);
+      expect(find.byKey(const ValueKey('cost-from-booking')), findsOneWidget);
+      expect(_box(t, 'cost-amount'), '6000');
+    }
+
+    for (final (n, dept) in [(91, 'ticketing'), (92, 'umrah')]) {
+      testWidgets('$dept invoice: on the insurance line, not on the visa',
+          (t) async {
+        await open(t, n, dept);
+        expect(_text(t, 'cost-for'), 'For: Travel insurance');
+        await _postCost(t);
+        final row = _bills(store).single;
+        expect(row['debitAccountId'], 'cos_$dept');
+        expect(row['amountPkr'], 6000);
+        expect(row['description'], contains(' — Line 2: Travel insurance'));
+        expect(find.byKey(const ValueKey('cost-entered-on-booking')),
+            findsNothing);
+      });
+    }
+
+    testWidgets('visa invoice: no line is guessed', (t) async {
+      await open(t, 93, 'visas');
+      expect(_text(t, 'cost-for'),
+          'A cost that belongs to no service listed on the invoice.');
+    });
+
+    testWidgets('invoice of the category Other: the clerk says which service; '
+        'the figure goes with it', (t) async {
+      await open(t, 94, 'sales');
+      expect(_text(t, 'cost-for'),
+          'A cost that belongs to no service listed on the invoice.');
+      await _press(t, 'cost-post');
+      expect(_text(t, 'cost-error'), 'Choose the service.');
+      expect(_bills(store), isEmpty);
+
+      final tour = find.descendant(
+          of: find.byKey(const ValueKey('cost-part-1-tours')),
+          matching: find.byType(OutlinedButton));
+      await t.ensureVisible(tour);
+      await t.tap(tour);
+      await _settle(t);
+      expect(_box(t, 'cost-amount'), '6000');
+      await _postCost(t);
+      final row = _bills(store).single;
+      expect(row['debitAccountId'], 'cos_tours');
+      expect(row['amountPkr'], 6000);
+    });
+  });
+
+  // A visa is entered per person: 100,000 for three was shared as
+  // 33,333.33 and multiplied back to PKR 99,999.99. SAR 10,000 for 45
+  // persons lost PKR 7.70.
+  group('a carried cost that does not divide by the persons', () {
+    Future<void> visa(WidgetTester t, int n, int persons, num amount,
+        {String currency = 'PKR', double rate = 0}) async {
+      final d = _invoice(
+          n,
+          [
+            visaLine(
+                visaType: 'Umrah',
+                country: 'Saudia',
+                travellers: persons,
+                feePkr: 1)
+          ],
+          dept: 'visas');
+      await _pump(
+          t,
+          store,
+          InvoiceCostsDialog(invoice: d, prefill: (
+            vendorId: _visaDesk.id,
+            service: 'visas',
+            currency: currency,
+            amount: amount,
+            rate: rate,
+            note: '',
+            lineTitle: '',
+          )),
+          invoice: d,
+          vendors: const [_visaDesk]);
+    }
+
+    testWidgets('PKR 100,000 for three posts PKR 100,000; opened again and '
+        'saved it is still PKR 100,000', (t) async {
+      await visa(t, 81, 3, 100000);
+      expect(_box(t, 'cost-amount'), '33333.33');
+      expect(_text(t, 'cost-preview'),
+          contains('Posts PKR 100,000 to the vendor.'));
+      await _postCost(t);
+      expect(_bills(store).single['amountPkr'], 100000);
+
+      await _press(t, 'cost-line-edit-0');
+      expect(_box(t, 'cost-amount'), '33333.33');
+      await _postCost(t);
+      expect([for (final r in _bills(store)) r['amountPkr']],
+          [100000, 100000]);
+
+      // A figure typed over it is per person again.
+      await _press(t, 'cost-line-edit-0');
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '30000');
+      await _settle(t);
+      await _postCost(t);
+      expect(_bills(store).last['amountPkr'], 90000);
+    });
+
+    testWidgets('SAR 10,000 for 45 persons at 77 posts PKR 770,000',
+        (t) async {
+      await visa(t, 82, 45, 10000, currency: 'SAR', rate: 77);
+      expect(_box(t, 'cost-amount'), '222.22');
+      await _postCost(t);
+      final row = _bills(store).single;
+      expect(row['amountFx'], 10000);
+      expect(row['amountPkr'], 770000);
+    });
+
+    testWidgets('taken off the line again it is still the whole bill',
+        (t) async {
+      await visa(t, 83, 3, 100000);
+      await _press(t, 'cost-other');
+      expect(_box(t, 'cost-amount'), '100000');
+      await _postCost(t);
+      expect(_bills(store).single['amountPkr'], 100000);
+    });
+  });
 }
