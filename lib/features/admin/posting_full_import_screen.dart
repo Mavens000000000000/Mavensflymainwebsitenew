@@ -344,17 +344,15 @@ class _State extends ConsumerState<PostingFullImportScreen> {
 
   // ── Accounts ───────────────────────────────────────────────────────
 
-  static String _label(PostingAgent a) =>
-      a.code.isEmpty ? a.name : '${a.name} · ${a.code}';
-
   List<PickOption> _options({required bool vendor}) => vendor
       ? _vendorOptions ??= [
           for (final v in _vendors)
-            PickOption(v.id, _label(v), tag: 'Vendor'),
+            PickOption(v.id, v.name, subtitle: v.code, tag: 'Vendor'),
         ]
       : _agentOptions ??= [
           for (final a in _agents)
-            PickOption(a.id, _label(a),
+            PickOption(a.id, a.name,
+                subtitle: a.code,
                 tag: _customerIds.contains(a.id) ? 'Customer' : 'Travel agent'),
         ];
 
@@ -367,8 +365,8 @@ class _State extends ConsumerState<PostingFullImportScreen> {
         ? all
         : [
             ...all,
-            PickOption(id, _label(PostingAgent(id, name, code: code)),
-                tag: vendor ? 'Vendor' : 'Travel agent'),
+            PickOption(id, name,
+                subtitle: code, tag: vendor ? 'Vendor' : 'Travel agent'),
           ];
   }
 
@@ -1340,6 +1338,9 @@ String _whole(String s) => s
 
 String _oneLine(String s) => s.replaceAll(' ', '\u00A0');
 
+/// An invoice number is not torn at its dashes: it starts a line.
+String _ownLine(String s) => s.replaceFirst(RegExp(r' \((?=MF-)'), '\n(');
+
 /// The dot that parts two things stays with the first of them.
 const _dot = '\u00A0· ';
 
@@ -1776,8 +1777,8 @@ class _FileCard extends StatelessWidget {
           n.tab.isEmpty ? n.text : '${n.tab}: ${n.text}',
     ];
     return _Card(
-      padding: EdgeInsets.fromLTRB(phone ? 14 : 16, phone ? 12 : 6,
-          phone ? 14 : 6, phone ? 4 : 6),
+      padding: EdgeInsets.fromLTRB(phone ? 14 : 16, phone ? 12 : 8,
+          phone ? 14 : 6, phone ? 4 : 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (phone) ...[
           name,
@@ -1799,7 +1800,7 @@ class _FileCard extends StatelessWidget {
             Expanded(
               child: Wrap(
                   spacing: 18,
-                  runSpacing: 2,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     name,
@@ -1872,7 +1873,8 @@ class _AccountField extends StatelessWidget {
       onTap: () async {
         final picked = await showSearchPicker(context,
             options: options,
-            selected: value,
+            // Nobody chose yet: not even "No account" is ticked.
+            selected: wrong ? '?' : value,
             title: title,
             noneLabel: noneLabel,
             addLabel: addLabel,
@@ -1893,7 +1895,13 @@ class _AccountField extends StatelessWidget {
                   borderSide: BorderSide(color: cc.error))
               : null,
         ),
-        child: Text(chosen?.title ?? hint,
+        child: Text(
+            chosen == null
+                ? hint
+                : [
+                    chosen.title,
+                    if (chosen.subtitle.isNotEmpty) chosen.subtitle,
+                  ].join(_dot),
             style: _t(13.5,
                 w: FontWeight.w600,
                 c: chosen == null ? cc.textTertiary : null)),
@@ -1952,7 +1960,7 @@ class _NameRow extends StatelessWidget {
     final none = how?.how == 'none';
     final field = _AccountField(
       label: vendor ? 'Vendor' : 'Agent',
-      title: '${vendor ? 'Vendor' : 'Agent'} account for $name',
+      title: 'For $name',
       hint: none ? 'No account: these rows stay out' : 'Choose an account',
       icon: vendor ? Icons.storefront_outlined : Icons.business_outlined,
       value: value,
@@ -2448,6 +2456,12 @@ class _TabHead extends StatelessWidget {
     final money = PopupMenuButton<String>(
       key: ValueKey('full-import-currency-$tab'),
       tooltip: 'For the rows that name no currency',
+      position: PopupMenuPosition.under,
+      color: cc.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          side: BorderSide(color: cc.line)),
       onSelected: (c) => onHow(how.copyWith(currency: c)),
       itemBuilder: (_) => [
         PopupMenuItem(
@@ -2601,11 +2615,7 @@ class _RowView extends StatelessWidget {
     ];
     final says = [
       for (final w in why)
-        // An invoice number is not torn at its dashes.
-        Text(
-            r.invoice.isEmpty
-                ? w
-                : w.replaceFirst(' (${r.invoice})', '\n(${r.invoice})'),
+        Text(_ownLine(w),
             style: _t(13,
                 w: s.open ? FontWeight.w600 : FontWeight.w400,
                 c: s == FullImportStatus.error || s == FullImportStatus.noAccount
@@ -3012,7 +3022,8 @@ class _LeftRow extends StatelessWidget {
           TextSpan(
               text: '  $tab, row $number', style: _t(13, c: cc.textTertiary)),
         ]));
-    final reason = Text(why, style: _t(13.5, c: cc.textSecondary));
+    final reason = Text(phone ? _ownLine(why) : why,
+        style: _t(13.5, c: cc.textSecondary));
     final chip = _chip(status, status.label);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

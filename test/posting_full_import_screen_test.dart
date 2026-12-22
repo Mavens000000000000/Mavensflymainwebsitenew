@@ -7,24 +7,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mavensfly/core/design/console_palette.dart';
-import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/xlsx.dart';
 import 'package:mavensfly/core/utils/export/xlsx_read.dart';
-import 'package:mavensfly/data/fx_api.dart';
-import 'package:mavensfly/data/posting_full_import.dart';
-import 'package:mavensfly/data/service_posting.dart';
-import 'package:mavensfly/data/visa_travel.dart';
-import 'package:mavensfly/features/admin/service_posting_screen.dart';
-import 'package:mavensfly/features/admin/traveller_lists.dart'
-    show travellerFilePickerProvider;
 
 import 'support/fake_full_import_server.dart';
-import 'support/fake_posting_server.dart';
 import 'support/full_import_page.dart';
 
 /// The browser's downloads.
@@ -35,24 +24,6 @@ class _Downloads extends FileHandOver {
   @override
   Future<void> download(Uint8List bytes, String name, String mime) async =>
       files[name] = bytes;
-}
-
-/// The Posting Center as the server sends it to the CEO, or to others.
-class _Center extends FakePostingServer {
-  _Center({required this.ceo}) : super({'1': visaRow('1', 'Test Visitor One')});
-  final bool ceo;
-  final asked = <String>[];
-  @override
-  Future<PostingBoard> board(String service) async {
-    asked.add(service);
-    final b = await super.board(service);
-    return PostingBoard(
-        service: b.service, fields: b.fields, template: b.template,
-        rows: b.rows, agents: b.agents, vendors: b.vendors,
-        batches: b.batches, reversals: b.reversals, services: b.services,
-        canImport: b.canImport, canPost: b.canPost,
-        canSetDates: b.canSetDates, canDelete: ceo, canFullImport: ceo);
-  }
 }
 
 final _december =
@@ -81,30 +52,16 @@ bool _live(WidgetTester t, Finder f) =>
 
 void main() {
   group('the button in the Posting Center', () {
-    Future<_Center> open(WidgetTester t,
+    Future<FullImportCenter> open(WidgetTester t,
         {required bool ceo,
         Size size = kFullLaptop,
         FakeFullImportServer? server}) async {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final center = _Center(ceo: ceo);
-      await t.pumpWidget(ProviderScope(
-        overrides: [
-          servicePostingApiProvider.overrideWithValue(center),
-          visaTravelApiProvider.overrideWithValue(center),
-          fullImportApiProvider
-              .overrideWithValue(server ?? FakeFullImportServer()),
-          travellerFilePickerProvider.overrideWithValue(
-              () async => (name: 'full-detail-dec.xlsx', bytes: _december)),
-          fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
-        ],
-        child: MaterialApp(
-          scaffoldMessengerKey: rootMessengerKey,
-          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
-          home: const Scaffold(body: ServicePostingScreen()),
-        ),
-      ));
+      final center = FullImportCenter(ceo: ceo);
+      await t.pumpWidget(
+          fullImportCenter(center, server: server, file: _december));
       await t.pumpAndSettle();
       return center;
     }
@@ -378,6 +335,21 @@ void main() {
       final p = FullImportPage(t);
       await p.open();
       await p.choose(_december);
+      // Before anybody chose, nothing in the card is ticked, and Enter
+      // over an empty search chooses nothing.
+      await p.tap('full-import-agent-demo travels');
+      expect(p.words, contains('For Demo Travels'));
+      expect(
+          find.descendant(
+              of: p.key('picker-option-'),
+              matching: find.byIcon(Icons.check_circle)),
+          findsNothing);
+      await t.showKeyboard(p.key('picker-search'));
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(p.server.calls, ['check']);
+      await t.tap(find.byTooltip('Close'));
+      await t.pumpAndSettle();
       await p.pick('full-import-agent-demo travels', '');
       expect(p.server.body['agents'], {'demo travels': ''});
       expect(p.words, contains('left out'));

@@ -11,11 +11,66 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/posting_full_import.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/posting_full_import_screen.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show travellerFilePickerProvider;
 
 import 'fake_full_import_server.dart';
+import 'fake_posting_server.dart';
+
+/// The Posting Center as the server sends it to the CEO, or to others.
+class FullImportCenter extends FakePostingServer {
+  FullImportCenter({required this.ceo})
+      : super({
+          '1': visaRow('1', 'Test Visitor One', back: true),
+          '2': visaRow('2', 'Test Visitor Two', back: true),
+          '3': visaRow('3', 'Test Visitor Three'),
+        });
+  final bool ceo;
+
+  /// The services whose rows were asked for.
+  final asked = <String>[];
+
+  @override
+  Future<PostingBoard> board(String service) async {
+    asked.add(service);
+    final b = await super.board(service);
+    return PostingBoard(
+        service: b.service, fields: b.fields, template: b.template,
+        rows: b.rows, agents: b.agents, vendors: b.vendors,
+        batches: b.batches, reversals: b.reversals, services: b.services,
+        canImport: b.canImport, canPost: b.canPost,
+        canSetDates: b.canSetDates, canDelete: ceo, canFullImport: ceo);
+  }
+}
+
+/// The whole Posting Center over [center], with the import behind its
+/// button and [file] as the file that will be chosen.
+Widget fullImportCenter(FullImportCenter center,
+        {FakeFullImportServer? server, required Uint8List file}) =>
+    ProviderScope(
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(center),
+        visaTravelApiProvider.overrideWithValue(center),
+        fullImportApiProvider
+            .overrideWithValue(server ?? FakeFullImportServer()),
+        travellerFilePickerProvider.overrideWithValue(
+            () async => (name: 'full-detail-dec.xlsx', bytes: file)),
+        fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          scaffoldMessengerKey: rootMessengerKey,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: const Scaffold(body: ServicePostingScreen()),
+        ),
+      ),
+    );
 
 const kFullLaptop = Size(1280, 800);
 const kFullPhone = Size(390, 844), kFullSmallPhone = Size(360, 780);
