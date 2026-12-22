@@ -238,7 +238,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
     // suspends or deletes the account they are signed in on either.
     final owner = u.department == Department.superAdmin;
     final self = u.email == me?.email;
-    final phone = !kMobileBefore && MediaQuery.sizeOf(context).width < 600;
+    // The console's own narrow breakpoint (640): at 600–640 the laptop
+    // row (name, pills, five icon actions) overflowed by up to 42 px.
+    final phone = !kMobileBefore && context.isNarrow;
     final pills = <Widget>[
       StatusPill(u.department.label, cc.ink500),
       if (!owner) ...[
@@ -260,7 +262,9 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
           '${u.phone}${u.phoneVerified ? ' (verified)' : ''}',
         if (u.reportingManager.isNotEmpty) 'reports to ${u.reportingManager}',
       ].join(' · '),
-      maxLines: 1,
+      // On a phone the line (address, title, phone, manager) wraps
+      // instead of cutting the phone number off.
+      maxLines: phone ? 4 : 1,
       overflow: TextOverflow.ellipsis,
       style: AppType.bodySmall(),
     );
@@ -286,16 +290,19 @@ class _AdminStaffSectionState extends ConsumerState<AdminStaffSection> {
                 overflow: TextOverflow.ellipsis,
                 style: AppType.h3().copyWith(fontSize: 15),
               )
-            : Row(
+            // A Wrap: a long name with three pills falls onto a second
+            // line instead of overflowing beside the actions.
+            : Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      u.name.isEmpty ? u.email : u.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.h3().copyWith(fontSize: 15),
-                    ),
+                  Text(
+                    u.name.isEmpty ? u.email : u.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3().copyWith(fontSize: 15),
                   ),
-                  for (final p in pills) ...[const SizedBox(width: 6), p],
+                  ...pills,
                 ],
               ),
         subtitle: phone
@@ -1050,10 +1057,16 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     Expanded(
                       child: TextField(
                         controller: _password,
+                        // The instruction is helper text: as part of
+                        // the label it was cut to "Temporary password
+                        // (us…" beside the two buttons on a phone.
                         decoration: const InputDecoration(
-                          labelText:
-                              'Temporary password (user must change '
-                              'it on first login)',
+                          labelText: 'Temporary password',
+                          helperText:
+                              'The user must change it on first login',
+                          // Three lines: beside the two buttons a 360
+                          // px phone leaves the helper ~110 px.
+                          helperMaxLines: 3,
                         ),
                       ),
                     ),
