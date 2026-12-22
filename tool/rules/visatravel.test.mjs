@@ -83,7 +83,7 @@ console.log('\n3. the report and its gates');
   await staff('acc@mf.dev', 'accounts', { 'accounts.view': true, 'accounts.post': true });
   await staff('ticket@mf.dev', 'ticketing', { 'bookings.view': true, 'bookings.update': true });
   await staff('hr@mf.dev', 'hr', { 'users.view': true });
-  await staff('view@mf.dev', 'visas', { 'bookings.view': true });
+  await staff('view@example.test', 'visas', { 'bookings.view': true });
   const today = vt.companyToday();
   const day = (n) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const row = (id, name, extra = {}) => db.doc(`postingRows/${id}`).set({ service: 'visa', state: 'imported',
@@ -124,7 +124,7 @@ console.log('\n3. the report and its gates');
   r = await call({ id: 'r3', op: 'returned', actual: day(-2) });
   check('but cannot confirm a return', r.status === 403 && /confirm or correct a return/.test(r.body.error), JSON.stringify(r.body));
   check('nor take one back', (await call({ id: 'r3', op: 'undoReturned', reason: 'by mistake' })).status === 403);
-  email = 'view@mf.dev';
+  email = 'view@example.test';
   r = await call();
   check('a login that only reads the visas changes nothing', r.status === 200 && r.body.canEdit === false && r.body.canSetDates === false
     && (await call({ id: 'r1', op: 'dates', departure: day(1), return: day(9) })).status === 403
