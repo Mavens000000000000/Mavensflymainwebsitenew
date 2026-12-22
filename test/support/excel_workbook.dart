@@ -15,6 +15,18 @@ Uint8List zipOf(Map<String, String> parts) {
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
+/// [book] with some rows of its first tab hidden, as a filter leaves them.
+Uint8List hideRows(Uint8List book, Set<int> rows) => zipOf({
+      for (final f in ZipDecoder().decodeBytes(book))
+        f.name: f.name != 'xl/worksheets/sheet1.xml'
+            ? utf8.decode(f.content)
+            : utf8.decode(f.content).replaceAllMapped(
+                RegExp(r'<row r="(\d+)"'),
+                (m) => rows.contains(int.parse(m[1]!))
+                    ? '${m[0]} hidden="1"'
+                    : m[0]!),
+    });
+
 const _main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const _rel =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

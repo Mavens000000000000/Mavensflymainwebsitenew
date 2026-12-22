@@ -13,6 +13,7 @@ import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/xlsx.dart';
 import 'package:mavensfly/core/utils/export/xlsx_read.dart';
 
+import 'support/excel_workbook.dart';
 import 'support/fake_full_import_server.dart';
 import 'support/full_import_page.dart';
 
@@ -323,7 +324,22 @@ void main() {
           contains('Show 12 more rows: 12 ready (3 with a note)'));
       expect(p.words, isNot(contains("Priced at the sheet's total")));
       await p.tap('full-import-strict-Hotel');
-      expect(p.has('full-import-at-total-Hotel'), isFalse);
+      expect(p.has('full-import-amber-Hotel'), isFalse);
+    });
+
+    testWidgets('rows a filter hides in the file are read, and said', (t) async {
+      final p = FullImportPage(t);
+      await p.open();
+      final file = _clean(20);
+      await p.choose(hideRows(file, {3, 19}));
+      expect(p.words, contains('Import and post 20 ready'));
+      expect(p.words, contains(
+          '2 rows are hidden in the file, by a filter for example, and read '
+          'all the same.'));
+      expect('Hidden in the file'.allMatches(p.words), hasLength(1));
+      expect(p.words, contains('12 ready (1 with a note)'));
+      await p.choose(file);
+      expect(p.has('full-import-amber-Hotel'), isFalse);
     });
 
     testWidgets('no profit is printed on any page of it', (t) async {

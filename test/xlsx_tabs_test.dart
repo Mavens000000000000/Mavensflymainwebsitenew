@@ -135,6 +135,18 @@ void main() {
     });
   });
 
+  test('rows a filter hides are read, and named by their number', () {
+    final book = buildXlsxBook(const [
+      XlsxSheet(name: 'Hotel', headers: ['Guest name'], rows: [
+        ['Traveller One'], ['Traveller Two'], ['Traveller Three'], //
+      ]),
+    ]);
+    expect(readXlsxTabs(book).single.hiddenRows, isEmpty);
+    final tab = readXlsxTabs(hideRows(book, {3})).single;
+    expect(tab.rows, hasLength(4));
+    expect(tab.hiddenRows, {3});
+  });
+
   group('workbooks of other programs', () {
     const cells = '<row r="1"><c r="A1" t="inlineStr"><is><t>Guest name</t></is></c></row>'
         '<row r="2"><c r="A2" t="inlineStr"><is><t>Traveller One</t></is></c></row>';

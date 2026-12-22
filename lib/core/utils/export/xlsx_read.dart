@@ -125,6 +125,7 @@ class XlsxTab {
       {required this.name,
       required this.rows,
       required this.rowNumbers,
+      this.hiddenRows = const {},
       this.hidden = false});
 
   /// The name on the tab, as the person who made the file sees it.
@@ -139,6 +140,10 @@ class XlsxTab {
 
   /// The number each of [rows] has in the margin of the spreadsheet.
   final List<int> rowNumbers;
+
+  /// The numbers of those [rows] that a filter, or somebody by hand, has
+  /// hidden: they are in the file, and nobody sees them there.
+  final Set<int> hiddenRows;
 }
 
 /// Every tab with its name and rows, in the order the workbook shows
@@ -171,6 +176,7 @@ List<XlsxTab> readXlsxTabs(Uint8List bytes) {
     if (sheet == null) throw FormatException('the tab $name is not in the file');
     final rows = <List<String>>[];
     final numbers = <int>[];
+    final unseen = <int>{};
     var at = 0;
     for (final r in _rowOfTab.allMatches(sheet)) {
       at = int.tryParse(_rowNumber.firstMatch(r[1]!)?[1] ?? '') ?? at + 1;
@@ -182,12 +188,14 @@ List<XlsxTab> readXlsxTabs(Uint8List bytes) {
       if (cells.every((c) => c.isEmpty)) continue;
       rows.add([for (final c in cells) _written(c)]);
       numbers.add(at);
+      if (_rowHidden.hasMatch(r[1]!)) unseen.add(at);
     }
     tabs.add(XlsxTab(
         name: name.trim(),
         hidden: (_attr(tag, 'state') ?? '').toLowerCase().contains('hidden'),
         rows: rows,
-        rowNumbers: numbers));
+        rowNumbers: numbers,
+        hiddenRows: unseen));
   }
   if (tabs.isEmpty) throw const FormatException('no sheet in the file');
   return tabs;
@@ -196,6 +204,7 @@ List<XlsxTab> readXlsxTabs(Uint8List bytes) {
 final _rowOfTab =
     RegExp(r'<row\b([^>]*?)(?:/>|>(.*?)</row>)', dotAll: true);
 final _rowNumber = RegExp(r'\br="(\d+)"');
+final _rowHidden = RegExp(r'\bhidden="(?:1|true)"');
 
 /// An attribute of a tag, whichever quotes it stands in; null when it is
 /// not there. [name] may be a pattern: `[\w.-]+:id` is the `r:id` of any

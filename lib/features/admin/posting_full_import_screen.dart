@@ -899,26 +899,40 @@ class _State extends ConsumerState<PostingFullImportScreen> {
     const few = 8;
     final whole = _whole.contains(s.tab) || rows.length <= few + 2;
     final shown = !open ? 0 : (whole ? rows.length : few);
+    final tab = file.tab(s.tab);
+    int number(FullImportRow r) => tab?.rowOf(r.line) ?? r.line;
+    bool unseen(FullImportRow r) =>
+        tab != null && tab.hiddenRows.contains(number(r));
     final rest = <FullImportStatus, int>{};
     var restNoted = 0;
     for (final r in rows.skip(shown)) {
       rest[r.status] = (rest[r.status] ?? 0) + 1;
-      if (r.status == FullImportStatus.ready && _noted(r)) restNoted++;
+      if (r.status == FullImportStatus.ready && (_noted(r) || unseen(r))) {
+        restNoted++;
+      }
     }
     final atTotal = rows
         .where((r) => r.notes.any((n) => n.startsWith(_atTotal)))
         .length;
+    final filtered = rows.where(unseen).length;
+    final amber = [
+      if (atTotal > 0)
+        '${_many(atTotal, 'row')} ${atTotal == 1 ? 'is' : 'are'} priced at '
+            'the total on the sheet, not at the working.',
+      if (filtered > 0)
+        '${_many(filtered, 'row')} ${filtered == 1 ? 'is' : 'are'} hidden in '
+            'the file, by a filter for example, and read all the same.',
+    ];
     final notes = [
       for (final n in check.notes)
         if (n.tab == s.tab) n.text,
     ];
-    final tab = file.tab(s.tab);
     Widget row(BuildContext context, int i) => _RowView(
         key: ValueKey('full-import-row-${s.tab}-${rows[i].line}'),
         phone: phone,
-        first: i == 0,
         row: rows[i],
-        number: tab?.rowOf(rows[i].line) ?? rows[i].line,
+        number: number(rows[i]),
+        unseen: unseen(rows[i]),
         about: fullImportAbout(s, rows[i]));
     final head = _TabHead(
       sheet: s,
@@ -956,11 +970,8 @@ class _State extends ConsumerState<PostingFullImportScreen> {
           ],
         ),
       for (final r in reasons) _why(r),
-      if (open && atTotal > 0)
-        _Notes([
-          '${_many(atTotal, 'row')} ${atTotal == 1 ? 'is' : 'are'} priced at '
-              'the total on the sheet, not at the working.',
-        ], loud: true, key: ValueKey('full-import-at-total-${s.tab}')),
+      if (amber.isNotEmpty)
+        _Notes(amber, loud: true, key: ValueKey('full-import-amber-${s.tab}')),
     ];
     final more = rest.isEmpty || !open
         ? null
@@ -2646,11 +2657,13 @@ class _RowView extends StatelessWidget {
   const _RowView(
       {super.key,
       required this.phone,
-      required this.first,
       required this.row,
       required this.number,
+      required this.unseen,
       required this.about});
-  final bool phone, first;
+
+  /// [unseen]: hidden in the file.
+  final bool phone, unseen;
   final FullImportRow row;
   final int number;
   final List<String> about;
@@ -2686,6 +2699,9 @@ class _RowView extends StatelessWidget {
                         : cc.textSecondary)),
       if (r.completes.isNotEmpty)
         Text(r.completes,
+            style: _t(13, w: FontWeight.w600, c: cc.warning)),
+      if (unseen)
+        Text('Hidden in the file',
             style: _t(13, w: FontWeight.w600, c: cc.warning)),
       for (final n in r.notes)
         Text(n,

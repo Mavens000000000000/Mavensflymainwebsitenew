@@ -24,8 +24,13 @@ import 'service_posting.dart';
 
 /// One tab of the chosen file, as it goes to the server.
 class FullImportTab {
-  const FullImportTab(this.name, this.table, this.rowNumbers);
+  const FullImportTab(this.name, this.table, this.rowNumbers,
+      {this.hiddenRows = const {}});
   final String name;
+
+  /// The sheet's own numbers of rows that a filter hides in the file.
+  /// They are sent like the others, and said on the page.
+  final Set<int> hiddenRows;
 
   /// The headings, then the rows; empty rows are left out.
   final List<List<String>> table;
@@ -96,7 +101,8 @@ class FullImportFile {
     final file = FullImportFile(name: name, size: bytes.length, tabs: [
       for (var i = 0; i < tabs.length; i++)
         if (!tabs[i].hidden)
-          FullImportTab(names[i], tabs[i].rows, tabs[i].rowNumbers),
+          FullImportTab(names[i], tabs[i].rows, tabs[i].rowNumbers,
+              hiddenRows: tabs[i].hiddenRows),
     ], hidden: [
       for (var i = 0; i < tabs.length; i++)
         if (tabs[i].hidden) names[i],
