@@ -879,9 +879,12 @@ class _OverviewTab extends ConsumerWidget {
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppType.bodySmall()),
+            // The name wraps and the figure keeps its width: a long
+            // bank account name pushed its balance off a 360 px phone.
+            Expanded(child: Text(label, style: AppType.bodySmall())),
+            const SizedBox(width: AppSpace.sm),
             Text(value,
                 style: AppType.h3().copyWith(fontSize: 14,
                     fontFeatures: const [
