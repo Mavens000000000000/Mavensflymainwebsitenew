@@ -42,7 +42,8 @@ import '../../data/safeguards_api.dart'
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
-import 'cost_register.dart' show costLockFor, invoiceDeptOf, ledgerRefusedWords;
+import 'cost_register.dart'
+    show costLockFor, entriesUnreadWords, invoiceDeptOf, ledgerRefusedWords;
 import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
@@ -1190,9 +1191,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// The cost entries of this invoice as the database has them now, in
   /// [list], the list behind the window, which may lag behind another
-  /// desk's write while a question was open; [list] as it is when the
-  /// database does not answer.
-  Future<List<FinTxn>> _current(List<FinTxn> list) async {
+  /// desk's write while a question was open; null when the database does
+  /// not answer, for the list is then no leave to write (release 23,
+  /// round 3: it posted into a double on a lagging list).
+  Future<List<FinTxn>?> _current(List<FinTxn> list) async {
     final from = '${widget.invoice.number}-COST-';
     try {
       final got = await FirebaseFirestore.instance
@@ -1206,9 +1208,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
       ];
     } catch (_) {
-      return list;
+      return null;
     }
   }
+
+  /// Said when [_current] could not read the entries: nothing is written.
+  String get _unread => entriesUnreadWords(widget.invoice.number);
 
   /// Why nothing can be posted after the question, or null: the invoice
   /// has moved to another department while this window was open, so the
@@ -1437,6 +1442,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     if (moved != null) return setState(() => _error = moved);
     final now = await _current(ref.read(finTxnsProvider).value ?? txns);
     if (!mounted) return;
+    if (now == null) return setState(() => _error = _unread);
     // A cost sent before without an answer may stand in the ledger after
     // all, though the list behind the window has not shown it yet.
     if (_heard(now, vendors)) return;
@@ -1601,9 +1607,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final moved = await _movedMeanwhile(null, '');
     if (!mounted) return;
     if (moved != null) return setState(() => _error = moved);
-    final again = _settling(
-        bills, await _current(ref.read(finTxnsProvider).value ?? txns), lock);
+    final now = await _current(ref.read(finTxnsProvider).value ?? txns);
     if (!mounted) return;
+    if (now == null) return setState(() => _error = _unread);
+    final again = _settling(bills, now, lock);
     if (again.refused != null) return setState(() => _error = again.refused);
     if (again.also != plan.also) {
       return setState(() => _error = _changedMeanwhile);
@@ -1666,9 +1673,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final moved = await _movedMeanwhile(l.bill, 'remove it');
     if (!mounted) return;
     if (moved != null) return setState(() => _error = moved);
-    final again = _settling([rev],
-        await _current(ref.read(finTxnsProvider).value ?? const []), lock);
+    final now = await _current(ref.read(finTxnsProvider).value ?? const []);
     if (!mounted) return;
+    if (now == null) return setState(() => _error = _unread);
+    final again = _settling([rev], now, lock);
     if (again.refused != null) return setState(() => _error = again.refused);
     if (again.also != plan.also) {
       return setState(() => _error = _changedMeanwhile);

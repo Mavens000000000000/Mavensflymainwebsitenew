@@ -366,6 +366,14 @@ Future<List<FinTxn>?> _entriesOf(
   ];
 }
 
+/// Said when the cost entries of [of] (a bill, or an invoice) could not be
+/// read from the database after a question was answered. The list behind
+/// the screen may lag behind another desk's write, so it is no leave to
+/// write: nothing is (release 23, round 3).
+String entriesUnreadWords(String of) =>
+    'Could not read the entries that belong to $of. Nothing was changed. Try '
+    'again in a moment.';
+
 /// The cost entries of [bill]'s invoice as the database has them now; null
 /// when it does not answer.
 Future<List<FinTxn>?> _costEntriesOf(String bill) async {
@@ -399,25 +407,26 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
     // Another cost may have been entered for the service since. The
     // entries are read from the database, not from the desk's own list,
     // which may lag behind another desk's write while the question was
-    // open; the list when the database does not answer.
-    final listed =
-        await _costEntriesOf(bill) ?? ref.read(finTxnsProvider).value;
+    // open. When the database does not answer, the list is no leave to
+    // write: it may be the lagging one (release 23, round 3).
+    final listed = await _costEntriesOf(bill);
     if (!context.mounted) return false;
-    if (listed != null) {
-      final now = rule([
-        for (final c in costsWith(bill, listed)) ...[c.bill, ?c.back]
-      ]);
-      if (now.refused.isEmpty &&
-          _besides(now, bill) != _besides(asked, bill)) {
-        _say(
-            messenger,
-            'Another cost of this service changed on another desk while the '
-            'question was open.'
-            '${_besides(now, bill)} Nothing was changed. Look at the cost '
-            'again.',
-            error: true);
-        return false;
-      }
+    if (listed == null) {
+      _say(messenger, entriesUnreadWords(bill), error: true);
+      return false;
+    }
+    final now = rule([
+      for (final c in costsWith(bill, listed)) ...[c.bill, ?c.back]
+    ]);
+    if (now.refused.isEmpty && _besides(now, bill) != _besides(asked, bill)) {
+      _say(
+          messenger,
+          'Another cost of this service changed on another desk while the '
+          'question was open.'
+          '${_besides(now, bill)} Nothing was changed. Look at the cost '
+          'again.',
+          error: true);
+      return false;
     }
   }
   final repo = ref.read(adminRepoProvider);

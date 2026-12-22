@@ -102,6 +102,11 @@ class MemStore {
   /// document. Queries and the reads inside a transaction are not asked.
   String? Function(String path)? refuseRead;
 
+  /// Awaited before every plain read ([kind] 'doc' or 'query' of [path]),
+  /// the reads inside a transaction not among them: a test's slow line
+  /// waits here, a broken one throws here. The writes are not touched.
+  Future<void> Function(String kind, String path)? onRead;
+
   /// An error thrown in the body of a transaction comes back on the web
   /// without its type and its words.
   bool asOnTheWeb = false;
@@ -115,6 +120,7 @@ class MemStore {
     refuse = null;
     meanwhile = null;
     refuseRead = null;
+    onRead = null;
     asOnTheWeb = false;
   }
 
@@ -263,6 +269,7 @@ class _Doc extends DocumentReferencePlatform {
   @override
   Future<DocumentSnapshotPlatform> get(
       [GetOptions options = const GetOptions()]) async {
+    await fs.store.onRead?.call('doc', path);
     final why = fs.store.refuseRead?.call(path);
     if (why != null) {
       throw FirebaseException(plugin: 'fake', code: why, message: path);
@@ -353,6 +360,7 @@ class _Query extends QueryPlatform {
   @override
   Future<QuerySnapshotPlatform> get(
       [GetOptions options = const GetOptions()]) async {
+    await fs.store.onRead?.call('query', path);
     var rows = [
       for (final e in fs.store.col(path))
         if (_match(e.value)) e,
