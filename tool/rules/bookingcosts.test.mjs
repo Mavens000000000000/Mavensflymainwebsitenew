@@ -361,6 +361,37 @@ console.log('\n3. the routes');
     check('and nothing was written for it', !(await db.doc('bookingCosts/BK-INV').get()).exists);
     check('that bill is listed as fully allocated to its invoice',
       (await bills()).find((x) => x.id === 'C1').status === 'Fully allocated');
+    // The sale the bill costed, as the sheet and the report show it:
+    // passengers by name only, never a passport number or a gender.
+    await db.doc('invoices/MF-INV-9').set({ number: 'MF-INV-9', customerName: 'Sample Agency', partyType: 'b2b',
+      items: [{ title: 'Visa · Umrah Visa', qty: 1, unitPkr: 50000,
+        details: [{ label: 'Traveller 1', value: 'Sample Person One · Passport ZZ1234567 · Male' },
+          { label: 'Traveller 2', value: 'Sample Person Two · Passport ZZ7654321 · Female' }] }] });
+    const sheet = async () => (await (await fetch(`${base}/admin/booking-costs/bills?vendorId=V9`,
+      { headers: { Authorization: 'Bearer x' } })).json()).bills || [];
+    const sc1 = (await sheet()).find((x) => x.id === 'C1');
+    check('the sheet names the passengers of the costed line, and no passport number or gender',
+      sc1 && sc1.passengers === 'Sample Person One, Sample Person Two'
+        && !/ZZ1234567|ZZ7654321|Passport|Male/.test(JSON.stringify(sc1)), JSON.stringify(sc1));
+    const vc1 = (await bills()).find((x) => x.id === 'C1');
+    check('so does the vendor-bills list', vc1 && vc1.passengers === 'Sample Person One, Sample Person Two'
+      && !/ZZ1234567|Passport/.test(JSON.stringify(vc1)), JSON.stringify(vc1));
+    // The sale side of a bill — the account it was sold to, the selling
+    // figure, the invoice total — lined up with the cost is the profit:
+    // the CEO and a login the CEO ticked `accounts.profit` by name
+    // receive it; every other costing viewer gets the bill without it.
+    check('a costing viewer without the profit tick gets no selling figure, account or invoice total',
+      sc1 && !('sellingPkr' in sc1) && !('invoiceTotalPkr' in sc1) && !('accountName' in sc1)
+        && vc1 && !('sellingPkr' in vc1) && !('invoiceTotalPkr' in vc1) && !('accountName' in vc1),
+      JSON.stringify([sc1, vc1]));
+    await staff('profit@example.test', 'accounts', { 'accounts.view': true, 'accounts.profit': true });
+    who = 'profit@example.test';
+    const pc1 = (await sheet()).find((x) => x.id === 'C1');
+    const pv1 = (await bills()).find((x) => x.id === 'C1');
+    check('a login the CEO ticked accounts.profit sees them, on the sheet and the vendor-bills list',
+      pc1 && pc1.sellingPkr === 50000 && pc1.invoiceTotalPkr === 50000 && pc1.accountName === 'Sample Agency'
+        && pv1 && pv1.sellingPkr === 50000 && pv1.accountName === 'Sample Agency', JSON.stringify([pc1, pv1]));
+    who = whoWas;
     r = await post({ number: 'BK-L2', op: 'link', id: 'c2', txnId: 'C1' });
     check('and cannot be given to another booking', r.status === 400 && /MF-INV-9/.test(r.body.error));
     who = 'sales@example.test';

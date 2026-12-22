@@ -1,0 +1,371 @@
+// A hotel cost carried from the booking into "Costs and vendors" posts
+// as entered (commit 46e73a4f). The hotel ways of 22 Dec left the
+// window filling in the per-person share of the booking's figure and
+// then working the bill out as share × persons × nights: PKR 240,000
+// typed on a booking for 4 persons and 10 nights posted a vendor bill
+// of PKR 2,400,000 under the words "nothing needs typing again".
+//
+// The REAL window and the REAL cost writer run over an in-memory
+// Firestore (support/mem_firestore_costs.dart); every case reads back
+// the rows written to finTxns, not only what the window says.
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/booking_costs.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_cost_providers.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
+import 'package:mavensfly/features/admin/cost_entry_steps.dart';
+import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
+import 'package:mavensfly/features/admin/traveller_invoice.dart'
+    show bookingInvoiceLines;
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
+
+import 'support/mem_firestore_costs.dart';
+
+const _hotelDesk = Party(
+    id: 'VE-A',
+    name: 'ZZ Test Hotel Desk',
+    type: 'vendor',
+    services: ['hotels']);
+const _ceo = StaffMember(
+    email: 'ceo@example.test',
+    name: 'CEO',
+    department: Department.superAdmin,
+    enabled: true,
+    perms: {},
+    permsConfigured: true);
+
+String _number(int n) => 'MF-INV-261221-${'$n'.padLeft(4, '0')}';
+
+/// A booking with one hotel service: 2 rooms, 4 persons, [nights]
+/// nights from 10 January 2027, bought from the hotel desk.
+ConfirmedBooking _booking(int n, {int nights = 10}) => ConfirmedBooking(
+        number: 'MF-BKG-261221-${'$n'.padLeft(4, '0')}',
+        customerName: 'ZZ Test Agency',
+        dept: 'hotels',
+        invoiceNumber: _number(n),
+        components: [
+          BookingComponent(
+              id: 'c1',
+              kind: 'hotel',
+              supplierId: _hotelDesk.id,
+              supplierName: _hotelDesk.name,
+              supplierRef: 'HCN-1',
+              startAt: DateTime.utc(2027, 1, 10),
+              endAt: DateTime.utc(2027, 1, 10 + nights),
+              pax: 4,
+              sellPkr: 300000,
+              fields: const {
+                'hotelName': 'ZZ Test Makkah Hotel',
+                'city': 'Makkah',
+                'rooms': '2',
+                'adults': '4',
+              }),
+        ]);
+
+InvoiceDoc _invoice(int n, List<InvoiceItem> items,
+        {String dept = 'hotels', String booking = ''}) =>
+    InvoiceDoc(
+        id: 'id-$n',
+        number: _number(n),
+        customerName: 'ZZ Test Agency',
+        phone: '',
+        dept: dept,
+        partyType: 'b2b',
+        createdBy: 'staff@example.test',
+        bookingNumber: booking,
+        items: items);
+
+/// The ledger as the console keeps it alive behind a window: the
+/// store's finTxns, again after every commit.
+Stream<List<FinTxn>> _ledger(MemStore store) async* {
+  List<FinTxn> rows() => [
+        for (final e in store.col('finTxns'))
+          FinTxn.fromMap(e.key.split('/').last, e.value),
+      ];
+  yield rows();
+  await for (final _ in store.changes.stream) {
+    yield rows();
+  }
+}
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}
+
+/// [child] on the console's theme, with the real writer over [store].
+/// A fresh scope each time: a test that pumps twice gets a new ledger.
+Future<void> _pump(WidgetTester t, MemStore store, Widget child,
+    {required InvoiceDoc invoice,
+    List<ConfirmedBooking> bookings = const [],
+    Map<String, BookingCosts> costs = const {}}) async {
+  t.view.physicalSize = const Size(1280, 1600);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(ProviderScope(
+    key: UniqueKey(),
+    overrides: [
+      staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
+      finPermsProvider.overrideWith(
+          (ref) => const FinanceUser(email: 'ceo@example.test', admin: true)),
+      finTxnsProvider.overrideWith((ref) => _ledger(store)),
+      invoicesProvider.overrideWith((ref) => Stream.value([invoice])),
+      partiesProvider.overrideWith((ref) => Stream.value(const [_hotelDesk])),
+      invoiceCostWriterProvider.overrideWithValue(
+          FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo)),
+      bookingCostsProvider.overrideWith((ref) async => costs),
+      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
+    ],
+    child: MaterialApp(
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        // The screens behind these windows keep the ledger, the vendors
+        // and the bookings with their costs loaded, as in the console.
+        home: Consumer(builder: (context, ref, child) {
+          ref.watch(finTxnsProvider);
+          ref.watch(partiesProvider);
+          ref.watch(bookingCostsProvider);
+          ref.watch(confirmedBookingsProvider);
+          return child!;
+        }, child: Scaffold(body: child))),
+  ));
+  await _settle(t);
+}
+
+Future<void> _press(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await t.ensureVisible(f);
+  await t.pump(const Duration(milliseconds: 300));
+  await t.tap(f);
+  await _settle(t);
+}
+
+/// Chooses [name] in the window's vendor popup.
+Future<void> _vendor(WidgetTester t, String name) async {
+  await t.tap(find.byWidgetPredicate(
+      (w) => w is SearchPickerField && '${w.key}'.contains('cost-vendor')));
+  await _settle(t);
+  await t.tap(find.text(name).last);
+  await _settle(t);
+}
+
+/// Presses "Post cost" and answers yes; the real writer then runs.
+Future<void> _postCost(WidgetTester t) async {
+  await _press(t, 'cost-post');
+  final question = find.byType(AlertDialog).last;
+  await t.tap(find.descendant(of: question, matching: find.byType(FilledButton)));
+  await _settle(t);
+}
+
+String _box(WidgetTester t, String key) =>
+    t.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+String _label(WidgetTester t, String key) =>
+    t.widget<TextField>(find.byKey(ValueKey(key))).decoration!.labelText ??
+    '';
+String _text(WidgetTester t, String key) =>
+    t.widget<Text>(find.byKey(ValueKey(key))).data ?? '';
+Set<HotelRateMode> _mode(WidgetTester t) => t
+    .widget<SegmentedButton<HotelRateMode>>(
+        find.byKey(const ValueKey('cost-hotel-mode')))
+    .selected;
+
+/// The vendor bills written to finTxns, in reference order.
+List<Map<String, dynamic>> _bills(MemStore store) => [
+      for (final e in store.col('finTxns'))
+        if (e.value['voucher'] == 'bill') e.value,
+    ]..sort((a, b) => '${a['refNo']}'.compareTo('${b['refNo']}'));
+
+void main() {
+  late MemStore store;
+  setUpAll(() async => store = await installMemFirestore());
+  setUp(() => store.clear());
+
+  testWidgets(
+      'PKR 240,000 on the booking for 4 persons x 10 nights opens as '
+      'Total 240,000 and posts one bill of 240,000, not 2,400,000',
+      (t) async {
+    final b = _booking(21);
+    final d = _invoice(21, bookingInvoiceLines(b), booking: b.number);
+    await _pump(t, store, InvoiceCostsDialog(invoice: d),
+        invoice: d,
+        bookings: [b],
+        costs: {b.number: const BookingCosts(components: {'c1': 240000})});
+    expect(find.byKey(const ValueKey('cost-from-booking')), findsOneWidget);
+    expect(_mode(t), {HotelRateMode.total});
+    expect(_box(t, 'cost-amount'), '240000');
+    expect(_label(t, 'cost-amount'), 'Total for the stay (PKR) *');
+    expect(_text(t, 'cost-preview'),
+        contains('Total for the stay: PKR 240,000 (10 nights × 2 rooms, '
+            '4 persons). Posts PKR 240,000 to the vendor.'));
+
+    await _postCost(t);
+    final rows = _bills(store);
+    expect(rows, hasLength(1));
+    final row = rows.single;
+    expect(row['amountPkr'], 240000);
+    expect(row.containsKey('amountFx'), isFalse, reason: 'a rupee bill');
+    expect(row['partyId'], _hotelDesk.id);
+    expect(
+        row['description'],
+        contains('Total for the stay: PKR 240,000 (10 nights × 2 rooms, '
+            '4 persons) — Booking ${b.number} · HCN-1'));
+    expect(row['description'], isNot(contains('per person')));
+  });
+
+  testWidgets(
+      'SAR 3,200 on the booking at 77 posts SAR 3,200 = PKR 246,400, '
+      'not SAR 32,000', (t) async {
+    final b = _booking(22);
+    final d = _invoice(22, bookingInvoiceLines(b), booking: b.number);
+    await _pump(t, store, InvoiceCostsDialog(invoice: d),
+        invoice: d,
+        bookings: [b],
+        costs: {
+          b.number: const BookingCosts(components: {
+            'c1': 246400
+          }, fx: {
+            'c1': (currency: 'SAR', amount: '3200', rate: '77')
+          })
+        });
+    expect(_mode(t), {HotelRateMode.total});
+    expect(_box(t, 'cost-amount'), '3200');
+    expect(_label(t, 'cost-amount'), 'Total for the stay (SAR) *');
+    expect(_text(t, 'cost-entered-on-booking'),
+        contains('SAR 3200 at ROE 77 = PKR 246,400'));
+
+    await _postCost(t);
+    final row = _bills(store).single;
+    expect(row['currency'], 'SAR');
+    expect(row['amountFx'], 3200);
+    expect(row['fxRate'], 77);
+    expect(row['amountPkr'], 246400);
+    expect(
+        row['description'],
+        contains('Total for the stay: SAR 3,200 (10 nights × 2 rooms, '
+            '4 persons) at 77 = PKR 246,400'));
+    expect(row['description'], isNot(contains('SAR 32,000')));
+  });
+
+  // The line quotation_to_invoice.dart writes for an airport transfer.
+  // Its words name a hotel, so it is costed as a hotel service; before
+  // the repair that alone gave it the hotel ways (per person per night).
+  testWidgets('a transfer whose words name a hotel stays per vehicle',
+      (t) async {
+    const transfer = InvoiceItem(
+        title: 'Transport: Airport to hotel - Jeddah - Makkah Hotel - '
+            'HiAce x 2 @ SAR 300',
+        unitPkr: 46200,
+        details: [
+          ItemDetail('Service', 'Airport to hotel'),
+          ItemDetail('Route', 'Jeddah - Makkah Hotel'),
+          ItemDetail('Vehicle', 'HiAce'),
+          ItemDetail('Quantity', '2'),
+          ItemDetail('Priced in SAR', 'SAR 600 at ROE 77'),
+        ]);
+    final d = _invoice(31, [transfer], dept: 'umrah');
+    await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
+    await _press(t, 'cost-line-0');
+    await _vendor(t, _hotelDesk.name);
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '10000');
+    await _settle(t);
+    expect(find.byKey(const ValueKey('cost-hotel-mode')), findsNothing,
+        reason: 'no hotel ways on a transfer');
+    expect(_label(t, 'cost-amount'), 'Actual cost per vehicle (PKR) *');
+    expect(_text(t, 'cost-preview'),
+        contains('PKR 10,000 per vehicle × 1 vehicle = PKR 10,000'));
+
+    await _postCost(t);
+    final row = _bills(store).single;
+    expect(row['amountPkr'], 10000);
+    expect(row['description'],
+        contains('PKR 10,000 per vehicle × 1 vehicle = PKR 10,000'));
+    expect(row['description'], isNot(contains('per person')));
+    expect(row['description'], isNot(contains('night')));
+  });
+
+  // The booking's figure is its service's total. "Costs and vendors"
+  // opens it as Total; "Enter costs" has no hotel ways and shares it per
+  // person (60,000 each for 4). Both post the sum that was typed; before
+  // the repair the window posted 60,000 × 4 persons × 4 nights = 960,000.
+  testWidgets(
+      'the same booking figure posts the same bill from Costs and vendors '
+      'and from Enter costs', (t) async {
+    final b = _booking(41, nights: 4);
+    final d = _invoice(41, bookingInvoiceLines(b), booking: b.number);
+    final costs = {
+      b.number: const BookingCosts(components: {'c1': 240000})
+    };
+    await _pump(t, store, InvoiceCostsDialog(invoice: d),
+        invoice: d, bookings: [b], costs: costs);
+    await _postCost(t);
+    final window = _bills(store).single;
+
+    store.clear();
+    await _pump(t, store, CostEntrySteps(invoice: d),
+        invoice: d, bookings: [b], costs: costs);
+    expect(find.byKey(const ValueKey('steps-from-booking')), findsOneWidget);
+    expect(_box(t, 'steps-amount-0'), '60000');
+    expect(_label(t, 'steps-amount-0'), 'Cost per person (PKR)');
+    await _press(t, 'steps-next');
+    await _press(t, 'steps-post');
+    final steps = _bills(store).single;
+
+    expect(window['amountPkr'], 240000);
+    expect(steps['amountPkr'], window['amountPkr']);
+    expect(window['description'],
+        contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
+            '4 persons)'));
+    expect(steps['description'],
+        contains('PKR 60,000 per person × 4 persons = PKR 240,000'));
+  });
+
+  // Today's meaning of a per-person figure typed by hand in "Costs and
+  // vendors" (commit 46e73a4f): per person per NIGHT, so 60,000 for 4
+  // persons and 4 nights is PKR 960,000. "Enter costs" has no nights:
+  // there the same 60,000 per person is for the whole stay, PKR 240,000
+  // (the audit's note A7, a question for the owner).
+  testWidgets(
+      'typed by hand as Per person / night: 60,000 for 4 persons x 4 nights '
+      'posts 960,000 with that working', (t) async {
+    final d = _invoice(51, [
+      hotelLine(
+          hotel: 'ZZ Test Makkah Hotel',
+          city: 'Makkah',
+          roomType: 'Double',
+          checkIn: DateTime(2027, 1, 10),
+          checkOut: DateTime(2027, 1, 14),
+          rooms: 2,
+          guests: 4,
+          ratePerNightPkr: 20000),
+    ]);
+    await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
+    await _press(t, 'cost-line-0');
+    await _vendor(t, _hotelDesk.name);
+    expect(_mode(t), {HotelRateMode.perPerson});
+    expect(_text(t, 'cost-hotel-facts'),
+        '4 persons · 2 rooms · 4 nights on this line');
+    await t.enterText(find.byKey(const ValueKey('cost-amount')), '60000');
+    await _settle(t);
+    expect(_label(t, 'cost-amount'), 'Per person per night (PKR) *');
+
+    await _postCost(t);
+    final row = _bills(store).single;
+    expect(row['amountPkr'], 960000);
+    expect(
+        row['description'],
+        contains(
+            'PKR 60,000 per person × 4 persons × 4 nights = PKR 960,000'));
+  });
+}

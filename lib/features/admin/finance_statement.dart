@@ -23,9 +23,10 @@ import '../../data/invoice_costs.dart'
     show
         costLineIndexesOf,
         costStatementDetails,
+        isReversedCostPair,
         linkedInvoiceOf,
-        passengerNamesOnLine;
-import '../../data/fx_api.dart';
+        passengerNamesOnLine,
+        statementServiceOf;
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
     show
@@ -36,6 +37,7 @@ import '../../data/models/cms_models.dart'
         serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
@@ -238,35 +240,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // "not in ledger yet" and both post (audit H-14).
   bool _importing = false;
 
-  /// The currency the statement is printed in, and rupees per one of
-  /// it. PKR prints the ledger as it is.
+  /// The currency the statement is printed in: PKR, or the currency
+  /// this party's entries were recorded in (SAR for a Saudi vendor).
+  /// A SAR print shows the actual SAR amount of every SAR entry and
+  /// no rupee figure; nothing is converted at a typed rate (owner,
+  /// 22 Dec — the "PKR per 1 SAR" option is gone).
   String _printCur = 'PKR';
-  final _printRate = TextEditingController();
-  double get _printRateValue =>
-      _printCur == 'PKR' ? 0 : (double.tryParse(_printRate.text.trim()) ?? 0);
-
-  @override
-  void dispose() {
-    _printRate.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickPrintCurrency(String cur) async {
-    setState(() {
-      _printCur = cur;
-      _printRate.text = '';
-    });
-    if (cur == 'PKR') return;
-    try {
-      final stamp = await ref.read(fxApiProvider).rate(cur);
-      if (!mounted || _printCur != cur || _printRate.text.isNotEmpty) return;
-      if (!stamp.missing && stamp.value > 0) {
-        setState(() => _printRate.text = stamp.rate);
-      }
-    } catch (_) {
-      // No daily rate to offer: the operator types one.
-    }
-  }
 
   static final _d = DateFormat('d MMM yy');
   static final _n = MoneyFormat();
@@ -522,10 +501,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             .first
             .key;
       }
+      // A reversed cost pair (old combined bill + its reversal)
+      // nets to nothing: the vendor statement shows only the
+      // standing entries, balance unchanged (owner, 22 Dec).
+      final reversalRefs = {
+        for (final t in mine)
+          if (t.voucher == VoucherType.journal &&
+              t.refNo.endsWith('-REV') &&
+              t.refNo.contains('-COST-') &&
+              t.date.isBefore(rangeEnd))
+            t.refNo,
+      };
       var bal = opening;
       num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
+        if (isReversedCostPair(t, reversalRefs)) continue;
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
         final fx = t.currency == stmtCur && t.amountFx > 0
@@ -577,7 +568,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
-          service: t.dept == null ? '' : serviceCategoryLabel(t.dept),
+          service: statementServiceOf(
+              t, t.dept == null ? '' : serviceCategoryLabel(t.dept)),
           payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
@@ -620,6 +612,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ? FxStatement(stmtCur, fxOpening, lines)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
+    // Only a currency this party actually has entries in can be
+    // printed; anything else falls back to PKR rather than offering
+    // a conversion.
+    final printCur =
+        _printCur != 'PKR' && fx != null && fx.currency == _printCur
+            ? _printCur
+            : 'PKR';
     // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
     // change an entry from the statement; every other reader opens
     // and downloads only.
@@ -771,8 +770,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -802,8 +800,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                 ),
                 icon: const Icon(Icons.chat_outlined, size: 16),
@@ -830,8 +827,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                   label: 'statement PDF',
                 ),
@@ -853,8 +849,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                   label: 'statement PDF',
                 ),
@@ -929,42 +924,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
               ),
             ],
-            // Print in rupees, or in another currency at a typed rate.
-            SizedBox(
-              width: 130,
-              child: DropdownButtonFormField<String>(
-                key: const ValueKey('statement-print-currency'),
-                initialValue: _printCur,
-                decoration: const InputDecoration(
-                    labelText: 'Print in', isDense: true),
-                items: [
-                  for (final c in <String>{
-                    'PKR',
-                    for (final c
-                        in ref.watch(fxCurrenciesProvider).value ??
-                            const <FxCurrency>[])
-                      c.code,
-                    'SAR', 'USD', 'AED',
-                  })
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) => _pickPrintCurrency(v ?? 'PKR'),
-              ),
-            ),
-            if (_printCur != 'PKR')
+            // Print in rupees, or in the currency the entries were
+            // recorded in — actual amounts, never a conversion.
+            if (fx != null)
               SizedBox(
-                width: 190,
-                child: TextField(
-                  key: const ValueKey('statement-print-rate'),
-                  controller: _printRate,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    labelText: 'ROE (PKR per 1 $_printCur)',
-                    errorText: _printRateValue > 0 ? null : 'Enter the rate',
-                  ),
+                width: 130,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('statement-print-currency'),
+                  initialValue: printCur,
+                  decoration: const InputDecoration(
+                      labelText: 'Print in', isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: 'PKR', child: Text('PKR')),
+                    DropdownMenuItem(
+                        value: fx.currency, child: Text(fx.currency)),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _printCur = v ?? 'PKR'),
                 ),
               ),
             SizedBox(
@@ -2359,13 +2335,21 @@ class _StatementEntryDialog extends ConsumerWidget {
             label: const Text('Edit receipt'),
             onPressed: () => showReceiptEditor(context, ref, doc!),
           ),
+        // The CEO / Finance Manager correction of a hand-posted entry
+        // (date, narration, amount) and the void go through the same
+        // whole-entry doors as the Vouchers register and the entry
+        // window (22 Dec): this screen's own one-row editor changed one
+        // leg of a two-line journal (an agent's leg to 40,000 with the
+        // bank's still 45,000, the difference left in Journal Clearing)
+        // and its own void voided one leg. A journal of several lines
+        // is refused with the reason and the right way; every line is
+        // voided together, in one batch.
         if (canEdit && doc == null && !txn.voided)
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text('Edit entry'),
-            onPressed: () =>
-                _editEntry(context, ref, party: party, txn: txn),
+            onPressed: () => editVoucherEntry(context, ref, txn),
           ),
         if (canEdit && !txn.voided)
           TextButton.icon(
@@ -2373,161 +2357,15 @@ class _StatementEntryDialog extends ConsumerWidget {
             icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
             label: Text('Void entry',
                 style: TextStyle(color: cc.error)),
-            onPressed: () => _voidEntry(context, ref, txn),
+            onPressed: () async {
+              // This window shows the entry as it was opened: once the
+              // void has landed it closes, as it always did.
+              final done = await voidVoucherEntry(context, ref, txn);
+              if (done && context.mounted) Navigator.pop(context);
+            },
           ),
       ],
     );
-  }
-}
-
-/// The CEO / Finance Manager correction of a hand-posted entry:
-/// date, narration and amount. A sale or receipt is changed on its
-/// invoice/receipt instead, so the document and ledger stay one.
-Future<void> _editEntry(BuildContext context, WidgetRef ref,
-    {required Party party, required FinTxn txn}) async {
-  final narration = TextEditingController(text: txn.description);
-  final amount =
-      TextEditingController(text: '${txn.amountPkr.round()}');
-  var date = txn.date;
-  String? error;
-  var saving = false;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${txn.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (error != null) ...[
-                Text(error!,
-                    style: AppType.bodySmall(color: cc.error)),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              InkWell(
-                key: const ValueKey('statement-entry-date'),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2015),
-                      lastDate:
-                          DateTime.now().add(const Duration(days: 1)));
-                  if (picked != null) setState(() => date = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Date',
-                      isDense: true,
-                      suffixIcon:
-                          Icon(Icons.event_outlined, size: 18)),
-                  child: Text(DateFormat('d MMM yyyy').format(date)),
-                ),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-narration'),
-                controller: narration,
-                decoration:
-                    const InputDecoration(labelText: 'Narration'),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-amount'),
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'Amount (PKR)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('statement-entry-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', txn.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      },
-                          logAs: 'Statement entry ${txn.refNo} '
-                              'edited for ${party.name}');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = 'Could not save: $e';
-                        });
-                      }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
-          ),
-        ],
-      ),
-    ),
-  );
-  narration.dispose();
-  amount.dispose();
-}
-
-Future<void> _voidEntry(
-    BuildContext context, WidgetRef ref, FinTxn txn) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Void ${txn.refNo}?'),
-      content: Text(
-          'Rs ${MoneyFormat().format(txn.amountPkr)} will be excluded '
-          'from every balance, statement and report, but stays visible '
-          'for the audit trail. Entries are voided, never deleted.'),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
-        FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Void entry')),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  try {
-    await ref.read(adminRepoProvider).saveDoc(
-        'finTxns', txn.id, {'voided': true},
-        logAs: 'Statement entry ${txn.refNo} voided');
-    if (context.mounted) Navigator.pop(context);
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          content: Text('Could not void ${txn.refNo}: $e')));
-    }
   }
 }
 

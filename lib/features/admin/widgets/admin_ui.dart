@@ -1031,7 +1031,9 @@ Future<bool> confirmDialog(BuildContext context,
         const SizedBox(width: AppSpace.sm),
         Expanded(child: Text(title)),
       ]),
-      content: Text(message, style: AppType.body()),
+      // A long question scrolls; it used to be cut without a sign.
+      content: SingleChildScrollView(
+          child: Text(message, style: AppType.body())),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),

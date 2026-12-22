@@ -241,9 +241,22 @@ class InvoiceCostsDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<InvoiceCostsDialog> {
   String _vendorId = '';
-  late String _service = kCostServices.containsKey(widget.invoice.dept)
-      ? widget.invoice.dept
-      : '';
+  // The line's own service first (owner, 22 Dec): a Dubai-visa line
+  // on a ticketing-department invoice is a visa cost, never Air
+  // Ticket. The department is only the fallback for a line that
+  // names no service.
+  late String _service = _initialService();
+
+  String _initialService() {
+    for (var i = 0; i < widget.invoice.items.length; i++) {
+      final choices = costChoicesForLine(widget.invoice.items[i].title,
+          fallback: widget.invoice.dept);
+      if (choices.services.length == 1) return choices.services.single;
+    }
+    return kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
+  }
   String _currency = 'PKR';
   final _amount = TextEditingController();
   final _rate = TextEditingController();
@@ -315,7 +328,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     setState(() {
       _line = i != null && i < widget.invoice.items.length ? i : null;
       _other = _line == null;
-      if (kCostServices.containsKey(service)) _service = service;
+      // The bill's own cost account first: an edit re-posts the service
+      // the cost was posted as. The line's single choice names it only
+      // for a bill whose account says nothing.
+      if (kCostServices.containsKey(service)) {
+        _service = service;
+      } else if (_line != null && _choices(_line!).services.length == 1) {
+        _service = _choices(_line!).services.single;
+      }
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
       // The bill stores its total; the box is per unit (per person,
@@ -325,6 +345,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
       if (_isHotel) {
+        // How the hotel cost was entered is read back from the bill
+        // (per person per night, per room per night) so the box shows
+        // the rate that was typed; a total, or a bill from before the
+        // hotel ways, opens as Total with the very sum — never the sum
+        // divided by persons × nights (46e73a4f).
         final entered = hotelEntryOf(l.bill);
         final same = entered != null &&
             hotelModeTotal(entered.mode, entered.rate,
@@ -354,14 +379,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   bool get _perVehicle =>
       _line != null && isTransportLine(widget.invoice.items[_line!]);
 
-  bool get _isHotel => _line != null && _hotelAt(_line!);
-
-  /// A transfer to a hotel, or a package with a hotel in its name, is
-  /// not a hotel cost: its own rule stays (per vehicle, per person).
-  bool _hotelAt(int i) {
-    final item = widget.invoice.items[i];
-    return _service == 'hotels' && isHotelLine(item);
-  }
+  bool get _isHotel =>
+      _line != null && isHotelLine(widget.invoice.items[_line!]);
 
   int get _hotelPersons {
     if (_line == null) return 1;
@@ -387,7 +406,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
     final item = widget.invoice.items[i];
-    if (_hotelAt(i)) {
+    if (isHotelLine(item)) {
       return hotelModeTotal(_hotelMode, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
@@ -401,8 +420,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String _costWordsFor(int i, num billFx, num amountPkr) {
     final item = widget.invoice.items[i];
+<<<<<<< HEAD
     if (_hotelAt(i)) {
       return hotelModeCalculation(_hotelMode, _currency, _whole,
+=======
+    if (isHotelLine(item)) {
+      final working = hotelModeCalculation(_hotelMode, _currency, _whole,
+>>>>>>> claude/release-22dec-lceb3b
           persons: personsOnInvoiceLine(item) < 1
               ? 1
               : personsOnInvoiceLine(item),
@@ -1354,6 +1378,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       ),
                     ),
                   if (_isHotel) ...[
+<<<<<<< HEAD
                     // Four bases, the same words as the invoice form:
                     // one segmented control where it fits, chips that
                     // wrap on a phone so all four stay in sight.
@@ -1361,6 +1386,23 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       controlKey: const ValueKey('cost-hotel-mode'),
                       selected: _hotelMode,
                       onChanged: _busy
+=======
+                    SegmentedButton<HotelRateMode>(
+                      key: const ValueKey('cost-hotel-mode'),
+                      segments: const [
+                        ButtonSegment(
+                            value: HotelRateMode.perPerson,
+                            label: Text('Per person')),
+                        ButtonSegment(
+                            value: HotelRateMode.perRoomNight,
+                            label: Text('Per room / night')),
+                        ButtonSegment(
+                            value: HotelRateMode.total,
+                            label: Text('Total')),
+                      ],
+                      selected: {_hotelMode},
+                      onSelectionChanged: _busy
+>>>>>>> claude/release-22dec-lceb3b
                           ? null
                           : (m) => setState(() => _hotelMode = m),
                     ),

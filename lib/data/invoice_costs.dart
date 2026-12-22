@@ -95,12 +95,42 @@ String costServiceForCategory(String category, String title) =>
       _ => _namedService(title) ?? '',
     };
 
-/// The service a posted cost was entered as, from its cost account.
+/// The service a posted cost was entered as, from its cost account
+/// (the credit side on its reversal). Never the invoice department:
+/// a Dubai-visa cost on a ticketing-department invoice is a visa
+/// cost, and every statement must say Visa, not Air ticket
+/// (owner, 22 Dec — Shah Sheraz DXB Visas).
 String costServiceOf(FinTxn bill) {
   for (final s in kCostServices.keys) {
-    if (cosAccountFor(s) == bill.debitAccountId) return s;
+    if (cosAccountFor(s) == bill.debitAccountId ||
+        cosAccountFor(s) == bill.creditAccountId) {
+      return s;
+    }
   }
   return '';
+}
+
+/// The service label a statement row carries: a cost bill or its
+/// reversal names its own service; anything else its department.
+String statementServiceOf(FinTxn t, String deptLabel) {
+  if (t.refNo.contains('-COST-')) {
+    final service = costServiceOf(t);
+    if (service.isNotEmpty) return kCostServices[service]!;
+  }
+  return deptLabel;
+}
+
+/// True for a cost bill that was reversed and for the reversal
+/// itself: the pair nets to nothing, so a vendor statement shows
+/// only the standing entries (the pair stays in the voucher
+/// register for audit). Balance is unchanged either way.
+bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
+  if (t.voucher == VoucherType.journal && t.refNo.endsWith('-REV') &&
+      t.refNo.contains('-COST-')) {
+    return true;
+  }
+  return t.voucher == VoucherType.bill &&
+      reversalRefs.contains(costReversalRef(t.refNo));
 }
 
 /// What a cost's note starts with when it is for line [index] (from 0)
@@ -383,8 +413,11 @@ LineCosting? costingForLine(
 }
 
 /// The vendors offered for a cost of [service]: those marked as
-/// supplying it. When none is marked yet, or [all] is asked for, every
-/// vendor. [keep] (the vendor already chosen) is never dropped.
+/// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
+/// must not show under Air Ticket, nor a ticket vendor under Visa).
+/// Every vendor is offered only while NO vendor is marked for any
+/// service yet (the master is still unmarked), or when [all] is
+/// asked for. [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -394,7 +427,7 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
     for (final v in vendors)
       if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
   ];
-  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
+  return vendors.any((v) => servicesOf(v).isNotEmpty) ? marked : vendors;
 }
 
 /// How many lines of [invoice] have a cost still standing, of how many.
@@ -733,6 +766,8 @@ FinTxn buildCostBill({
       // The rules require a voucher tied to an invoice to carry that
       // invoice's department.
       dept: invoice.dept,
+      service: service,
+      serviceLabel: kCostServices[service] ?? '',
       invoiceId: invoiceId.isEmpty ? invoice.id : invoiceId,
       description: [
         'Cost of invoice ${invoice.number}',
