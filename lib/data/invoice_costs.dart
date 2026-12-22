@@ -7,6 +7,7 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
+import 'invoice_service_lines.dart' show HotelRateMode;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -261,11 +262,38 @@ String costWorkingWords(FinTxn bill) {
     if (p.contains(' per person × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
+        _roomNights.hasMatch(p) ||
+        p.startsWith('Total for the stay') ||
         p.startsWith('Total cost')) {
       return p;
     }
   }
   return '';
+}
+
+/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
+/// cost entered per room per night.
+final _roomNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
+
+final _personNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
+
+/// How a hotel cost was entered, read back from its bill; null for a
+/// total and for a bill from before the hotel ways.
+({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
+  for (final part in bill.description.split(' — ')) {
+    final p = part.trim();
+    for (final (mode, words) in [
+      (HotelRateMode.perRoomNight, _roomNights),
+      (HotelRateMode.perPerson, _personNights),
+    ]) {
+      final rate = num.tryParse(
+          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
+      if (rate != null) return (mode: mode, rate: rate);
+    }
+  }
+  return null;
 }
 
 /// The one costing of one service line, wherever it was entered:

@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/finance_providers.dart' show finTxnsProvider;
 import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/models/cms_models.dart'
     show InvoiceDoc, InvoiceItem;
@@ -36,6 +37,7 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
     ConsolePalette theme = ConsolePalette.light,
     Size size = const Size(1900, 1100),
     List<InvoiceDoc> invoices = const [],
+    Stream<List<InvoiceDoc>>? invoiceList,
     void Function(FakePostingServer)? before}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -50,8 +52,9 @@ Future<FakePostingServer> _open(WidgetTester t, List<PostingRow> rows,
       servicePostingApiProvider.overrideWithValue(server),
       visaTravelApiProvider.overrideWithValue(server),
       fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
-      if (invoices.isNotEmpty)
-        invoicesProvider.overrideWith((_) => Stream.value(invoices)),
+      if (invoices.isNotEmpty || invoiceList != null)
+        invoicesProvider
+            .overrideWith((_) => invoiceList ?? Stream.value(invoices)),
     ],
     child: MaterialApp(
         theme: consoleTheme(theme, AppTheme.console),
@@ -161,6 +164,27 @@ void main() {
       expect(s.calls.single,
           'editPosted 1 agent= {salePkr: 52000, travelDate: $_d, returnDate: $_r} seen=$_d/$_r');
       expect(_said(t), 'Saved: Test Agent One, invoice MF-INV-1, PKR 52,000.');
+    });
+
+    testWidgets('from the full-screen list of travellers as well: the list '
+        'there shows the new rate', (t) async {
+      final s = await _open(
+          t, [visaRow('1', 'Test Traveller One', dates: (_d, _r))]);
+      await _tap(t, 'posting-view-posted');
+      await _tap(t, 'posting-view-more');
+      Finder there(Finder f) => find.descendant(
+          of: find.ancestor(of: _key('posting-full-page'),
+              matching: find.byType(Dialog)), matching: f);
+      expect(there(find.text('45,000')), findsOneWidget);
+      await t.tap(there(_key('posting-view-1')));
+      await t.pumpAndSettle();
+      await _tap(t, 'posting-entry-edit');
+      await t.enterText(_key('posting-entry-salePkr'), '46000');
+      await _tap(t, 'posting-entry-save');
+      expect(s.calls.single, startsWith('editPosted 1 agent= {salePkr: 46000'));
+      expect(there(find.text('46,000')), findsOneWidget);
+      expect(there(find.text('45,000')), findsNothing);
+      expect(_said(t), contains('Saved'));
     });
 
     testWidgets('another account and a cost', (t) async {
@@ -1534,6 +1558,28 @@ void main() {
       await _tap(t, 'manual-invoice-2');
       expect(find.text('Save invoice'), findsOneWidget);
       expect(find.textContaining('MF-INV-1'), findsWidgets);
+      expect(ProviderScope.containerOf(t.element(find.text('Save invoice')))
+          .read(finTxnsProvider).hasValue, isTrue,
+          reason: 'a vendor cost typed there is posted against the ledger');
+    });
+
+    testWidgets('"Open invoice" waits for the invoices, which this screen does '
+        'not show, and says when they do not come', (t) async {
+      final late = StreamController<List<InvoiceDoc>>();
+      addTearDown(late.close);
+      await _open(t, rows(), invoiceList: late.stream,
+          before: (s) => s.manual['visa'] = [check]);
+      await _tap(t, 'posting-sync-alert-check');
+      await _tap(t, 'manual-invoice-2');
+      expect(find.text('Save invoice'), findsNothing);
+      expect(find.textContaining('was not found'), findsNothing);
+      expect(t.widget<ButtonStyleButton>(_key('manual-unpost-2')).enabled,
+          isFalse, reason: 'nothing else is pressed meanwhile');
+      late.addError(StateError('no connection'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isStateError);
+      expect(find.descendant(of: _key('manual-check-error'),
+          matching: find.text('That did not work. Try again.')), findsOneWidget);
     });
 
     for (final (w, h) in [(360.0, 640.0), (390.0, 664.0)]) {
