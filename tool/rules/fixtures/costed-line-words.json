@@ -1,0 +1,407 @@
+{
+ "about": "What a vendor may read of a costed invoice line. One table for the two places that build it: lib/data/invoice_costs.dart (vendor statement) and functions/booking-costs.js (Vendor bills sheet, Costing report). No passport, birth date, nationality, gender, CNIC, and never our own selling rate (@ SAR n). A test on each side reads this file, so the two cannot drift apart.",
+ "cases": [
+  {
+   "about": "Add travellers and Bill travellers",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One"
+    },
+    {
+     "l": "Passport no.",
+     "v": "ZZ1000001"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-01-01"
+    },
+    {
+     "l": "Gender",
+     "v": "Male"
+    },
+    {
+     "l": "Visa",
+     "v": "Not started"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "The same line without its facts",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Posting Center, Add entry, Visa",
+   "title": "Visa: Test Traveller Two, ZZ1000002, Pakistani, 2031-02-02",
+   "details": [
+    {
+     "l": "Traveller name",
+     "v": "Test Traveller Two"
+    },
+    {
+     "l": "Passport number",
+     "v": "ZZ1000002"
+    },
+    {
+     "l": "Nationality",
+     "v": "Pakistani"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-02-02"
+    },
+    {
+     "l": "Visa type",
+     "v": "Umrah visa"
+    },
+    {
+     "l": "Visa country",
+     "v": "Saudi Arabia"
+    }
+   ],
+   "clean": "Visa: Test Traveller Two",
+   "names": [
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Posting Center, Add entry, Air ticket",
+   "title": "Air ticket: Test Traveller Two, LHE Lahore, JED Jeddah, PK 741",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller Two"
+    },
+    {
+     "l": "From",
+     "v": "LHE Lahore"
+    },
+    {
+     "l": "To",
+     "v": "JED Jeddah"
+    },
+    {
+     "l": "Flight number",
+     "v": "PK 741"
+    },
+    {
+     "l": "Ticket number",
+     "v": "2141234567890"
+    }
+   ],
+   "clean": "Air ticket: Test Traveller Two, LHE Lahore, JED Jeddah, PK 741",
+   "names": [
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Quotation, visa",
+   "title": "Visa: Umrah visa - Adult x 2 @ SAR 555",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah visa"
+    },
+    {
+     "l": "Category",
+     "v": "Adult"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Calculation",
+     "v": "2 × PKR 42,735 per adult = PKR 85,470"
+    }
+   ],
+   "clean": "Visa: Umrah visa - Adult x 2",
+   "names": []
+  },
+  {
+   "about": "Quotation, visa with its duration",
+   "title": "Visa: Umrah visa - Adult x 2 @ SAR 1,555.50 (30 days)",
+   "details": [
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Duration",
+     "v": "30 days"
+    }
+   ],
+   "clean": "Visa: Umrah visa - Adult x 2 (30 days)",
+   "names": []
+  },
+  {
+   "about": "Quotation, hotel with extra beds",
+   "title": "Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms @ SAR 300 + 1 extra beds @ SAR 50/night",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Hotel"
+    },
+    {
+     "l": "City",
+     "v": "Makkah"
+    },
+    {
+     "l": "Guests",
+     "v": "4 adults (4 in all)"
+    }
+   ],
+   "clean": "Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms + 1 extra beds",
+   "names": []
+  },
+  {
+   "about": "Quotation, hotel in rupees",
+   "title": "Hotel: Sample Hotel (Madinah) - 4 nights x 3 pax @ PKR 45,000",
+   "details": [
+    {
+     "l": "Hotel name",
+     "v": "Sample Hotel"
+    }
+   ],
+   "clean": "Hotel: Sample Hotel (Madinah) - 4 nights x 3 pax",
+   "names": []
+  },
+  {
+   "about": "Quotation, transport",
+   "title": "Transport: Airport transfer - JED to Makkah - GMC x 1 @ SAR 450",
+   "details": [
+    {
+     "l": "Route",
+     "v": "JED to Makkah"
+    },
+    {
+     "l": "Vehicle",
+     "v": "GMC"
+    }
+   ],
+   "clean": "Transport: Airport transfer - JED to Makkah - GMC x 1",
+   "names": []
+  },
+  {
+   "about": "Quotation, other service",
+   "title": "Service: Guide - Makkah x 2 @ SAR 333",
+   "details": [],
+   "clean": "Service: Guide - Makkah x 2",
+   "names": []
+  },
+  {
+   "about": "Service form, package with two travellers",
+   "title": "Umrah package · Economy 14 days · 14 nights",
+   "details": [
+    {
+     "l": "Package",
+     "v": "Economy 14 days"
+    },
+    {
+     "l": "Nights",
+     "v": "14"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One · Passport ZZ1000001 · Male"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two · Passport ZZ1000002 · Female"
+    }
+   ],
+   "clean": "Umrah package · Economy 14 days · 14 nights",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Service form, visa",
+   "title": "Visa · Umrah Visa · Saudi Arabia",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah Visa"
+    },
+    {
+     "l": "Country",
+     "v": "Saudi Arabia"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Three · Passport ZZ1000003 · Male"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Four · Passport ZZ1000004 · Female"
+    }
+   ],
+   "clean": "Visa · Umrah Visa · Saudi Arabia",
+   "names": [
+    "Test Traveller Three",
+    "Test Traveller Four"
+   ]
+  },
+  {
+   "about": "Service form, hotel",
+   "title": "Hotel · Sample Hotel, Makkah · 4 guests · 24 Dec 2026 › 29 Dec 2026 · 5 nights × 2 rooms",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Hotel"
+    },
+    {
+     "l": "City",
+     "v": "Makkah"
+    },
+    {
+     "l": "Guests",
+     "v": "4"
+    },
+    {
+     "l": "Check-in",
+     "v": "24 Dec 2026"
+    },
+    {
+     "l": "Check-out",
+     "v": "29 Dec 2026"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Five · Passport ZZ1000005 · Male"
+    }
+   ],
+   "clean": "Hotel · Sample Hotel, Makkah · 4 guests · 24 Dec 2026 › 29 Dec 2026 · 5 nights × 2 rooms",
+   "names": [
+    "Test Traveller Five"
+   ]
+  },
+  {
+   "about": "Service form, transport with two passengers in one fact",
+   "title": "Transport · JED to Makkah · GMC",
+   "details": [
+    {
+     "l": "Route",
+     "v": "JED to Makkah"
+    },
+    {
+     "l": "Vehicle",
+     "v": "GMC"
+    },
+    {
+     "l": "Passengers",
+     "v": "Test Traveller Six · Passport ZZ1000006\nTest Traveller Seven · Passport ZZ1000007"
+    }
+   ],
+   "clean": "Transport · JED to Makkah · GMC",
+   "names": [
+    "Test Traveller Six",
+    "Test Traveller Seven"
+   ]
+  },
+  {
+   "about": "Names typed with the passport in other forms",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One - ZZ1000001"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two ZZ1000002"
+    },
+    {
+     "l": "Traveller 3",
+     "v": "Test Traveller Three, Passport ZZ1000003"
+    },
+    {
+     "l": "Traveller 4",
+     "v": "Test Traveller Four (ZZ1000004)"
+    },
+    {
+     "l": "Traveller 5",
+     "v": "Test Traveller Five Passport No: ZZ1000005"
+    },
+    {
+     "l": "Traveller 6",
+     "v": "Passport ZZ1000006"
+    },
+    {
+     "l": "Traveller 7",
+     "v": "Test Traveller-Eight"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three",
+    "Test Traveller Four",
+    "Test Traveller Five",
+    "Test Traveller-Eight"
+   ]
+  },
+  {
+   "about": "Typed names in one box",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller names",
+     "v": "Test Traveller One, ZZ1000001\nTest Traveller Two"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Birth date and CNIC in the title",
+   "title": "Visa: Test Traveller Nine, 1990-01-31, 35202-0000000-1",
+   "details": [
+    {
+     "l": "Traveller name",
+     "v": "Test Traveller Nine"
+    },
+    {
+     "l": "Date of birth",
+     "v": "1990-01-31"
+    },
+    {
+     "l": "CNIC",
+     "v": "35202-0000000-1"
+    }
+   ],
+   "clean": "Visa: Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "A line typed by hand",
+   "title": "Umrah Visa",
+   "details": [],
+   "clean": "Umrah Visa",
+   "names": []
+  }
+ ]
+}
