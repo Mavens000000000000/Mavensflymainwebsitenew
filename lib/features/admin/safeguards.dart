@@ -396,12 +396,27 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   InvoiceMoney? money;
   if (answer != null) {
     final id = '${held['existingId']}';
-    money = await repo.moneyOnStoredInvoice(id,
-        InvoiceDoc.fromMap(id, Map<String, dynamic>.from(held['doc'] as Map)));
+    final asked = InvoiceDoc.fromMap(
+        id, Map<String, dynamic>.from(held['doc'] as Map));
+    // With the copy as it was opened, the question is asked again as the
+    // invoice form asks it: given to another account, cancelled, corrected
+    // in price or paid further since, the answer is of no use any more.
+    try {
+      money = opened != null
+          ? await repo.moneyOnMovedInvoice(opened, asked)
+          : await repo.moneyOnStoredInvoice(id, asked);
+    } on StateError catch (e) {
+      throw StateError('${e.message} $askAfresh');
+    }
     final appliedHeld = held['moneyAppliedPkr'] as num?;
-    if (money?.totalPkr != held['moneyPkr'] ||
-        money?.from.id != held['moneyFrom'] ||
-        (appliedHeld != null && money?.allocatedPkr != money2(appliedHeld))) {
+    if (money == null ||
+        money.totalPkr != held['moneyPkr'] ||
+        money.from.id != held['moneyFrom'] ||
+        (appliedHeld != null && money.allocatedPkr != money2(appliedHeld)) ||
+        // Received further since the question (the applied part exchanged
+        // for a receipt, with the total unchanged): the copy would show less
+        // paid than the receipts that go with the invoice.
+        money2(asked.paidPkr) < money.staysPkr(answer)) {
       throw StateError('The money received on ${a['number']} changed since '
           'this was sent for approval. Nothing was saved. Open the invoice '
           'and save it again. $askAfresh');
@@ -460,7 +475,10 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
                 paidWhenOpened: held['paidWhenOpened'] as num?,
                 opened: opened)
             : await repo.saveInvoiceWithMoney(doc,
-                money: money, answer: answer!);
+                money: money,
+                answer: answer!,
+                paidWhenOpened: held['paidWhenOpened'] as num?,
+                opened: opened);
         // The same words as the invoice form: saved and posted, saved with
         // a note on its advance, or saved and NOT in the ledger.
         if (saved.reason.isNotEmpty) {

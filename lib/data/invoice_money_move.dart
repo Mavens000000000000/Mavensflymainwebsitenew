@@ -193,9 +193,17 @@ class InvoiceMoney {
         allocatedPkr -
         voidedPkr -
         (leaves ? receivedPkr : 0));
-    final stays = money2(elsewherePkr + (leaves ? 0 : receivedPkr));
+    final stays = staysPkr(answer);
     return paid < stays ? stays : paid;
   }
+
+  /// What stays counted on the invoice after [answer] whatever Paid says:
+  /// the receipts that go with it, and those on other accounts.
+  /// [paidAfter] never gives less, so an invoice saved after the answer
+  /// that shows less paid than this was answered on other money than the
+  /// account holds now.
+  num staysPkr(InvoiceMoneyAnswer answer) => money2(
+      elsewherePkr + (answer == InvoiceMoneyAnswer.leave ? 0 : receivedPkr));
 
   /// [doc] as it is saved after [answer].
   InvoiceDoc invoiceAfter(InvoiceDoc doc, InvoiceMoneyAnswer answer) {

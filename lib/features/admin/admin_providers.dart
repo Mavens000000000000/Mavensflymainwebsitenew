@@ -2216,6 +2216,14 @@ class AdminRepo {
         (live.status == 'cancelled') != (opened.status == 'cancelled')) {
       throw StateError(invoiceMovedMeanwhile(live));
     }
+    // The price was corrected since this copy was opened: written over, the
+    // copy would put the old price back together with the move of the
+    // money. Not when this very copy sets the price the invoice has now.
+    if (money2(opened.totalPkr) != money2(live.totalPkr) &&
+        money2(doc.totalPkr) != money2(live.totalPkr)) {
+      throw StateError(
+          priceChangedMeanwhile(live.number, opened.totalPkr, live.totalPkr));
+    }
     if (live.status == 'cancelled') return null;
     final me = _me;
     if (me != null &&
@@ -2488,14 +2496,23 @@ class AdminRepo {
   /// ([InvoiceMoney.invoiceAfter]). The invoice, its sale, the receipts,
   /// their papers and the line that says who did it are ONE commit:
   /// refused, or failed half-way, nothing has changed.
+  ///
+  /// [paidWhenOpened] and [opened] are the Paid and the copy the invoice was
+  /// opened with, when the caller has them, as [saveInvoice] takes them: a
+  /// copy read before the price was corrected, the invoice given to another
+  /// account or its Paid changed is refused inside the commit instead of
+  /// putting the old figures back ([_checkCopyStands]).
   Future<InvoiceSaveResult> saveInvoiceWithMoney(InvoiceDoc doc,
       {required InvoiceMoney money,
-      required InvoiceMoneyAnswer answer}) async {
+      required InvoiceMoneyAnswer answer,
+      num? paidWhenOpened,
+      InvoiceDoc? opened}) async {
     final result = await timed(
         'Save invoice',
         () => _saveInvoice(doc,
             existingId: money.before.id,
-            write: () => _writeWithMoney(doc, money, answer)));
+            write: () => _writeWithMoney(doc, money, answer,
+                paidWhenOpened: paidWhenOpened, opened: opened)));
     // Filed under the sub-heads in the commit already; the server looks
     // for anything still on the general account, as after every new post.
     unawaited(syncPartyAccounts());
@@ -2504,7 +2521,8 @@ class AdminRepo {
   }
 
   Future<void> _writeWithMoney(
-      InvoiceDoc doc, InvoiceMoney money, InvoiceMoneyAnswer answer) async {
+      InvoiceDoc doc, InvoiceMoney money, InvoiceMoneyAnswer answer,
+      {num? paidWhenOpened, InvoiceDoc? opened}) async {
     final moves = answer == InvoiceMoneyAnswer.move;
     final number = money.number;
     final cannot = moves ? money.cannotMove : money.cannotLeave;
@@ -2551,6 +2569,12 @@ class AdminRepo {
           throw StateError(paidChangedMeanwhile(
               number, money.before.paidPkr, live.paidPkr));
         }
+        // The copy as it was opened, and the Paid it was opened with, where
+        // the caller has them: read before the price was corrected, the
+        // invoice given to another account or Paid changed, the copy would
+        // put the old figures back, as it would in a save without a money
+        // question.
+        _checkCopyStands(live, doc, paidWhenOpened, opened: opened);
         // The invoice's own entries may not have become money on account;
         // a voucher applied with Excess Amount may well be one (money an
         // earlier invoice left on the account).
@@ -2937,27 +2961,9 @@ class AdminRepo {
   /// account back. Nothing has been written when this throws.
   Future<void> _checkCopy(InvoiceDoc now, InvoiceDoc doc, num? paidWhenOpened,
       {InvoiceDoc? opened}) async {
-    if (now.status == 'cancelled' && doc.status != 'cancelled') {
-      throw StateError(cancelledMeanwhileText(doc.number));
-    }
-    if (opened != null && now.kind == 'invoice') {
-      if (money2(opened.totalPkr) != money2(now.totalPkr) &&
-          money2(doc.totalPkr) != money2(now.totalPkr)) {
-        throw StateError(
-            priceChangedMeanwhile(doc.number, opened.totalPkr, now.totalPkr));
-      }
-      if (invoiceChangesAccount(opened, now) &&
-          invoiceChangesAccount(doc, now)) {
-        throw StateError(invoiceMovedMeanwhile(now));
-      }
-    }
+    _checkCopyStands(now, doc, paidWhenOpened, opened: opened);
     final stands = money2(now.paidPkr);
     final next = money2(doc.paidPkr);
-    if (paidWhenOpened != null &&
-        money2(paidWhenOpened) != stands &&
-        next != stands) {
-      throw StateError(paidChangedText(doc.number, paidWhenOpened, stands));
-    }
     if (doc.kind != 'invoice') return;
     // An invoice without a saved agent belongs to whoever has its phone or
     // its name. Applied money is looked for whenever the invoice changes
@@ -3000,6 +3006,38 @@ class AdminRepo {
     }
     final error = typedPaidError(now, next, applied: applied, own: own);
     if (error != null) throw StateError(error);
+  }
+
+  /// The part of [_checkCopy] that reads nothing, so a save with a money
+  /// question runs it inside its commit too ([_writeWithMoney]): the copy
+  /// is not written over an invoice cancelled meanwhile, nor, with [opened]
+  /// (the copy as it was opened), over one whose price was corrected or
+  /// that was given to another account since, nor with a Paid that may not
+  /// be typed while Paid changed since [paidWhenOpened]. Nothing has been
+  /// written when this throws.
+  void _checkCopyStands(InvoiceDoc now, InvoiceDoc doc, num? paidWhenOpened,
+      {InvoiceDoc? opened}) {
+    if (now.status == 'cancelled' && doc.status != 'cancelled') {
+      throw StateError(cancelledMeanwhileText(doc.number));
+    }
+    if (opened != null && now.kind == 'invoice') {
+      if (money2(opened.totalPkr) != money2(now.totalPkr) &&
+          money2(doc.totalPkr) != money2(now.totalPkr)) {
+        throw StateError(
+            priceChangedMeanwhile(doc.number, opened.totalPkr, now.totalPkr));
+      }
+      if (invoiceChangesAccount(opened, now) &&
+          invoiceChangesAccount(doc, now)) {
+        throw StateError(invoiceMovedMeanwhile(now));
+      }
+    }
+    final stands = money2(now.paidPkr);
+    final next = money2(doc.paidPkr);
+    if (paidWhenOpened != null &&
+        money2(paidWhenOpened) != stands &&
+        next != stands) {
+      throw StateError(paidChangedText(doc.number, paidWhenOpened, stands));
+    }
   }
 
   /// Plain words for a ledger write the rules refused, so the operator

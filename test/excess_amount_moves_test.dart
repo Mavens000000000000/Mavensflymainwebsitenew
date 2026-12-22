@@ -820,4 +820,177 @@ void main() {
       },
     );
   });
+
+  group('An older copy at the money question and in an approval with a '
+      'money answer', () {
+    /// Another desk corrects the price of invoice [id] to Rs 350,000.
+    Future<void> corrected(String id) async {
+      await repo.saveInvoice(
+        edited(inv(id), {
+          'items': [
+            const InvoiceItem(
+              title: 'Umrah package x 2',
+              unitPkr: 350000,
+            ).toMap(),
+          ],
+        }),
+        existingId: id,
+        paidWhenOpened: inv(id).paidPkr,
+        opened: inv(id),
+      );
+      expect(inv(id).totalPkr, 350000);
+    }
+
+    test('the question refuses a copy opened before the price was '
+        'corrected', () async {
+      final id = await _invoice();
+      await _receive(id, 30000);
+      final opened = inv(id);
+      await corrected(id);
+      await expectLater(
+        repo.moneyOnMovedInvoice(opened, _onParty(opened, _noor)),
+        refusal(priceChangedMeanwhile(kInv, 300000, 350000)),
+      );
+      expect((inv(id).totalPkr, inv(id).agentId), (350000, 'AG1'));
+    });
+
+    test('the money save refuses a copy opened before the price was '
+        'corrected, inside its commit', () async {
+      final id = await _invoice();
+      await _receive(id, 30000);
+      final older = inv(id);
+      await corrected(id);
+      // The question is asked on the invoice as it stands; the copy saved
+      // is the older one.
+      final d = _onParty(older, _noor);
+      final money = (await repo.moneyOnMovedInvoice(inv(id), d))!;
+      await expectLater(
+        repo.saveInvoiceWithMoney(
+          money.invoiceAfter(d, move),
+          money: money,
+          answer: move,
+          paidWhenOpened: 30000,
+          opened: older,
+        ),
+        refusal(priceChangedMeanwhile(kInv, 300000, 350000)),
+      );
+      expect((inv(id).totalPkr, inv(id).agentId), (350000, 'AG1'));
+      expect(live('$kRcp-P30000').single.partyId, 'AG1');
+    });
+
+    testWidgets('sent for approval without the applied part, as the window '
+        'sent it: the Rs 50,000 exchanged for a receipt is refused, and the '
+        'approval is kept', (t) async {
+      await _withRef(t, (ref) async {
+        final id = await _invoice();
+        await _receive(id, 30000);
+        store.docs['finTxns/onacc1'] = onAccount().toMap();
+        await repo.allocateExcessAmount(
+          txn: txn('onacc1'),
+          invoice: inv(id),
+          amountPkr: 50000,
+        );
+        final was = inv(id);
+        expect(was.paidPkr, 80000);
+        final d = edited(_onParty(was, _noor), {'discountPkr': 20000});
+        final money = (await repo.moneyOnMovedInvoice(was, d))!;
+        final payload = {
+          'docId': id,
+          'existingId': id,
+          'doc': money.invoiceAfter(d, move).toMap(),
+          'moneyAnswer': 'move',
+          'moneyPkr': money.totalPkr,
+          'moneyFrom': 'AG1',
+          'paidWhenOpened': was.paidPkr,
+        };
+        // The copy's Paid is the money that goes with the invoice.
+        expect((payload['doc'] as Map)['paidPkr'], 30000);
+        await repo.takeOffExcessAllocation(
+          txn: txn('onacc1'),
+          invoice: inv(id),
+        );
+        await _receive(id, 50000);
+        expect(inv(id).paidPkr, 80000);
+        final server = FakeServer({
+          '/admin/approvals/applied': {'payload': payload},
+        });
+        await server.run(
+          () => expectLater(
+            applyApproved(ref, _approval('discount', payload)),
+            refusal(
+              'The money received on $kInv changed since this was sent for '
+              'approval. Nothing was saved. Open the invoice and save it '
+              'again. Ask for a new approval; this one cannot be used any '
+              'more.',
+            ),
+          ),
+        );
+        expect(
+          server.sent.any((r) => r.$1 == '/admin/approvals/applied'),
+          isFalse,
+        );
+        expect((inv(id).agentId, inv(id).paidPkr, inv(id).discountPkr), (
+          'AG1',
+          80000,
+          0,
+        ));
+        expect(live('$kRcp-P80000').single.partyId, 'AG1');
+      });
+    });
+
+    for (final (what, meanwhile, why) in [
+      (
+        'the invoice went to Sahar Air, money and all',
+        (String id) => _move(id, _sahar, move),
+        (String id) => invoiceMovedMeanwhile(inv(id)),
+      ),
+      (
+        'the price was corrected',
+        corrected,
+        (String id) => priceChangedMeanwhile(kInv, 300000, 350000),
+      ),
+    ]) {
+      testWidgets('sent for approval with the copy as it was opened; '
+          'meanwhile $what: refused, and the approval is kept', (t) async {
+        await _withRef(t, (ref) async {
+          final id = await _invoice();
+          await _receive(id, 30000);
+          final opened = inv(id);
+          final d = _onParty(opened, _noor);
+          final money = (await repo.moneyOnMovedInvoice(opened, d))!;
+          final payload = {
+            'docId': id,
+            'existingId': id,
+            'doc': money.invoiceAfter(d, move).toMap(),
+            'opened': opened.toMap(),
+            'moneyAnswer': 'move',
+            'moneyPkr': money.totalPkr,
+            'moneyFrom': 'AG1',
+            'moneyAppliedPkr': money.allocatedPkr,
+            'paidWhenOpened': opened.paidPkr,
+          };
+          await meanwhile(id);
+          final before = inv(id);
+          final server = FakeServer({
+            '/admin/approvals/applied': {'payload': payload},
+          });
+          await server.run(
+            () => expectLater(
+              applyApproved(ref, _approval('discount', payload)),
+              refusal(
+                '${why(id)} Ask for a new approval; this one cannot be used '
+                'any more.',
+              ),
+            ),
+          );
+          expect(
+            server.sent.any((r) => r.$1 == '/admin/approvals/applied'),
+            isFalse,
+          );
+          expect(inv(id).toMap(), before.toMap());
+          expect(live('$kRcp-P30000').single.partyId, before.agentId);
+        });
+      });
+    }
+  });
 }
