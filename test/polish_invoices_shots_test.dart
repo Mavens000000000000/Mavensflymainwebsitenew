@@ -417,6 +417,7 @@ class _Vault implements DocumentVaultApi {
         'connected': true,
         'canConnect': false,
         'state': 'ok',
+        'pending': 0,
         'account': 'zz.drive@example.test',
         'usage': 2 * 1024 * 1024 * 1024,
         'limit': 15 * 1024 * 1024 * 1024,
@@ -439,7 +440,18 @@ class _Vault implements DocumentVaultApi {
   @override
   Future<({List<DocEvent> events, String next})> auditTrail(
           {String kind = '', String q = '', String before = ''}) async =>
-      (events: <DocEvent>[], next: '');
+      (
+        events: [
+          DocEvent.fromMap({
+            'kind': 'file',
+            'action': 'Downloaded',
+            'refLabel': 'passport-zz0000001.jpg',
+            'byName': 'ZZ Nida Test',
+            'at': '2026-12-20T09:40:00.000Z',
+          }),
+        ],
+        next: ''
+      );
 
   @override
   Future<({List<VaultDoc> versions, List<DocEvent> events})> history(
@@ -933,16 +945,6 @@ void main() {
         await t.pumpWidget(_app(const Scaffold(body: AdminInvoicesSection()),
             overrides: _invoiceOverrides()));
         await _settle(t);
-        // The Status filter's choices read in sentence case, never
-        // the raw status key.
-        final status = find.byType(FilterDropdown<String>).at(1);
-        await t.ensureVisible(status);
-        await t.tap(status);
-        await _settle(t);
-        expect(find.text('Status: Unpaid'), findsOneWidget);
-        expect(find.text('Status: unpaid'), findsNothing);
-        await t.tap(find.text('Status: Any').last);
-        await _settle(t);
         final open = find.byTooltip('Open').evaluate().isNotEmpty
             ? find.byTooltip('Open').first
             : find.text('Open').first;
@@ -974,6 +976,23 @@ void main() {
         expect(number, findsWidgets);
         expect(t.getSize(number.first).height, lessThan(24),
             reason: 'the number broke in two beside a 150 px label');
+        // A line item's price is never broken across lines; on a phone
+        // it sits under the title.
+        final price = find.byKey(const ValueKey(
+            'invoice-line-price-Hotel · ZZ Madinah Palace · 4 nights'));
+        if (price.evaluate().isNotEmpty) {
+          expect(t.getSize(price).height, lessThan(24));
+        }
+        // The Status filter's choices read in sentence case, never the
+        // raw status key (checked last: the picture comes first).
+        await t.tap(find.text('Close'));
+        await _settle(t);
+        final status = find.byType(FilterDropdown<String>).at(1);
+        await t.ensureVisible(status);
+        await t.tap(status);
+        await _settle(t);
+        expect(find.text('Status: Unpaid'), findsOneWidget);
+        expect(find.text('Status: unpaid'), findsNothing);
       });
 
       testWidgets('receipt detail dialog at $width', (t) async {
@@ -999,6 +1018,17 @@ void main() {
         await _shot(t, 'receipt-detail', width);
         _noFaults(t, 'receipt detail $width');
         _expectClose();
+        // The title pill reads RECEIPT like the list, and the icon tools
+        // share lines instead of stacking one per line.
+        expect(
+            find.descendant(
+                of: find.byType(AlertDialog), matching: find.text('RECEIPT')),
+            findsOneWidget);
+        expect(find.text('receipt'), findsNothing);
+        expect(find.byKey(const ValueKey('invoice-detail-tools')),
+            findsOneWidget);
+        expect(find.byKey(const ValueKey('receipt-detail-edit')),
+            findsOneWidget);
       });
 
       testWidgets('invoice editor at $width', (t) async {
@@ -1411,6 +1441,36 @@ void main() {
     });
   });
 
+  group('Shared rows', () {
+    for (final width in const [1280.0, 390.0, 280.0]) {
+      testWidgets('DetailRow lays out inside IntrinsicWidth at $width',
+          (t) async {
+        _size(t, width);
+        await t.pumpWidget(_app(const Scaffold(
+            body: Padding(
+                padding: EdgeInsets.all(16),
+                child: IntrinsicWidth(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  DetailRow('Number', 'MF-INV-20261220-0001'),
+                  DetailRow('Customer name', 'ZZ Ahmed Test'),
+                ]))))));
+        await _settle(t);
+        _noFaults(t, 'DetailRow in IntrinsicWidth $width');
+        final label = t.getTopLeft(find.text('Number'));
+        final value = t.getTopLeft(find.text('MF-INV-20261220-0001'));
+        if (width < 300) {
+          // The smallest phones: the label sits above the value.
+          expect(value.dy, greaterThan(label.dy));
+        } else {
+          // Side by side: 96 px for the label on a phone, 150 on a laptop
+          // and in the desktop quick-view panel.
+          expect(value.dy, label.dy);
+          expect(value.dx - label.dx, width < 420 ? 96 : 150);
+        }
+      });
+    }
+  });
+
   group('Documents', () {
     for (final width in const [1280.0, 390.0]) {
       testWidgets('document library at $width', (t) async {
@@ -1428,6 +1488,23 @@ void main() {
         expect(find.textContaining('ZZ Ahmed Test · ZZ Ahmed Test'),
             findsNothing,
             reason: 'the party is said once on a row');
+        // The file name may take two lines on a phone, one on a laptop.
+        expect(t.widget<Text>(find.text('passport-zz0000001.jpg')).maxLines,
+            width < 640 ? 2 : 1);
+        // The audit trail: on a phone the time, the name and the words
+        // stack; on a laptop they share a line.
+        await t.tap(find.byKey(const ValueKey('doc-trail')));
+        await _settle(t);
+        await _shot(t, 'document-trail', width);
+        _noFaults(t, 'document trail $width');
+        final who = t.getTopLeft(find.text('ZZ Nida Test').first).dy;
+        final what =
+            t.getTopLeft(find.textContaining('Downloaded: passport').first).dy;
+        if (width < 640) {
+          expect(what, greaterThan(who));
+        } else {
+          expect(what, who);
+        }
       });
 
       testWidgets('send by email dialog at $width', (t) async {
@@ -1446,13 +1523,15 @@ void main() {
         await _shot(t, 'send-email', width);
         _noFaults(t, 'send email $width');
         _expectClose();
-        final scroll = t.widget<SingleChildScrollView>(find
+        final scroll = find
             .descendant(
                 of: find.byType(AlertDialog),
                 matching: find.byType(SingleChildScrollView))
-            .first);
-        expect(scroll.padding?.resolve(TextDirection.ltr).top ?? 0,
-            greaterThanOrEqualTo(8),
+            .first;
+        final label = find.text('To *');
+        expect(label, findsOneWidget);
+        expect(t.getTopLeft(label).dy,
+            greaterThanOrEqualTo(t.getTopLeft(scroll).dy),
             reason: 'the To label was clipped by the scroll view');
       });
 
