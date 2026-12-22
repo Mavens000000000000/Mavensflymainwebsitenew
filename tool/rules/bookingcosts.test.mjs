@@ -490,5 +490,46 @@ console.log('\n5. what a bill says of the line it costed');
     JSON.stringify(noted));
 }
 
+console.log('\n6. the cost of a posted entry changed afterwards');
+{
+  const db = memDb();
+  const app = createApp(db, { log, FieldValue, auth: { verifyIdToken: async () => ({ email: 'acc@example.test', email_verified: true }) } });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const call = async (path, body) => {
+    const headers = { Authorization: 'Bearer x', 'Content-Type': 'application/json' };
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}${path}`, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  await db.doc('staff/acc@example.test').set({ name: 'ZZ Test Desk', department: 'accounts', enabled: true, permsConfigured: true,
+    perms: { 'accounts.view': true, 'accounts.post': true, 'accounts.profit': true } });
+  await db.doc('parties/AG1').set({ name: 'Sample Agency', type: 'agent', enabled: true });
+  await db.doc('parties/V1').set({ name: 'Sample Vendor', type: 'vendor', enabled: true });
+  const people = ['One', 'Two', 'Three', 'Four', 'Five'].map((n) => `Test Traveller ${n}`);
+  await call('/admin/posting/import', { service: 'visa', source: 'zz.csv', table: [
+    ['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country'],
+    ...people.map((n, i) => [n, `ZZ200000${i + 1}`, 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'])] });
+  const rows = (await call('/admin/posting/rows?service=visa')).body.rows;
+  const all = (v) => Object.fromEntries(rows.map((x) => [x.id, v]));
+  const posted = await call('/admin/posting/post', { ids: rows.map((x) => x.id), agentId: 'AG1', rates: all(45000), costs: all({ vendorId: 'V1', costPkr: 36000 }) });
+  const N = posted.body.postings[0].invoice;
+  // The row's own place on the invoice, whatever order it was posted in.
+  const at = db.store.get(`invoices/${N}`).items.findIndex((i) => /Three$/.test(i.title)) + 1;
+  const edit = await call('/admin/posting/edit-posted', { id: rows.find((x) => /Three$/.test(x.fields.name)).id, fields: {},
+    cost: { vendorId: 'V1', costPkr: 35000 }, reason: 'the vendor charged less' });
+  const bills = [...db.store.entries()].filter(([k, v]) => k.startsWith('finTxns/') && v.voucher === 'bill').map(([, v]) => v);
+  const made = bills.find((t) => t.refNo.startsWith(`${N}-COST-E`)) || {};
+  check('the new bill names the line it is for, in the words of the first posting', posted.status === 200 && edit.status === 200 && at > 0
+    && made.description === `Cost of invoice ${N} — Line ${at}: Umrah visa — Test Traveller Three — Sample Vendor — `
+      + 'PKR 35000 per person × 1 person = PKR 35000', JSON.stringify([edit.body, made.description]));
+  const row = ((await call('/admin/booking-costs/bills')).body.bills || []).find((x) => x.refNo === made.refNo) || {};
+  check('so the report gives it its own traveller and its own sale, not the whole invoice',
+    row.passengers === 'Test Traveller Three' && row.serviceTitle === 'Umrah visa — Test Traveller Three'
+      && row.sellingPkr === 45000 && row.invoiceTotalPkr === 225000, JSON.stringify(row));
+  const { uncostedInvoices } = require('../../functions/uncosted-reminder.js');
+  const missing = uncostedInvoices([{ id: N, ...db.store.get(`invoices/${N}`) }], bills);
+  check('and Accounts is not asked for that cost a second time', missing.length === 0, JSON.stringify(missing));
+  srv.close();
+}
+
 console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

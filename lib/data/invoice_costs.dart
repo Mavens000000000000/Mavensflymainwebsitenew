@@ -583,7 +583,12 @@ List<InvoiceCostLine> invoiceCostLines(
           t.refNo.endsWith('-REV'))
         t.refNo: t,
   };
-  int n(FinTxn t) => int.tryParse(t.refNo.substring(prefix.length)) ?? 0;
+  // A posted entry whose cost was changed in the Posting Center has a
+  // new bill numbered by its moment, `…-COST-E…`: it comes after the
+  // numbered ones and counts like them.
+  int n(FinTxn t) => t.refNo.startsWith('${prefix}E')
+      ? 1 << 30
+      : int.tryParse(t.refNo.substring(prefix.length)) ?? 0;
   return [
     for (final t in txns)
       if (t.voucher == VoucherType.bill &&
