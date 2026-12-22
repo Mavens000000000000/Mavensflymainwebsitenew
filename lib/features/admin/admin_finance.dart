@@ -1702,9 +1702,15 @@ class _VoucherTile extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                Flexible(child: TypeTag(txn.voucher.label, color)),
+                // Flexible beside a Spacer shared the free width in
+                // halves, so "CUSTOMER RECEIPT" was cut to "CUSTOMER
+                // RECE…" on a phone: the tag has the line, the
+                // amount keeps its width.
+                Expanded(
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TypeTag(txn.voucher.label, color))),
                 const SizedBox(width: 8),
-                const Spacer(),
                 Text(_rs(txn.amountPkr),
                     softWrap: false,
                     style: AppType.h3().copyWith(
