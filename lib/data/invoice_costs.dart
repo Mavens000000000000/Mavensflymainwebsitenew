@@ -1176,10 +1176,11 @@ CostReversal buildCostReversal(FinTxn bill,
         String reason = ''}) =>
     CostReversal(bill, by: by, byApprover: approved, now: now, reason: reason);
 
-/// The entry that takes [bill] back out of the vendor ledger. A bill that
-/// waits for approval counts nowhere, and then its reversal waits with it:
-/// approved by itself it took 240,000 off a vendor who had never been owed
-/// them.
+/// The entry that takes [bill] back out of the vendor ledger. It counts only
+/// beside a bill that counts: approved by itself it took 240,000 off a
+/// vendor who had never been owed them. The writer therefore approves a bill
+/// that still waits together with its reversal, when whoever takes it back
+/// may approve; else both wait.
 class CostReversal extends FinTxn {
   CostReversal(this.bill,
       {required String by,
@@ -1237,6 +1238,7 @@ class CorrectedCost extends FinTxn {
           invoiceId: bill.invoiceId,
           description: bill.description,
           refNo: bill.refNo,
+          replacesRef: replaces.refNo,
           currency: bill.currency,
           fxRate: bill.fxRate,
           amountFx: bill.amountFx,
@@ -1264,7 +1266,8 @@ class CorrectedCost extends FinTxn {
 /// login. Approving an entry does not make it another one, and neither does
 /// the server, which files it under its vendor's sub-head a moment after it
 /// was posted ('ap' becomes 'ap_vendors': functions/party-accounts.js).
-bool sameCostEntry(FinTxn a, FinTxn b) =>
+/// Voiding does, unless [orVoided].
+bool sameCostEntry(FinTxn a, FinTxn b, {bool orVoided = false}) =>
     a.createdBy == b.createdBy &&
     a.date.isAtSameMomentAs(b.date) &&
     a.partyId == b.partyId &&
@@ -1275,7 +1278,7 @@ bool sameCostEntry(FinTxn a, FinTxn b) =>
     money2(a.amountFx) == money2(b.amountFx) &&
     a.fxRate == b.fxRate &&
     a.description == b.description &&
-    a.voided == b.voided;
+    (orVoided || a.voided == b.voided);
 
 /// One account, or two of the payables: the general one and a sub-head.
 bool _sameAccount(String a, String b) =>

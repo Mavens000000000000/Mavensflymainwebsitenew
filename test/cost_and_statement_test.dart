@@ -183,7 +183,8 @@ void main() {
       final bill = cost(2, note: 'Vendor invoice 4412');
       final c = CorrectedCost(bill, replaces: old);
       Map<String, dynamic> stored(FinTxn t) => t.toMap()..remove('createdAt');
-      expect(stored(c), stored(bill), reason: 'nothing of the bill is lost');
+      expect(stored(c), {...stored(bill), 'replacesRef': 'MF-INV-7-COST-1'},
+          reason: 'nothing of the bill is lost');
       expect(c.reversal.refNo, 'MF-INV-7-COST-1-REV');
       expect([c.reversal.createdBy, c.reversal.approved],
           ['acc@example.test', false]);

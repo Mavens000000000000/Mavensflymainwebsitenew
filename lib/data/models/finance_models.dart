@@ -310,6 +310,7 @@ class FinTxn {
     this.invoiceId,
     this.description = '',
     this.refNo = '',
+    this.replacesRef = '',
     this.currency = 'PKR',
     this.fxRate = 1,
     this.amountFx = 0,
@@ -377,6 +378,11 @@ class FinTxn {
 
   final String refNo;
 
+  /// On a vendor cost that corrects another one: the reference of the bill
+  /// whose place it took. '' on every other entry, and on corrections made
+  /// before 22 Dec 2026.
+  final String replacesRef;
+
   /// The currency the DOCUMENT behind this voucher was actually issued
   /// in. 'PKR' on everything the agency raises itself.
   ///
@@ -440,6 +446,7 @@ class FinTxn {
           'invoiceId': invoiceId,
         'description': description,
         'refNo': refNo,
+        if (replacesRef.isNotEmpty) 'replacesRef': replacesRef,
         // Written only when there is something to say. A PKR voucher
         // keeps the shape it has always had, so nothing that reads
         // finTxns has to learn three new keys to stay correct.
@@ -481,6 +488,7 @@ class FinTxn {
         invoiceId: m['invoiceId'] as String?,
         description: m['description'] as String? ?? '',
         refNo: m['refNo'] as String? ?? '',
+        replacesRef: m['replacesRef'] as String? ?? '',
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
         amountFx: (m['amountFx'] as num?) ?? 0,

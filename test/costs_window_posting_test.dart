@@ -611,7 +611,8 @@ void main() {
         await _settle(t);
         for (var press = 0; press < 2; press++) {
           await _say(t);
-          expect(_text(t, 'cost-error'), contains('COST-1-REV is already in'));
+          expect(_text(t, 'cost-error'),
+              contains('COST-1 was changed or taken back meanwhile'));
           expect(_refs(store), ['COST-1', 'COST-1-REV']);
         }
       });
