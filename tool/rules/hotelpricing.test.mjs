@@ -775,6 +775,12 @@ console.log('\n9. one transaction, as the real database runs it');
   check('a stored price that no longer comes to its rupees is only rupees', inv.items[2].qty === 1 && inv.items[2].unitPkr === 5 && !facts(inv.items[2]).Calculation && w.row('c').pricing === null, inv.items[2]);
   r = await postGroup(w.db, group);
   check('the same rows again: nothing is posted, and they are counted as posted already', r.posting === null && r.already === 3 && !r.failed.length && w.docs('invoices').length === 1, r);
+  const { day, today, ...bare } = group;
+  w.put('postingRows/d', stay('Four', { salePkr: 293280 }, { agentId: 'AG1', agentName: 'Test Agent One',
+    ...priced(['perRoomNight', '470'], '78', { roeSource: 'typed', roeDate: TODAY, roeReason: 'Agreed with the agent' }) }));
+  r = await postGroup(w.db, { ...bare, rows: [{ id: 'd', row: w.row('d') }] });
+  check('without the rates of the day it reads them itself: a changed one leaves its record', r.posting?.totalPkr === 293280
+    && same(w.changedRates(), [[r.posting.invoice, 'SAR', '77', '78', 'Agreed with the agent', 'CEO']]) && !differs(w), [r, w.changedRates()]);
   w.close();
 }
 {

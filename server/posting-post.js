@@ -35,7 +35,8 @@
  *                as `sharedDates` in functions/visa-travel.js takes them.
  *                Left out, the dates of a row stay as they are.
  *   day, today   the rates of exchange of the day (`ratesOn` in
- *                functions/posting-roe.js) and its date, "2026-12-22".
+ *                functions/posting-roe.js) and its date, "2026-12-22". Left
+ *                out, they are read here.
  *
  * What comes out: { posting, already, blocked, failed }
  *   posting      { ref, invoice, agent, service, rows, totalPkr, costPkr,
@@ -50,7 +51,8 @@
  *                (`postError`). It does not throw.
  *
  * What it reads: each row once more, whether the invoice number is free (two
- * documents, two questions), and the counters of the two numbers.
+ * documents, two questions), the counters of the two numbers, and the rates of
+ * the day when they are left out.
  * What it writes in the transaction: per row its update and, with a vendor
  * cost, one bill; and three for the whole, the invoice, the sale entry and
  * the activity line. 200 rows with costs are 403 writes, and Firestore takes
@@ -86,22 +88,24 @@ const held = (id, row, reason) =>
  * and side of these [rows].
  */
 async function recordRates(db, rows, { number, day, today, who }) {
-  const found = new Map();
-  for (const { row } of rows) {
+  const notes = rows.flatMap(({ row }) => {
     const cost = row.cost && row.cost.vendorId ? row.cost : {};
-    for (const [document, note] of [[number, sp.pricedAt(row)],
-      [`${number} vendor cost`, hp.priceNote(hp.costPricingFor(row)) || cost.fx]]) {
-      if (!note) continue;
-      const key = `${document}|${note.currency}|${note.rate}`;
-      const one = found.get(key) || { currency: note.currency, roe: note.rate,
-        marks: [], document };
-      one.marks.push(roe.marksOf(note));
-      found.set(key, one);
-    }
+    return [[number, sp.pricedAt(row)], [`${number} vendor cost`,
+      hp.priceNote(hp.costPricingFor(row)) || cost.fx]];
+  }).filter(([, note]) => note);
+  const found = new Map();
+  for (const [document, note] of notes) {
+    const key = `${document}|${note.currency}|${note.rate}`;
+    const one = found.get(key) || { currency: note.currency, roe: note.rate,
+      marks: [], document };
+    one.marks.push(roe.marksOf(note));
+    found.set(key, one);
   }
+  const rates = day || await roe.ratesOn(db,
+    currenciesOf(...notes.map(([, note]) => note)), today);
   for (const one of found.values()) {
     // eslint-disable-next-line no-await-in-loop
-    await roe.record(db, { ...one, day, today, who });
+    await roe.record(db, { ...one, day: rates, today, who });
   }
 }
 
@@ -111,7 +115,7 @@ const asStored = (id, stored) =>
 
 /** See the head of this file. */
 async function postGroup(db, { service, account, rows, asPosted = asStored,
-  who, description = "", notes, dates, day = {}, today = vt.companyToday() }) {
+  who, description = "", notes, dates, day, today = vt.companyToday() }) {
   const s = sp.serviceOf(service);
   const at = new Date().toISOString();
   const col = db.collection("postingRows");
