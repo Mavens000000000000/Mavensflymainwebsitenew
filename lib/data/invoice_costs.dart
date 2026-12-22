@@ -236,22 +236,31 @@ String costedLineWords(InvoiceItem item) {
     return cut == part ? part : cut.replaceFirst(RegExp(r'[\s:]+$'), '');
   }
 
+  // The end of a bracket goes with the passport: "(<name>, passport X)".
+  String closed(String was, String now) {
+    int left(String s) => '('.allMatches(s).length - ')'.allMatches(s).length;
+    return left(now) > left(was) ? '$now)' : now;
+  }
+
   var title = withoutOurRate(item.title)
       .replaceFirstMapped(_visaEntry, (m) => m[1]!);
-  // A name typed together with its passport stands the same way in the
-  // title: "Umrah visa · <name> - ZZ1000001".
+  // What was typed with a name stands the same way in the title: "Umrah
+  // visa · <name> - ZZ1000001".
   for (final typed in _typedNames(item)) {
-    if (_passportTail.hasMatch(typed)) {
-      title = title.replaceAll(typed, _nameIn(typed));
+    final name = _nameIn(typed);
+    if (name.isEmpty ? _passportTail.hasMatch(typed) : name != typed) {
+      title = title.replaceAll(typed, name);
     }
   }
   return [
     for (final part in title.split(' · '))
       if (!hidden(part))
-        [
-          for (final p in part.split(', '))
-            if (!hidden(p)) open(p),
-        ].join(', '),
+        closed(
+            part,
+            [
+              for (final p in part.split(', '))
+                if (!hidden(p)) open(p),
+            ].where((p) => p.isNotEmpty).join(', ')),
   ].where((part) => part.isNotEmpty).join(' · ').trim();
 }
 
@@ -298,6 +307,17 @@ final _passportTail = RegExp(
     r'\b[a-z]{0,3}\d{5,}\b.*$',
     caseSensitive: false);
 
+/// The number of a row in a pasted list: "1. <name>", "2) <name>".
+final _rowNumber = RegExp(r'^\d{1,2}[.)]\s*');
+
+/// A date typed after a name is a birth or an expiry date.
+final _dateTail = RegExp(
+    r'[\s,\-–—(]*(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?'
+    r'\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}'
+    r'|\d{1,2}[\s\-]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)'
+    r'[a-z]*[\s,\-]*\d{2,4})\b.*$',
+    caseSensitive: false);
+
 /// What was typed for each traveller of [item]: one row each (a transport
 /// line keeps all its passengers in one fact), up to the first dot.
 List<String> _typedNames(InvoiceItem item) => [
@@ -309,9 +329,12 @@ List<String> _typedNames(InvoiceItem item) => [
 /// The name in what was typed for a traveller; '' for a passport alone and
 /// for a count ("4 adults").
 String _nameIn(String typed) {
-  final name =
-      typed.toLowerCase().startsWith(RegExp(r'passport\b')) ? '' : typed;
-  final only = name.replaceFirst(_passportTail, '').trim();
+  final name = typed.replaceFirst(_rowNumber, '');
+  if (name.toLowerCase().startsWith(RegExp(r'passport\b'))) return '';
+  final only = name
+      .replaceFirst(_dateTail, '')
+      .replaceFirst(_passportTail, '')
+      .trim();
   return only.startsWith(RegExp(r'\d')) ? '' : only;
 }
 

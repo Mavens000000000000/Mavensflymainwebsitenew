@@ -23,15 +23,16 @@ InvoiceItem _item(String title, [Map<String, String> facts = const {}]) =>
       for (final MapEntry(key: l, value: v) in facts.entries) ItemDetail(l, v),
     ]);
 
-/// The service line of the vendor's statement for a bill of [item].
-String _statementLine(InvoiceItem item) {
+/// The service line of the vendor's statement for a bill of [item], which
+/// stands under the lines [above] on its invoice.
+String _statementLine(InvoiceItem item, [List<InvoiceItem> above = const []]) {
   final inv = InvoiceDoc(
       id: 'inv1',
       number: 'MF-INV-1',
       customerName: 'Sample Agency',
       phone: '',
       dept: 'visas',
-      items: [item]);
+      items: [...above, item]);
   final bill = buildCostBill(
       invoice: inv,
       n: 1,
@@ -42,14 +43,14 @@ String _statementLine(InvoiceItem item) {
       by: 'acc@example.test',
       approved: true,
       now: DateTime(2026, 12, 22),
-      note: costLineTag(0, item.title));
+      note: costLineTag(above.length, item.title));
   expect(bill.voucher, VoucherType.bill);
   return costStatementDetails(bill, [inv])[1];
 }
 
 void main() {
   test('the table has the lines of every writer', () {
-    expect(_cases.length, greaterThanOrEqualTo(18));
+    expect(_cases.length, greaterThanOrEqualTo(29));
   });
 
   for (final c in _cases) {
@@ -57,7 +58,13 @@ void main() {
       final item = InvoiceItem.fromMap(c);
       final clean = c['clean'] as String;
       final names = [for (final n in c['names'] as List) '$n'];
-      expect(costedLineWords(item), clean);
+      final above = [
+        for (final m in c['above'] as List? ?? const [])
+          InvoiceItem.fromMap(m as Map<String, dynamic>),
+      ];
+      // A line's facts may stand on the line above it: the statement finds
+      // them, the words of the line alone cannot.
+      if (above.isEmpty) expect(costedLineWords(item), clean);
       expect(passengerNamesOnLine(item), names);
       // The statement keeps its form: heading, a long dash, the next two
       // parts, then the names not already said.
@@ -67,7 +74,7 @@ void main() {
         if (rest.isNotEmpty) rest.take(2).join(' · '),
       ].join(' — ');
       expect(
-          _statementLine(item),
+          _statementLine(item, above),
           [
             said,
             if (names.any((n) => !said.contains(n)))

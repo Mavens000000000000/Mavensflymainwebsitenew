@@ -335,17 +335,52 @@ const billStatus = (t, allocated, reversed = false) =>
 const PRIVATE_LABEL = /passport|national|birth|expiry|gender|dob|cnic/i;
 const PRIVATE_PART = /^(passport|gender|dob|date of birth|nationality|cnic)\b/i;
 const PASSPORT_LIKE = /^[a-z]{1,3}\d{5,}$/i;
+// A passport typed inside a part: "Name - X", "Name (Passport no. X)". One
+// letter and five digits is a PNR.
+const PASSPORT_INSIDE = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*[a-z]{0,3}\d{5,}|\b[a-z]\d{6,}|\b[a-z]{2,3}\d{5,})\b\)?/gi;
+// The Posting Center's visa entry when its facts are gone: "Visa: name,
+// passport, nationality, expiry".
+const VISA_ENTRY = /^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b/i;
 const OUR_RATE = /\s*@\s*[A-Z]{3}\s*[\d,.]+(?:\/night)?/g;
 const PERSON_LABEL = /traveller|passenger|pilgrim|guest/i;
+// The number of a row in a pasted list: "1. Name", "2) Name".
+const ROW_NUMBER = /^\d{1,2}[.)]\s*/;
 // A passport typed after a name in any form: "Name - X", "Name (X)",
 // "Name, Passport No: X".
 const NAME_TAIL = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?\b[A-Za-z]{0,3}\d{5,}\b.*$/i;
+// A date typed after a name is a birth or an expiry date.
+const DATE_TAIL = /[\s,\-–—(]*(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[\s\-]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,\-]*\d{2,4})\b.*$/i;
 
 /** The facts of a line as [label, value]; they are stored as {l, v}. */
 const factsOf = (item) => {
   const list = (item || {}).details;
   return (Array.isArray(list) ? list : []).filter(Boolean)
     .map((x) => [String(x.l ?? x.label ?? ""), String(x.v ?? x.value ?? "")]);
+};
+
+/** The facts behind line [i]. A service priced by age is one line for the
+ * adults and one for the children, and only the first carries the facts. */
+const factsBehind = (items, i) => {
+  const sold = (x) => String((x || {}).title || "")
+    .split(" · ").slice(0, 2).join(" · ");
+  for (let k = i; k >= 0 && sold(items[k]) === sold(items[i]); k--) {
+    if (factsOf(items[k]).length) return items[k].details;
+  }
+  return [];
+};
+
+/** What was typed for each traveller: one row each, up to the first dot. */
+const typedNames = (item) => factsOf(item)
+  .filter(([l]) => PERSON_LABEL.test(l) || /^name$/i.test(l.trim()))
+  .flatMap(([, v]) => v.split("\n")).map((row) => row.split(" · ")[0].trim());
+
+/** The name in what was typed for a traveller; "" for a passport alone and
+ * for a count ("2", "4 adults"). */
+const nameIn = (typed) => {
+  const name = typed.replace(ROW_NUMBER, "");
+  if (/^passport\b/i.test(name)) return "";
+  const s = name.replace(DATE_TAIL, "").replace(NAME_TAIL, "").trim();
+  return /^\d/.test(s) ? "" : s;
 };
 
 /** The title of a sold line, without its private parts and our rate. */
@@ -356,25 +391,34 @@ function costedWords(item) {
     const t = part.trim().toLowerCase();
     return !t || known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
   };
-  return String((item || {}).title || "").replace(OUR_RATE, "")
-    .split(" · ").filter((p) => !secret(p))
-    .map((p) => p.split(", ").filter((c) => !secret(c)).join(", "))
-    .join(" · ").trim();
+  const open = (part) => {
+    const cut = part.replace(PASSPORT_INSIDE, "");
+    return cut === part ? part : cut.replace(/[\s:]+$/, "");
+  };
+  // The end of a bracket goes with the passport: "(Name, passport X)".
+  const closed = (was, now) => {
+    const left = (s) => s.split("(").length - s.split(")").length;
+    return left(now) > left(was) ? `${now})` : now;
+  };
+  let title = String((item || {}).title || "").replace(OUR_RATE, "")
+    .replace(VISA_ENTRY, "$1");
+  // What was typed with a name stands the same way in the title.
+  for (const typed of typedNames(item)) {
+    const name = nameIn(typed);
+    if (name ? name !== typed : NAME_TAIL.test(typed)) {
+      title = title.replaceAll(typed, () => name);
+    }
+  }
+  return title.split(" · ").filter((p) => !secret(p))
+    .map((p) => closed(p, p.split(", ").filter((c) => !secret(c))
+      .map(open).filter(Boolean).join(", ")))
+    .filter(Boolean).join(" · ").trim();
 }
 
 /** The travellers a sold line names. A fact is written "Name · Passport
- * X · Gender", one person to a row; a count ("2", "4 adults") is nobody. */
-function costedNames(item) {
-  const name = (row) => {
-    const first = row.split(" · ")[0].trim();
-    if (/^passport\b/i.test(first)) return "";
-    const s = first.replace(NAME_TAIL, "").trim();
-    return /^\d/.test(s) ? "" : s;
-  };
-  return [...new Set(factsOf(item)
-    .filter(([l]) => PERSON_LABEL.test(l) || /^name$/i.test(l.trim()))
-    .flatMap(([, v]) => v.split("\n")).map(name).filter(Boolean))];
-}
+ * X · Gender", one person to a row. */
+const costedNames = (item) =>
+  [...new Set(typedNames(item).map(nameIn).filter(Boolean))];
 
 /** A cost bill's own text with the invoice line's words in it cleaned the
  * same way: they follow "Line N: ", or stand before the vendor's name on
@@ -382,10 +426,10 @@ function costedNames(item) {
  * a clerk's note stay as written. */
 function billWords(t, invoice, vendorName) {
   const items = Array.isArray((invoice || {}).items) ? invoice.items : [];
-  const item = items[lineOfBill(t, items)];
+  const at = lineOfBill(t, items);
   // A bill that names no line may be for any: every private fact counts.
-  const details = (item ? [item] : items)
-    .flatMap((x) => factsOf(x).map(([l, v]) => ({ l, v })));
+  const details = items[at] ? factsBehind(items, at)
+    : items.flatMap((x) => factsOf(x).map(([l, v]) => ({ l, v })));
   const parts = String(t.description || "").split(" — ");
   const vendorAt = parts.indexOf(vendorName);
   return parts.map((part, i) => {
@@ -420,7 +464,8 @@ function invoiceFacts(t, invoices) {
     // The line as it stands now, from 1; 0 for the whole invoice. The
     // report's total counts each line's sale once by it.
     line: item ? i + 1 : 0,
-    serviceTitle: item ? costedWords(item) : "",
+    serviceTitle: item ? costedWords({ title: item.title,
+      details: factsBehind(items, i) }) : "",
     passengers: item ? costedNames(item).join(", ") : "" };
 }
 

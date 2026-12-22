@@ -451,13 +451,15 @@ console.log('\n5. what a bill says of the line it costed');
     amountPkr: 36190, currency: 'SAR', amountFx: 470, fxRate: 77, date: '2026-12-22', approved: true, voided: false, description, ...extra });
   for (const [n, c] of table.entries()) {
     const N = `INV-T${n}`;
+    const above = c.above || [];
+    const line = `Line ${above.length + 1}`;
     await db.doc(`invoices/${N}`).set({ number: N, customerName: 'Sample Agency', partyType: 'b2b',
-      items: [{ title: c.title, qty: 1, unitPkr: 45000, details: c.details }] });
+      items: [...above, c].map((x) => ({ title: x.title, qty: 1, unitPkr: 45000, details: x.details })) });
     // The three texts a cost bill has: from the console, from a posting,
     // and from a posted entry edited before 22 December (no line number).
-    await put(`${N}-COST-1`, `Cost of invoice ${N} — Visa — Sample Vendor — Line 1: ${c.title} — `
+    await put(`${N}-COST-1`, `Cost of invoice ${N} — Visa — Sample Vendor — ${line}: ${c.title} — `
       + 'SAR 470 per person × 1 person = SAR 470 at 77 = PKR 36,190');
-    await put(`${N}-COST-2`, `Cost of invoice ${N} — Line 1: ${c.title} — Sample Vendor — `
+    await put(`${N}-COST-2`, `Cost of invoice ${N} — ${line}: ${c.title} — Sample Vendor — `
       + 'PKR 36190 per person × 1 person = PKR 36190 — Bill B-9');
     await put(`${N}-COST-Emx1`, `Cost of invoice ${N} — ${c.title} — Sample Vendor — `
       + 'PKR 36190 per person × 1 person = PKR 36190');
@@ -467,9 +469,9 @@ console.log('\n5. what a bill says of the line it costed');
   const caseOf = (r) => table[Number(/INV-T(\d+)-/.exec(r.refNo)[1])];
   const wrong = tagged.filter((r) => r.serviceTitle !== caseOf(r).clean || r.passengers !== caseOf(r).names.join(', '));
   check(`service and passengers are the words of the shared table, all ${table.length} rows`,
-    table.length >= 18 && tagged.length === table.length * 2 && !wrong.length,
-    wrong.slice(0, 4).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
-  const secret = /ZZ1\d{6}|Pakistani|2031-02-02|1990-01-31|35202-|@ (SAR|PKR)/;
+    table.length >= 29 && tagged.length === table.length * 2 && !wrong.length,
+    wrong.slice(0, 40).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
+  const secret = /ZZ1\d{6}|Pakistani|2031-02-02|1990|35202-|@ (SAR|PKR)/;
   const leaks = rows.filter((r) => secret.test(JSON.stringify(r)));
   check('no passport, birth date, nationality, CNIC or selling rate in any field of any row, the bill\'s own text included',
     !leaks.length, leaks.slice(0, 4).map((r) => `${r.refNo}: ${r.description}`).join('\n        '));

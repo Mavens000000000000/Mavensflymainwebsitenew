@@ -1,5 +1,5 @@
 {
- "about": "What a vendor may read of a costed invoice line. One table for the two places that build it: lib/data/invoice_costs.dart (vendor statement) and functions/booking-costs.js (Vendor bills sheet, Costing report). No passport, birth date, nationality, gender, CNIC, and never our own selling rate (@ SAR n). A test on each side reads this file, so the two cannot drift apart.",
+ "about": "What a vendor may read of a costed invoice line. One table for the two places that build it: lib/data/invoice_costs.dart (vendor statement) and functions/booking-costs.js (Vendor bills sheet, Costing report). No passport, birth date, nationality, gender, CNIC, and never our own selling rate (@ SAR n). `above` are the lines that stand above it on the invoice. A test on each side reads this file, so the two cannot drift apart.",
  "cases": [
   {
    "about": "Add travellers and Bill travellers",
@@ -401,6 +401,183 @@
    "title": "Umrah Visa",
    "details": [],
    "clean": "Umrah Visa",
+   "names": []
+  },
+  {
+   "about": "A name typed with its passport, in the title and in the facts",
+   "title": "Umrah visa · Test Traveller One - ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One - ZZ1000001"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "The same line without its facts, the passport in brackets",
+   "title": "Umrah visa · Test Traveller One (Passport no. ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Posting Center, Add entry, Visa, the facts dropped by the invoice editor",
+   "title": "Visa: Test Traveller Two, ZZ1000002, Pakistani, 2031-02-02",
+   "details": [],
+   "clean": "Visa: Test Traveller Two",
+   "names": []
+  },
+  {
+   "about": "Posting Center, import, Visa",
+   "title": "Umrah visa — Test Traveller Three",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller Three"
+    },
+    {
+     "l": "Passport number",
+     "v": "ZZ1000003"
+    },
+    {
+     "l": "Nationality",
+     "v": "Pakistani"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-02-02"
+    },
+    {
+     "l": "Visa type",
+     "v": "Umrah"
+    },
+    {
+     "l": "Visa country",
+     "v": "Saudi Arabia"
+    }
+   ],
+   "clean": "Umrah visa — Test Traveller Three",
+   "names": [
+    "Test Traveller Three"
+   ]
+  },
+  {
+   "about": "Typed by hand with a passport in it",
+   "title": "Umrah visa Test Traveller One ZZ1000001 18 days",
+   "details": [],
+   "clean": "Umrah visa Test Traveller One 18 days",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the passport in one bracket with the name",
+   "title": "Umrah visa (Test Traveller One, passport ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa (Test Traveller One)",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the passport alone in brackets after a comma",
+   "title": "Umrah visa · Test Traveller One, (ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "A PNR is no passport",
+   "title": "Air ticket · Test Traveller One · PNR X12345",
+   "details": [],
+   "clean": "Air ticket · Test Traveller One · PNR X12345",
+   "names": []
+  },
+  {
+   "about": "Names pasted as a numbered list",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller names",
+     "v": "1. Test Traveller One - ZZ1000001\n2) Test Traveller Two ZZ1000002\n3.Test Traveller Three\n4 adults"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three"
+   ]
+  },
+  {
+   "about": "A birth date typed after a name",
+   "title": "Umrah visa · Test Traveller One, 1990-01-31, ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One, 1990-01-31, ZZ1000001"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two 31/01/1990 ZZ1000002"
+    },
+    {
+     "l": "Traveller 3",
+     "v": "Test Traveller Three DOB 31-Jan-1990"
+    },
+    {
+     "l": "Traveller 4",
+     "v": "Test Traveller Four (date of birth: 31 January 1990)"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three",
+    "Test Traveller Four"
+   ]
+  },
+  {
+   "about": "Booking, visa priced by age: the child's line, its facts on the adults' line above",
+   "above": [
+    {
+     "title": "Visa · Umrah visa, Saudi Arabia, Pakistani · 10 Jan 2027 · 2 adults (per adult)",
+     "details": [
+      {
+       "l": "Visa type",
+       "v": "Umrah visa"
+      },
+      {
+       "l": "Visa country",
+       "v": "Saudi Arabia"
+      },
+      {
+       "l": "Nationality",
+       "v": "Pakistani"
+      },
+      {
+       "l": "Passport number",
+       "v": "ZZ1000004"
+      },
+      {
+       "l": "Submitted",
+       "v": "10 Jan 2027"
+      },
+      {
+       "l": "Travellers",
+       "v": "2 adults, 1 child (3 in all)"
+      },
+      {
+       "l": "Traveller 1",
+       "v": "Test Traveller Four · Passport ZZ1000004 · Male"
+      }
+     ]
+    }
+   ],
+   "title": "Visa · Umrah visa, Saudi Arabia, Pakistani · 10 Jan 2027 · 1 child (per child)",
+   "details": [],
+   "clean": "Visa · Umrah visa, Saudi Arabia · 10 Jan 2027 · 1 child (per child)",
    "names": []
   }
  ]
