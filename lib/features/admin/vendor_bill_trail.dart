@@ -13,6 +13,7 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
 import '../../data/booking_costs.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show costLineIndexOf;
 import 'admin_finance.dart' show showVoucherDetail;
 import 'booking_detail.dart';
 import 'widgets/admin_ui.dart';
@@ -31,6 +32,37 @@ Future<void> showVendorBillTrail(
     onlyOpen: onlyOpen,
   ),
 );
+
+/// What was sold behind [bills], every sale once, before the invoice's
+/// discount. A bill carries the whole sale of the invoice line it was
+/// entered for, so a package bought from three vendors shows its sale on
+/// three bills; added up, one sale of 500,000 read 1,500,000. A bill
+/// that names no line of its invoice carries the invoice total, which
+/// holds every line already.
+num sellingOnce(Iterable<VendorBill> bills) {
+  final whole = <String, num>{};
+  final lines = <String, Map<int, num>>{};
+  for (final v in bills) {
+    final line = costLineIndexOf(v.description);
+    final total = v.invoiceTotalPkr;
+    if (line == null || (total > 0 && v.sellingPkr >= total)) {
+      whole[v.invoiceNumber] = total > 0 ? total : v.sellingPkr;
+    } else {
+      (lines[v.invoiceNumber] ??= {})[line] = v.sellingPkr;
+    }
+  }
+  num sum(Iterable<num> xs) => xs.fold<num>(0, (s, x) => s + x);
+  return sum(whole.values) +
+      sum([
+        for (final e in lines.entries)
+          if (!whole.containsKey(e.key)) sum(e.value.values),
+      ]);
+}
+
+/// Stands in the Total row of the Excel and the PDF, in the Service
+/// column, which is wide and empty there: the rows above repeat a sale
+/// for each of its bills, so the column does not add up to its total.
+const kSellingTotalNote = 'Selling: each sale once, before discount';
 
 class VendorBillTrailDialog extends ConsumerStatefulWidget {
   const VendorBillTrailDialog({
@@ -280,8 +312,8 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
             ],
           [
             'Total', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
-            '', '', '', '', '', '',
+            '${sellingOnce(rows)}',
+            '', profit ? kSellingTotalNote : '', '', '', '', '',
             '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
             '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
             '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
