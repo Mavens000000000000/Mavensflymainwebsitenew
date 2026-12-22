@@ -3912,9 +3912,13 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                       // 390px row, so the name was drawn one letter per
                       // line and the Supplies chips were crushed. On a
                       // phone they take a line of their own under the
-                      // name; a desktop keeps them on the right.
+                      // name; a desktop keeps them on the right. A vendor
+                      // row carries the Statement button too, so it folds
+                      // under 720 (the General Ledger's cut): at 600 the
+                      // desktop row left the name 80px.
                       final phoneRow = !kMobileBefore &&
-                          MediaQuery.sizeOf(context).width < 600;
+                          MediaQuery.sizeOf(context).width <
+                              (_type == 'vendor' ? 720 : 600);
                       final money = bookOnly || accountOnly
                           ? null
                           : Column(
