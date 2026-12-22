@@ -228,6 +228,12 @@ fs.rmSync(SIZES, { force: true });
 r = restore(many, NEW);
 const sizes = fs.readFileSync(SIZES, 'utf8').trim().split('\n').map(Number);
 check(`60 attachments of 700 KB go back in requests under 8 MB (the largest ${(Math.max(...sizes) / 1e6).toFixed(1)} MB)`, r.code === 0 && Math.max(...sizes) < 8e6 && sizes.reduce((a, b) => a + b, 0) > 42e6 && (await fresh.collectionGroup('files').count().get()).data().count === 60, `${r.out}${sizes}`);
+// An editor on Windows ends every line in its own way. Such a file must
+// still be read line by line, or a large one does not fit in the memory.
+const windows = path.join(dir, 'windows.json');
+fs.writeFileSync(windows, `${fs.readFileSync(many, 'utf8').replaceAll('\n', '\r\n')}\r\n`);
+r = run([windows], { NODE_OPTIONS: '--max-old-space-size=64' });
+check('a large file that an editor on Windows has saved is checked with 64 MB of memory', r.code === 0 && /whole, 60 records/.test(r.out), r.out.slice(0, 300));
 const twice = fileOf('twice.json', { invoices: [['I1', { n: 1 }], ['I2', { n: 1 }], ['I1', { n: 2 }]] });
 await clearEmulator(NEW);
 r = restore(twice, NEW);

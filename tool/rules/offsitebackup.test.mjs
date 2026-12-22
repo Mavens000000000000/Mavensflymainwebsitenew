@@ -395,8 +395,13 @@ console.log('\n11. the server\'s own folder as well');
   const dir = path.join(os.tmpdir(), 'backups');
   process.env.BACKUP_DIR = dir;
   c.metered.reads = 0;
+  let early = [];
+  const { open: opens } = c.drive;
+  c.drive.open = async (up) => { early = fs.readdirSync(dir); return opens(up); };
   r = await c.run({ now: T0 });
+  c.drive.open = opens;
   const file = path.join(dir, r.name);
+  check('the server has its copy before the upload begins: a release in the middle of that does not cost it', early.join() === r.name, early.join());
   check('one reading, one file, both places', r.ok === true && c.metered.reads < 260 && fs.readFileSync(file).equals(c.copies()[0].bytes), `${c.metered.reads} reads`);
   check('the folder is closed to other users, 700, and its files are, 600', (fs.statSync(dir).mode & 0o777) === 0o700 && (fs.statSync(file).mode & 0o777) === 0o600);
   c.folder().shared = true;
@@ -480,9 +485,10 @@ console.log('\n12. a disk without room');
   delete process.env.BACKUP_DIR;
 
   const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
-  const lines = { ...x.db, collectionGroup: () => { throw new Error('14 UNAVAILABLE'); } };
-  const why = await require('../../functions/backup-file.js').packBackup(lines, bare).catch((e) => e);
-  check('a reading that breaks off leaves no half file behind', /UNAVAILABLE/.test(why.message) && fs.readdirSync(bare).length === 0, fs.readdirSync(bare).join());
+  let half = [];
+  const breaks = { orderBy: () => breaks, limit: () => breaks, get: async () => { await new Promise((ok) => { setTimeout(ok, 100); }); half = fs.readdirSync(bare); throw new Error('14 UNAVAILABLE'); } };
+  const why = await require('../../functions/backup-file.js').packBackup({ ...x.db, collectionGroup: () => breaks }, bare).catch((e) => e);
+  check('a reading that breaks off leaves no half file behind', /UNAVAILABLE/.test(why.message) && half.length === 1 && half[0].endsWith('.part') && fs.readdirSync(bare).length === 0, `${half} ${fs.readdirSync(bare)}`);
 }
 
 console.log('\n13. what the CEO is told');
@@ -566,7 +572,7 @@ console.log('\n14. the schedule really makes the copy');
   check('the server hands the schedule the copy', /startCrons\(db, \{[^}]*driveBackup: \(\) => app\.locals\.driveBackup\(\)/.test(read('server/index.js')));
 }
 
-const waited = await patience;
+const waited = await Promise.race([patience, new Promise((ok) => { setTimeout(ok, began + 20000 - Date.now(), Infinity); })]);
 check('the screen waits ten seconds for Google, not longer', waited > 9000 && waited < 20000, `${waited} ms`);
 
 fs.rmSync(process.env.TMPDIR, { recursive: true, force: true });
