@@ -50,7 +50,9 @@ import 'package:mavensfly/features/admin/vendor_pipeline_dialogs.dart';
 import 'package:mavensfly/features/admin/vendor_spend_report.dart';
 import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 
+import 'support/console_look.dart';
 import 'support/made_up_bills.dart';
+import 'support/made_up_days.dart';
 import 'support/test_output.dart';
 
 // ── Which pictures these are ────────────────────────────────────────────
@@ -134,7 +136,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 'b1',
       voucher: VoucherType.bill,
-      date: DateTime(2026, 12, 19),
+      date: madeUpDay(-3),
       debitAccountId: 'cost_hotels',
       creditAccountId: kAccountsPayableId,
       amountPkr: 108570,
@@ -150,7 +152,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 'p1',
       voucher: VoucherType.payment,
-      date: DateTime(2026, 12, 20),
+      date: madeUpDay(-2),
       debitAccountId: kAccountsPayableId,
       creditAccountId: 'bank_zz',
       amountPkr: 50000,
@@ -161,7 +163,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 's1',
       voucher: VoucherType.sale,
-      date: DateTime(2026, 12, 19),
+      date: madeUpDay(-3),
       debitAccountId: kAccountsReceivableId,
       creditAccountId: 'sales_hotels',
       amountPkr: 150000,
@@ -182,7 +184,7 @@ final _inv1 = InvoiceDoc(
       InvoiceItem(title: 'Hotel Makkah · 3 nights quad', unitPkr: 100000),
       InvoiceItem(title: 'Umrah visa', unitPkr: 50000),
     ],
-    createdAt: DateTime(2026, 12, 19));
+    createdAt: madeUpDay(-3));
 final _inv2 = InvoiceDoc(
     id: 'i2',
     number: 'MF-INV-261218-0002',
@@ -192,7 +194,7 @@ final _inv2 = InvoiceDoc(
     items: const [
       InvoiceItem(title: 'LHE-JED return · Saudia', qty: 2, unitPkr: 95000),
     ],
-    createdAt: DateTime(2026, 12, 18));
+    createdAt: madeUpDay(-4));
 final _invoices = [_inv1, _inv2];
 
 // ── Bookings ────────────────────────────────────────────────────────────
@@ -241,7 +243,7 @@ class _RatesApi implements ServiceRatesApi {
   @override
   Future<RateSheet> sheet(String kind) async => RateSheet.fromMap({
         'canEdit': true,
-        'today': '2026-12-22',
+        'today': madeUpDate(0),
         'fields': [
           {'key': 'name', 'label': 'Hotel Name', 'type': 'text', 'required': true},
           {'key': 'city', 'label': 'City', 'type': 'text', 'required': true},
@@ -261,8 +263,8 @@ class _RatesApi implements ServiceRatesApi {
                   'roomType': 'Quad', 'basis': 'Per room per night',
                   'b2cAdult': 450, 'b2bAdult': 380, 'costAdult': 330,
                   'currency': 'SAR', 'standing': 'Current',
-                  'validTo': '2027-02-28',
-                  'rateUpdatedAt': '2026-12-12T05:00:00.000Z',
+                  'validTo': madeUpDate(68),
+                  'rateUpdatedAt': madeUpStamp(-10, 5),
                   'updatedByName': 'ZZ Owner',
                 },
                 {
@@ -270,7 +272,7 @@ class _RatesApi implements ServiceRatesApi {
                   'roomType': 'Triple', 'basis': 'Per person per night',
                   'b2cAdult': 220, 'b2bAdult': 190, 'costAdult': 160,
                   'currency': 'SAR', 'standing': 'Expired',
-                  'validTo': '2026-11-30',
+                  'validTo': madeUpDate(-22),
                 },
               ],
         'imports': const [],
@@ -303,22 +305,22 @@ CatalogueItem _item(String id, String category, String name,
         postedBy: 'ZZ Rate Desk',
         publishedBy: 'ZZ Owner',
         sourceDept: 'operations',
-        publishedAt: '2026-12-10T08:00:00Z',
+        publishedAt: madeUpStamp(-12, 8),
         content: RateContent(
             category: category,
             name: name,
             destination: destination,
             description: 'A made-up service for the console pictures.',
             rates: rates,
-            validFrom: '2026-12-01',
-            validTo: '2027-02-28',
+            validFrom: madeUpDate(-21),
+            validTo: madeUpDate(68),
             inclusions: const ['Breakfast', 'Airport transfer'],
             exclusions: const ['Visa fee']));
 
 class _CatalogueApi implements CatalogueApi {
   @override
   Future<Catalogue> load() async => Catalogue(
-        today: '2026-12-22',
+        today: madeUpDate(0),
         can: const {'rates.view': true, 'rates.add': true},
         items: [
           _item('a', 'makkahHotels', 'ZZ Makkah Towers Hotel',
@@ -423,6 +425,7 @@ Future<void> _pump(WidgetTester t, double w, Widget body,
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: rootMessengerKey,
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        builder: consoleLookBuilder,
         home: Scaffold(
             body: Row(children: [
           SizedBox(width: menu),
@@ -548,7 +551,7 @@ void main() {
                   voucher: type == 'vendor'
                       ? VoucherType.bill
                       : VoucherType.sale,
-                  date: DateTime(2026, 12, 19),
+                  date: madeUpDay(-3),
                   debitAccountId:
                       type == 'vendor' ? 'cost_hotels' : kAccountsReceivableId,
                   creditAccountId:
@@ -592,7 +595,7 @@ void main() {
       FinTxn(
           id: 'b9',
           voucher: VoucherType.bill,
-          date: DateTime(2026, 12, 19),
+          date: madeUpDay(-3),
           debitAccountId: 'cost_hotels',
           creditAccountId: kAccountsPayableId,
           amountPkr: 12345678.5,
@@ -602,7 +605,7 @@ void main() {
       FinTxn(
           id: 'r9',
           voucher: VoucherType.receipt,
-          date: DateTime(2026, 12, 19),
+          date: madeUpDay(-3),
           debitAccountId: 'bank_zz',
           creditAccountId: kAccountsReceivableId,
           amountPkr: 100000,

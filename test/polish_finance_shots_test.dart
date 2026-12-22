@@ -32,6 +32,8 @@ import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/general_ledger.dart';
 import 'package:mavensfly/features/admin/reports_hub.dart';
 
+import 'support/console_look.dart';
+import 'support/made_up_days.dart';
 import 'support/test_output.dart';
 
 // ── Made-up books ───────────────────────────────────────────────────────
@@ -116,7 +118,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't1',
       voucher: VoucherType.sale,
-      date: DateTime(2026, 12, 18),
+      date: madeUpDay(-4),
       debitAccountId: kAccountsReceivableId,
       creditAccountId: 'sales_visas',
       amountPkr: 215730,
@@ -126,11 +128,11 @@ final _txns = <FinTxn>[
       refNo: 'MF-INV-20261218-0001',
       description: _longNarration,
       createdBy: 'ceo@example.test',
-      createdAt: DateTime(2026, 12, 18)),
+      createdAt: madeUpDay(-4)),
   FinTxn(
       id: 't2',
       voucher: VoucherType.receipt,
-      date: DateTime(2026, 12, 19),
+      date: madeUpDay(-3),
       debitAccountId: 'bank_main',
       creditAccountId: kAccountsReceivableId,
       amountPkr: 100000,
@@ -142,7 +144,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't3',
       voucher: VoucherType.bill,
-      date: DateTime(2026, 12, 19),
+      date: madeUpDay(-3),
       debitAccountId: 'cost_visas',
       creditAccountId: 'payable_vendors',
       amountPkr: 73150,
@@ -162,7 +164,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't4',
       voucher: VoucherType.payment,
-      date: DateTime(2026, 12, 20),
+      date: madeUpDay(-2),
       debitAccountId: 'payable_vendors',
       creditAccountId: 'bank_main',
       amountPkr: 50000,
@@ -173,7 +175,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't5',
       voucher: VoucherType.transfer,
-      date: DateTime(2026, 12, 20),
+      date: madeUpDay(-2),
       debitAccountId: kCashId,
       creditAccountId: 'bank_main',
       amountPkr: 30000,
@@ -183,7 +185,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't6',
       voucher: VoucherType.journal,
-      date: DateTime(2026, 12, 21),
+      date: madeUpDay(-1),
       debitAccountId: 'rent',
       creditAccountId: kCashId,
       amountPkr: 45000,
@@ -193,7 +195,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't7',
       voucher: VoucherType.sale,
-      date: DateTime(2026, 12, 21),
+      date: madeUpDay(-1),
       debitAccountId: kAccountsReceivableId,
       creditAccountId: 'sales_visas',
       amountPkr: 37730,
@@ -205,7 +207,7 @@ final _txns = <FinTxn>[
   FinTxn(
       id: 't8',
       voucher: VoucherType.journal,
-      date: DateTime(2026, 12, 21),
+      date: madeUpDay(-1),
       debitAccountId: 'payable_vendors',
       creditAccountId: 'cost_visas',
       amountPkr: 73150,
@@ -241,7 +243,7 @@ final _invoice = InvoiceDoc(
   email: 'noor@example.test',
   notes: 'Visa files received',
   createdBy: 'ceo@example.test',
-  createdAt: DateTime(2026, 12, 18),
+  createdAt: madeUpDay(-4),
 );
 
 final _pricing = <String, dynamic>{
@@ -356,6 +358,7 @@ Widget _scope(Widget home, List<FinTxn> txns, List<FinAccount> accounts) =>
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          builder: consoleLookBuilder,
           home: Scaffold(body: home),
         ),
       ),
@@ -437,7 +440,7 @@ void main() {
         FinTxn(
             id: 'm$i',
             voucher: VoucherType.sale,
-            date: DateTime(2026, 1, 1).add(Duration(days: i)),
+            date: madeUpDay(-355).add(Duration(days: i)),
             debitAccountId: kAccountsReceivableId,
             creditAccountId: 'sales_visas',
             amountPkr: 1000000 + i,
