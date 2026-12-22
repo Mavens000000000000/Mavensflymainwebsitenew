@@ -541,8 +541,11 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   check('the same file once more: everything it did is named with its invoice', same(again.tabs[0].rows.map((r) => r.status), ['posted', 'posted', 'setAside', 'setAside', 'posted', 'posted', 'posted']) && again.totals.rows === 0, again.tabs[0].rows.map((r) => [r.status, r.why]));
   // Found again, although one of the two says less.
   const less = await w.look([hotels(stay(1), stay(7, { 'Confirmation number': 'HCN00007' }), stay(8, { 'Confirmation number': 'HCN00001' }))]);
-  check('a posted stay is known by its guest, hotel and day too, whichever of the two has the confirmation number', same(less.tabs[0].rows.map((r) => r.status), ['posted', 'posted', 'posted'])
+  check('a posted stay is known by its guest, hotel and day too, whichever of the two has the confirmation number', same(less.tabs[0].rows.slice(0, 2).map((r) => r.status), ['posted', 'posted'])
     && /has a row with this guest name and hotel already, and only one of the two says its confirmation number\. If this is another booking, write that on both\.$/.test(less.tabs[0].rows[1].why[0]), less.tabs[0].rows.map((r) => r.why));
+  const eight = less.tabs[0].rows[2];
+  check('the confirmation number of a posted stay on another name is another guest of the group, and that is asked', eight.status === 'ready'
+    && eight.notes.some((n) => /^Confirmation number HCN00001 is on another row already \(Test Guest 1, posted on MF-INV-.*\)\. Is this another guest\?$/.test(n)), eight);
   const apart = await w.look([hotels(stay(1, { 'Confirmation number': 'HCN00099' }), stay(1, { 'Check-in': '2027-02-10', 'Check-out': '2027-02-14' }))]);
   check('another confirmation number or another day is another stay; the same day is asked about', same(apart.tabs[0].rows.map((r) => r.status), ['ready', 'ready']) && apart.tabs[0].rows[0].notes.some((n) => /^This guest name is on another row already \(Sample Tower Makkah, 10 Jan 2027, posted on MF-INV-.*\)\. Is this a second booking\?$/.test(n))
     && !apart.tabs[0].rows[1].notes.length, apart.tabs[0].rows.map((r) => r.notes));

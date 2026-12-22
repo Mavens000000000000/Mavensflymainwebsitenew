@@ -494,7 +494,8 @@ const SAME = {
   visa: [[["passportNumber", "visaType"], []]],
   ticket: [[["ticketNumber"], []],
     [["name", "pnr"], ["ticketNumber", "travelDate"]]],
-  hotel: [[["confirmationNumber"], []],
+  // Ten guests of a group have one confirmation number.
+  hotel: [[["confirmationNumber", "name"], ["checkIn"]],
     [["name", "hotel"], ["checkIn", "confirmationNumber"]]],
   transport: [[["name", "pickup", "dropoff"], ["date", "time"]]],
   umrah: [[["passportNumber", "package"], ["travelDate"]]],
@@ -535,6 +536,7 @@ function directory(service) {
     return said && `${kind}|${said}`;
   };
   return {
+    has: (id) => byId.has(id),
     add: (doc) => {
       const f = whole(service, doc.row.fields);
       byId.set(doc.id, doc);
@@ -889,8 +891,9 @@ function plan(book, ctx) {
       }
       if (row.selling) fields.salePkr = row.selling.amountPkr;
       row.errors = [...new Set(errors)];
-      row.id = row.old ? row.old.id
-        : row.key && sp.rowId(service, row.key);
+      row.id = row.old ? row.old.id : row.key &&
+        sp.freeId(service, now, (id) => stored.get(service).has(id) ||
+          mine.has(id));
       if (row.errors.length) {
         Object.assign(row, { status: "error", why: row.errors });
         continue;
@@ -906,15 +909,19 @@ function plan(book, ctx) {
       if (marked) row.waits.push(marked);
     }
   }
+  const groups = new Map([...stored.keys()].map((service) => [service,
+    pi.groupGuests(service, ctx.stored.get(service) || [])]));
   for (const row of rows) {
     if (row.status) continue;
     const others = stored.get(row.service).asked(whole(row.service, row.fields))
       .filter((d) => !taken.has(d.id));
     const question = questionFor(row.service, whole(row.service, row.fields),
       others);
-    if (!question) continue;
-    row.notes.push(question);
-    row.facts.push(question);
+    const group = row.old ? [] : groups.get(row.service).note(row);
+    for (const n of [...(question ? [question] : []), ...group]) {
+      row.notes.push(n);
+      row.facts.push(n);
+    }
   }
   return withAccounts(rows, ctx);
 }

@@ -125,17 +125,18 @@ function differences(service, table) {
       && !(service === 'umrah' && r.errors.length && e === 'Return date is before the travel date.'));
     if (!same(then, today)) out.push(`${at}errors were ${JSON.stringify(r.errors)}, are ${JSON.stringify(n.errors)}`);
     if (!r.key || !n.key) return;
-    const undated = service === 'umrah' && !r.fields.travelDate;
-    if (r.key !== n.key && !undated && !(service === 'transport' && excelTime(r.fields.time))) out.push(`${at}was ${r.key}, is ${n.key}`);
-    if (undated && n.was.key !== r.key) out.push(`${at}its old identity ${r.key} is not known, but ${n.was.key}`);
+    // Those are told apart by more than before: the trips of a pilgrim, the guests of a group.
+    const more = (service === 'umrah' && !r.fields.travelDate) || (service === 'hotel' && r.fields.confirmationNumber);
+    if (r.key !== n.key && !more && !(service === 'transport' && excelTime(r.fields.time))) out.push(`${at}was ${r.key}, is ${n.key}`);
+    if (more && n.was.key !== r.key) out.push(`${at}its old identity ${r.key} is not known, but ${n.was.key}`);
   });
   // The same sheet again, beside the rows that were stored from it then.
   const again = importedNow(service, table, old.docs);
   again.rows.forEach((r, i) => {
     const was = old.read.rows[i];
     const is = again.sheet.rows[i];
-    // His second trip, "twice in the file" until the package told them apart.
-    const trip = service === 'umrah' && was.duplicate && !is.duplicate;
+    // His second trip, or another guest of the group: "twice in the file" until the package or the name told them apart.
+    const trip = ['umrah', 'hotel'].includes(service) && was.duplicate && !is.duplicate;
     // A row that failed for a count, or a price in riyals, alone is a good
     // row now, and comes in.
     const mended = was.errors.length > 0 && !is.errors.length;
@@ -291,6 +292,35 @@ console.log('\n2. the same row is the same row');
   const fuller = await w.check(ACCOUNTS, 'umrah', [[...HEAD, 'Travel date'], ['Traveller Two', 'ZZ0000002', 'Economy Umrah', '2027-01-15'], ['Traveller Three', 'ZZ0000003', 'Economy Umrah', '2027-02-15']]);
   check('a row with a date beside one without: nobody can tell them apart, so the check asks; two dates are two trips',
     same([said(fuller, 0), said(fuller, 1)], [['This passport is on another row already (Economy Umrah, no travel date). Is this a second trip?'], []]) && fuller.count.valid === 2, JSON.stringify(fuller.rows));
+  w.close();
+}
+{
+  // A group stays under one confirmation number: nine of its ten guests were "in the file twice" (audit, posting-E6).
+  const w = await world();
+  const HEAD = ['Guest name', 'Hotel', 'Check-in', 'Check-out', 'Confirmation number'];
+  const guest = (n, code = 'HCNGROUP1', from = '2027-01-10') => [`Traveller ${n}`, 'Sample Tower Makkah', from, '2027-01-24', code];
+  const ten = Array.from({ length: 10 }, (_, i) => guest(i + 1));
+  const r = await w.store(HOTEL_DESK, 'hotel', [HEAD, ...ten]);
+  check('ten guests of a group under one confirmation number are ten rows', r.count.valid === 10 && w.rows().length === 10
+    && r.rows.every((x) => !x.errors.length && !x.notes.length), JSON.stringify([r.count, r.rows[1]]));
+  const again = await w.store(HOTEL_DESK, 'hotel', [HEAD, ...ten]);
+  check('the same sheet once more makes none of them twice', again.count.duplicates === 10 && w.rows().length === 10, JSON.stringify(again.count));
+  const twice = await w.check(HOTEL_DESK, 'hotel', [HEAD, guest(11), ['TRAVELLER  11', ...guest(11).slice(1)], guest(11, 'hcngroup1', '2027-01-12')]);
+  check('a true repeat still is one, however it is written; another check-in is another stay', same(twice.rows.map((x) => x.errors), [[], ['This row is in the file twice.'], []]), JSON.stringify(twice.rows));
+  check('on a later sheet the number on another name is asked about: a name written another way would be charged twice',
+    same(said(twice), ['Confirmation number HCNGROUP1 is on another row already (Traveller 10). Is this another guest?']), JSON.stringify(said(twice)));
+  w.close();
+}
+{
+  // The same sheet when it had been imported before: one guest was good, the others had failed as repeats.
+  const w = await world();
+  const HEAD = ['Guest name', 'Hotel', 'Check-in', 'Confirmation number'];
+  const sheet = [HEAD, ...[1, 2, 3].map((n) => [`Traveller ${n}`, 'Sample Tower Makkah', '46397', 'HCNGROUP1'])];
+  const [first] = w.storedBefore('hotel', sheet);
+  await w.call(HOTEL_DESK, '/admin/posting/update', { id: first, fields: { city: 'Makkah' } });
+  const r = await w.store(HOTEL_DESK, 'hotel', sheet);
+  check('imported again, the guest who was good is known, and the two who had failed as repeats come in', same(r.rows.map((x) => x.already), ['Already imported.', '', ''])
+    && w.rows().filter((x) => x.state === 'imported').length === 3 && w.rows().filter((x) => x.fields.name === 'Traveller 1').length === 1, JSON.stringify(r.rows.map((x) => [x.already, x.errors])));
   w.close();
 }
 {
@@ -861,7 +891,7 @@ console.log('\n8. a sheet of 2,000 rows');
       agentId: 'AG1', agentName: 'Test Agent One', importedBy: ACCOUNTS, importedAt: '2026-12-01T08:00:00.000Z', posting: null });
   }
   const HEAD = [...T('hotel'), 'Vendor', 'Cost (SAR)', 'Sale amount (PKR)', 'Note'];
-  const table = [HEAD, ...Array.from({ length: 2000 }, (_, i) => [`Traveller number ${i} of the group`, 'Sample Tower Makkah near the Haram', 'Makkah', '10/01/2027', '14/01/2027', '2', '4', 'Double', i % 10 ? `HCN${i}` : `OLD${i}`,
+  const table = [HEAD, ...Array.from({ length: 2000 }, (_, i) => [i % 10 ? `Traveller number ${i} of the group` : `Traveller ${i}`, 'Sample Tower Makkah near the Haram', 'Makkah', ...(i % 10 ? ['10/01/2027', '14/01/2027'] : ['10/11/2026', '14/11/2026']), '2', '4', 'Double', i % 10 ? `HCN${i}` : `OLD${i}`,
     i % 3 ? `Test Agency ${i % 200}` : `Sample name nobody knows ${i % 60}`, 'Sample Hotels Group', '400', '45,000', 'Breakfast and dinner, two beds'])];
   const timed = async (dryRun) => {
     w.seen.asked.length = 0;

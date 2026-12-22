@@ -262,8 +262,9 @@ function storedRows(service, docs) {
   const under = (key) => (key ? [byId.get(sp.rowId(service, key)),
     ...(byKey.get(key) || [])].filter(Boolean) : []);
   /** The id a row of a sheet is stored under. */
-  const idOf = (r) => sp.rowId(service, r.key && !r.duplicate ? r.key
-    : r.was.failed);
+  const idOf = (r) => (r.key && !r.duplicate
+    ? sp.freeId(service, r.fields, (id) => byId.has(id))
+    : sp.rowId(service, r.was.failed));
   const find = (r) => {
     const failed = byId.get(sp.rowId(service, r.was.failed));
     // A row that is in the file twice is not the row it repeats.
@@ -301,6 +302,27 @@ function secondTrips(service, docs) {
     const other = f.travelDate ? his.undated : his.last;
     return other ? [`This passport is on another row already (${other}). ` +
       "Is this a second trip?"] : [];
+  } };
+}
+
+/**
+ * The guests of a group share one confirmation number, and so does one guest
+ * whose name is written another way on the next sheet. Only a person can say
+ * which it is: [docs] are the rows stored before this sheet.
+ */
+function groupGuests(service, docs) {
+  const by = new Map(); // confirmation number -> a guest it stands on
+  for (const { row } of service === "hotel" ? docs : []) {
+    const f = (row || {}).fields || {};
+    const code = flat(f.confirmationNumber);
+    if (!code || row.state !== "imported") continue;
+    by.set(code, `${clip(f.name, 60)}${posted(row)
+      ? `, posted on ${row.posting.invoice}` : ""}`);
+  }
+  return { note: ({ fields: f }) => {
+    const other = by.get(flat(f.confirmationNumber));
+    return other ? [`Confirmation number ${clip(f.confirmationNumber, 40)} ` +
+      `is on another row already (${other}). Is this another guest?`] : [];
   } };
 }
 
@@ -491,6 +513,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
   batch, source }) {
   const stored = storedRows(service, docs);
   const trips = secondTrips(service, docs);
+  const group = groupGuests(service, docs);
   const [nameField] = sp.serviceOf(service).fields;
   const count = { total: sheet.rows.length, valid: 0, invalid: 0,
     duplicates: 0 };
@@ -510,7 +533,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     const notes = already ? [] : [...r.notes,
       ...(agencies.has(flat(r.fields.name)) ? [`${nameField.label} is an ` +
         "agent's name. Is this the traveller?"] : []),
-      ...(state === "imported" ? trips.note(r) : [])];
+      ...(state === "imported" ? [...trips.note(r), ...group.note(r)] : [])];
     if (already) count.duplicates++;
     else if (errors.length) count.invalid++;
     else count.valid++;
@@ -540,7 +563,7 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
 const notesNow = ({ notes, fields }) => notes.filter((n) =>
   !(Number(fields.salePkr) > 0 && String(n).startsWith("Sale ")));
 
-module.exports = { CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
+module.exports = { groupGuests, CEO_HEADINGS, CEO_SHEET, ceoHeadings, readSheet, clockTime,
   unreadColumns, dayFirst,
   dayWords, storedRows, keyOf, codeKey, accountFinder, choicesOf, namesOthers,
   accountsNamed, publicAccount, severalNotes, readMemory, remember,

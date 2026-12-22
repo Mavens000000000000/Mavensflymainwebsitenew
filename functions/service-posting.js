@@ -230,9 +230,17 @@ const SERVICES = {
     need: ["city", "checkIn", "checkOut"],
     table: ["name", "hotel", "checkIn", "checkOut", "confirmationNumber"],
     line: ["hotel", "checkIn", "checkOut", "nights", "rooms", "guests"],
+    // A group stays under one confirmation number: each guest is a row. Until
+    // 22 December the number alone was the row, and nine of ten guests were
+    // "in the file twice".
     key: (f) => f.confirmationNumber
+      ? `c:${f.confirmationNumber.toUpperCase()}|${flat(f.name)}|${f.checkIn}`
+      : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
+    keyWas: (f) => f.confirmationNumber
       ? `c:${f.confirmationNumber.toUpperCase()}`
       : `${f.name.toLowerCase()}|${f.hotel.toLowerCase()}|${f.checkIn}`,
+    sameWas: (stored, f) => flat(stored.name) === flat(f.name) &&
+      (!stored.checkIn || !f.checkIn || stored.checkIn === f.checkIn),
     title: (f) => `${[f.hotel, f.city].filter(Boolean).join(", ")} — ${f.name}`,
     // How a line without a city was written until 22 December.
     titleWas: (f) => `${f.hotel}, ${f.city} — ${f.name}`,
@@ -728,6 +736,24 @@ function parseTable(service, table, prepare) {
 
 const rowId = (service, key) => crypto.createHash("sha1")
   .update(`${service}|${key}`).digest("hex").slice(0, 32);
+
+/**
+ * The document a new row with [fields] is stored under: the one it would have
+ * had until 22 December, so that every version of the server knows it again,
+ * else by who it is now, and, when somebody else has that name too (the row
+ * that came in under it was corrected since), by all it says. [taken] knows
+ * which names are used.
+ */
+function freeId(service, fields, taken) {
+  const s = serviceOf(service);
+  const all = `${s.key(fields)}|${JSON.stringify(fields)}`;
+  for (const key of [(s.keyWas || s.key)(fields), s.key(fields), all]) {
+    if (!taken(rowId(service, key))) return rowId(service, key);
+  }
+  let n = 2;
+  while (taken(rowId(service, `${all}|${n}`))) n++;
+  return rowId(service, `${all}|${n}`);
+}
 
 /** What the customer owes on an invoice (same sum as the console). */
 function invoiceTotal(inv) {
@@ -1875,7 +1901,7 @@ function deleteDecisions(entries, who) {
 module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   columnsOf, norm,
   sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
-  rowId, statuses, postBlock,
+  rowId, freeId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withNights, typedOver, notesLeft, marksOn, sameNote, costPricing, atNewPrice,
