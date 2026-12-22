@@ -254,7 +254,13 @@ class PostingRow {
     this.pricing,
     this.linkCheck = '',
     this.history = const [],
+    this.unread = const {},
   });
+
+  /// What the sheet says where a whole number belongs, by field: "2 rooms"
+  /// for `rooms`. The count is 0 until somebody types one; for the rooms of
+  /// a stay the row waits for that.
+  final Map<String, String> unread;
 
   /// What people said about it, oldest first: "A different booking from
   /// row 4 of visa-dec.xlsx (…)", with who and when.
@@ -503,6 +509,12 @@ class PostingRow {
                 : null,
         linkCheck: linkCheck,
         history: history,
+        // A number was typed for it: what the sheet said is done with.
+        unread: {
+          for (final e in unread.entries)
+            if ((num.tryParse('${fields[e.key] ?? ''}') ?? 0) <= 0)
+              e.key: e.value,
+        },
       );
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
@@ -576,6 +588,10 @@ class PostingRow {
               words: '${x['words'] ?? ''}',
             ),
       ],
+      unread: {
+        if (m['unread'] case final Map all)
+          for (final e in all.entries) '${e.key}': '${e.value}',
+      },
     );
   }
 }

@@ -35,6 +35,7 @@ PostingRow visaRow(String id, String name,
         List<String> notes = const [],
         List<({String at, String by, String words})> history = const [],
         String postError = '',
+        String passengers = '',
         String linkCheck = ''}) =>
     PostingRow(
       id: id,
@@ -45,10 +46,16 @@ PostingRow visaRow(String id, String name,
         'visaType': 'Umrah',
         'travelDate': sheet.$1,
         'returnDate': sheet.$2,
+        if (passengers.isNotEmpty) 'passengers': 0,
         'salePkr': sale,
       },
       errors: errors,
-      notes: notes,
+      notes: [
+        ...notes,
+        if (passengers.isNotEmpty)
+          'Passengers "$passengers" not read; fill in later.',
+      ],
+      unread: {if (passengers.isNotEmpty) 'passengers': passengers},
       history: history,
       postError: postError,
       state: aside
@@ -122,6 +129,7 @@ PostingRow hotelRow(String id, String name,
     String invoice = '',
     String ref = 'MF-PST-1',
     String description = '',
+    String unreadRooms = '',
     List<String> errors = const []}) {
     final stay = {
       'checkIn': checkIn,
@@ -146,6 +154,7 @@ PostingRow hotelRow(String id, String name,
         'note': '',
       },
       errors: errors,
+      unread: {if (unreadRooms.isNotEmpty) 'rooms': unreadRooms},
       state: errors.isEmpty ? 'imported' : 'failed',
       agentId: agent,
       agentName: agentName ?? kTestAccounts[agent]!,
@@ -366,8 +375,8 @@ class FakePostingServer
   List<String> services = const ['visa', 'hotel'];
   bool silent = false;
 
-  /// The sheet has a gender column.
-  bool gender = false;
+  /// The sheet has a gender column, or one for how many travel.
+  bool gender = false, passengers = false;
 
   /// How often the whole list was asked for, of which services, and what
   /// the next answers wait for or fail with.
@@ -482,6 +491,8 @@ class FakePostingServer
             'passportNumber', 'Passport number', 'passport', true),
         const PostingField('visaType', 'Visa type', 'text', true),
         if (gender) const PostingField('gender', 'Gender', 'gender', false),
+        if (passengers)
+          const PostingField('passengers', 'Passengers', 'int', false),
         const PostingField('travelDate', 'Travel date', 'date', false),
         const PostingField('returnDate', 'Return date', 'date', false),
         const PostingField('agent', 'Agent', 'text', false),
@@ -536,6 +547,8 @@ class FakePostingServer
         'Validation required'
       else if (!r.posted) ...[
         if (r.agentId.isEmpty) 'Agent not selected',
+        if (r.unread['rooms'] case final said?)
+          'Rooms "$said" is not a whole number',
         if (r.salePkr <= 0) 'Rate required',
         if (pricing != null) ...waitingFor(pricing.typed, r.fields),
       ],
@@ -548,6 +561,7 @@ class FakePostingServer
       postError: r.postError,
       notes: r.notes,
       history: r.history,
+      unread: r.unread,
       missing: r.missing,
       state: r.state,
       agentId: r.agentId,

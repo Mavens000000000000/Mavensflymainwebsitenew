@@ -214,6 +214,10 @@ Widget postingBadge(String text) {
     'Payment Submitted' ||
     'Partially Paid' =>
       StatusChip.followUp(text),
+    // Rooms "2 rooms" is not a whole number: what the sheet says stands in
+    // the tip and in the window.
+    _ when text.endsWith('" is not a whole number') =>
+      StatusChip.followUp('${text.split(' "').first} not a number'),
     // A hotel stay that cannot be priced yet: what is missing ("Rooms not
     // stated"), without what it is needed for.
     _ when text.contains(' — ') =>
@@ -3971,7 +3975,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       _section('TRAVELLER'),
       for (final f in _boxes)
         if (f.key != 'salePkr') ...[
-          _detail(f.label, _textOf(f)),
+          _detail(
+              f.label,
+              switch (r.unread[f.key]) {
+                final said? => 'Not read: the sheet says "$said"',
+                _ => _textOf(f),
+              }),
           if (_stays && f.key == 'checkOut') _detail('Nights', _nights),
         ],
       if (_visa) ...[
@@ -4175,6 +4184,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                       id: 'posting-entry',
                       fields: b.fields,
                       boxes: _c,
+                      unread: r.unread,
                       onChanged: (stay) => setState(() {
                             sale.stay = stay;
                             _paid?.stay = stay;
@@ -4209,8 +4219,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                   : TextInputType.text,
               decoration: InputDecoration(
                   isDense: true,
+                  errorText: StayFactsBoxes.unreadWords(
+                      r.unread[f.key], _c[f.key]!.text),
+                  errorMaxLines: 4,
                   labelText:
                       '${f.label}${f.required ? ' *' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
+              onChanged: r.unread.containsKey(f.key)
+                  ? (_) => setState(() {})
+                  : null,
             ),
           ),
       ],
@@ -5876,8 +5892,14 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
               isDense: true,
+              errorText: StayFactsBoxes.unreadWords(
+                  widget.row.unread[f.key], _c[f.key]!.text),
+              errorMaxLines: 4,
               labelText: '${StayFactsBoxes.labelOf(f)}'
                   '${f.type == 'date' ? ' (year-month-day)' : ''}'),
+          onChanged: widget.row.unread.containsKey(f.key)
+              ? (_) => setState(() {})
+              : null,
           onSubmitted: f.key == _fields.last.key ? (_) => _save() : null,
         );
 
@@ -5920,6 +5942,7 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
                                 id: 'posting-edit',
                                 fields: _fields,
                                 boxes: _c,
+                                unread: widget.row.unread,
                                 onChanged: (stay) =>
                                     setState(() => price.stay = stay)),
                             const SizedBox(height: 12),

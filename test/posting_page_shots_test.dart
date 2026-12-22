@@ -79,6 +79,21 @@ void main() {
     shot('posted', size, press: ['posting-view-posted']);
   }
   shot('steps', const Size(1280, 960));
+  // A stay whose rooms the sheet has only words for: in the list, in its
+  // window, and the box that asks for the number.
+  FakePostingServer rooms() => FakePostingServer({
+        for (var i = 1; i < 6; i++)
+          '$i': hotelRow('$i', 'Test Guest $i', agent: 'AG1', sale: 90000,
+              city: 'Makkah', rooms: i == 1 ? 0 : 2,
+              unreadRooms: i == 1 ? '2 rooms' : ''),
+      });
+  for (final size in const [_low, Size(360, 740)]) {
+    const hotel = 'posting-service-hotel';
+    shot('unread', size, server: rooms, press: [hotel]);
+    shot('unread-view', size, server: rooms, press: [hotel, 'posting-view-1']);
+    shot('unread-pencil', size,
+        server: rooms, press: [hotel, 'posting-edit-1']);
+  }
   // Two ticked, and one of them not in this view.
   for (final size in [_low, const Size(1280, 720), _phone]) {
     shot('ticks', size, server: size == _phone ? _server : _ceo, press: [

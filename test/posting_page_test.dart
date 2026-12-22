@@ -21,6 +21,8 @@ import 'package:mavensfly/features/admin/transaction_panel.dart'
     show TransactionDialog;
 import 'package:mavensfly/features/admin/traveller_lists.dart'
     show PickedTravellerFile;
+import 'package:mavensfly/features/admin/widgets/console_components.dart'
+    show StatusChip;
 import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart'
     show MissingTravelDatesBadge;
 
@@ -1190,6 +1192,90 @@ void main() {
       expect(asked.message, why);
       expect(asked.twins, ['row-4']);
       expect(const PostingFailure('No.').twins, isEmpty);
+    });
+  });
+
+  group('a count the sheet has only words for', () {
+    const says = 'The sheet says "2 rooms". Type a whole number.';
+    const held = 'Rooms not a number';
+    String? red(Desk d, String k) => d.field(k).decoration!.errorText;
+    List<String> badges(Desk d) => [
+          for (final b in d.t.widgetList<StatusChip>(find.descendant(
+              of: d.key('posting-row-1'), matching: find.byType(StatusChip))))
+            b.text,
+        ];
+    Future<PostingDesk> open(WidgetTester t, {Size size = _desk}) =>
+        PostingDesk.open(t, [
+          hotelRow('1', 'Test Guest One', agent: 'AG1', sale: 90000, rooms: 0,
+              unreadRooms: '2 rooms'),
+        ], size: size);
+
+    testWidgets('its box in the pencil is empty and red, and the row waits '
+        'until a number is typed', (t) async {
+      final desk = await open(t);
+      expect(badges(desk).first, held);
+      expect(badges(desk), isNot(contains('Ready for posting')));
+      expect(find.byTooltip(
+          RegExp('^Rooms "2 rooms" is not a whole number')), findsOneWidget);
+      await desk.tap('posting-edit-1');
+      expect(desk.box('posting-edit-rooms'), '');
+      expect(red(desk, 'posting-edit-rooms'), says);
+      expect(red(desk, 'posting-edit-guests'), isNull);
+      // Saved without a number, the row waits as it did.
+      await desk.text('posting-edit-roomType', 'Triple');
+      await desk.tap('posting-edit-save');
+      expect(desk.server.corrections.last.fields, {'roomType': 'Triple'});
+      expect(badges(desk).first, held);
+      await desk.tap('posting-edit-1');
+      await desk.text('posting-edit-rooms', '3');
+      expect(red(desk, 'posting-edit-rooms'), isNull);
+      await desk.tap('posting-edit-save');
+      expect(desk.server.corrections.last.fields, {'rooms': '3'});
+      expect(badges(desk).first, 'Ready for posting');
+    });
+
+    testWidgets('its window says what the sheet says, and Edit asks for the '
+        'number', (t) async {
+      final desk = await open(t);
+      await desk.tap('posting-view-1');
+      expect(find.text('Not read: the sheet says "2 rooms"'), findsOneWidget);
+      await desk.tap('posting-entry-edit');
+      await desk.see('posting-entry-rooms');
+      expect(desk.box('posting-entry-rooms'), '');
+      expect(red(desk, 'posting-entry-rooms'), says);
+      await desk.text('posting-entry-rooms', '3');
+      expect(red(desk, 'posting-entry-rooms'), isNull);
+      await desk.tap('posting-entry-save-only');
+      expect(desk.server.rows['1']!.unread, isEmpty);
+    });
+
+    testWidgets('one that is only worth knowing is red in both windows too, '
+        'and holds nothing', (t) async {
+      final desk = await PostingDesk.open(t,
+          [visaRow('1', 'Test Traveller One', invoice: '',
+              dates: (_d, _r), passengers: 'two')],
+          size: _desk, visas: true, before: (s) => s.passengers = true);
+      const says = 'The sheet says "two". Type a whole number.';
+      expect(badges(desk).first, 'Ready for posting');
+      await desk.tap('posting-edit-1');
+      expect(red(desk, 'posting-edit-passengers'), says);
+      await desk.text('posting-edit-passengers', '2');
+      expect(red(desk, 'posting-edit-passengers'), isNull);
+      await desk.press('Cancel');
+      await desk.tap('posting-view-1');
+      await desk.tap('posting-entry-edit');
+      expect(red(desk, 'posting-entry-passengers'), says);
+      await desk.text('posting-entry-passengers', '2');
+      expect(red(desk, 'posting-entry-passengers'), isNull);
+    });
+
+    test('is read from the answer of the server', () {
+      Map<String, String> of(Object? unread) => PostingRow.fromJson(
+          {'id': 'a', 'unread': unread}).unread;
+      expect(of({'rooms': '2 rooms'}), {'rooms': '2 rooms'});
+      expect(of(const {}), isEmpty);
+      // A server from before.
+      expect(of(null), isEmpty);
     });
   });
 
