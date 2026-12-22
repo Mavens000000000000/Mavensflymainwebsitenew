@@ -286,13 +286,65 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// the corrected one in its place.
   InvoiceCostLine? _editing;
 
+  /// The whole bill the box was filled from: the cost entered on the
+  /// booking or the quotation, or the posted bill being corrected. It is
+  /// dropped once somebody types over it on a line, and once it is
+  /// posted. Read as a rate per night, or shared per person and
+  /// multiplied back, it would post another sum.
+  ({String service, String currency, num amount})? _carried;
+
+  /// That bill when it is one for [service] in the currency of the form.
+  num? _carriedFor(String service) {
+    final c = _carried;
+    return c != null &&
+            c.service == service &&
+            c.currency == _currency &&
+            c.amount > 0
+        ? c.amount
+        : null;
+  }
+
   void _pick(int i, String service) => setState(() {
+    // How the figure in the box reads so far: with no line chosen it is
+    // the whole bill.
+    final way = _line == null
+        ? HotelRateMode.total
+        : _isHotel
+        ? _hotelMode
+        : HotelRateMode.perPerson;
+    // The sum of a posted bill stays with that bill's own line.
+    if (_editing != null) _carried = null;
     _line = i;
     _other = false;
     _service = service;
     _error = null;
     _editing = null;
-    _hotelMode = HotelRateMode.perPerson;
+    final bill = _carriedFor(service);
+    if (bill != null) return _fill(bill);
+    if (_carried != null) _amount.clear();
+    // A figure that stays in the box keeps its meaning: a total never
+    // turns into a rate per person per night.
+    _hotelMode = _amount.text.trim().isEmpty ? HotelRateMode.perPerson : way;
+  });
+
+  /// Puts a whole bill in the box: a hotel as the total of the stay,
+  /// every other line as the share of one person or one vehicle.
+  void _fill(num total) {
+    if (_isHotel) {
+      _hotelMode = HotelRateMode.total;
+      _amount.text = '$total';
+    } else {
+      _amount.text = '${_units > 0 ? money2(total / _units) : total}';
+    }
+  }
+
+  /// Somebody typed in the box. On a line that is a rate of its own; with
+  /// no line chosen it corrects the whole bill that was carried in.
+  void _typed() => setState(() {
+    final c = _carried;
+    _carried = c == null || _line != null
+        ? null
+        : (service: c.service, currency: _currency, amount: _whole);
   });
 
   /// True when [l] is the one cost of a single-service line, which
@@ -358,6 +410,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _note.clear();
       _error = null;
       _editing = l;
+      _carried = (service: _service, currency: _currency, amount: total);
     });
   }
 
@@ -395,6 +448,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The bill total for one line in the form's own terms: a hotel
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
+    // Nobody typed over it: the bill as it was brought in, to the paisa.
+    final bill = i == _line ? _carriedFor(_service) : null;
+    if (bill != null) return money2(bill);
     final item = widget.invoice.items[i];
     if (_hotelAt(i)) {
       return hotelModeTotal(_hotelMode, _whole,
@@ -494,6 +550,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   String _bookingSource = '';
   String _bookingCost = '';
 
+  /// The service that cost is for.
+  String _bookingService = '';
+
   /// Opened without a prefill on an invoice raised from a booking: the
   /// vendor and purchase cost entered on that booking fill the form, so
   /// they are not typed a second time. Nothing is posted by this.
@@ -544,6 +603,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           lineTitle: '',
         ));
         _bookingSource = number;
+        _bookingService = _service;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
                 '${moneyPkr(costs.components[c.id]!)}'
@@ -562,13 +622,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _other = _line == null;
     // A prefill carries the bill total. A hotel opens as "Total" with
     // that very sum; every other service is entered per unit.
-    if (_isHotel) {
-      _hotelMode = HotelRateMode.total;
-      _amount.text = '${p.amount}';
-    } else {
-      _amount.text =
-          '${_units > 0 ? money2(p.amount / _units) : p.amount}';
-    }
+    _carried = (service: _service, currency: p.currency, amount: p.amount);
+    _fill(p.amount);
   }
 
   @override
@@ -710,6 +765,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _line = null;
         _other = false;
         _editing = null;
+        _carried = null;
+        // Posted: no longer "not yet posted, filled in below".
+        if (old == null && _service == _bookingService) _bookingSource = '';
       });
     }
   }
@@ -813,6 +871,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       setState(() {
         _line = null;
         _other = false;
+        _carried = null;
+        if (_service == _bookingService) _bookingSource = '';
       });
     }
   }
@@ -1303,6 +1363,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             : () => setState(() {
                                 _line = null;
                                 _other = true;
+                                // The whole bill, not one person's share.
+                                final bill = _carriedFor(_service);
+                                if (bill != null) _fill(bill);
                               }),
                         child: const Text('A cost not listed above'),
                       ),
@@ -1341,8 +1404,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       selected: {_hotelMode},
                       onSelectionChanged: _busy
                           ? null
-                          : (v) =>
-                              setState(() => _hotelMode = v.single),
+                          : (v) => setState(() {
+                              _hotelMode = v.single;
+                              _carried = null;
+                            }),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(
@@ -1485,7 +1550,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
-                      if (_bookingSource.isNotEmpty)
+                      if (_bookingSource.isNotEmpty &&
+                          _service == _bookingService)
                         SizedBox(
                           width: double.infinity,
                           child: Text(
@@ -1520,7 +1586,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                 : 'Actual cost per $_unitWord ($_currency) *',
                             isDense: true,
                           ),
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) => _typed(),
                         ),
                       ),
                       if (_currency != 'PKR')
