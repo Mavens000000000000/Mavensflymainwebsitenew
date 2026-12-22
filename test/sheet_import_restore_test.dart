@@ -282,7 +282,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('posting-full-costing')));
     await t.pumpAndSettle();
     expect(find.text('Vendor for all'), findsWidgets);
-    expect(find.text('Cost for all (PKR)'), findsOneWidget);
+    expect(find.text('Cost per row (PKR)'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-full-close')));

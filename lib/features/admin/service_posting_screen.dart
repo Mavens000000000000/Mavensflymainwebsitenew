@@ -20,6 +20,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart' show finTxnsProvider;
+import '../../data/fx_api.dart' show fxApiProvider, fxRateText;
 import '../../data/models/cms_models.dart';
 import '../../data/service_posting.dart';
 import '../../data/visa_travel.dart';
@@ -36,6 +37,7 @@ import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
@@ -633,18 +635,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            correct: _board!.canImport ? _corrected : null,
             showProfit: ref.read(profitVisibleProvider)));
     if (ask == null || !mounted) return;
-    final r = await _run(() => _api.post(ask.ids,
-        agentId: ask.agentId,
-        rates: ask.rates,
-        costs: ask.costs,
-        rateFx: ask.rateFx,
-        costFx: ask.costFx,
-        departure: ask.departure,
-        returnDate: ask.returnDate,
-        datesOver: ask.datesOver,
-        description: ask.description));
+    final r = await _run(() => ask.postTo(_api));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
     _say([
@@ -832,6 +826,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (_) => _EditDialog(
             row: row, board: _board!, api: _api));
     if (saved == true) await _load(quiet: true);
+  }
+
+  /// The pencil out of the posting window: the row as it is afterwards.
+  Future<PostingRow?> _corrected(PostingRow row) async {
+    await _edit(row);
+    return _board?.rows.where((r) => r.id == row.id).firstOrNull;
   }
 
   /// [rows] as a save left them, shown until the list is read again.
@@ -2144,7 +2144,7 @@ class _Saved {
 /// Only what was changed here is sent. The rate or the dates may have
 /// been corrected elsewhere while this window was open; what it only
 /// showed must not put the old ones back.
-class _EntryDialog extends StatefulWidget {
+class _EntryDialog extends ConsumerStatefulWidget {
   const _EntryDialog(
       {required this.row,
       required this.board,
@@ -2156,10 +2156,10 @@ class _EntryDialog extends StatefulWidget {
   final VisaTravelApi travelApi;
 
   @override
-  State<_EntryDialog> createState() => _EntryDialogState();
+  ConsumerState<_EntryDialog> createState() => _EntryDialogState();
 }
 
-class _EntryDialogState extends State<_EntryDialog> {
+class _EntryDialogState extends ConsumerState<_EntryDialog> {
   /// The entry as it is saved: as the list had it, then as each save in
   /// this window left it.
   late PostingRow r = widget.row;
@@ -2199,6 +2199,19 @@ class _EntryDialogState extends State<_EntryDialog> {
   /// saved: the currency box speaks up only when it is changed.
   late PostingFx? _costFx = r.costFx;
   String _costFxProblem = '';
+
+  /// The price of a hotel stay and, once it is posted, what its vendor is
+  /// owed: worked out as in the posting window, from the first Edit on.
+  /// Null for the other services, whose rupees and currency have boxes of
+  /// their own.
+  late final bool _stays = isStayBoard(widget.board);
+  late final DailyRoe _daily;
+  StayPrice? _sale, _paid;
+
+  /// Why a rate of exchange typed for another service is not the day's;
+  /// [_askWhy] once the server said that it has to be said.
+  final _why = TextEditingController();
+  bool _askWhy = false;
   // Travelling dates as tracking reads them, picked in Edit (owner,
   // 22 Dec: the Edit had no way to add them).
   late String _departure = r.shown('travelDate');
@@ -2229,7 +2242,9 @@ class _EntryDialogState extends State<_EntryDialog> {
 
   /// What the box of [f] shows for the entry as it is saved.
   String _textOf(PostingField f) =>
-      f.key == 'salePkr' && r.salePkr == 0 ? '' : r.shown(f.key);
+      f.key == 'salePkr' && r.salePkr == 0 || _stays && _noCount(r, f.key)
+          ? ''
+          : r.shown(f.key);
 
   /// The rupees typed, as the server reads them; 0 for an empty box,
   /// null for what is no amount.
@@ -2242,7 +2257,9 @@ class _EntryDialogState extends State<_EntryDialog> {
   /// The boxes that say something else than the saved entry.
   Map<String, String> get _typed => {
         for (final f in _boxes)
-          if (f.type == 'money'
+          if (_sale case final sale? when f.key == 'salePkr') ...{
+            if (sale.changed) f.key: sale.pkr > 0 ? '${sale.pkr}' : '',
+          } else if (f.type == 'money'
               ? _rupees(_c[f.key]!.text) != _rupees(_textOf(f))
               : _c[f.key]!.text.trim() != _textOf(f).trim())
             f.key: _c[f.key]!.text,
@@ -2250,22 +2267,71 @@ class _EntryDialogState extends State<_EntryDialog> {
 
   static num _n(String v) => num.tryParse(v.replaceAll(',', '').trim()) ?? 0;
 
+  @override
+  void initState() {
+    super.initState();
+    _daily = DailyRoe(ref.read(fxApiProvider))
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
+  }
+
+  /// Into Edit. What was typed there before is still in its boxes.
+  void _toEdit() => setState(() {
+        _editing = true;
+        if (!_stays || _datesOnly || _sale != null) return;
+        final stay = HotelStay.of(r.fields);
+        _sale = StayPrice(_daily,
+            what: 'Rate', saved: SavedPrice.rateOf(r), stay: stay);
+        if (r.posted) {
+          _paid = StayPrice(_daily,
+              what: 'Cost', saved: SavedPrice.costOf(r), stay: stay);
+        }
+      });
+
   /// A price typed in another currency, while [rupees] are what it comes
   /// to; null once other rupees were typed over it.
   static PostingFx? _comesTo(PostingFx? fx, num rupees) =>
       fx != null && (_n(fx.amount) * _n(fx.rate) - rupees).abs() < 1
           ? fx
           : null;
-  PostingFx? get _pricedAt =>
-      _comesTo(_fx, _rupees(_c['salePkr']?.text ?? '') ?? 0);
+  PostingFx? get _pricedAt => switch (_sale) {
+        final sale? => sale.fx,
+        _ => _comesTo(_fx, _rupees(_c['salePkr']?.text ?? '') ?? 0),
+      };
 
   /// The vendor cost typed, and the price it comes from.
-  num get _costPkr => _rupees(_cost.text) ?? 0;
-  PostingFx? get _costPricedAt => _comesTo(_costFx, _costPkr);
+  num get _costPkr => _paid?.pkr ?? _rupees(_cost.text) ?? 0;
+  PostingFx? get _costPricedAt => switch (_paid) {
+        final paid? => paid.fx,
+        _ => _comesTo(_costFx, _costPkr),
+      };
+
+  /// A rate of exchange typed here, for another service than a stay, that
+  /// is not the one it was saved with: whether it has to say why.
+  ({String currency, num roe, RoeToday today, ReasonNeed need})?
+      get _changedRoe {
+    if (_stays) return null;
+    final (fx, was) =
+        r.posted ? (_costPricedAt, r.costFx) : (_pricedAt, r.pricedAt);
+    if (fx == null) return null;
+    final roe = _n(fx.rate);
+    if (was?.currency == fx.currency && _n(was!.rate) == roe) return null;
+    final today = _daily.of(fx.currency);
+    final need = _askWhy ? ReasonNeed.yes : reasonNeed(roe, today);
+    return need == ReasonNeed.no
+        ? null
+        : (currency: fx.currency, roe: roe, today: today, need: need);
+  }
+
+  String get _roeReason => _changedRoe == null ? '' : _why.text.trim();
 
   /// Another vendor, other rupees, or the same rupees from another price:
   /// what the vendor is owed is not what is saved. 400.00 is 400.
   bool get _newCost {
+    if (_paid case final paid?) {
+      return paid.changed || _vendorId != r.costVendorId;
+    }
     final now = _costPricedAt, was = _comesTo(r.costFx, r.costPkr);
     return _vendorId != r.costVendorId ||
         _costPkr != r.costPkr ||
@@ -2299,18 +2365,34 @@ class _EntryDialogState extends State<_EntryDialog> {
     _cost.dispose();
     _reason.dispose();
     _description.dispose();
+    _why.dispose();
+    _sale?.dispose();
+    _paid?.dispose();
+    _daily.dispose();
     super.dispose();
+  }
+
+  /// Why the prices cannot be saved as they stand; '' when they can.
+  String get _priceProblem {
+    final why = _changedRoe;
+    return [
+      _fxProblem,
+      _costFxProblem,
+      for (final p in [?_sale, ?_paid])
+        if (p.problem.isNotEmpty) '${p.problem} Nothing was saved.',
+      if (why != null && why.need == ReasonNeed.yes && !isReason(_why.text))
+        '${sayWhy(why.currency, why.roe, why.today)} Nothing was saved.',
+    ].where((x) => x.isNotEmpty).firstOrNull ??
+        '';
   }
 
   /// [post] false is Save only: nothing is posted.
   Future<void> _save({bool post = true}) async {
-    final wrong = _fxProblem.isNotEmpty
-        ? _fxProblem
-        : _costFxProblem.isNotEmpty
-            ? _costFxProblem
-            : _datesChanged
-                ? TravelDatesEditor.problem(_departure, _return)
-                : null;
+    final wrong = _priceProblem.isNotEmpty
+        ? _priceProblem
+        : _datesChanged
+            ? TravelDatesEditor.problem(_departure, _return)
+            : null;
     setState(() {
       _error = wrong ?? '';
       _saving = wrong == null;
@@ -2320,6 +2402,11 @@ class _EntryDialogState extends State<_EntryDialog> {
     try {
       done = r.posted ? await _savePosted() : await _saveUnposted(post);
     } on PostingFailure catch (e) {
+      if (e.message.startsWith(kSayWhy)) {
+        _askWhy = true;
+        _sale?.askWhy();
+        _paid?.askWhy();
+      }
       _error = e.message;
       _behind = true;
     } on VisaTravelFailure catch (e) {
@@ -2369,7 +2456,8 @@ class _EntryDialogState extends State<_EntryDialog> {
       _error = 'Choose the vendor for this cost, or clear the cost.';
       return null;
     }
-    final done = await widget.api.editPosted(r.id,
+    final paid = newCost && _vendorId.isNotEmpty ? _paid : null;
+    final done = await widget.api.editPostedPriced(r.id,
         agentId: moved ? _agentId : '',
         // Both dates always, with what was shown: the server then knows
         // which one, if any, was changed here.
@@ -2380,6 +2468,13 @@ class _EntryDialogState extends State<_EntryDialog> {
             : null,
         costFx: newCost && _vendorId.isNotEmpty ? costFx : null,
         clearCost: newCost && _vendorId.isEmpty,
+        price: _sale?.changed == true ? _sale!.toSave : null,
+        costPrice: paid?.sent == null ? null : paid!.toSave,
+        roeReason: [
+          _roeReason,
+          for (final p in [?_sale, ?paid])
+            if (p.changed) p.reasonText,
+        ].where((x) => x.isNotEmpty).firstOrNull ?? '',
         reason: reason);
     return _Saved(
         [
@@ -2415,7 +2510,12 @@ class _EntryDialogState extends State<_EntryDialog> {
                         ].firstOrNull ?? r.costVendor,
                         pkr: cost,
                         fx: costFx,
-                      )));
+                      ),
+            pricedAt: _sale?.changed == true ? (fx: _sale!.fx) : null,
+            pricing: (sum: _sale?.after(r.pricing)),
+            costPricing: (
+              sum: _vendorId.isEmpty ? null : _paid?.after(r.costPricing)
+            )));
   }
 
   /// Out of Edit. What was typed stays in its box, except an amount that
@@ -2429,6 +2529,9 @@ class _EntryDialogState extends State<_EntryDialog> {
         if (_costFxProblem.isNotEmpty) {
           _costFx = r.costFx;
           _cost.text = r.costPkr > 0 ? '${r.costPkr}' : '';
+        }
+        for (final p in [?_sale, ?_paid]) {
+          if (p.problem.isNotEmpty) p.reset();
         }
         _error = _fxProblem = _costFxProblem = '';
       });
@@ -2445,18 +2548,22 @@ class _EntryDialogState extends State<_EntryDialog> {
 
     final typed = _typed;
     final price = _pricedAt, words = _description.text.trim();
-    final newPrice = price != r.pricedAt, newWords = words != r.description;
+    final newPrice = _sale?.changed ?? (price != r.pricedAt);
+    final newWords = words != r.description;
     // A row that failed its checks is checked again as it stands.
     if (typed.isNotEmpty ||
         _datesChanged ||
         newPrice ||
         newWords ||
         r.failed) {
-      final errors = await widget.api.update(
+      final errors = await widget.api.updatePriced(
           r.id, {...typed, if (_datesChanged) ..._dateFields},
           travelSeen: _datesChanged ? _seen : null,
           pricedAt: newPrice ? (fx: price) : null,
-          description: newWords ? words : null);
+          description: newWords ? words : null,
+          pricing:
+              _sale?.changed == true ? (price: _sale!.toSave) : null,
+          roeReason: !newPrice ? '' : _sale?.reasonText ?? _roeReason);
       // The server takes the account off a row that fails its checks.
       final failed = errors.isNotEmpty;
       keep(r.saved(
@@ -2464,9 +2571,11 @@ class _EntryDialogState extends State<_EntryDialog> {
           dates: _datesChanged ? _dates : null,
           pricedAt: (fx: price),
           description: words,
+          pricing: (sum: _sale?.after(r.pricing)),
           state: failed ? 'failed' : 'imported',
           agentId: failed ? '' : null,
           agentName: failed ? '' : null));
+      _sale?.nowSaved(SavedPrice.rateOf(r), HotelStay.of(r.fields));
       if (failed) {
         _error = errors.join(' ');
         return null;
@@ -2530,7 +2639,12 @@ class _EntryDialogState extends State<_EntryDialog> {
       _behind = true;
       final why = outcome.blocked.isNotEmpty
           ? outcome.blocked.first.reason
-          : outcome.failed.firstOrNull;
+          : outcome.failed.firstOrNull ??
+              // An entry the CEO deleted while this window was open is in
+              // none of the lists the server answers with.
+              (outcome.already == 0
+                  ? 'it is no longer in the Posting Center'
+                  : null);
       _error = why == null
           ? 'This entry is posted already. Close this window: the list '
               'shows its invoice.'
@@ -2617,6 +2731,38 @@ class _EntryDialogState extends State<_EntryDialog> {
   String _fxWords(PostingFx fx) =>
       '${fx.currency} ${fx.amount} at ROE ${fx.rate}';
 
+  /// "PKR 289,520 · SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77".
+  static String _with(String amount, String sum) =>
+      sum.isEmpty ? amount : '$amount · $sum';
+
+  /// Counted from the two dates; '' while one of them is missing.
+  String get _nights {
+    final stay = HotelStay.of(r.fields);
+    return stay.dated && !stay.backwards ? '${stay.nights}' : '';
+  }
+
+  /// "Why this rate?" beside the currency of the other services.
+  Widget _whyBox() => switch (_changedRoe) {
+        final x? => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: WhyThisRateBox(
+                key: const ValueKey('posting-entry-why'),
+                controller: _why,
+                currency: x.currency,
+                roe: x.roe,
+                today: x.today,
+                need: x.need,
+                onChanged: () => setState(() {})),
+          ),
+        _ => const SizedBox.shrink(),
+      };
+
+  /// A price in another currency was typed, or taken away.
+  void _priceIn(PostingFx? fx, void Function() keep) {
+    if (fx != null) _daily.ask(fx.currency);
+    setState(keep);
+  }
+
   List<Widget> _viewBody() {
     final b = widget.board;
     return [
@@ -2632,7 +2778,10 @@ class _EntryDialogState extends State<_EntryDialog> {
       ]),
       _section('TRAVELLER'),
       for (final f in _boxes)
-        if (f.key != 'salePkr') _detail(f.label, r.shown(f.key)),
+        if (f.key != 'salePkr') ...[
+          _detail(f.label, _textOf(f)),
+          if (_stays && f.key == 'checkOut') _detail('Nights', _nights),
+        ],
       if (_visa) ...[
         // As they are saved, not as they were just picked in Edit.
         _section('TRAVELLING DATES'),
@@ -2641,12 +2790,26 @@ class _EntryDialogState extends State<_EntryDialog> {
       ],
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
-      _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
-      if (r.pricedAt case final fx?) _detail('Priced at', _fxWords(fx)),
-      if (r.costVendor.isNotEmpty) ...[
-        _detail('Vendor cost',
-            '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
-        if (r.costFx case final fx?) _detail('Cost priced at', _fxWords(fx)),
+      _detail(
+          'Selling rate',
+          r.salePkr > 0
+              ? _with(moneyPkr(r.salePkr),
+                  savedSumWords(r, r.pricing, r.salePkr))
+              : ''),
+      // The sum of a stay says both already.
+      if (r.pricedAt case final fx? when r.pricing == null)
+        _detail('Priced at', _fxWords(fx)),
+      if (r.pricing case final p? when p.roeReason.isNotEmpty)
+        _detail('Why ROE ${fxRateText(p.roe)}', p.roeReason),
+      if (r.costVendor.isNotEmpty || r.costPkr > 0) ...[
+        _detail(
+            'Vendor cost',
+            _with(
+                '${r.costVendor.isEmpty ? 'Vendor missing' : r.costVendor} · '
+                '${moneyPkr(r.costPkr)}',
+                savedSumWords(r, r.costPricing, r.costPkr))),
+        if (r.costFx case final fx? when r.costPricing == null)
+          _detail('Cost priced at', _fxWords(fx)),
       ],
       if (!r.posted && r.description.isNotEmpty)
         _detail('Description', r.description),
@@ -2783,7 +2946,7 @@ class _EntryDialogState extends State<_EntryDialog> {
       for (final f in _boxes) ...[
         // Sold in riyals or dollars: the amount and the ROE fill the
         // rupee box below, and the invoice says both.
-        if (f.key == 'salePkr' && !r.posted)
+        if (f.key == 'salePkr' && !r.posted && _sale == null) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: FxConvert(
@@ -2793,9 +2956,36 @@ class _EntryDialogState extends State<_EntryDialog> {
                 initial: _fx,
                 stacked: MediaQuery.sizeOf(context).width < 700,
                 onProblem: (p) => _fxProblem = p,
-                onChanged: (fx) => setState(() => _fx = fx)),
+                onChanged: (fx) => _priceIn(fx, () => _fx = fx)),
           ),
-        if (f.type == 'gender')
+          _whyBox(),
+        ],
+        if (_sale case final sale? when f.key == 'checkIn')
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  StayFactsBoxes(
+                      id: 'posting-entry',
+                      fields: b.fields,
+                      boxes: _c,
+                      onChanged: (stay) => setState(() {
+                            sale.stay = stay;
+                            _paid?.stay = stay;
+                          })),
+                  const SizedBox(height: 12),
+                  HotelPriceBlock(
+                      id: 'posting-entry-price',
+                      amountKey: 'posting-entry-salePkr',
+                      price: sale,
+                      wholeLabel: 'Sale amount for the whole stay'),
+                ]),
+          )
+        else if (_sale != null &&
+            (f.key == 'salePkr' || StayFactsBoxes.keys.contains(f.key)))
+          const SizedBox.shrink()
+        else if (f.type == 'gender')
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _GenderPick(
@@ -2846,30 +3036,43 @@ class _EntryDialogState extends State<_EntryDialog> {
         ),
         const SizedBox(height: 8),
         // Bought in riyals: the bill is raised in riyals, as at posting.
-        FxConvert(
-            key: const ValueKey('posting-entry-cost-fx'),
-            what: 'Cost',
-            pkr: _cost,
-            initial: _costFx,
-            stacked: MediaQuery.sizeOf(context).width < 700,
-            onProblem: (p) => _costFxProblem = p,
-            onChanged: (fx) => setState(() => _costFx = fx)),
-        const SizedBox(height: 8),
-        TextField(
-          key: const ValueKey('posting-entry-cost'),
-          controller: _cost,
-          keyboardType:
-              const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-              isDense: true, labelText: 'Vendor cost (PKR)'),
-        ),
-        const SizedBox(height: 8),
+        if (_paid case final paid?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: HotelPriceBlock(
+                id: 'posting-entry-paid',
+                amountKey: 'posting-entry-cost',
+                price: paid,
+                wholeLabel: 'Vendor cost for the whole stay'),
+          )
+        else ...[
+          FxConvert(
+              key: const ValueKey('posting-entry-cost-fx'),
+              what: 'Cost',
+              pkr: _cost,
+              initial: _costFx,
+              stacked: MediaQuery.sizeOf(context).width < 700,
+              onProblem: (p) => _costFxProblem = p,
+              onChanged: (fx) => _priceIn(fx, () => _costFx = fx)),
+          const SizedBox(height: 8),
+          _whyBox(),
+          TextField(
+            key: const ValueKey('posting-entry-cost'),
+            controller: _cost,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+                isDense: true, labelText: 'Vendor cost (PKR)'),
+          ),
+        ],
+        const SizedBox(height: 12),
         TextField(
           key: const ValueKey('posting-entry-reason'),
           controller: _reason,
           decoration: const InputDecoration(
               isDense: true,
-              labelText: 'Reason for this correction (kept in history)'),
+              labelText: 'Reason for this correction',
+              helperText: 'Kept in history'),
         ),
       ],
     ];
@@ -2878,6 +3081,32 @@ class _EntryDialogState extends State<_EntryDialog> {
   @override
   Widget build(BuildContext context) {
     final name = r.text('name');
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    final aside = [
+      if (_editing)
+        TextButton(
+            key: const ValueKey('posting-entry-back'),
+            onPressed: _saving ? null : _backToView,
+            child: const Text('Back to view')),
+      TextButton(
+          onPressed: _saving ? null : () => Navigator.maybePop(context),
+          child: const Text('Close')),
+      if (_editing && _posts)
+        TextButton(
+            key: const ValueKey('posting-entry-save-only'),
+            onPressed: _saving ? null : () => _save(post: false),
+            child: const Text('Save only')),
+    ];
+    final save = !_editing
+        ? null
+        : FilledButton(
+            key: const ValueKey('posting-entry-save'),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving
+                ? 'Saving…'
+                : _posts
+                    ? 'Save & post to account'
+                    : 'Save changes'));
     return PopScope<_Saved>(
       // Closed with Close, with Escape or by a tap beside the window
       // after a save that left it open: the list hears of it. While a
@@ -2892,6 +3121,10 @@ class _EntryDialogState extends State<_EntryDialog> {
             '${kPostingServices[widget.board.service] ?? widget.board.service}'
             '${r.posted ? ' · ${r.invoice}' : ''}',
             key: const ValueKey('posting-entry-title')),
+        // On a phone the boxes need the width.
+        insetPadding: phone
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 16)
+            : null,
         content: SizedBox(
           width: 560,
           child: Column(
@@ -2912,34 +3145,29 @@ class _EntryDialogState extends State<_EntryDialog> {
               ]),
         ),
         actions: [
-          if (_editing)
-            TextButton(
-                key: const ValueKey('posting-entry-back'),
-                onPressed: _saving ? null : _backToView,
-                child: const Text('Back to view')),
-          TextButton(
-              onPressed: _saving ? null : () => Navigator.maybePop(context),
-              child: const Text('Close')),
-          if (!_editing && _canEdit)
-            FilledButton.icon(
-                key: const ValueKey('posting-entry-edit'),
-                onPressed: () => setState(() => _editing = true),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Edit')),
-          if (_editing && _posts)
-            TextButton(
-                key: const ValueKey('posting-entry-save-only'),
-                onPressed: _saving ? null : () => _save(post: false),
-                child: const Text('Save only')),
-          if (_editing)
-            FilledButton(
-                key: const ValueKey('posting-entry-save'),
-                onPressed: _saving ? null : _save,
-                child: Text(_saving
-                    ? 'Saving…'
-                    : _posts
-                        ? 'Save & post to account'
-                        : 'Save changes')),
+          // Under each other on a phone they would take the room of the
+          // boxes: two lines, and the one that saves has its own.
+          if (phone && save != null)
+            Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: aside),
+                  const SizedBox(height: 4),
+                  save,
+                ])
+          else ...[
+            ...aside,
+            if (!_editing && _canEdit)
+              FilledButton.icon(
+                  key: const ValueKey('posting-entry-edit'),
+                  onPressed: _toEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit')),
+            ?save,
+          ],
         ],
       ),
     );
@@ -4372,8 +4600,10 @@ class _PreviewDialog extends StatelessWidget {
 }
 
 /// The pencil: one row that is not posted yet, box by box. Only the
-/// boxes that were changed are sent, like in the entry's window.
-class _EditDialog extends StatefulWidget {
+/// boxes that were changed are sent, like in the entry's window. A hotel
+/// stay has its dates picked, its nights counted and its price worked out,
+/// with the boxes of the posting window.
+class _EditDialog extends ConsumerStatefulWidget {
   const _EditDialog(
       {required this.row, required this.board, required this.api});
   final PostingRow row;
@@ -4381,15 +4611,17 @@ class _EditDialog extends StatefulWidget {
   final ServicePostingApi api;
 
   @override
-  State<_EditDialog> createState() => _EditDialogState();
+  ConsumerState<_EditDialog> createState() => _EditDialogState();
 }
 
-class _EditDialogState extends State<_EditDialog> {
+class _EditDialogState extends ConsumerState<_EditDialog> {
   late final _fields = widget.board.fields;
+  late final bool _stays = isStayBoard(widget.board);
   late final _shown = {
     for (final f in _fields)
       if (f.key != 'agent')
-        f.key: f.key == 'salePkr' && widget.row.salePkr == 0
+        f.key: f.key == 'salePkr' && widget.row.salePkr == 0 ||
+                _stays && _noCount(widget.row, f.key)
             ? ''
             : widget.row.shown(f.key),
   };
@@ -4397,29 +4629,63 @@ class _EditDialogState extends State<_EditDialog> {
     for (final e in _shown.entries)
       e.key: TextEditingController(text: e.value),
   };
-  late List<String> _errors = widget.row.errors;
+
+  /// The price of a hotel stay; null for the other services, which have
+  /// their rupees in a box.
+  late final DailyRoe _daily;
+  late final StayPrice? _price;
+
+  /// Why the row failed its checks, and why the last save did not go
+  /// through.
+  late final List<String> _errors = widget.row.errors;
+  String _error = '';
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _daily = DailyRoe(ref.read(fxApiProvider));
+    _price = !_stays
+        ? null
+        : StayPrice(_daily,
+            what: 'Rate',
+            saved: SavedPrice.rateOf(widget.row),
+            stay: HotelStay.of(widget.row.fields));
+  }
 
   @override
   void dispose() {
     for (final c in _c.values) {
       c.dispose();
     }
+    _price?.dispose();
+    _daily.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    final price = _price;
+    if (price != null && price.problem.isNotEmpty) {
+      return setState(() => _error = '${price.problem} Nothing was saved.');
+    }
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
     const dates = ['travelDate', 'returnDate'];
     final typed = {
       for (final e in _c.entries)
-        if (e.value.text.trim() != _shown[e.key]!.trim()) e.key: e.value.text,
+        if (e.key == 'salePkr' && price != null) ...{
+          if (price.changed) e.key: price.pkr > 0 ? '${price.pkr}' : '',
+        } else if (e.value.text.trim() != _shown[e.key]!.trim())
+          e.key: e.value.text,
     };
     // A visa's two dates belong together, and go with what was shown.
     final dated = widget.board.service == 'visa' &&
         dates.any(typed.containsKey);
+    final priced = price != null && price.changed;
     try {
-      final errors = await widget.api.update(
+      final errors = await widget.api.updatePriced(
           widget.row.id,
           {
             ...typed,
@@ -4431,76 +4697,128 @@ class _EditDialogState extends State<_EditDialog> {
                   departure: _shown['travelDate'] ?? '',
                   returnDate: _shown['returnDate'] ?? '',
                 )
-              : null);
+              : null,
+          pricedAt: priced ? (fx: price.fx) : null,
+          pricing: priced ? (price: price.toSave) : null,
+          roeReason: priced ? price.reasonText : '');
       if (!mounted) return;
       if (errors.isEmpty) return Navigator.pop(context, true);
       setState(() {
-        _errors = errors;
+        _error = errors.join(' ');
         _saving = false;
       });
     } on PostingFailure catch (e) {
       if (!mounted) return;
+      if (e.message.startsWith(kSayWhy)) price?.askWhy();
       setState(() {
-        _errors = [e.message];
+        _error = e.message;
         _saving = false;
       });
     }
   }
 
+  Widget _box(PostingField f) => f.type == 'gender'
+      ? _GenderPick(
+          key: ValueKey('posting-edit-${f.key}'),
+          label: '${f.label}${f.need ? ' (fill in later)' : ''}',
+          controller: _c[f.key]!)
+      : TextField(
+          key: ValueKey('posting-edit-${f.key}'),
+          controller: _c[f.key],
+          autofocus: f.key == _fields.first.key,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+              isDense: true,
+              labelText: '${StayFactsBoxes.labelOf(f)}'
+                  '${f.type == 'date' ? ' (year-month-day)' : ''}'),
+          onSubmitted: f.key == _fields.last.key ? (_) => _save() : null,
+        );
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text('Correct row ${widget.row.line}'),
-        content: SizedBox(
-          width: 460,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (_errors.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_errors.join(' '),
-                      key: const ValueKey('posting-edit-errors'),
-                      style: AppType.bodySmall(color: cc.error)),
+  Widget build(BuildContext context) {
+    final price = _price;
+    Widget message(String text, {Key? key}) => Text(text,
+        key: key, style: AppType.bodySmall(color: cc.error));
+    return AlertDialog(
+      title: Text('Correct row ${widget.row.line}'),
+      // On a phone the boxes need the width.
+      insetPadding: MediaQuery.sizeOf(context).width < 700
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 16)
+          : null,
+      content: SizedBox(
+        width: 460,
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  // Room for the label on the first box's edge.
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_errors.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: message(_errors.join(' '),
+                                key: _error.isEmpty
+                                    ? const ValueKey('posting-edit-errors')
+                                    : null),
+                          ),
+                        for (final f in _fields)
+                          if (price != null && f.key == 'checkIn') ...[
+                            StayFactsBoxes(
+                                id: 'posting-edit',
+                                fields: _fields,
+                                boxes: _c,
+                                onChanged: (stay) =>
+                                    setState(() => price.stay = stay)),
+                            const SizedBox(height: 12),
+                            HotelPriceBlock(
+                                id: 'posting-edit-price',
+                                amountKey: 'posting-edit-salePkr',
+                                price: price,
+                                wholeLabel: 'Sale amount for the whole stay'),
+                            const SizedBox(height: 12),
+                          ] else if (f.key != 'agent' &&
+                              (price == null ||
+                                  f.key != 'salePkr' &&
+                                      !StayFactsBoxes.keys.contains(f.key)))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _box(f),
+                            ),
+                      ]),
                 ),
-              for (final f in _fields)
-                if (f.key != 'agent' && f.type == 'gender')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _GenderPick(
-                        key: ValueKey('posting-edit-${f.key}'),
-                        label: '${f.label}${f.need ? ' (fill in later)' : ''}',
-                        controller: _c[f.key]!),
-                  )
-                else if (f.key != 'agent')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: TextField(
-                      key: ValueKey('posting-edit-${f.key}'),
-                      controller: _c[f.key],
-                      autofocus: f.key == _fields.first.key,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                          isDense: true,
-                          labelText:
-                              '${f.label}${f.required ? ' *' : f.need ? ' (fill in later)' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
-                      onSubmitted: f.key == _fields.last.key
-                          ? (_) => _save()
-                          : null,
-                    ),
-                  ),
+              ),
+              // Over the buttons and never scrolled away.
+              if (_error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: message(_error,
+                      key: const ValueKey('posting-edit-errors')),
+                ),
             ]),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              key: const ValueKey('posting-edit-save'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Save')),
-        ],
-      );
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+            key: const ValueKey('posting-edit-save'),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Saving…' : 'Save')),
+      ],
+    );
+  }
 }
+
+/// A count of rooms or guests that nobody wrote: the box is empty, and says
+/// no 0.
+bool _noCount(PostingRow r, String key) =>
+    (key == 'rooms' || key == 'guests') && num.tryParse(r.text(key)) == 0;
 
 /// Male or Female, written into [controller] so the row saves it with
 /// the other fields. A value from the sheet that is neither (a failed

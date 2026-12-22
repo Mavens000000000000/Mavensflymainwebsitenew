@@ -2,19 +2,29 @@
 /// where there is one, its vendor and cost are entered here, checked,
 /// totalled, and sent in one posting. A row that is not complete is
 /// named with its reason and held back; the others post.
+///
+/// Rates and costs are typed in the currency chosen at the top, or in
+/// rupees on a row of its own; the rupees are worked out and shown under
+/// them. A hotel stay is priced with its own rooms, nights and guests,
+/// and its whole sum stands under it (widgets/posting_price_block.dart).
 library;
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../data/service_posting.dart';
 import '../../core/utils/format.dart';
+import '../../data/fx_api.dart';
+import '../../data/service_posting.dart';
+import '../../data/visa_travel.dart' show travelDate;
 import 'travel_dates_editor.dart';
 import 'widgets/missing_travel_dates_alert.dart';
-import 'widgets/fx_convert.dart';
+import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
 
 /// What the dialog hands back to be posted.
@@ -25,11 +35,17 @@ class PostingRequest {
       this.datesOver = const [],
       this.description = '',
       this.rateFx = const {},
-      this.costFx = const {}});
+      this.costFx = const {},
+      this.workings = const PostingWorkings()});
 
-  /// Rows priced in another currency: what was typed and the ROE used.
+  /// Rows priced in another currency: what the whole row comes to in it
+  /// and the ROE used.
   final Map<String, PostingFx> rateFx;
   final Map<String, PostingFx> costFx;
+
+  /// How the price of each hotel stay was typed, and why a rate of
+  /// exchange was changed.
+  final PostingWorkings workings;
 
   /// Optional travel dates for the ticked visas, `YYYY-MM-DD` or '' for
   /// one that was not changed here. They fill what is empty; those named
@@ -44,21 +60,33 @@ class PostingRequest {
   final String description;
   final List<String> ids;
   final String agentId;
+
+  /// The rupees of each whole row.
   final Map<String, num> rates;
   final Map<String, ({String vendorId, num costPkr})> costs;
+
+  /// Posts it.
+  Future<PostingOutcome> postTo(ServicePostingApi api) =>
+      api.postPriced(ids, workings,
+          agentId: agentId,
+          rates: rates,
+          costs: costs,
+          rateFx: rateFx,
+          costFx: costFx,
+          departure: departure,
+          returnDate: returnDate,
+          datesOver: datesOver,
+          description: description);
 }
 
-num _pkr(String v) =>
-    parseAmount(v.replaceAll(
-        RegExp(r'rs\.?|pkr', caseSensitive: false), '')) ??
-    0;
-
-class PostToAccountDialog extends StatefulWidget {
+class PostToAccountDialog extends ConsumerStatefulWidget {
   const PostToAccountDialog(
       {super.key,
       required this.board,
       required this.rows,
       this.showProfit = false,
+      this.line,
+      this.correct,
       this.addParty = createPostingParty});
 
   /// Profit under the rows: the CEO only.
@@ -69,22 +97,125 @@ class PostToAccountDialog extends StatefulWidget {
   final PostingBoard board;
   final List<PostingRow> rows;
 
+  /// What stands under the name of a row, when the server says it (hotel
+  /// stays have a line of their own). Null: the next details of the list.
+  final List<PostingField>? line;
+
+  /// Opens the pencil on a row and hands it back as it is afterwards, so
+  /// a missing count can be filled in without leaving the posting. Null
+  /// for a login that corrects no rows.
+  final Future<PostingRow?> Function(PostingRow row)? correct;
+
   @override
-  State<PostToAccountDialog> createState() => _State();
+  ConsumerState<PostToAccountDialog> createState() => _State();
 }
 
-class _State extends State<PostToAccountDialog> {
-  late final Map<String, TextEditingController> _rate = {
-    for (final r in widget.rows)
-      r.id: TextEditingController(text: r.salePkr > 0 ? '${r.salePkr}' : ''),
-  };
-  late final Map<String, TextEditingController> _cost = {
-    for (final r in widget.rows)
-      r.id: TextEditingController(text: r.costPkr > 0 ? '${r.costPkr}' : ''),
-  };
-  late final Map<String, String> _vendor = {
-    for (final r in widget.rows) r.id: r.costVendorId,
-  };
+/// One ticked row while it is priced.
+class _Line {
+  _Line(this.row, PriceEntry rate, PriceEntry cost, {required this.stay})
+      : vendorId = row.costVendorId,
+        rate = RowPrice(rate,
+            what: 'Rate',
+            saved: SavedPrice.rateOf(row),
+            stay: stay ? HotelStay.of(row.fields) : const HotelStay()),
+        cost = RowPrice(cost,
+            what: 'Cost',
+            saved: SavedPrice.costOf(row),
+            stay: stay ? HotelStay.of(row.fields) : const HotelStay());
+
+  PostingRow row;
+  RowPrice rate, cost;
+  String vendorId;
+
+  /// A hotel stay: priced with its rooms, nights and guests.
+  final bool stay;
+  String get id => row.id;
+
+  /// The row as the pencil left it. A price typed here stays, unless the
+  /// pencil changed the price itself.
+  void corrected(PostingRow now) {
+    RowPrice again(RowPrice was, SavedPrice? saved) {
+      final next = RowPrice(was.top,
+          what: was.what, saved: saved, stay: HotelStay.of(now.fields));
+      final same = saved == null
+          ? was.saved == null
+          : saved.price.same(was.saved?.price) && saved.pkr == was.saved?.pkr;
+      if (same && was.touched) next.state = was.state;
+      return next;
+    }
+
+    final old = [rate, cost];
+    if (vendorId == row.costVendorId) vendorId = now.costVendorId;
+    rate = again(rate, SavedPrice.rateOf(now));
+    cost = again(cost, SavedPrice.costOf(now));
+    row = now;
+    // Their boxes are on the screen until the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final p in old) {
+        p.dispose();
+      }
+    });
+  }
+
+  ({RowPriceState rate, RowPriceState cost, String vendor}) get state =>
+      (rate: rate.state, cost: cost.state, vendor: vendorId);
+  set state(({RowPriceState rate, RowPriceState cost, String vendor}) s) {
+    rate.state = s.rate;
+    cost.state = s.cost;
+    vendorId = s.vendor;
+  }
+
+  void dispose() {
+    rate.dispose();
+    cost.dispose();
+  }
+}
+
+/// What Apply to all rows did, to be taken back in one step, and what stood
+/// at the [top] then: the currency, the amount and the way to charge of
+/// both sides, and the vendor.
+typedef _Applied = ({
+  String words,
+  List<Object> top,
+  List<
+      ({
+        _Line line,
+        ({RowPriceState rate, RowPriceState cost, String vendor}) was,
+        ({RowPriceState rate, RowPriceState cost, String vendor}) now,
+      })> rows,
+});
+
+class _State extends ConsumerState<PostToAccountDialog> {
+  /// Priced with rooms, nights and guests.
+  late final bool _stays = isStayBoard(widget.board);
+
+  // The rate of the riyal is asked for also while everything is in
+  // rupees: a 77 in a rupee box is that rate, and no price.
+  late final DailyRoe _daily = DailyRoe(ref.read(fxApiProvider))..ask('SAR');
+
+  /// The boxes at the top: the selling side and the cost side.
+  late final PriceEntry _rate = _side(SavedPrice.rateOf);
+  late final PriceEntry _cost = _side(SavedPrice.costOf);
+
+  /// It opens in rupees, or in the currency the ticked rows are priced in
+  /// when it is one and the same.
+  PriceEntry _side(SavedPrice? Function(PostingRow) of) {
+    final used = {
+      for (final r in widget.rows)
+        if (of(r) case final p?) p.price.currency,
+    };
+    return PriceEntry(_daily,
+        currency: used.length == 1 ? used.first : 'PKR',
+        basis: _stays ? LastHotelBasis.read() : HotelRateMode.total);
+  }
+
+  /// The cost is charged as the rate is, until somebody says otherwise.
+  bool _costBasisChosen = false;
+
+  late final List<_Line> _lines = [
+    for (final r in widget.rows) _Line(r, _rate, _cost, stay: _stays),
+  ];
+
   // Visas only, always shown: posting never waits on them, but the
   // dates are how Visa Travel Tracking knows who goes and returns.
   // Prefilled when every ticked row already carries the same dates.
@@ -116,18 +247,24 @@ class _State extends State<PostToAccountDialog> {
   /// Rows that came back from one invoice still have its Description.
   late final _description =
       TextEditingController(text: _shared((r) => r.description));
-  final _allRate = TextEditingController();
-  final _allCost = TextEditingController();
   String _agentId = '';
   String _allVendor = '';
-
-  /// The currency amount and ROE in the "for all" boxes, and what each
-  /// row took from them with the rupees it came to.
-  FxPrice? _allRateFx;
-  FxPrice? _allCostFx;
-  final Map<String, (FxPrice, num)> _rateFx = {};
-  final Map<String, (FxPrice, num)> _costFx = {};
   bool _tried = false;
+
+  /// What Apply to all rows did last, and what Undo left alone.
+  _Applied? _applied;
+  String _undone = '';
+
+  /// On a phone the boxes at the top are one line once they were applied.
+  bool _folded = false;
+  final _page = ScrollController();
+
+  /// Why a rate of exchange is not today's, by [PostingWorkings.key].
+  final _reasons = <String, TextEditingController>{};
+  final _reasonBoxes = GlobalKey();
+
+  /// Prices equal to the rate of exchange that somebody has said yes to.
+  final _meant = <(String, String, num)>{};
 
   bool get _costs => widget.board.canPost;
 
@@ -251,106 +388,439 @@ class _State extends State<PostToAccountDialog> {
         if (!r.failed) r.agentId,
     };
     if (agents.length == 1) _agentId = agents.first;
+    for (final top in [_rate, _cost]) {
+      top.addListener(_redraw);
+    }
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    for (final c in [..._rate.values, ..._cost.values, _allRate, _allCost, _description]) {
+    for (final l in _lines) {
+      l.dispose();
+    }
+    for (final c in [..._reasons.values, _description]) {
       c.dispose();
     }
+    _rate.dispose();
+    _cost.dispose();
+    _daily.dispose();
+    _page.dispose();
     super.dispose();
   }
 
   String _agentOf(PostingRow r) =>
       _agentId.isNotEmpty ? _agentId : (_b2c ? '' : r.agentId);
 
-  /// Why this row would be held back; '' when it can post.
-  String _why(PostingRow r) {
-    final out = <String>[
-      if (r.failed) 'Validation required',
-      if (_agentOf(r).isEmpty)
-        _b2c ? 'Customer not selected' : 'Agent not selected',
-      if (_pkr(_rate[r.id]!.text) <= 0) 'Rate required',
-      if (_costs &&
-          (_pkr(_cost[r.id]!.text) > 0) != (_vendor[r.id] ?? '').isNotEmpty)
-        (_vendor[r.id] ?? '').isEmpty ? 'Vendor missing' : 'Cost missing',
-    ];
-    return out.join(' · ');
+  // ── A changed rate of exchange ───────────────────────────────────────
+
+  String _because(RowPrice p) =>
+      _reasons[PostingWorkings.key(p.currency, p.roe ?? 0)]?.text.trim() ??
+      '';
+
+  /// The rates of exchange in this window that are not today's: each is
+  /// asked about once, whichever rows and sides have it.
+  List<({String key, String currency, num roe, RoeToday today, ReasonNeed need})>
+      get _changedRoes {
+    final out = <String,
+        ({
+      String key,
+      String currency,
+      num roe,
+      RoeToday today,
+      ReasonNeed need
+    })>{};
+    void add(ReasonNeed need, String currency, num? roe, RoeToday today) {
+      if (need == ReasonNeed.no || roe == null) return;
+      final key = PostingWorkings.key(currency, roe);
+      out[key] =
+          (key: key, currency: currency, roe: roe, today: today, need: need);
+    }
+
+    for (final top in [_rate, if (_costs) _cost]) {
+      if (top.foreign) {
+        add(reasonNeed(top.rate, top.today), top.currency, top.rate, top.today);
+      }
+    }
+    for (final l in _lines) {
+      for (final p in [l.rate, if (_costs) l.cost]) {
+        add(p.reason, p.currency, p.roe, p.today);
+      }
+    }
+    return out.values.toList();
   }
 
-  void _applyAll() => setState(() {
-        for (final r in widget.rows) {
-          if (_allRate.text.trim().isNotEmpty) {
-            _rate[r.id]!.text = _allRate.text;
-            _allRateFx == null
-                ? _rateFx.remove(r.id)
-                : _rateFx[r.id] = (_allRateFx!, _pkr(_allRate.text));
-          }
-          if (_allCost.text.trim().isNotEmpty) {
-            _cost[r.id]!.text = _allCost.text;
-            _allCostFx == null
-                ? _costFx.remove(r.id)
-                : _costFx[r.id] = (_allCostFx!, _pkr(_allCost.text));
-          }
-          if (_allVendor.isNotEmpty) _vendor[r.id] = _allVendor;
+  // ── What holds a row back ────────────────────────────────────────────
+
+  /// Why this row would be held back, nothing when it can post; and which
+  /// of its two prices wait for a fact of the stay.
+  ({List<String> why, List<RowPrice> waiting}) _held(_Line l) {
+    final r = l.row;
+    final prices = [l.rate, if (_costs) l.cost];
+    final waiting = [
+      if (!r.failed)
+        for (final p in prices)
+          if (p.holds.isNotEmpty) p,
+    ];
+    return (
+      waiting: waiting,
+      why: [
+        if (r.failed) 'Validation required',
+        if (_agentOf(r).isEmpty)
+          _b2c ? 'Customer not selected' : 'Agent not selected',
+        if (l.rate.figure <= 0) 'Rate required',
+        if (_costs && (l.cost.figure > 0) != l.vendorId.isNotEmpty)
+          l.vendorId.isEmpty ? 'Vendor missing' : 'Cost missing',
+        if (!r.failed)
+          ...{
+            for (final p in waiting)
+              for (final x in p.holds)
+                x == kRoomsNotStated && widget.correct != null
+                    ? '$x (use the pencil)'
+                    : x,
+            for (final p in prices)
+              if (p.figure > 0 && p.roe == null) 'ROE of ${p.currency} missing',
+            for (final p in prices)
+              if (p.reason == ReasonNeed.yes && !isReason(_because(p)))
+                sayWhy(p.currency, p.roe!, p.today),
+          },
+      ],
+    );
+  }
+
+  /// The row waits, but not as this way to charge: it is a total from now
+  /// on, and the total is typed.
+  void _asTotal(List<RowPrice> waiting) {
+    setState(() {
+      for (final p in waiting) {
+        p.charge(HotelRateMode.total);
+      }
+    });
+    waiting.first.focus.requestFocus();
+  }
+
+  /// The pencil on this row, from here.
+  Future<void> _correct(_Line l) async {
+    final now = await widget.correct!(l.row);
+    if (now != null && mounted) setState(() => l.corrected(now));
+  }
+
+  // ── Questions ────────────────────────────────────────────────────────
+
+  /// A question with two answers: [no] is the safe one. Null when the
+  /// window was closed without an answer.
+  Future<bool?> _ask(String key, String title, String text,
+          {required String no, required String yes}) =>
+      showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: ValueKey(key),
+          title: Text(title),
+          content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Text(text)),
+          actions: [
+            OutlinedButton(
+                key: ValueKey('$key-yes'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(yes)),
+            FilledButton(
+                key: ValueKey('$key-no'),
+                autofocus: true,
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(no)),
+          ],
+        ),
+      );
+
+  /// A rate of exchange, [roe] or today's of any currency here, typed
+  /// where a price belongs.
+  bool _isRoe(num figure, num? roe) =>
+      figure > 0 && (figure == roe || _daily.isRate(figure));
+
+  /// Asks whether [figure] is a price, and remembers a yes.
+  Future<bool> _reallyPrice(
+      String side, String currency, num figure, String where,
+      {String of = 'of one row'}) async {
+    final said = (side, currency, figure);
+    if (_meant.contains(said)) return true;
+    final what = side == 'Cost' ? 'cost' : 'price';
+    final n = money(figure);
+    final yes = await _ask(
+        'post-ask-roe',
+        'Is this a $what?',
+        '$where. Is $currency $n really the $what $of?'
+            .replaceAll('{n}', n)
+            .replaceAll('{what}', what),
+        no: 'No, go back',
+        yes: 'Yes, use $n');
+    if (yes != true) return false;
+    _meant.add(said);
+    return true;
+  }
+
+  // ── Apply to all rows ────────────────────────────────────────────────
+
+  List<Object> get _top => [
+        for (final p in [_rate, _cost]) ...[
+          p.currency,
+          p.figure,
+          p.basis,
+        ],
+        _allVendor,
+      ];
+
+  static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
+
+  Future<void> _applyAll() async {
+    final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
+    final vendor = _costs && _allVendor.isNotEmpty;
+    if (!rate && !cost && !vendor) {
+      return setState(() {
+        _applied = null;
+        _undone = _costs
+            ? 'Type a rate or a cost at the top, or choose a vendor, first.'
+            : 'Type a rate at the top first.';
+      });
+    }
+    for (final (top, what) in [
+      if (rate) (_rate, 'Rate'),
+      if (cost) (_cost, 'Cost'),
+    ]) {
+      if (!_isRoe(top.figure, top.foreign ? top.rate : null)) continue;
+      final sure = await _reallyPrice(
+          what,
+          top.currency,
+          top.figure,
+          'You typed {n}, which is the rate of exchange, as the {what} of '
+          'every row',
+          of: top.basis == HotelRateMode.total
+              ? 'of one row'
+              : hotelBasisUnit(top.basis));
+      if (!sure || !mounted) return;
+    }
+    // Prices that were worked out before, in the CEO's sheet or with the
+    // pencil, are not replaced without a word.
+    bool worked(RowPrice p) => p.saved?.worked == true && !p.touched;
+    final priced = [
+      for (final l in _lines)
+        if ((rate && worked(l.rate)) || (cost && worked(l.cost))) l,
+    ];
+    var keep = false;
+    if (priced.isNotEmpty) {
+      final one = priced.length == 1;
+      final all = await _ask(
+          'post-ask-priced',
+          one ? 'Replace a saved price?' : 'Replace saved prices?',
+          one
+              ? '${priced.single.row.text('name')} carries a price from the '
+                  "CEO's sheet or the pencil. Replace it too?"
+              : '${_rows(priced.length)} carry prices from the '
+                  "CEO's sheet or the pencil. Replace them too?",
+          no: one ? 'Keep it' : 'Keep theirs',
+          yes: one ? 'Replace it' : 'Replace all');
+      if (all == null || !mounted) return;
+      keep = !all;
+    }
+    setState(() {
+      var kept = 0, byHand = 0, n = 0;
+      final rows = [
+        for (final l in _lines)
+          if (l.state case final was)
+            () {
+              final ownRate = keep && worked(l.rate);
+              final ownCost = keep && worked(l.cost);
+              final newRate = rate && !ownRate, newCost = cost && !ownCost;
+              if ((rate && ownRate) || (cost && ownCost)) kept++;
+              if ((newRate && l.rate.byHand) || (newCost && l.cost.byHand)) {
+                byHand++;
+              }
+              if (newRate) l.rate.apply();
+              if (newCost) l.cost.apply();
+              // A cost that stays, stays with who is paid it.
+              final newVendor = vendor && !ownCost;
+              if (newVendor) l.vendorId = _allVendor;
+              if (newRate || newCost || newVendor) n++;
+              return (line: l, was: was, now: l.state);
+            }(),
+      ];
+      final what = [
+        if (rate) 'rate',
+        if (cost) 'cost',
+        if (vendor) 'vendor',
+      ];
+      _undone = '';
+      _applied = (
+        words: 'Replaced the ${what.length == 1 ? what.single : '${what.take(what.length - 1).join(', ')} and ${what.last}'}'
+            ' in ${_rows(n)}'
+            '${byHand == 0 ? '' : ' ($byHand ${byHand == 1 ? 'was' : 'were'} typed by hand)'}'
+            '${kept == 0 ? '' : '; $kept saved ${kept == 1 ? 'price was' : 'prices were'} kept'}',
+        top: _top,
+        rows: rows,
+      );
+      _folded = true;
+    });
+    // The boxes that stood here are one line now: up to it, with what was
+    // done and the first rows.
+    if (_phone) _page.jumpTo(0);
+  }
+
+  /// Every row that is still as Apply left it is as it was before.
+  void _undo() => setState(() {
+        var left = 0;
+        for (final x in _applied!.rows) {
+          x.line.state == x.now ? x.line.state = x.was : left++;
         }
+        _applied = null;
+        _folded = false;
+        _undone = left == 0
+            ? ''
+            : 'Taken back. ${_rows(left)} changed since then '
+                '${left == 1 ? 'stays as it is' : 'stay as they are'}.';
       });
 
-  void _submit(List<PostingRow> ok) {
+  // ── Post ─────────────────────────────────────────────────────────────
+
+  Future<void> _submit(List<_Line> ok) async {
     setState(() => _tried = true);
-    if (ok.isEmpty) return;
+    if (ok.isEmpty) {
+      // Nothing but the reason for a changed rate is missing: to its box.
+      if (_reasonBoxes.currentContext case final box?
+          when _lines.any((l) => _held(l).why.length == 1)) {
+        unawaited(Scrollable.ensureVisible(box,
+            duration: const Duration(milliseconds: 200), alignment: 0.1));
+      }
+      return;
+    }
     if (TravelDatesEditor.problem(_departure, _return) != null) return;
-    Navigator.pop(
-        context,
-        PostingRequest(
-          [for (final r in ok) r.id],
-          _agentId,
-          {for (final r in ok) r.id: _pkr(_rate[r.id]!.text)},
-          {
-            for (final r in ok)
-              if ((_vendor[r.id] ?? '').isNotEmpty)
-                r.id: (
-                  vendorId: _vendor[r.id]!,
-                  costPkr: _pkr(_cost[r.id]!.text)
-                ),
-          },
-          departure: _departure == _sharedDeparture ? '' : _departure,
-          returnDate: _return == _sharedReturn ? '' : _return,
-          datesOver: [
-            if (_over(_departure, _sharedDeparture)) 'departure',
-            if (_over(_return, _sharedReturn)) 'return',
-          ],
-          description: _description.text.trim(),
-          // Kept only where the rupees were not changed afterwards.
-          rateFx: {
-            for (final r in ok)
-              if (_rateFx[r.id] case (final fx, final pkr)
-                  when pkr == _pkr(_rate[r.id]!.text))
-                r.id: fx,
-          },
-          costFx: {
-            for (final r in ok)
-              if (_costFx[r.id] case (final fx, final pkr)
-                  when pkr == _pkr(_cost[r.id]!.text) &&
-                      (_vendor[r.id] ?? '').isNotEmpty)
-                r.id: fx,
-          },
-        ));
+    // A price that is the rate of exchange itself and comes to next to
+    // nothing stands in the wrong box more often than not.
+    final odd = <(String, String, num), List<_Line>>{};
+    for (final l in ok) {
+      for (final p in [l.rate, if (l.vendorId.isNotEmpty) l.cost]) {
+        if (p.pkr < 1000 && _isRoe(p.figure, p.foreign ? p.roe : null)) {
+          (odd[(p.what, p.currency, p.figure)] ??= []).add(l);
+        }
+      }
+    }
+    for (final MapEntry(key: (side, currency, figure), value: rows)
+        in odd.entries) {
+      final one = rows.length == 1;
+      final sure = await _reallyPrice(
+          side,
+          currency,
+          figure,
+          '{n}, which is the rate of exchange, stands as the {what} of '
+          '${one ? rows.single.row.text('name') : _rows(rows.length)}',
+          of: one ? 'of this row' : 'of one row');
+      if (!sure || !mounted) return;
+    }
+    Navigator.pop(context, _request(ok));
   }
+
+  PostingRequest _request(List<_Line> ok) {
+    final costed = [
+      for (final l in ok)
+        if (l.vendorId.isNotEmpty) l,
+    ];
+    HotelPrice? sent(_Line l, RowPrice p) => !l.stay
+        ? null
+        : p.reason == ReasonNeed.no
+            ? p.sent
+            : p.sent?.because(_because(p));
+    return PostingRequest(
+      [for (final l in ok) l.id],
+      _agentId,
+      {for (final l in ok) l.id: l.rate.pkr},
+      {
+        for (final l in costed)
+          l.id: (vendorId: l.vendorId, costPkr: l.cost.pkr),
+      },
+      departure: _departure == _sharedDeparture ? '' : _departure,
+      returnDate: _return == _sharedReturn ? '' : _return,
+      datesOver: [
+        if (_over(_departure, _sharedDeparture)) 'departure',
+        if (_over(_return, _sharedReturn)) 'return',
+      ],
+      description: _description.text.trim(),
+      rateFx: {for (final l in ok) l.id: ?l.rate.fx},
+      costFx: {for (final l in costed) l.id: ?l.cost.fx},
+      workings: PostingWorkings(
+        rates: {for (final l in ok) l.id: ?sent(l, l.rate)},
+        costs: {for (final l in costed) l.id: ?sent(l, l.cost)},
+        roeReasons: {
+          for (final l in ok)
+            for (final p in [l.rate, if (l.vendorId.isNotEmpty) l.cost])
+              if (p.reason != ReasonNeed.no && isReason(_because(p)))
+                PostingWorkings.key(p.currency, p.roe!): _because(p),
+        },
+      ),
+    );
+  }
+
+  // ── The window ───────────────────────────────────────────────────────
+
+  /// "1 row in PKR · 1 row at 76": the rows that are priced in another
+  /// way than the top of the window says.
+  String _others(List<_Line> ok) {
+    final inOther = <String, int>{}, atOther = <num, int>{};
+    for (final p in [for (final l in ok) l.rate]) {
+      if (p.currency != _rate.currency) {
+        inOther[p.currency] = (inOther[p.currency] ?? 0) + 1;
+      } else if (p.foreign && p.roe != _rate.rate) {
+        atOther[p.roe!] = (atOther[p.roe!] ?? 0) + 1;
+      }
+    }
+    return [
+      for (final e in inOther.entries) '${_rows(e.value)} in ${e.key}',
+      for (final e in atOther.entries)
+        '${_rows(e.value)} at ${fxRateText(e.key)}',
+    ].join(' · ');
+  }
+
+  /// "SAR 7,520 + PKR 50,000"; '' while everything is in rupees.
+  static String _inCurrencies(Iterable<RowPrice> prices) {
+    final sums = <String, num>{};
+    for (final p in prices) {
+      final fx = p.fx;
+      final (code, amount) = fx == null
+          ? ('PKR', p.pkr)
+          : (fx.currency, parseAmount(fx.amount) ?? 0);
+      if (amount > 0) sums[code] = (sums[code] ?? 0) + amount;
+    }
+    final codes = sums.keys.toList()
+      ..sort((a, b) => a == 'PKR' ? 1 : b == 'PKR' ? -1 : a.compareTo(b));
+    return codes.every((c) => c == 'PKR')
+        ? ''
+        : [for (final c in codes) '$c ${money(sums[c])}'].join(' + ');
+  }
+
+  bool get _phone => MediaQuery.sizeOf(context).width < 700;
 
   @override
   Widget build(BuildContext context) {
-    // On a phone the window is the whole screen: the boxes and the entries
-    // scroll as one page over a Post button that stays.
-    final phone = MediaQuery.sizeOf(context).width < 700;
-    final rows = widget.rows;
+    // On a phone the window is the whole screen. The boxes and the entries
+    // scroll as one page over a Post button that stays, also over the
+    // keyboard.
+    final width = MediaQuery.sizeOf(context).width;
+    final phone = _phone;
+    // The smallest phones have no width to spare.
+    final margin = width < 380 ? 12.0 : AppSpace.md;
+    // Rate, vendor and cost beside the name need this much.
+    final beside = width >= 960;
+    final held = {for (final l in _lines) l.id: _held(l)};
     final ok = [
-      for (final r in rows)
-        if (_why(r).isEmpty) r,
+      for (final l in _lines)
+        if (held[l.id]!.why.isEmpty) l,
     ];
-    final total = ok.fold<num>(0, (a, r) => a + _pkr(_rate[r.id]!.text));
-    final cost = ok.fold<num>(0, (a, r) => a + _pkr(_cost[r.id]!.text));
-    Widget stat(String label, String value, {Color? color, String? k}) =>
+    final total = money2(ok.fold<num>(0, (a, l) => a + l.rate.pkr));
+    final cost = money2(ok.fold<num>(
+        0, (a, l) => l.vendorId.isEmpty ? a : a + l.cost.pkr));
+    Widget stat(String label, String value,
+            {Color? color, String? k, List<String> small = const []}) =>
         Padding(
           padding: const EdgeInsets.only(right: AppSpace.lg),
           child: Column(
@@ -365,20 +835,41 @@ class _State extends State<PostToAccountDialog> {
                     style: AppType.body().copyWith(
                         fontWeight: FontWeight.w800,
                         color: color ?? cc.textPrimary)),
+                for (final (i, s) in small.indexed)
+                  if (s.isNotEmpty)
+                    Text(s,
+                        key: ValueKey('$k-small${i == 0 ? '' : '-$i'}'),
+                        style: AppType.bodySmall(color: cc.textSecondary)
+                            .copyWith(fontSize: 11.5, height: 1.35)),
               ]),
         );
-    final selected = stat('Selected', '${rows.length}');
+    final selected = stat('Selected', '${_lines.length}');
     final ready = stat('Ready', '${ok.length}',
         color: cc.success, k: 'post-ready');
-    final held = stat('Held back', '${rows.length - ok.length}',
-        color: rows.length == ok.length ? null : cc.error, k: 'post-held');
-    final currency = stat('Currency', 'PKR');
-    final toPost = stat('Total to post', moneyPkr(total), k: 'post-total');
+    final back = stat('Held back', '${_lines.length - ok.length}',
+        color: _lines.length == ok.length ? null : cc.error, k: 'post-held');
+    final inSar = _inCurrencies([for (final l in ok) l.rate]);
+    final currency = stat(
+        'Currency',
+        !_rate.foreign
+            ? 'PKR'
+            : _rate.rate == null
+                ? '${_rate.currency} · no ROE'
+                : '${_rate.currency} · ROE ${fxRateText(_rate.rate!)}',
+        k: 'post-currency',
+        small: [_others(ok), if (phone) inSar]);
+    final toPost = stat('Total to post', moneyPkr(total),
+        k: 'post-total', small: [if (!phone) inSar]);
     final costs = [
       if (_costs) ...[
-        stat('Vendor cost', moneyPkr(cost)),
+        stat('Vendor cost', moneyPkr(cost), k: 'post-vendor-cost', small: [
+          _inCurrencies([
+            for (final l in ok)
+              if (l.vendorId.isNotEmpty) l.cost,
+          ]),
+        ]),
         if (widget.showProfit)
-          stat('Profit', moneyPkr(total - cost),
+          stat('Profit', moneyPkr(money2(total - cost)),
               color: total - cost < 0 ? cc.error : cc.success),
       ],
     ];
@@ -388,7 +879,7 @@ class _State extends State<PostToAccountDialog> {
       key: const ValueKey('post-confirm'),
       onPressed: () => _submit(ok),
       icon: const Icon(Icons.point_of_sale_outlined, size: 18),
-      label: Text(ok.length == rows.length
+      label: Text(ok.length == _lines.length
           ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
           : 'Post the ${ok.length} ready'),
     );
@@ -413,285 +904,539 @@ class _State extends State<PostToAccountDialog> {
         ),
       ),
     );
-    final frame = BoxDecoration(
-        border: Border.all(color: cc.line),
-        borderRadius: BorderRadius.circular(AppRadius.sm));
-    Widget item(BuildContext context, int i) => _entry(rows[i], phone);
-    Widget rule(BuildContext context, int i) =>
-        Divider(height: 1, color: cc.line);
-    if (phone) {
-      final wrong = TravelDatesEditor.problem(_departure, _return);
-      Widget box(List<Widget> children) => SliverToBoxAdapter(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: children));
-      return Dialog(
-        insetPadding: EdgeInsets.zero,
-        // At once over the keyboard, or the box that is typed in would
-        // stay behind it.
-        insetAnimationDuration: Duration.zero,
-        shape: const RoundedRectangleBorder(),
-        child: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: CustomScrollView(
-                key: const ValueKey('post-page'),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    sliver: SliverMainAxisGroup(slivers: [
-                      box(_boxes(phone)),
-                      DecoratedSliver(
-                        decoration: frame,
-                        sliver: SliverList.separated(
-                            itemCount: rows.length,
-                            separatorBuilder: rule,
-                            itemBuilder: item),
-                      ),
-                      box([
-                        const SizedBox(height: AppSpace.md),
-                        description,
-                        const SizedBox(height: AppSpace.sm),
-                        Wrap(
-                            runSpacing: 8,
-                            children: [selected, currency, ...costs]),
-                      ]),
-                    ]),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md, vertical: AppSpace.sm),
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: cc.line))),
+    // What keeps the button from posting, beside it: its own box may be
+    // scrolled out of sight.
+    final wrong = TravelDatesEditor.problem(_departure, _return);
+    Widget stop(String key, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(text,
+              key: ValueKey(key),
+              style: AppType.bodySmall(color: cc.error)
+                  .copyWith(fontWeight: FontWeight.w600)),
+        );
+    final stops = [
+      if (_tried && wrong != null) stop('post-dates-wrong', wrong),
+      for (final why in {
+        for (final l in _lines)
+          for (final p in [l.rate, if (_costs) l.cost])
+            if (!l.row.failed &&
+                p.reason == ReasonNeed.yes &&
+                !isReason(_because(p)))
+              sayWhy(p.currency, p.roe!, p.today),
+      })
+        stop('post-why-rate', why),
+    ];
+    final page = CustomScrollView(
+      key: const ValueKey('post-page'),
+      controller: _page,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(
+              horizontal: margin, vertical: AppSpace.md),
+          sliver: SliverMainAxisGroup(slivers: [
+            SliverToBoxAdapter(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(runSpacing: 4, children: [ready, held, toPost]),
-                    // The dates may be scrolled out of sight.
-                    if (_tried && wrong != null)
-                      Text(wrong,
-                          key: const ValueKey('post-dates-wrong'),
-                          style: AppType.bodySmall(color: cc.error)
-                              .copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: AppSpace.sm),
-                    Row(children: [
-                      cancel,
-                      const SizedBox(width: 8),
-                      Expanded(child: post),
-                    ]),
-                  ]),
+                  children: _boxes(phone)),
             ),
+            DecoratedSliver(
+              decoration: BoxDecoration(
+                  border: Border.all(color: cc.line),
+                  borderRadius: BorderRadius.circular(AppRadius.sm)),
+              sliver: SliverList.separated(
+                  itemCount: _lines.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: cc.line),
+                  itemBuilder: (_, i) => _entry(
+                      _lines[i], held[_lines[i].id]!,
+                      phone: phone, beside: beside)),
+            ),
+            if (phone)
+              SliverToBoxAdapter(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpace.md),
+                      description,
+                      const SizedBox(height: AppSpace.sm),
+                      Wrap(
+                          runSpacing: 8,
+                          children: [selected, currency, ...costs]),
+                    ]),
+              ),
           ]),
         ),
-      );
-    }
-    return Dialog(
-      insetPadding:
-          const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 880),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ..._boxes(phone),
-              Expanded(
-                child: Container(
-                  decoration: frame,
-                  child: ListView.separated(
-                      cacheExtent: 1200,
-                      itemCount: rows.length,
-                      separatorBuilder: rule,
-                      itemBuilder: item),
-                ),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              description,
-              const SizedBox(height: AppSpace.sm),
-              Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Wrap(runSpacing: 8, children: [
-                      selected, ready, held, currency, toPost, ...costs,
-                    ]),
-                    Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [cancel, const SizedBox(width: 8), post]),
+      ],
+    );
+    final foot = Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+          horizontal: margin, vertical: phone ? AppSpace.sm : 12),
+      decoration:
+          BoxDecoration(border: Border(top: BorderSide(color: cc.line))),
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: phone
+              ? [
+                  Wrap(runSpacing: 4, children: [ready, back, toPost]),
+                  ...stops,
+                  const SizedBox(height: AppSpace.sm),
+                  Row(children: [
+                    cancel,
+                    const SizedBox(width: 8),
+                    Expanded(child: post),
                   ]),
-            ],
+                ]
+              : [
+                  ...stops,
+                  description,
+                  const SizedBox(height: AppSpace.sm),
+                  Row(children: [
+                    Expanded(
+                      child: Wrap(runSpacing: 8, children: [
+                        selected, ready, back, currency, toPost, ...costs, //
+                      ]),
+                    ),
+                    cancel,
+                    const SizedBox(width: 8),
+                    post,
+                  ]),
+                ]),
+    );
+    final content = Column(children: [Expanded(child: page), foot]);
+    return phone
+        ? Dialog(
+            insetPadding: EdgeInsets.zero,
+            // At once over the keyboard, or the box that is typed in would
+            // stay behind it.
+            insetAnimationDuration: Duration.zero,
+            shape: const RoundedRectangleBorder(),
+            child: SafeArea(child: content),
+          )
+        : Dialog(
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 880),
+              child: content,
+            ),
+          );
+  }
+
+  // ── The top of the window ────────────────────────────────────────────
+
+  void _pickCurrency(
+      PriceEntry top, RowPrice Function(_Line l) of, String to) {
+    for (final l in _lines) {
+      of(l).topLeaves();
+    }
+    top.pick(to);
+    for (final l in _lines) {
+      of(l).topChanged();
+    }
+  }
+
+  void _chooseBasis(bool cost, HotelRateMode basis) {
+    if (cost) {
+      _costBasisChosen = true;
+      _cost.charge(basis);
+    } else {
+      LastHotelBasis.keep(basis);
+      _rate.charge(basis);
+      if (!_costBasisChosen) _cost.charge(basis);
+    }
+    setState(() {
+      for (final l in _lines) {
+        for (final p in [l.rate, l.cost]) {
+          p.topChanged(currency: false);
+        }
+      }
+    });
+  }
+
+  /// Rows that were typed before the way to charge was changed at the top:
+  /// their figures stay what they were typed for until somebody says so.
+  Widget? _behind(bool phone, TextStyle style) {
+    final late = [
+      for (final l in _lines)
+        if ([l.rate, if (_costs) l.cost].any((p) => p.behindTop)) l,
+    ];
+    if (late.isEmpty) return null;
+    final one = late.length == 1;
+    final ways = {
+      for (final l in late)
+        for (final p in [l.rate, l.cost])
+          if (p.behindTop) p.top.basis,
+    };
+    final way = ways.length > 1
+        ? 'as the top says'
+        : ways.single == HotelRateMode.total
+            ? 'as a total for the stay'
+            : hotelBasisUnit(ways.single);
+    final said = Text(
+        '${_rows(late.length)} typed by hand ${one ? 'is' : 'are'} still '
+        'charged as before${phone ? '.' : ' · '}',
+        key: const ValueKey('post-behind'),
+        style: style.copyWith(color: cc.warning, fontWeight: FontWeight.w600));
+    final link = PriceLink(
+        key: const ValueKey('post-follow'),
+        text: 'Charge ${one ? 'it' : 'them'} $way too',
+        phone: phone,
+        onTap: () => setState(() {
+              for (final l in late) {
+                for (final p in [l.rate, l.cost]) {
+                  if (p.behindTop) p.follow();
+                }
+              }
+            }));
+    return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center, children: [said, link]);
+  }
+
+  /// One side of the price: its currency, the amount named after how it is
+  /// charged, the rate of exchange, and the rupees under them. On a phone
+  /// one box to a line.
+  List<Widget> _side4(PriceEntry top, {required bool cost, required bool phone}) {
+    final what = cost ? 'Cost' : 'Rate', k = cost ? 'post-cost' : 'post-rate';
+    final currency = PriceCurrencyBox(
+        key: ValueKey('$k-currency'),
+        label: '$what currency',
+        value: top.currency,
+        onChanged: (v) =>
+            _pickCurrency(top, (l) => cost ? l.cost : l.rate, v));
+    final amount = priceAmountBox(
+        key: ValueKey('$k-all'),
+        label: priceLabel(what, top.currency, _stays ? top.basis : null),
+        controller: top.amount,
+        pinned: true,
+        onChanged: top.typed,
+        // The key of a phone goes on to the ROE: there is more to fill in
+        // before it is applied, and the boxes fold away then.
+        onSubmitted: phone ? null : _applyAll);
+    final roe = priceRoeBox(key: ValueKey('$k-roe'), price: top);
+    final basis = PriceBasisBox(
+        key: ValueKey('$k-basis'),
+        label: '$what is charged',
+        value: top.basis,
+        onChanged: (b) => _chooseBasis(cost, b));
+    final unit = top.foreign && top.figure > 0 && top.rate != null
+        ? '= ${moneyPkr(money2(top.figure * top.rate!))} '
+            '${priceUnit(_stays ? top.basis : null)}'
+        : '';
+    final (roeNote, roeWrong) = top.roeNote;
+    Widget under(String key, String text, {bool wrong = false}) => Padding(
+          padding: const EdgeInsets.only(top: 3, left: 4),
+          child: Text(text,
+              key: ValueKey(key), style: priceNoteStyle(wrong: wrong)),
+        );
+    if (phone) {
+      return [
+        currency,
+        const SizedBox(height: 12),
+        amount,
+        if (unit.isNotEmpty) under('$k-unit', unit),
+        if (top.foreign) ...[
+          const SizedBox(height: 12),
+          roe,
+          under('$k-roe-note', roeNote, wrong: roeWrong),
+        ],
+        if (_stays) ...[const SizedBox(height: 12), basis],
+      ];
+    }
+    return [
+      SizedBox(
+        width: 332,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 108, child: currency),
+            const SizedBox(width: 10),
+            Expanded(child: amount),
+          ]),
+          if (unit.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(left: 118),
+                child: under('$k-unit', unit)),
+        ]),
+      ),
+      if (top.foreign)
+        SizedBox(
+          width: 290,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 74, child: roe),
+              if (_stays) ...[
+                const SizedBox(width: 10),
+                Expanded(child: basis),
+              ],
+            ]),
+            under('$k-roe-note', roeNote, wrong: roeWrong),
+          ]),
+        )
+      else if (_stays)
+        SizedBox(width: 206, child: basis),
+    ];
+  }
+
+  /// What Apply to all rows does, or did.
+  Widget _applyWords(bool phone) {
+    final style = AppType.bodySmall(color: cc.textSecondary)
+        .copyWith(fontSize: 13, height: 1.4);
+    // Typed at the top, not one row has it, and Post was pressed.
+    final forgotten = _tried &&
+        _applied == null &&
+        _rate.figure > 0 &&
+        _lines.every((l) => l.rate.figure <= 0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (!_folded || !phone)
+        Text(
+            forgotten
+                ? 'The rate above is in no row yet. Press Apply to all rows to '
+                    'copy it into them.'
+                : _rate.basis == HotelRateMode.total
+                    ? 'This rate is copied into every row below. Write the '
+                        'figure for one row, not the whole bill.'
+                    : 'This rate is copied into every row below and worked '
+                        "out with each row's rooms, nights and guests.",
+            key: const ValueKey('post-apply-words'),
+            style: forgotten
+                ? style.copyWith(color: cc.error, fontWeight: FontWeight.w600)
+                : style),
+      if (_applied case final done?) ...[
+        // On a phone the words take two lines, and Undo a thumb.
+        Row(children: [
+          Flexible(
+            child: Text('${done.words}${phone ? '' : ' · '}',
+                key: const ValueKey('post-applied'),
+                style: style.copyWith(color: cc.textPrimary)),
           ),
+          if (phone) const SizedBox(width: 12),
+          PriceLink(
+              key: const ValueKey('post-undo'),
+              text: 'Undo',
+              phone: phone,
+              onTap: _undo),
+        ]),
+        // The rows keep how they were charged until it is applied again.
+        if (!listEquals(done.top, _top))
+          Text(
+              'You changed the boxes above after that. Press Apply to all '
+              'rows to use them.',
+              key: const ValueKey('post-apply-again'),
+              style: style.copyWith(
+                  color: cc.warning, fontWeight: FontWeight.w600)),
+      ] else if (_undone.isNotEmpty)
+        Text(_undone,
+            key: const ValueKey('post-applied'),
+            style: style.copyWith(color: cc.textPrimary)),
+      ?_behind(phone, style),
+    ]);
+  }
+
+  /// "SAR 470 per room per night · ROE 77 · cost SAR 400": the boxes at the
+  /// top of a phone, after they were applied.
+  Widget _fold() {
+    String price(PriceEntry p) => '${p.currency} ${money(p.figure)}';
+    final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
+    final sameWay = rate && _cost.basis == _rate.basis;
+    final sameRoe = rate && (!_cost.foreign ||
+        (_cost.currency == _rate.currency && _cost.rate == _rate.rate));
+    String roe(PriceEntry p) =>
+        p.rate == null ? '' : 'ROE ${fxRateText(p.rate!)}';
+    final words = [
+      if (rate) ...[
+        '${price(_rate)} ${priceUnit(_stays ? _rate.basis : null)}',
+        if (_rate.foreign) roe(_rate),
+      ],
+      if (cost) ...[
+        '${rate ? 'cost' : 'Cost'} ${price(_cost)}'
+            '${sameWay ? '' : ' ${priceUnit(_stays ? _cost.basis : null)}'}',
+        if (!sameRoe && _cost.foreign) roe(_cost),
+      ],
+      if (!rate && !cost)
+        'Vendor ${_vendors.where((v) => v.id == _allVendor).map((v) => v.name).firstOrNull ?? ''}',
+    ].where((x) => x.isNotEmpty).join(' · ');
+    return Material(
+      color: cc.ink50,
+      shape: RoundedRectangleBorder(
+          side: BorderSide(color: cc.lineStrong),
+          borderRadius: BorderRadius.circular(AppRadius.xs)),
+      child: InkWell(
+        key: const ValueKey('post-fold'),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        onTap: () => setState(() => _folded = false),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            Expanded(
+              child: Text(words,
+                  style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+                      fontSize: 13.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right, size: 18, color: cc.info),
+            Text('Change',
+                style: AppType.bodySmall(color: cc.info)
+                    .copyWith(fontSize: 13.5, fontWeight: FontWeight.w700)),
+          ]),
         ),
       ),
     );
   }
 
-  static final _money = [
-    FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
-  ];
-
   /// Everything over the entries: the account, the boxes that fill every
   /// row and the travelling dates. On a phone each box takes the width.
   List<Widget> _boxes(bool phone) {
-    final rows = widget.rows;
-    double wide(double width) => phone ? double.infinity : width;
+    final folded = phone && _folded;
+    final agentMissing = _lines.any((l) => _agentOf(l.row).isEmpty);
+    final agent = SearchPickerField(
+      key: ValueKey('post-agent-$_b2c'),
+      label: _b2c ? 'Customer *' : 'Agent *',
+      hint: _b2c ? 'Choose a customer' : 'Choose an agent',
+      icon: _b2c ? Icons.person_outline : Icons.business_outlined,
+      value: _agentId,
+      addLabel: _b2c ? 'Add new customer…' : null,
+      errorText: _tried && agentMissing
+          ? (_b2c ? 'Choose the customer' : 'Choose the agent')
+          : null,
+      options: [
+        for (final a in _b2c ? _customers : widget.board.agents)
+          PickOption(a.id, a.name,
+              subtitle: a.code, tag: _b2c ? 'Customer' : 'Travel agent'),
+      ],
+      onChanged: (v) async {
+        if (v == kPickerAddNew) {
+          final made = await _add('customer');
+          if (made != null) setState(() => _agentId = made.id);
+          return;
+        }
+        setState(() => _agentId = v);
+      },
+    );
+    final vendor = SearchPickerField(
+      key: const ValueKey('post-vendor-all'),
+      label: 'Vendor for all',
+      hint: 'Choose a vendor',
+      icon: Icons.storefront_outlined,
+      value: _allVendor,
+      addLabel: 'Add new vendor…',
+      options: [
+        for (final a in _vendors)
+          PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
+      ],
+      onChanged: (v) => _pickVendor(v, (id) => _allVendor = id),
+    );
+    final apply = OutlinedButton.icon(
+      key: const ValueKey('post-apply-all'),
+      onPressed: _applyAll,
+      icon: const Icon(Icons.copy_all_outlined, size: 18),
+      label: const Text('Apply to all rows'),
+    );
+    final changed = _changedRoes;
     return [
       Text(_b2c ? 'Post to customer account' : 'Post to agent account',
           style: AppType.h3().copyWith(fontSize: 20)),
-      const SizedBox(height: 4),
-      Text(
-          'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
-          '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-          'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
-          'per entry, and the sale is entered in the ledger.'
-          '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
-          style: AppType.bodySmall(color: cc.textSecondary)),
-      const SizedBox(height: AppSpace.md),
-      if (widget.board.canPost) ...[
-        SegmentedButton<bool>(
-          key: const ValueKey('post-party-type'),
-          showSelectedIcon: false,
-          segments: [
-            // On a phone the words need the room of the picture.
-            ButtonSegment(
-                value: false,
-                icon: phone
-                    ? null
-                    : const Icon(Icons.business_outlined, size: 18),
-                label: const Text('B2B · Travel agent')),
-            ButtonSegment(
-                value: true,
-                icon: phone
-                    ? null
-                    : const Icon(Icons.person_outline, size: 18),
-                label: const Text('B2C · Cash sale / customer')),
-          ],
-          selected: {_b2c},
-          onSelectionChanged: (v) => setState(() {
-            _b2c = v.first;
-            _agentId = '';
-          }),
-        ),
-        SizedBox(height: phone ? AppSpace.md : AppSpace.sm),
-      ],
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.start,
-        children: [
-          SizedBox(
-            width: wide(300),
-            child: SearchPickerField(
-              key: ValueKey('post-agent-$_b2c'),
-              label: _b2c ? 'Customer *' : 'Agent *',
-              hint: _b2c ? 'Choose a customer' : 'Choose an agent',
-              icon: _b2c ? Icons.person_outline : Icons.business_outlined,
-              value: _agentId,
-              addLabel: _b2c ? 'Add new customer…' : null,
-              errorText: _tried && rows.any((r) => _agentOf(r).isEmpty)
-                  ? (_b2c ? 'Choose the customer' : 'Choose the agent')
-                  : null,
-              options: [
-                for (final a in _b2c ? _customers : widget.board.agents)
-                  PickOption(a.id, a.name,
-                      subtitle: a.code,
-                      tag: _b2c ? 'Customer' : 'Travel agent'),
-              ],
-              onChanged: (v) async {
-                if (v == kPickerAddNew) {
-                  final made = await _add('customer');
-                  if (made != null) setState(() => _agentId = made.id);
-                  return;
-                }
-                setState(() => _agentId = v);
-              },
-            ),
-          ),
-          SizedBox(
-            width: wide(380),
-            child: FxConvert(
-                what: 'Rate',
-                pkr: _allRate,
-                stacked: phone,
-                onChanged: (fx) => _allRateFx = fx),
-          ),
-          SizedBox(
-            width: wide(150),
-            child: TextField(
-              key: const ValueKey('post-rate-all'),
-              controller: _allRate,
-              inputFormatters: _money,
-              decoration: const InputDecoration(
-                  isDense: true, labelText: 'Rate for all (PKR)'),
-              onSubmitted: (_) => _applyAll(),
-            ),
-          ),
+      if (folded) ...[
+        const SizedBox(height: AppSpace.sm),
+        // Without an account nothing posts: it is asked for in sight.
+        if (agentMissing) ...[
+          const SizedBox(height: 6),
+          agent,
+          const SizedBox(height: 10),
         ],
-      ),
-      const SizedBox(height: 10),
-      // The cost has a line of its own under the selling rate.
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.start,
-        children: [
+        _fold(),
+        const SizedBox(height: 6),
+        _applyWords(phone),
+      ] else ...[
+        const SizedBox(height: 4),
+        Text(
+            'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
+            '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
+            'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
+            'per entry, and the sale is entered in the ledger.'
+            '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: AppSpace.md),
+        if (widget.board.canPost) ...[
+          SegmentedButton<bool>(
+            key: const ValueKey('post-party-type'),
+            showSelectedIcon: false,
+            segments: [
+              // On a phone the words need the room of the picture.
+              ButtonSegment(
+                  value: false,
+                  icon: phone
+                      ? null
+                      : const Icon(Icons.business_outlined, size: 18),
+                  label: const Text('B2B · Travel agent')),
+              ButtonSegment(
+                  value: true,
+                  icon: phone
+                      ? null
+                      : const Icon(Icons.person_outline, size: 18),
+                  label: const Text('B2C · Cash sale / customer')),
+            ],
+            selected: {_b2c},
+            onSelectionChanged: (v) => setState(() {
+              _b2c = v.first;
+              _agentId = '';
+            }),
+          ),
+          SizedBox(height: phone ? AppSpace.md : 12),
+        ],
+        if (phone) ...[
+          agent,
+          const SizedBox(height: 12),
+          ..._side4(_rate, cost: false, phone: true),
+          const SizedBox(height: 12),
           if (_costs) ...[
-            SizedBox(
-              width: wide(260),
-              child: SearchPickerField(
-                key: const ValueKey('post-vendor-all'),
-                label: 'Vendor for all',
-                hint: 'Choose a vendor',
-                icon: Icons.storefront_outlined,
-                value: _allVendor,
-                addLabel: 'Add new vendor…',
-                options: [
-                  for (final a in _vendors)
-                    PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
-                ],
-                onChanged: (v) => _pickVendor(v, (id) => _allVendor = id),
-              ),
-            ),
-            SizedBox(
-              width: wide(380),
-              child: FxConvert(
-                  what: 'Cost',
-                  pkr: _allCost,
-                  stacked: phone,
-                  onChanged: (fx) => _allCostFx = fx),
-            ),
-            SizedBox(
-              width: wide(150),
-              child: TextField(
-                key: const ValueKey('post-cost-all'),
-                controller: _allCost,
-                inputFormatters: _money,
-                decoration: const InputDecoration(
-                    isDense: true, labelText: 'Cost for all (PKR)'),
-                onSubmitted: (_) => _applyAll(),
-              ),
-            ),
+            vendor,
+            const SizedBox(height: 12),
+            ..._side4(_cost, cost: true, phone: true),
+            const SizedBox(height: 12),
           ],
-          OutlinedButton.icon(
-            key: const ValueKey('post-apply-all'),
-            onPressed: _applyAll,
-            icon: const Icon(Icons.copy_all_outlined, size: 18),
-            label: const Text('Apply to all rows'),
-          ),
+          apply,
+        ] else ...[
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            SizedBox(width: 222, child: agent),
+            ..._side4(_rate, cost: false, phone: false),
+          ]),
+          const SizedBox(height: 10),
+          // The cost has a line of its own under the selling rate.
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            if (_costs) ...[
+              SizedBox(width: 222, child: vendor),
+              ..._side4(_cost, cost: true, phone: false),
+            ],
+            apply,
+          ]),
         ],
-      ),
+        const SizedBox(height: 8),
+        _applyWords(phone),
+      ],
+      Column(key: _reasonBoxes, children: [
+        for (final x in changed)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: WhyThisRateBox(
+                key: ValueKey('post-reason-${x.key}'),
+                controller: _reasons[x.key] ??=
+                    TextEditingController()..addListener(_redraw),
+                currency: x.currency,
+                roe: x.roe,
+                today: x.today,
+                need: x.need),
+          ),
+      ]),
       if (widget.board.service == 'visa') ...[
         const SizedBox(height: AppSpace.sm),
         _dates(phone),
       ],
-      const SizedBox(height: AppSpace.md),
+      SizedBox(height: phone ? AppSpace.sm : 10),
     ];
   }
 
@@ -799,34 +1544,230 @@ class _State extends State<PostToAccountDialog> {
     );
   }
 
-  /// One ticked entry with its rate, its vendor and its cost: beside each
-  /// other, on a phone under his name.
-  Widget _entry(PostingRow r, bool phone) {
+  // ── One entry ────────────────────────────────────────────────────────
+
+  /// What tells this entry from the next one: under its name.
+  String _details(PostingRow r) {
     final fields = widget.board.fields;
     final nameKey = fields.first.key;
+    if (widget.line case final line? when line.isNotEmpty) {
+      final out = StringBuffer();
+      var last = '';
+      for (final f in line) {
+        final v = f.type == 'date' ? travelDate(r.shown(f.key)) : r.shown(f.key);
+        if (f.key == nameKey || v.isEmpty) continue;
+        if (last.isNotEmpty) {
+          out.write(last == 'pickup' && f.key == 'dropoff' ? ' › ' : ' · ');
+        }
+        out.write(v);
+        last = f.key;
+      }
+      return '$out';
+    }
     final second = fields.length > 1 ? fields[1].key : nameKey;
     final third = fields
         .where((f) => f.required && f.key != nameKey && f.key != second)
         .map((f) => f.key)
         .firstOrNull;
-    final why = _why(r);
+    return [
+      r.text(second),
+      if (third != null) r.text(third),
+    ].where((x) => x.isNotEmpty).join(' · ');
+  }
+
+  /// The stay: the hotel, its dates, and the nights, rooms and guests its
+  /// price is worked out with. What nobody wrote is said, and a press on it
+  /// opens the pencil.
+  Widget _stay(_Line l, bool phone) {
+    final r = l.row, stay = HotelStay.of(r.fields);
+    final plain = AppType.bodySmall(color: cc.textSecondary);
+    final hotel = r.text('hotel');
+    final dates = stay.checkIn.isEmpty && stay.checkOut.isEmpty
+        ? ''
+        : '${stay.checkIn.isEmpty ? 'no check-in' : travelDate(stay.checkIn)}'
+            ' › '
+            '${stay.checkOut.isEmpty ? 'no check-out' : travelDate(stay.checkOut)}';
+    final pencil = widget.correct != null;
+    Widget said(String words) => Text(words, style: plain);
+    Widget unsaid(String words) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: Text(words,
+                style: plain.copyWith(
+                    color: cc.warning, fontWeight: FontWeight.w600)),
+          ),
+          if (pencil) ...[
+            const SizedBox(width: 3),
+            Icon(Icons.edit_outlined, size: 14, color: cc.warning),
+          ],
+        ]);
+    String some(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
+    final parts = [
+      if (!stay.dated)
+        unsaid('dates missing')
+      else if (stay.backwards)
+        unsaid('check-out before check-in')
+      else
+        Text(some(stay.nights, 'night'),
+            key: ValueKey('post-nights-${l.id}'),
+            style: plain.copyWith(
+                color: cc.textPrimary, fontWeight: FontWeight.w700)),
+      stay.rooms > 0
+          ? said(some(stay.rooms, 'room'))
+          : unsaid('rooms not stated'),
+      stay.persons > 0
+          ? said(some(stay.persons, 'guest'))
+          : unsaid('guests not stated'),
+    ];
+    final whole = !stay.dated ||
+        stay.backwards ||
+        stay.rooms <= 0 ||
+        stay.persons <= 0;
+    final lines = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (phone) ...[
+        if (hotel.isNotEmpty) said(hotel),
+        if (dates.isNotEmpty) said(dates),
+      ] else
+        Text([hotel, dates].where((x) => x.isNotEmpty).join(' · '),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: plain),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+        for (final (i, p) in parts.indexed) ...[if (i > 0) said(' · '), p],
+      ]),
+    ]);
+    return whole && pencil
+        ? Tooltip(
+            message: 'Fill it in with the pencil',
+            child: InkWell(
+              key: ValueKey('post-correct-${l.id}'),
+              borderRadius: BorderRadius.circular(4),
+              onTap: () => _correct(l),
+              // Room for a thumb, also when the hotel has no name.
+              child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: phone ? 44 : 0),
+                  child: lines),
+            ),
+          )
+        : lines;
+  }
+
+  /// The rate or the cost of one entry: the figure in its currency, the
+  /// switch to the other one, and what it is in rupees.
+  Widget _price(_Line l, RowPrice p, PriceEntry top, {required bool phone}) {
+    final k = p == l.rate ? 'post-rate' : 'post-cost';
+    final box = priceAmountBox(
+        key: ValueKey('$k-${l.id}'),
+        label: '${p.what} (${p.currency})',
+        controller: p.amount,
+        focusNode: p.focus,
+        right: true,
+        errorText:
+            p == l.rate && _tried && p.figure <= 0 ? 'Required' : null,
+        onChanged: () => setState(p.type));
+    final flip = p.other == 'PKR'
+        ? null
+        : CurrencySwitch(
+            key: ValueKey('$k-switch-${l.id}'),
+            what: '${p.what} of ${l.row.text('name')}',
+            other: p.other,
+            foreign: p.foreign,
+            onFlip: () {
+              setState(p.flip);
+              if (p.figure <= 0) p.focus.requestFocus();
+            });
+    final small = AppType.bodySmall(color: cc.textSecondary)
+        .copyWith(fontSize: 12.5, height: 1.35);
+    final priced = p.foreign && p.figure > 0;
+    final rupees = !priced || p.roe == null
+        ? null
+        : Text('= ${moneyPkr(p.unitPkr)}',
+            key: ValueKey('$k-pkr-${l.id}'),
+            style: small.copyWith(
+                color: cc.textPrimary, fontWeight: FontWeight.w700));
+    final word = priced && p.roe == null
+        ? Text('no ROE',
+            style:
+                small.copyWith(color: cc.error, fontWeight: FontWeight.w600))
+        // Emptied by Price as total: what is typed next is the whole stay.
+        : l.stay && p.figure <= 0 && p.basis != top.basis
+            ? Text(hotelBasisWords(p.basis),
+                key: ValueKey('$k-way-${l.id}'), style: small)
+            : null;
+    // A rate of exchange of its own, and the way to today's.
+    final own = [
+      if (rupees != null &&
+          (p.newerRoe != null || p.currency != top.currency)) ...[
+        Text('at ${fxRateText(p.roe!)}${p.savedRoe ? ' (stored)' : ''}',
+            key: ValueKey('$k-at-${l.id}'), style: small),
+        if (p.newerRoe case final now?)
+          PriceLink(
+              key: ValueKey('$k-use-${l.id}'),
+              text: 'use ${fxRateText(now)}',
+              phone: phone,
+              onTap: () => setState(p.useNewer)),
+      ],
+    ];
+    if (phone) {
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            box,
+            if (rupees != null || word != null || flip != null)
+              Row(children: [
+                Expanded(
+                  // One line, however many rupees they are.
+                  child: rupees == null
+                      ? word ?? const SizedBox.shrink()
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: rupees),
+                ),
+                if (flip != null) ...[const SizedBox(width: 4), flip],
+              ]),
+            if (own.isNotEmpty)
+              Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: own),
+          ]);
+    }
+    final under = [?rupees, ?word, ...own];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: box),
+        if (flip != null) ...[const SizedBox(width: 6), flip],
+      ]),
+      if (under.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 3, left: 4),
+          child: Wrap(spacing: 4, children: under),
+        ),
+    ]);
+  }
+
+  /// One ticked entry with its rate, its vendor and its cost: beside each
+  /// other, on a phone under the name. The sum of a hotel stay, and why an
+  /// entry is held back, have the whole width under them.
+  Widget _entry(_Line l, ({List<String> why, List<RowPrice> waiting}) held,
+      {required bool phone, required bool beside}) {
+    final r = l.row;
+    final why = held.why.join(' · ');
     final about = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(r.text(nameKey),
+          Text(r.text(widget.board.fields.first.key),
               overflow: TextOverflow.ellipsis,
               style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
-          Text(
-              [
-                r.text(second),
-                if (third != null) r.text(third),
-              ].where((x) => x.isNotEmpty).join(' · '),
-              overflow: TextOverflow.ellipsis,
-              style: AppType.bodySmall(color: cc.textSecondary)),
+          if (l.stay)
+            _stay(l, phone)
+          else
+            Text(_details(r),
+                maxLines: widget.line == null ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(color: cc.textSecondary)),
           // The last door before he is billed.
           if (r.linkCheck.isNotEmpty)
             Padding(
-              padding: EdgeInsets.only(right: phone ? 0 : AppSpace.smd),
+              padding: EdgeInsets.only(right: beside ? AppSpace.smd : 0),
               child: Text(r.linkCheck,
                   key: ValueKey('post-check-${r.id}'),
                   style: AppType.bodySmall(color: cc.warning)
@@ -837,78 +1778,95 @@ class _State extends State<PostToAccountDialog> {
                 key: ValueKey('post-later-${r.id}'),
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall(color: cc.warning)),
-          if (why.isNotEmpty)
-            Text(why,
-                key: ValueKey('post-why-${r.id}'),
-                style: AppType.bodySmall(color: cc.error)
-                    .copyWith(fontWeight: FontWeight.w600)),
         ]);
-    final rate = TextField(
-      key: ValueKey('post-rate-${r.id}'),
-      controller: _rate[r.id],
-      inputFormatters: _money,
-      textAlign: TextAlign.right,
-      textInputAction: TextInputAction.next,
-      decoration: InputDecoration(
-          isDense: true,
-          labelText: 'Rate (PKR)',
-          errorText: _tried && _pkr(_rate[r.id]!.text) <= 0
-              ? 'Required'
-              : null),
-      onChanged: (_) => setState(() {}),
-    );
+    final rate = _price(l, l.rate, _rate, phone: !beside);
+    final cost = _price(l, l.cost, _cost, phone: !beside);
     final vendor = SearchPickerField(
       key: ValueKey('post-vendor-${r.id}'),
       label: 'Vendor',
       hint: 'Choose a vendor',
       icon: Icons.storefront_outlined,
-      value: _vendor[r.id] ?? '',
+      value: l.vendorId,
       noneLabel: 'No vendor yet',
       addLabel: 'Add new vendor…',
       options: [
         for (final a in _vendors)
           PickOption(a.id, a.name, subtitle: a.code, tag: 'Vendor'),
       ],
-      onChanged: (v) => _pickVendor(v, (id) => _vendor[r.id] = id),
+      onChanged: (v) => _pickVendor(v, (id) => l.vendorId = id),
     );
-    final cost = TextField(
-      key: ValueKey('post-cost-${r.id}'),
-      controller: _cost[r.id],
-      inputFormatters: _money,
-      textAlign: TextAlign.right,
-      textInputAction: TextInputAction.next,
-      decoration:
-          const InputDecoration(isDense: true, labelText: 'Cost (PKR)'),
-      onChanged: (_) => setState(() {}),
-    );
+    void charge(RowPrice p, HotelRateMode to) {
+      setState(() => p.charge(to));
+      p.focus.requestFocus();
+    }
+
+    // The boxes stand under each other from row to row: where one row has
+    // the switch, every row leaves room for it.
+    final rateSwitch = _lines.any((x) => x.rate.other != 'PKR');
+    final costSwitch = _lines.any((x) => x.cost.other != 'PKR');
     return Container(
       color: why.isNotEmpty && _tried
           ? cc.error.withValues(alpha: 0.06)
           : null,
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: phone ? 10 : 6),
-      child: phone
-          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              about,
-              const SizedBox(height: AppSpace.smd),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: rate),
-                if (_costs) ...[
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(child: cost),
-                ],
-              ]),
-              if (_costs) ...[const SizedBox(height: 10), vendor],
-            ])
-          : Row(children: [
-              Expanded(flex: 5, child: about),
-              SizedBox(width: 130, child: rate),
-              if (_costs) ...[
-                const SizedBox(width: 8),
-                SizedBox(width: 220, child: vendor),
-                const SizedBox(width: 8),
-                SizedBox(width: 120, child: cost),
-              ],
-            ]),
+      padding: beside
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+          : const EdgeInsets.all(10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (beside)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: about),
+            const SizedBox(width: 10),
+            SizedBox(width: rateSwitch ? 188 : 130, child: rate),
+            if (_costs) ...[
+              const SizedBox(width: 10),
+              SizedBox(
+                  width: rateSwitch || costSwitch ? 192 : 220, child: vendor),
+              const SizedBox(width: 10),
+              SizedBox(width: costSwitch ? 188 : 120, child: cost),
+            ],
+          ])
+        else ...[
+          about,
+          const SizedBox(height: AppSpace.smd),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: rate),
+            if (_costs) ...[
+              const SizedBox(width: AppSpace.sm),
+              Expanded(child: cost),
+            ],
+          ]),
+          if (_costs) ...[const SizedBox(height: 10), vendor],
+        ],
+        if (l.stay && (l.rate.sum != null || (_costs && l.cost.sum != null)))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: PriceSums(
+                id: '-${l.id}',
+                rate: l.rate.sum,
+                cost: _costs ? l.cost.sum : null,
+                stacked: !beside,
+                onChargeRate: (b) => charge(l.rate, b),
+                onChargeCost: (b) => charge(l.cost, b)),
+          ),
+        if (why.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('$why${held.waiting.isEmpty || !beside ? '' : ' · '}',
+                      key: ValueKey('post-why-${r.id}'),
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w600)),
+                  if (held.waiting.isNotEmpty)
+                    PriceLink(
+                        key: ValueKey('post-as-total-${r.id}'),
+                        text: 'Price as total',
+                        phone: !beside,
+                        onTap: () => _asTotal(held.waiting)),
+                ]),
+          ),
+      ]),
     );
   }
 }
