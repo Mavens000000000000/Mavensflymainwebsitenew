@@ -419,10 +419,11 @@ function workOut(side, { service, fields, cells, basis, kept }, ctx) {
         (lacks.length ? `it cannot be checked: ${lacks[0]}.`
           : `the working gives ${ours}.`));
     } else if (!agreed) {
-      out.notes.push(`${side === "cost" ? "Cost priced" : "Priced"} at the ` +
-        `sheet's total ${its} (${lacks.length
-          ? `${lacks[0].split(" — ")[0].toLowerCase()}, so there is no working`
-          : `the working gives ${ours}`})`);
+      // The check screen counts the rows that say this, by its first words.
+      out.notes.push(`Priced at the sheet's total ${side === "cost"
+        ? "cost " : ""}${its} (${lacks.length
+        ? `${lacks[0].split(" — ")[0].toLowerCase()}, so there is no working`
+        : `the working gives ${ours}`})`);
       out.sum = lacks.length ? "" : wordsOf(service, out.price);
       out.price = hp.workOut({ ...price, basis: "total", rate: total.amount,
         ...(rupees ? { currency: BASE, roe: 1, ...roe.marksOf(null) } : {}) },
@@ -579,6 +580,11 @@ const orList = (list) => listed(list, "or");
 const identity = (service) => [...new Set(SAME[service]
   .flatMap(([must, rest]) => [...must, ...rest]))];
 
+/** Which of two rows of one booking counts: a posted one, a good one, one
+ * that failed, one that was set aside. */
+const rankOf = ({ row }) => (posted(row) ? 0 : row.state === "imported" ? 1
+  : row.state === "rejected" ? 3 : 2);
+
 /**
  * Finds the stored row that the row [f] of the sheet is: { doc }, or { stop }
  * in words when only a person can say, or {} for a new one. With a posted
@@ -589,7 +595,7 @@ const identity = (service) => [...new Set(SAME[service]
 function findStored(service, f, stored, taken) {
   const key = keyOf(service, f);
   const exact = stored.exact(key);
-  if (exact) return { doc: exact };
+  if (exact && rankOf(exact) < 2) return { doc: exact };
   const all = stored.alike(f);
   const on = all.find(({ doc }) => posted(doc.row));
   if (on) {
@@ -604,13 +610,18 @@ function findStored(service, f, stored, taken) {
       "booking, write that on both." };
   }
   const free = all.filter(({ doc }) => !taken.has(doc.id));
-  if (free.length > 1 && free[0].n === free[1].n) {
-    const lacks = telling(service, f, whole(service, free[0].doc.row.fields));
-    return { stop: `${free.length} rows imported earlier may be this one. ` +
+  const best = Math.min(...free.map(({ doc }) => rankOf(doc)));
+  if (exact && !taken.has(exact.id) && rankOf(exact) <= best) {
+    return { doc: exact };
+  }
+  const may = free.filter(({ doc }) => rankOf(doc) === best);
+  if (may.length > 1 && may[0].n === may[1].n && best < 3) {
+    const lacks = telling(service, f, whole(service, may[0].doc.row.fields));
+    return { stop: `${may.length} rows imported earlier may be this one. ` +
       (lacks.length ? `Write its ${orList(lacks.map((k) =>
         labelOf(service, k)))}.` : "Set aside the ones that are not needed.") };
   }
-  if (free.length) return { doc: free[0].doc };
+  if (may.length) return { doc: may[0].doc };
   // It came in as this one, and somebody has corrected it since: it would be
   // charged twice, or the correction be written over.
   const was = stored.under(key);
@@ -620,9 +631,9 @@ function findStored(service, f, stored, taken) {
     factOf(f, k) !== factOf(theirs, k)).map((k) => `${labelOf(service, k)} ` +
     `${isDay(theirs[k]) ? pi.dayWords(theirs[k]) : theirs[k]}`), "and");
   return posted(was.row) ? { doc: was, why: "Already imported, corrected " +
-    `since (${now}) and posted (${was.row.posting.invoice}).` }
-    : { stop: `Imported earlier and corrected since: ${now}. Write the same ` +
-      "here, or delete that row if it is another booking." };
+    `since${now && ` (${now})`} and posted (${was.row.posting.invoice}).` }
+    : { stop: `Imported earlier and corrected since${now && `: ${now}`}. ` +
+      "Write the same here, or delete that row if it is another booking." };
 }
 
 /** The question about another row of the same person on the same day. */
@@ -674,10 +685,16 @@ function completesWords(row, agent, { today, nameOf }) {
 function fieldsOf(service, { cells, fields, own: mine }, old, ctx) {
   const kept = old ? old.row.fields || {} : {};
   const values = {};
-  for (const { key, type } of sp.serviceOf(service).fields) {
-    const leave = isBlank(cells[key]) ||
-      (type === "int" && !fields[key] && Number(kept[key]) > 0);
-    values[key] = leave ? kept[key] : cells[key];
+  const stays = [];
+  for (const { key, type, label } of sp.serviceOf(service).fields) {
+    const blank = isBlank(cells[key]);
+    const unread = !blank && type === "int" && !fields[key] &&
+      Number(kept[key]) > 0;
+    values[key] = blank || unread ? kept[key] : cells[key];
+    if (unread) {
+      stays.push(`${label} "${clip(cells[key], 40)}" not read; the row keeps ` +
+        `${kept[key]}.`);
+    }
   }
   if ("time" in values) values.time = pi.clockTime(values.time);
   if (!isBlank(mine.agent)) values.agent = mine.agent;
@@ -699,7 +716,7 @@ function fieldsOf(service, { cells, fields, own: mine }, old, ctx) {
   const cleaned = sp.cleanRow(service, { ...values, salePkr: "",
     ...(service === "hotel" ? { nights: cells.nights } : {}) });
   const { errors } = cleaned;
-  return { ...cleaned, travel,
+  return { ...cleaned, travel, notes: [...cleaned.notes, ...stays],
     errors: errors.length || !undated ? errors : [undated] };
 }
 

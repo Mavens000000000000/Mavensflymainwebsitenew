@@ -361,7 +361,7 @@ console.log('\n4. the sheet\'s own total');
   check('a total that agrees changes nothing', agrees.status === 'ready' && same(sums(agrees.selling), ['perRoomNight', 8, 3760, 289520]) && same(sums(agrees.cost), ['perRoomNight', 8, 3200, 246400]) && !agrees.notes.length, agrees);
   const differs = await asked({ [T]: '3800', [C]: '3,150.50' });
   check('one that differs is the price, and the row says which sum it takes the place of', differs.status === 'ready' && same(sums(differs.selling), ['total', 1, 3800, 292600]) && same(sums(differs.cost), ['total', 1, 3150.5, 242588.5])
-    && same(differs.notes, ['Priced at the sheet\'s total SAR 3,800 (the working gives SAR 3,760)', 'Cost priced at the sheet\'s total SAR 3,150.50 (the working gives SAR 3,200)'])
+    && same(differs.notes, ['Priced at the sheet\'s total SAR 3,800 (the working gives SAR 3,760)', 'Priced at the sheet\'s total cost SAR 3,150.50 (the working gives SAR 3,200)'])
     && differs.selling.words === 'Total for the stay: SAR 3,800 at 77 = PKR 292,600 (4 nights × 2 rooms, 4 persons)', differs);
   const strict = await asked({ [T]: '3800' }, { strictTotals: true });
   const strictCost = await asked({ [T]: '3760', [C]: '3150' }, { strictTotals: true });
@@ -553,6 +553,22 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   const mended = await w.press([visas(visa(1), visa(2), visa(2), visa(3, { 'Passport number': '12' }), visa(3, { 'Passport number': '12' }))]);
   check('a row that failed comes in by another road; twice in the file is one row; an error never counts as the first of two', !!failed && same(mended.seen.tabs[0].rows.map((r) => r.status), ['ready', 'ready', 'twice', 'error', 'error'])
     && same(mended.seen.tabs[0].rows[2].why, ['This row is in the file twice.']) && mended.postings[0].rows === 2 && !booksOff(w), mended.seen.tabs[0].rows.map((r) => [r.status, r.why]));
+  w.close();
+}
+{
+  // The same booking twice with the team: once set aside or failed, once good.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1), theirs(1, { 'Confirmation number': 'HCN00001', Rooms: '3' }), theirs(2)]);
+  const all = w.docs('postingRows');
+  const aside = all.find((x) => x.fields.name === 'Test Guest 1' && !x.fields.confirmationNumber), live = all.find((x) => x.fields.confirmationNumber);
+  await w.accounts('allocate', { ids: [aside.id], reject: true });
+  // A sheet from before 22 December: "2 adults" was an error then, and the corrected sheet came in beside it.
+  w.put('postingRows/failedtwin', { ...w.row(ids['Test Guest 2']), state: 'failed', errors: ['Guests "2 adults" is not a whole number.'], key: '', fields: { ...w.row(ids['Test Guest 2']).fields, guests: 0, confirmationNumber: 'HCN00002' } });
+  const seen = await w.press([hotels(stay(1, { Rooms: '', Guests: '5 adults' }), stay(2))]);
+  const [one, two] = seen.seen.tabs[0].rows;
+  check('of two rows of the team for one booking the one that was not set aside is taken, and a good one before one that failed', one.status === 'ready' && one.id === live.id && one.selling.rooms === 3 && two.status === 'ready' && two.id === ids['Test Guest 2']
+    && w.row(aside.id).state === 'rejected' && w.row('failedtwin').state === 'failed' && seen.postings[0].rows === 2 && !booksOff(w), [one, two]);
+  check('a count that cannot be read never goes over the team\'s, and the check says which one stays', one.selling.persons === 4 && one.notes.includes('Guests "5 adults" not read; the row keeps 4.') && w.row(live.id).notes.includes('Guests "5 adults" not read; the row keeps 4.'), one.notes);
   w.close();
 }
 {
@@ -979,7 +995,7 @@ console.log('\n14. made-up workbooks');
       if ((s.cost ? s.cost.amountPkr : 0) !== r.cost || !!s.cost !== r.costed) return [`${at} costs ${r.cost} by hand, the check says ${s.cost && s.cost.amountPkr}`, s.cost, r];
       if (s.agentId !== r.agent || s.vendorId !== (r.costed ? r.vendor : '')) return [`${at} is of ${r.agent} and ${r.vendor}, the check says ${s.agentId} and ${s.vendorId}`, r];
       if (!!s.completes !== !!(r.team || was(r) !== r.status || r.kept)) return [`${at}: "${s.completes}"`, r];
-      if (r.sides.some((x) => x.atTotal) !== s.notes.some((n) => /riced at the sheet's total/.test(n))) return [`${at}: the notes do not say at which total it is priced`, s.notes, r];
+      if (r.sides.some((x) => x.atTotal) !== s.notes.some((n) => n.startsWith('Priced at the sheet\'s total '))) return [`${at}: the notes do not say at which total it is priced`, s.notes, r];
     }
     const ready = book.rows.filter((r) => was(r) === 'ready');
     const { totals: t } = seen;
@@ -1079,7 +1095,42 @@ console.log('\n14. made-up workbooks');
     const twice = await w.ask({ mode: 'post', tabs, digest: after.digest, ...choices });
     if (twice.status !== 400 || twice.error !== 'No row is ready to post.') off('the same file posts something twice', twice);
   }
+  // A comparison that finds nothing must be able to find something: the same
+  // questions, asked of one workbook with one wrong figure in the answer or in
+  // the books.
+  const blind = [];
+  if (!wrong) {
+    w.close();
+    w = await world({ rates: RATES, memory: REMEMBERED });
+    let book, seen, n = BOOKS;
+    do { book = madeUpBook(d, ++n, TEMPLATE); } while (book.rows.some((r) => r.team) || book.rows.filter((r) => r.status === 'ready' && r.costed).length < 3 || new Set(book.rows.map((r) => r.status)).size < 3);
+    const { rows, tabs, ...choices } = book;
+    seen = await w.look(tabs, choices);
+    const first = rows.find((r) => r.status === 'ready' && r.costed);
+    const shown = (x) => x.tabs.find((t) => t.tab === first.tab).rows[first.line - 2];
+    if (checked(book, seen)) blind.push(['the answer as it is', checked(book, seen)]);
+    for (const [what, change] of [['a paisa more', (x) => { shown(x).selling.amountPkr += 0.01; }], ['a cost of another row', (x) => { shown(x).cost.amountPkr += 1; }], ['another agent', (x) => { shown(x).agentId = 'AG1'; }], ['another vendor', (x) => { shown(x).vendorId = 'V1'; }],
+      ['ready, and it is held', (x) => { shown(x).status = 'held'; }], ['a total of a paisa less', (x) => { x.totals.sellingPkr = cents(x.totals.sellingPkr - 0.01); }], ['a bill too many', (x) => { x.totals.bills++; }], ['an invoice too few', (x) => { x.totals.invoices--; }], ['one left out too many', (x) => { x.totals.left.error++; }]]) {
+      const x = clone(seen);
+      change(x);
+      if (!checked(book, x)) blind.push(what);
+    }
+    const r = await w.ask({ mode: 'post', tabs, digest: seen.digest, ...choices });
+    if (r.status !== 200 || booksOff(w)) blind.push(['the books as they are', r.error, booksOff(w)]);
+    const good = new Map(clone([...w.db.store])), row = stored(first), { invoice } = row.posting;
+    const edit = (path, change) => { const x = w.get(path); change(x); w.put(path, x); };
+    for (const [what, change] of [['the ledger a paisa short', () => edit(`finTxns/sale_${invoice}`, (t) => { t.amountPkr = cents(t.amountPkr - 0.01); })], ['a line for two units', () => edit(`invoices/${invoice}`, (i) => { i.items[0].qty += 1; })],
+      ['a row at another amount', () => edit(`postingRows/${row.id}`, (x) => { x.fields.salePkr += 1; })], ['a bill at another cost', () => edit(`finTxns/${row.cost.bill}`, (t) => { t.amountPkr += 1; })], ['a bill of another vendor', () => edit(`finTxns/${row.cost.bill}`, (t) => { t.partyId = 'V1'; })],
+      ['a sale of another agent', () => edit(`finTxns/sale_${invoice}`, (t) => { t.partyId = 'AG1'; })], ['a row on two invoices', () => { const i = w.inv(invoice); w.put('invoices/X-1', { ...i, number: 'X-1' }); w.put('finTxns/sale_X-1', { ...w.fin(`sale_${invoice}`) }); }],
+      ['a bill nobody owes', () => w.put(`finTxns/${invoice}-COST-99`, { ...w.fin(row.cost.bill) })], ['a row that says it is posted and stands on no line', () => edit(`invoices/${invoice}`, (i) => { i.items.pop(); })], ['a reversed invoice whose bills still stand', () => edit(`invoices/${invoice}`, (i) => { i.status = 'cancelled'; })]]) {
+      change();
+      if (!booksOff(w)) blind.push(what);
+      w.db.store.clear();
+      for (const [k, v] of good) w.db.store.set(k, clone(v));
+    }
+  }
   if (w) w.close();
+  check('the comparisons themselves notice a wrong figure: nine in the answer of a check, ten in the books', !blind.length, blind);
   check(`${BOOKS} workbooks of ${lines} rows: where every row stands and what it is worth is what a hand calculation says, what the check promised is what posts to the paisa, invoice = ledger = rows, bills = costs, and nothing posts twice`, !wrong, wrong);
   console.log(`        ${Object.entries(kinds).sort().map(([k, n]) => `${k} ${n}`).join('; ')}`);
   console.log(`        sold: ${Object.entries(sold).sort().map(([k, n]) => `${k} ${n}`).join('; ')}`);
