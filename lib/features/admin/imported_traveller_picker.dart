@@ -69,7 +69,7 @@ class _State extends State<ImportedTravellerPicker> {
   List<ImportedTraveller>? _all;
   String? _error;
   String _q = '';
-  late String _service = widget.service;
+  late String _service = widget.service.isEmpty ? '*' : widget.service;
   String _status = '';
   final _ticked = <String>{};
   bool _review = false;
@@ -290,7 +290,7 @@ class _State extends State<ImportedTravellerPicker> {
               ),
               FilterDropdown<String>(
                 label: 'Service',
-                value: _service.isEmpty ? '*' : _service,
+                value: _service,
                 items: services.keys.toList(),
                 display: (k) => services[k] ?? k,
                 onChanged: (v) => setState(() => _service = v),

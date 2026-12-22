@@ -164,6 +164,14 @@ void main() {
       expect(count(t), '0 selected');
     });
 
+    testWidgets('on an invoice of no single service they are all there, as its '
+        'box says', (t) async {
+      await open(t, [_one, _two], service: '');
+      expect(find.text('Service: All services'), findsOneWidget);
+      expect(_key('imported-row-row:one'), findsOneWidget);
+      expect(_key('imported-row-row:two'), findsOneWidget);
+    });
+
     testWidgets('a server that sends no such mark changes nothing', (t) async {
       await open(t, [_two, _three]);
       expect(find.text('Select all 2 shown'), findsOneWidget);
