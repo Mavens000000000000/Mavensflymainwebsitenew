@@ -37,7 +37,7 @@ const sp = require("./service-posting.js");
 const vt = require("./visa-travel.js");
 
 const { BASE } = fx;
-const { clip, norm, flat } = sp;
+const { NOTHING, clip, norm, flat } = sp;
 const own = (o, k) => (o && typeof o === "object" && !Array.isArray(o) &&
   Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
@@ -125,8 +125,6 @@ function hintFor(h, service, labels) {
   return label && !labels.includes(label) ? `Did you mean "${label}"?` : "";
 }
 
-/** A cell that says nothing. */
-const NOTHING = /^[-–—./\s]*$|^(n\/?a|nil|none)$/i;
 const isBlank = (v) => NOTHING.test(clip(v, 200));
 
 /**
@@ -648,8 +646,9 @@ function findStored(service, f, stored, taken) {
  * passport and visa type is one visa here, and a pilgrim comes back: only the
  * days tell his second visa from the first.
  */
-function otherwise(service, fields, row) {
-  const was = { ...row.fields };
+function otherwise(service, given, row) {
+  const was = sp.counted(service, row.fields);
+  const fields = sp.counted(service, given);
   if (service === "visa") {
     const { departure, return: back } = vt.datesOf(row);
     Object.assign(was, { travelDate: departure, returnDate: back });
@@ -711,10 +710,10 @@ function fieldsOf(service, { cells, fields, own: mine }, old, ctx) {
   const kept = old ? old.row.fields || {} : {};
   const values = {};
   const stays = [];
+  const [said, had] = [fields, kept].map((f) => sp.counted(service, f));
   for (const { key, type, label } of sp.serviceOf(service).fields) {
     const blank = isBlank(cells[key]);
-    const unread = !blank && type === "int" && !fields[key] &&
-      Number(kept[key]) > 0;
+    const unread = !blank && type === "int" && !said[key] && had[key] > 0;
     values[key] = blank || unread ? kept[key] : cells[key];
     if (unread) {
       stays.push(`${label} "${clip(cells[key], 40)}" not read; the row keeps ` +

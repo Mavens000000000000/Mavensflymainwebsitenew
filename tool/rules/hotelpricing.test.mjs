@@ -256,8 +256,9 @@ console.log('\n3. nights follow from the two dates');
   check('Nights without the dates are a note too, and 0 is a cell that says nothing', !none.errors.length && none.fields.nights === 0
     && same(none.notes, ['Nights 4 in the sheet, but check-in or check-out is missing; fill in the dates.']) && !zero.errors.length && !zero.notes.length, [none, zero]);
   const adults = clean({ guests: '2 adults', rooms: 'two', salePkr: '45000' });
-  check('a count that cannot be read is a note: the row is good without it', !adults.errors.length && adults.fields.guests === 0 && adults.fields.rooms === 0 && adults.fields.salePkr === 45000
-    && same(adults.notes, ['Rooms "two" not read; fill in later.', 'Guests "2 adults" not read; fill in later.']), adults);
+  check('a count that cannot be read is a note: the row is good without it; for rooms the words stay', !adults.errors.length && adults.fields.guests === 0
+    && adults.fields.rooms === 'two' && adults.fields.salePkr === 45000
+    && same(adults.notes, ['Rooms "two" is not a whole number.', 'Guests "2 adults" not read; fill in later.']), adults);
   const pilgrim = sp.cleanRow('umrah', { name: 'Test Pilgrim', passportNumber: 'ZZ0000001', package: 'Sample package', nights: '14' });
   check('the nights of an Umrah package are typed, as ever', pilgrim.fields.nights === 14 && !('nights' in sp.cleanRow('visa', {}).fields));
 

@@ -19,7 +19,7 @@
 const sp = require("./service-posting.js");
 const { companyToday } = require("./visa-travel.js");
 
-const { clip, flat, norm } = sp;
+const { NOTHING, clip, flat, norm } = sp;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
   "Oct", "Nov", "Dec"];
 /** "1 Oct 2027" for 2027-10-01. */
@@ -54,8 +54,6 @@ const ceoHeadings = (head) => new Set((Array.isArray(head) ? head : [])
 
 /** What a column that says the currency of the sale amount is called. */
 const CURRENCY = /^(sale|selling|rate|price|amount|fare)?(currency|currencycode|ccy|curr?)(pkr|sar|usd|aed|eur|gbp|or)*$/;
-/** A cell that says nothing. */
-const NOTHING = /^[-–—./\s]*$|^(n\/?a|nil|none)$/i;
 
 /** The money the cell [raw] says: "" for nothing, "PKR", "SAR", its words. */
 function moneySaid(raw) {
@@ -159,8 +157,9 @@ function identityWas(service, at, line, duplicate) {
   const fields = s.fields.filter((f) => !f.added);
   const read = sp.cleanRow(service, Object.fromEntries(fields.map((f) =>
     [f.key, at[f.key] == null ? "" : line[at[f.key]]])));
-  const facts = Object.fromEntries(fields.map((f) =>
-    [f.key, read.fields[f.key]]));
+  // Until then a count that could not be read was a 0.
+  const now = sp.counted(service, read.fields);
+  const facts = Object.fromEntries(fields.map((f) => [f.key, now[f.key]]));
   return { key: read.errors.length ? "" : (s.keyWas || s.key)(facts),
     failed: `failed|${duplicate ? "dup|" : ""}${JSON.stringify(facts)}` };
 }
@@ -510,8 +509,9 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     if (already) count.duplicates++;
     else if (errors.length) count.invalid++;
     else count.valid++;
-    rows.push({ line: r.line, fields: r.fields, errors, already,
-      agentName: party ? party.name : "", notes });
+    rows.push({ line: r.line, fields: sp.counted(service, r.fields), errors,
+      already, agentName: party ? party.name : "", notes,
+      unread: sp.unreadOf({ service, fields: r.fields, notes: r.notes }) });
     if (already) continue;
     const mine = party && state === "imported";
     const row = { service, batch, line: r.line, key: r.key, fields: r.fields,

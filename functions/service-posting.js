@@ -204,7 +204,8 @@ const SERVICES = {
       F("city", "City", "text", ["location"]),
       F("checkIn", "Check-in", "date", ["checkindate", "arrival", "from"]),
       F("checkOut", "Check-out", "date", ["checkoutdate", "departure", "to"]),
-      F("rooms", "Rooms", "int", ["room", "noofrooms"]),
+      // Rooms are what a stay is priced and paid by: see [unreadOf].
+      { ...F("rooms", "Rooms", "int", ["room", "noofrooms"]), holds: true },
       F("guests", "Guests", "int", ["pax", "persons", "noofguests"]),
       F("roomType", "Room type", "text", ["roomcategory", "sharing"]),
       F("confirmationNumber", "Confirmation number", "text", ["confirmation",
@@ -430,6 +431,52 @@ function genderOf(raw) {
   return GENDER[t] || GENDER[t.replace(/[^a-z]/g, "")] || "";
 }
 
+/** Why a count that is none is not taken: `Rooms "2 rooms" is not a …`. */
+const notCounted = (field, words) =>
+  `${field.label} "${words}" is not a whole number`;
+/** A cell that says nothing. */
+const NOTHING = /^[-–—./\s]*$|^(n\/?a|nil|none)$/i;
+/** The number of rooms or guests [v] says; null when it says none. */
+const countOf = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n < 1000 ? n : null;
+};
+/** What stands in the place of a count and is none; "" for a number. */
+const wordsIn = (v) => (countOf(v) != null || NOTHING.test(clip(v, 200))
+  ? "" : clip(v, 200));
+
+/**
+ * What the sheet says where a whole number belongs, by field: { rooms:
+ * "2 rooms" }. The words of a count that holds its row stand in its `fields`
+ * (it counts as none there, see [counted]); those of any other one are in the
+ * note about it, and so are all of them on a row from before 22 December,
+ * which failed for it: "2 rooms" was forgotten at the next save, and the stay
+ * was posted and paid without its rooms.
+ */
+function unreadOf(row) {
+  const { service, fields, errors, notes } = row || {};
+  const s = serviceOf(service);
+  const out = {};
+  for (const f of s ? s.fields.filter((x) => x.type === "int") : []) {
+    const v = (fields || {})[f.key];
+    if (countOf(v) > 0) continue;
+    const said = [...(Array.isArray(errors) ? errors : []),
+      ...(Array.isArray(notes) ? notes : [])].map(String)
+      .find((n) => n.startsWith(`${f.label} "`) &&
+        /" (is not a whole number|not read; fill in later)/.test(n)) || "";
+    const words = wordsIn(v) ||
+      wordsIn(said.slice(f.label.length + 2, said.lastIndexOf('" ')));
+    if (words) out[f.key] = words;
+  }
+  return out;
+}
+
+/** The [fields] of a row with every count a number: "2 rooms" is none. */
+const counted = (service, fields) => ({ ...(fields || {}),
+  ...Object.fromEntries(((serviceOf(service) || {}).fields || [])
+    .filter((f) => f.type === "int" && wordsIn((fields || {})[f.key]))
+    .map((f) => [f.key, 0])) });
+
 /**
  * One field cleaned; `error` in plain words when it cannot be, `note` when
  * it was left out and the row is good without it.
@@ -454,9 +501,12 @@ function cleanField(field, raw) {
   }
   if (field.type === "int") {
     // Never an error: the count is filled in later, and a price that
-    // needs it holds the row back until then.
-    const n = Number(v);
-    return Number.isInteger(n) && n >= 0 && n < 1000 ? { value: n }
+    // needs it holds the row back until then. One that holds the row by
+    // itself keeps the words of the sheet.
+    const n = countOf(v);
+    if (n != null) return { value: n };
+    if (field.holds && NOTHING.test(v)) return { value: 0 };
+    return field.holds ? { value: v, note: `${notCounted(field, v)}.` }
       : { value: 0, note: `${field.label} "${v}" not read; fill in later.` };
   }
   if (field.type === "gender") {
@@ -536,30 +586,60 @@ const withNights = (service, fields) => (service === "hotel"
 
 /**
  * The values of a stored [row] with what a window typed over them, for
- * [cleanRow]. The nights of a stay are never among them.
+ * [cleanRow]. The nights of a stay are never among them. A count that could
+ * not be read stands as an empty box, and an empty box is no answer: the
+ * words stay until a number is typed.
  */
 function typedOver(row, ...typed) {
   const values = Object.assign({}, row.fields, ...typed);
   if (row.service === "hotel") delete values.nights;
+  const unread = unreadOf(row);
+  for (const f of serviceOf(row.service).fields) {
+    if (f.holds && unread[f.key] && !clip(values[f.key], 200)
+      .replace(/^0+$/, "")) values[f.key] = unread[f.key];
+  }
   return values;
 }
 
+/** What tells one booking of a person from his next, for each service. */
+const TRIP = { visa: ["passportNumber", "travelDate"],
+  ticket: ["name", "travelDate"], hotel: ["name", "checkIn"],
+  transport: ["name", "date", "time"],
+  umrah: ["passportNumber", "package", "travelDate"],
+  tour: ["name", "travelDate"] };
+
 /**
- * The notes of a [row] after a correction: the [fresh] ones, and of the
- * older those about a field that is still empty. A question ("Is this the
- * traveller?", "Is this a second trip?") stays for as long as nobody
- * changed who and what it asks about: a corrected city answers none.
+ * The fields the note [n] of a row of [service] speaks of: the one whose
+ * label it begins with, the two dates for the nights of a stay, and what
+ * tells two bookings apart for a word about another row ("Same passport as
+ * …", "This passport is on another row already … Is this a second trip?").
+ */
+function spokenOf(service, n) {
+  const labels = serviceOf(service).fields.map((f) =>
+    [f.key, `${f.key === "salePkr" ? "Sale" : f.label} `]);
+  const [own] = labels.filter(([, label]) => String(n).startsWith(label))
+    .sort((a, b) => b[1].length - a[1].length);
+  if (own) return [own[0]];
+  return service === "hotel" && String(n).startsWith("Nights ")
+    ? ["checkIn", "checkOut"] : TRIP[service];
+}
+
+/**
+ * The notes of a [row] after a correction: the [fresh] ones, and every older
+ * one until the field it speaks of changes. A corrected city answers no
+ * question about the traveller.
  */
 function notesLeft(row, fields, fresh) {
-  const said = (f) => (f.key === "salePkr" ? "Sale " : `${f.label} `);
-  const open = [...serviceOf(row.service).fields.filter((f) => !fields[f.key])
-    .map(said), ...(row.service === "hotel" && !fields.nights
-    ? ["Nights "] : [])].filter((w) => !fresh.some((n) => n.startsWith(w)));
-  const asked = ["name", "passportNumber", "package", "travelDate"]
-    .every((k) => flat((row.fields || {})[k]) === flat(fields[k]));
-  return [...fresh, ...(Array.isArray(row.notes) ? row.notes : [])
-    .filter((n) => open.some((w) => String(n).startsWith(w)) ||
-      (asked && String(n).endsWith("?")))];
+  const { service } = row;
+  const [was, now] = [row.fields, fields].map((f) => counted(service, f));
+  const changed = (k) => flat(was[k]) !== flat(now[k]);
+  const settled = (n) => (/is missing; fill in the dates\.$/.test(n)
+    ? !!(now.checkIn && now.checkOut) : spokenOf(service, n).some(changed));
+  const about = (n) => spokenOf(service, n).join();
+  const older = (Array.isArray(row.notes) ? row.notes : []).map(String);
+  return [...fresh, ...older.filter((n) => !settled(n) &&
+    !fresh.some((m) => m === n || (about(m) === about(n) &&
+      m.split(" ")[0] === n.split(" ")[0])))];
 }
 
 /** Every column a sheet of service [s] may have, by any of its names. */
@@ -697,14 +777,21 @@ function postReasons(row) {
   // in later. Owner decision 2026-12-17.
   const out = [];
   if (!row.agentId) out.push("Agent not selected");
+  // The sheet says something about its rooms, and nobody knows how many.
+  const unread = unreadOf(row);
+  const lost = serviceOf(row.service).fields.filter((f) =>
+    f.holds && unread[f.key]);
+  out.push(...lost.map((f) => notCounted(f, unread[f.key])));
   // A stay priced per room, night or person waits for that count, on the
   // selling side and on the cost side.
   const waits = hp.waitingFor(hp.pricingFor(row), row.fields);
-  if (waits.length) out.push(...waits);
+  // What is said of the count above is not said again as "not stated".
+  const other = (w) => !lost.some((f) => w.startsWith(`${f.label} not `));
+  if (waits.length) out.push(...waits.filter(other));
   else if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
   const c = row.cost || {};
   const costWaits = hp.waitingFor(hp.costPricingFor(row), row.fields);
-  out.push(...costWaits.filter((w) => !waits.includes(w)));
+  out.push(...costWaits.filter((w) => !waits.includes(w) && other(w)));
   if ((Number(c.costPkr) > 0 || costWaits.length > 0) !== !!c.vendorId) {
     out.push(c.vendorId ? "Cost missing" : "Vendor missing");
   }
@@ -907,7 +994,7 @@ function lineIndexForRow(items, rowId, title, amountPkr) {
  */
 function invoiceItem(service, row, rowId, description) {
   const s = serviceOf(service);
-  const f = withNights(service, row.fields);
+  const f = withNights(service, counted(service, row.fields));
   const details = s.fields
     .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
     .flatMap((x) => [{ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) },
@@ -1675,7 +1762,8 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
   const rate = Number((r.fields || {}).salePkr) ||
     Number((r.posting || {}).amountPkr) ||
     (line ? whole ? lineTotal(line) : Number(line.unitPkr) || 0 : 0);
-  const kept = withNights(r.service, r.fields);
+  const kept = withNights(r.service, counted(r.service, r.fields));
+  const unread = unreadOf(r);
   const fields = rate > 0 && !(Number(kept.salePkr) > 0)
     ? { ...kept, salePkr: rate } : kept;
   // The sum behind the rate, never beside another amount: a traveller
@@ -1691,8 +1779,12 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     travel: { ...datesOf(r),
       returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
-    // Worth a look since the import; never a reason to hold it back.
-    notes: Array.isArray(r.notes) ? r.notes : [],
+    // What the sheet says where a whole number belongs.
+    unread,
+    // Worth a look since the import; never a reason to hold it back. A count
+    // that does hold it is among its `reasons`.
+    notes: (Array.isArray(r.notes) ? r.notes : []).filter((n) =>
+      !/ is not a whole number\.$/.test(n)),
     // For the next posting of an entry that is not posted: the price in
     // another currency behind its rate, and its Description.
     pricedAt: pricedAt(r), pricing,
@@ -1770,8 +1862,8 @@ function deleteDecisions(entries, who) {
   return { go, stay };
 }
 
-module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template, columnsOf,
-  norm,
+module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
+  columnsOf, norm,
   sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
   rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
@@ -1783,5 +1875,5 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template, columnsOf,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
   stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
-  sameNameMark, stillBills, sameNameWords, withHistory,
+  sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,
   deleteDecisions };

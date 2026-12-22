@@ -75,9 +75,10 @@ function nightsSaid(raw) {
   return Number.isInteger(n) && n > 0 && n < 1000 ? n : null;
 }
 
+/** A count, 0 for none: what a sheet reader takes for one, below 1,000. */
 const count = (v) => {
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  return Number.isInteger(n) && n > 0 && n < 1000 ? n : 0;
 };
 
 /** What a price is multiplied by, from the fields of a hotel row. */

@@ -108,6 +108,8 @@ function differences(service, table) {
     for (const [k, v] of Object.entries(r.fields)) {
       if (k === 'time' && excelTime(v) && /^\d\d:\d\d$/.test(n.fields.time)) continue; // 0.625 is 15:00
       if (k === 'salePkr' && notTaken && n.fields.salePkr === 0) continue; // a price in riyals is no rupees
+      // "2 rooms" failed the row and was forgotten; now it stays, and holds it.
+      if (k === 'rooms' && v === 0 && same(r.errors.filter((e) => /^Rooms /.test(e)), [`Rooms "${n.fields.rooms}" is not a whole number.`])) continue;
       if (!same(v, n.fields[k])) out.push(`${at}${k} was ${JSON.stringify(v)}, is ${JSON.stringify(n.fields[k])}`);
     }
     const plain = (e) => e.replace(/^Sale amount "(.*)" is not a rupee amount\. Write rupees only here; .*$/, 'Sale amount (PKR) "$1" is not an amount.');
