@@ -13,7 +13,6 @@ import 'fx_payment_dialog.dart';
 import '../../data/traveller_lists.dart'
     show ListedTraveller, travellerListApiProvider;
 import 'traveller_register.dart';
-import 'widgets/search_picker.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
 import '../../data/document_vault.dart';
@@ -44,6 +43,8 @@ import '../../data/models/finance_models.dart' show FinTxn;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/quotation_agents.dart';
 import '../../data/repositories.dart'
@@ -856,6 +857,10 @@ class _AdminInvoicesSectionState
           StatusPill(
               d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
               _docColor(d)),
+          if (invoiceDaysTags(d).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(d),
+          ],
           const SizedBox(height: AppSpace.sm),
           // formatPkr, not a raw interpolation: the peek showed
           // "PKR 101000" while the table beside it showed
@@ -1067,6 +1072,26 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         flex: 3,
         text: (d) =>
             d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
+      ),
+      // The days this invoice was for (owner, 22 Dec): a small tag
+      // beside the invoice — stay days from its dates/nights, visa
+      // days from the duration entered — so costing is added
+      // knowing how many days the visa/tour was. No dates and no
+      // duration on the invoice, no tag: nothing is invented.
+      AppColumn(
+        id: 'days',
+        label: 'Days',
+        width: 138,
+        text: (d) =>
+            invoiceDaysTags(d).map((t) => t.label).join(' '),
+        sortKey: (d) {
+          final tags = invoiceDaysTags(d);
+          return tags.isEmpty ? 0 : tags.first.days;
+        },
+        cell: (context, d) => Align(
+          alignment: Alignment.centerLeft,
+          child: InvoiceDaysTags(d),
+        ),
       ),
       AppColumn(
         id: 'date',
@@ -1357,6 +1382,10 @@ class _InvoiceDetailDialogState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+              if (invoiceDaysTags(doc).isNotEmpty) ...[
+                InvoiceDaysTags(doc),
+                const SizedBox(height: AppSpace.sm),
+              ],
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -2950,35 +2979,28 @@ Future<void> showInvoiceEditor(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                        SearchPickerField(
+                        DropdownMenu<QuotationAgent>(
                           key: const ValueKey('invoice-agent-search'),
-                          label: 'Registered travel agent',
-                          hint: 'Choose a travel agent',
-                          icon: Icons.business_outlined,
-                          value: agentId,
-                          options: [
+                          expandedInsets: EdgeInsets.zero,
+                          enableFilter: true,
+                          requestFocusOnTap: true,
+                          label: const Text(
+                              'Type to find a registered travel agent'),
+                          dropdownMenuEntries: [
                             for (final a in agents)
-                              PickOption(a.id, a.name,
-                                  subtitle: [
-                                    if (a.code.isNotEmpty) a.code,
-                                    if (a.phone.isNotEmpty) a.phone,
-                                    if (a.city.isNotEmpty) a.city,
-                                  ].join(' · '),
-                                  tag: 'Travel agent',
-                                  search: '${a.company} ${a.email}'),
+                              DropdownMenuEntry(
+                                  value: a,
+                                  label: a.phone.isEmpty
+                                      ? a.name
+                                      : '${a.name} · ${a.phone}'),
                           ],
-                          onChanged: (id) {
-                            final a = agents
-                                .where((x) => x.id == id)
-                                .firstOrNull;
+                          onSelected: (a) {
                             if (a == null) return;
                             setLocal(() {
                               agentId = a.id;
                               agentLinkedName = a.name;
                               name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) {
-                                dealtBy = a.salesAgent;
-                              }
+                              if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
                               if (agency.text.trim().isEmpty) {
                                 agency.text = a.name;
                               }
@@ -3027,26 +3049,23 @@ Future<void> showInvoiceEditor(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (saved.isNotEmpty)
-                                SearchPickerField(
+                                DropdownMenu<QuotationAgent>(
                                   key: const ValueKey(
                                       'invoice-customer-search'),
-                                  label: 'Saved customer',
-                                  hint: 'Choose a saved customer',
-                                  value: '',
-                                  options: [
+                                  expandedInsets: EdgeInsets.zero,
+                                  enableFilter: true,
+                                  requestFocusOnTap: true,
+                                  label: const Text(
+                                      'Type to find a saved customer'),
+                                  dropdownMenuEntries: [
                                     for (final a in saved)
-                                      PickOption(a.id, a.name,
-                                          subtitle: [
-                                            if (a.code.isNotEmpty) a.code,
-                                            if (a.phone.isNotEmpty) a.phone,
-                                          ].join(' · '),
-                                          tag: 'Customer',
-                                          search: a.email),
+                                      DropdownMenuEntry(
+                                          value: a,
+                                          label: a.phone.isEmpty
+                                              ? a.name
+                                              : '${a.name} · ${a.phone}'),
                                   ],
-                                  onChanged: (id) {
-                                    final a = saved
-                                        .where((x) => x.id == id)
-                                        .firstOrNull;
+                                  onSelected: (a) {
                                     if (a != null) pick(a);
                                   },
                                 ),

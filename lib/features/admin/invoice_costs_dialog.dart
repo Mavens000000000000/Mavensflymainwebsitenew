@@ -44,6 +44,8 @@ import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/search_picker.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 
 /// Who may allocate costs: a login that can post to the ledger and has
 /// been given costing (the CEO always).
@@ -1024,6 +1026,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             'Invoice ${inv.number} · ${inv.customerName}',
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
+          // The days this invoice was for, in front of the operator
+          // while the cost is entered (owner, 22 Dec).
+          if (invoiceDaysTags(inv).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(inv),
+          ],
         ],
       ),
       content: SizedBox(
