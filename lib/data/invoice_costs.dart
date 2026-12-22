@@ -1235,19 +1235,25 @@ class CorrectedCost extends FinTxn {
 /// True when [a] and [b] are one and the same entry: all that was entered
 /// agrees, and the date to the moment. The moment tells a bill taken back
 /// here from the same bill taken back on another screen under the same
-/// login. Approving an entry does not make it another one.
+/// login. Approving an entry does not make it another one, and neither does
+/// the server, which files it under its vendor's sub-head a moment after it
+/// was posted ('ap' becomes 'ap_vendors': functions/party-accounts.js).
 bool sameCostEntry(FinTxn a, FinTxn b) =>
     a.createdBy == b.createdBy &&
     a.date.isAtSameMomentAs(b.date) &&
     a.partyId == b.partyId &&
-    a.debitAccountId == b.debitAccountId &&
-    a.creditAccountId == b.creditAccountId &&
+    _sameAccount(a.debitAccountId, b.debitAccountId) &&
+    _sameAccount(a.creditAccountId, b.creditAccountId) &&
     money2(a.amountPkr) == money2(b.amountPkr) &&
     a.currency == b.currency &&
     money2(a.amountFx) == money2(b.amountFx) &&
     a.fxRate == b.fxRate &&
     a.description == b.description &&
     a.voided == b.voided;
+
+/// One account, or two of the payables: the general one and a sub-head.
+bool _sameAccount(String a, String b) =>
+    a == b || isPayableControl(a) && isPayableControl(b);
 
 /// PKR for a foreign amount at a rate, to the whole rupee.
 num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);

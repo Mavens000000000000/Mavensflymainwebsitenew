@@ -244,10 +244,29 @@ List<String> _refs(MemStore store) => [
       for (final x in _txns(store)) x.refNo.substring(x.refNo.indexOf('COST')),
     ]..sort();
 
+/// What the server does the moment an entry stands on the general payables
+/// account: functions/party-accounts.js files it under 'ap_vendors'.
+void _file(MemStore store) {
+  var moved = false;
+  for (final e in store.col('finTxns')) {
+    for (final f in ['debitAccountId', 'creditAccountId']) {
+      if (store.docs[e.key]![f] == 'ap') {
+        store.docs[e.key] = {...store.docs[e.key]!, f: 'ap_vendors'};
+        moved = true;
+      }
+    }
+  }
+  if (moved) store.changes.add(null);
+}
+
 void main() {
   late MemStore store;
   setUpAll(() async => store = await installMemFirestore());
-  setUp(() => store.clear());
+  setUp(() {
+    store.clear();
+    final sub = store.changes.stream.listen((_) => _file(store));
+    addTearDown(sub.cancel);
+  });
 
   /// Enters [amount] for the hotel on line 1, or on no line.
   Future<void> enter(WidgetTester t, {required bool line, String? amount}) async {
@@ -444,6 +463,23 @@ void main() {
       expect(_text(t, 'cost-error'), contains('COST-1, sent before'));
       expect(await _say(t), startsWith('Post this cost?'));
       expect(_onLines(store), ['COST-1 240000 line 1', 'COST-2 90000 line 2']);
+    });
+
+    testWidgets('left for a cost not listed above: both costs stand, none '
+        'takes the place of the other', (t) async {
+      await _open(
+          t, store, _invoice(50, [_hotel('Makkah'), _hotel('Madinah')]),
+          behind: true);
+      await enter(t, line: true);
+      store.wire.addAll(noAnswer);
+      await _say(t);
+      await _press(t, 'cost-other');
+      await _type(t, '5000');
+      await _catchUp(t, store);
+      expect(await _say(t), '');
+      expect(_text(t, 'cost-error'), contains('COST-1, sent before'));
+      expect(await _say(t), startsWith('Post this cost?'));
+      expect(_onLines(store), ['COST-1 240000 line 1', 'COST-2 5000 no line']);
     });
 
     testWidgets('it arrives while the new window is filled in: said once, and '

@@ -1613,6 +1613,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         onPressed: _busy
                             ? null
                             : () => setState(() {
+                                // Left for another cost, as with another
+                                // line: what was sent is told once.
+                                if (_editing == null) _sent.clear();
                                 _line = null;
                                 _other = true;
                                 // The whole bill, not one person's share.
