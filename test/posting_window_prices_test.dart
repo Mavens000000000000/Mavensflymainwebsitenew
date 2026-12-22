@@ -103,6 +103,26 @@ void main() {
           "below and worked out with each row's rooms, nights and guests.");
     });
 
+    // As on the invoice form (screens 1 of the review of 22 December): by
+    // hand SAR 400 x 2 rooms x 4 nights = SAR 3,200, at 77 = PKR 246,400.
+    testWidgets('keeps a cost that was typed as it was typed when the way '
+        'the rate is charged is chosen after it', (t) async {
+      final d = await PostingDesk.open(t, _stays(1));
+      await d.post();
+      await d.choose('post-rate-basis', 'Per room per night');
+      await d.header(cost: 400);
+      expect(d.label('post-cost-all'), 'Cost per room per night (SAR)');
+      await d.choose('post-rate-basis', 'Per person per night');
+      expect(d.label('post-rate-all'), 'Rate per person per night (PKR)');
+      expect(d.label('post-cost-all'), 'Cost per room per night (SAR)');
+      await d.header(rate: 150);
+      await d.tap('post-apply-all');
+      final sent = await d.confirm();
+      expect(sent.costs, {'1': (vendorId: 'V1', costPkr: 246400)});
+      // SAR 150 x 4 persons x 4 nights = SAR 2,400, at 77.
+      expect(sent.rates, {'1': 184800});
+    });
+
     testWidgets('remembers on this computer how a price was charged last',
         (t) async {
       final d = await PostingDesk.open(t, _stays(1));

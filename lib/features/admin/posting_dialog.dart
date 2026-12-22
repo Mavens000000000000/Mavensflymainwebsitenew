@@ -277,7 +277,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
         basis: _stays ? LastHotelBasis.read() : HotelRateMode.total);
   }
 
-  /// The cost is charged as the rate is, until somebody says otherwise.
+  /// The cost is charged as the rate is, until somebody says otherwise or
+  /// types one.
   bool _costBasisChosen = false;
 
   late final List<_Line> _lines = [
@@ -1159,7 +1160,10 @@ class _State extends ConsumerState<PostToAccountDialog> {
     } else {
       LastHotelBasis.keep(basis);
       _rate.charge(basis);
-      if (!_costBasisChosen) _cost.charge(basis);
+      // A cost that is typed already stays what it was typed for.
+      if (!_costBasisChosen && _cost.amount.text.trim().isEmpty) {
+        _cost.charge(basis);
+      }
     }
     setState(() {
       for (final l in _lines) {
