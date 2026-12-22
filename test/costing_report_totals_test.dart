@@ -305,4 +305,22 @@ void main() {
           'Reversed and cancelled bills left out');
     });
   }
+
+  testWidgets('the bill\'s own text stays out of the bills sheet\'s Excel',
+      (t) async {
+    final rows = [
+      for (final r in _standing)
+        {..._withoutSale(r), 'description': '${r['description']} — Customer Sample Agency'},
+    ];
+    await show(t, const VendorBillTrailDialog(), _clerk, rows);
+    final x = await excel(t, 'bill-trail-excel');
+    expect(x.rows.first.keys, isNot(contains('Description')));
+    expect(x.rows.toString(), isNot(contains('Sample Agency')));
+    // On the screen the text is still found by the search.
+    await t.enterText(
+        find.byKey(const ValueKey('bill-trail-search')), 'cost: pkr 230000');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bill-trail-INV-P-COST-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bill-trail-INV-P-COST-2')), findsNothing);
+  });
 }

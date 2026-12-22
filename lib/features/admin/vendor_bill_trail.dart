@@ -288,7 +288,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     'Bill number', 'Invoice', 'Agent / account', 'Selling (PKR)',
     'Vendor', 'Service', 'Passengers', 'Currency', 'Cost (FX)',
     'Rate', 'Cost (PKR)', 'Allocated (PKR)', 'Left (PKR)', 'Status',
-    'Date', 'Description',
+    'Date',
   ];
 
   /// The Selling column goes out only with profit (see [_chips]).
@@ -306,6 +306,8 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
           if (v.status != 'Reversed' && v.status != 'Cancelled') v,
       ];
 
+  /// The bill's own text is not a column here: it names the customer, and
+  /// these files are sent to vendors for matching.
   List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
         for (final row in [
           for (final v in rows)
@@ -315,7 +317,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
               v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
               v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
               '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
-              v.status, v.date, v.description,
+              v.status, v.date,
             ],
           [
             'Total', '', '',
@@ -330,7 +332,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
             '${_standing(rows).fold<num>(0, (s, v) => s + v.amountPkr)}',
             '${_standing(rows).fold<num>(0, (s, v) => s + v.allocatedPkr)}',
             '${_standing(rows).fold<num>(0, (s, v) => s + v.remainingPkr)}',
-            '', '', '',
+            '', '',
           ],
         ])
           [
