@@ -98,7 +98,7 @@ List<FinTxn> _txns() => buildJournalTxns(
       narration: 'Vendor payment — Umrah visas',
       refNo: 'JV-261222-001',
       approved: true,
-      createdBy: 'owner@mavensflytravel.com',
+      createdBy: 'accounts@example.test',
       partyNames: const {'party-kashif': 'kashif MTTL'},
     );
 
@@ -143,7 +143,7 @@ Widget _app(Widget child) => ProviderScope(
       overrides: [
         adminRepoProvider.overrideWithValue(_FakeRepo()),
         finPermsProvider.overrideWithValue(
-            const FinanceUser(email: 'owner@mavensflytravel.com', admin: true)),
+            const FinanceUser(email: 'accounts@example.test', admin: true)),
         finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
         partiesProvider.overrideWith((ref) => Stream.value(_parties)),
         fxCurrenciesProvider.overrideWith((ref) async => const [

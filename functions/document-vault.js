@@ -339,13 +339,16 @@ function createDrive({ loadCreds, saveFolders = async () => {},
     return String((await res.json()).id);
   }
 
-  /** The id of a folder path under the root, made on first use. */
-  async function folder(parts) {
+  /**
+   * The id of a folder path under the root, made on first use. `fresh`
+   * makes it again: the one remembered is gone from the Drive.
+   */
+  async function folder(parts, { root = ROOT_FOLDER, fresh = false } = {}) {
     const c = await creds();
-    const known = { ...(c.folders || {}) };
+    const known = fresh ? {} : { ...(c.folders || {}) };
     let parent = "";
     let path = "";
-    for (const name of [ROOT_FOLDER, ...parts]) {
+    for (const name of [root, ...parts]) {
       path = path ? `${path}/${name}` : name;
       if (!known[path]) {
         if (!making.has(path)) {
@@ -364,8 +367,8 @@ function createDrive({ loadCreds, saveFolders = async () => {},
   }
 
   /** Opens a resumable upload; answers the session address. */
-  async function open({ name, mime, size, parts, properties }) {
-    const parent = await folder(parts);
+  async function open({ name, mime, size, parts, properties, folderId }) {
+    const parent = folderId || await folder(parts);
     const res = await api(`${UPLOAD}?uploadType=resumable` +
       "&fields=id,size,md5Checksum", { method: "POST",
       headers: { "Content-Type": "application/json; charset=UTF-8",
@@ -416,6 +419,17 @@ function createDrive({ loadCreds, saveFolders = async () => {},
     return res;
   }
 
+  /** What Drive holds under this id; null when it is gone or in the bin. */
+  async function stat(id) {
+    const res = await api(`/files/${encodeURIComponent(id)}` +
+      "?fields=id,size,md5Checksum,shared,trashed");
+    if (res.status === 404) return null;
+    if (!res.ok) throw await failure(res);
+    const j = await res.json();
+    return j.trashed ? null : { id: String(j.id), bytes: Number(j.size || 0),
+      md5: String(j.md5Checksum || ""), shared: j.shared === true };
+  }
+
   /** The Drive account and how full it is. */
   async function about() {
     const res = await api("/about?fields=user(emailAddress),storageQuota");
@@ -427,7 +441,7 @@ function createDrive({ loadCreds, saveFolders = async () => {},
       usage: Number(q.usage || 0) };
   }
 
-  return { token, folder, open, send, progress, download, about,
+  return { token, folder, open, send, progress, download, stat, about,
     forget: () => { cached = null; } };
 }
 

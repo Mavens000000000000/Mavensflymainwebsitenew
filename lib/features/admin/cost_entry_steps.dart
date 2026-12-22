@@ -29,6 +29,7 @@ import 'invoice_costs_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/vendor_field.dart' show vendorServiceOf;
 
 Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
     showDialog<void>(
@@ -84,6 +85,11 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   /// typed a second time, Accounts checks and posts.
   String _fromBooking = '';
 
+  /// Set instead when the booking has one cost for several lines (one
+  /// visa service, a line for each traveller): the figure is their
+  /// total, so it goes to "One bill total" and is shared out by hand.
+  String _oneCostNote = '';
+
   /// The vendor and purchase cost entered on the booking, put on the
   /// rows so Accounts posts what was entered instead of typing it
   /// again. Nothing is posted here.
@@ -93,33 +99,51 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       for (final p in ref.read(partiesProvider).value ?? const <Party>[])
         if (p.type == 'vendor' && p.enabled) p.id,
     };
-    final comps = booking.components;
-    // A service of the booking for each invoice line: in order when
-    // they are the same count, else the one service of a one-line sale.
-    BookingComponent? of(int line) => comps.length == inv.items.length
-        ? comps[line]
-        : comps.length == 1
-            ? comps.first
-            : null;
+    // A cancelled service was not sold: it has no line on the invoice.
+    final comps = [
+      for (final c in booking.components)
+        if (c.status != ComponentStatus.cancelled) c,
+    ];
+    if (comps.length == 1 && inv.items.length > 1) {
+      return _offerOneCost(booking, comps.first, costs, vendors);
+    }
+    // A service of the booking for each invoice line, in order, when
+    // they are the same count.
+    BookingComponent? of(int line) =>
+        comps.length == inv.items.length ? comps[line] : null;
+    // The line at the same place must be for that service. Billed by
+    // name for the visa, an invoice has two lines when the booking has
+    // a visa and a hotel: the hotel's cost is not the second
+    // traveller's visa. A package line is costed part by part and
+    // keeps its vendor as before.
+    bool fits(_Row r, BookingComponent c) =>
+        _rows.where((x) => x.line == r.line).length > 1 ||
+        r.service == vendorServiceOf(c.kind);
+    BookingComponent? match(_Row r) {
+      final c = of(r.line);
+      return c != null && fits(r, c) ? c : null;
+    }
+
+    final skipped = _rows.any((r) => of(r.line) != null && match(r) == null);
     final fx = {
       for (final r in _rows)
-        if (of(r.line) != null && costs.fx[of(r.line)!.id] != null)
-          costs.fx[of(r.line)!.id]!.currency,
+        if (match(r) != null && costs.fx[match(r)!.id] != null)
+          costs.fx[match(r)!.id]!.currency,
     };
     final priced = [
       for (final r in _rows)
-        if (of(r.line) != null && (costs.components[of(r.line)!.id] ?? 0) > 0)
+        if (match(r) != null && (costs.components[match(r)!.id] ?? 0) > 0)
           r,
     ];
     // One bill is in one currency: the foreign amounts are used only
     // when every cost on the booking was entered in the same one.
     final cur = fx.length == 1 &&
-            priced.every((r) => costs.fx[of(r.line)!.id] != null)
+            priced.every((r) => costs.fx[match(r)!.id] != null)
         ? fx.first
         : 'PKR';
     var filled = 0;
     for (final r in _rows) {
-      final c = of(r.line);
+      final c = match(r);
       if (c == null) continue;
       if (r.vendorId.isEmpty && vendors.contains(c.supplierId)) {
         r.vendorId = c.supplierId;
@@ -148,7 +172,46 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     if (filled == 0 || !mounted) return;
     setState(() {
       _currency = cur;
-      _fromBooking = booking.number;
+      // A line left out still needs typing: nothing says it does not.
+      _fromBooking = skipped ? '' : booking.number;
+    });
+  }
+
+  /// One service on the booking, several lines on the invoice. Its cost
+  /// is for all of them together. Written on every line it was posted
+  /// once for each: 30,000 for three travellers became 90,000.
+  void _offerOneCost(ConfirmedBooking booking, BookingComponent c,
+      BookingCosts costs, Set<String> vendors) {
+    final pkr = costs.components[c.id] ?? 0;
+    // Nothing entered, or it is a vendor bill already.
+    if (pkr <= 0 || costs.links.containsKey(c.id) || !mounted) return;
+    // Some lines are costed, or a package line is costed in parts: what
+    // is left of the figure for the others is not known.
+    if (_rows.length != widget.invoice.items.length ||
+        {for (final r in _rows) r.line}.length != _rows.length ||
+        _rows.any((r) => r.amount.text.trim().isNotEmpty)) {
+      return;
+    }
+    // The figure is this service's: it is shared over its own lines
+    // only. A line of another service (a hotel cancelled after the
+    // invoice was raised, which keeps its line until a credit note; a
+    // transport line typed by hand) takes none of it.
+    final service = vendorServiceOf(c.kind);
+    if (service.isEmpty || _rows.any((r) => r.service != service)) return;
+    final f = costs.fx[c.id];
+    final foreign = f == null ? 0 : (num.tryParse(f.amount) ?? 0);
+    final total = foreign > 0 ? foreign : pkr;
+    setState(() {
+      _currency = foreign > 0 ? f!.currency : 'PKR';
+      if (foreign > 0 && _rate.text.trim().isEmpty) _rate.text = f!.rate;
+      if (vendors.contains(c.supplierId)) _allVendor = c.supplierId;
+      _billTotal.text = total == total.roundToDouble()
+          ? total.toStringAsFixed(0)
+          : total.toStringAsFixed(2);
+      _oneCostNote = 'Booking ${booking.number} has one '
+          '${kCostServices[service]} cost for all these lines together: '
+          '$_currency ${MoneyFormat().format(total)}. It stands in "One '
+          'bill total". Press "Share it out", check each line, then post.';
     });
   }
 
@@ -243,6 +306,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       _currency = c;
       _rate.text = '';
       _error = null;
+      // The booking's figure was in its own currency: in another one
+      // it is not that cost, so it leaves the box with its note.
+      if (_oneCostNote.isNotEmpty) {
+        _oneCostNote = '';
+        _billTotal.clear();
+      }
     });
     if (c == 'PKR') return;
     try {
@@ -275,6 +344,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       for (var i = 0; i < rows.length; i++) {
         rows[i].amount.text = '${money2(shares[i] / rows[i].units)}';
         if (_allVendor.isNotEmpty) rows[i].vendorId = _allVendor;
+      }
+      // The box is per person, so a share over two persons is rounded
+      // to the paisa and the bills can miss the total by one. A line
+      // for one person takes the difference: what was typed is posted.
+      final drift = money2(total - rows.fold<num>(0, (a, r) => a + _billFx(r)));
+      final one = rows.where((r) => r.units == 1 && r.whole > 0).lastOrNull;
+      if (drift != 0 && one != null) {
+        one.amount.text = '${money2(one.whole + drift)}';
       }
       _error = null;
     });
@@ -552,6 +629,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                               .copyWith(fontWeight: FontWeight.w600)),
                       if (r.travellers.isNotEmpty)
                         Text('Travellers: ${r.travellers.join(', ')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: AppType.bodySmall(
                                 color: cc.textSecondary)),
                       Text(
@@ -723,6 +802,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       'post: nothing needs typing again.',
                       key: const ValueKey('steps-from-booking'),
                       style: AppType.bodySmall(color: cc.success)),
+                ),
+              if (_oneCostNote.isNotEmpty && _step == 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(_oneCostNote,
+                      key: const ValueKey('steps-one-cost'),
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w600)),
                 ),
               if (_error != null)
                 Padding(

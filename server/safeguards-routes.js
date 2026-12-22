@@ -3,9 +3,11 @@
  * Mounted by createApp. Every route names who may call it.
  */
 const fs = require("fs");
+const { backupState, brokenOff } = require("../functions/offsite-backup.js");
 const sg = require("../functions/safeguards.js");
 
-module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log }) {
+module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log,
+  driveState, driveBackup }) {
   // Any login that works with invoices, quotations or the ledger.
   const STAFF = ["accounts.view", "invoices.view", "invoices.create",
     "quotations.manage"];
@@ -74,12 +76,20 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
   });
 
   route("get", "/admin/backups", async (who) => (who.super
-    ? { status: 200, body: { ok: true, ...(await sg.listBackups()) } }
+    ? { status: 200, body: { ok: true, ...(await backupState(db, driveState)) } }
     : no("Only the CEO sees the backups.")));
+  // One file for every place that is set up, and one reading of the
+  // database for it (functions/offsite-backup.js).
   route("post", "/admin/backups/run", async (who) => {
     if (!who.super) return no("Only the CEO runs a backup.");
-    const out = await sg.runBackup(db, { by: who.email });
-    return { status: out.ok ? 200 : 503, body: out };
+    try {
+      const { why, ...out } = await driveBackup({ by: who.email, force: true });
+      log.info("backup by hand", { ...out, why });
+      return { status: out.ok ? 200 : 503, body: out };
+    } catch (e) {
+      log.error("backup by hand failed", { error: String(e).slice(0, 400) });
+      return { status: 503, body: { ok: false, error: brokenOff(e) } };
+    }
   });
   route("get", "/admin/backups/file", async (who, req, res) => {
     if (!who.super) return no("Only the CEO downloads a backup.");
