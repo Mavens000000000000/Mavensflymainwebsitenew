@@ -513,7 +513,7 @@ class _State extends State<PostToAccountDialog> {
                   runSpacing: 8,
                   children: [
                     Wrap(runSpacing: 8, children: [
-                      selected, ready, held, currency, toPost, ...costs, //
+                      selected, ready, held, currency, toPost, ...costs,
                     ]),
                     Row(
                         mainAxisSize: MainAxisSize.min,
