@@ -734,6 +734,93 @@ void main() {
     });
   });
 
+  // Screens 6 of the review of 22 December: 52,000 typed for all, Apply not
+  // pressed, and three visas went out at the 45,000 of the sheet.
+  group('a box for every row that was filled in and not applied', () {
+    List<PostingRow> visas() => [
+          for (final i in [1, 2, 3])
+            visaRow('$i', 'Test Traveller $i', back: true),
+        ];
+    Future<PostingDesk> open(WidgetTester t, List<PostingRow> rows,
+        {bool visas = true}) async {
+      final d = await PostingDesk.open(t, rows, visas: visas);
+      if (visas) await d.tap('posting-view-unallocated');
+      await d.post();
+      if (visas) {
+        await d.tap('post-agent-false');
+        await d.press('Test Agent Two');
+      }
+      return d;
+    }
+
+    testWidgets('stops the posting with a sentence; applied, its rate is the '
+        'one that is posted', (t) async {
+      final d = await open(t, visas());
+      await d.text('post-rate-all', '52000');
+      expect(d.has('post-not-applied'), isFalse, reason: 'he is still typing');
+      await d.tap('post-confirm');
+      expect(d.server.posts, isEmpty);
+      expect(d.say('post-not-applied'), 'The rate (PKR 52,000) at the top is '
+          'not on the rows yet. Press Apply to all rows, or clear it.');
+      await d.tap('post-apply-all');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).rates, {'1': 52000, '2': 52000, '3': 52000});
+    });
+
+    testWidgets('cleared, the rows post at their own', (t) async {
+      final d = await open(t, visas());
+      await d.text('post-rate-all', '52000');
+      await d.tap('post-confirm');
+      await d.text('post-rate-all', '');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).rates, {'1': 45000, '2': 45000, '3': 45000});
+    });
+
+    testWidgets('is a cost or a vendor too, and the vendor can be taken off '
+        'again', (t) async {
+      final d = await open(t, visas());
+      await d.tap('post-vendor-all');
+      await d.press('Test Vendor One');
+      await d.tap('post-confirm');
+      expect(d.say('post-not-applied'), 'The vendor (Test Vendor One) at the '
+          'top is not on the rows yet. Press Apply to all rows, or clear it.');
+      await d.text('post-cost-all', '30000');
+      expect(d.say('post-not-applied'), 'The cost (PKR 30,000) and vendor '
+          '(Test Vendor One) at the top are not on the rows yet. Press Apply '
+          'to all rows, or clear them.');
+      expect(d.server.posts, isEmpty);
+      await d.text('post-cost-all', '');
+      await d.tap('post-vendor-all');
+      await d.press('No vendor for all');
+      expect(d.has('post-not-applied'), isFalse);
+      expect((await d.confirm()).costs.values.toSet(),
+          {(vendorId: '', costPkr: 0)});
+    });
+
+    testWidgets('is not one that every row has, nor one that was applied and '
+        'then corrected on a row; changed after that, it is', (t) async {
+      final d = await open(t, _stays(2), visas: false);
+      await d.header(basis: 'Per room per night', rate: 470);
+      await d.text('post-rate-1', '470');
+      await d.text('post-rate-2', '470');
+      await d.tap('post-confirm');
+      expect(d.server.posts, hasLength(1), reason: 'typed row by row');
+
+      final again = await open(t, _stays(2), visas: false);
+      await again.header(basis: 'Per room per night', rate: 470);
+      await again.tap('post-apply-all');
+      await again.text('post-rate-2', '480');
+      await again.top();
+      await again.choose('post-rate-basis', 'Per person per night');
+      await again.tap('post-confirm');
+      expect(again.server.posts, isEmpty);
+      expect(again.say('post-not-applied'), startsWith('The rate (SAR 470) '));
+      await again.choose('post-rate-basis', 'Per room per night');
+      // SAR 470 and 480 x 2 rooms x 4 nights, at 77.
+      expect((await again.confirm()).rates, {'1': 289520, '2': 295680});
+    });
+  });
+
   group('77, the rate of exchange itself,', () {
     testWidgets('does not become the price of every row without a yes',
         (t) async {

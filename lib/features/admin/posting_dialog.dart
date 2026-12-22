@@ -11,7 +11,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -239,12 +238,19 @@ class _Line {
   }
 }
 
+/// What stands at the top for every row: the currency, the amount and the
+/// way to charge of both sides, and the vendor.
+typedef _Top = ({
+  (String, num, HotelRateMode) rate,
+  (String, num, HotelRateMode) cost,
+  String vendor,
+});
+
 /// What Apply to all rows did, to be taken back in one step, and what stood
-/// at the [top] then: the currency, the amount and the way to charge of
-/// both sides, and the vendor.
+/// at the [top] then.
 typedef _Applied = ({
   String words,
-  List<Object> top,
+  _Top top,
   List<
       ({
         _Line line,
@@ -639,16 +645,57 @@ class _State extends ConsumerState<PostToAccountDialog> {
 
   // ── Apply to all rows ────────────────────────────────────────────────
 
-  List<Object> get _top => [
-        for (final p in [_rate, _cost]) ...[
-          p.currency,
-          p.figure,
-          p.basis,
-        ],
-        _allVendor,
-      ];
+  _Top get _top => (
+        rate: (_rate.currency, _rate.figure, _rate.basis),
+        cost: (_cost.currency, _cost.figure, _cost.basis),
+        vendor: _allVendor,
+      );
 
   static String _rows(int n) => '$n row${n == 1 ? '' : 's'}';
+
+  /// "rate", "rate and cost", "rate, cost and vendor".
+  static String _and(List<String> all) => all.length < 2
+      ? all.join()
+      : '${all.take(all.length - 1).join(', ')} and ${all.last}';
+
+  String _vendorName(String id) =>
+      _vendors.where((v) => v.id == id).map((v) => v.name).firstOrNull ?? '';
+
+  /// What was filled in at the top for every row, was not applied since and
+  /// is not on the rows: nobody can tell whether it was meant, so nothing
+  /// is posted until it is applied or cleared. '' when there is none.
+  String get _notApplied {
+    final top = _top, then = _applied?.top;
+    final rows = [
+      for (final l in _lines)
+        if (!l.row.failed) l,
+    ];
+    bool there(PriceEntry all, RowPrice Function(_Line l) of) => rows.every((l) =>
+        of(l).figure == all.figure &&
+        of(l).currency == all.currency &&
+        (!l.stay || of(l).basis == all.basis));
+    String price(PriceEntry p) => '(${p.currency} ${money(p.figure)})';
+    final what = [
+      if (_rate.figure > 0 &&
+          then?.rate != top.rate &&
+          !there(_rate, (l) => l.rate))
+        'rate ${price(_rate)}',
+      if (_costs &&
+          _cost.figure > 0 &&
+          then?.cost != top.cost &&
+          !there(_cost, (l) => l.cost))
+        'cost ${price(_cost)}',
+      if (_costs &&
+          _allVendor.isNotEmpty &&
+          then?.vendor != top.vendor &&
+          rows.any((l) => l.vendorId != _allVendor))
+        'vendor (${_vendorName(_allVendor)})',
+    ];
+    if (what.isEmpty) return '';
+    final one = what.length == 1;
+    return 'The ${_and(what)} at the top ${one ? 'is' : 'are'} not on the '
+        'rows yet. Press Apply to all rows, or clear ${one ? 'it' : 'them'}.';
+  }
 
   Future<void> _applyAll() async {
     final rate = _rate.figure > 0, cost = _costs && _cost.figure > 0;
@@ -729,8 +776,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
       ];
       _undone = '';
       _applied = (
-        words: 'Replaced the ${what.length == 1 ? what.single : '${what.take(what.length - 1).join(', ')} and ${what.last}'}'
-            ' in ${_rows(n)}'
+        words: 'Replaced the ${_and(what)} in ${_rows(n)}'
             '${byHand == 0 ? '' : ' ($byHand ${byHand == 1 ? 'was' : 'were'} typed by hand)'}'
             '${kept == 0 ? '' : '; $kept saved ${kept == 1 ? 'price was' : 'prices were'} kept'}',
         top: _top,
@@ -762,6 +808,8 @@ class _State extends ConsumerState<PostToAccountDialog> {
   Future<void> _submit(List<_Line> ok) async {
     if (_sending > 0) return;
     setState(() => _tried = true);
+    // Said over the button.
+    if (_notApplied.isNotEmpty) return;
     if (ok.isEmpty) {
       // Nothing but the reason for a changed rate is missing: to its box.
       if (_reasonBoxes.currentContext case final box?
@@ -1029,6 +1077,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
         );
     final stops = [
       if (_refused.isNotEmpty) stop('post-refused', _refused),
+      if (_tried)
+        if (_notApplied case final why when why.isNotEmpty)
+          stop('post-not-applied', why),
       if (_tried && wrong != null) stop('post-dates-wrong', wrong),
       for (final why in {
         for (final l in _lines)
@@ -1337,7 +1388,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
               onTap: _undo),
         ]),
         // The rows keep how they were charged until it is applied again.
-        if (!listEquals(done.top, _top))
+        if (done.top != _top)
           Text(
               'You changed the boxes above after that. Press Apply to all '
               'rows to use them.',
@@ -1373,7 +1424,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
         if (!sameRoe && _cost.foreign) roe(_cost),
       ],
       if (!rate && !cost)
-        'Vendor ${_vendors.where((v) => v.id == _allVendor).map((v) => v.name).firstOrNull ?? ''}',
+        'Vendor ${_vendorName(_allVendor)}',
     ].where((x) => x.isNotEmpty).join(' · ');
     return Material(
       color: cc.ink50,
@@ -1440,6 +1491,7 @@ class _State extends ConsumerState<PostToAccountDialog> {
       hint: 'Choose a vendor',
       icon: Icons.storefront_outlined,
       value: _allVendor,
+      noneLabel: 'No vendor for all',
       addLabel: 'Add new vendor…',
       options: [
         for (final a in _vendors)
