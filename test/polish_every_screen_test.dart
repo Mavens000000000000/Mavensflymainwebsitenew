@@ -10,7 +10,8 @@
 // error (no overflow, no unbounded height, no null), that it scrolls
 // or fits, and, where the screen's first primary button opens a dialog
 // or a sheet, that the popup has a visible way out and closes on
-// Escape. Each mount leaves a picture under
+// Escape. A screen with further views behind tabs (Service Costing)
+// has each of them opened as well. Each mount leaves a picture under
 // build/test-output/polish/area6/ named <screen>-<stage>-<width>.png
 // (POLISH_STAGE=before for the pictures taken before any fix).
 //
@@ -28,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/document_vault.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/group_tickets_providers.dart';
@@ -77,6 +79,7 @@ import 'package:mavensfly/features/admin/widgets/admin_quotation_button.dart';
 import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
+import 'support/made_up_bills.dart';
 import 'support/test_output.dart';
 
 // ── who is signed in ────────────────────────────────────────────────
@@ -599,13 +602,17 @@ ProviderScope _scope(StaffMember me, Widget child) => ProviderScope(
       serviceRatesProvider.overrideWithValue(_RatesApi()),
       catalogueApiProvider.overrideWithValue(_CatalogueApi()),
       documentVaultProvider.overrideWithValue(_VaultApi()),
+      // Service Costing's bills sheet and Costing report, and the costs
+      // of every booking.
+      bookingCostsApiProvider.overrideWithValue(const MadeUpCosts()),
     ],
     child: child);
 
 // ── the destinations ────────────────────────────────────────────────
 
 class _Dest {
-  const _Dest(this.key, this.label, this.build, {this.staffToo = false});
+  const _Dest(this.key, this.label, this.build,
+      {this.staffToo = false, this.views = const {}});
 
   /// kebab-case picture name.
   final String key;
@@ -617,6 +624,11 @@ class _Dest {
   /// True: the screen reads the login, so it is mounted for a plain
   /// department member as well.
   final bool staffToo;
+
+  /// The screen's further views, by the words on their tab, each with
+  /// words that must be on it once it has loaded: every one is opened,
+  /// laid out and pictured like the first.
+  final Map<String, String> views;
 }
 
 final _dests = <_Dest>[
@@ -663,7 +675,8 @@ final _dests = <_Dest>[
   _Dest('vouchers', 'Vouchers', (me) => const VouchersScreen()),
   _Dest('bank-cash', 'Bank & Cash', (me) => const BankCashScreen()),
   _Dest('service-costing', 'Service Costing',
-      (me) => const ServiceCostingScreen()),
+      (me) => const ServiceCostingScreen(),
+      views: {'Costing report': 'ZZ Makkah Towers Hotel'}),
   _Dest('reports-statements', 'Reports & Statements',
       (me) => const FinanceReportsScreen()),
   _Dest('tax-charges', 'Tax & Charges', (me) => const TaxChargesScreen()),
@@ -973,6 +986,21 @@ Future<void> _sweep(WidgetTester t, _Dest d, StaffMember me) async {
         } else {
           dialogNote = '"$label" tapped: no popup';
         }
+      }
+      for (final MapEntry(key: view, value: words) in d.views.entries) {
+        // A fresh screen for each view: the step above may have scrolled
+        // the tabs out of sight.
+        await t.pumpWidget(const SizedBox());
+        await t.pumpWidget(_host(me, d.build(me)));
+        await _settle(t);
+        errors.addAll(_drain(t));
+        await t.tap(find.text(view));
+        await _settle(t);
+        errors.addAll(_drain(t));
+        if (find.text(words).evaluate().isEmpty) {
+          errors.add('"$view" does not show "$words"');
+        }
+        await _shot(t, '$name-${_kebab(view)}-${w.toInt()}');
       }
     } catch (e) {
       errors.add('HARNESS: ${'$e'.split('\n').first}');

@@ -185,6 +185,15 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
 
   Widget _row(BuildContext context, VendorBill v, {required bool profit}) {
     final f = MoneyFormat();
+    // On a phone the amount and the button beside it left the bill's
+    // number 60 to 90 px, broken over three lines: there the number has
+    // the line to itself and they stand under it.
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final strong = AppType.body(color: cc.textPrimary)
+        .copyWith(fontWeight: FontWeight.w800);
+    final number =
+        Text(v.refNo.isEmpty ? 'Vendor bill' : v.refNo, style: strong);
+    final amount = Text('PKR ${f.format(v.amountPkr)}', style: strong);
     return Container(
       key: ValueKey('bill-trail-${v.id}'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -204,18 +213,10 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (phone) number,
                 Row(children: [
-                  Expanded(
-                    child: Text(
-                      v.refNo.isEmpty ? 'Vendor bill' : v.refNo,
-                      style: AppType.body(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  Text('PKR ${f.format(v.amountPkr)}',
-                      style: AppType.body(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(width: 8),
+                  Expanded(child: phone ? amount : number),
+                  if (!phone) ...[amount, const SizedBox(width: 8)],
                   OutlinedButton.icon(
                     key: ValueKey('bill-trail-view-${v.id}'),
                     onPressed: () => _openBill(v),

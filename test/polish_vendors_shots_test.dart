@@ -1,9 +1,12 @@
 // Console polish audit, area 4: Vendors, the vendor statement and
-// ledger, CEO Service Costing with its dialogs, booking costing, the
-// vendor bill trail, service rates, the catalogue and the procurement
-// settings. Every screen and dialog is laid out at laptop and phone
-// widths, must not overflow and must have a way out, and leaves a
-// picture under build/test-output/polish/area4/. Run with
+// ledger, CEO Service Costing with its two views and the vendor bills
+// sheet, booking costing, service rates, the catalogue and the
+// procurement settings. The Standard costs view, its editor and its
+// remove and restore windows went by the owner's order of 22 December;
+// the Costing report and the bills sheet that stand there now are held
+// to the same checks. Every screen and dialog is laid out at laptop and
+// phone widths, must not overflow and must have a way out, and leaves
+// a picture under build/test-output/polish/area4/. Run with
 // POLISH_STAGE=before to record how things were. Made-up people and
 // data only.
 import 'dart:io';
@@ -18,16 +21,13 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/data/booking_costs.dart';
-import 'package:mavensfly/data/cms_providers.dart';
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
-import 'package:mavensfly/data/models/travel_package.dart';
 import 'package:mavensfly/data/rate_table_repo.dart';
-import 'package:mavensfly/data/sample_data.dart';
 import 'package:mavensfly/data/service_catalogue.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/service_rates.dart';
@@ -38,7 +38,6 @@ import 'package:mavensfly/features/admin/booking_cost_link.dart';
 import 'package:mavensfly/features/admin/booking_cost_providers.dart';
 import 'package:mavensfly/features/admin/booking_costing.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
-import 'package:mavensfly/features/admin/costing_delete_dialog.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/procurement_settings.dart';
 import 'package:mavensfly/features/admin/service_catalogue.dart';
@@ -51,6 +50,7 @@ import 'package:mavensfly/features/admin/vendor_pipeline_dialogs.dart';
 import 'package:mavensfly/features/admin/vendor_spend_report.dart';
 import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 
+import 'support/made_up_bills.dart';
 import 'support/test_output.dart';
 
 // ── Which pictures these are ────────────────────────────────────────────
@@ -195,64 +195,6 @@ final _inv2 = InvoiceDoc(
     createdAt: DateTime(2026, 12, 18));
 final _invoices = [_inv1, _inv2];
 
-// ── Standard costs ──────────────────────────────────────────────────────
-
-TravelPackage _sample(String id) =>
-    SampleData.packages.firstWhere((p) => p.id == id);
-
-const _ownPackage = TravelPackage(
-  id: 'family-umrah-21',
-  category: PackageCategory.umrah,
-  title: '21 Day Family Umrah',
-  subtitle: 'Made by staff',
-  pricePkr: 310000,
-  nights: 21,
-  inclusions: ['Visa'],
-);
-
-final _packages = [
-  _sample('umrah-economy-15'),
-  _sample('umrah-executive-10'),
-  _ownPackage,
-];
-
-const _services = [
-  ServiceItem(id: 's-a', categoryId: 'hotels', title: 'ZZ Makkah Towers Hotel'),
-  ServiceItem(id: 's-own', categoryId: 'transport', title: 'Ziyarat tour'),
-];
-
-const _rates = [
-  RateOption(
-      id: 'r1',
-      serviceId: 's-a',
-      label: 'Per night',
-      pricePkr: 450,
-      detail: '300 m from the Haram'),
-  RateOption(
-      id: 'r3',
-      serviceId: 's-own',
-      label: 'Full day',
-      pricePkr: 15000,
-      detail: 'Makkah',
-      enabled: false),
-];
-
-const _costs = [
-  ServiceCost(
-      id: 'package_umrah-economy-15',
-      linkedType: 'package',
-      linkedId: 'umrah-economy-15',
-      label: 'Economy Umrah Package',
-      items: [
-        CostLine(
-            description: 'Hotel Makkah, 15 nights quad',
-            vendor: 'ZZ Makkah Towers Hotel',
-            amountPkr: 150000),
-        CostLine(description: 'Umrah visa', vendor: '', amountPkr: 25000),
-      ],
-      note: 'Low season'),
-];
-
 // ── Bookings ────────────────────────────────────────────────────────────
 
 /// Not invoiced yet, its hotel has no cost: listed under Missing costs.
@@ -294,93 +236,6 @@ const _summary = PostingSummary(
 );
 
 // ── Made-up servers ─────────────────────────────────────────────────────
-
-Future<({int status, Map<String, dynamic> body})> _cleanup(
-    String method, String path, Map<String, dynamic>? body) async {
-  if (path == '/admin/costing/removed') {
-    return (
-      status: 200,
-      body: <String, dynamic>{
-        'ok': true,
-        'records': [
-          {
-            'id': 'rec-1',
-            'batchId': 'del_20261218',
-            'kind': 'package',
-            'docId': 'umrah-vip-7',
-            'title': 'VIP Umrah Package',
-            'mode': 'costing',
-            'reason': 'Website sample nobody added',
-            'by': 'zz.owner@example.test',
-            'at': '2026-12-18T20:30:00.000Z',
-          },
-        ],
-      }
-    );
-  }
-  final items = [for (final i in body!['items'] as List) i as Map];
-  return (
-    status: 200,
-    body: <String, dynamic>{
-      'ok': true,
-      'dryRun': true,
-      'mode': body['mode'],
-      'items': [
-        for (final i in items)
-          {
-            'type': i['type'], 'id': i['id'], 'title': i['id'],
-            'found': true, 'enabled': true, 'category': 'umrah',
-            'hasStandardCost': true, 'bookings': 2, 'enquiries': 1,
-          },
-      ],
-    }
-  );
-}
-
-class _CostsApi implements BookingCostsApi {
-  @override
-  Future<Map<String, BookingCosts>> all() async => const {};
-  @override
-  Future<List<VendorBill>> vendorBills(String vendorId) async => const [
-        VendorBill({
-          'id': 'T1', 'refNo': 'ZZ-MKH-77', 'date': '2026-12-10',
-          'vendorName': 'ZZ Makkah Towers Hotel',
-          'amountPkr': 100000, 'allocatedPkr': 60000, 'remainingPkr': 40000,
-          'status': 'Partially allocated', 'posted': true,
-          'description': 'Hotel Makkah · 3 nights quad · SAR 470 per person',
-          'allocations': [
-            {'booking': 'MF-BKG-261210-0009', 'amountPkr': 60000},
-          ],
-        }),
-        VendorBill({
-          'id': 'T2', 'refNo': 'ZZ-MKH-78', 'date': '2026-12-12',
-          'vendorName': 'ZZ Makkah Towers Hotel',
-          'amountPkr': 5000, 'remainingPkr': 0, 'allocatedPkr': 5000,
-          'status': 'Fully allocated',
-        }),
-      ];
-  @override
-  Future<void> linkBill(String n, String c, String t, num a,
-      {String reason = ''}) async {}
-  @override
-  Future<void> unlinkBill(String n, String c, String reason) async {}
-  @override
-  Future<List<VendorBill>> billTrail(
-          {String vendorId = '', bool open = false}) async =>
-      [
-        for (final v in await vendorBills(vendorId))
-          if (!open || v.remainingPkr > 0) v,
-      ];
-  @override
-  Future<void> setComponentCost(String n, String c, num pkr,
-      {({String currency, String amount, String rate})? fx,
-      String vendorId = '',
-      String vendorName = ''}) async {}
-  @override
-  Future<void> addOther(String n, CostLine l) async {}
-  @override
-  Future<void> removeOther(String n, CostLine l) async {}
-}
 
 class _RatesApi implements ServiceRatesApi {
   @override
@@ -536,20 +391,12 @@ Future<void> _pump(WidgetTester t, double w, Widget body) async {
       finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
       invoicesProvider.overrideWith((ref) => Stream.value(_invoices)),
       docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
-      adminPackagesProvider.overrideWith((ref) => Stream.value(_packages)),
-      rateOptionsProvider.overrideWith((ref) => Stream.value(_rates)),
-      servicesProvider.overrideWith((ref) => Stream.value(_services)),
-      serviceCostsProvider.overrideWith((ref) => Stream.value(_costs)),
-      hiddenCostingRowsProvider
-          .overrideWith((ref) => Stream.value(const <String>{})),
       confirmedBookingsProvider.overrideWith(
           (ref) => Stream.value(const [_bookingOpen, _bookingInvoiced])),
       bookingCostsProvider
           .overrideWith((ref) async => const <String, BookingCosts>{}),
       postingSummaryProvider.overrideWith((ref) async => _summary),
-      costingCleanupProvider
-          .overrideWithValue(const CostingCleanupApi(_cleanup)),
-      bookingCostsApiProvider.overrideWithValue(_CostsApi()),
+      bookingCostsApiProvider.overrideWithValue(const MadeUpCosts()),
       vendorNamesProvider.overrideWith((ref) async => const <VendorName>[]),
       vendorCanAddProvider.overrideWith((ref) async => false),
       rateTableProvider
@@ -692,69 +539,105 @@ void main() {
         expect(find.byKey(const ValueKey('uncosted-$_invNo')), findsOneWidget);
         await _check(t, 'service-costing-missing', w);
       });
-      testWidgets('Standard costs at ${w.toInt()}', (t) async {
+      // The Costing report, the screen's second view (owner, 22 Dec).
+      testWidgets('the Costing report at ${w.toInt()}', (t) async {
         await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
-        await _tap(t, find.text('Standard costs'));
+        await _tap(t, find.text('Costing report'));
+        for (final part in ['vendor', 'status', 'from', 'to', 'excel', 'pdf']) {
+          expect(find.byKey(ValueKey('costing-report-$part')), findsOneWidget);
+        }
+        // The totals of what is shown: a reversed bill is no standing cost.
         expect(
-            find.byKey(const ValueKey('costing-row-package-umrah-economy-15')),
+            t
+                .widget<Text>(
+                    find.byKey(const ValueKey('costing-report-summary')))
+                .data,
+            startsWith('4 bills · 2 vendors'));
+        // The name keeps its width beside its button, and the button says
+        // what it opens.
+        final row = find.byKey(
+            const ValueKey('costing-vendor-ZZ Makkah Towers Hotel'));
+        expect(row, findsOneWidget);
+        expect(find.descendant(of: row, matching: find.text('Bills sheet')),
             findsOneWidget);
-        // The name keeps its width beside the figures (it was
-        // "Executive Umr…" at 390 and threw at 360), and the pencil
-        // says what the row does.
-        expect(t.getSize(find.text('Executive Umrah Package')).width,
+        expect(t.getSize(find.text('ZZ Makkah Towers Hotel')).width,
             greaterThan(150));
-        expect(find.byTooltip('Edit costing'), findsWidgets);
-        await _check(t, 'service-costing-standard', w);
+        await _check(t, 'service-costing-report', w);
+        // A vendor opens on its bills, under its name.
+        await t.ensureVisible(row);
+        await _tap(t, row);
+        final bill = find.byKey(const ValueKey('costing-bill-b1'));
+        expect(bill, findsOneWidget);
+        expect(find.byKey(const ValueKey('costing-bill-b2')), findsNothing);
+        await t.ensureVisible(bill);
+        await t.pumpAndSettle();
+        await _check(t, 'service-costing-report-vendor', w);
       });
     }
     for (final w in _allWidths) {
-      testWidgets('the costing editor at ${w.toInt()}', (t) async {
+      testWidgets('the Vendor bills sheet at ${w.toInt()}', (t) async {
         await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
-        await _tap(t, find.text('Standard costs'));
-        await _tap(t,
-            find.byKey(const ValueKey('costing-row-package-umrah-economy-15')));
-        expect(find.text('Add line'), findsOneWidget);
-        expect(find.text('Save costing'), findsOneWidget);
-        // The name and the vendor field keep a readable width on a
-        // phone: the margin sat beside the name and a 170px amount
-        // beside the vendor, each squeezing the other to a few letters.
-        expect(t.getSize(find.textContaining('Costing — ')).width,
-            greaterThan(150));
-        final vendor = find.byWidgetPredicate((x) =>
-            x is TextField && x.decoration?.hintText == 'Supplier / vendor');
-        expect(t.getSize(vendor.first).width, greaterThan(120));
+        await _tap(t, find.byKey(const ValueKey('costing-bills-open')));
+        expect(find.text('Vendor bills and their bookings'), findsOneWidget);
+        for (final part in ['filter', 'search', 'from', 'to', 'excel', 'pdf']) {
+          expect(find.byKey(ValueKey('bill-trail-$part')), findsOneWidget);
+        }
+        expect(
+            t
+                .widget<Text>(find.byKey(const ValueKey('bill-trail-summary')))
+                .data,
+            startsWith('5 bills; 2 not fully allocated'));
+        // The bill's number is read whole on a phone, beside its amount
+        // and its button.
+        expect(find.byKey(const ValueKey('bill-trail-b1')), findsOneWidget);
+        expect(t.getSize(find.text('$_invNo-COST-1')).width, greaterThan(150));
         _expectWayOut();
-        await _check(t, 'costing-edit-dialog', w);
+        await _check(t, 'vendor-bills-sheet', w);
       });
     }
     for (final w in _laptopAndPhone) {
-      testWidgets('the remove dialog at ${w.toInt()}', (t) async {
+      testWidgets('a bill opened from the sheet at ${w.toInt()}', (t) async {
         await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
-        await _tap(t, find.text('Standard costs'));
-        await _tap(
-            t,
-            find.byKey(
-                const ValueKey('costing-delete-package-umrah-economy-15')));
-        expect(find.byKey(const ValueKey('costing-delete-cancel')),
-            findsOneWidget);
-        await _check(t, 'costing-delete-dialog', w);
-      });
-      testWidgets('Removed rows at ${w.toInt()}', (t) async {
-        await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
-        await _tap(t, find.text('Standard costs'));
-        await _tap(t, find.byKey(const ValueKey('costing-removed')));
-        expect(find.byKey(const ValueKey('costing-restore-rec-1')),
+        await _tap(t, find.byKey(const ValueKey('costing-bills-open')));
+        // A bill of the ledger opens its voucher.
+        await _tap(t, find.byKey(const ValueKey('bill-trail-view-b1')));
+        expect(find.byKey(const ValueKey('voucher-detail-dialog')),
             findsOneWidget);
         _expectWayOut();
-        await _check(t, 'costing-removed-rows', w);
-      });
-      testWidgets('the costing report at ${w.toInt()}', (t) async {
-        await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
-        await _tap(t, find.byKey(const ValueKey('costing-report-open')));
-        expect(find.byKey(const ValueKey('costing-report-summary')),
+        await _check(t, 'vendor-bill-voucher', w);
+        await _tap(t, find.byTooltip('Close'));
+        expect(
+            find.byKey(const ValueKey('voucher-detail-dialog')), findsNothing);
+        // One the ledger in hand does not hold opens on its own facts.
+        await t.enterText(
+            find.byKey(const ValueKey('bill-trail-search')), 'ZZ-MKH-77');
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('bill-trail-b1')), findsNothing);
+        await _tap(t, find.byKey(const ValueKey('bill-trail-view-T1')));
+        final facts = find.byKey(const ValueKey('bill-trail-detail'));
+        expect(facts, findsOneWidget);
+        expect(find.descendant(of: facts, matching: find.text('Close')),
             findsOneWidget);
+        await _check(t, 'vendor-bill-facts', w);
+      });
+      testWidgets('one vendor of the report, its bills sheet at ${w.toInt()}',
+          (t) async {
+        await _pump(t, w, ServiceCostingScreen(onOpenSection: (_) {}));
+        await _tap(t, find.text('Costing report'));
+        final door = find.byKey(
+            const ValueKey('costing-vendor-bills-ZZ Makkah Towers Hotel'));
+        await t.ensureVisible(door);
+        await _tap(t, door);
+        expect(find.text('Bills and bookings · ZZ Makkah Towers Hotel'),
+            findsOneWidget);
+        expect(
+            t
+                .widget<Text>(find.byKey(const ValueKey('bill-trail-summary')))
+                .data,
+            startsWith('4 bills; 1 not fully allocated'));
+        expect(find.byKey(const ValueKey('bill-trail-T3')), findsNothing);
         _expectWayOut();
-        await _check(t, 'costing-report', w);
+        await _check(t, 'vendor-bills-sheet-one-vendor', w);
       });
       testWidgets('the uncosted report at ${w.toInt()}', (t) async {
         await _pumpDialog(t, w, (c, _) => showUncostedReport(c));
@@ -788,7 +671,14 @@ void main() {
     for (final w in _laptopAndPhone) {
       testWidgets('the vendor bill trail at ${w.toInt()}', (t) async {
         await _pumpDialog(t, w, (c, _) => showVendorBillTrail(c));
-        expect(find.byKey(const ValueKey('bill-trail-T1')), findsOneWidget);
+        // The oldest bill, down the list, names the booking it is given to.
+        final bill = find.byKey(const ValueKey('bill-trail-T1'));
+        await t.dragUntilVisible(
+            bill, find.byType(ListView), const Offset(0, -200));
+        await t.pumpAndSettle();
+        expect(bill, findsOneWidget);
+        expect(find.byKey(const ValueKey('bill-trail-T1-MF-BKG-261210-0009')),
+            findsOneWidget);
         _expectWayOut();
         await _check(t, 'vendor-bill-trail', w);
       });
