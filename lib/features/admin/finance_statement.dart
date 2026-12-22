@@ -199,6 +199,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   num _stmtCacheOpening = 0;
   num _stmtCacheFxOpening = 0;
   num _stmtCacheFxPosted = 0;
+  num _stmtCacheFxHidden = 0;
   int _stmtCacheOtherEntries = 0;
   num _stmtCacheOtherPkr = 0;
   bool _stmtCacheAnyFx = false;
@@ -486,6 +487,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     var stmtCur = kVendorStatementCurrency;
     // Exchange gain (+) or loss (−) already posted inside the period.
     num fxPosted = 0;
+    // The exchange difference that fell on a pair not on show.
+    num fxHidden = 0;
     // What the whole account holds outside that currency, up to the
     // period's end and whatever service is on show.
     var otherEntries = 0;
@@ -509,6 +512,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       opening = _stmtCacheOpening;
       fxOpening = _stmtCacheFxOpening;
       fxPosted = _stmtCacheFxPosted;
+      fxHidden = _stmtCacheFxHidden;
       otherEntries = _stmtCacheOtherEntries;
       otherPkr = _stmtCacheOtherPkr;
       anyFx = _stmtCacheAnyFx;
@@ -589,13 +593,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
-        if (isReversedCostPair(t, leftOut)) continue;
+        // Left out of the rows, never of the exchange working: every
+        // month must carry the same riyals at the same rupees.
+        final hidden = isReversedCostPair(t, leftOut);
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
         final fx = t.currency == stmtCur && t.amountFx > 0
             ? (signed > 0 ? t.amountFx : -t.amountFx)
             : null;
-        if (fx != null && !t.date.isAfter(rangeEnd)) anyFx = true;
+        if (fx != null && !hidden && !t.date.isAfter(rangeEnd)) anyFx = true;
         // An exchange difference already posted for this vendor: it
         // moves the rupee balance only, and is counted against the
         // gain or loss still to post.
@@ -620,6 +626,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             : party.isReceivable
                 ? -carried
                 : carried;
+        if (hidden) {
+          if (!t.date.isBefore(range.start)) fxHidden += fxDiff ?? 0;
+          continue;
+        }
         if (t.date.isBefore(range.start)) {
           opening += signed;
           bal = opening;
@@ -692,6 +702,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _stmtCacheOpening = opening;
       _stmtCacheFxOpening = fxOpening;
       _stmtCacheFxPosted = fxPosted;
+      _stmtCacheFxHidden = fxHidden;
       _stmtCacheOtherEntries = otherEntries;
       _stmtCacheOtherPkr = otherPkr;
       _stmtCacheAnyFx = anyFx;
@@ -705,7 +716,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ? FxStatement(stmtCur, fxOpening, lines,
             otherEntries: otherEntries,
             otherPkr: otherPkr,
-            otherOpeningPkr: party.openingPkr)
+            otherOpeningPkr: party.openingPkr,
+            hiddenGain: fxHidden)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
     // "SAR as recorded" is a choice only while the whole account is in

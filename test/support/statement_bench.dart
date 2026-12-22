@@ -185,6 +185,24 @@ Future<void> choosePeriod(WidgetTester t, String words) async {
   await t.pumpAndSettle();
 }
 
+/// A period of its own, typed into the From and To boxes.
+Future<void> chooseDates(WidgetTester t, DateTime from, DateTime to) async {
+  for (final (box, day) in [('from', from), ('to', to)]) {
+    await t.tap(find.byKey(ValueKey('statement-$box')));
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.edit_outlined).last);
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.descendant(
+            of: find.byType(Dialog), matching: find.byType(TextField)),
+        '${day.month}/${day.day}/${day.year}');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+  }
+  await t.tap(find.byKey(const ValueKey('statement-apply')));
+  await t.pumpAndSettle();
+}
+
 final _printIn = find.byKey(const ValueKey('statement-print-currency'));
 
 /// What "Print in" offers, as it reads; empty when the choice is not

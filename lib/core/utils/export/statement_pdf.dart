@@ -138,10 +138,15 @@ class FxCarry {
 }
 
 /// The riyal side of a vendor statement: what the vendor billed and
-/// what was paid, as recorded in that currency on each entry.
+/// what was paid, as recorded in that currency on each entry. `hiddenGain`
+/// is the difference that fell on a corrected bill, which is no line.
 class FxStatement {
   FxStatement(this.currency, this.opening, List<StatementLine> lines,
-      {this.otherEntries = 0, this.otherPkr = 0, this.otherOpeningPkr = 0}) {
+      {this.otherEntries = 0,
+      this.otherPkr = 0,
+      this.otherOpeningPkr = 0,
+      num hiddenGain = 0}) {
+    gain += hiddenGain;
     for (final l in lines) {
       final v = l.fx;
       if (l.fxPosting) continue;

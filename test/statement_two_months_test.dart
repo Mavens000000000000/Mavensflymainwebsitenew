@@ -65,6 +65,17 @@ FinTxn _back(FinTxn bill, DateTime on) {
 FinTxn _with(FinTxn t, Map<String, Object> change) =>
     FinTxn.fromMap(t.id, {...t.toMap(), ...change});
 
+/// What the statement offers to post for the exchange, '' when nothing.
+String _offered(WidgetTester t) {
+  final button = find.byKey(const ValueKey('statement-fx-post'));
+  return button.evaluate().isEmpty
+      ? ''
+      : t
+          .widget<Text>(
+              find.descendant(of: button, matching: find.byType(Text)))
+          .data!;
+}
+
 int _rows(WidgetTester t) => find
     .byWidgetPredicate((w) => '${w.key}'.contains('statement-open-'))
     .evaluate()
@@ -219,6 +230,64 @@ void main() {
     expect(find.byKey(const ValueKey('statement-fx-post')), findsNothing);
     await choosePeriod(t, 'All time');
     expect(footer(t, 'EXCHANGE LOSS'), 'Rs 1,000');
+  });
+
+  testWidgets('a riyal bill corrected a month later: the exchange differences '
+      'offered month by month add up to the one of all time', (t) async {
+    // Two months ago a wrong bill and a right one, partly paid; last month
+    // the wrong one corrected; this month the rest paid. No riyal is open
+    // and Rs 2,000 are left: that is what Accounts has to post.
+    DateTime twoAgo(int day) =>
+        DateTime(_now.year, _now.month - 2, day, 10);
+    final wrong = _bill(1, twoAgo(2), 75000, sar: 1000, rate: 75);
+    await pumpStatement(
+        t,
+        zzDesk,
+        [
+          wrong,
+          _bill(2, twoAgo(3), 231000, sar: 3000, rate: 77),
+          zzPay('P1', twoAgo(20), 152000, sar: 2000, rate: 76),
+          _back(wrong, _lastMonth(3)),
+          _bill(3, _lastMonth(3), 75000, sar: 1000, rate: 75),
+          zzPay('P2', _thisMonth(2), 152000, sar: 2000, rate: 76),
+        ],
+        invoices: [_invoice],
+        width: 1900);
+    expect(footer(t, 'CLOSING'), 'Rs 2,000');
+    expect(footer(t, 'CLOSING IN SAR'), 'SAR 0');
+    expect(_offered(t), 'Post exchange gain of Rs 2,000');
+    await chooseDates(t, DateTime(_now.year, _now.month - 2),
+        DateTime(_now.year, _now.month - 1, 0));
+    expect(_offered(t), 'Post exchange gain of Rs 1,000');
+    await choosePeriod(t, 'Previous month');
+    expect(_offered(t), '');
+    await choosePeriod(t, 'This month');
+    expect(_offered(t), 'Post exchange gain of Rs 1,000');
+  });
+
+  testWidgets('corrected inside the period, after a payment: the difference '
+      'that falls on the pair left out is offered with the rest', (t) async {
+    final wrong = _bill(1, _lastMonth(2), 75000, sar: 1000, rate: 75);
+    await pumpStatement(
+        t,
+        zzDesk,
+        [
+          wrong,
+          _bill(2, _lastMonth(3), 77000, sar: 1000, rate: 77),
+          zzPay('P1', _lastMonth(10), 76000, sar: 1000, rate: 76),
+          _back(wrong, _lastMonth(12)),
+        ],
+        invoices: [_invoice]);
+    for (final period in ['All time', 'Previous month']) {
+      await choosePeriod(t, period);
+      expect(_rows(t), 2, reason: period);
+      expect(footer(t, 'CLOSING'), 'Rs 1,000', reason: period);
+      expect(footer(t, 'CLOSING IN SAR'), 'SAR 0', reason: period);
+      expect(_offered(t), 'Post exchange gain of Rs 1,000', reason: period);
+    }
+    await choosePeriod(t, 'This month');
+    expect(footer(t, 'OPENING'), 'Rs 1,000');
+    expect(_offered(t), '');
   });
 
   test('a bill taken back leaves the open riyals at its own value', () {
