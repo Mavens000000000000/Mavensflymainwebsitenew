@@ -1922,7 +1922,23 @@ class _VoucherDetailDialog extends ConsumerWidget {
 
     // The proper double entry: one debit line, one credit line,
     // amounts in their own columns, totals equal.
-    Widget entryTable() {
+    Widget entryTable() => LayoutBuilder(builder: (context, box) {
+      // Inside a phone's dialog the entry has about 230 px: two 130 px
+      // money columns overflowed it by 72 px. There each line carries
+      // its own amount under one AMOUNT heading; the Dr / Cr pill
+      // still says which side it is.
+      final narrow = box.maxWidth < 420;
+      final amountWidth = narrow ? 96.0 : 130.0;
+      Widget amount(String v, TextStyle style) => SizedBox(
+          width: amountWidth,
+          child: Text(v, textAlign: TextAlign.right, style: style));
+      List<Widget> amounts(String dr, String cr, TextStyle style) => [
+            if (narrow)
+              amount(dr == '—' ? cr : dr, style)
+            else ...[amount(dr, style), amount(cr, style)],
+          ];
+      final headStyle =
+          AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10.5);
       Widget line(String side, String account, String? sub,
               {required bool debit}) =>
           Padding(
@@ -1960,20 +1976,10 @@ class _VoucherDetailDialog extends ConsumerWidget {
                                 .copyWith(fontSize: 12)),
                     ]),
               ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? _n.format(t.amountPkr) : '—',
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? '—' : _n.format(t.amountPkr),
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
+              ...amounts(
+                  debit ? _n.format(t.amountPkr) : '—',
+                  debit ? '—' : _n.format(t.amountPkr),
+                  moneyStyle(color: cc.textPrimary, weight: FontWeight.w700)),
             ]),
           );
       return Container(
@@ -1988,22 +1994,13 @@ class _VoucherDetailDialog extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 8, bottom: 2),
             child: Row(children: [
               const SizedBox(width: 44),
-              Expanded(
-                  child: Text('ACCOUNT',
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('DEBIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('CREDIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
+              Expanded(child: Text('ACCOUNT', style: headStyle)),
+              if (narrow)
+                amount('AMOUNT (PKR)', headStyle)
+              else ...[
+                amount('DEBIT (PKR)', headStyle),
+                amount('CREDIT (PKR)', headStyle),
+              ],
             ]),
           ),
           const Divider(height: 1),
@@ -2023,54 +2020,63 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   child: Text('Total — entry balances',
                       style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontWeight: FontWeight.w700))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
+              ...amounts(_n.format(t.amountPkr), _n.format(t.amountPkr),
+                  moneyStyle(color: cc.ink800, weight: FontWeight.w800)),
             ]),
           ),
         ]),
       );
-    }
+    });
 
+    final heading = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
+          Text(
+              '${d.format(t.date)}'
+              '${party == null ? '' : '  ·  ${party.name}'}'
+              '${canEdit ? '' : '  ·  View only'}',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ]);
+    final tags = <Widget>[
+      TypeTag(t.voucher.label, color),
+      t.voided
+          ? const StatusChip.cancelled('VOID')
+          : t.approved
+              ? const StatusChip.confirmed('POSTED')
+              : const StatusChip.followUp('PENDING'),
+    ];
+    final closeButton = IconButton(
+      tooltip: 'Close',
+      icon: const Icon(Icons.close),
+      onPressed: () => Navigator.pop(context),
+    );
+    // On a phone the two tags beside the heading squeezed it to a
+    // sliver that wrapped letter by letter down the whole screen and
+    // pushed the buttons off the bottom: there the tags sit under it.
+    final narrow = MediaQuery.sizeOf(context).width < 560;
     return AlertDialog(
       key: const ValueKey('voucher-detail-dialog'),
-      title: Row(children: [
-        Expanded(
-          child: Column(
+      title: narrow
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${t.voucher.label} · ${t.refNo}',
-                    style: AppType.h2Page()),
-                Text(
-                    '${d.format(t.date)}'
-                    '${party == null ? '' : '  ·  ${party.name}'}'
-                    '${canEdit ? '' : '  ·  View only'}',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-              ]),
-        ),
-        TypeTag(t.voucher.label, color),
-        const SizedBox(width: 8),
-        t.voided
-            ? const StatusChip.cancelled('VOID')
-            : t.approved
-                ? const StatusChip.confirmed('POSTED')
-                : const StatusChip.followUp('PENDING'),
-        IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ]),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: heading),
+                  closeButton,
+                ]),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 6, children: tags),
+              ])
+          : Row(children: [
+              Expanded(child: heading),
+              tags[0],
+              const SizedBox(width: 8),
+              tags[1],
+              closeButton,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 760),
         child: SingleChildScrollView(
