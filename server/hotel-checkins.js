@@ -36,7 +36,6 @@ function mountHotelCheckins(app, { express, db, log, requireStaffAny,
   app.use(AFTER, (req, res, next) => {
     const send = res.json.bind(res);
     res.json = (body) => {
-      res.json = send;
       const saved = res.statusCode === 200 && body && body.ok === true;
       const numbers = saved ? numbersIn(body) : [];
       if (!numbers.length) return send(body);

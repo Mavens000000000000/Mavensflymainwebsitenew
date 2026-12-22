@@ -121,6 +121,11 @@ test('the travel box beside hotel lines: told twice is one stay, another room is
     'the hotel’s name typed in two ways, on exactly the same days');
 });
 
+test('the travel box of a large group: every hotel is a stay', () => {
+  const hotels = Array.from({ length: 15 }, (_, i) => ({ hotel: `Sample House ${i + 1}`, checkIn: '2027-01-10' }));
+  assert.equal(hs.staysOfInvoice(invoice(N, [visaLine()], { travel: { hotels } })).filter((x) => x.from === 'box').length, 15);
+});
+
 test('a hotel called like its city is compared by its whole name', () => {
   const d = desk([hotelLine({ hotel: 'Makkah Hotel' }), hotelLine({ hotel: 'Al Madinah Hotel' })]);
   d.save([hotelLine({ hotel: 'Al Madinah Hotel', to: '2027-01-17' })]);
@@ -190,6 +195,53 @@ test('another guest’s new line never takes a stay in work: that one is flagged
     assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests]),
       [['inv1', 'Adeel Sample'], ['inv2', 'Sana Sample']], 'a new id');
   }
+});
+
+test('two lines that change places, one of them edited as well: each keeps its own stay', () => {
+  const d = desk([hotelLine({ hcn: 'H-1' }), hotelLine()]);
+  let p = d.save([hotelLine(), hotelLine({ hcn: 'H-1', to: '2027-01-17' })]);
+  assert.deepEqual([told(d.stay('inv1')).hcn, told(d.stay('inv1')).out], ['H-1', '2027-01-17']);
+  assert.deepEqual([told(d.stay('inv2')).hcn, told(d.stay('inv2')).out], ['', '2027-01-15'], 'told as before: the same stay');
+  assert.deepEqual(p.changes.map((c) => [c.componentId, c.field]), [['inv1', 'checkOut']]);
+  const e = desk([hotelLine({ hcn: 'H-1' }), hotelLine({ hcn: 'H-2' })]);
+  p = e.save([hotelLine({ hcn: 'H-2', to: '2027-01-17' }), hotelLine({ hcn: 'H-1', to: '2027-01-17' })]);
+  assert.deepEqual(['inv1', 'inv2'].map((id) => told(e.stay(id)).hcn), ['H-1', 'H-2'], 'the confirmation number tells them apart');
+  assert.deepEqual(p.changes.map((c) => c.field), ['checkOut', 'checkOut']);
+});
+
+test('a posted row is known by its own id, whatever was corrected on it', () => {
+  const row = (o) => ({ ...hotelLine(o), postingRowId: 'r1' });
+  const d = desk([row(), { ...hotelLine({ hotel: 'Sample Inn' }), postingRowId: 'r2' }]);
+  d.checkIn('inv1');
+  const p = d.save([row({ hotel: 'Sample Garden', from: '2027-02-01', to: '2027-02-03' }),
+    { ...hotelLine({ hotel: 'Sample Inn' }), postingRowId: 'r2' }]);
+  assert.equal(d.b.components.length, 2, 'no second stay beside it');
+  assert.deepEqual(p.events, [{ id: 'inv1', what: 'says' }], 'the guest is in the house: said, not done');
+  assert.deepEqual(d.link('inv1').says, { hotelName: 'Sample Garden', checkIn: '2027-02-01', checkOut: '2027-02-03' });
+});
+
+test('a hotel line retyped until it says nothing keeps its stay, and what it said of a stay in work', () => {
+  const d = desk([hotelLine(), visaLine()]);
+  d.checkIn('inv1');
+  d.save([hotelLine({ to: '2027-01-17' }), visaLine()]);
+  const p = d.save([visaLine(), { title: 'Hotel, as in our letter', qty: 1, unitPkr: 5 }]);
+  assert.deepEqual(p.events, []);
+  assert.deepEqual(d.stays.map((c) => [c.id, told(c).in, told(c).out]), [['inv1', '2027-01-10', '2027-01-15']]);
+  assert.deepEqual(d.link('inv1').says, { checkOut: '2027-01-17' });
+});
+
+test('an id is never used twice: a new stay never comes with an old check-in mark', () => {
+  const two = [hotelLine(), hotelLine({ hotel: 'Sample Garden' })];
+  const d = desk(two);
+  d.checkIn('inv2');
+  d.b = { ...d.b, components: d.b.components.filter((c) => c.id !== 'inv2') }; // deleted on the booking
+  d.sync();
+  assert.deepEqual(d.stays.map((c) => c.id), ['inv1', 'inv3'], 'the invoice still has the hotel');
+  // The same on a booking from before this build, which has only the mark.
+  const e = desk(two);
+  e.b = { ...e.b, invoiceStays: undefined, components: e.b.components.slice(0, 1), ops: { inv2: { status: 'checkedIn' } } };
+  e.sync();
+  assert.deepEqual(e.stays.map((c) => c.id), ['inv1', 'inv3']);
 });
 
 test('two rows of the Posting Center are never one stay', () => {
@@ -268,6 +320,44 @@ test('names compare without what the desk typed beside them, and that is kept', 
   assert.equal(d.stay('inv1').fields.travellers, 'Adeel Sample · ZZ0000001 · Male\nOmar Sample');
   assert.deepEqual(d.last.plan.changes, [{ componentId: 'inv1', field: 'travellers',
     from: 'Adeel Sample\nSana Sample', to: 'Adeel Sample\nOmar Sample' }], 'and it is not in the history');
+});
+
+test('a stay the desk cancelled is left as it is, whatever its line does', () => {
+  const d = desk([hotelLine(), visaLine()]);
+  d.stay('inv1').status = 'cancelled';
+  const was = clone(d.stay('inv1'));
+  assert.deepEqual(d.save([hotelLine({ to: '2027-01-18' }), visaLine()]).events, []);
+  assert.deepEqual(d.stay('inv1'), was, 'a changed date is not written on it');
+  assert.deepEqual(d.sync('cancelled').events, [], 'the desk cancelled it, not the invoice');
+  assert.deepEqual([d.link('inv1').gone, d.link('inv1').by], ['cancelled', undefined]);
+  d.sync();
+  assert.deepEqual([d.stays, d.b.components.length], [[], 2], 'the invoice stands again: the desk’s cancel does too');
+  d.save([visaLine()]);
+  assert.deepEqual([d.link('inv1').gone, d.link('inv1').by], ['removed', undefined]);
+  d.save([visaLine(), hotelLine()]);
+  assert.deepEqual(d.stays.map((c) => c.id), ['inv3'], 'taken off and sold again: a new stay beside it');
+  assert.equal(d.stay('inv1').status, 'cancelled');
+});
+
+test('a stay that comes back has the status it had', () => {
+  const d = desk([hotelLine()]);
+  d.stay('inv1').status = 'requested';
+  assert.deepEqual(d.sync('cancelled').events, [{ id: 'inv1', what: 'cancelled', why: 'cancelled' }]);
+  assert.equal(d.link('inv1').prev, 'requested');
+  d.sync();
+  assert.equal(d.stay('inv1').status, 'requested');
+});
+
+test('a service the staff made is never cancelled by a machine, also when nobody has worked on it', () => {
+  const inv = invoice(N, [hotelLine()]);
+  let b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: [
+    { id: 'c1', kind: 'hotel', status: 'draft', startAt: '2027-01-09T19:00:00.000Z', fields: { hotelName: 'Sample Towers' } }] };
+  for (const mode of ['live', 'cancelled']) {
+    const p = hs.planInvoiceStays({ booking: b, invoice: inv, number: N, mode });
+    b = { ...b, components: p.components, invoiceStays: p.invoiceStays };
+  }
+  assert.equal(b.components[0].status, 'draft');
+  assert.deepEqual([b.invoiceStays.c1.gone, b.invoiceStays.c1.kept, b.invoiceStays.c1.by], ['cancelled', 'desk', undefined]);
 });
 
 test('a supplier chosen, a voucher, a deadline, a confirmed status, a done task: each is work', () => {
@@ -360,6 +450,25 @@ test('an older copy gets its dates, guests and links; the quantity was never a n
   assert.deepEqual(p.events, [{ id: 'inv1', what: 'linked' }]);
 });
 
+test('an older copy: its customer follows when nobody touched it, a chosen supplier and the desk’s words stand', () => {
+  const inv = invoice(N, [{ ...hotelLine(), postingRowId: 'r1' }], { customerName: 'Sana Sample', phone: '0300 0000012' });
+  const old = older(inv, { more: { customerName: 'Adeel Sample', phone: '0300 0000001' } });
+  let p = meet(inv, old);
+  assert.deepEqual(p.header, { customerName: 'Sana Sample', phone: '0300 0000012' });
+  p = meet(inv, { ...old, updatedAt: '2026-12-16T05:00:00.000Z' });
+  assert.deepEqual(p.header, {}, 'the desk has saved this booking since');
+  old.components[0].supplierName = 'Other Supplier';
+  p = hs.planInvoiceStays({ booking: old, invoice: inv, number: N, vendors: new Map([['r1', 'Sample Supplier']]) });
+  assert.deepEqual([p.components[0].supplierName, p.invoiceStays.inv1.supplier], ['Other Supplier', undefined]);
+});
+
+test('the lines of another invoice’s copy are not this invoice’s to cancel', () => {
+  const old = older(invoice('MF-INV-OLD', [hotelLine(), hotelLine({ hotel: 'Sample Garden' })]));
+  const p = hs.planInvoiceStays({ booking: old, invoice: invoice(N, [hotelLine()]), number: N, over: 'MF-INV-OLD' });
+  assert.deepEqual(standing(p).map((c) => c.id), ['inv1', 'inv2']);
+  assert.deepEqual([p.invoiceStays.inv1.invoice, p.invoiceStays.inv2], [N, undefined]);
+});
+
 test('an older copy with the same stay twice: the marked record is the stay, the other is no second one', () => {
   const inv = invoice(N, [hotelLine()], { travel: { hotels: [{ hotel: 'Sample Towers', city: 'Makkah',
     roomType: 'Quad', checkIn: '2027-01-10', checkOut: '2027-01-15' }] } });
@@ -389,6 +498,31 @@ test('a hotel service the desk had cancelled is not brought back beside its canc
     { id: 'c1', kind: 'hotel', status: 'cancelled', startAt: '2027-01-09T19:00:00.000Z', fields: { hotelName: 'Sample Towers' } },
     { id: 'c2', kind: 'hotel', status: 'draft', startAt: '2027-01-09T19:00:00.000Z', fields: { hotelName: 'Sample Garden' } }] };
   assert.deepEqual(standing(meet(inv, staff)).map((c) => c.id), ['c2']);
+});
+
+/** A booking of the desk with these hotels: [id, hotel, day, more]. */
+const made = (...hotels) => ({ number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: hotels.map(([id, hotelName, at, o = {}]) => ({
+  id, kind: 'hotel', status: 'draft', supplierRef: '', startAt: new Date(`${at}T00:00:00+05:00`).toISOString(), fields: { hotelName }, ...o })) });
+
+test('the first meeting with a booking of the desk: what is the same stay, and what nobody can know', () => {
+  const met = (booking, ...items) => {
+    const p = meet(invoice(N, items), booking);
+    return [standing(p).map((c) => c.id), Object.fromEntries(Object.entries(p.invoiceStays).map(([id, l]) => [id, l.at]))];
+  };
+  const [royal, other] = [hotelLine({ hotel: 'Royal Tower', hcn: 'H-77' }), hotelLine({ hotel: 'Sample Inn' })];
+  assert.deepEqual(met(made(['c1', 'Clock Royal', '2027-01-10', { supplierRef: 'H-77' }], ['c2', 'Sample Plaza', '2027-03-01']), other, royal),
+    [['c1', 'c2', 'inv1'], { c1: 1, inv1: 0 }], 'the same confirmation number, though the hotel is typed in two ways');
+  assert.deepEqual(met(made(['c1', 'Clock Royal', '2027-01-11']), hotelLine({ hotel: 'Royal Tower' })), [['c1'], { c1: 0 }],
+    'the only hotel of both, within a day');
+  assert.deepEqual(met(made(['c1', 'Clock Royal', '2027-01-12']), hotelLine({ hotel: 'Royal Tower' })), [['c1', 'inv1'], { inv1: 0 }],
+    'two days apart: another stay');
+  assert.deepEqual(met(made(['c1', 'Clock Royal', '2027-01-10'], ['c2', 'Sample Plaza', '2027-01-10']), hotelLine({ hotel: 'Royal Tower' })),
+    [['c1', 'c2', 'inv1'], { inv1: 0 }], 'one of two: nobody guesses');
+  assert.deepEqual(met(made(['c1', 'Sample Towers', '2027-01-10', { status: 'cancelled' }], ['c2', 'Sample Towers', '2027-01-10']), hotelLine()),
+    [['c2'], { c2: 0 }], 'a cancelled service beside the one that stands: it is the one that stands');
+  const booking = made(['c1', 'Sample Towers', '2027-01-10']);
+  assert.equal(meet(invoice(N, [{ title: 'Hotel Makkah five nights', qty: 1, unitPkr: 5000 }]), booking).changed, false,
+    'a hotel line without a date adds nothing to it');
 });
 
 test('lines an older copy no longer has are cancelled; one somebody worked on is flagged', () => {
@@ -478,6 +612,41 @@ test('a sync writes the booking and its history, and nothing else', async () => 
   assert.equal(JSON.stringify(w.at(`confirmedBookings/${B}`).ops), marks);
   assert.deepEqual([...w.db.store.keys()].map((k) => k.split('/')[0]).filter((c, i, a) => a.indexOf(c) === i).sort(),
     ['bookingCosts', 'confirmedBookings', 'finTxns', 'invoices', 'postingRows']);
+});
+
+test('the first invoice of a booking was cancelled and nobody heard: the next one takes over its stay', async () => {
+  const staff = { ...made(['c1', 'Sample Towers', '2027-01-10']), number: 'MF-BKG-S', invoiceNumber: 'MF-INV-OLD',
+    invoiceStays: { c1: { invoice: 'MF-INV-OLD', from: 'line', at: 0, sell: 1, seen: {} } } };
+  const w = world({ i0: invoice('MF-INV-OLD', [hotelLine()], { status: 'cancelled' }),
+    i1: invoice(N, [hotelLine()], { bookingNumber: 'MF-BKG-S' }) }, { confirmedBookings: { 'MF-BKG-S': staff } });
+  await count(w, { number: N });
+  const b = w.at('confirmedBookings/MF-BKG-S');
+  assert.deepEqual(standing(b).map((c) => c.id), ['c1'], 'no second stay beside it');
+  assert.equal(b.invoiceStays.c1.invoice, N);
+});
+
+test('what no machine decides: a number that is taken, a closed copy, a quotation with two bookings', async () => {
+  // The copy's number belongs to a booking that names another invoice.
+  let w = world({ i1: invoice(N, [hotelLine()]) }, { confirmedBookings: { [B]: { ...made(), number: B, invoiceNumber: 'MF-INV-OTHER' } } });
+  let before = w.text();
+  assert.deepEqual([(await count(w, { number: N })).note, w.text() === before], ['the number is taken', true]);
+  // The staff booking is the record; the old copy is closed and stays as it is.
+  w = world({ i1: invoice(N, [hotelLine()]) });
+  await count(w, { number: N });
+  w.at(`confirmedBookings/${B}`).stage = 'cancelled';
+  before = JSON.stringify(w.at(`confirmedBookings/${B}`));
+  w.put('confirmedBookings/MF-BKG-S', { ...made(['c1', 'Sample Towers', '2027-01-10']), invoiceNumber: N });
+  assert.equal((await count(w, { number: N })).number, 'MF-BKG-S');
+  assert.equal(JSON.stringify(w.at(`confirmedBookings/${B}`)), before);
+  // Two bookings of one quotation, or one that is invoiced already: not taken over.
+  const quoted = (o) => ({ ...made(['c1', 'Sample Towers', '2027-01-10']), quotationNumber: 'Q-1', ...o });
+  for (const [name, bookings] of Object.entries({ two: { S1: quoted(), S2: quoted() },
+    invoiced: { S1: quoted({ invoiceNumber: 'MF-INV-OTHER' }) }, closed: { S1: quoted({ stage: 'completed' }) } })) {
+    w = world({ i1: invoice(N, [hotelLine()], { quotationNumber: 'Q-1' }) }, { confirmedBookings: bookings });
+    const r = await count(w, { number: N });
+    assert.deepEqual([r.created, r.number], [true, B], name);
+    for (const [id, b] of Object.entries(bookings)) assert.deepEqual(w.at(`confirmedBookings/${id}`), b, `${name}: ${id}`);
+  }
 });
 
 test('two hundred posted rows: one booking well under the limit of a document, twice the same', async () => {
@@ -590,10 +759,45 @@ test('a booking from before this build is left to its next save or to the repair
   assert.equal(w.text('confirmedBookings'), before);
 });
 
-test('two live invoices with one number, and one booking of two invoices: the check touches neither', async () => {
+test('two live invoices with one number: the check touches neither, and asks nothing about them', async () => {
   const w = world({ i1: invoice(N, [hotelLine()]), i2: invoice(N, [hotelLine({ hotel: 'Sample Inn' })]) });
+  w.reset();
   assert.deepEqual(await ib.runInvoiceBookingSweep(w.db, { now: NOW }), { ok: true, made: 0, caught: 0 });
   assert.equal(w.all('confirmedBookings').length, 0);
+  assert.equal(w.meter.reads, 3, 'the two invoices, and no booking of them');
+});
+
+test('an invoice that came a little late is found: the check looks an hour back', async () => {
+  const w = world({ i1: invoice(N, [visaLine()], { createdAt: '2026-12-21T04:00:00.000Z' }) });
+  const run = (at) => ib.runInvoiceBookingSweep(w.db, { now: new Date(at) });
+  await run('2026-12-21T05:00:00.000Z');
+  // Its computer's clock was slow, or its save took long: made before the last look, there after it.
+  w.put('invoices/i2', invoice('MF-INV-20261221-0002', [hotelLine()], { createdAt: '2026-12-21T04:15:00.000Z' }));
+  assert.equal((await run('2026-12-21T05:30:00.000Z')).made, 1);
+});
+
+test('the check when one invoice fails, and when the allowance is used up', async () => {
+  const w = world(Object.fromEntries([1, 2, 3].map((i) => [`i${i}`, invoice(`MF-INV-20261221-000${i}`, [hotelLine()])])));
+  const run = w.db.runTransaction; const errors = []; let fail = null; let n = 0;
+  w.db.runTransaction = (fn) => { n += 1; return n === 2 && fail ? Promise.reject(new Error(fail)) : run(fn); };
+  const check = () => { n = 0; w.reset(); return ib.runInvoiceBookingSweep(w.db, { now: NOW,
+    log: { info() {}, error: (m, f) => errors.push([m, f.id]) } }); };
+  fail = '8 RESOURCE_EXHAUSTED: Quota exceeded.';
+  await assert.rejects(check(), /RESOURCE_EXHAUSTED/, 'the cron holds everything back until tomorrow');
+  assert.equal(w.all('confirmedBookings').length, 1);
+  fail = 'the connection was cut';
+  assert.equal((await check()).made, 1, 'nothing was remembered: all are looked at again, one fails');
+  assert.deepEqual(errors, [['invoice not checked', 'i3']]);
+  fail = null;
+  await check();
+  assert.ok(w.meter.reads < 4, 'the one that failed waits for tomorrow, or for its next save');
+});
+
+test('forty lines of any kind, and every hotel after them', () => {
+  const kinds = (items) => ib.bookingOf(invoice(N, items), 'x').components.map((c) => c.kind);
+  assert.equal(kinds(Array(45).fill(visaLine())).length, 40, 'as before');
+  assert.deepEqual(kinds([...Array(45).fill(visaLine()), hotelLine()]).slice(39), ['visa', 'hotel']);
+  assert.equal(kinds(Array.from({ length: 45 }, (_, i) => hotelLine({ hotel: `Sample House ${i}` }))).length, 45);
 });
 
 // ── 8. A confirmation number, one number everywhere ────────────────────

@@ -888,7 +888,13 @@ function work(db, d, nowMs, n) {
     }
     case 6: if (rnd() < 0.5) db.rows.splice(db.rows.indexOf(r), 1); break;
     case 7: r.d.dept = any(['sales', 'umrah']); r.d.updatedAt = saved(); break;
-    default:
+    default: {
+      // Saved without any end date: outside the range, it was never told of.
+      const id = `MF-BKG-261208-${700000 + db.rows.length}-${n}`;
+      const { travelEndAt: _, ...b } = booking({ number: id, updatedAt: saved(), components: [trip(ot.clockOf(nowMs + HOUR, 3),
+        { fields: { serviceDate: ot.civilDateOf(nowMs + HOUR, 3) } })] });
+      db.rows.push({ id, d: b });
+    }
   }
 }
 

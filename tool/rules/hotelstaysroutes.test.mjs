@@ -162,6 +162,9 @@ test('the Umrah travel box: hotels, a transfer and a flight; a hotel is taken of
   assert.deepEqual(booking().components.map((c) => c.id).sort(),
     ['inv1', 'trvF1', 'trvH1', 'trvH2', 'trvT1']);
   assert.equal(booking().travelEndAt, '2027-01-19T19:00:00.000Z', 'the flight home ends the travel');
+  const before = w.text('confirmedBookings');
+  await send([makkah, madinah]);
+  assert.equal(w.text('confirmedBookings'), before, 'the same again: nothing is written');
 
   checkIn('trvH2');
   r = await send([madinah]);
@@ -728,6 +731,13 @@ test('a confirmation number typed on the booking goes to its own line, also when
     .find((d) => d.l === 'Hotel confirmation no. (HCN)') || {}).v;
   assert.deepEqual([hcn(0), hcn(2)], [undefined, 'TOWERS-1']);
   assert.equal(stay('inv3').supplierRef, '', 'the other hotel is not given it');
+  // One hotel is taken off, and the other now stands where it stood.
+  await save(invoice(N, [w.at('invoices/i1').items[2]]));
+  assert.equal(stay('inv3').status, 'cancelled');
+  stay('inv2').supplierRef = 'TOWERS-2';
+  await call('desk', '/admin/hcn-sync', { booking: B });
+  assert.equal(hcn(0), 'TOWERS-2');
+  assert.equal(stay('inv3').supplierRef, '', 'and not the one that is gone');
 });
 
 // ── 10. The listener itself ────────────────────────────────────────────
@@ -748,6 +758,8 @@ test('a sync that fails or takes too long never fails the save', async (t) => {
     res.status(200).json({ ok: true, invoice: 'MF-INV-2', oldInvoice: 'MF-INV-1' });
   });
   app.post('/admin/posting/post', (req, res) => { res.status(400).json({ error: 'no' }); });
+  app.post('/admin/posting/reverse', (req, res) => { res.status(409).json({ ok: true, invoice: 'MF-INV-1' }); });
+  app.post('/admin/quotation-confirm', (req, res) => { res.status(200).json({ ok: false, invoiceNumber: 'MF-INV-1' }); });
   const server = await new Promise((done) => { const s = app.listen(0, '127.0.0.1', () => done(s)); });
   t.after(() => { server.closeAllConnections(); server.close(); });
   const call = async (path) => {
@@ -769,4 +781,8 @@ test('a sync that fails or takes too long never fails the save', async (t) => {
   asked.length = 0;
   r = await call('/admin/posting/post');
   assert.deepEqual([r.status, r.body, asked.length], [400, { error: 'no' }, 0], 'a refusal is not listened to');
+  r = await call('/admin/posting/reverse');
+  assert.deepEqual([r.status, asked.length], [409, 0], 'nor anything but a 200');
+  r = await call('/admin/quotation-confirm');
+  assert.deepEqual([r.body.ok, asked.length], [false, 0], 'that says it is done');
 });

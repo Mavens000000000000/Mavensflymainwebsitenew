@@ -250,7 +250,7 @@ const sameHotel = (a, b) => sameWords(a, b) ||
   (plain(a) !== "" && plain(a) === plain(b));
 
 /** The hotel rows of the Umrah travel box, read as lines are. */
-const boxStays = (inv) => maps(((inv || {}).travel || {}).hotels).slice(0, 12)
+const boxStays = (inv) => maps(((inv || {}).travel || {}).hotels)
   .map((h, i) => {
     const s = stayOfItem({ title: "Hotel", details: [["Hotel", h.hotel],
       ["City", h.city], ["Room type", h.roomType], ["Meal plan", h.mealPlan],
@@ -529,9 +529,11 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     first((x, c) => near(x.s.checkIn, day(c)));
   }
   // Last, a service the desk itself cancelled: its cancel stands, and no
-  // new stay is made beside it.
-  meet(() => comps.filter((c) => c.status === "cancelled" && !isMap(links[c.id]) &&
-    !given.has(c.id) && kindFits(c)).map((c) => c.id),
+  // new stay is made beside it. Also when the whole invoice was cancelled
+  // and stands again; a line taken off and put on again is a new stay.
+  const again = (l) => l.invoice === number && ["cancelled", "deleted"].includes(l.gone);
+  meet(() => comps.filter((c) => c.status === "cancelled" && !given.has(c.id) &&
+    kindFits(c) && (!isMap(links[c.id]) || again(links[c.id]))).map((c) => c.id),
   (x, id) => titled(x, comp(id)) || numbered(x, comp(id)) || sameDay(x, comp(id)));
 
   const placeOf = (x) => ({ invoice: number, ...(doc ? { doc } : {}), from: x.from,
@@ -616,11 +618,13 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   }
 
   // 3. New stays: inv<line number>, or the next free number. An id is never
-  // used twice, not even when its service is long gone.
+  // used twice, not even when the desk deleted its service: a new stay
+  // would come with the old one's check-in mark or voucher.
+  const marks = [b.ops, b.vouchers].filter(isMap).flatMap((m) => Object.keys(m));
   for (const x of waiting()) {
     if (x.s.weak || (x.s.bare && !own)) continue;
     const p = x.from === "line" ? "inv" : "trvH";
-    const used = [...comps.map((c) => String(c.id)), ...Object.keys(links)]
+    const used = [...comps.map((c) => String(c.id)), ...Object.keys(links), ...marks]
       .filter((i) => i.startsWith(p)).map((i) => Number(i.slice(p.length)) || 0);
     const id = `${p}${used.includes(x.at + 1) ? Math.max(...used) + 1 : x.at + 1}`;
     const c = { id, kind: "hotel", status: "draft", supplierId: "", supplierName: "",

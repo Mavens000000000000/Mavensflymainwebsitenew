@@ -53,6 +53,7 @@ const staffBooking = (number, o = {}) => ({ number, stage: 'confirmed', customer
   components: [service('c1', '2027-01-09', '2027-01-14', { status: 'confirmed' })], ...o });
 const S1 = 'MF-BKG-261202-100001'; const S2 = 'MF-BKG-261202-100002';
 const S3 = 'MF-BKG-261202-100003'; const S4 = 'MF-BKG-261202-100004';
+const S5 = 'MF-BKG-261202-100005';
 
 /** One older sale of every kind, by the number of its invoice. */
 function books() {
@@ -82,9 +83,12 @@ function books() {
     15: doc(15, [day('2026-11-20', '2026-12-04')], { customerName: 'Omar Sample' }),
     16: doc(16, [hotelLine()], { bookingNumber: S3 }),
     17: doc(17, [{ title: 'Hotel Makkah five nights', qty: 1, unitPkr: 5000 }]),
-    // Nothing about a hotel: never listed.
+    // Nothing about a hotel, or nothing left to say: never listed.
     18: doc(18, [visaLine()]),
     19: doc(19, [visaLine()], { customerName: 'Renamed Sample' }),
+    20: doc(20, [visaLine()]),
+    21: doc(21, [hotelLine()], { status: 'cancelled' }),
+    22: doc(22, [{ title: 'Hotel Makkah five nights', qty: 1, unitPkr: 5000 }], { bookingNumber: S5 }),
   };
   const six = doc(6, [hotelLine()]);
   const eight = oldCopy(i[8], { components: [...oldCopy(i[8]).components,
@@ -109,6 +113,9 @@ function books() {
       [bk(17)]: oldCopy(i[17]),
       [bk(18)]: oldCopy(i[18]),
       [bk(19)]: oldCopy(i[19], { customerName: 'Older Name' }),
+      [bk(21)]: oldCopy(i[21], { stage: 'cancelled' }),
+      // The desk typed the hotel and its dates; the invoice only names it.
+      [S5]: staffBooking(S5),
       // A booking of the desk that no invoice was raised from.
       [S4]: staffBooking(S4),
     },
@@ -166,7 +173,7 @@ test('the check says what would change, in plain words, and writes nothing', asy
   assert.equal(p.bookings, 9);
   assert.equal(p.made, 1, 'one of them has no booking yet');
   assert.equal(p.unmarked, 1, 'one began in the last fifteen days and nobody could mark it');
-  assert.deepEqual(p.read, { invoices: 18, bookings: 17 }, 'the receipt beside them is no invoice');
+  assert.deepEqual(p.read, { invoices: 21, bookings: 19 }, 'the receipt beside them is no invoice');
 });
 
 test('the check reads every invoice and booking once, and two more for each stay it would cancel', async () => {
@@ -215,11 +222,11 @@ test('put right: every stay is on the board as its invoice says, and a second ch
     }
     assert.deepEqual(b.components.map((c) => c.id), o.components.map((c) => c.id), 'no service is gone');
   }
-  for (const id of ['MF-BKG-260814-0010', bk(11), bk(14), bk(17), bk(18), bk(19), S3, S4]) {
+  for (const id of ['MF-BKG-260814-0010', bk(11), bk(14), bk(17), bk(18), bk(19), bk(21), S3, S4, S5]) {
     const { id: _, ...b } = was.get(id);
     assert.deepEqual(at(id), b, `${id} is left alone`);
   }
-  for (const n of [12, 15]) assert.equal(at(bk(n)), undefined, 'no booking is made of it');
+  for (const n of [12, 15, 20]) assert.equal(at(bk(n)), undefined, 'no booking is made of it');
 
   const again = await planOldStays(w.db, { now: NOW });
   assert.deepEqual([again.show.count, again.cancel.count, again.flag.count, again.bookings, again.todo],
@@ -313,12 +320,56 @@ test('the word TEST, wherever it stands, and the mark isTest', () => {
   }
 });
 
+test('only what the board can show is promised; the rest is named beside it', async () => {
+  const two = invoice(num(1), [hotelLine(), { title: 'Hotel · Sample Inn', qty: 1, unitPkr: 1, details: [{ l: 'Hotel', v: 'Sample Inn' }] }]);
+  const gone = invoice(num(2), [hotelLine(), hotelLine({ hotel: 'Sample Inn' })]);
+  const cancelledByDesk = oldCopy(gone); cancelledByDesk.components[1].status = 'cancelled';
+  // The desk cancelled the only hotel of this one, and typed the dates the invoice of that one lacks.
+  const ended = invoice(num(4), [hotelLine()], { bookingNumber: S1 });
+  const endedByDesk = staffBooking(S1, { components: [service('c1', '2027-01-09', '2027-01-14', { status: 'cancelled' })] });
+  const bare = invoice(num(5), [{ title: 'Hotel Makkah five nights', qty: 1, unitPkr: 5000 }]);
+  const datedByDesk = oldCopy(bare); datedByDesk.components[0].startAt = '2027-01-09T19:00:00.000Z';
+  // Cancelled test invoices: one left a stay with dates on the board, one did not.
+  const august = (n) => ({ ...invoice(num(3), [visaLine()], { status: 'cancelled' }), number: `MF-INV-260801-000${n}` });
+  const w = hotelWorld({ invoices: { i1: two, i2: gone, i3: august(1), i4: august(2), i5: ended, i6: bare }, confirmedBookings: {
+    [bk(1)]: oldCopy(two), [bk(2)]: cancelledByDesk, [S1]: endedByDesk, [bk(5)]: datedByDesk,
+    'MF-BKG-260801-0001': oldCopy(august(1), { components: [service('trvH1', '2026-12-18', '2026-12-26')] }),
+    'MF-BKG-260801-0002': oldCopy(august(2)) } });
+  const p = await planOldStays(w.db, { now: NOW });
+  assert.deepEqual(p.show.rows.map((r) => [r.invoice, r.hotel, r.what]), [
+    [num(1), 'Sample Towers', 'gets its dates'], [num(2), 'Sample Towers', 'gets its dates']],
+  'not the hotel without a date, and not the one the desk cancelled');
+  assert.deepEqual(why(p.left), { [num(1)]: 'no check-in date on the invoice', 'MF-INV-260801-0001': 'August test number' });
+  await repairStays(w.db, { numbers: p.todo, by: CEO, now: NOW });
+  assert.equal(w.at(`confirmedBookings/${bk(2)}`).components[1].status, 'cancelled');
+  assert.deepEqual((await planOldStays(w.db, { now: NOW })).todo, []);
+});
+
 test('a booking of the Booking CRM and a sale of today need no repair', async () => {
   const w = hotelWorld({ confirmedBookings: { [S4]: staffBooking(S4) },
     invoices: { i1: invoice(num(1), [hotelLine()]) } });
   await syncInvoiceStays(w.db, { number: num(1), by: mail('sales'), now: NOW });
   const p = await planOldStays(w.db, { now: NOW });
   assert.deepEqual([p.show.count, p.cancel.count, p.flag.count, p.left.count, p.todo], [0, 0, 0, 0, []]);
+});
+
+test('a stay in the house whose invoice says something else: flagged once, with the words; a bill is named', async () => {
+  // Both were made by today's program; the saves after it were never heard.
+  const w = hotelWorld({ invoices: { i1: invoice(num(1), [hotelLine()]), i2: invoice(num(2), [hotelLine()]) } });
+  for (const n of [1, 2]) await syncInvoiceStays(w.db, { number: num(n), now: NOW });
+  w.at(`confirmedBookings/${bk(1)}`).ops = { inv1: { status: 'checkedIn', day: '2027-01-10' } };
+  w.at('invoices/i1').items = [hotelLine({ to: '2027-01-17', rooms: 2 })];
+  w.at('invoices/i2').status = 'cancelled';
+  w.put(`bookingCosts/${bk(2)}`, { components: { inv1: 40000 } });
+  const p = await planOldStays(w.db, { now: NOW });
+  assert.deepEqual(p.flag.rows.map((r) => [r.invoice, r.checkOut, r.what]).sort(), [
+    [num(1), '2027-01-15', 'the invoice says Check-out 17 Jan 2027 · Rooms 2'],
+    [num(2), '2027-01-15', "the invoice was cancelled; a supplier's bill still stands"]]);
+  assert.deepEqual([p.show.count, p.cancel.count, p.unmarked], [0, 0, 0]);
+  assert.deepEqual(await repairStays(w.db, { numbers: p.todo, by: CEO, now: NOW }), { changed: 2, same: 0, failed: [], stopped: false });
+  assert.deepEqual(w.at(`confirmedBookings/${bk(1)}`).invoiceStays.inv1.says, { checkOut: '2027-01-17', rooms: '2' });
+  const again = await planOldStays(w.db, { now: NOW });
+  assert.deepEqual([again.flag.count, again.todo], [0, []], 'it is on the board now, there is nothing left to do here');
 });
 
 test('one invoice that fails is named, and the others are still put right', async () => {

@@ -145,16 +145,19 @@ function rowsOf({ number, booking, name, plan, created = false }) {
   return out;
 }
 
-/** Whether a hotel of the invoice stays off the board, having no check-in. */
+/**
+ * Whether a hotel of the invoice stays off the board because nobody wrote a
+ * check-in for it, neither on the invoice nor on the booking.
+ */
 function undated({ number, invoice, booking, plan }) {
-  const dated = (c) => !!c && !!read(c, "checkIn");
-  const shown = (x) => Object.entries(plan.invoiceStays).some(([id, l]) =>
-    l.invoice === number && !l.gone && l.from === x.from && l.at === x.at &&
-    dated(plan.components.find((c) => c.id === id)));
+  const dated = plan.components.filter((c) => c.kind === "hotel" && read(c, "checkIn"));
+  const shown = (x) => dated.some((c) => {
+    const l = plan.invoiceStays[c.id] || {};
+    return l.invoice === number && !l.gone && l.from === x.from && l.at === x.at;
+  });
   // A booking of the desk may hold the stay the invoice only mentions.
-  const byDesk = booking.fromInvoice !== true && plan.components.some((c) =>
-    c.kind === "hotel" && c.status !== "cancelled" && dated(c));
-  return !byDesk && hotelsOf(invoice).some((x) => !shown(x));
+  const byDesk = booking.fromInvoice !== true && dated.some((c) => c.status !== "cancelled");
+  return !byDesk && hotelsOf(invoice).some((x) => !x.s.checkIn && !shown(x));
 }
 
 /**
