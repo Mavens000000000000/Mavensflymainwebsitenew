@@ -244,5 +244,68 @@ void main() {
       expect(error(t, ceo), ledgerRefusedWords());
       expect(entries(), isEmpty);
     });
+
+    // A refusal that no longer applies must not be read beside the next
+    // question: a press takes it away before the question opens.
+    group('an older refusal is gone when the next press asks', () {
+      /// COST-1 opened with Edit, 260,000 typed, Save change refused by
+      /// the ledger: the refusal stands under the form.
+      Future<void> refusedChange(WidgetTester t) async {
+        await counted(t);
+        await costsWindow(t, ceo, inv);
+        await press(t, ceo, 'cost-line-edit-0');
+        await type(t, ceo, 'cost-amount', '260000');
+        store.blocks = (path, data) => path.startsWith('finTxns/');
+        await press(t, ceo, 'cost-post');
+        expect(question(t, ceo), contains('Change this cost?'));
+        await yes(t, ceo);
+        expect(error(t, ceo), ledgerRefusedWords());
+        expect(entries(), ['COST-1']);
+        store.blocks = null;
+      }
+
+      testWidgets('"Change this cost?"', (t) async {
+        await refusedChange(t);
+        await press(t, ceo, 'cost-post');
+        expect(question(t, ceo), contains('Change this cost?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-1-REV', 'COST-2']);
+        expect(owed(), 260000);
+      });
+
+      testWidgets('"Remove this cost?"', (t) async {
+        await refusedChange(t);
+        await press(t, ceo, 'cost-line-remove-0');
+        expect(question(t, ceo), contains('Remove this cost?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-1-REV']);
+        expect(owed(), 0);
+      });
+
+      testWidgets('"Post this cost on 2 services?"', (t) async {
+        inv = invoice('0001', [visa('ZZ Test One'), visa('ZZ Test Two')]);
+        await desks(t);
+        await costsWindow(t, ceo, inv);
+        await fill(t, ceo, 'cost-line-0', '100000');
+        store.blocks = (path, data) => path.startsWith('finTxns/');
+        await press(t, ceo, 'cost-post-all');
+        expect(question(t, ceo), contains('Post this cost on 2 services?'));
+        await yes(t, ceo);
+        expect(error(t, ceo), ledgerRefusedWords());
+        expect(entries(), isEmpty);
+        store.blocks = null;
+        await press(t, ceo, 'cost-post-all');
+        expect(question(t, ceo), contains('Post this cost on 2 services?'));
+        expect(error(t, ceo), '');
+        await yes(t, ceo);
+        expect(error(t, ceo), '');
+        expect(entries(), ['COST-1', 'COST-2']);
+        expect(owed(), 200000);
+      });
+    });
   });
 }

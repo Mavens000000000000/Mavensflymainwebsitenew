@@ -1377,6 +1377,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       : 'It waits for a finance approver.';
 
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
+    // A press takes the last refusal away: what this press yields stands in
+    // its place, and no stale line stands beside the question (release 23,
+    // round 3).
+    setState(() => _error = null);
     final inv = widget.invoice;
     final problem = costLineProblem(
       invoice: inv,
@@ -1555,6 +1559,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// from one vendor at one price are entered once, not eight times.
   Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
       List<InvoiceCostLine> lines) async {
+    setState(() => _error = null);
     final inv = widget.invoice;
     final problem = costLineProblem(
       invoice: inv,
@@ -1677,6 +1682,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   }
 
   Future<void> _reverse(InvoiceCostLine l, String vendorName) async {
+    setState(() => _error = null);
     final perms = ref.read(finPermsProvider);
     final approver = perms.can('approve');
     final rev = buildCostReversal(
