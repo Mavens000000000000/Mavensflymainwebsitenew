@@ -231,7 +231,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
   final _agent = TextEditingController();
   String _agentId = '';
 
+  /// Counts how often this page was drawn: the full-screen list is a page
+  /// of its own over it and follows, so its buttons wait when these do.
+  final _drawn = ValueNotifier(0);
+
   ServicePostingApi get _api => ref.read(servicePostingApiProvider);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _drawn.value++;
+  }
 
   @override
   void initState() {
@@ -282,6 +292,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
     _fullSearch.dispose();
     _searchText.dispose();
     _agent.dispose();
+    _drawn.dispose();
     super.dispose();
   }
 
@@ -360,11 +371,22 @@ class _State extends ConsumerState<ServicePostingScreen> {
         backgroundColor: good ? cc.success : null,
       ));
 
-  /// Runs [work] with the buttons locked. A failure is said in the bar
-  /// below, or by [failed].
+  /// True, and said, while another answer is awaited: what is pressed
+  /// now is not done, and is never dropped in silence.
+  bool _waits() {
+    if (_busy) {
+      _say('Not done: another answer is still on its way. Press it again '
+          'in a moment.');
+    }
+    return _busy;
+  }
+
+  /// Runs [work] with the service buttons, the row buttons and the other
+  /// buttons locked: what was asked belongs to the service it was asked
+  /// for. A failure is said in the bar below, or by [failed].
   Future<T?> _run<T>(Future<T> Function() work,
       {void Function(PostingFailure e)? failed}) async {
-    if (_busy) return null;
+    if (_waits()) return null;
     setState(() => _busy = true);
     try {
       return await work();
@@ -418,13 +440,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
         }
       });
 
-  Future<void> _template() async {
-    final t = _board?.template ?? const [];
+  Future<void> _template(PostingBoard b) async {
+    final t = b.template;
     if (t.length < 2) return;
-    await exportSheet('$_service-import-template.xlsx', t[0], [t[1]]);
+    await exportSheet('${b.service}-import-template.xlsx', t[0], [t[1]]);
   }
 
+  /// The sheet goes where Import was pressed, also when another service
+  /// was opened while the file was chosen.
   Future<void> _import() async {
+    if (_waits()) return;
+    final service = _service, board = _board!;
     final file = await ref.read(travellerFilePickerProvider)();
     if (file == null || !mounted) return;
     List<List<String>> table;
@@ -434,7 +460,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say(e.message);
       return;
     }
-    final service = _service, board = _board!;
     final preview = await _run(
         () => _api.import(service, file.name, table, dryRun: true),
         // Refused as it stands (a column is missing, it is the CEO's
@@ -443,7 +468,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
         failed: (e) => e.unanswered
             ? _say(e.message)
             : showSheetRefused(context,
-                file: file.name, why: e.message, template: _template));
+                file: file.name,
+                why: e.message,
+                template: () => _template(board)));
     if (preview == null || !mounted) return;
     final (:done, :tried) = await showPostingCheck(context,
         file: file.name,
@@ -464,11 +491,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
               r.agentName.isEmpty &&
               '${r.fields['agent'] ?? ''}'.trim().isNotEmpty)
           .length;
-      _say('${done.valid} imported, ${done.invalid} failed, '
+      final here = _service == service;
+      _say('${here ? '' : '${kPostingServices[service] ?? service}: '}'
+          '${done.valid} imported, ${done.invalid} failed, '
           '${done.duplicates} already imported.'
           '${waiting == 0 ? '' : ' $waiting without an account yet: '
               'allocate ${waiting == 1 ? 'it' : 'them'} in Step 3.'}');
-      setState(() => _view = done.valid > 0 ? 'all' : 'failed');
+      if (here) setState(() => _view = done.valid > 0 ? 'all' : 'failed');
     }
     if (tried) await _load(quiet: true);
   }
@@ -671,7 +700,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   }
 
   Future<void> _post() async {
-    if (_board?.canPost != true) return;
+    if (_board?.canPost != true || _waits()) return;
     final rows = [
       for (final r in _pickedRows)
         if (!r.posted) r,
@@ -818,14 +847,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// match to a line for certain, and rows whose vendor bill is
   /// Accounts' to decide about, in one card.
   Future<void> _stuckRows() async {
-    final found = await _run(() => _api.stuckRows(_service));
+    final service = _service;
+    final found = await _run(() => _api.stuckRows(service));
     if (found == null || !mounted) return;
     if (found.stuck.isEmpty && found.manual.isEmpty) {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
     await _popup((changed) => _ManualCheckDialog(
-          serviceLabel: kPostingServices[_service] ?? _service,
+          serviceLabel: kPostingServices[service] ?? service,
           stuck: found.stuck,
           manual: found.manual,
           openInvoice: _openInvoice,
@@ -954,15 +984,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog.fullscreen(
-        child: StatefulBuilder(builder: (context, setLocal) {
+        // Drawn again with the page under it, and by itself at every
+        // letter of the search.
+        child: ListenableBuilder(listenable: _drawn, builder: (_, _) =>
+            StatefulBuilder(builder: (context, setLocal) {
           final b = _board ?? board;
           final shown = _shown;
           final picked = _pickedRows;
           final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
           void refresh() {
             if (mounted) setState(() {});
-            // An answer can come after the page was closed.
-            if (context.mounted) setLocal(() {});
           }
 
           final page = Scaffold(
@@ -1174,6 +1205,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                                     refresh();
                                   }
                                 : null,
+                            locked: _busy,
                             deleteIsReal: b.canDelete,
                             onDelete: b.canDelete
                                 ? (r) async {
@@ -1199,7 +1231,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 : KeyEventResult.ignored,
             child: page,
           );
-        }),
+        })),
       ),
     );
     if (mounted) setState(() {});
@@ -1255,7 +1287,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     key: ValueKey('posting-service-$s'),
                     label: Text('${kPostingServices[s]}'),
                     selected: _service == s,
-                    onSelected: (_) => _openService(s, 'all'),
+                    onSelected:
+                        _busy ? null : (_) => _openService(s, 'all'),
                   ),
               ]),
               const SizedBox(height: AppSpace.sm),
@@ -1431,7 +1464,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
               compact: true,
               summary: _summary!,
               selected: _service,
-              onOpen: (s) => _openService(s, 'unposted')),
+              onOpen:
+                  _busy ? null : (s) => _openService(s, 'unposted')),
           const SizedBox(height: AppSpace.sm),
         ],
         // Search first and big (owner, 22 Dec): find a traveller by
@@ -1602,7 +1636,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   if (b.canImport) ...[
                     OutlinedButton.icon(
                       key: const ValueKey('posting-template'),
-                      onPressed: _template,
+                      onPressed: () => _template(b),
                       style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 44)),
                       icon: const Icon(Icons.download_outlined, size: 18),
@@ -1712,6 +1746,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onView: _viewRow,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
+                  locked: _busy,
                   deleteIsReal: b.canDelete,
                   onDelete: b.canDelete
                       ? _deleteRow
@@ -1930,7 +1965,12 @@ class _Table extends StatelessWidget {
     required this.onReverse,
     required this.onDelete,
     this.deleteIsReal = false,
+    this.locked = false,
   });
+
+  /// An answer is awaited: the buttons of the rows wait for it too. A row
+  /// can be ticked meanwhile.
+  final bool locked;
 
   /// True when [onDelete] removes the row for good (the CEO); false
   /// when it only sets the row aside as Rejected, so the icon and its
@@ -2157,6 +2197,8 @@ class _Table extends StatelessWidget {
     // ones too, so the top tick is never dead in the Failed view and
     // marks all (owner, 22 Dec); same rule as _tickAllShown.
     final open = rows.where((r) => !r.posted).toList();
+    VoidCallback? press(void Function(PostingRow) what, PostingRow r) =>
+        locked ? null : () => what(r);
     return ScrollConfiguration(
       // A mouse drag swipes the table too (owner, 22 Dec: swipe
       // did not work); the wheel and touch already did.
@@ -2213,7 +2255,7 @@ class _Table extends StatelessWidget {
                   final notes = r.openNotes(board.fields);
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
-                    onTap: r.posted ? () => onView(r) : () => onTick(r),
+                    onTap: r.posted ? press(onView, r) : () => onTick(r),
                     child: Container(
                       decoration: BoxDecoration(
                           color: on ? cc.ink50 : null,
@@ -2341,7 +2383,7 @@ class _Table extends StatelessWidget {
                                 tooltip: 'View entry',
                                 icon: const Icon(Icons.visibility_outlined,
                                     size: 18),
-                                onPressed: () => onView(r)),
+                                onPressed: press(onView, r)),
                             if (r.posted) ...[
                               IconButton(
                                 style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
@@ -2350,7 +2392,7 @@ class _Table extends StatelessWidget {
                                   tooltip: 'Payments on ${r.invoice}',
                                   icon: const Icon(Icons.payments_outlined,
                                       size: 18),
-                                  onPressed: () => onPayments(r)),
+                                  onPressed: press(onPayments, r)),
                               if (onReverse != null && r.paidPkr == 0)
                                 IconButton(
                                 style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
@@ -2361,7 +2403,7 @@ class _Table extends StatelessWidget {
                                         'Reverse posting ${r.invoice}',
                                     icon:
                                         const Icon(Icons.undo, size: 18),
-                                    onPressed: () => onReverse!(r)),
+                                    onPressed: press(onReverse!, r)),
                             ] else ...[
                               if (onEdit != null)
                                 IconButton(
@@ -2371,7 +2413,7 @@ class _Table extends StatelessWidget {
                                     tooltip: 'Edit this row',
                                     icon: const Icon(Icons.edit_outlined,
                                         size: 18),
-                                    onPressed: () => onEdit!(r)),
+                                    onPressed: press(onEdit!, r)),
                               if (onDelete != null)
                                 IconButton(
                                 style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
@@ -2391,7 +2433,7 @@ class _Table extends StatelessWidget {
                                                 .colorScheme
                                                 .error
                                             : null),
-                                    onPressed: () => onDelete!(r)),
+                                    onPressed: press(onDelete!, r)),
                             ],
                           ]),
                         ),

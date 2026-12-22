@@ -4,7 +4,6 @@
 // own reading of it.
 //
 // Every name, hotel, account and number is made up.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -272,9 +271,6 @@ class FakeImportServer extends FakePostingServer {
   List<Json> hotelFields = kHotelFieldsJson;
   List<List<String>> template = kHotelTemplate;
 
-  /// Only the CEO's login is sent true.
-  bool canDelete = false;
-
   List<Json> imports = [
     {'id': 'B20261222070500ABCD', 'service': 'hotel',
       'source': 'hotel-group.xlsx', 'by': 'hotel.desk@example.test',
@@ -282,11 +278,9 @@ class FakeImportServer extends FakePostingServer {
       'valid': 6, 'invalid': 1, 'duplicates': 0},
   ];
 
-  /// Why the sheet is refused, why a check or an import fails, and what
-  /// an answer waits for.
+  /// Why the sheet is refused, and why a check or an import fails.
   String? refuse;
   PostingFailure? failCheck, failImport;
-  Completer<void>? holdImport;
 
   /// What was stored: the accounts sent with each import.
   final stored = <Map<String, String>>[];
@@ -358,6 +352,7 @@ class FakeImportServer extends FakePostingServer {
       {required bool dryRun, Map<String, String> accounts = const {}}) async {
     calls.add('${dryRun ? 'check' : 'store'} $source, ${table.length - 1} '
         'rows${accounts.isEmpty ? '' : ', $accounts'}');
+    sheets.add((service: service, source: source, stored: !dryRun));
     await holdImport?.future;
     if (refuse case final why?) throw PostingFailure(why);
     if ((dryRun ? failCheck : failImport) case final why?) throw why;

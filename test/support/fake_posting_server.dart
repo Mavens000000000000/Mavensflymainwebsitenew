@@ -338,6 +338,9 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   })>[];
   bool canPost = true, canImport = true, canSetDates = true;
 
+  /// Only the CEO's login is sent true.
+  bool canDelete = false;
+
   /// The sheet has a gender column.
   bool gender = false;
 
@@ -377,6 +380,15 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   /// The sheets imported and the postings reversed so far.
   List<PostingBatch> batches = const [];
   List<PostingReversal> reversals = const [];
+
+  /// Every sheet that was sent, with the service it was sent as, and what
+  /// the next answer to one waits for.
+  final sheets = <({String service, String source, bool stored})>[];
+  Completer<void>? holdImport;
+
+  /// What the next answer to Allocate, Set aside, Delete or Reverse waits
+  /// for.
+  Completer<void>? holdWork;
 
   @override
   Future<PostingBoard> board(String service) async {
@@ -426,7 +438,21 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       canImport: canImport,
       canPost: canPost,
       canSetDates: canSetDates,
+      canDelete: canDelete,
     );
+  }
+
+  /// Every row of the sheet is good.
+  @override
+  Future<ImportResult> import(String service, String source,
+      List<List<String>> table,
+      {required bool dryRun, Map<String, String> accounts = const {}}) async {
+    sheets.add((service: service, source: source, stored: !dryRun));
+    await holdImport?.future;
+    return ImportResult(table.length - 1, table.length - 1, 0, 0, [
+      for (final (i, r) in table.indexed)
+        if (i > 0) PreviewRow(i + 1, {'name': r.first}, const [], '', ''),
+    ]);
   }
 
   /// [r] with its badges as the real server words them, from what it
@@ -722,11 +748,35 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false}) async {
     calls.add('allocate ${ids.join(',')} $agentId');
+    await holdWork?.future;
     for (final id in ids) {
       rows[id] =
           rows[id]!.saved(agentId: agentId, agentName: kTestAccounts[agentId]);
     }
     return (done: ids.length, skipped: 0);
+  }
+
+  /// A posted row stays; the others go.
+  @override
+  Future<({int done, int skipped, int posted})> delete(
+      List<String> ids) async {
+    calls.add('delete ${ids.join(',')}');
+    await holdWork?.future;
+    final kept = ids.where((id) => rows[id]?.posted ?? false).length;
+    rows.removeWhere((id, r) => ids.contains(id) && !r.posted);
+    return (done: ids.length - kept, skipped: kept, posted: kept);
+  }
+
+  /// Every row of the invoice is back with its account, not posted.
+  @override
+  Future<int> reverse(String invoice, String reason) async {
+    calls.add('reverse $invoice $reason');
+    await holdWork?.future;
+    final on = [for (final r in rows.values) if (r.invoice == invoice) r.id];
+    for (final id in on) {
+      rows[id] = rows[id]!.saved(invoice: '');
+    }
+    return on.length;
   }
 
   @override

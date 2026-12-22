@@ -9,6 +9,8 @@ import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/traveller_lists.dart'
+    show PickedTravellerFile, travellerFilePickerProvider;
 import 'package:mavensfly/features/admin/widgets/posting_price_block.dart';
 import 'package:mavensfly/features/admin/widgets/profit_gate.dart';
 
@@ -126,6 +128,7 @@ class PostingDesk extends Desk {
       bool visas = false,
       bool profit = false,
       FakeFxApi? fx,
+      Future<PickedTravellerFile?> Function()? file,
       void Function(FakePostingServer server)? before}) async {
     await t.runAsync(loadConsoleFonts);
     t.view.physicalSize = size * pixels;
@@ -142,6 +145,7 @@ class PostingDesk extends Desk {
         fxApiProvider.overrideWithValue(rates),
         fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
         profitVisibleProvider.overrideWithValue(profit),
+        if (file != null) travellerFilePickerProvider.overrideWithValue(file),
       ],
       child: RepaintBoundary(
         key: const ValueKey('shot'),
