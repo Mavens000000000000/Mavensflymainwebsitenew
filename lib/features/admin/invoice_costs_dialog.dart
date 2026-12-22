@@ -231,6 +231,7 @@ Future<void> showInvoiceCosts(
   CostPrefill? prefill,
 }) => showDialog<void>(
   context: context,
+  barrierDismissible: false,
   builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
 );
 
@@ -286,6 +287,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     fallback: widget.invoice.dept,
   );
 
+  /// Whether the line's own words name its service or a package, rather
+  /// than the invoice's department standing in for them.
+  bool _namesItself(int i) {
+    final own = costChoicesForLine(widget.invoice.items[i].title);
+    return own.package || own.services.length == 1;
+  }
+
   /// The form is open: a service was chosen, or the invoice lists none.
   bool get _entering => _line != null || _other || widget.invoice.items.isEmpty;
 
@@ -328,8 +336,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         : _isHotel
         ? _hotelMode
         : HotelRateMode.perPerson;
-    // The sum of a posted bill stays with that bill's own line.
+    // The sum of a posted bill stays with that bill's own line, and so
+    // does its day.
     if (_editing != null) _carried = null;
+    _backToNew();
     _line = i;
     _other = false;
     _service = service;
@@ -424,6 +434,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _amount.text = '${units > 0 ? money2(total / units) : total}';
       }
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
+      // The corrected cost stays on the day the cost was booked: on
+      // today's date last month lost it.
+      _dateOfNew ??= _costDate;
+      _costDate = l.bill.date.toLocal();
       _note.clear();
       _error = null;
       _editing = l;
@@ -678,6 +692,25 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The day the cost belongs to in the vendor ledger.
   DateTime _costDate = DateTime.now();
 
+  /// The day chosen for new costs, kept while an older one is corrected.
+  DateTime? _dateOfNew;
+
+  void _backToNew() {
+    _costDate = _dateOfNew ?? _costDate;
+    _dateOfNew = null;
+  }
+
+  /// The chosen vendor's account. Null when it was deleted meanwhile;
+  /// the form then says so, where the button did nothing at all.
+  Party? _vendorAmong(List<Party> vendors) {
+    final vendor = vendors.where((v) => v.id == _vendorId).firstOrNull;
+    if (vendor == null) {
+      setState(() => _error = 'The vendor of this cost is no longer in the '
+          'list. Choose the vendor again.');
+    }
+    return vendor;
+  }
+
   /// The amount box is the cost PER UNIT (owner rule: costing is
   /// per service, per person, never a lump-sum total; transport is
   /// per vehicle for the route). The bill the ledger posts is
@@ -785,7 +818,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final closed = await _closedMonth();
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
-    final vendor = vendors.firstWhere((v) => v.id == _vendorId);
+    final vendor = _vendorAmong(vendors);
+    if (vendor == null) return;
     final perms = ref.read(finPermsProvider);
     final bill = buildCostBill(
       invoice: inv,
@@ -830,7 +864,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               buildCostReversal(old.bill,
                   by: perms.email,
                   approved: perms.can('approve'),
-                  now: DateTime.now()),
+                  now: _costDate),
               logAs: 'Cost ${old.bill.refNo} reversed to correct it',
             );
           } on CostPostRefused {
@@ -871,6 +905,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _line = null;
         _other = false;
         _editing = null;
+        _backToNew();
         _takenBack = '';
         _carried = null;
         // Posted: no longer "not yet posted, filled in below".
@@ -882,6 +917,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The lines of the same service that have no cost yet, other than
   /// the one the form is open on, and worked out the same way: "PKR
   /// 50,000 per person" for a package is no rate for a hotel's nights.
+  /// A line that names no service (a guide, insurance) could take any
+  /// cost: the cost of a visa line is not for it.
   List<int> _sameUncosted(List<InvoiceCostLine> lines) {
     if (_line == null) return const [];
     final costed = {
@@ -893,6 +930,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         if (i != _line &&
             !costed.contains(i) &&
             _choices(i).services.contains(_service) &&
+            _namesItself(i) == _namesItself(_line!) &&
             _wayOf(i) == _wayOf(_line!))
           i,
     ];
@@ -925,7 +963,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
     final targets = _allUncosted(txns, lines);
-    final vendor = vendors.firstWhere((v) => v.id == _vendorId);
+    final vendor = _vendorAmong(vendors);
+    if (vendor == null) return;
     final perms = ref.read(finPermsProvider);
     // Entered per unit: each line's bill is unit cost × its units
     // (persons, or vehicles for a transport line).
@@ -1223,7 +1262,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final parties = ref.watch(partiesProvider).value ?? const <Party>[];
     final vendors = [
       for (final p in parties)
-        if (p.type == 'vendor' && p.enabled) p,
+        // One switched off stays while the form is on a cost of his.
+        if (p.type == 'vendor' && (p.enabled || p.id == _vendorId)) p,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final nameOf = {for (final p in parties) p.id: p.name};
     // Only the vendors that supply the service being costed.

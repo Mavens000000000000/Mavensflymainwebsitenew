@@ -41,6 +41,10 @@ List<VendorSpendRow> vendorSpend(
     for (final t in txns)
       if (t.voucher == VoucherType.journal && !t.voided) t.refNo,
   };
+  final bills = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.bill) t.id: t,
+  };
   final out = <VendorSpendRow>[];
   for (final v in parties.where((p) => p.type == 'vendor')) {
     final by = <String, num>{};
@@ -56,7 +60,15 @@ List<VendorSpendRow> vendorSpend(
               : 0;
       if (sign != 0) {
         paid += sign * t.amountPkr;
-        final s = kCostServices.containsKey(t.dept) ? t.dept! : '';
+        // The bill it settles knows its service better than the word
+        // the payment was given.
+        final bill = bills[t.billId];
+        final own = bill == null ? '' : costServiceOf(bill);
+        final s = own.isNotEmpty
+            ? own
+            : kCostServices.containsKey(t.dept)
+                ? t.dept!
+                : '';
         paidBy[s] = (paidBy[s] ?? 0) + sign * t.amountPkr;
       }
       if (t.voucher == VoucherType.bill &&
@@ -81,6 +93,11 @@ List<VendorSpendRow> vendorSpend(
 }
 
 String _serviceLabel(String s) => kCostServices[s] ?? 'Other';
+
+/// More paid than billed is money the vendor holds, not a debt of ours.
+String _owedToday(num pkr) => pkr < 0
+    ? '${moneyPkr(-pkr)} ${partyBalanceWords(false, pkr)}'
+    : 'Owed today ${moneyPkr(pkr)}';
 
 Future<void> showVendorSpend(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const VendorSpendDialog());
@@ -269,7 +286,7 @@ class _VendorSpendState extends ConsumerState<VendorSpendDialog> {
                           Text(
                               'Booked ${moneyPkr(x.bookedPkr)}  ·  '
                               'Paid ${moneyPkr(x.paidPkr)}  ·  '
-                              'Owed today ${moneyPkr(x.owedPkr)}',
+                              '${_owedToday(x.owedPkr)}',
                               style: AppType.bodySmall(
                                       color: cc.textPrimary)
                                   .copyWith(fontWeight: FontWeight.w600)),

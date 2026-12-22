@@ -48,7 +48,12 @@ class VendorPayable {
     return at > 0 ? bill.refNo.substring(0, at) : '';
   }
 
-  String get service => kCostServices[bill.dept] ?? (bill.dept ?? '');
+  /// What was bought, by the cost account it was booked to; the invoice's
+  /// department only when the account says nothing.
+  String get service =>
+      kCostServices[costServiceOf(bill)] ??
+      kCostServices[bill.dept] ??
+      (bill.dept ?? '');
 }
 
 /// Every standing bill of [vendorId] with what has been paid on it,

@@ -402,7 +402,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               'Costing already added for ${r.title}: '
               '${standing.summary}. Edit that costing instead.');
         }
-        final vendor = vendors.firstWhere((v) => v.id == r.vendorId);
+        final vendor = vendors.where((v) => v.id == r.vendorId).firstOrNull;
+        if (vendor == null) {
+          throw CostPostRefused(
+              'The vendor chosen for ${r.title} is no longer in the list. '
+              'Choose the vendor again.');
+        }
         final bill = buildCostBill(
           invoice: inv,
           n: first + done,

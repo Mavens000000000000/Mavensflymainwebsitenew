@@ -48,7 +48,18 @@ const _rs = rs;
 
 /// Guard shown when a non-admin opens an Accounts-Admin-only screen.
 class _AdminOnly extends StatelessWidget {
-  const _AdminOnly();
+  const _AdminOnly()
+      : title = 'Accounts Admin only',
+        words = 'This section is restricted. Ask your Accounts Admin '
+            'for access.';
+
+  /// The settings of the whole company: the Accounts Admin reads that
+  /// it is not his, instead of being sent to himself.
+  const _AdminOnly.ceo()
+      : title = 'Only the CEO changes this.',
+        words = 'Ask the CEO when something here has to be changed.';
+
+  final String title, words;
 
   @override
   Widget build(BuildContext context) {
@@ -61,11 +72,9 @@ class _AdminOnly extends StatelessWidget {
             Icon(Icons.lock_outline,
                 size: 40, color: cc.textTertiary),
             const SizedBox(height: AppSpace.md),
-            Text('Accounts Admin only', style: AppType.h3()),
+            Text(title, style: AppType.h3()),
             const SizedBox(height: 4),
-            Text(
-                'This section is restricted. Ask your Accounts Admin '
-                'for access.',
+            Text(words,
                 textAlign: TextAlign.center,
                 style: AppType.bodySmall()),
           ],
@@ -658,8 +667,13 @@ class _ServiceCostingScreenState
         else if (rows.isEmpty)
           SliverToBoxAdapter(
             child: _quiet(all!.isEmpty
-                ? 'No missing costs. Every service on every invoice has a '
-                    'vendor cost.'
+                ? (ref.watch(invoicesProvider).value ?? const []).length >=
+                        ref.watch(invoicesWindowProvider)
+                    ? 'No missing cost in the newest '
+                        '${ref.watch(invoicesWindowProvider)} invoices and '
+                        'receipts. Older ones were not looked at.'
+                    : 'No missing costs. Every service on every invoice has '
+                        'a vendor cost.'
                 : 'No invoice matches the search.'),
           )
         else
@@ -801,9 +815,14 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     }
   }
 
+  /// Not a cost yet: it stands in the list with its status, and the sums
+  /// name it beside them, as Vendor spend leaves it out.
+  static bool _waits(VendorBill v) => v.status == 'Pending approval';
+
   bool _shown(VendorBill v) {
     // A reversed old bill is not standing costing (owner, 22 Dec).
     if (v.status == 'Reversed' || v.status == 'Cancelled') return false;
+    if (_status == 'pending' && !_waits(v)) return false;
     if (_vendor.isNotEmpty && v.vendorName != _vendor) return false;
     if (_status == 'open' &&
         !(v.status != 'Cancelled' && v.remainingPkr > 0)) {
@@ -819,6 +838,9 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
       v.serviceTitle, v.passengers, v.description,
     ].join(' ').toLowerCase().contains(q);
   }
+
+  static List<VendorBill> _counted(List<VendorBill> rows) =>
+      [for (final v in rows) if (!_waits(v)) v];
 
   static const _headers = [
     'Vendor', 'Bill number', 'Invoice', 'Agent / account',
@@ -847,17 +869,24 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
               v.vendorName, v.refNo, v.invoiceNumber, v.accountName,
               '${v.sellingPkr}',
               v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
-              v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
+              // A bill in rupees has no foreign amount and no rate.
+              v.passengers, v.currency,
+              v.currency == 'PKR' ? '' : '${v.amountFx}',
+              v.currency == 'PKR' ? '' : '${v.fxRate}',
               '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
               v.status, v.date,
             ],
           [
             'Total', '', '', '',
-            '${sellingOnce(rows)}',
-            profit ? kSellingTotalNote : '', '', '', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '${sellingOnce(_counted(rows))}',
+            [
+              if (profit) kSellingTotalNote,
+              if (rows.any(_waits)) 'Bills waiting for approval left out',
+            ].join('. '),
+            '', '', '', '',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.remainingPkr)}',
             '', '',
           ],
         ])
@@ -908,7 +937,13 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     final f = MoneyFormat();
     final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
     num sum(List<VendorBill> xs, num Function(VendorBill) pick) =>
-        xs.fold<num>(0, (s, v) => s + pick(v));
+        _counted(xs).fold<num>(0, (s, v) => s + pick(v));
+    String waiting(List<VendorBill> xs) => !xs.any(_waits)
+        ? ''
+        : ' · PKR ${f.format([
+            for (final v in xs)
+              if (_waits(v)) v.amountPkr,
+          ].fold<num>(0, (s, x) => s + x))} waiting for approval';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<String>(
@@ -929,6 +964,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
             DropdownMenuItem(
                 value: 'open', child: Text('Not fully allocated')),
             DropdownMenuItem(value: 'done', child: Text('Fully allocated')),
+            DropdownMenuItem(
+                value: 'pending', child: Text('Waiting for approval')),
           ],
           onChanged: (v) => setState(() => _status = v ?? ''),
         ),
@@ -977,9 +1014,10 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
       Text(
         '${rows.length} bill${rows.length == 1 ? '' : 's'} · '
         '${names.length} vendor${names.length == 1 ? '' : 's'} · '
-        '${profit ? 'selling PKR ${f.format(sellingOnce(rows))} before discount · ' : ''}'
+        '${profit ? 'selling PKR ${f.format(sellingOnce(_counted(rows)))} before discount · ' : ''}'
         'costing PKR ${f.format(sum(rows, (v) => v.amountPkr))} · '
-        'left PKR ${f.format(sum(rows, (v) => v.remainingPkr))}',
+        'left PKR ${f.format(sum(rows, (v) => v.remainingPkr))}'
+        '${waiting(rows)}',
         key: const ValueKey('costing-report-summary'),
         style: AppType.bodySmall(color: cc.textSecondary)
             .copyWith(fontWeight: FontWeight.w700),
@@ -1019,7 +1057,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                               // package never matches the whole sale.
                               '${byVendor[name]!.length} ${byVendor[name]!.length == 1 ? 'bill' : 'bills'} · '
                               'costing PKR ${f.format(sum(byVendor[name]!, (v) => v.amountPkr))} · '
-                              'left PKR ${f.format(sum(byVendor[name]!, (v) => v.remainingPkr))}',
+                              'left PKR ${f.format(sum(byVendor[name]!, (v) => v.remainingPkr))}'
+                              '${waiting(byVendor[name]!)}',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1064,7 +1103,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                                   [
                                     v.serviceTitle,
                                     v.passengers,
-                                    '${v.currency} ${f.format(v.amountFx)}',
+                                    if (v.currency != 'PKR')
+                                      '${v.currency} ${f.format(v.amountFx)}',
                                     'PKR ${f.format(v.amountPkr)}',
                                     v.status,
                                   ].where((s) => s.isNotEmpty).join(' · '),
@@ -1139,9 +1179,12 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
     if (!perms.admin ||
         ref.watch(staffSelfProvider).value?.department !=
             Department.superAdmin) {
-      return const _AdminOnly();
+      return const _AdminOnly.ceo();
     }
-    final settings = ref.watch(pricingSettingsProvider).value;
+    // The answer is there with a value and also when nothing was ever
+    // saved; only until then a save would write over the live settings.
+    final saved = ref.watch(pricingSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _tax.text = '${(settings['taxPct'] as num?) ?? 0}';
       _discount.text = '${(settings['discountPct'] as num?) ?? 0}';
@@ -1203,13 +1246,23 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                   style: AppType.eyebrow(color: cc.textTertiary)),
               const Spacer(),
               OutlinedButton.icon(
-                onPressed: () => _editCharge(context, charges, null),
+                onPressed: saved.hasValue
+                    ? () => _editCharge(context, charges, null)
+                    : null,
                 icon: const Icon(Icons.add, size: 14),
                 label: const Text('Add charge'),
               ),
             ]),
             const SizedBox(height: AppSpace.sm),
-            if (charges.isEmpty)
+            if (!saved.hasValue)
+              Text(
+                  saved.hasError
+                      ? 'The saved charges could not be loaded. Check your '
+                          'connection and open this page again.'
+                      : 'Loading the saved charges…',
+                  style: AppType.bodySmall(
+                      color: saved.hasError ? cc.error : null))
+            else if (charges.isEmpty)
               Text(
                   'No custom charges yet — e.g. "Service Fee 2%", '
                   '"Bank Charges 1%".',
@@ -1420,22 +1473,25 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                 'name': name.text.trim(),
                 'pct': parsed.value!,
               };
-              if (index == null) {
-                charges.add(entry);
-              } else {
-                charges[index] = entry;
-              }
+              // A fresh list at every press: a save that failed leaves the
+              // shown list as it was.
+              final next = index == null
+                  ? [...charges, entry]
+                  : [
+                      for (final (i, c) in charges.indexed)
+                        i == index ? entry : c,
+                    ];
               setDialogState(() => saving = true);
               final ok = await runGuarded(
                   context,
                   () => ref
                       .read(adminRepoProvider)
-                      .saveSettings('pricing', {'charges': charges}),
+                      .saveSettings('pricing', {'charges': next}),
                   success: 'Charges saved.');
-              if (context.mounted) {
-                setDialogState(() => saving = false);
-              }
-              if (ok && context.mounted) Navigator.pop(context);
+              if (!context.mounted) return;
+              // Closing, the boxes are given up: nothing is drawn again.
+              if (ok) return Navigator.pop(context);
+              setDialogState(() => saving = false);
             },
             child: Text(saving ? 'Saving…' : 'Save'),
           ),
@@ -1506,9 +1562,12 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
     if (!perms.admin ||
         ref.watch(staffSelfProvider).value?.department !=
             Department.superAdmin) {
-      return const _AdminOnly();
+      return const _AdminOnly.ceo();
     }
-    final settings = ref.watch(docSettingsProvider).value;
+    // As on Tax & Charges: no Save until the saved words have come, or
+    // the empty boxes were written over them.
+    final saved = ref.watch(docSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _terms.text = settings['terms'] as String? ?? '';
       _invoiceFooter.text = settings['invoiceFooter'] as String? ?? '';
@@ -1669,7 +1728,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: FilledButton.icon(
-              onPressed: _saving
+              onPressed: _saving || !saved.hasValue
                   ? null
                   : () async {
                       setState(() => _saving = true);
@@ -1709,7 +1768,13 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                       }
                     },
               icon: const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving…' : 'Save'),
+              label: Text(_saving
+                  ? 'Saving…'
+                  : saved.hasValue
+                      ? 'Save'
+                      : saved.hasError
+                          ? 'The saved texts could not be loaded'
+                          : 'Loading the saved texts…'),
               ),
             ),
           ),

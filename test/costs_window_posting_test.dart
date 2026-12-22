@@ -487,6 +487,29 @@ void main() {
       await _press(t, 'cost-line-1');
       expect(button(), 'Post same cost on all 2 uncosted');
     });
+
+    // Audit 29, costing-E5: the visa vendor was owed for a guide too.
+    testWidgets('a guide or a service charge gets no visa cost', (t) async {
+      final d = _invoice(24, [
+        _visa(5),
+        const InvoiceItem(title: 'Service: Guide - Makkah', unitPkr: 23000),
+        const InvoiceItem(title: 'Service charges', unitPkr: 5000),
+      ], dept: 'umrah');
+      await _open(t, store, d);
+      await _press(t, 'cost-line-0');
+      expect(button(), 'no button');
+    });
+
+    testWidgets('two visa lines still share one cost', (t) async {
+      final d = _invoice(25, [
+        _visa(5),
+        const InvoiceItem(title: 'Service charges', unitPkr: 5000),
+        _visa(2),
+      ], dept: 'umrah');
+      await _open(t, store, d);
+      await _press(t, 'cost-line-0');
+      expect(button(), 'Post same cost on all 2 uncosted');
+    });
   });
 
   // SAR 32,000 at 76.3549 is PKR 2,443,356.80; the bill, the statement
