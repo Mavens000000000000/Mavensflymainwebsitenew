@@ -404,24 +404,46 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   /// what the card's Open hands to the entry window without a look-up.
   final Map<String, FinTxn> _postedRows = {};
 
-  void _rememberPosted(String ref, List<Party> parties,
-      Map<String, String> accountNames) {
-    if (_postedChain.any((v) => v.ref == ref)) {
-      _chainIndex = _postedChain.indexWhere((v) => v.ref == ref);
+  /// The card's picture of a posted voucher, from the rows the ledger
+  /// holds under its number, not from the form: what it says is what was
+  /// written. A number already in the chain only moves the index; a
+  /// colliding number never gets here, the form refuses it first.
+  void _rememberPosted(String ref, List<FinTxn> rows,
+      {required String clearingId,
+      required String cur,
+      required String narration,
+      required Map<String, String> accountNames,
+      required Map<String, String> partyNames}) {
+    final at = _postedChain.indexWhere((v) => v.ref == ref);
+    if (at >= 0) {
+      _chainIndex = at;
       return;
     }
-    String words(_JLine l) {
-      final party = _partyOf(l, parties);
-      final where =
-          party?.name ?? l.label ?? accountNames[l.accountId] ?? '';
-      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}';
+    final fmt = MoneyFormat();
+    String words(FinTxn r) {
+      final debit = r.debitAccountId != clearingId;
+      final account = debit ? r.debitAccountId : r.creditAccountId;
+      final where = partyNames[r.partyId] ?? accountNames[account] ?? account;
+      final money = cur != 'PKR'
+          ? '$cur ${fmt.format(r.amountFx)} = PKR ${fmt.format(r.amountPkr)}'
+          : r.currency == 'PKR'
+              ? 'PKR ${fmt.format(r.amountPkr)}'
+              : 'PKR ${fmt.format(r.amountPkr)} = ${r.currency} '
+                  '${fmt.format(r.amountFx)} at ROE ${fxRateText(r.fxRate)}';
+      return '${debit ? 'Dr' : 'Cr'} $where — $money';
     }
 
+    // Each line is one row against Journal Clearing: the total is one
+    // side of the entry.
+    final debits = rows.where((r) => r.debitAccountId != clearingId);
+    final total = cur != 'PKR'
+        ? '$cur ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountFx))}'
+        : 'PKR ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountPkr))}';
     _postedChain.add((
       ref: ref,
-      narration: _description.text.trim(),
-      lines: [for (final l in _lines) words(l)],
-      total: _rs(_drTotal),
+      narration: narration,
+      lines: [for (final r in rows) words(r)],
+      total: total,
     ));
     _chainIndex = _postedChain.length - 1;
   }
@@ -928,6 +950,14 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     }
     final accountNames = {for (final a in accounts) a.id: a.name};
     final partyNames = {for (final p in parties) p.id: p.name};
+    // For the card: a party made on the form is named by the form until
+    // the party stream has it.
+    final cardNames = {
+      for (final l in _lines)
+        if (l.partyId != null && l.label != null) l.partyId!: l.label!,
+      ...partyNames,
+    };
+    final narration = _description.text.trim();
     String lineWords(_JLine l) {
       final party = _partyOf(l, parties);
       final where = party?.name ??
@@ -1024,12 +1054,13 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       final refNo = _refNo!;
       final canApprove = ref.read(finPermsProvider).can('approve');
       final batch = db.batch();
-      var clearingId = _existingClearingId(
+      final existingClearing = _existingClearingId(
           ref.read(finAccountsProvider).value ?? const <FinAccount>[]);
-      if (clearingId == null) {
-        // A fixed id: two people posting the first journal at once make
-        // one account, not two.
-        clearingId = 'journal_clearing';
+      // A fixed id for the first one: two people posting the first journal
+      // at once make one account, not two, and the chain's later posts
+      // land on the same one before the chart stream has caught up.
+      final clearingId = existingClearing ?? 'journal_clearing';
+      if (existingClearing == null) {
         batch.set(
             db.collection('finAccounts').doc(clearingId),
             const FinAccount(
@@ -1076,7 +1107,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             setState(() {
               _postedRows[refNo] =
                   (mine..sort((a, b) => a.id.compareTo(b.id))).first;
-              _rememberPosted(refNo, parties, accountNames);
+              _rememberPosted(refNo, mine,
+                  clearingId: clearingId,
+                  cur: cur,
+                  narration: narration,
+                  accountNames: accountNames,
+                  partyNames: cardNames);
               _savedRef = refNo;
             });
           }
@@ -1159,7 +1195,12 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         setState(() {
           if (first != null) _postedRows[refNo] = first;
-          _rememberPosted(refNo, parties, accountNames);
+          _rememberPosted(refNo, rows,
+              clearingId: clearingId,
+              cur: cur,
+              narration: narration,
+              accountNames: accountNames,
+              partyNames: cardNames);
           _savedRef = refNo;
         });
       }
