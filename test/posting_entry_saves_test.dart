@@ -913,6 +913,40 @@ void main() {
     }
   });
 
+  testWidgets('in the full-screen list, a ticked traveller stays in sight '
+      'when an account is chosen for him', (t) async {
+    final s = await _open(t, [
+      visaRow('1', 'Test Traveller One', back: true),
+      visaRow('2', 'Test Traveller Two', back: true),
+      visaRow('3', 'Test Traveller Three', back: true)
+          .saved(agentId: 'AG2', agentName: 'Test Agent Two'),
+    ]);
+    await _tap(t, 'posting-view-more');
+    Finder there(String text) => find.descendant(
+        of: find.ancestor(of: _key('posting-full-page'),
+            matching: find.byType(Dialog)), matching: find.text(text));
+    await t.tap(there('Test Traveller One'));
+    await t.pumpAndSettle();
+    await _tap(t, 'posting-full-agent');
+    await t.tap(find.text('Test Agent Two').last);
+    await t.pumpAndSettle();
+    // Theirs, and the one that is about to be given to them.
+    expect(there('Test Traveller Three'), findsOneWidget);
+    expect(there('Test Traveller One'), findsOneWidget);
+    expect(there('Test Traveller Two'), findsNothing);
+    await _tap(t, 'posting-full-allocate');
+    expect(s.calls.single, 'allocate 1 AG2');
+    // He is still ticked, to be posted next. Unticked, only an account's
+    // own are listed, as before.
+    await _tap(t, 'posting-full-agent');
+    await t.tap(find.text('Test Agent One').last);
+    await t.pumpAndSettle();
+    expect(there('1 selected · PKR 45,000'), findsOneWidget);
+    await t.tap(there('Test Traveller One'));
+    await t.pumpAndSettle();
+    expect(there('No rows in this view.'), findsOneWidget);
+  });
+
   group('the travelling dates in the Post window', () {
     // Typed at an earlier posting: tracking has them, the sheet had none.
     PostingRow own(String id, (String, String) dates) =>

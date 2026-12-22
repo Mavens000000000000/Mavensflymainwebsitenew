@@ -368,7 +368,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
     return [
       for (final r in _board?.rows ?? const <PostingRow>[])
         if (_inView(_view, r) &&
-            (_agentFilter.isEmpty || r.agentId == _agentFilter) &&
+            // What is ticked stays in sight: Allocate and Post act on it.
+            (_agentFilter.isEmpty ||
+                r.agentId == _agentFilter ||
+                _picked.contains(r.id)) &&
             (q.isEmpty ||
                 r.fields.values.any((v) => '$v'.toLowerCase().contains(q)) ||
                 r.travelDeparture.contains(q) ||
