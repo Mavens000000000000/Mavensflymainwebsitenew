@@ -193,6 +193,18 @@ bool _broken(WidgetTester t, Finder f) {
   return p.getMinIntrinsicWidth(double.infinity) > p.size.width + .5;
 }
 
+/// The values of a trip or a stay stand in one column. "Driver" and
+/// "Check-in" began 54 px to the right of the others on a phone.
+void _oneColumn(Finder dialog, String where) {
+  final starts = {
+    for (final e in find
+        .descendant(of: dialog, matching: find.byType(SelectableText))
+        .evaluate())
+      (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dx.round(),
+  };
+  expect(starts, hasLength(1), reason: '$where: values begin at $starts');
+}
+
 /// A dialog's way out: a Close icon or a Close/Cancel/Done button.
 void _expectClose(String where) {
   final ways = find.byWidgetPredicate((w) =>
@@ -1314,6 +1326,7 @@ void main() {
           expect(find.byType(TripDialog), findsOneWidget);
           await _shot(t, 'transport-trip', w);
           _clean(t, 'transport-trip $w');
+          _oneColumn(find.byType(TripDialog), 'transport-trip $w');
           _expectClose('transport-trip $w');
           await t.tap(find.descendant(
               of: find.byType(TripDialog),
@@ -1378,6 +1391,7 @@ void main() {
           expect(find.byType(StayDialog), findsOneWidget);
           await _shot(t, 'hotel-stay', w);
           _clean(t, 'hotel-stay $w');
+          _oneColumn(find.byType(StayDialog), 'hotel-stay $w');
           _expectClose('hotel-stay $w');
         }
       });

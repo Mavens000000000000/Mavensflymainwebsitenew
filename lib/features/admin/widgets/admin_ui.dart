@@ -1129,10 +1129,13 @@ class InfoHint extends StatelessWidget {
 
 /// Label/value pair used in detail dialogs.
 class DetailRow extends StatelessWidget {
-  const DetailRow(this.label, this.value, {super.key});
+  const DetailRow(this.label, this.value, {super.key, this.valueStyle});
 
   final String label;
   final String value;
+
+  /// Laid over the value's own style (an amber "None yet").
+  final TextStyle? valueStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1147,7 +1150,9 @@ class DetailRow extends StatelessWidget {
     final window = MediaQuery.sizeOf(context).width;
     final labelStyle =
         AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 11.5);
-    final valueStyle = AppType.bodySmall().copyWith(color: cc.textPrimary);
+    final valueStyle = AppType.bodySmall()
+        .copyWith(color: cc.textPrimary)
+        .merge(this.valueStyle);
     if (window < 300) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),

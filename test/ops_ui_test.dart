@@ -1058,6 +1058,7 @@ void main() {
   testWidgets('OpsDetailRow draws a styled value, in DetailRow\'s look (S20)',
       (t) async {
     await t.pumpWidget(_app(Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         OpsDetailRow('Driver', 'None yet',
             valueStyle:
@@ -1079,6 +1080,17 @@ void main() {
         t.getTopLeft(find.byWidget(value('Breakfast'))).dx);
     // An empty value draws nothing, as DetailRow does.
     expect(find.text('Nights'), findsNothing);
+    // On a phone the labels take less room, in both rows alike: the
+    // styled value stood 54 px to the right of the others.
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    for (final w in [280.0, 360.0, 390.0, 430.0, 1366.0]) {
+      t.view.physicalSize = Size(w, 800);
+      await t.pump();
+      expect(t.getTopLeft(find.byWidget(value('None yet'))).dx,
+          t.getTopLeft(find.byWidget(value('Breakfast'))).dx,
+          reason: 'at $w');
+    }
   });
 
   testWidgets('OpsFlag keeps sentence case, 24 px high in its tone, never cut',
