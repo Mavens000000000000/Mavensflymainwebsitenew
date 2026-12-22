@@ -165,6 +165,15 @@ class VisaTravelReport {
   /// May change the travel dates: whoever may post, too.
   final bool canSetDates;
   final bool canSeePosting;
+
+  /// This report with [row] in the place of the one it was.
+  VisaTravelReport withRow(VisaTraveller row) => VisaTravelReport(
+      rows: [for (final x in rows) x.id == row.id ? row : x],
+      today: today,
+      generatedAt: generatedAt,
+      canEdit: canEdit,
+      canSetDates: canSetDates,
+      canSeePosting: canSeePosting);
 }
 
 /// The quick filters and the summary cards share these keys.

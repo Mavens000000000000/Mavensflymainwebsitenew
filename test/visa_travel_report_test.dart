@@ -224,6 +224,52 @@ void main() {
     expect(api.calls.single, 'dates r2 2026-12-10  seen 2026-12-10 2026-12-30');
   });
 
+  // Screens 2 of the review of 22 December: after one save the button was
+  // gone on every other visa until somebody pressed Refresh, and Accounts
+  // work through the missing dates one by one.
+  testWidgets('Accounts save the dates of one visa, and the next one still has '
+      'its button', (t) async {
+    final api = await _pump(t, canEdit: false, canSetDates: true);
+    final edit = find.byKey(const ValueKey('travel-edit'));
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.byKey(const ValueKey('travel-row-r1')));
+    await tap(edit);
+    await tap(find.byKey(const ValueKey('travel-save')));
+    expect(api.calls.single, startsWith('dates r1 '));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    // One that has its dates, and one that has none.
+    for (final id in ['r2', 'r3']) {
+      await tap(find.byKey(ValueKey('travel-row-$id')));
+      expect(edit, findsOneWidget, reason: id);
+      expect(find.byKey(const ValueKey('travel-returned')), findsNothing,
+          reason: 'the return stays with the visa desk');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+  });
+
+  test('a report with one row changed keeps everything else', () {
+    final was = VisaTravelReport(
+        rows: [
+          VisaTraveller.fromMap(_row('r1', 'One', 'none', 'No Travel Dates')),
+          VisaTraveller.fromMap(_row('r2', 'Two', 'none', 'No Travel Dates')),
+        ],
+        today: '2026-12-20', generatedAt: '2026-12-20T05:00:00.000Z',
+        canEdit: false, canSetDates: true, canSeePosting: true);
+    final now = was.withRow(VisaTraveller.fromMap(
+        _row('r2', 'Two', 'upcoming', 'Upcoming')));
+    expect([for (final r in now.rows) '${r.id} ${r.status}'],
+        ['r1 none', 'r2 upcoming']);
+    expect((now.canEdit, now.canSetDates, now.canSeePosting),
+        (false, true, true));
+    expect((now.today, now.generatedAt), (was.today, was.generatedAt));
+  });
+
   testWidgets('a reversed posting keeps its dates editable but cannot be '
       'confirmed returned', (t) async {
     await _pump(t);
