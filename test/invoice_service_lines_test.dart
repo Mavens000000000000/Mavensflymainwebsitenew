@@ -437,6 +437,193 @@ void main() {
     });
   });
 
+  // Owner, 22 Dec: a group of 60 needs several rooms; rates come per
+  // person per night, per person for the stay, or per room per night;
+  // the rooms must be in sight wherever a hotel is entered or costed.
+  group('hotel rooms and rate bases (owner, 22 Dec)', () {
+    final inD = DateTime(2027, 1, 10), outD = DateTime(2027, 1, 20);
+    InvoiceItem zz(HotelRateMode mode, num rate) => hotelLine(
+        hotel: 'ZZ Test Hotel',
+        city: 'Makkah',
+        roomType: 'Quad',
+        checkIn: inD,
+        checkOut: outD,
+        rooms: 15,
+        guests: 60,
+        ratePerNightPkr: rate,
+        mode: mode);
+    Map<String, String> facts(InvoiceItem l) =>
+        {for (final d in l.details) d.label: d.value};
+
+    test('hotel: per person for the stay multiplies by persons only', () {
+      final l = zz(HotelRateMode.perPersonStay, 60000);
+      expect([l.qty, l.totalPkr], [60, 3600000]);
+      expect(l.title,
+          endsWith('10 nights × 15 rooms · (per person for the stay)'));
+      expect(facts(l)['Rate basis'], 'Per person for the stay');
+      expect(
+          facts(l)['Calculation'],
+          'PKR 60,000 per person for the stay × 60 persons = PKR 3,600,000 '
+          '(15 rooms, 10 nights)');
+      expect(unitIsPerPerson(l), isTrue);
+      expect(hotelModeOfInvoiceLine(l), HotelRateMode.perPersonStay);
+    });
+
+    test('hotel: per person per night says the rooms', () {
+      final l = zz(HotelRateMode.perPerson, 2500);
+      expect([l.qty, l.totalPkr], [600, 1500000]);
+      expect(
+          facts(l)['Calculation'],
+          'PKR 2,500 per person × 60 persons × 10 nights = PKR 1,500,000 '
+          '(15 rooms)');
+      expect(facts(l)['Rate basis'], 'Per person per night');
+      expect(hotelModeOfInvoiceLine(l), HotelRateMode.perPerson);
+      // The room rate and the total read as before.
+      expect(facts(zz(HotelRateMode.perRoomNight, 9000))['Calculation'],
+          'PKR 9,000 × 15 rooms × 10 nights = PKR 1,350,000');
+      expect(facts(zz(HotelRateMode.total, 1350000))['Calculation'],
+          'Total for the stay: PKR 1,350,000 (10 nights × 15 rooms, 60 persons)');
+      expect(hotelModeOfInvoiceLine(zz(HotelRateMode.total, 1)),
+          HotelRateMode.total);
+      expect(hotelModeOfInvoiceLine(zz(HotelRateMode.perRoomNight, 1)),
+          HotelRateMode.perRoomNight);
+    });
+
+    test('an old line with the old label still reads right', () {
+      // Stored 20–22 Dec: "Rate basis: Per person" and the sharing tag.
+      const old = InvoiceItem(
+          title: 'Hotel · ZZ Test Hotel, Makkah · Quad · 4 guests · '
+              '25 Dec 2026 › 29 Dec 2026 · 4 nights × 2 rooms · '
+              '(per person sharing)',
+          qty: 16,
+          unitPkr: 2500,
+          details: [
+            ItemDetail('Hotel', 'ZZ Test Hotel'),
+            ItemDetail('Guests', '4'),
+            ItemDetail('Nights', '4'),
+            ItemDetail('Rooms', '2'),
+            ItemDetail('Rate basis', 'Per person'),
+            ItemDetail('Calculation',
+                'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000'),
+          ]);
+      expect(hotelModeOfInvoiceLine(old), HotelRateMode.perPerson);
+      expect(perPersonCalculation(old),
+          'PKR 2,500 per person × 4 persons × 4 nights = PKR 40,000 (2 rooms)');
+      expect(
+          factsAtPrice(old.details, 3000, 'PKR')
+              .firstWhere((d) => d.label == 'Calculation')
+              .value,
+          'PKR 3,000 per person × 4 persons × 4 nights = PKR 48,000 (2 rooms)');
+    });
+
+    test('rooms and nights are read from words when the facts are missing',
+        () {
+      const typed = InvoiceItem(
+          title: 'Hotel stay Makkah 4 nights 2 rooms', unitPkr: 50000);
+      expect(roomsOnInvoiceLine(typed), 2);
+      expect(roomsStatedOnInvoiceLine(typed), 2);
+      expect(nightsOnInvoiceLine(typed), 4);
+      // A Service Rates line carries only its rate working.
+      const rated = InvoiceItem(
+          title: 'ZZ Test Hotel · Makkah · Quad',
+          qty: 12,
+          unitPkr: 26950,
+          details: [
+            ItemDetail('Rate', 'SAR 350 × 2 rooms × 6 nights (per room per night)'),
+          ]);
+      expect([roomsOnInvoiceLine(rated), nightsOnInvoiceLine(rated)], [2, 6]);
+      expect(hotelModeOfInvoiceLine(rated), HotelRateMode.perRoomNight);
+      // "Room type: Quad" is never a count.
+      const bare = InvoiceItem(
+          title: 'Hotel · ZZ Test Hotel',
+          unitPkr: 1,
+          details: [ItemDetail('Room type', 'Quad')]);
+      expect(roomsOnInvoiceLine(bare), 1);
+      expect(roomsStatedOnInvoiceLine(bare), 0);
+      expect(nightsOnInvoiceLine(bare), 1);
+      expect(hotelModeOfInvoiceLine(bare), isNull);
+    });
+
+    test('hotelModeOfLabel reads every label, old and new', () {
+      const perPerson = [
+        'Per person per night', 'Per person', 'Per person sharing',
+        'Per person / night', 'per person (sharing)',
+      ];
+      for (final s in perPerson) {
+        expect(hotelModeOfLabel(s), HotelRateMode.perPerson, reason: s);
+      }
+      for (final s in ['Per person for the stay', 'Per person / stay']) {
+        expect(hotelModeOfLabel(s), HotelRateMode.perPersonStay, reason: s);
+      }
+      for (final s in ['Per room per night', 'Per room / night']) {
+        expect(hotelModeOfLabel(s), HotelRateMode.perRoomNight, reason: s);
+      }
+      for (final s in ['Total', 'Total for the stay', 'Total amount']) {
+        expect(hotelModeOfLabel(s), HotelRateMode.total, reason: s);
+      }
+      for (final s in ['Per room', 'Per night', 'Per adult / child / infant', '']) {
+        expect(hotelModeOfLabel(s), isNull, reason: s);
+      }
+    });
+
+    test('hotelModeOfInvoiceLine from a booking Priced fact and the tags',
+        () {
+      InvoiceItem priced(String p) => InvoiceItem(
+          title: 'Hotel · ZZ Test Hotel, Makkah',
+          unitPkr: 1,
+          details: [ItemDetail('Priced', p)]);
+      expect(hotelModeOfInvoiceLine(priced('2 rooms × 10 nights, per room per night')),
+          HotelRateMode.perRoomNight);
+      expect(
+          hotelModeOfInvoiceLine(
+              priced('60 persons × 10 nights, per person per night')),
+          HotelRateMode.perPerson);
+      expect(hotelModeOfInvoiceLine(priced('60 persons, per person')),
+          HotelRateMode.perPersonStay);
+      expect(hotelModeOfInvoiceLine(priced('2 rooms, per room')), isNull);
+      InvoiceItem titled(String tag) =>
+          InvoiceItem(title: 'Hotel · ZZ Test Hotel · 10 nights × 15 rooms · $tag', unitPkr: 1);
+      expect(hotelModeOfInvoiceLine(titled('(per person sharing)')),
+          HotelRateMode.perPerson);
+      expect(hotelModeOfInvoiceLine(titled('(per person for the stay)')),
+          HotelRateMode.perPersonStay);
+      expect(hotelModeOfInvoiceLine(titled('(total for the stay)')),
+          HotelRateMode.total);
+      expect(hotelModeOfInvoiceLine(titled('(per room per night)')),
+          HotelRateMode.perRoomNight);
+      // A booking total says so in its calculation.
+      const total = InvoiceItem(
+          title: 'Hotel · ZZ Test Hotel · 2 rooms × 10 nights · 4 guests',
+          unitPkr: 300000,
+          details: [
+            ItemDetail('Calculation',
+                'PKR 300,000 for the whole stay: 2 rooms × 10 nights'),
+          ]);
+      expect(hotelModeOfInvoiceLine(total), HotelRateMode.total);
+    });
+
+    test('roomsNeeded: how many rooms a party takes in a room type', () {
+      expect(roomsNeeded(60, 'Quad'), 15);
+      expect(roomsNeeded(7, 'Triple'), 3);
+      expect(roomsNeeded(5, 'Double'), 3);
+      expect(roomsNeeded(4, 'Twin'), 2);
+      expect(roomsNeeded(3, 'single'), 3);
+      expect(roomsNeeded(9, 'Quint'), 2);
+      expect(roomsNeeded(60, 'Deluxe'), isNull);
+      expect(roomsNeeded(60, ''), isNull);
+      expect(roomsNeeded(0, 'Quad'), isNull);
+    });
+
+    test('hotelStayFacts says a count the line does not state', () {
+      expect(hotelStayFacts(rooms: 15, nights: 10, persons: 60),
+          'Rooms 15 · Nights 10 · Persons 60');
+      expect(hotelStayFacts(rooms: 0, nights: 10, persons: 60),
+          'Rooms not stated (1 used) · Nights 10 · Persons 60');
+      expect(hotelStayFacts(rooms: 0, nights: 1, persons: 0),
+          'Rooms not stated (1 used) · Nights 1 · Persons not stated (1 used)');
+    });
+  });
+
   group('the Admin (Manager) role', () {
     const admin = StaffMember(
         email: 'manager@example.test',

@@ -399,9 +399,8 @@ List<ItemDetail> factsAtPrice(
       .where((d) => d.label == 'Rate basis')
       .map((d) => d.value)
       .firstOrNull;
-  final mode = HotelRateMode.values
-      .where((m) => m.label == basis)
-      .firstOrNull;
+  // The old stored label ("Per person") reads as per person per night.
+  final mode = basis == null ? null : hotelModeOfLabel(basis);
   final guestsFact = facts
       .where((d) => d.label == 'Guests')
       .map((d) => d.value)
@@ -425,12 +424,16 @@ List<ItemDetail> factsAtPrice(
   ];
 }
 
-/// How a hotel rate is entered (owner, 20 Dec): per person sharing,
-/// per room per night, or one total for the stay. All three are
-/// offered for selling and for costing; the calculation working
-/// always shows which one was used.
+/// How a hotel rate is entered (owner, 20 and 22 Dec): per person per
+/// night (sharing), per person for the whole stay, per room per
+/// night, or one total for the stay. All four are offered for selling
+/// and for costing; the calculation working always shows which one
+/// was used. [label] is what a form line stores in its "Rate basis"
+/// fact; lines stored before 22 Dec say "Per person" for the first
+/// one, which [hotelModeOfLabel] still reads.
 enum HotelRateMode {
-  perPerson('Per person'),
+  perPerson('Per person per night'),
+  perPersonStay('Per person for the stay'),
   perRoomNight('Per room per night'),
   total('Total');
 
@@ -439,35 +442,159 @@ enum HotelRateMode {
 }
 
 /// The hotel sum for [mode]: sharing multiplies per person × persons
-/// × nights; a room rate multiplies rate × rooms × nights; a total
-/// stands as entered.
+/// × nights; per person for the stay multiplies per person × persons;
+/// a room rate multiplies rate × rooms × nights; a total stands as
+/// entered.
 num hotelModeTotal(HotelRateMode mode, num rate,
         {required int persons, required int rooms, required int nights}) =>
     money2(switch (mode) {
       HotelRateMode.perPerson => rate * persons * nights,
+      HotelRateMode.perPersonStay => rate * persons,
       HotelRateMode.perRoomNight => rate * rooms * nights,
       HotelRateMode.total => rate,
     });
 
+String _roomsWord(int rooms) => '$rooms room${rooms == 1 ? '' : 's'}';
+String _nightsWord(int nights) => '$nights night${nights == 1 ? '' : 's'}';
+String _personsWord(int persons) =>
+    '$persons person${persons == 1 ? '' : 's'}';
+
+/// The sentence the customer checks, the vendor bill carries and the
+/// costing windows preview, in the mode the figure was entered. The
+/// factors the mode does not multiply by are said in brackets AFTER
+/// the sum (a per-person price still names the rooms), so the readers
+/// that recover a bill's working (`invoice_costs.dart`) keep matching
+/// on everything up to "= ". A count of 0 is left out of the brackets.
 String hotelModeCalculation(HotelRateMode mode, String currency, num rate,
     {required int persons, required int rooms, required int nights}) {
   final money = MoneyFormat();
   final total = hotelModeTotal(mode, rate,
       persons: persons, rooms: rooms, nights: nights);
+  String also(List<String> parts) =>
+      parts.isEmpty ? '' : ' (${parts.join(', ')})';
   return switch (mode) {
     HotelRateMode.perPerson =>
-      '$currency ${money.format(rate)} per person × $persons '
-          'person${persons == 1 ? '' : 's'} × $nights '
-          'night${nights == 1 ? '' : 's'} = $currency '
-          '${money.format(total)}',
+      '$currency ${money.format(rate)} per person × ${_personsWord(persons)} '
+          '× ${_nightsWord(nights)} = $currency ${money.format(total)}'
+          '${also([if (rooms > 0) _roomsWord(rooms)])}',
+    HotelRateMode.perPersonStay =>
+      '$currency ${money.format(rate)} per person for the stay × '
+          '${_personsWord(persons)} = $currency ${money.format(total)}'
+          '${also([
+            if (rooms > 0) _roomsWord(rooms),
+            if (nights > 0) _nightsWord(nights),
+          ])}',
     HotelRateMode.perRoomNight =>
       hotelCalculation(currency, rate, rooms, nights),
     HotelRateMode.total =>
       'Total for the stay: $currency ${money.format(total)} '
-          '($nights night${nights == 1 ? '' : 's'} × $rooms '
-          'room${rooms == 1 ? '' : 's'}'
-          '${persons > 0 ? ', $persons person${persons == 1 ? '' : 's'}' : ''})',
+          '(${_nightsWord(nights)}'
+          '${rooms > 0 ? ' × ${_roomsWord(rooms)}' : ''}'
+          '${persons > 0 ? ', ${_personsWord(persons)}' : ''})',
   };
+}
+
+/// The rate basis a label stands for: the four button labels, the
+/// stored labels (new and old), and the "/" shorthand of the buttons.
+/// Null for a basis the hotel ways do not have ("Per room", "Per
+/// night", "Per adult / child / infant").
+HotelRateMode? hotelModeOfLabel(String text) {
+  var t = text.trim().toLowerCase().replaceAll(' / ', ' per ');
+  t = t.replaceAll(RegExp(r'\s*\(sharing\)$'), '').trim();
+  return switch (t) {
+    'per person per night' ||
+    'per person' ||
+    'per person sharing' =>
+      HotelRateMode.perPerson,
+    'per person for the stay' ||
+    'per person per stay' =>
+      HotelRateMode.perPersonStay,
+    'per room per night' => HotelRateMode.perRoomNight,
+    'total' || 'total for the stay' || 'total amount' => HotelRateMode.total,
+    _ => null,
+  };
+}
+
+String? _factValue(InvoiceItem item, String label) {
+  for (final d in item.details) {
+    if (d.label == label && d.value.trim().isNotEmpty) return d.value.trim();
+  }
+  return null;
+}
+
+/// The basis a stored hotel line was priced in, read from whatever the
+/// line carries: its "Rate basis" fact (form lines, Service Rates
+/// lines, booking lines made after 22 Dec), a booking's "Priced" fact,
+/// a Service Rates "Rate" fact, the form's title tag, or a booking
+/// total's calculation. Null when the line does not say: the costing
+/// windows then open as they always did, per person per night.
+HotelRateMode? hotelModeOfInvoiceLine(InvoiceItem item) {
+  final basis = _factValue(item, 'Rate basis');
+  if (basis != null) {
+    final m = hotelModeOfLabel(basis);
+    if (m != null) return m;
+  }
+  final priced = _factValue(item, 'Priced')?.toLowerCase();
+  if (priced != null) {
+    if (priced.endsWith(', per room per night')) return HotelRateMode.perRoomNight;
+    if (priced.endsWith(', per person per night')) return HotelRateMode.perPerson;
+    if (priced.endsWith(', per person')) return HotelRateMode.perPersonStay;
+    return null;
+  }
+  final rate = _factValue(item, 'Rate')?.toLowerCase();
+  if (rate != null) {
+    if (rate.endsWith('(per room per night)')) return HotelRateMode.perRoomNight;
+    if (rate.endsWith('(per person per night)')) return HotelRateMode.perPerson;
+    if (rate.endsWith('(per person)')) return HotelRateMode.perPersonStay;
+  }
+  final title = item.title.toLowerCase();
+  if (title.contains('(per person sharing)') ||
+      title.contains('(per person per night)')) {
+    return HotelRateMode.perPerson;
+  }
+  if (title.contains('(per person for the stay)')) {
+    return HotelRateMode.perPersonStay;
+  }
+  if (title.contains('(total for the stay)')) return HotelRateMode.total;
+  if (title.contains('(per room per night)')) return HotelRateMode.perRoomNight;
+  final calc = _factValue(item, 'Calculation') ?? '';
+  if (RegExp(r'^[A-Z]{3} [\d,.]+ for the whole stay').hasMatch(calc)) {
+    return HotelRateMode.total;
+  }
+  return null;
+}
+
+/// The rooms, nights and persons of a hotel line as every costing
+/// surface says them: `Rooms 15 · Nights 10 · Persons 60`. A count the
+/// line does not state is said so, with the 1 the sums use instead.
+String hotelStayFacts(
+        {required int rooms, required int nights, required int persons}) =>
+    [
+      rooms > 0 ? 'Rooms $rooms' : 'Rooms not stated (1 used)',
+      'Nights ${nights < 1 ? 1 : nights}',
+      persons > 0 ? 'Persons $persons' : 'Persons not stated (1 used)',
+    ].join(' · ');
+
+/// Rooms a party needs in rooms of [roomType], or null when the type
+/// says nothing about how many people share one (then the clerk is
+/// asked). 60 in Quad › 15; 7 in Triple › 3; 5 in Double › 3; 60 in
+/// "Deluxe" › null. A suggestion only: nothing writes it by itself.
+int? roomsNeeded(int persons, String roomType) {
+  if (persons < 1) return null;
+  final t = roomType.trim().toLowerCase();
+  final occupancy = t.startsWith('sing')
+      ? 1
+      : t.startsWith('doub') || t.startsWith('twin')
+          ? 2
+          : t.startsWith('trip')
+              ? 3
+              : t.startsWith('quad')
+                  ? 4
+                  : t.startsWith('quin')
+                      ? 5
+                      : 0;
+  if (occupancy == 0) return null;
+  return (persons + occupancy - 1) ~/ occupancy;
 }
 
 /// A hotel line priced by [mode]. [ratePerNightPkr] is the entered
@@ -535,12 +662,14 @@ InvoiceItem hotelLine({
       '${serviceDate(checkIn)} › ${serviceDate(checkOut)}',
       '$nights night${nights == 1 ? '' : 's'} × $r room${r == 1 ? '' : 's'}',
       if (mode == HotelRateMode.perPerson) '(per person sharing)',
+      if (mode == HotelRateMode.perPersonStay) '(per person for the stay)',
       if (mode == HotelRateMode.total) '(total for the stay)',
     ]),
     // qty × unit is the line total in every mode: person-nights,
-    // room-nights, or one stay.
+    // persons, room-nights, or one stay.
     qty: switch (mode) {
       HotelRateMode.perPerson => (persons < 1 ? 1 : persons) * nights,
+      HotelRateMode.perPersonStay => persons < 1 ? 1 : persons,
       HotelRateMode.perRoomNight => nights * r,
       HotelRateMode.total => 1,
     },
@@ -674,15 +803,42 @@ int _factCount(InvoiceItem item, String label) {
   return 0;
 }
 
+/// The first `N room(s)` or `N night(s)` phrase in the line's words
+/// (its Rate, Calculation and Priced facts, then its title), or 0. The
+/// number must come first, so "Room type: Quad" never counts.
+int _countInWords(InvoiceItem item, String noun) {
+  final re = RegExp('(\\d+)\\s*$noun\\b', caseSensitive: false);
+  for (final text in [
+    for (final label in const ['Rate', 'Calculation', 'Priced'])
+      _factValue(item, label) ?? '',
+    item.title,
+  ]) {
+    final m = re.firstMatch(text);
+    if (m != null) {
+      final n = int.parse(m.group(1)!);
+      if (n > 0) return n;
+    }
+  }
+  return 0;
+}
+
+/// Rooms a hotel line states: its Rooms fact, else a `N rooms` phrase
+/// in its words (a Service Rates line says `SAR 350 × 2 rooms × 6
+/// nights`; a hand-typed line may say `2 rooms`); 0 when nowhere.
+int roomsStatedOnInvoiceLine(InvoiceItem item) {
+  final n = _factCount(item, 'Rooms');
+  return n > 0 ? n : _countInWords(item, 'rooms?');
+}
+
 /// Rooms a hotel line is for (1 when not stated).
 int roomsOnInvoiceLine(InvoiceItem item) {
-  final n = _factCount(item, 'Rooms');
+  final n = roomsStatedOnInvoiceLine(item);
   return n < 1 ? 1 : n;
 }
 
 /// Nights a hotel line is for: its Nights, else the days between its
-/// Check-in and Check-out (a Posting Center line writes only those);
-/// 1 when neither is stated.
+/// Check-in and Check-out (a Posting Center line writes only those),
+/// else a `N nights` phrase in its words; 1 when none is stated.
 int nightsOnInvoiceLine(InvoiceItem item) {
   final n = _factCount(item, 'Nights');
   if (n > 0) return n;
@@ -699,7 +855,10 @@ int nightsOnInvoiceLine(InvoiceItem item) {
   }
 
   final from = day('Check-in'), to = day('Check-out');
-  if (from == null || to == null) return 1;
+  if (from == null || to == null) {
+    final said = _countInWords(item, 'nights?');
+    return said < 1 ? 1 : said;
+  }
   final days = to.difference(from).inDays;
   return days < 1 ? 1 : days;
 }
@@ -886,8 +1045,8 @@ String perPersonCalculation(InvoiceItem item,
       .where((d) => d.label == 'Rate basis')
       .map((d) => d.value)
       .firstOrNull;
-  final hotelMode =
-      HotelRateMode.values.where((m) => m.label == basis).firstOrNull;
+  // The old stored label ("Per person") reads as per person per night.
+  final hotelMode = basis == null ? null : hotelModeOfLabel(basis);
   if (hotelMode != null && hotelMode != HotelRateMode.perRoomNight) {
     int fact(String label) =>
         int.tryParse(item.details
