@@ -11,6 +11,7 @@ import 'package:mavensfly/data/invoice_allocation.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
 
 import 'console_windows.dart';
@@ -51,6 +52,28 @@ void moreOnAccount(List<(int, num)> vouchers) {
       ...onAccount(amountPkr: a).toMap(),
       'refNo': 'MF-VCH-26122$i-00000$i',
     };
+  }
+}
+
+/// The real repository on a slow line: Allocate takes 400 ms to answer, so
+/// a second press in that time reaches the window before the first answer
+/// does. On the in-memory database alone the answer came back before the
+/// second press, and a window without its guard still passed.
+class _Slow extends AdminRepo {
+  _Slow(super.me);
+
+  @override
+  Future<void> allocateExcessAmount({
+    required FinTxn txn,
+    required InvoiceDoc invoice,
+    required num amountPkr,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    return super.allocateExcessAmount(
+      txn: txn,
+      invoice: invoice,
+      amountPkr: amountPkr,
+    );
   }
 }
 
@@ -107,13 +130,14 @@ void main() {
     required Future<void> Function() before,
     required Future<void> Function() body,
     Widget child = const VouchersScreen(),
+    AdminRepo? writer,
   }) async {
     windowSize(t, size);
     await FakeServer({
       '/admin/books': {'approvalLimitPkr': 100000000, 'canApprove': true},
     }).run(() async {
       await t.runAsync(before);
-      await t.pumpWidget(consoleWindows(child));
+      await t.pumpWidget(consoleWindows(child, writer: writer));
       await settle(t);
       await body();
       await t.pump(const Duration(seconds: 11));
@@ -303,13 +327,14 @@ void main() {
   for (final apart in [false, true]) {
     testWidgets(
       'phone: Allocate pressed twice ${apart ? 'one frame apart' : 'in the same moment'} '
-      'applies the money once',
+      'on a slow line applies the money once',
       (t) async {
         late String id;
         await onBooks(
           t,
           phone,
           child: opener(() => id),
+          writer: _Slow(manager),
           before: () async {
             id = await stepsOneToFour();
             moreOnAccount([(2, 60000)]);

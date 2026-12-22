@@ -1992,23 +1992,25 @@ class _InvoiceDetailDialogState
   Future<void> _cancelInvoice(
       BuildContext context, InvoiceDoc doc, AdminRepo repo) async {
     if (_busy) return;
+    final refundable = doc.paidPkr > 0;
+    final ok = await confirmDialog(context,
+        title: 'Cancel ${doc.number}?',
+        // The accounts named here must be the accounts the
+        // posting actually uses. This said "Sales Refunds →
+        // Cash" long after the entry stopped touching Sales
+        // Refunds: debiting it as well as voiding the sale
+        // voucher would reverse the revenue TWICE, so the
+        // refund debits the RECEIVABLE instead. An accountant
+        // reading the old wording went looking for a Sales
+        // Refunds line that does not exist, and came away
+        // with the wrong idea of what a cancellation does.
+        message: cancelQuestionText(doc),
+        confirmLabel: 'Cancel invoice');
+    if (!ok || !context.mounted) return;
+    // Off, and "Cancelling…", from the answer on: nothing is cancelling
+    // while the question stands (as Delete does it).
     setState(() => _cancelling = true);
     try {
-      final refundable = doc.paidPkr > 0;
-      final ok = await confirmDialog(context,
-          title: 'Cancel ${doc.number}?',
-          // The accounts named here must be the accounts the
-          // posting actually uses. This said "Sales Refunds →
-          // Cash" long after the entry stopped touching Sales
-          // Refunds: debiting it as well as voiding the sale
-          // voucher would reverse the revenue TWICE, so the
-          // refund debits the RECEIVABLE instead. An accountant
-          // reading the old wording went looking for a Sales
-          // Refunds line that does not exist, and came away
-          // with the wrong idea of what a cancellation does.
-          message: cancelQuestionText(doc),
-          confirmLabel: 'Cancel invoice');
-      if (!ok || !context.mounted) return;
       if (refundable) {
         final Books books;
         try {

@@ -2410,13 +2410,25 @@ class _VoidEntryButton extends ConsumerStatefulWidget {
 class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
   bool _busy = false;
 
+  /// True from the answer to the question until the write comes back:
+  /// only then does the button read "Voiding…"; nothing is voiding while
+  /// the question stands.
+  bool _working = false;
+
   Future<void> _void() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _setVoucherVoided(context, ref, widget.txn, true);
+      await _setVoucherVoided(context, ref, widget.txn, true, working: () {
+        if (mounted) setState(() => _working = true);
+      });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _working = false;
+        });
+      }
     }
   }
 
@@ -2424,7 +2436,7 @@ class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
   Widget build(BuildContext context) => TextButton.icon(
         key: const ValueKey('voucher-detail-void'),
         icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-        label: Text(_busy ? 'Voiding…' : 'Void entry',
+        label: Text(_working ? 'Voiding…' : 'Void entry',
             style: TextStyle(color: cc.error)),
         onPressed: _busy ? null : _void,
       );
@@ -2437,18 +2449,21 @@ class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
 /// in Journal Clearing and the books out of balance. True when the
 /// write landed.
 Future<bool> _setVoucherVoided(
-    BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+    BuildContext context, WidgetRef ref, FinTxn t, bool voided,
+    {void Function()? working}) async {
   if (costBillRef(t) != null) {
     return setCostEntryVoided(context, ref, t, voided);
   }
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return false;
   if (rows == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read the other lines of ${t.refNo}. A '
-            'journal is ${voided ? 'voided' : 'un-voided'} as a whole, '
-            'never one line. Try again in a moment.')));
+    // Inside the voucher's window the words come on top of it; on the
+    // register they are the red bar, readable at night too.
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is '
+        '${voided ? 'voided' : 'un-voided'} as a whole, never one line. Try '
+        'again in a moment.');
     return false;
   }
   var targets = [
@@ -2481,6 +2496,8 @@ Future<bool> _setVoucherVoided(
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
   if (!ok || !context.mounted) return false;
+  // Answered: the button that asked may say it is working now.
+  working?.call();
   final said = 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}';
   if (!several) {
     return runGuarded(
@@ -2706,9 +2723,11 @@ Future<bool> _editVoucherEntry(
                         if (context.mounted) Navigator.pop(context);
                       } catch (e) {
                         if (context.mounted) {
+                          // A denial or a lost connection in plain words,
+                          // never the database's own text.
                           say(e is StateError
                               ? e.message
-                              : 'Could not save: $e');
+                              : 'Could not save: ${failureText(e)}');
                         }
                       }
                     },

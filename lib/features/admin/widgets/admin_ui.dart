@@ -1230,9 +1230,11 @@ Future<bool> runGuarded(
     if (context.mounted && inWindow(context)) {
       await showFailure(context, words);
     } else {
-      // On a page the bar keeps its words.
-      to()?.showSnackBar(
-          failureBar('Failed: $words', duration: failureTime(e)));
+      // On a page the bar keeps its words. A denial is said as it is, as
+      // it always was: its sentence already says what did not happen.
+      final denial = '$e'.contains('permission-denied');
+      to()?.showSnackBar(failureBar(denial ? words : 'Failed: $words',
+          duration: failureTime(e)));
     }
     return false;
   }
