@@ -1024,11 +1024,13 @@ class AdminPanel extends StatelessWidget {
 /// primaries in the region. API and return value unchanged.
 ///
 /// [maxWidth] keeps a [message] of several sentences from making the
-/// dialog as wide as the screen.
+/// dialog as wide as the screen. [cancelLabel] is the first button: where
+/// the question is asked by a Cancel button, "Cancel" would be two things.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
     String confirmLabel = 'Delete',
+    String cancelLabel = 'Cancel',
     bool destructive = true,
     double maxWidth = double.infinity}) async {
   final ok = await showDialog<bool>(
@@ -1062,7 +1064,7 @@ Future<bool> confirmDialog(BuildContext context,
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+            child: Text(cancelLabel)),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
@@ -1102,17 +1104,29 @@ Future<void> showRefusal(BuildContext context,
       ),
     );
 
+/// What a denial by the database means to the person.
+const deniedWords = 'Your account does not have permission for this action. '
+    'Ask an admin to grant it under User Management.';
+
 /// What went wrong, as the operator reads it: a denial by the database as
 /// what to do about it, a refusal in its own words without Dart's "Bad
-/// state: " before it, and anything else as it came.
-String failureText(Object e, {String? denied}) =>
-    e.toString().contains('permission-denied')
-        ? denied ??
-            'Your account does not have permission for this action. '
-                'Ask an admin to grant it under User Management.'
-        : e is StateError
-            ? e.message
-            : '$e';
+/// state: " before it, a lost connection in plain words, and anything else
+/// as it came. The database's own text ("[cloud_firestore/…]") never
+/// reaches a window.
+String failureText(Object e, {String? denied}) {
+  final raw = e.toString();
+  if (raw.contains('permission-denied')) return denied ?? deniedWords;
+  if (e is StateError) return e.message;
+  if (e is TimeoutException ||
+      raw.contains('unavailable') ||
+      raw.contains('deadline-exceeded') ||
+      raw.contains('SocketException') ||
+      raw.contains('Failed host lookup')) {
+    return 'The connection failed. Check the connection, then look whether '
+        'the change went through before trying again.';
+  }
+  return raw;
+}
 
 /// How long a failure stays on the screen: a refusal says what to do next,
 /// and it takes time to read.

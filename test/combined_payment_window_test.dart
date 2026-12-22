@@ -189,9 +189,9 @@ void main() {
         expect(inv(first).status, 'paid');
         expect(
             words(t, 'entry-shell-error'),
-            'Rs 50,000 is posted on $kInv. Rs 60,000 is not posted yet: the '
-            'connection failed at $_second. Press Post payment again; what '
-            'is posted is not posted twice.');
+            'Rs 50,000 is posted on $kInv. Rs 60,000 is not posted: the '
+            'connection failed at $_second. Press Post payment again to post '
+            'only what is not posted yet.');
         final painted = t.renderObject<RenderParagraph>(find.descendant(
             of: key('entry-shell-error'), matching: find.byType(RichText)));
         expect(painted.didExceedMaxLines, isFalse);
@@ -239,17 +239,25 @@ void main() {
     });
   }
 
-  testWidgets('it fails at the first invoice: nothing is posted, and the '
-      'same button posts all of it', (t) async {
+  testWidgets('it fails at the first invoice: nothing is posted, the form '
+      'stays with the reason, and the same payment posts all of it',
+      (t) async {
     await onTheseBooks(t, _phone, () async {
       await type(t, '110000');
       connectionFailsAt(first, kInv);
       await post(t);
       expect(bank(), 250000);
+      // Nothing is in the ledger, so the window is not half posted: the
+      // form stays as it was typed, and says why.
       expect(find.text('Gill Travel  ·  0 of 2 invoices posted'),
-          findsOneWidget);
+          findsNothing);
+      expect(key('combined-amount'), findsOneWidget);
+      expect(
+          words(t, 'entry-shell-error'),
+          'Nothing was posted. The connection failed. Check the connection '
+          'and press Post payment again.');
       store.writeFails = null;
-      await press(t, key('combined-post'));
+      await post(t);
       expect(bank(), 360000);
       expect((inv(first).paidPkr, inv(second).paidPkr), (300000, 60000));
     });
@@ -268,8 +276,14 @@ void main() {
           paidAt: DateTime(2026, 12, 21)));
       await press(t, key('combined-confirm'));
       expect(bank(), 250000);
-      expect(words(t, 'entry-shell-error'),
-          paidMovedText(kInv, 250000, 270000, combined: true));
+      // The refusal's own words, with the way for this window, which
+      // stayed open with everything typed.
+      expect(
+          words(t, 'entry-shell-error'),
+          'Paid on $kInv changed after the payment window was opened '
+          '(Rs 250,000 then, Rs 270,000 now), for example by Excess Amount, '
+          'Take off or another payment. Nothing was posted this time. Press '
+          'Share again, then Post payment.');
       expect(key('combined-amount'), findsOneWidget);
       // The list has moved on: the first invoice owes Rs 30,000 now.
       await press(t, key('combined-respread'));

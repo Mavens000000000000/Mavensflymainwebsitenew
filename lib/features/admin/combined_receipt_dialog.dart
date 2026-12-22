@@ -21,10 +21,12 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/safeguards_api.dart' show monthKey, monthName;
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
+import 'excess_allocation_dialog.dart' show booksFetchProvider;
 import 'widgets/admin_responsive.dart';
-import 'widgets/admin_ui.dart' show confirmDialog, failureText;
+import 'widgets/admin_ui.dart' show confirmDialog, deniedWords, failureText, rs;
 import 'widgets/entry_shell.dart';
 import 'widgets/fx_convert.dart';
 
@@ -93,6 +95,77 @@ String _day(DateTime? d) =>
     d == null ? '' : '${d.day} ${_months[d.month - 1]} ${d.year}';
 num _pkr(String v) => parseAmount(v) ?? 0;
 
+/// `a`, `a and b`, `a, b and c`.
+String _list(List<String> parts) => parts.length < 2
+    ? parts.join()
+    : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+String _capital(String s) =>
+    s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// The reason a posting gives, without the steps it adds for a payment on
+/// one invoice ("close this window … record the payment once more"): this
+/// window says its own, and those would have the money posted twice.
+///
+/// A posting that stopped half-way says "… is not posted yet: <why>. Press
+/// Post payment again …"; the why is taken out of it. Anything else is the
+/// refusal as it came, without its closing "Nothing was posted."
+String combinedReasonText(Object e) {
+  var words = failureText(e);
+  if (e is CombinedPaymentStopped) {
+    final why = RegExp(r'not posted yet: (.*?)\. Press Post payment again')
+        .firstMatch(words);
+    return why?.group(1) ?? words;
+  }
+  for (final tail in [
+    ' Close this window, open the invoice again and record the payment '
+        'once more.',
+    ' Nothing was posted.',
+  ]) {
+    if (words.endsWith(tail)) {
+      words = words.substring(0, words.length - tail.length);
+    }
+  }
+  return words.endsWith('.') ? words.substring(0, words.length - 1) : words;
+}
+
+/// What the window says when some shares are in the ledger and one stopped:
+/// `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted: <reason>.
+/// Press Post payment again to post only what is not posted yet.`
+String stoppedHalfWayText(
+    {required List<InvoiceDoc> posted,
+    required List<({InvoiceDoc invoice, num amountPkr})> shares,
+    required String reason}) {
+  final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
+  final total = shares.fold<num>(0, (s, x) => s + x.amountPkr);
+  return '${rs(done)} is posted on '
+      '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')}. '
+      '${rs(money2(total - done))} is not posted: $reason. Press Post '
+      'payment again to post only what is not posted yet.';
+}
+
+/// What the window says when the second press could not post the rest
+/// either: `Nothing was posted this time. Rs 50,000 stays posted on
+/// MF-INV-…0001. Rs 60,000 for MF-INV-…0002 was not posted: <reason>.
+/// Record only that Rs 60,000 later.`
+String nothingThisTimeText(
+    {required List<InvoiceDoc> posted,
+    required List<({InvoiceDoc invoice, num amountPkr})> shares,
+    required String reason}) {
+  final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
+  final numbers = {for (final r in posted) r.relatedNumber};
+  final left = [
+    for (final s in shares)
+      if (!numbers.contains(s.invoice.number)) s,
+  ];
+  final leftPkr = money2(left.fold<num>(0, (a, s) => a + s.amountPkr));
+  return 'Nothing was posted this time. ${rs(done)} stays posted on '
+      '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')}. '
+      '${_list([for (final s in left) '${rs(s.amountPkr)} for ${s.invoice.number}'])} '
+      '${left.length == 1 ? 'was' : 'were'} not posted: $reason. Record only '
+      'that ${rs(leftPkr)} later.';
+}
+
 /// One payment as it was asked for.
 typedef _Payment = ({
   String group,
@@ -143,9 +216,14 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
 
   /// A payment that stopped half-way, and the receipts of the shares that
   /// are in the ledger. The window then holds this payment and nothing else
-  /// until all of it is posted.
+  /// until all of it is posted. A payment with nothing in the ledger is
+  /// not held: its form stays, so the date or the amount can be changed.
   _Payment? _halfPosted;
   List<InvoiceDoc> _posted = const [];
+
+  /// The rest was refused on a later press: its shares are not posted, and
+  /// not "yet".
+  bool _refused = false;
 
   @override
   void initState() {
@@ -272,6 +350,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   }
 
   Future<void> _send(_Payment p) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = '';
@@ -304,16 +383,72 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                 printInvoicePdf(combinedReceiptDoc(p.group, receipts))),
       ));
     } catch (e) {
+      final words = await _notPostedWords(p, e);
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = failureText(e);
-        if (e is CombinedPaymentStopped) {
+        _error = words;
+        if (e is CombinedPaymentStopped && e.posted.isNotEmpty) {
           _halfPosted = p;
           _posted = e.posted;
+        } else if (_halfPosted != null) {
+          _refused = true;
         }
       });
     }
+  }
+
+  /// Why the payment, or the rest of it, is not in the ledger: with what is
+  /// posted and what is not when it stopped half-way, else the reason
+  /// alone, since the form keeps everything typed.
+  Future<String> _notPostedWords(_Payment p, Object e) async {
+    final reason = combinedReasonText(e);
+    if (e is CombinedPaymentStopped && e.posted.isNotEmpty) {
+      return stoppedHalfWayText(
+          posted: e.posted, shares: p.shares, reason: reason);
+    }
+    if (_halfPosted != null) {
+      return nothingThisTimeText(
+          posted: _posted, shares: p.shares, reason: reason);
+    }
+    return _refusedWords(p, reason, e);
+  }
+
+  /// Nothing was posted and the form is kept: the reason in plain words. A
+  /// refusal that came in words keeps them; the way it names for a window
+  /// that closed becomes the way for this one, which stayed open. A denial
+  /// by the database on a day of a closed month is the closed month, not a
+  /// missing permission.
+  Future<String> _refusedWords(_Payment p, String reason, Object e) async {
+    if (e is! CombinedPaymentStopped) {
+      var words = failureText(e);
+      const oldWay = ' Close this window, open it again and post only what '
+          'is not posted yet.';
+      if (words.endsWith(oldWay)) {
+        words = '${words.substring(0, words.length - oldWay.length)} Press '
+            'Share again, then Post payment.';
+      }
+      return words.toLowerCase().contains('nothing was posted')
+          ? words
+          : 'Nothing was posted. $words';
+    }
+    if (reason.startsWith('the database refused it')) {
+      try {
+        final books = await ref.read(booksFetchProvider)();
+        if (books.isClosed(p.paidAt)) {
+          return 'Nothing was posted. ${monthName(monthKey(p.paidAt))} is '
+              'closed. Ask the CEO to reopen the month.';
+        }
+      } catch (_) {
+        // The lock could not be read: the denial is said as a denial.
+      }
+      return 'Nothing was posted. $deniedWords';
+    }
+    if (reason.startsWith('the connection failed')) {
+      return 'Nothing was posted. The connection failed. Check the '
+          'connection and press Post payment again.';
+    }
+    return 'Nothing was posted. ${_capital(reason)}.';
   }
 
   static String _invoices(int n) => '$n invoice${n == 1 ? '' : 's'}';
@@ -379,7 +514,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                           Text(
                               posted.contains(invoice.number)
                                   ? 'Posted'
-                                  : 'Not posted yet',
+                                  : _refused
+                                      ? 'Not posted'
+                                      : 'Not posted yet',
                               style: AppType.bodySmall(
                                   color: posted.contains(invoice.number)
                                       ? cc.success
@@ -398,10 +535,12 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   /// Closing the window of a half-posted payment: the rest of it is then
   /// for somebody to record by hand, so it says how much that is.
   Future<void> _leave(_Payment p) async {
+    // Asked by the Cancel button: its first button cannot say Cancel too.
     final sure = await confirmDialog(context,
         title: 'Close before all of it is posted?',
         message: leaveHalfPostedText(
             group: p.group, posted: _posted, receivedPkr: p.amountPkr),
+        cancelLabel: 'Stay here',
         confirmLabel: 'Close window',
         maxWidth: 420);
     if (sure && mounted) Navigator.pop(context);
