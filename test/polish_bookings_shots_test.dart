@@ -67,6 +67,7 @@ import 'package:mavensfly/features/admin/widgets/missing_travel_dates_alert.dart
 
 import 'support/console_look.dart';
 import 'support/fake_ops_writer.dart';
+import 'support/made_up_days.dart';
 import 'support/ops_sample_days.dart';
 import 'support/test_output.dart';
 
@@ -156,17 +157,9 @@ void _watch() {
 
 /// Records what the screen threw since the last call and clears it, so
 /// the test goes on to the picture and the next dialog.
-/// [fixedOnMerge] names files whose errors are left out, because the
-/// fix is already on the merged branch and not on this one; each use
-/// says which commit.
-void _clean(WidgetTester t, String where,
-    {List<String> fixedOnMerge = const []}) {
-  final mine = [
-    for (final e in _errors)
-      if (!fixedOnMerge.any(e.contains)) e,
-  ];
-  if (mine.isNotEmpty) {
-    _found.add('$where: ${mine.length} error(s), first: ${mine.first}');
+void _clean(WidgetTester t, String where) {
+  if (_errors.isNotEmpty) {
+    _found.add('$where: ${_errors.length} error(s), first: ${_errors.first}');
   }
   _errors.clear();
   t.takeException();
@@ -240,8 +233,8 @@ Future<void> _openDialog(WidgetTester t) async {
 
 // ── Invented bookings ─────────────────────────────────────────────────
 
-/// 22 Dec 2026, 12:00 in Lahore.
-final _now = DateTime.utc(2026, 12, 22, 7);
+/// The clock the screens read: every booking below is dated from it.
+final _now = runClock.toUtc();
 
 const _sales = StaffMember(
   email: 'sales.desk@example.test',
@@ -354,8 +347,8 @@ const _pilgrims = [
   Pilgrim(name: 'ZZ Bilal Test', passportNumber: 'ZZ0000003'),
 ];
 
-const _changes = [
-  TicketChange(
+final _changes = [
+  const TicketChange(
       id: 'r1',
       kind: TicketChangeKind.refund,
       passenger: 'ZZ Ahmed Test',
@@ -369,8 +362,8 @@ const _changes = [
       farePkr: 12000,
       airlinePenaltyPkr: 15000,
       ourChargePkr: 3000,
-      newDate: '2027-01-15',
-      settledAt: '2026-12-20T10:00:00.000Z',
+      newDate: madeUpDate(24),
+      settledAt: madeUpStamp(-2, 10),
       settledBy: 'sales.desk@example.test'),
 ];
 
@@ -407,15 +400,18 @@ ConfirmedBooking _bk(
     ).rollUp(now: _now);
 
 DateTime _d(int days, [int hour = 5]) =>
-    DateTime.utc(2026, 12, 22 + days, hour);
+    DateTime.utc(_now.year, _now.month, _now.day + days, hour);
 
 /// The full Umrah group: every kind of line, travellers, a ticket
-/// limit tomorrow, a refund waiting, a long note.
+/// limit within the day, a refund waiting, a long note.
 final _umrah = _bk(
   'MF-BKG-261213-123001',
   'ZZ Noor Travels',
   [
-    _flight('c1', at: _d(12, 20), limit: _d(1, 12), pnr: 'ZZPNR1'),
+    _flight('c1',
+        at: _d(12, 20),
+        limit: _now.add(const Duration(hours: 20)),
+        pnr: 'ZZPNR1'),
     _hotel('c2', from: _d(13), to: _d(18)),
     _hotel('c3',
         from: _d(18),
@@ -439,7 +435,12 @@ final _umrah = _bk(
 final _bookings = <ConfirmedBooking>[
   _umrah,
   _bk('MF-BKG-261215-123002', 'ZZ Ahmed Test',
-      [_flight('c1', at: _d(3, 9), limit: _d(-1, 18), pnr: 'ZZPNR2')],
+      [
+        _flight('c1',
+            at: _d(3, 9),
+            limit: _now.subtract(const Duration(hours: 13)),
+            pnr: 'ZZPNR2'),
+      ],
       invoice: 'MF-INV-261215-0008'),
   _bk('MF-BKG-261216-123003', 'ZZ Sara Test',
       [_visa('c1'), _hotel('c2', from: _d(20), to: _d(24))]),
@@ -635,22 +636,22 @@ Map<String, dynamic> _visaRow(String id, String name, String status,
         {int? remaining,
         String remainingText = '',
         bool posted = true,
-        String departure = '2026-12-10',
-        String ret = '2026-12-30'}) =>
+        String? departure,
+        String? ret}) =>
     {
       'id': id,
       'posted': posted,
       'ref': 'MF-PST-$id',
       'invoice': 'MF-INV-$id',
-      'postedAt': '2026-12-01T05:00:00.000Z',
+      'postedAt': madeUpStamp(-21),
       'postedBy': 'ZZ Accounts',
       'agentId': 'AG1',
       'agentName': 'ZZ Noor Travels',
       'name': name,
       'passportNumber': 'ZZ000000$id',
       'visaType': 'Umrah',
-      'departure': departure,
-      'return': ret,
+      'departure': departure ?? madeUpDate(-12),
+      'return': ret ?? madeUpDate(8),
       'plannedDays': 20,
       'remainingDays': remaining,
       'remaining': remainingText,
@@ -676,8 +677,8 @@ class _VisaTravelApi implements VisaTravelApi {
               '4', 'ZZ Omar Test', 'reversed', 'Posting Reversed',
               posted: false)),
         ],
-        today: '2026-12-22',
-        generatedAt: '2026-12-22T05:00:00.000Z',
+        today: madeUpDate(0),
+        generatedAt: madeUpStamp(0),
         canEdit: true,
         canSeePosting: true,
       );
@@ -731,13 +732,13 @@ final _groupTickets = [
       sellingPrice: 172000,
       status: 'filling',
       notes: 'Group fare, names by 28 Dec.',
-      segments: const [
+      segments: [
         FlightSegment(
             airline: 'Saudia',
             flightNo: 'SV 723',
             fromCity: 'Lahore',
             toCity: 'Jeddah',
-            departDate: '2027-01-05',
+            departDate: madeUpDate(14),
             departTime: '20:30',
             arriveTime: '23:55'),
         FlightSegment(
@@ -745,7 +746,7 @@ final _groupTickets = [
             flightNo: 'SV 722',
             fromCity: 'Madinah',
             toCity: 'Lahore',
-            departDate: '2027-01-19',
+            departDate: madeUpDate(28),
             departTime: '02:10',
             arriveTime: '09:40'),
       ],
@@ -759,13 +760,13 @@ final _groupTickets = [
       costPrice: 90000,
       sellingPrice: 98000,
       status: 'soldOut',
-      segments: const [
+      segments: [
         FlightSegment(
             airline: 'PIA',
             flightNo: 'PK 759',
             fromCity: 'Islamabad',
             toCity: 'Jeddah',
-            departDate: '2027-02-02',
+            departDate: madeUpDate(42),
             departTime: '09:00',
             arriveTime: '12:30'),
       ],
@@ -777,7 +778,7 @@ Future<TravellerTimeline> _timeline(String key) async => (
       passportNumber: 'ZZ0000001',
       now: [
         (
-          at: '2026-12-20',
+          at: madeUpDate(-2),
           kind: 'visa',
           title: 'Visa issued',
           detail: 'Umrah, 20 days planned'
@@ -786,19 +787,19 @@ Future<TravellerTimeline> _timeline(String key) async => (
       ],
       events: [
         (
-          at: '2026-12-14T08:00:00Z',
+          at: madeUpStamp(-8, 8),
           kind: 'import',
           title: 'Imported from the agent sheet',
           detail: 'visas-dec.xlsx, line 4'
         ),
         (
-          at: '2026-12-14T11:30:00Z',
+          at: madeUpStamp(-8, 11),
           kind: 'invoice',
           title: 'Invoiced to ZZ Noor Travels',
           detail: 'MF-INV-261214-0007 · Rs 45,000'
         ),
         (
-          at: '2026-12-18T09:00:00Z',
+          at: madeUpStamp(-4, 9),
           kind: 'payment',
           title: 'Paid in part',
           detail: 'Rs 30,000 received, Rs 15,000 open'
@@ -861,9 +862,9 @@ void main() {
         expect(find.textContaining('ZZ Noor Travels'), findsWidgets);
         // What needs doing is read in full: three lines on a phone,
         // two on a laptop, and the whole of it on hover.
-        final needs = find.textContaining('Ticketing time limit');
-        expect(needs, findsWidgets);
-        expect(_cut(needs), isFalse, reason: 'needs doing cut at $w');
+        final one = find.text('Ticketing time limit PASSED');
+        expect(one, findsOneWidget);
+        expect(_cut(one), isFalse, reason: 'needs doing cut at $w');
         // The hover carries the whole list only where there is a list:
         // the group with several problems has one, the single PASSED
         // limit does not.
@@ -873,8 +874,7 @@ void main() {
             findsWidgets);
         expect(
             find.byWidgetPredicate((x) =>
-                x is Tooltip &&
-                (x.message ?? '').startsWith('Ticketing time limit')),
+                x is Tooltip && x.message == 'Ticketing time limit PASSED'),
             findsNothing);
         expect(_cut(find.text('CONFIRMED')), isFalse,
             reason: 'status pill cut at $w');
@@ -952,10 +952,7 @@ void main() {
             overrides: _crmOverrides(me: opsOwner)));
         await _openDialog(t);
         await _shot(t, 'booking-detail-owner', w);
-        // The COSTING header's own fix (booking_costing.dart, a Wrap)
-        // is area 4's, already on the merged branch.
-        _clean(t, 'booking-detail-owner $w',
-            fixedOnMerge: const ['booking_costing.dart']);
+        _clean(t, 'booking-detail-owner $w');
         _expectClose('booking-detail-owner $w');
         final sentence = find.textContaining('No invoice raised yet');
         expect(sentence, findsOneWidget);
@@ -978,11 +975,7 @@ void main() {
             overrides: _crmOverrides()));
         await _openDialog(t);
         await _shot(t, 'booking-quick-add', w);
-        // The service form's Class dropdown (booking_service_form.dart,
-        // 1.3 px at 360) is `isExpanded` on the merged branch (5dfb101),
-        // not on this one.
-        _clean(t, 'booking-quick-add $w',
-            fixedOnMerge: const ['booking_service_form.dart']);
+        _clean(t, 'booking-quick-add $w');
         _expectClose('booking-quick-add $w');
         expect(find.byTooltip('Close'), findsOneWidget);
         expect(_cut(find.text('B2C · Customer')), isFalse,
