@@ -104,6 +104,11 @@ void main() {
         visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
       ], before: (s) => s.manual['visa'] = [held]);
       expect(t.takeException(), isNull);
+      // One line until it is pressed.
+      expect(t.getSize(_key('posting-sync-alert')).height, lessThan(50));
+      expect(find.text('1 came back · 1 put back · 1 for Accounts'),
+          findsOneWidget);
+      await _tap(t, 'posting-sync-alert');
       expect(t.getSize(_key('posting-sync-alert')).height, lessThan(300));
       final says = t.getRect(find.textContaining('1 Visa row taken off'));
       expect(says.width, greaterThan(240));
@@ -152,6 +157,7 @@ void main() {
         'why each came back', (t) async {
       await _show(t, size, const ServicePostingScreen(),
           rows: [visaRow('1', 'Test Traveller One', back: true)]);
+      await _tap(t, 'posting-sync-alert');
       await _tap(t, 'posting-sync-alert-view');
       final window = t.getRect(find.descendant(of: find.byType(Dialog),
           matching: find.byType(Material)).first);
@@ -201,6 +207,7 @@ void main() {
       testWidgets('has each visa line by line, on its invoice and in a search',
           (t) async {
         await _show(t, size, const ServicePostingScreen(), rows: rows);
+        await _tap(t, 'posting-missing-dates-alert');
         await t.tap(find.text('See Posted'));
         await t.pumpAndSettle();
         await _tap(t, 'missing-dates-agent-AG1');

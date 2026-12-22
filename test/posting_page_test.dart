@@ -1,12 +1,12 @@
 // The Posting Center's page (round 2 of the new import): what is pressed
 // while another answer is awaited, what a clerk sees of the list on a
 // laptop and on a phone, and what the ticks, the row buttons and the
-// questions say.
+// questions say. Where it counts what is in sight, the menu, the top bar
+// and the tabs of the Posting Center stand round it as in the console.
 //
 // Every name, passport and account here is made up.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +17,7 @@ import 'package:mavensfly/features/admin/traveller_lists.dart'
 
 import 'support/fake_posting_server.dart';
 import 'support/posting_desk.dart';
+import 'support/posting_frame.dart';
 
 const _d = '2027-01-10', _r = '2027-01-25';
 const _desk = Size(1920, 1080);
@@ -36,6 +37,21 @@ List<PostingRow> _day() => [
       visaRow('3', 'Test Traveller Three', invoice: '', dates: (_d, _r)),
       hotelRow('4', 'Test Guest Four', sale: 120000, agent: 'AG1'),
     ];
+
+/// The day staff open the page on: both notices are there.
+FakePostingServer _ordinary({int more = 6}) {
+  final s = FakePostingServer({for (final r in ordinaryDay(more: more)) r.id: r})
+    ..batches = const [
+      PostingBatch('visas.xlsx', 'Test Visa Desk', '2026-12-20T08:00:00Z',
+          12, 12, 0, 0),
+    ]
+    ..reversals = const [
+      PostingReversal('MF-INV-4', 'Test Agent One', 1, 45000, 'Test Accounts',
+          '2026-12-21T10:00:00Z', 'Wrong agent.'),
+    ];
+  ordinaryChecks(s);
+  return s;
+}
 
 extension on PostingDesk {
   /// Presses [k] and does not wait for the answer.
@@ -200,6 +216,185 @@ void main() {
           ['allocate 2 AG2']);
       expect(desk.on('posting-full-allocate'), isTrue);
       expect(desk.on('posting-view-2'), isTrue);
+    });
+  });
+
+  group('the list is the page', () {
+    // The window of a laptop is what its browser leaves of the screen.
+    for (final (size, rows) in const [
+      (Size(1366, 650), 5), (Size(1366, 768), 6), (Size(1280, 720), 6),
+      (Size(1536, 730), 6), (Size(1920, 969), 8), (Size(390, 664), 1),
+      (Size(360, 740), 2),
+    ]) {
+      final at = '${size.width.toInt()} x ${size.height.toInt()}';
+      testWidgets('$at: $rows rows in sight on an ordinary day, with both '
+          'notices, the ticks and the button that posts', (t) async {
+        final p = await PostingFrame.open(t, size: size, server: _ordinary());
+        expect(t.takeException(), isNull);
+        expect(p.wholeRows, greaterThanOrEqualTo(rows));
+        for (final k in [
+          'posting-missing-dates-alert', 'posting-sync-alert',
+          'posting-search', 'posting-import', 'posting-picked', 'posting-post',
+        ]) {
+          expect(p.sees(k), isTrue, reason: k);
+        }
+      });
+    }
+
+    testWidgets('a service desk, which has no tabs, sees as much', (t) async {
+      final p = await PostingFrame.open(t,
+          desk: true, server: _ordinary()..canPost = false);
+      expect(p.wholeRows, greaterThanOrEqualTo(5));
+      expect(p.sees('posting-allocate'), isTrue);
+    });
+
+    for (final size in const [Size(1366, 650), Size(390, 664)]) {
+      testWidgets('${size.width.toInt()} wide: the last of 60 rows is reached, '
+          'and the ticks and the button that posts never scroll away',
+          (t) async {
+        final p = await PostingFrame.open(t,
+            size: size, server: _ordinary(more: 54));
+        final list = Offset(size.width - 60, size.height - 90);
+        for (var i = 0; i < 40; i++) {
+          await t.dragFrom(list, const Offset(0, -200));
+          await t.pumpAndSettle();
+        }
+        expect(p.has('posting-row-61'), isTrue);
+        final last = t.getRect(p.key('posting-row-61'));
+        final bar = t.getRect(p.key('posting-bar'));
+        expect(last.bottom, lessThanOrEqualTo(bar.top + 0.5));
+        expect(p.sees('posting-post') && p.sees('posting-picked'), isTrue);
+        // On a phone the list has the page to itself by then.
+        if (p.phone) expect(p.wholeRows, greaterThanOrEqualTo(9));
+        await p.tick('posting-row-61');
+        expect(p.say('posting-picked'), '1 ticked · PKR 45,000');
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a folded notice says its number and opens with a press: '
+        'every word of it is there, and its buttons work folded too',
+        (t) async {
+      final p = await PostingFrame.open(t, server: _ordinary());
+      String all(String k) => p.words(k).join(' ');
+      expect(all('posting-missing-dates-alert'),
+          contains('2 posted visas have NO TRAVEL DATES'));
+      expect(all('posting-sync-alert'),
+          contains('1 came back · 1 to check · 1 for Accounts'));
+      await p.tap('posting-sync-alert-view');
+      expect(p.has('returned-count'), isTrue);
+      await p.press('Done');
+      await p.tap('posting-missing-dates-open');
+      expect(p.has('missing-dates-search'), isTrue);
+      await p.press('Done');
+      await p.tap('posting-missing-dates-alert');
+      await p.tap('posting-sync-alert');
+      expect(all('posting-missing-dates-alert'), contains('— click a '
+          'traveller and add the dates in Edit.'));
+      expect(all('posting-sync-alert'), allOf(
+          contains('1 Visa row taken off an invoice or agent account came '
+              'back Unposted by itself — ready to post to the right account.'),
+          contains('1 Visa row needs a manual check — nothing is changed for '
+              'it until a person checks.'),
+          contains('1 Visa row needs Accounts: the vendor bill is paid or in '
+              'a closed month.')));
+      await p.tap('posting-sync-alert');
+      expect(all('posting-sync-alert'), isNot(contains('manual check')));
+    });
+
+    testWidgets('a big window shows the notices whole from the start, and '
+        'everything else without a press', (t) async {
+      final p = await PostingFrame.open(t,
+          size: const Size(1920, 1000), server: _ordinary());
+      expect(p.words('posting-sync-alert').join(' '),
+          contains('until a person checks'));
+      for (final k in [
+        'unposted-total', 'posting-view-paid', 'posting-view-more',
+        'posting-download', 'posting-stuck-rows', 'posting-reversals',
+        'posting-history-open', 'posting-step-help',
+      ]) {
+        expect(p.sees(k), isTrue, reason: k);
+      }
+    });
+
+    testWidgets('on a laptop what folds stands behind "More", and the four '
+        'other views in the menu behind the steps', (t) async {
+      final p = await PostingFrame.open(t, server: _ordinary());
+      const folded = [
+        'unposted-total', 'posting-download', 'posting-stuck-rows',
+        'posting-reversals', 'posting-history-open', 'posting-step-help',
+      ];
+      for (final k in folded) {
+        expect(p.has(k), isFalse, reason: k);
+      }
+      await p.tap('posting-more');
+      for (final k in folded) {
+        expect(p.has(k), isTrue, reason: k);
+      }
+      await p.tap('posting-more');
+      for (final (view, name) in const [
+        ('allocated', 'Allocated 8'), ('pending', 'Payment pending 3'),
+        ('paid', 'Fully paid 0'), ('unposted', 'Unposted entries 9'),
+      ]) {
+        await p.tap('posting-more-views');
+        await p.tap('posting-view-$view');
+        expect(p.words('posting-more-views'), [name]);
+      }
+    });
+
+    testWidgets('on a phone "More" holds the rest, the CEO\'s full import too, '
+        'and a press on the ticks the buttons beside Post', (t) async {
+      final p = await PostingFrame.open(t,
+          size: const Size(390, 664),
+          server: _ordinary()..canDelete = true..canFullImport = true);
+      await p.tap('posting-more');
+      for (final k in [
+        'unposted-total', 'posting-full-import', 'posting-view-more',
+        'posting-download', 'posting-stuck-rows', 'posting-reversals',
+        'posting-history-open', 'posting-step-help',
+      ]) {
+        await p.see(k);
+        expect(p.sees(k), isTrue, reason: k);
+      }
+      expect(p.has('posting-allocate'), isFalse);
+      await p.tap('posting-bar-more');
+      for (final k in [
+        'posting-agent', 'posting-allocate', 'posting-reject',
+        'posting-delete-picked', 'posting-post', 'posting-picked',
+      ]) {
+        expect(p.sees(k), isTrue, reason: k);
+      }
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('on a phone the account whose rows are shown is chosen by the '
+        'button beside the search, and then stands under it', (t) async {
+      final p = await PostingFrame.open(t,
+          size: const Size(390, 664), server: _ordinary());
+      expect(find.text('All accounts'), findsNothing);
+      await p.choose('posting-agent-filter', 'Test Agent Two');
+      expect(p.words('posting-agent-filter'), contains('Test Agent Two'));
+      expect(p.has('posting-row-6') && !p.has('posting-row-7'), isTrue);
+      await p.choose('posting-agent-filter', 'All accounts');
+      expect(p.has('posting-row-7'), isTrue);
+    });
+
+    testWidgets('what was done is said over the bar: the next button can be '
+        'pressed at once', (t) async {
+      for (final size in const [Size(1366, 650), Size(390, 664)]) {
+        final p = await PostingFrame.open(t, size: size, server: _ordinary());
+        await p.tick('posting-row-5');
+        if (p.phone) await p.tap('posting-bar-more');
+        await p.choose('posting-agent', 'Test Agent Two');
+        await p.tap('posting-allocate');
+        final said = find.descendant(
+            of: find.byType(SnackBar), matching: find.byType(Material));
+        expect(said, findsWidgets);
+        expect(t.getRect(said.first).bottom,
+            lessThanOrEqualTo(t.getRect(p.key('posting-bar')).top));
+        expect(p.sees('posting-post') && p.sees('posting-picked'), isTrue);
+        await t.pumpWidget(const SizedBox());
+      }
     });
   });
 }

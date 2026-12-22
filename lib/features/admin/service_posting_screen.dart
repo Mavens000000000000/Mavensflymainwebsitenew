@@ -6,7 +6,6 @@ library;
 
 import 'dart:ui' show PointerDeviceKind;
 
-import 'widgets/admin_responsive.dart';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -41,6 +40,7 @@ import 'posting_full_import_screen.dart' show showPostingFullImport;
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/posting_page_parts.dart';
 import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
 
@@ -81,23 +81,44 @@ const _steps = [
           'reversed with a reason.'),
 ];
 
+/// A step of the work, with how many rows it has. With a [height] it is
+/// one small line, for a window that needs its room for the list; there
+/// it can also be the button of a [menu], which has no number.
 class _StepCard extends StatelessWidget {
   const _StepCard(
       {super.key,
-      required this.number,
+      this.number = 0,
       required this.name,
       required this.label,
       required this.selected,
       required this.attention,
-      required this.onTap});
+      this.height,
+      this.menu = false,
+      this.onTap});
   final int number;
   final String name, label;
-  final bool selected, attention;
-  final VoidCallback onTap;
+  final bool selected, attention, menu;
+  final double? height;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : cc.textPrimary;
+    // The dark ground of the chosen one is a light one at night.
+    final fg = selected ? cc.onAccent : cc.textPrimary;
+    final small = height != null;
+    final words = small
+        ? stepWords(fg)
+        : AppType.bodySmall(color: fg).copyWith(fontWeight: FontWeight.w600);
+    final circle = Container(
+      width: small ? 20 : 26,
+      height: small ? 20 : 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          shape: BoxShape.circle, color: selected ? cc.onAccent : cc.mist),
+      child: Text('$number',
+          style: AppType.bodySmall(color: cc.ink800).copyWith(
+              fontSize: small ? 12 : null, fontWeight: FontWeight.w700)),
+    );
     return Material(
       color: selected ? cc.ink800 : cc.surface,
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -105,41 +126,47 @@ class _StepCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          height: height,
+          padding: small
+              ? const EdgeInsets.symmetric(horizontal: 9)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                   color: selected
                       ? cc.ink800
                       : (attention ? cc.error : cc.line))),
-          child: Row(children: [
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? Colors.white : cc.mist),
-              child: Text('$number',
-                  style: AppType.bodySmall(color: cc.ink800)
-                      .copyWith(fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        style: AppType.eyebrow(
-                            color: selected ? Colors.white70 : cc.textTertiary)),
-                    Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: fg)
-                            .copyWith(fontWeight: FontWeight.w600)),
+          child: small
+              ? Tooltip(
+                  message: menu ? '' : name,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (!menu) ...[circle, const SizedBox(width: 6)],
+                    Text(label, maxLines: 1, style: words),
+                    if (menu) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.expand_more, size: 18, color: fg),
+                    ],
                   ]),
-            ),
-          ]),
+                )
+              : Row(children: [
+                  circle,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              style: AppType.eyebrow(
+                                  color: selected
+                                      ? cc.onAccent.withValues(alpha: 0.7)
+                                      : cc.textTertiary)),
+                          Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: words),
+                        ]),
+                  ),
+                ]),
         ),
       ),
     );
@@ -234,6 +261,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// Counts how often this page was drawn: the full-screen list is a page
   /// of its own over it and follows, so its buttons wait when these do.
   final _drawn = ValueNotifier(0);
+
+  /// On a low window and on a phone: what "More" shows, and the buttons
+  /// over the bar of a phone.
+  bool _more = false, _barOpen = false;
+
+  /// The red and the amber notice as somebody opened or folded them; null
+  /// until then.
+  bool? _datesOpen, _syncOpen;
+
+  /// The bar at the foot of the page.
+  final _foot = GlobalKey();
 
   ServicePostingApi get _api => ref.read(servicePostingApiProvider);
 
@@ -362,14 +400,21 @@ class _State extends ConsumerState<ServicePostingScreen> {
     }
   }
 
-  void _say(String text, {bool good = false}) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(text,
-            // On the green: the bar's own light text is lost there at
-            // night.
-            style: good ? AppType.bodySmall(color: cc.onAccent) : null),
-        backgroundColor: good ? cc.success : null,
-      ));
+  /// Says [text] over the bar at the foot of the page: what was done just
+  /// now never covers the button that comes next.
+  void _say(String text, {bool good = false}) {
+    final foot = _foot.currentContext?.findRenderObject();
+    final bar = foot is RenderBox && foot.hasSize ? foot.size.height : 0.0;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(AppSpace.md, 0, AppSpace.md, bar + 8),
+      content: Text(text,
+          // On the green: the bar's own light text is lost there at
+          // night.
+          style: good ? AppType.bodySmall(color: cc.onAccent) : null),
+      backgroundColor: good ? cc.success : null,
+    ));
+  }
 
   /// True, and said, while another answer is awaited: what is pressed
   /// now is not done, and is never dropped in silence.
@@ -1250,71 +1295,154 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await _load(quiet: true);
   }
 
+  /// The height from which the page shows everything at once. On a lower
+  /// window, and on a phone, what is not the list folds: the list is what
+  /// the page is for.
+  static const _roomy = 780.0;
+
+  /// Five rows under their heading.
+  static const _listRoom = 270.0;
+
   @override
   Widget build(BuildContext context) {
     final b = _board;
-    final services = _services ?? kPostingServices.keys.toList();
-    return SizedBox(
-      child: SizedBox(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: TablePageColumn(
+    return LayoutBuilder(builder: (context, box) {
+      final phone = MediaQuery.sizeOf(context).width < 700;
+      final roomy = !phone && box.maxHeight >= _roomy;
+      const side = EdgeInsets.symmetric(horizontal: AppSpace.md);
+      Widget column(List<Widget> all) => Padding(
+            padding: side,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: roomy ? AppSpace.sm : 6),
+                  for (final w in all) ...[
+                    w,
+                    SizedBox(height: roomy || phone ? 6 : 4),
+                  ],
+                ]),
+          );
+      final top = [
+        if (!widget.embedded) _title(roomy: roomy),
+        _serviceLine(b, phone: phone),
+      ];
+      if (_loading || b == null) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          column(top),
+          Expanded(
+            child: Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_error ?? 'Could not load.',
+                          key: const ValueKey('posting-error')),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                          onPressed: _load, child: const Text('Try again')),
+                    ]),
+            ),
+          ),
+        ]);
+      }
+      final shown = _shown;
+      final head = HeadOverList(
+        room: _listRoom,
+        child: column([
+          ...top,
+          ..._head(b, shown,
+              phone: phone,
+              roomy: roomy,
+              width: box.maxWidth - side.horizontal),
+        ]),
+      );
+      final list = Padding(
+        padding: side,
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!widget.embedded)
-                SectionToolbar(
-                  title: 'Unposted Entries Center',
-                  subtitle: 'Import the basic sheet, complete each entry '
-                      'here, then post it to the agent\'s account with its '
-                      'rate. An entry stays here until its posting succeeds.',
-                  actions: [
-                    if (Navigator.of(context).canPop())
-                      IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close)),
-                  ],
-                ),
-              Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                Text('SERVICE',
-                    style: AppType.eyebrow(color: cc.textTertiary)),
-                for (final s in services)
-                  ChoiceChip(
-                    key: ValueKey('posting-service-$s'),
-                    label: Text('${kPostingServices[s]}'),
-                    selected: _service == s,
-                    onSelected:
-                        _busy ? null : (_) => _openService(s, 'all'),
-                  ),
-              ]),
-              const SizedBox(height: AppSpace.sm),
-              if (_loading)
-                const Expanded(
-                    child: Center(child: CircularProgressIndicator()))
-              else if (b == null)
-                Expanded(
-                    child: Center(
-                        child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error ?? 'Could not load.',
-                        key: const ValueKey('posting-error')),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                        onPressed: _load, child: const Text('Try again')),
-                  ],
-                )))
-              else
-                Expanded(child: _body(b)),
-            ],
-          ),
+              Expanded(
+                  child: NeverLower(height: 90, child: _list(b, shown))),
+              if (roomy) _tools(b),
+            ]),
+      );
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          // Inside a page that scrolls the same way already, a second one
+          // of its kind hangs the console (see TablePageColumn).
+          child: context.findAncestorWidgetOfExactType<NestedScrollView>() !=
+                  null
+              ? CustomScrollView(slivers: [
+                  head,
+                  SliverFillRemaining(hasScrollBody: true, child: list),
+                ])
+              : NestedScrollView(
+                  headerSliverBuilder: (_, _) => [head], body: list),
         ),
+        KeyedSubtree(key: _foot, child: _bar(b, phone: phone)),
+      ]);
+    });
+  }
+
+  Widget _title({required bool roomy}) {
+    const title = 'Unposted Entries Center';
+    const says = 'Import the basic sheet, complete each entry here, then post '
+        'it to the agent\'s account with its rate. An entry stays here until '
+        'its posting succeeds.';
+    final close = [
+      // Is there a page below this one? A window over it does not count.
+      if (ModalRoute.of(context)?.canPop ?? false)
+        IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close)),
+    ];
+    return roomy
+        ? SectionToolbar(title: title, subtitle: says, actions: close)
+        : Row(children: [
+            Expanded(
+              child: Tooltip(
+                message: says,
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3(color: cc.textPrimary)),
+              ),
+            ),
+            ...close,
+          ]);
+  }
+
+  /// The services, on a phone in one line that is swiped.
+  Widget _serviceLine(PostingBoard? b, {required bool phone}) {
+    final services = _services ?? kPostingServices.keys.toList();
+    final chips = <Widget>[
+      Text('SERVICE', style: AppType.eyebrow(color: cc.textTertiary)),
+      for (final s in services)
+        ChoiceChip(
+          key: ValueKey('posting-service-$s'),
+          label: Text('${kPostingServices[s]}'),
+          padding: phone
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 12)
+              : null,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          selected: _service == s,
+          onSelected: _busy ? null : (_) => _openService(s, 'all'),
+        ),
+    ];
+    if (phone) {
+      return SwipedLine(
+          selected: 1 + services.indexOf(_service), children: chips);
+    }
+    return Row(children: [
+      Expanded(
+        child: Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: chips),
       ),
-    );
+      if (b != null && b.canFullImport) _fullImportButton(),
+    ]);
   }
 
   /// The step's own action is the filled one; the rest stay to hand.
@@ -1340,10 +1468,37 @@ class _State extends ConsumerState<ServicePostingScreen> {
               icon: Icon(icon, size: 18),
               label: Text(label));
 
-  Widget _body(PostingBoard b) {
-    final shown = _shown;
-    final picked = _pickedRows;
-    final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
+  Widget _fullImportButton() => _stepButton(
+        key: const ValueKey('posting-full-import'),
+        primary: false,
+        onPressed: _busy ? null : _fullImport,
+        icon: Icons.table_view_outlined,
+        label: 'Full detail import — all services (CEO)',
+      );
+
+  List<PickOption> _accounts(PostingBoard b) => [
+        for (final a in b.agents)
+          PickOption(a.id, a.name, subtitle: a.code, tag: 'Travel agent'),
+        for (final a in b.customers)
+          PickOption(a.id, a.name, subtitle: a.code, tag: 'Customer'),
+      ];
+
+  /// How high the buttons over the list are: a finger's width on a phone,
+  /// lower where the list needs the room.
+  ButtonStyle? _size({required bool phone, required bool roomy}) => roomy
+      ? null
+      : ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
+          padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 14)),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.standard);
+
+  /// Everything between the services and the list. On a low window and on
+  /// a phone each notice is one line, the steps are small, and what is
+  /// looked at now and then stands behind "More".
+  List<Widget> _head(PostingBoard b, List<PostingRow> shown,
+      {required bool phone, required bool roomy, required double width}) {
     // One pass over the rows for every view's count: a sheet can hold
     // thousands of travellers and this runs on every rebuild.
     final counts = <String, int>{for (final v in _views.keys) v: 0};
@@ -1364,524 +1519,701 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ? ('failed', 'Next: fix ${count('failed')} failed')
             : count('unallocated') > 0
                 ? ('unallocated',
-                    'Next: allocate ${count('unallocated')} rows')
+                    'Next: allocate ${count('unallocated')} '
+                        'row${count('unallocated') == 1 ? '' : 's'}')
                 : count('ready') > 0
                     ? ('ready', 'Next: post ${count('ready')} ready')
                     : ('posted', 'All done: see posted');
-    // Rows an invoice/agent removal already brought back Unposted
-    // by itself — shown at once, so nobody has to go looking.
-    final putBack = b.rows.where((r) => r.putBack).length;
-    final returned = b.rows.where((r) => r.cameBack).length - putBack;
-    final serviceLabel = kPostingServices[_service] ?? _service;
     // The buttons somebody works with are as wide as a phone.
-    final phone = MediaQuery.sizeOf(context).width < 700;
     Widget wide(Widget button) =>
         phone ? SizedBox(width: double.infinity, child: button) : button;
+    final size = _size(phone: phone, roomy: roomy);
     final next = nextView == _view
         ? null
         : FilledButton.tonalIcon(
             key: const ValueKey('posting-next-step'),
             onPressed: () => setState(() => _view = nextView),
+            style: size,
             icon: const Icon(Icons.arrow_forward, size: 16),
             label:
                 Text(nextLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
           );
+    final title = Text(step?.title ?? _views[_view] ?? '',
+        key: const ValueKey('posting-step-title'),
+        maxLines: roomy ? null : 1,
+        overflow: roomy ? null : TextOverflow.ellipsis,
+        style: roomy
+            ? AppType.h3(color: cc.textPrimary)
+            : AppType.body(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700));
+    final help = Text(step?.help ?? 'Tick rows, then allocate or post them.',
+        key: const ValueKey('posting-step-help'),
+        style: AppType.bodySmall(color: cc.textSecondary));
+    final counters = _summary == null
+        ? null
+        : UnpostedCounters(
+            compact: true,
+            summary: _summary!,
+            selected: _service,
+            onOpen: _busy ? null : (s) => _openService(s, 'unposted'));
+    final more = roomy
+        ? null
+        : TextButton.icon(
+            key: const ValueKey('posting-more'),
+            onPressed: () => setState(() => _more = !_more),
+            style: size,
+            icon: Icon(_more ? Icons.expand_less : Icons.expand_more,
+                size: 18),
+            label: Text(_more ? 'Less' : 'More'));
+
+    return [
+      ..._notices(b, phone: phone, roomy: roomy, width: width),
+      if (roomy) ?counters,
+      _searchLine(b, phone: phone, roomy: roomy, width: width),
+      _stepLine(count, phone: phone, roomy: roomy, width: width),
+      if (roomy) _otherViews(count),
+      // On a phone the chosen view says what is on show; its title and
+      // what to do there stand behind "More".
+      if (phone) ...[
+        Row(children: [
+          Expanded(child: next ?? title),
+          const SizedBox(width: AppSpace.sm),
+          more!,
+        ]),
+        ?_importLine(b, phone: true),
+      ] else
+        Row(children: [
+          Expanded(
+            child: roomy
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, const SizedBox(height: 2), help])
+                : title,
+          ),
+          const SizedBox(width: AppSpace.sm),
+          if (next != null) ...[next, const SizedBox(width: AppSpace.sm)],
+          _viewMoreButton(b, shown.length, style: size),
+          if (roomy) ...[
+            const SizedBox(width: AppSpace.sm),
+            _downloadButton(shown.isEmpty),
+          ],
+          ?more,
+        ]),
+      // Folded away: opened with "More".
+      if (!roomy && _more) ...[
+        if (phone && next != null) title,
+        help,
+        ?counters,
+        if (phone) ...[
+          if (b.canFullImport) wide(_fullImportButton()),
+          wide(_viewMoreButton(b, shown.length, style: size)),
+          wide(_downloadButton(shown.isEmpty, style: size)),
+          _tools(b),
+        ] else
+          _tools(b, download: _downloadButton(shown.isEmpty, style: size)),
+      ],
+    ];
+  }
+
+  /// The two notices of the day, a line each; side by side where there is
+  /// room. Somebody opens and closes them; until then a window with room
+  /// shows them whole.
+  List<Widget> _notices(PostingBoard b,
+      {required bool phone, required bool roomy, required double width}) {
+    final serviceLabel = kPostingServices[_service] ?? _service;
+    // Rows an invoice/agent removal already brought back Unposted
+    // by itself — shown at once, so nobody has to go looking.
+    final putBack = b.rows.where((r) => r.putBack).length;
+    final returned = b.rows.where((r) => r.cameBack).length - putBack;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
         ? b.rows.where((r) => r.posted && r.missingTravelDates).length
         : 0;
-    final head = <Widget>[
-        // Big red alert with the count (owner, 21 Dec): a posted visa
-        // without travelling dates cannot be tracked, so it shouts.
-        if (missingDates > 0) ...[
-          MissingTravelDatesBanner(
-            key: const ValueKey('posting-missing-dates-alert'),
-            compact: true,
-            count: missingDates,
-            message: 'posted visa${missingDates == 1 ? '' : 's'} '
-                '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'click a traveller and add the dates in Edit.',
-            actionLabel: 'See Posted',
-            onAction: _missingDates,
-          ),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        if (returned + putBack > 0 ||
-            _stuckCount + _manualCount + _accountsCount > 0) ...[
-          _Notice(
-            key: const ValueKey('posting-sync-alert'),
-            says: [
-              if (returned > 0)
-                '$returned $serviceLabel '
-                    'row${returned == 1 ? '' : 's'} taken off '
-                    'an invoice or agent account came back Unposted '
-                    'by ${returned == 1 ? 'itself' : 'themselves'}'
-                    '${putBack == 0 ? '' : ', and $putBack '
-                        '${putBack == 1 ? 'was' : 'were'} put back by a '
-                        'person'} — ready to post to the right account.'
-              else if (putBack > 0)
-                '$putBack $serviceLabel '
-                    'row${putBack == 1 ? ' was' : 's were'} put back '
-                    'to Unposted by a person — ready to post to the '
-                    'right account.',
-              if (_stuckCount > 0)
-                '$_stuckCount old $serviceLabel '
-                    'row${_stuckCount == 1 ? ' still shows' : 's still '
-                        'show'} Posted although taken off the '
-                    'invoice (from before automatic sync).',
-              if (_manualCount > 0)
-                '$_manualCount $serviceLabel '
-                    'row${_manualCount == 1 ? ' needs' : 's need'} '
-                    'a manual check — nothing is changed '
-                    'for ${_manualCount == 1 ? 'it' : 'them'} until a '
-                    'person checks.',
-              if (_accountsCount > 0)
-                '$_accountsCount $serviceLabel '
-                    'row${_accountsCount == 1 ? ' needs' : 's need'} '
-                    'Accounts: the vendor bill is paid or in a '
-                    'closed month.',
-            ].join(' '),
-            buttons: [
-              if (returned + putBack > 0)
-                TextButton(
-                  key: const ValueKey('posting-sync-alert-view'),
-                  onPressed: _returnedRows,
-                  child: const Text('See Unposted'),
-                ),
-              if (_stuckCount + _manualCount + _accountsCount > 0)
-                TextButton(
-                  key: const ValueKey('posting-sync-alert-check'),
-                  onPressed: _busy ? null : _stuckRows,
-                  child: const Text('Review'),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        if (_summary != null) ...[
-          UnpostedCounters(
-              compact: true,
-              summary: _summary!,
-              selected: _service,
-              onOpen:
-                  _busy ? null : (s) => _openService(s, 'unposted')),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        // Search first and big (owner, 22 Dec): find a traveller by
-        // name at once; import, allocate and move stay in view below.
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 520,
-              child: TextField(
-                key: const ValueKey('posting-search'),
-                controller: _searchText,
-                focusNode: _search,
-                decoration: InputDecoration(
-                    filled: true,
-                    prefixIcon: const Icon(Icons.search, size: 24),
-                    hintText:
-                        'Search traveller name, passport, type, date  ( / )',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 16)),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            SizedBox(
-              width: 320,
-              child: SearchPickerField(
-                key: const ValueKey('posting-agent-filter'),
-                label: 'Show account',
-                hint: 'All accounts',
-                icon: Icons.business_outlined,
-                value: _agentFilter,
-                noneLabel: 'All accounts',
-                options: [
-                  for (final a in b.agents)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Travel agent'),
-                  for (final a in b.customers)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Customer'),
-                ],
-                onChanged: (v) => setState(() => _agentFilter = v),
-              ),
-            ),
-            Tooltip(
-              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
-                  'Esc clear ticks. Click a row to tick it; the pencil '
-                  'corrects it.',
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.keyboard_outlined,
-                    size: 16, color: cc.textTertiary),
-                const SizedBox(width: 4),
-                Text('Shortcuts',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
+    final checks = _stuckCount + _manualCount + _accountsCount;
+    final datesOpen = _datesOpen ?? roomy, syncOpen = _syncOpen ?? roomy;
+    final all = [
+      // Big red alert with the count (owner, 21 Dec): a posted visa
+      // without travelling dates cannot be tracked, so it shouts.
+      if (missingDates > 0)
+        PostingNotice(
+          key: const ValueKey('posting-missing-dates-alert'),
+          loud: true,
+          number: '$missingDates',
+          short: 'posted visa${missingDates == 1 ? '' : 's'} '
+              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES',
+          says: 'posted visa${missingDates == 1 ? '' : 's'} '
+              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
+              'click a traveller and add the dates in Edit.',
+          buttons: [
+            (
+              key: 'posting-missing-dates-open',
+              label: 'See Posted',
+              onPressed: _missingDates
             ),
           ],
+          open: datesOpen,
+          onFold: () => setState(() => _datesOpen = !datesOpen),
         ),
-        const SizedBox(height: AppSpace.sm),
-        // The work, in the order it is done. A step is a view of the
-        // rows plus the one thing to do with them.
-        LayoutBuilder(builder: (context, box) {
-          final cards = [
-            for (var n = 0; n < _steps.length; n++)
-              _StepCard(
-                key: ValueKey('posting-view-${_steps[n].view}'),
-                number: n + 1,
-                name: _steps[n].name,
-                label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
-                selected: _view == _steps[n].view,
-                attention: _steps[n].view == 'failed' && count('failed') > 0,
-                onTap: () => setState(() => _view = _steps[n].view),
+      if (returned + putBack + checks > 0)
+        PostingNotice(
+          key: const ValueKey('posting-sync-alert'),
+          short: [
+            if (returned > 0) '$returned came back',
+            if (putBack > 0) '$putBack put back',
+            if (_stuckCount > 0)
+              '$_stuckCount still show${_stuckCount == 1 ? 's' : ''} Posted',
+            if (_manualCount > 0) '$_manualCount to check',
+            if (_accountsCount > 0) '$_accountsCount for Accounts',
+          ].join(' · '),
+          says: [
+            if (returned > 0)
+              '$returned $serviceLabel '
+                  'row${returned == 1 ? '' : 's'} taken off '
+                  'an invoice or agent account came back Unposted '
+                  'by ${returned == 1 ? 'itself' : 'themselves'}'
+                  '${putBack == 0 ? '' : ', and $putBack '
+                      '${putBack == 1 ? 'was' : 'were'} put back by a '
+                      'person'} — ready to post to the right account.'
+            else if (putBack > 0)
+              '$putBack $serviceLabel '
+                  'row${putBack == 1 ? ' was' : 's were'} put back '
+                  'to Unposted by a person — ready to post to the '
+                  'right account.',
+            if (_stuckCount > 0)
+              '$_stuckCount old $serviceLabel '
+                  'row${_stuckCount == 1 ? ' still shows' : 's still '
+                      'show'} Posted although taken off the '
+                  'invoice (from before automatic sync).',
+            if (_manualCount > 0)
+              '$_manualCount $serviceLabel '
+                  'row${_manualCount == 1 ? ' needs' : 's need'} '
+                  'a manual check — nothing is changed '
+                  'for ${_manualCount == 1 ? 'it' : 'them'} until a '
+                  'person checks.',
+            if (_accountsCount > 0)
+              '$_accountsCount $serviceLabel '
+                  'row${_accountsCount == 1 ? ' needs' : 's need'} '
+                  'Accounts: the vendor bill is paid or in a '
+                  'closed month.',
+          ].join(' '),
+          buttons: [
+            if (returned + putBack > 0)
+              (
+                key: 'posting-sync-alert-view',
+                label: 'See Unposted',
+                onPressed: _returnedRows
               ),
+            if (checks > 0)
+              (
+                key: 'posting-sync-alert-check',
+                label: 'Review',
+                onPressed: _busy ? null : _stuckRows
+              ),
+          ],
+          open: syncOpen,
+          onFold: () => setState(() => _syncOpen = !syncOpen),
+        ),
+    ];
+    if (phone || all.length < 2 || datesOpen || syncOpen) return all;
+    final need = [for (final n in all) n.lineWidth];
+    return need[0] + AppSpace.sm + need[1] > width
+        ? all
+        : [
+            Row(children: [
+              Expanded(flex: need[0].round(), child: all[0]),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(flex: need[1].round(), child: all[1]),
+            ]),
           ];
-          return box.maxWidth >= 900
-              ? Row(children: [
-                  for (var n = 0; n < cards.length; n++) ...[
-                    if (n > 0)
-                      Icon(Icons.chevron_right,
-                          size: 18, color: cc.textTertiary),
-                    Expanded(child: cards[n]),
-                  ],
-                ])
-              : Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final c in cards) SizedBox(width: 200, child: c),
-                ]);
-        }),
-        const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
-            for (final v in _views.entries)
-              if (!_steps.any((st) => st.view == v.key))
-                FilterChip(
-                  key: ValueKey('posting-view-${v.key}'),
-                  visualDensity: VisualDensity.compact,
-                  label: Text('${v.value} ${count(v.key)}'),
-                  selected: _view == v.key,
-                  onSelected: (_) => setState(() => _view = v.key),
-                ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpace.smd),
-          decoration: BoxDecoration(
-            color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: cc.line),
+  }
+
+  /// Search first and big (owner, 22 Dec): find a traveller by name at
+  /// once. Beside it whose rows are shown, and the sheet that comes in.
+  Widget _searchLine(PostingBoard b,
+      {required bool phone, required bool roomy, required double width}) {
+    final search = TextField(
+      key: const ValueKey('posting-search'),
+      controller: _searchText,
+      focusNode: _search,
+      decoration: InputDecoration(
+          filled: true,
+          isDense: !roomy,
+          prefixIcon: const Icon(Icons.search, size: 24),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 48, minHeight: 44),
+          hintText: 'Search traveller name, passport, type, date  ( / )',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          contentPadding: EdgeInsets.symmetric(
+              horizontal: 16, vertical: roomy ? 13 : 11)),
+      onChanged: (_) => setState(() {}),
+    );
+    const label = 'Show account', all = 'All accounts';
+    const icon = Icons.business_outlined;
+    void only(String v) => setState(() => _agentFilter = v);
+    final account = SearchPickerField(
+      key: const ValueKey('posting-agent-filter'),
+      label: label,
+      hint: all,
+      icon: icon,
+      value: _agentFilter,
+      noneLabel: all,
+      options: _accounts(b),
+      onChanged: only,
+    );
+    if (phone) {
+      // One button beside the search until an account is chosen: from then
+      // on its name stands under it, as what filters the rows is always
+      // seen.
+      return _agentFilter.isNotEmpty
+          ? Column(
+              children: [search, const SizedBox(height: 12), account])
+          : Row(children: [
+              Expanded(child: search),
+              const SizedBox(width: AppSpace.sm),
+              IconButton.outlined(
+                key: const ValueKey('posting-agent-filter'),
+                tooltip: label,
+                style: IconButton.styleFrom(
+                    fixedSize: const Size(44, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    side: BorderSide(color: cc.lineStrong),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14))),
+                onPressed: () async {
+                  final v = await showSearchPicker(context,
+                      options: _accounts(b),
+                      title: label,
+                      noneLabel: all,
+                      icon: icon);
+                  if (v != null && mounted) only(v);
+                },
+                icon: const Icon(icon, size: 20),
+              ),
+            ]);
+    }
+    final import = _importLine(b, phone: false);
+    final find = Row(children: [
+      Expanded(
+        child: Row(children: [
+          Flexible(
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: search),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(step?.title ?? _views[_view] ?? '',
-                          key: const ValueKey('posting-step-title'),
-                          style: AppType.h3(color: cc.textPrimary)),
-                      const SizedBox(height: 2),
-                      Text(
-                          step?.help ??
-                              'Tick rows, then allocate or post them.',
-                          style: AppType.bodySmall(color: cc.textSecondary)),
-                    ],
-                  ),
-                ),
-                if (_busy)
-                  const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2)),
-                if (next != null && !phone) Flexible(child: next),
-              ]),
-              // Beside the words of the step its own were cut on a phone.
-              if (next != null && phone) ...[
-                const SizedBox(height: AppSpace.sm),
-                wide(next),
+          const SizedBox(width: AppSpace.sm),
+          SizedBox(width: width < 1300 ? 240 : 320, child: account),
+        ]),
+      ),
+      if (width >= 1300) ...[const SizedBox(width: AppSpace.sm), _shortcuts()],
+      if (width >= 900 && import != null) ...[
+        const SizedBox(width: AppSpace.sm),
+        import,
+      ],
+    ]);
+    return width >= 900 || import == null
+        ? find
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            find,
+            const SizedBox(height: 6),
+            import,
+          ]);
+  }
+
+  /// The template and the import; null for a login that brings no sheet.
+  Widget? _importLine(PostingBoard b, {required bool phone}) {
+    if (!b.canImport) return null;
+    final template = OutlinedButton.icon(
+      key: const ValueKey('posting-template'),
+      onPressed: () => _template(b),
+      style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: phone ? const EdgeInsets.symmetric(horizontal: 12) : null),
+      icon: const Icon(Icons.download_outlined, size: 18),
+      label: const Text('Template'),
+    );
+    final import = _stepButton(
+      key: const ValueKey('posting-import'),
+      primary: _view == 'all' || b.rows.isEmpty,
+      onPressed: _busy ? null : _import,
+      icon: Icons.upload_file_outlined,
+      label: 'Import Excel or CSV',
+    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      template,
+      const SizedBox(width: AppSpace.sm),
+      phone ? Expanded(child: import) : import,
+    ]);
+  }
+
+  Widget _shortcuts() => Tooltip(
+        message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+            'Esc clear ticks. Click a row to tick it; the pencil '
+            'corrects it.',
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.keyboard_outlined, size: 16, color: cc.textTertiary),
+          const SizedBox(width: 4),
+          Text('Shortcuts', style: AppType.bodySmall(color: cc.textTertiary)),
+        ]),
+      );
+
+  /// The work, in the order it is done. A step is a view of the rows plus
+  /// the one thing to do with them. On a low window the steps are small
+  /// and the other views stand behind them in a menu; on a phone all of
+  /// them are in one line that is swiped.
+  Widget _stepLine(int Function(String) count,
+      {required bool phone, required bool roomy, required double width}) {
+    void show(String view) => setState(() => _view = view);
+    String label(String view) => '${_views[view]} ${count(view)}';
+    final others = [
+      for (final v in _views.keys)
+        if (!_steps.any((st) => st.view == v)) v,
+    ];
+    final cards = [
+      for (var n = 0; n < _steps.length; n++)
+        _StepCard(
+          key: ValueKey('posting-view-${_steps[n].view}'),
+          number: n + 1,
+          name: _steps[n].name,
+          label: label(_steps[n].view),
+          height: roomy ? null : phone ? 44 : 34,
+          selected: _view == _steps[n].view,
+          attention: _steps[n].view == 'failed' && count('failed') > 0,
+          onTap: () => show(_steps[n].view),
+        ),
+    ];
+    if (phone) {
+      final all = [
+        for (final st in _steps) st.view,
+        ...others,
+      ];
+      return SwipedLine(selected: all.indexOf(_view), children: [
+        ...cards,
+        for (final v in others)
+          FilterChip(
+            key: ValueKey('posting-view-$v'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            label: Text(label(v)),
+            selected: _view == v,
+            onSelected: (_) => show(v),
+          ),
+      ]);
+    }
+    if (roomy) {
+      return width >= 900
+          ? Row(children: [
+              for (var n = 0; n < cards.length; n++) ...[
+                if (n > 0)
+                  Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
+                Expanded(child: cards[n]),
               ],
-              const SizedBox(height: AppSpace.smd),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 11),
-                    decoration: BoxDecoration(
-                        color: cc.mist,
-                        borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    child: Text(
-                        '${picked.length} ticked · ${moneyPkr(pickedTotal)}',
-                        key: const ValueKey('posting-picked'),
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w600)),
-                  ),
-                  if (b.canImport) ...[
-                    OutlinedButton.icon(
-                      key: const ValueKey('posting-template'),
-                      onPressed: () => _template(b),
-                      style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      label: const Text('Template'),
-                    ),
-                    wide(_stepButton(
-                      key: const ValueKey('posting-import'),
-                      primary: _view == 'all' || b.rows.isEmpty,
-                      onPressed: _busy ? null : _import,
-                      icon: Icons.upload_file_outlined,
-                      label: 'Import Excel or CSV',
-                    )),
-                    if (b.canFullImport)
-                      wide(_stepButton(
-                        key: const ValueKey('posting-full-import'),
-                        primary: false,
-                        onPressed: _busy ? null : _fullImport,
-                        icon: Icons.table_view_outlined,
-                        label: 'Full detail import — all services (CEO)',
-                      )),
-                    SizedBox(
-                      width: phone ? double.infinity : 260,
-                      child: SearchPickerField(
-                        key: const ValueKey('posting-agent'),
-                        label: 'Agent or customer',
-                        hint: 'Choose an account',
-                        icon: Icons.business_outlined,
-                        value: _agentId,
-                        options: [
-                          for (final a in b.agents)
-                            PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Travel agent'),
-                          for (final a in b.customers)
-                            PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Customer'),
-                        ],
-                        onChanged: (v) => setState(() {
-                          _agentId = v;
-                          _agent.text = [
-                            for (final a in [...b.agents, ...b.customers])
-                              if (a.id == v) a.name,
-                          ].firstOrNull ?? '';
-                        }),
-                      ),
-                    ),
-                    _stepButton(
-                      key: const ValueKey('posting-allocate'),
-                      primary: _view == 'unallocated',
-                      onPressed: _busy ? null : _allocate,
-                      icon: Icons.person_add_alt_outlined,
-                      label: 'Allocate',
-                    ),
-                    TextButton(
-                      key: const ValueKey('posting-reject'),
-                      onPressed: _busy ? null : _reject,
-                      style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
-                      child: const Text('Set aside'),
-                    ),
-                  ],
-                  if (b.canDelete)
-                    TextButton.icon(
-                      key: const ValueKey('posting-delete-picked'),
-                      onPressed: _busy ? null : _deleteRows,
-                      style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          foregroundColor:
-                              Theme.of(context).colorScheme.error),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Delete'),
-                    ),
-                  if (b.canPost)
-                    wide(_stepButton(
-                      key: const ValueKey('posting-post'),
-                      primary: _view != 'all' && _view != 'unallocated',
-                      onPressed: _busy ? null : _post,
-                      icon: Icons.point_of_sale_outlined,
-                      label: 'Post to account',
-                    ))
-                  else
-                    Text('Accounts posts allocated rows.',
-                        style: AppType.bodySmall(color: cc.textSecondary)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ];
-    final table = shown.isEmpty
-              ? Center(
-                  child: Text(
-                      b.rows.isEmpty
-                          ? 'Nothing imported yet. Download the template, '
-                              'fill it, then press Import Excel or CSV.'
-                          : 'No rows in this view.',
-                      key: const ValueKey('posting-empty')))
-              : _Table(
-                  board: b,
-                  columns: tableColumns(b),
-                  rows: shown,
-                  picked: _picked,
-                  onTick: (r) => setState(() => _picked.contains(r.id)
-                      ? _picked.remove(r.id)
-                      : _picked.add(r.id)),
-                  onTickAll: _tickAllShown,
-                  onEdit: b.canImport ? _edit : null,
-                  onView: _viewRow,
-                  onPayments: _payments,
-                  onReverse: b.canPost ? _reverse : null,
-                  locked: _busy,
-                  deleteIsReal: b.canDelete,
-                  onDelete: b.canDelete
-                      ? _deleteRow
-                      : (b.canImport ? _rejectRow : null),
-                );
-    final foot = <Widget>[
-        // View More (owner, 22 Dec): the travellers also open on a
-        // whole new full-screen page where they stand clear, with
-        // the adjust buttons on top. Scrolling here stays as it is.
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            wide(FilledButton.tonalIcon(
-              key: const ValueKey('posting-view-more'),
-              onPressed: () => _viewMore(b),
-              icon: const Icon(Icons.open_in_full, size: 18),
-              label: Text('View More — all ${shown.length} '
-                  'traveller${shown.length == 1 ? '' : 's'} full screen'),
-            )),
-            wide(OutlinedButton.icon(
-              key: const ValueKey('posting-download'),
-              onPressed: shown.isEmpty ? null : _download,
-              icon: const Icon(Icons.download_outlined, size: 18),
-              label: const Text('Download this view'),
-            )),
-          ],
-        ),
-        // On one line where there is room: every line here is a row less
-        // in the list above.
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (b.canPost)
-              TextButton.icon(
-                key: const ValueKey('posting-stuck-rows'),
-                onPressed: _busy ? null : _stuckRows,
-                icon: const Icon(Icons.fact_check_outlined, size: 16),
-                label: const Text('Check stuck rows'),
-              ),
-            if (b.reversals.isNotEmpty)
-              TextButton(
-                key: const ValueKey('posting-reversals'),
-                onPressed: _reversalHistory,
-                child: Text('${b.reversals.length} reversed posting'
-                    '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
-              ),
-            if (b.batches.firstOrNull case final last?)
-              TextButton.icon(
-                key: const ValueKey('posting-history-open'),
-                onPressed: () => showImportHistory(context,
-                    serviceLabel: serviceLabel, batches: b.batches),
-                icon: const Icon(Icons.history, size: 16),
-                label: Text(
-                    'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
-                    '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
-                    '${last.valid} valid, ${last.invalid} failed, '
-                    '${last.duplicates} already imported. '
-                    '${b.batches.length} import'
-                    '${b.batches.length == 1 ? '' : 's'} in the history.',
-                    key: const ValueKey('posting-history')),
-              ),
-          ],
-        ),
-      ];
-    // On a phone the counters, steps, views, search and actions are
-    // taller than the screen: pinned, they overflowed and the rows
-    // had no room at all. There the whole page scrolls and the rows
-    // get a fixed window; on wider screens the header stays pinned
-    // and the rows take what is left, as before.
-    return LayoutBuilder(builder: (context, box) {
-      if (box.maxWidth < 900 || box.maxHeight < 640) {
-        return SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ...head,
-              const SizedBox(height: AppSpace.sm),
-              SizedBox(height: 520, child: table),
-              ...foot,
-            ],
-          ),
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+            ])
+          : Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in cards) SizedBox(width: 200, child: c),
+            ]);
+    }
+    final other = others.contains(_view) ? _view : '';
+    final menu = PopupMenuButton<String>(
+      key: const ValueKey('posting-more-views'),
+      tooltip: 'More views',
+      position: PopupMenuPosition.under,
+      onSelected: show,
+      itemBuilder: (_) => [
+        for (final v in others)
+          CheckedPopupMenuItem(
+              key: ValueKey('posting-view-$v'),
+              value: v,
+              checked: _view == v,
+              child: Text(label(v))),
+      ],
+      child: _StepCard(
+          name: 'MORE VIEWS',
+          label: other.isEmpty ? 'More views' : label(other),
+          height: 34,
+          selected: other.isNotEmpty,
+          attention: false,
+          menu: true),
+    );
+    // As wide as their words; each arrow is worth less than a word.
+    final need = [
+      for (final c in cards) stepWidth(c.label),
+      stepWidth(other.isEmpty ? 'More views' : label(other)),
+    ];
+    final free = width - need.fold(0.0, (a, w) => a + w);
+    if (free < 5 * 4) {
+      return Wrap(spacing: 6, runSpacing: 6, children: [...cards, menu]);
+    }
+    return Row(children: [
+      for (final (i, c) in [...cards, menu].indexed) ...[
+        if (i > 0)
+          free >= 5 * 18 && i < cards.length
+              ? Icon(Icons.chevron_right, size: 18, color: cc.textTertiary)
+              : SizedBox(width: math.min(12, free / 5)),
+        c,
+      ],
+    ]);
+  }
+
+  Widget _otherViews(int Function(String) count) => Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          ...head,
-          const SizedBox(height: AppSpace.sm),
-          Expanded(child: table),
-          ...foot,
+          Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
+          for (final v in _views.entries)
+            if (!_steps.any((st) => st.view == v.key))
+              FilterChip(
+                key: ValueKey('posting-view-${v.key}'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text('${v.value} ${count(v.key)}'),
+                selected: _view == v.key,
+                onSelected: (_) => setState(() => _view = v.key),
+              ),
         ],
       );
-    });
-  }
-}
 
-/// The amber notice over the list: what waits for somebody, and the
-/// buttons that show it, beside the words; on a phone under them.
-class _Notice extends StatelessWidget {
-  const _Notice({super.key, required this.says, required this.buttons});
-  final String says;
-  final List<Widget> buttons;
+  /// View More (owner, 22 Dec): the travellers also open on a whole new
+  /// full-screen page where they stand clear, with the adjust buttons on
+  /// top. Scrolling here stays as it is.
+  Widget _viewMoreButton(PostingBoard b, int shown, {ButtonStyle? style}) =>
+      FilledButton.tonalIcon(
+        key: const ValueKey('posting-view-more'),
+        onPressed: () => _viewMore(b),
+        style: style,
+        icon: const Icon(Icons.open_in_full, size: 18),
+        label: Text('View More — all $shown '
+            'traveller${shown == 1 ? '' : 's'} full screen'),
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < 700;
-    final line = Row(
-        crossAxisAlignment:
-            phone ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+  Widget _downloadButton(bool nothing, {ButtonStyle? style}) =>
+      OutlinedButton.icon(
+        key: const ValueKey('posting-download'),
+        onPressed: nothing ? null : _download,
+        style: style,
+        icon: const Icon(Icons.download_outlined, size: 18),
+        label: const Text('Download this view'),
+      );
+
+  /// What is looked at now and then: the check for stuck rows, what was
+  /// reversed, what was imported.
+  Widget _tools(PostingBoard b, {Widget? download}) => Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Icon(Icons.notifications_active_outlined,
-              size: 20, color: cc.warning),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(says,
-                style: AppType.bodySmall(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w600)),
-          ),
-          if (!phone) ...buttons,
-        ]);
+          if (download != null) ...[
+            download,
+            const SizedBox(width: AppSpace.sm),
+          ],
+          if (b.canPost)
+            TextButton.icon(
+              key: const ValueKey('posting-stuck-rows'),
+              onPressed: _busy ? null : _stuckRows,
+              icon: const Icon(Icons.fact_check_outlined, size: 16),
+              label: const Text('Check stuck rows'),
+            ),
+          if (b.reversals.isNotEmpty)
+            TextButton(
+              key: const ValueKey('posting-reversals'),
+              onPressed: _reversalHistory,
+              child: Text('${b.reversals.length} reversed posting'
+                  '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
+            ),
+          if (b.batches.firstOrNull case final last?)
+            TextButton.icon(
+              key: const ValueKey('posting-history-open'),
+              onPressed: () => showImportHistory(context,
+                  serviceLabel: kPostingServices[b.service] ?? b.service,
+                  batches: b.batches),
+              icon: const Icon(Icons.history, size: 16),
+              label: Text(
+                  'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
+                  '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
+                  '${last.valid} valid, ${last.invalid} failed, '
+                  '${last.duplicates} already imported. '
+                  '${b.batches.length} import'
+                  '${b.batches.length == 1 ? '' : 's'} in the history.',
+                  key: const ValueKey('posting-history')),
+            ),
+        ],
+      );
+
+  Widget _list(PostingBoard b, List<PostingRow> shown) => shown.isEmpty
+      ? Align(
+          alignment: const Alignment(0, -0.6),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Text(
+                b.rows.isEmpty
+                    ? 'Nothing imported yet. Download the template, '
+                        'fill it, then press Import Excel or CSV.'
+                    : 'No rows in this view.',
+                key: const ValueKey('posting-empty')),
+          ))
+      : _Table(
+          board: b,
+          columns: tableColumns(b),
+          rows: shown,
+          picked: _picked,
+          onTick: (r) => setState(() => _picked.contains(r.id)
+              ? _picked.remove(r.id)
+              : _picked.add(r.id)),
+          onTickAll: _tickAllShown,
+          onEdit: b.canImport ? _edit : null,
+          onView: _viewRow,
+          onPayments: _payments,
+          onReverse: b.canPost ? _reverse : null,
+          locked: _busy,
+          deleteIsReal: b.canDelete,
+          onDelete:
+              b.canDelete ? _deleteRow : (b.canImport ? _rejectRow : null),
+        );
+
+  /// The bar under the list: what is ticked and what to do with it. It
+  /// never scrolls away. On a phone it keeps the ticks and the button that
+  /// posts; the rest opens over them with a press on the ticks.
+  Widget _bar(PostingBoard b, {required bool phone}) {
+    final picked = _pickedRows;
+    final total = picked.fold<num>(0, (a, r) => a + r.salePkr);
+    final ticks = Text('${picked.length} ticked · ${moneyPkr(total)}',
+        key: const ValueKey('posting-picked'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.body(color: cc.textPrimary)
+            .copyWith(fontWeight: FontWeight.w600));
+    final waiting = _busy
+        ? const Padding(
+            padding: EdgeInsets.symmetric(horizontal: AppSpace.smd),
+            child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        : null;
+    final post = b.canPost
+        ? _stepButton(
+            key: const ValueKey('posting-post'),
+            primary: _view != 'all' && _view != 'unallocated',
+            onPressed: _busy ? null : _post,
+            icon: Icons.point_of_sale_outlined,
+            label: 'Post to account',
+          )
+        : Text('Accounts posts allocated rows.',
+            style: AppType.bodySmall(color: cc.textSecondary));
+    final account = SearchPickerField(
+      key: const ValueKey('posting-agent'),
+      label: 'Agent or customer',
+      hint: 'Choose an account',
+      icon: Icons.business_outlined,
+      value: _agentId,
+      options: _accounts(b),
+      onChanged: (v) => setState(() {
+        _agentId = v;
+        _agent.text = [
+          for (final a in [...b.agents, ...b.customers])
+            if (a.id == v) a.name,
+        ].firstOrNull ?? '';
+      }),
+    );
+    final others = [
+      if (b.canImport) ...[
+        _stepButton(
+          key: const ValueKey('posting-allocate'),
+          primary: _view == 'unallocated',
+          onPressed: _busy ? null : _allocate,
+          icon: Icons.person_add_alt_outlined,
+          label: 'Allocate',
+        ),
+        TextButton(
+          key: const ValueKey('posting-reject'),
+          onPressed: _busy ? null : _reject,
+          style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+          child: const Text('Set aside'),
+        ),
+      ],
+      if (b.canDelete)
+        TextButton.icon(
+          key: const ValueKey('posting-delete-picked'),
+          onPressed: _busy ? null : _deleteRows,
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              foregroundColor: Theme.of(context).colorScheme.error),
+          icon: const Icon(Icons.delete_outline, size: 18),
+          label: const Text('Delete'),
+        ),
+    ];
+    final more = b.canImport || b.canDelete;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      key: const ValueKey('posting-bar'),
       decoration: BoxDecoration(
-        color: cc.mist,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.warning),
-      ),
+          color: cc.surface,
+          border: Border(top: BorderSide(color: cc.lineStrong))),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 4),
       child: phone
-          ? Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              line,
-              Wrap(spacing: AppSpace.sm, children: buttons),
-            ])
-          : line,
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                  if (more && _barOpen) ...[
+                    if (b.canImport) ...[
+                      const SizedBox(height: 6),
+                      account,
+                      const SizedBox(height: 6),
+                    ],
+                    Wrap(spacing: AppSpace.sm, children: others),
+                  ],
+                  Row(children: [
+                    Expanded(
+                      child: InkWell(
+                        key: const ValueKey('posting-bar-more'),
+                        onTap: !more
+                            ? null
+                            : () => setState(() => _barOpen = !_barOpen),
+                        child: SizedBox(
+                          height: 44,
+                          child: Row(children: [
+                            Flexible(child: ticks),
+                            if (more)
+                              Icon(
+                                  _barOpen
+                                      ? Icons.expand_more
+                                      : Icons.expand_less,
+                                  size: 20,
+                                  color: cc.textSecondary),
+                            ?waiting,
+                          ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    b.canPost ? post : Flexible(child: post),
+                  ]),
+                ])
+          : Row(children: [
+              Expanded(
+                child: Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                            color: cc.mist,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm)),
+                        child: ticks,
+                      ),
+                      if (b.canImport) SizedBox(width: 260, child: account),
+                      ...others,
+                    ]),
+              ),
+              ?waiting,
+              const SizedBox(width: AppSpace.sm),
+              post,
+            ]),
     );
   }
 }

@@ -339,7 +339,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   bool canPost = true, canImport = true, canSetDates = true;
 
   /// Only the CEO's login is sent true.
-  bool canDelete = false;
+  bool canDelete = false, canFullImport = false;
 
   /// The sheet has a gender column.
   bool gender = false;
@@ -439,6 +439,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       canPost: canPost,
       canSetDates: canSetDates,
       canDelete: canDelete,
+      canFullImport: canFullImport,
     );
   }
 

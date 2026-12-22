@@ -88,29 +88,54 @@ class PostingCenterScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(finPermsProvider);
     if (!perms.can('post')) return const _AdminOnly();
+    const title = 'Posting Center';
+    const says = 'Sales enters a sale once, as a booking. Accounts '
+        'posts it here, and records money in, money out and '
+        'corrections.';
+    // On a low window and on a phone the title stands beside the tabs
+    // (the top bar says it on a phone), and the page under them is as
+    // high as the window: its list needs that room, and its buttons stand
+    // on the lower edge.
+    final size = MediaQuery.sizeOf(context);
+    final low = size.width < 600 || size.height < 900;
+    Widget tabs({double? height}) => TabBar(
+          isScrollable: true,
+          dividerHeight: height == null ? null : 0,
+          tabAlignment: TabAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+          tabs: [
+            Tab(key: const ValueKey('posting-tab-single'), height: height,
+                text: 'Bookings & payments'),
+            Tab(key: const ValueKey('posting-tab-bulk'), height: height,
+                text: 'Sheet import (B2B & B2C)'),
+          ],
+        );
     return DefaultTabController(
       length: 2,
-      child: TablePageColumn(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-            child: SectionToolbar(
-              title: 'Posting Center',
-              subtitle: 'Sales enters a sale once, as a booking. Accounts '
-                  'posts it here, and records money in, money out and '
-                  'corrections.',
+          if (low) ...[
+            Row(children: [
+              if (size.width >= 600)
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpace.md),
+                  child: Tooltip(
+                      message: says,
+                      child: Text(title,
+                          style: AppType.h3(color: cc.textPrimary))),
+                ),
+              Expanded(child: tabs(height: size.width < 600 ? 44 : 40)),
+            ]),
+            Divider(height: 1, color: cc.lineStrong),
+          ] else ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                  AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+              child: SectionToolbar(title: title, subtitle: says),
             ),
-          ),
-          const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            padding: EdgeInsets.symmetric(horizontal: AppSpace.md),
-            tabs: [
-              Tab(key: ValueKey('posting-tab-single'), text: 'Bookings & payments'),
-              Tab(key: ValueKey('posting-tab-bulk'), text: 'Sheet import (B2B & B2C)'),
-            ],
-          ),
+            tabs(),
+          ],
           const Expanded(
             child: TabBarView(
               physics: NeverScrollableScrollPhysics(),

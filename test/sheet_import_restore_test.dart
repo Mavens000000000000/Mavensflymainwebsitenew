@@ -315,6 +315,10 @@ void main() {
       ),
     ));
     await t.pumpAndSettle();
+    if (size.width < 700) {
+      await t.tap(box('posting-more'));
+      await t.pumpAndSettle();
+    }
     await t.ensureVisible(box('posting-view-more'));
     await t.pumpAndSettle();
     await t.tap(box('posting-view-more'));

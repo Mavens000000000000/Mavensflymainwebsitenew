@@ -584,6 +584,7 @@ void main() {
               reason: '$id ${p.text.toPlainText()}');
         }
       }
+      await _tap(t, 'posting-more');
       for (final k in ['posting-next-step', 'posting-import', 'posting-post',
           'posting-view-more', 'posting-download', 'posting-history-open']) {
         await t.ensureVisible(_key(k));
