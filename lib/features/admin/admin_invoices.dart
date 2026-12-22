@@ -862,8 +862,13 @@ class _AdminInvoicesSectionState
         false;
     if (!ok || !context.mounted) return;
     try {
-      final vouchers =
-          await ref.read(adminRepoProvider).deleteInvoiceDoc(doc);
+      // What the deletion left alone is said as well: with two invoices
+      // under one number, Paid stays as it is on both (a note that was
+      // only logged before). On the page it is the red bar.
+      final vouchers = await ref.read(adminRepoProvider).deleteInvoiceDoc(
+          doc,
+          said: (note) =>
+              showFailure(context.mounted ? context : null, note));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('Deleted ${doc.number} and $vouchers auto '
@@ -1944,8 +1949,18 @@ class _InvoiceDetailDialogState
                     final messenger = ScaffoldMessenger.of(context);
                     setState(() => _deleting = true);
                     try {
-                      final vouchers =
-                          await repo.deleteInvoiceDoc(doc);
+                      // With two invoices under one number, Paid stays as
+                      // it is on both: said on top of this window before
+                      // it closes (a bar would lie behind it), not only
+                      // logged.
+                      String? note;
+                      final vouchers = await repo.deleteInvoiceDoc(doc,
+                          said: (words) => note = words);
+                      final leftAlone = note;
+                      if (leftAlone != null && context.mounted) {
+                        await showFailure(context, leftAlone,
+                            messenger: messenger);
+                      }
                       messenger.showSnackBar(SnackBar(
                           content: Text('Deleted ${doc.number} and '
                               '$vouchers auto ledger '

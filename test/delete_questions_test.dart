@@ -250,6 +250,60 @@ void main() {
     fail('no row asked about the invoice');
   }
 
+  /// The receipt's own row and its Delete: with its invoice in the list a
+  /// receipt sits inside the invoice's row, so the Type filter is set to
+  /// Receipts first. The question's words.
+  Future<String> askDeleteReceiptFromList(WidgetTester t) async {
+    await press(t, key('invoice-type-filter'));
+    await press(t, find.text('Type: Receipts').last);
+    final rows = find.byTooltip('Delete');
+    expect(rows, findsOneWidget);
+    await press(t, rows);
+    return wordsOf(t, find.byType(AlertDialog).last);
+  }
+
+  /// Opens the receipt's window the way the list offers it: the invoice's
+  /// row (not Open), then the receipt's line inside it.
+  Future<void> openReceipt(WidgetTester t) async {
+    await press(t, find.text('Gill Travel').first);
+    await press(t, key('invoice-peek-receipt-$_rcp-P100000'));
+    expect(
+      wordsOf(t, find.byType(AlertDialog).last),
+      startsWith('Official Receipt | RECEIPT'),
+    );
+  }
+
+  // Two invoices under one number (from before numbers were given one by
+  // one), and a receipt whose entry carries only the number: Paid is left
+  // alone on both, and the deletion says so where the person is looking
+  // (papers review, minor 19; the note used to be only logged).
+  const twinsNote =
+      '2 invoices carry the number $kInv and 2 of them are on the account of '
+      'Gill Travel, so Paid was left as it is on all of them.';
+
+  /// Steps 1 to 4, then a second invoice under the same number on the same
+  /// account, and the receipt's entry made an older one that carries only
+  /// the number. The first invoice's id.
+  Future<String> twinsUnderOneNumber() async {
+    final id = await stepsOneToFour();
+    store.docs['invoices/twin'] = {...store.docs['invoices/$id']!};
+    final own = live('$_rcp-P100000').single;
+    store.docs['finTxns/${own.id}']!.remove('invoiceId');
+    expect(inv(id).paidPkr, 250000);
+    return id;
+  }
+
+  /// The receipt and its entry are gone; Paid stands as it was on both.
+  void expectTwinsLeftAlone(String id) {
+    expect(inv(id).paidPkr, 250000);
+    expect(inv('twin').paidPkr, 250000);
+    expect(live('$_rcp-P100000'), isEmpty);
+    expect(
+      store.col('invoices').where((e) => e.value['kind'] == 'receipt'),
+      isEmpty,
+    );
+  }
+
   for (final (w, size) in [('phone', phone), ('laptop', laptop)]) {
     testWidgets('$w: deleting a partly paid invoice says that its receipt '
         'stays as a credit, in the list and in the window', (t) async {
@@ -409,6 +463,50 @@ void main() {
           expect(find.textContaining('Rs 250000'), findsNothing);
           await press(t, find.widgetWithText(TextButton, 'Cancel').last);
           expect(bank(), 250000);
+        },
+      );
+    });
+
+    testWidgets('$w: deleting the receipt of twins under one number says, in '
+        'the list, that Paid was left alone', (t) async {
+      late String id;
+      await onBooks(
+        t,
+        size,
+        before: () async => id = await twinsUnderOneNumber(),
+        body: () async {
+          final asked = await askDeleteReceiptFromList(t);
+          expect(asked, startsWith('Delete receipt $_rcp-P100000?'));
+          await press(t, find.widgetWithText(FilledButton, 'Delete').last);
+          await settle(t, 20);
+          // On the page the note is the red bar.
+          expect(bar(t), contains(twinsNote));
+          expect(key('refusal'), findsNothing);
+          expectTwinsLeftAlone(id);
+        },
+      );
+    });
+
+    testWidgets('$w: deleting the receipt of twins under one number says it '
+        'on top of the receipt window, before the window closes', (t) async {
+      late String id;
+      await onBooks(
+        t,
+        size,
+        before: () async => id = await twinsUnderOneNumber(),
+        body: () async {
+          await openReceipt(t);
+          await press(t, find.widgetWithText(TextButton, 'Delete').last);
+          await press(t, find.widgetWithText(FilledButton, 'Delete').last);
+          await settle(t, 20);
+          expect(wordsOf(t, key('refusal')), 'Not done | $twinsNote | OK');
+          await press(t, find.widgetWithText(FilledButton, 'OK'));
+          await settle(t, 20);
+          expect(key('refusal'), findsNothing);
+          // The window closed, and the deletion is said as before.
+          expect(find.widgetWithText(TextButton, 'Delete'), findsNothing);
+          expect(bar(t), contains('Deleted $_rcp-P100000'));
+          expectTwinsLeftAlone(id);
         },
       );
     });
