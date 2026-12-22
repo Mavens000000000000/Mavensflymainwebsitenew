@@ -28,7 +28,6 @@ import 'widgets/profit_gate.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/missing_travel_dates_alert.dart';
-import 'widgets/recent_entries.dart';
 import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
@@ -651,6 +650,199 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await _load(quiet: true);
   }
 
+  /// View More (owner, 22 Dec): a whole new page, travellers full
+  /// screen and clear, scroll as well. Select travellers there and
+  /// the adjust buttons stand on top — choose the agent/customer
+  /// account, Allocate, Post to account, Add costing (the posting
+  /// dialog's vendor + cost) — the same structure as below.
+  Future<void> _viewMore(PostingBoard board) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: StatefulBuilder(builder: (context, setLocal) {
+          final b = _board ?? board;
+          final shown = _shown;
+          final picked = _pickedRows;
+          final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
+          void refresh() {
+            if (mounted) setState(() {});
+            setLocal(() {});
+          }
+
+          return Scaffold(
+            appBar: AppBar(
+              key: const ValueKey('posting-full-page'),
+              title: Text(
+                  'Travellers — ${kPostingServices[_service] ?? _service} '
+                  '(${shown.length})'),
+              leading: IconButton(
+                key: const ValueKey('posting-full-close'),
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
+            body: Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 420,
+                        child: TextFormField(
+                          key: const ValueKey('posting-full-search'),
+                          initialValue: _query,
+                          decoration: InputDecoration(
+                              filled: true,
+                              prefixIcon:
+                                  const Icon(Icons.search, size: 24),
+                              hintText:
+                                  'Search traveller name, passport, type, date',
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 16)),
+                          onChanged: (v) {
+                            _query = v;
+                            refresh();
+                          },
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                            color: cc.mist,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm)),
+                        child: Text(
+                            '${picked.length} selected · '
+                            '${moneyPkr(pickedTotal)}',
+                            key: const ValueKey('posting-full-picked'),
+                            style: AppType.body()
+                                .copyWith(fontWeight: FontWeight.w600)),
+                      ),
+                      if (b.canImport) ...[
+                        SizedBox(
+                          width: 280,
+                          child: SearchPickerField(
+                            key: const ValueKey('posting-full-agent'),
+                            label: 'Choose an agent account',
+                            hint: 'Choose an account',
+                            icon: Icons.business_outlined,
+                            value: _agentId,
+                            options: [
+                              for (final a in b.agents)
+                                PickOption(a.id, a.name,
+                                    subtitle: a.code, tag: 'Travel agent'),
+                              for (final a in b.customers)
+                                PickOption(a.id, a.name,
+                                    subtitle: a.code, tag: 'Customer'),
+                            ],
+                            onChanged: (v) {
+                              _agentId = v;
+                              _agent.text = [
+                                for (final a in [...b.agents, ...b.customers])
+                                  if (a.id == v) a.name,
+                              ].firstOrNull ?? '';
+                              refresh();
+                            },
+                          ),
+                        ),
+                        FilledButton.icon(
+                          key: const ValueKey('posting-full-allocate'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _allocate();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.person_add_alt_outlined,
+                              size: 18),
+                          label: const Text('Allocate'),
+                        ),
+                      ],
+                      if (b.canPost) ...[
+                        FilledButton.icon(
+                          key: const ValueKey('posting-full-post'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _post();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.point_of_sale_outlined,
+                              size: 18),
+                          label: const Text('Post to account'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('posting-full-costing'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  // Add costing: the posting dialog
+                                  // carries vendor + cost per row.
+                                  await _post();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.payments_outlined, size: 18),
+                          label: const Text('Add costing'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Expanded(
+                    child: shown.isEmpty
+                        ? const Center(child: Text('No rows in this view.'))
+                        : _Table(
+                            board: b,
+                            rows: shown,
+                            picked: _picked,
+                            onTick: (r) {
+                              _picked.contains(r.id)
+                                  ? _picked.remove(r.id)
+                                  : _picked.add(r.id);
+                              refresh();
+                            },
+                            onTickAll: () {
+                              _tickAllShown();
+                              refresh();
+                            },
+                            onEdit: b.canImport
+                                ? (r) async {
+                                    await _edit(r);
+                                    refresh();
+                                  }
+                                : null,
+                            onView: (r) async {
+                              await _viewRow(r);
+                              refresh();
+                            },
+                            onPayments: _payments,
+                            onReverse: b.canPost
+                                ? (r) async {
+                                    await _reverse(r);
+                                    refresh();
+                                  }
+                                : null,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _payments(PostingRow row) async {
     final snap = await FirebaseFirestore.instance
         .doc('invoices/${row.invoice}')
@@ -881,8 +1073,64 @@ class _State extends ConsumerState<ServicePostingScreen> {
               }),
           const SizedBox(height: AppSpace.sm),
         ],
-        const RecentEntriesCard(),
-        const SizedBox(height: AppSpace.sm),
+        // Search first and big (owner, 22 Dec): find a traveller by
+        // name at once; import, allocate and move stay in view below.
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 560,
+              child: TextField(
+                key: const ValueKey('posting-search'),
+                focusNode: _search,
+                decoration: InputDecoration(
+                    filled: true,
+                    prefixIcon: const Icon(Icons.search, size: 24),
+                    hintText:
+                        'Search traveller name, passport, type, date  ( / )',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16)),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+            SizedBox(
+              width: 320,
+              child: SearchPickerField(
+                key: const ValueKey('posting-agent-filter'),
+                label: 'Show account',
+                hint: 'All accounts',
+                icon: Icons.business_outlined,
+                value: _agentFilter,
+                noneLabel: 'All accounts',
+                options: [
+                  for (final a in b.agents)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Travel agent'),
+                  for (final a in b.customers)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Customer'),
+                ],
+                onChanged: (v) => setState(() => _agentFilter = v),
+              ),
+            ),
+            Tooltip(
+              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+                  'Esc clear ticks. Click a row to tick it; the pencil '
+                  'corrects it.',
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.keyboard_outlined,
+                    size: 16, color: cc.textTertiary),
+                const SizedBox(width: 4),
+                Text('Shortcuts',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ]),
+            ),
+          ],
+        ),
         // The work, in the order it is done. A step is a view of the
         // rows plus the one thing to do with them.
         LayoutBuilder(builder: (context, box) {
@@ -930,57 +1178,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ],
         ),
         const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 300,
-              child: TextField(
-                key: const ValueKey('posting-search'),
-                focusNode: _search,
-                decoration: const InputDecoration(
-                    isDense: true,
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    hintText: 'Search name, passport, type, date  ( / )'),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            SizedBox(
-              width: 240,
-              child: SearchPickerField(
-                key: const ValueKey('posting-agent-filter'),
-                label: 'Show account',
-                hint: 'All accounts',
-                icon: Icons.business_outlined,
-                value: _agentFilter,
-                noneLabel: 'All accounts',
-                options: [
-                  for (final a in b.agents)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Travel agent'),
-                  for (final a in b.customers)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Customer'),
-                ],
-                onChanged: (v) => setState(() => _agentFilter = v),
-              ),
-            ),
-            Tooltip(
-              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
-                  'Esc clear ticks. Click a row to tick it; the pencil '
-                  'corrects it.',
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.keyboard_outlined,
-                    size: 16, color: cc.textTertiary),
-                const SizedBox(width: 4),
-                Text('Shortcuts',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
-            ),
-          ],
-        ),
         const SizedBox(height: AppSpace.sm),
         Container(
           width: double.infinity,
@@ -1134,6 +1331,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onReverse: b.canPost ? _reverse : null,
                 );
     final foot = <Widget>[
+        // View More (owner, 22 Dec): the travellers also open on a
+        // whole new full-screen page where they stand clear, with
+        // the adjust buttons on top. Scrolling here stays as it is.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('posting-view-more'),
+            onPressed: () => _viewMore(b),
+            icon: const Icon(Icons.open_in_full, size: 18),
+            label: Text('View More — all ${shown.length} '
+                'traveller${shown.length == 1 ? '' : 's'} full screen'),
+          ),
+        ),
         if (b.canPost)
           Align(
             alignment: Alignment.centerLeft,
