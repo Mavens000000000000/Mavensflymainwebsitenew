@@ -61,6 +61,8 @@ import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/staff_access_problem.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 import 'support/console_look.dart';
@@ -908,6 +910,17 @@ void main() {
             // A phone read "SYNC ER…" and "CONNEC…".
             for (final tag in ['AUTO-SYNC', 'CONNECTED', 'OFF', 'SYNC ERROR']) {
               expect(_cut(t, tag), isFalse, reason: 'the tag $tag is cut');
+            }
+          }
+          if (e.key == 'email-ai-setup' && w > 600) {
+            // The tag that says whether the key is saved stands at the
+            // right edge of its card, where the eye looks for it.
+            for (final tag in ['NOT SAVED', 'NO KEY SAVED']) {
+              final f = find.widgetWithText(StatusChip, tag);
+              final card = find.ancestor(of: f, matching: find.byType(AdminPanel));
+              expect(t.getRect(f).right,
+                  moreOrLessEquals(t.getRect(card).right - 17, epsilon: 1),
+                  reason: 'the tag $tag');
             }
           }
           _check(t, '${e.key}-$w');
