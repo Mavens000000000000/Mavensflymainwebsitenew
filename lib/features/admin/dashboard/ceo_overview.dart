@@ -119,6 +119,20 @@ class CeoOverview extends ConsumerWidget {
         now: DateTime.now(),
         linked: ref.watch(linkedInvoiceLinesProvider));
 
+    // One line in a box of that line's height, made smaller where the
+    // tile is too narrow, as StatCard does: "PKR 12,345,6…" is a wrong
+    // figure on a phone, and a label on two lines made its tile taller
+    // than the one beside it.
+    Widget whole(String text, TextStyle style) => SizedBox(
+          height: MediaQuery.textScalerOf(context)
+              .scale(style.fontSize! * style.height!),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(text, softWrap: false, style: style),
+          ),
+        );
+
     Widget tile(String label, num pkr,
             {String note = '', Color? color, String open = ''}) =>
         InkWell(
@@ -143,23 +157,22 @@ class CeoOverview extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label.toUpperCase(),
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10.5)),
+                whole(
+                    label.toUpperCase(),
+                    AppType.eyebrow(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5, height: 1.3)),
                 const SizedBox(height: 6),
-                Text(moneyPkr(pkr),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.h3(color: color).copyWith(
+                whole(
+                    moneyPkr(pkr),
+                    AppType.h3(color: color).copyWith(
                         fontSize: 19,
                         fontFeatures: const [FontFeature.tabularFigures()])),
                 // Always drawn, blank when there is nothing to say, so
                 // the tiles of one row stay level.
                 const SizedBox(height: 2),
-                Text(note.isEmpty ? ' ' : note,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.bodySmall(color: cc.textSecondary)
+                whole(
+                    note.isEmpty ? ' ' : note,
+                    AppType.bodySmall(color: cc.textSecondary)
                         .copyWith(fontSize: 11.5)),
               ],
             ),

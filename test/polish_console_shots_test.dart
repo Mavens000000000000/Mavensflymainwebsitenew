@@ -37,6 +37,7 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/sheets/sheets_sync.dart';
 import 'package:mavensfly/features/admin/admin_crm_insights.dart';
 import 'package:mavensfly/features/admin/admin_dashboard.dart';
+import 'package:mavensfly/features/admin/admin_dashboard_home.dart';
 import 'package:mavensfly/features/admin/admin_email_ai.dart';
 import 'package:mavensfly/features/admin/admin_hotel_desk.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
@@ -61,6 +62,7 @@ import 'package:mavensfly/features/admin/staff_access_problem.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 import 'support/console_look.dart';
+import 'support/made_up_days.dart';
 import 'support/ops_sample_days.dart';
 import 'support/test_output.dart';
 
@@ -78,7 +80,8 @@ const _accountant = StaffMember(
   department: Department.accounts,
 );
 
-final _now = DateTime(2026, 12, 22, 11);
+/// The clock the screens read: every record below is dated from it.
+final _now = runClock;
 
 List<Lead> _leads() => [
       for (var i = 0; i < 5; i++)
@@ -283,10 +286,29 @@ class _EmptyPosting implements ServicePostingApi {
       super.noSuchMethod(invocation);
 }
 
+/// [n] invoices of [pkr] rupees that are not in the ledger, raised today.
+List<InvoiceDoc> _unposted(int n, {num pkr = 45000}) => [
+      for (var i = 1; i <= n; i++)
+        InvoiceDoc(
+          id: 'i$i',
+          number: 'MF-INV-20261222-${'$i'.padLeft(4, '0')}',
+          customerName: 'ZZ Person $i',
+          phone: '+92 300 0000000',
+          dept: 'sales',
+          status: 'sent',
+          createdBy: 'zz.sales@example.test',
+          items: [InvoiceItem(title: 'Hotel · Makkah · 4 nights', unitPkr: pkr)],
+          createdAt: _now.subtract(Duration(minutes: i)),
+        ),
+    ];
+
 /// Every provider a screen in this area reads, answered from memory.
 // Riverpod does not export the overrides' type by name.
 // ignore: strict_top_level_inference
-_overrides(StaffMember? me) => [
+_overrides(StaffMember? me,
+        {List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    [
       staffSelfProvider.overrideWith((ref) => Stream.value(me)),
       // The sample list minus the record that carries an owner's real
       // address: nothing real goes into a picture.
@@ -294,9 +316,8 @@ _overrides(StaffMember? me) => [
             for (final s in sampleStaff())
               if (!kSuperAdminEmails.contains(s.email)) s
           ])),
-      confirmedBookingsProvider
-          .overrideWith((ref) => Stream.value(<ConfirmedBooking>[])),
-      invoicesProvider.overrideWith((ref) => Stream.value(<InvoiceDoc>[])),
+      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
+      invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
       leadsProvider.overrideWith((ref) => AsyncValue.data(_leads())),
       leadNotesProvider
           .overrideWith((ref, key) => Stream.value(const <LeadNote>[])),
@@ -377,10 +398,13 @@ Future<void> _loadFonts() async {
 /// Layout exceptions raised while a scene was pumped, by scene.
 final _problems = <String, List<String>>{};
 
-void _window(WidgetTester t, double width, double height) {
+void _window(WidgetTester t, double width, double height,
+    {double text = 1}) {
   t.view.physicalSize = Size(width, height);
   t.view.devicePixelRatio = 1;
+  t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
   // Installed here, inside the test body: the test binding sets its
   // own handler after setUp has run, so a handler set there is lost.
   final previous = FlutterError.onError;
@@ -454,8 +478,13 @@ void _check(WidgetTester t, String scene) {
   }
 }
 
-Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
-      overrides: _overrides(me ?? _owner),
+Widget _app(Widget home,
+        {StaffMember? me,
+        List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    ProviderScope(
+      overrides:
+          _overrides(me ?? _owner, bookings: bookings, invoices: invoices),
       child: RepaintBoundary(
         key: const ValueKey('shot'),
         child: MaterialApp(
@@ -468,15 +497,18 @@ Widget _app(Widget home, {StaffMember? me}) => ProviderScope(
     );
 
 /// A page of this area inside a bare console body, as the shell shows it.
-Widget _section(Widget body, {StaffMember? me}) =>
-    _app(Scaffold(body: body), me: me);
+Widget _section(Widget body,
+        {StaffMember? me,
+        List<ConfirmedBooking> bookings = const [],
+        List<InvoiceDoc> invoices = const []}) =>
+    _app(Scaffold(body: body), me: me, bookings: bookings, invoices: invoices);
 
 /// Opens [open] from a button on an empty page, so a dialog can be
 /// photographed on its own.
 Future<void> _openDialog(WidgetTester t, double width, double height,
     Future<void> Function(BuildContext) open,
-    {StaffMember? me}) async {
-  _window(t, width, height);
+    {StaffMember? me, double text = 1}) async {
+  _window(t, width, height, text: text);
   await t.pumpWidget(_app(
     Scaffold(
       body: Center(
@@ -636,6 +668,45 @@ void main() {
         await _settle(t);
         _check(t, 'notification-centre-close-$w');
       });
+
+      for (final text in [1.0, 1.3]) {
+        testWidgets('the CEO\'s six figures at $w, text at $text: whole, and '
+            'the tiles of a row are level', (t) async {
+          _window(t, w, 1600, text: text);
+          portalWorkspace.value = Workspace.ceo;
+          await t.pumpWidget(_app(const Scaffold(body: AdminDashboardHome()),
+              invoices: _unposted(1, pkr: 12345678)));
+          await _settle(t);
+          await _shot(t, 'ceo-figures${text == 1 ? '' : '-large-text'}', w);
+          final heights = <double, Set<int>>{};
+          for (final (label, figure, note) in const [
+            ('Sales this month', 'PKR 12,345,678', 'Today PKR 12,345,678'),
+            ('Profit this month', 'PKR 12,345,678', 'After PKR 0 posted cost'),
+            ('Collected this month', 'PKR 0', ' '),
+            ('Customers owe us', 'PKR 12,345,678', '1 unpaid invoices'),
+            ('We owe vendors', 'PKR 0', ' '),
+            ('Cash and bank', 'PKR 0', ' '),
+          ]) {
+            final tile = find.byKey(ValueKey('ceo-$label'));
+            final box = t.getRect(tile);
+            heights.putIfAbsent(box.top, () => {}).add(box.height.round());
+            for (final words in [label.toUpperCase(), figure, note]) {
+              final f = find.descendant(of: tile, matching: find.text(words));
+              final p = t.renderObject<RenderParagraph>(f);
+              expect(p.didExceedMaxLines, isFalse, reason: '$words is cut');
+              expect(p.size.width,
+                  greaterThan(p.getMaxIntrinsicWidth(double.infinity) - 1),
+                  reason: '$words is on two lines');
+              expect(box.deflate(14).expandToInclude(t.getRect(f)),
+                  box.deflate(14),
+                  reason: '$words runs out of its tile');
+            }
+          }
+          expect(heights.values.where((row) => row.length > 1), isEmpty,
+              reason: 'tiles of one row differ in height: $heights');
+          _check(t, 'ceo-figures-$w-$text');
+        });
+      }
 
       testWidgets('shortcuts and updates at $w', (t) async {
         await _openDialog(t, w, _height(w),
