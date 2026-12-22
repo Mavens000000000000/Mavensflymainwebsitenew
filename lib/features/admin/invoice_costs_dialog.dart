@@ -92,7 +92,18 @@ abstract interface class InvoiceCostWriter {
   Future<void> post(FinTxn txn, {required String logAs});
 }
 
-class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
+/// A writer that can read an invoice's cost entries afresh from its own
+/// store, past the list behind the window (which may lag behind another
+/// desk's write while a question was open). Null means the store did not
+/// answer: the window then writes nothing and says so. A writer without a
+/// store of its own (the tests' fakes) has nothing fresher than the list.
+abstract interface class CostEntriesReader {
+  Future<List<FinTxn>?> currentCostEntries(
+      String invoiceNumber, List<FinTxn> list);
+}
+
+class FirestoreInvoiceCostWriter
+    implements InvoiceCostWriter, CostEntriesReader {
   FirestoreInvoiceCostWriter(this._db, this._me, {required this.ledger});
   final FirebaseFirestore _db;
   final StaffMember? _me;
@@ -101,6 +112,26 @@ class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
   /// how they stand is read from the database. A writer given no list
   /// (`() => const []`) settles no earlier cost.
   final List<FinTxn> Function() ledger;
+
+  @override
+  Future<List<FinTxn>?> currentCostEntries(
+      String invoiceNumber, List<FinTxn> list) async {
+    final from = '$invoiceNumber-COST-';
+    try {
+      final got = await _db
+          .collection('finTxns')
+          .where('refNo', isGreaterThanOrEqualTo: from)
+          .where('refNo', isLessThan: '$from\uf8ff')
+          .get();
+      return [
+        for (final x in list)
+          if (!x.refNo.startsWith(from)) x,
+        for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<void> post(FinTxn txn, {required String logAs}) async {
@@ -1221,27 +1252,19 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       'another desk while the question was open. Nothing was changed. Look '
       'at the costs again.';
 
-  /// The cost entries of this invoice as the database has them now, in
-  /// [list], the list behind the window, which may lag behind another
-  /// desk's write while a question was open; null when the database does
-  /// not answer, for the list is then no leave to write (release 23,
-  /// round 3: it posted into a double on a lagging list).
-  Future<List<FinTxn>?> _current(List<FinTxn> list) async {
-    final from = '${widget.invoice.number}-COST-';
-    try {
-      final got = await FirebaseFirestore.instance
-          .collection('finTxns')
-          .where('refNo', isGreaterThanOrEqualTo: from)
-          .where('refNo', isLessThan: '$from\uf8ff')
-          .get();
-      return [
-        for (final x in list)
-          if (!x.refNo.startsWith(from)) x,
-        for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
-      ];
-    } catch (_) {
-      return null;
+  /// The cost entries of this invoice as the writer's store has them now,
+  /// in [list], the list behind the window, which may lag behind another
+  /// desk's write while a question was open; null when the store does not
+  /// answer, for the list is then no leave to write (release 23, round 3:
+  /// it posted into a double on a lagging list). A writer with no store of
+  /// its own has nothing fresher than the list.
+  Future<List<FinTxn>?> _current(List<FinTxn> list) {
+    final writer = ref.read(invoiceCostWriterProvider);
+    if (writer is CostEntriesReader) {
+      return (writer as CostEntriesReader)
+          .currentCostEntries(widget.invoice.number, list);
     }
+    return Future.value(list);
   }
 
   /// Said when [_current] could not read the entries: nothing is written.
