@@ -5,6 +5,7 @@
 // bottom of the page that the window hid. On a page the bar stays, and at
 // night its letters are dark on the red or green ground. While one money
 // button of the invoice window works, the others are off.
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -60,7 +61,11 @@ class _Payments implements PaymentApi {
 
   @override
   Future<
-    ({List<PaymentSubmission> payments, TransactionStatus status, bool canVerify})
+    ({
+      List<PaymentSubmission> payments,
+      TransactionStatus status,
+      bool canVerify,
+    })
   >
   status(String invoice) async => (
     status: TransactionStatus(
@@ -69,7 +74,10 @@ class _Payments implements PaymentApi {
       paidPkr: 250000,
       outstandingPkr: 50000,
       pendingPkr: amountPkr,
-      badges: const {'invoice': 'Invoice generated', 'payment': 'Partially paid'},
+      badges: const {
+        'invoice': 'Invoice generated',
+        'payment': 'Partially paid',
+      },
     ),
     payments: [one],
     canVerify: true,
@@ -102,7 +110,9 @@ final refusal = key('refusal');
 (int hit, int all) onTop(WidgetTester t) {
   var hit = 0, all = 0;
   for (final e
-      in find.descendant(of: refusal, matching: find.byType(RichText)).evaluate()) {
+      in find
+          .descendant(of: refusal, matching: find.byType(RichText))
+          .evaluate()) {
     final para = e.renderObject!;
     final r = t.getRect(find.byWidget(e.widget));
     for (var y = r.top + 6; y < r.bottom; y += 10) {
@@ -201,8 +211,10 @@ void main() {
       expect(said, contains(w));
     }
     final (hit, all) = onTop(t);
-    debugPrint('REFUSAL ${t.view.physicalSize.width.round()} px: on top at '
-        '$hit of $all points, ${t.getRect(refusal)}');
+    debugPrint(
+      'REFUSAL ${t.view.physicalSize.width.round()} px: on top at '
+      '$hit of $all points, ${t.getRect(refusal)}',
+    );
     expect(all, greaterThan(20));
     expect(hit, all, reason: 'every word can be pressed: the window is on top');
     await press(t, find.widgetWithText(FilledButton, 'OK'));
@@ -259,7 +271,10 @@ void main() {
         },
         body: () async {
           await openInvoice(t, size);
-          await press(t, find.widgetWithText(TextButton, 'Cancel invoice').last);
+          await press(
+            t,
+            find.widgetWithText(TextButton, 'Cancel invoice').last,
+          );
           await press(t, find.widgetWithText(FilledButton, 'Cancel invoice'));
           await settle(t, 20);
           await seenOnTop(t, [
@@ -308,7 +323,8 @@ void main() {
           await press(t, find.text('Statement'));
           final post = key('statement-waiting-post-$kInv');
           expect(post, findsOneWidget);
-          store.writeFails = (p) => p.startsWith('finTxns/') ? offline(p) : false;
+          store.writeFails = (p) =>
+              p.startsWith('finTxns/') ? offline(p) : false;
           await press(t, post);
           await press(t, find.widgetWithText(FilledButton, 'Post now').last);
           await settle(t, 20);
@@ -320,40 +336,41 @@ void main() {
       );
     });
 
-    testWidgets('$w: Verify of a payment on a cancelled invoice, refused on top', (
-      t,
-    ) async {
-      late InvoiceDoc shown;
-      await onBooks(
-        t,
-        size,
-        dark: dark,
-        overrides: [
-          paymentApiProvider.overrideWithValue(_Payments(amountPkr: 20000)),
-        ],
-        child: Builder(
-          builder: (context) => Center(
-            child: TextButton(
-              onPressed: () => showTransaction(context, shown),
-              child: const Text('Transaction'),
+    testWidgets(
+      '$w: Verify of a payment on a cancelled invoice, refused on top',
+      (t) async {
+        late InvoiceDoc shown;
+        await onBooks(
+          t,
+          size,
+          dark: dark,
+          overrides: [
+            paymentApiProvider.overrideWithValue(_Payments(amountPkr: 20000)),
+          ],
+          child: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showTransaction(context, shown),
+                child: const Text('Transaction'),
+              ),
             ),
           ),
-        ),
-        before: () async {
-          final id = await stepsOneToFour();
-          // The panel was opened before somebody cancelled the invoice.
-          shown = inv(id);
-          store.docs['invoices/$id']!['status'] = 'cancelled';
-        },
-        body: () async {
-          await press(t, find.text('Transaction'));
-          await press(t, key('payment-verify-$_pay'));
-          await settle(t, 20);
-          await seenOnTop(t, ['cancelled', 'Nothing was posted']);
-          expect(bank(), 250000);
-        },
-      );
-    });
+          before: () async {
+            final id = await stepsOneToFour();
+            // The panel was opened before somebody cancelled the invoice.
+            shown = inv(id);
+            store.docs['invoices/$id']!['status'] = 'cancelled';
+          },
+          body: () async {
+            await press(t, find.text('Transaction'));
+            await press(t, key('payment-verify-$_pay'));
+            await settle(t, 20);
+            await seenOnTop(t, ['cancelled', 'Nothing was posted']);
+            expect(bank(), 250000);
+          },
+        );
+      },
+    );
 
     testWidgets('$w: Verify of more than is owed says the way out, on top', (
       t,
@@ -392,32 +409,37 @@ void main() {
       );
     });
 
-    testWidgets('$w: Void entry in the voucher window, denied, refused on top', (
-      t,
-    ) async {
-      await onBooks(
-        t,
-        size,
-        dark: dark,
-        child: const VouchersScreen(),
-        before: () async {
-          final id = await stepsOneToFour();
-          await repo.takeOffExcessAllocation(txn: txn('onacc1'), invoice: inv(id));
-        },
-        body: () async {
-          store.writeFails = (p) => p.startsWith('finTxns/') ? denied(p) : false;
-          await press(t, key('voucher-info-onacc1'));
-          await press(t, key('voucher-detail-void'));
-          await press(t, find.widgetWithText(FilledButton, 'Void entry'));
-          await settle(t, 20);
-          await seenOnTop(t, [deniedWords]);
-          expect(txn('onacc1').voided, isFalse);
-          // The voucher window stays, its button on again.
-          expect(on(t, key('voucher-detail-void')), isTrue);
-          expect(find.text('Void entry'), findsOneWidget);
-        },
-      );
-    });
+    testWidgets(
+      '$w: Void entry in the voucher window, denied, refused on top',
+      (t) async {
+        await onBooks(
+          t,
+          size,
+          dark: dark,
+          child: const VouchersScreen(),
+          before: () async {
+            final id = await stepsOneToFour();
+            await repo.takeOffExcessAllocation(
+              txn: txn('onacc1'),
+              invoice: inv(id),
+            );
+          },
+          body: () async {
+            store.writeFails = (p) =>
+                p.startsWith('finTxns/') ? denied(p) : false;
+            await press(t, key('voucher-info-onacc1'));
+            await press(t, key('voucher-detail-void'));
+            await press(t, find.widgetWithText(FilledButton, 'Void entry'));
+            await settle(t, 20);
+            await seenOnTop(t, [deniedWords]);
+            expect(txn('onacc1').voided, isFalse);
+            // The voucher window stays, its button on again.
+            expect(on(t, key('voucher-detail-void')), isTrue);
+            expect(find.text('Void entry'), findsOneWidget);
+          },
+        );
+      },
+    );
   }
 
   testWidgets('a refusal on a page is a bar; in a window it is on top', (
@@ -460,7 +482,10 @@ void main() {
         expect(refusal, findsNothing);
         expect(find.byType(SnackBar), findsOneWidget);
         final letters = t.widget<Text>(
-          find.descendant(of: find.byType(SnackBar), matching: find.text(words)),
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(words),
+          ),
         );
         // Night: dark letters on the light red ground.
         expect(letters.style?.color, ConsolePalette.night.onAlert);
@@ -482,25 +507,64 @@ void main() {
     );
   });
 
-  test('night bars: letters at least 4.5 to 1 on the red and green grounds', () {
-    final n = ConsolePalette.night, d = ConsolePalette.light;
-    expect(contrast(n.onAlert, n.error), greaterThanOrEqualTo(4.5));
-    expect(contrast(n.onAlert, n.success), greaterThanOrEqualTo(4.5));
-    expect(contrast(d.onAlert, d.error), greaterThanOrEqualTo(4.5));
-    expect(contrast(d.onAlert, d.success), greaterThanOrEqualTo(4.5));
-    // What the bars wore before at night: the body text, unreadable.
-    expect(contrast(n.textPrimary, n.error), lessThan(2));
-    expect(contrast(n.textPrimary, n.success), lessThan(2));
-    // The bars themselves carry those letters.
-    night(true);
-    expect((failureBar('x').content as Text).style?.color, n.onAlert);
-    expect((successBar('x').content as Text).style?.color, n.onAlert);
-    expect(failureBar('x').backgroundColor, n.error);
-    expect(successBar('x').backgroundColor, n.success);
-    night(false);
-    expect((failureBar('x').content as Text).style?.color, d.onAlert);
-    expect(successBar('x').backgroundColor, d.success);
+  test('the red and green bars of these screens are built by failureBar and '
+      'successBar, so their letters read at night', () {
+    // A bar built by hand (SnackBar(backgroundColor: cc.error, content:
+    // Text(…))) wears the body text's near-white letters at night: 1.85 to
+    // 1 on the red, 1.61 to 1 on the green. Every bar of these files goes
+    // through the two helpers.
+    final byHand = <String>[];
+    for (final path in const [
+      'lib/features/admin/admin_invoices.dart',
+      'lib/features/admin/admin_finance.dart',
+      'lib/features/admin/combined_receipt_dialog.dart',
+      'lib/features/admin/excess_allocation_dialog.dart',
+      'lib/features/admin/invoice_posting_queue.dart',
+      'lib/features/admin/transaction_panel.dart',
+      'lib/features/admin/receive_payment_dialog.dart',
+    ]) {
+      final lines = File(path).readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (!RegExp(
+          r'backgroundColor:.*cc\.(error|success)',
+        ).hasMatch(lines[i])) {
+          continue;
+        }
+        final above = lines.sublist(max(0, i - 4), i + 1).join('\n');
+        if (above.contains('SnackBar(')) byHand.add('$path:${i + 1}');
+      }
+    }
+    expect(byHand, isEmpty, reason: 'bars built by hand, without onAlert');
+    // The helpers are the one place that paints a bar red or green.
+    final helpers = File(
+      'lib/features/admin/widgets/admin_ui.dart',
+    ).readAsStringSync();
+    expect(helpers, contains('SnackBar failureBar('));
+    expect(helpers, contains('SnackBar successBar('));
   });
+
+  test(
+    'night bars: letters at least 4.5 to 1 on the red and green grounds',
+    () {
+      final n = ConsolePalette.night, d = ConsolePalette.light;
+      expect(contrast(n.onAlert, n.error), greaterThanOrEqualTo(4.5));
+      expect(contrast(n.onAlert, n.success), greaterThanOrEqualTo(4.5));
+      expect(contrast(d.onAlert, d.error), greaterThanOrEqualTo(4.5));
+      expect(contrast(d.onAlert, d.success), greaterThanOrEqualTo(4.5));
+      // What the bars wore before at night: the body text, unreadable.
+      expect(contrast(n.textPrimary, n.error), lessThan(2));
+      expect(contrast(n.textPrimary, n.success), lessThan(2));
+      // The bars themselves carry those letters.
+      night(true);
+      expect((failureBar('x').content as Text).style?.color, n.onAlert);
+      expect((successBar('x').content as Text).style?.color, n.onAlert);
+      expect(failureBar('x').backgroundColor, n.error);
+      expect(successBar('x').backgroundColor, n.success);
+      night(false);
+      expect((failureBar('x').content as Text).style?.color, d.onAlert);
+      expect(successBar('x').backgroundColor, d.success);
+    },
+  );
 
   testWidgets('laptop: while one money button works, the others are off', (
     t,
@@ -516,30 +580,34 @@ void main() {
         final delete = button('Delete');
         final cancel = button('Cancel invoice');
         final receive = button('Receive payment');
-        expect([on(t, delete), on(t, cancel), on(t, receive)], [true, true, true]);
+        expect(
+          [on(t, delete), on(t, cancel), on(t, receive)],
+          [true, true, true],
+        );
 
         // Taking a payment: a second tap cannot land on Delete behind the
         // form.
         await press(t, receive);
         expect(key('receive-amount'), findsOneWidget);
-        expect([on(t, delete), on(t, cancel), on(t, button('Recording…'))], [
-          false,
-          false,
-          false,
-        ]);
+        expect(
+          [on(t, delete), on(t, cancel), on(t, button('Recording…'))],
+          [false, false, false],
+        );
         await press(t, find.widgetWithText(TextButton, 'Cancel').last);
         expect(key('receive-amount'), findsNothing);
-        expect([on(t, delete), on(t, cancel), on(t, receive)], [true, true, true]);
+        expect(
+          [on(t, delete), on(t, cancel), on(t, receive)],
+          [true, true, true],
+        );
 
         // Cancelling on a slow line: off until the answer comes.
         await press(t, cancel);
         await press(t, find.widgetWithText(FilledButton, 'Cancel invoice'));
         await settle(t, 3);
-        expect([on(t, button('Cancelling…')), on(t, delete), on(t, receive)], [
-          false,
-          false,
-          false,
-        ]);
+        expect(
+          [on(t, button('Cancelling…')), on(t, delete), on(t, receive)],
+          [false, false, false],
+        );
         expect(inv(id).status, isNot('cancelled'));
         await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 2400)),

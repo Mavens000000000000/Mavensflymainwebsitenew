@@ -2534,11 +2534,10 @@ Future<void> _approveVoucherEntry(
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return;
   if (rows == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read the other lines of ${t.refNo}. A '
-            'journal is approved as a whole, never one line. Try again '
-            'in a moment.')));
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is approved '
+        'as a whole, never one line. Try again in a moment.');
     return;
   }
   // A voided line counts nowhere, approved or not: the live lines go.
@@ -4737,11 +4736,9 @@ extension on _PartiesTabState {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Import did not start — the '
-                'existing parties could not be loaded. Nothing '
-                'was imported; please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            'Import did not start — the existing parties could not be '
+            'loaded. Nothing was imported; please try again.'));
       }
       return;
     }
@@ -5388,10 +5385,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Could not load the bookings — '
-                'please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            failureBar('Could not load the bookings — please try again.'));
       }
       return;
     }
@@ -5637,16 +5632,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(e.toString().contains('permission-denied')
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            e.toString().contains('permission-denied')
                 ? 'Importing a booking needs finance posting rights — '
                     'ask your Accounts Admin (Finance Users).'
                 : fileCreated
                     ? 'File $fileNo was created, but posting failed: $e '
                         'Import the booking again to finish posting — '
                         'the file will not be duplicated.'
-                    : 'Import failed: $e')));
+                    : 'Import failed: $e'));
       }
       return;
     }

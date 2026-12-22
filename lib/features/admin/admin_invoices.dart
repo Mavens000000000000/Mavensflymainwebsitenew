@@ -1623,11 +1623,8 @@ class _InvoiceDetailDialogState
                   bankDetails: bank, docSettings: settings);
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: cc.error,
-                  content: Text(
-                      'Could not prepare the PDF for ${doc.number}: $e'),
-                ));
+                ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                    'Could not prepare the PDF for ${doc.number}: $e'));
               }
             }
           },
@@ -1883,12 +1880,11 @@ class _InvoiceDetailDialogState
                         await printInvoicePdf(receipt,
                             bankDetails: bank, docSettings: settings);
                       } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            content: Text('Payment recorded and receipt '
-                                '${receipt.number} is posted, but its '
-                                'PDF could not be prepared — reprint '
-                                'it from the list. ($e)'),
-                            backgroundColor: cc.error,
+                        messenger.showSnackBar(failureBar(
+                            'Payment recorded and receipt '
+                            '${receipt.number} is posted, but its '
+                            'PDF could not be prepared — reprint '
+                            'it from the list. ($e)',
                             duration: const Duration(seconds: 10)));
                       }
                       if (context.mounted) {
@@ -2861,14 +2857,12 @@ Future<void> showInvoiceEditor(
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
       if (r.currency != 'PKR' || inv <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(r.currency != 'PKR'
-                ? 'This rate is in ${r.currency} and the invoice is in '
-                    '$currency. Change the invoice currency, or type the '
-                    'price.'
-                : 'This rate is in PKR. Set the invoice\'s rate of '
-                    'exchange first, or type the $currency price.')));
+        messenger.showSnackBar(failureBar(r.currency != 'PKR'
+            ? 'This rate is in ${r.currency} and the invoice is in '
+                '$currency. Change the invoice currency, or type the '
+                'price.'
+            : 'This rate is in PKR. Set the invoice\'s rate of '
+                'exchange first, or type the $currency price.'));
         return;
       }
       // The rupee rate is kept, and the line says its price in
@@ -2883,10 +2877,9 @@ Future<void> showInvoiceEditor(
       } catch (_) {}
       final rate = num.tryParse(roe) ?? 0;
       if (rate <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text('There is no ${r.currency} rate for today. Add '
-                'it in Daily ROE Management first.')));
+        messenger.showSnackBar(failureBar(
+            'There is no ${r.currency} rate for today. Add it in Daily ROE '
+            'Management first.'));
         return;
       }
       unit = money2(r.rate * rate);
@@ -4527,12 +4520,10 @@ Future<void> showInvoiceEditor(
                     pickedTravellers.clear();
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the '
-                              'travellers did not post to the account: '
-                              '$e')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the travellers did not post '
+                          'to the account: $e',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4562,20 +4553,16 @@ Future<void> showInvoiceEditor(
                     );
                     lineCosts.clear();
                     if (posted.isNotEmpty && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.success,
-                          content: Text('Vendor bill '
-                              '${posted.join(', ')} posted to the '
-                              'vendor ledger.')));
+                      ScaffoldMessenger.of(context).showSnackBar(successBar(
+                          'Vendor bill ${posted.join(', ')} posted to the '
+                          'vendor ledger.'));
                     }
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the vendor '
-                              'cost did not post: $e Post it from '
-                              'Costs and vendors.')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the vendor cost did not post: '
+                          '$e Post it from Costs and vendors.',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4586,10 +4573,9 @@ Future<void> showInvoiceEditor(
                         (existing?.travel.isNotEmpty ?? false))) {
                   final why = await syncInvoiceTravel(saved.id);
                   if (why != null && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Invoice saved, but the travel '
-                            'details did not reach the voucher: $why')));
+                    ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                        'Invoice saved, but the travel details did not reach '
+                        'the voucher: $why'));
                   }
                 }
                 if (onSaved != null) await onSaved(doc);
@@ -4598,17 +4584,18 @@ Future<void> showInvoiceEditor(
                 // Posted, with something about its advance to be read.
                 final note = saved.ledgerPosted && saved.reason.isNotEmpty;
                 final plain = saved.ledgerPosted && !note;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: plain ? cc.success : cc.error,
-                  duration:
-                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
-                  content: Text('${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
+                // Green or red, with letters that read on it at night too.
+                ScaffoldMessenger.of(context).showSnackBar(
+                    (plain ? successBar : failureBar)(
+                  '${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
                           'ledger.${note ? ' ${saved.reason}' : ''}' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
                       '${received == null ? '' : ' ${received.done(answer!)}'}'
                       '${offlineNumber ? ' The server did not answer, so '
                           'this invoice has a time-stamped number instead '
-                          'of the running daily number.' : ''}'),
+                          'of the running daily number.' : ''}',
+                  duration:
+                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
                 ));
               } catch (e) {
                 // The document itself did not save. Re-arm the button —
