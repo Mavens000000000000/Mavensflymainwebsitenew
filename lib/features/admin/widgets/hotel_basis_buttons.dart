@@ -40,6 +40,7 @@ class HotelBasisButtons extends StatelessWidget {
   final Key controlKey;
   final HotelRateMode selected;
 
+  /// Called for every press, also on the basis that is chosen already.
   /// Null while the window is busy: the buttons then only show.
   final ValueChanged<HotelRateMode>? onChanged;
 
@@ -75,8 +76,12 @@ class HotelBasisButtons extends StatelessWidget {
                     value: m, label: Text(hotelBasisButtonWord(m))),
             ],
             selected: {selected},
-            onSelectionChanged:
-                onChanged == null ? null : (v) => onChanged!(v.single),
+            // A press on the one that is chosen already is an answer too:
+            // without this the control keeps it to itself.
+            emptySelectionAllowed: true,
+            onSelectionChanged: onChanged == null
+                ? null
+                : (v) => onChanged!(v.isEmpty ? selected : v.single),
           ),
         );
       });
