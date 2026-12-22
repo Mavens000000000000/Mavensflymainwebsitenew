@@ -107,7 +107,7 @@ String _capital(String s) =>
 /// one invoice ("close this window … record the payment once more"): this
 /// window says its own, and those would have the money posted twice.
 ///
-/// A posting that stopped half-way says "… is not posted yet: <why>. Press
+/// A posting that stopped half-way says "… is not posted yet: [why]. Press
 /// Post payment again …"; the why is taken out of it. Anything else is the
 /// refusal as it came, without its closing "Nothing was posted."
 String combinedReasonText(Object e) {
@@ -147,7 +147,7 @@ String combinedRefusalWords(Object e) {
 }
 
 /// What the window says when some shares are in the ledger and one stopped:
-/// `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted: <reason>.
+/// `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted: [reason].
 /// Press Post payment again to post only what is not posted yet.`
 String stoppedHalfWayText(
     {required List<InvoiceDoc> posted,
@@ -163,7 +163,7 @@ String stoppedHalfWayText(
 
 /// What the window says when the second press could not post the rest
 /// either: `Nothing was posted this time. Rs 50,000 stays posted on
-/// MF-INV-…0001. Rs 60,000 for MF-INV-…0002 was not posted: <reason>.
+/// MF-INV-…0001. Rs 60,000 for MF-INV-…0002 was not posted: [reason].
 /// Record only that Rs 60,000 later.`
 String nothingThisTimeText(
     {required List<InvoiceDoc> posted,
