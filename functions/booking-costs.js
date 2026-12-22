@@ -456,7 +456,8 @@ function costedWords(item) {
   };
   const cutOut = (part) => {
     const cut = part.replace(PASSPORT_INSIDE, "");
-    return cut === part ? part : cut.replace(/[\s:]+$/, "");
+    return cut === part ? part
+      : cut.replace(LAST_FACT, "").replace(/[\s:]+$/, "");
   };
   // The end of a bracket goes with the passport: "(Name, passport X)".
   const closed = (was, now) => {

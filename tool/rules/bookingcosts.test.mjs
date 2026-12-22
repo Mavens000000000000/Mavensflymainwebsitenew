@@ -469,7 +469,7 @@ console.log('\n5. what a bill says of the line it costed');
   const caseOf = (r) => table[Number(/INV-T(\d+)-/.exec(r.refNo)[1])];
   const wrong = tagged.filter((r) => r.serviceTitle !== caseOf(r).clean || r.passengers !== caseOf(r).names.join(', '));
   check(`service and passengers are the words of the shared table, all ${table.length} rows`,
-    table.length >= 45 && tagged.length === table.length * 2 && !wrong.length,
+    table.length >= 47 && tagged.length === table.length * 2 && !wrong.length,
     wrong.slice(0, 40).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
   for (const [group, forms] of Object.entries(typed)) {
     const off = Object.entries(forms).filter(([words, names]) =>

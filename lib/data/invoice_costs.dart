@@ -356,7 +356,9 @@ String costedLineWords(InvoiceItem item) {
 
   String open(String part) {
     final cut = part.replaceAll(_passportInside, '');
-    return cut == part ? part : cut.replaceFirst(RegExp(r'[\s:]+$'), '');
+    return cut == part
+        ? part
+        : cut.replaceFirst(_lastFact, '').replaceFirst(RegExp(r'[\s:]+$'), '');
   }
 
   // The end of a bracket goes with the passport: "(<name>, passport X)".
