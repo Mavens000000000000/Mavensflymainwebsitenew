@@ -194,16 +194,53 @@ void main() {
       expect(_labels(d), isEmpty);
     });
 
-    test('a visa\'s own travel and return dates are not a stay', () {
-      final d = _doc('V2', [
-        _posted('Umrah visa — ${_people[0]}', {
-          'Passenger name': _people[0],
-          'Visa type': 'Umrah',
-          'Travel date': '2027-01-05',
-          'Return date': '2027-01-19',
-        }),
+    // Turned round on 22 Dec (audit 29, orders-E2): with this case empty,
+    // an ordinary visa invoice had no tag at all, and the order was to
+    // show the visa's days while its cost is entered.
+    test('a visa\'s own travel and return date are the traveller\'s stay',
+        () {
+      InvoiceDoc visa(Map<String, String> dates) => _doc('V2', [
+            _posted('Umrah visa — ${_people[0]}', {
+              'Passenger name': _people[0],
+              'Visa type': 'Umrah',
+              ...dates,
+            }),
+          ]);
+      expect(
+          _labels(visa(const {
+            'Travel date': '2027-01-05',
+            'Return date': '2027-01-19',
+          })),
+          ['15-day stay']);
+      expect(_labels(visa(const {'Travel date': '2027-01-05'})), isEmpty);
+      expect(_labels(visa(const {'Return date': '2027-01-19'})), isEmpty);
+    });
+
+    test('ten visas in three groups, each traveller away 15 days', () {
+      final d = _doc('V5', [
+        for (final (from, to, travellers) in const [
+          ('2027-01-05', '2027-01-19', ['Bilal Test', 'Sana Test', 'Omar Test',
+            'Hina Test']),
+          ('2027-01-15', '2027-01-29', ['Faisal Test', 'Nadia Test',
+            'Imran Test']),
+          ('2027-02-01', '2027-02-15', ['Zara Test', 'Adeel Test',
+            'Rabia Test']),
+        ])
+          for (final name in travellers)
+            _posted('Umrah visa — $name', {
+              'Passenger name': name,
+              'Visa type': 'Umrah',
+              'Travel date': from,
+              'Return date': to,
+            }),
       ]);
-      expect(_labels(d), isEmpty);
+      // It read '42-day stay', first day to last day of all ten.
+      expect(_labels(d), ['15-day stay']);
+      expect(
+          invoiceDaysTags(d).single.detail,
+          allOf(contains('5 Jan 2027 to 19 Jan 2027'),
+              contains('15 Jan 2027 to 29 Jan 2027'),
+              contains('1 Feb 2027 to 15 Feb 2027')));
     });
 
     test('a visa\'s service date never stretches the hotel stay', () {

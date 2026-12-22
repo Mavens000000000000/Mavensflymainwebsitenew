@@ -1073,12 +1073,16 @@ class AdminRepo {
     final me = _me;
     final mine = me != null && !isLeadManager(me);
     final now = DateTime.now().toUtc().toIso8601String();
+    final holder = mine ? me.email.trim().toLowerCase() : '';
     await _db.collection('inquiries').add({
       ...data,
-      'handledBy': mine ? me.email.trim().toLowerCase() : '',
+      'handledBy': holder,
       'handledByName': mine ? me.name : '',
       if (mine) 'handledAt': now,
       if (mine) 'firstClaimedAt': now,
+      // As Claim writes it: the reminder goes to this person alone.
+      if (mine) 'assignedTo': holder,
+      if (mine) 'assignedAt': now,
     });
     await _log('lead', 'Manual lead "${data['name']}" added');
     await pushNotification(
@@ -1138,10 +1142,12 @@ class AdminRepo {
 
   /// Bulk assignment: department and/or staff member for many leads at
   /// once. Every touched lead gets a system note so the history shows
-  /// who moved it where.
+  /// who moved it where. An empty [staffEmail] makes them available
+  /// again; [staffName] is how the holder reads on the lists.
   Future<void> bulkAssignLeads(List<Lead> leads,
-      {String? dept, String? staffEmail}) async {
+      {String? dept, String? staffEmail, String? staffName}) async {
     if (dept == null && staffEmail == null) return;
+    final name = (staffName ?? '').isEmpty ? staffEmail : staffName;
     final batch = _db.batch();
     for (final lead in leads) {
       batch.update(_db.collection(lead.collection).doc(lead.id), {
@@ -1149,7 +1155,7 @@ class AdminRepo {
         'assignedTo': ?staffEmail,
         // The owner: a lead a manager hands out is that person's alone.
         'handledBy': ?staffEmail?.trim().toLowerCase(),
-        'handledByName': ?staffEmail,
+        'handledByName': ?name,
         if (staffEmail != null)
           'handledAt': DateTime.now().toUtc().toIso8601String(),
         'assignedAt': DateTime.now().toUtc().toIso8601String(),
@@ -1168,7 +1174,7 @@ class AdminRepo {
             if (staffEmail != null)
               staffEmail.isEmpty
                   ? 'Staff assignment cleared'
-                  : 'Assigned to $staffEmail',
+                  : 'Assigned to $name',
           ].join(' · '),
           byEmail: _me?.email ?? 'system',
         ).toMap(),
@@ -1180,6 +1186,8 @@ class AdminRepo {
         '${leads.length} lead(s) assigned'
         '${dept != null ? ' › ${Department.byId(dept).label}' : ''}'
         '${staffEmail != null && staffEmail.isNotEmpty ? ' › $staffEmail' : ''}');
+    // Leads made available again are nobody's: no notice.
+    if ((dept ?? '').isEmpty && (staffEmail ?? '').isEmpty) return;
     await pushNotification(
       title: '${leads.length} lead(s) assigned to you'
           '${dept != null ? 'r department' : ''}',
@@ -1230,7 +1238,8 @@ class AdminRepo {
         type: 'followup',
       event: 'lead.followup',
         dept: lead.dept,
-        toEmail: lead.assignedTo,
+        // A lead typed in before 'assignedTo' was written has a holder.
+        toEmail: lead.assignedTo.isEmpty ? lead.owner : lead.assignedTo,
       );
       sent++;
     }

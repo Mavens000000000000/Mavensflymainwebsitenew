@@ -116,9 +116,10 @@ int _nightsStated(List<InvoiceItem> items) {
   return nights;
 }
 
-/// A visa and nothing else: its dates say when it was applied for or
-/// may be used, never how long someone stays. A package, a tour or a
-/// hotel that only has the word in its name is not one.
+/// A visa and nothing else: the day it was applied for, issued or runs
+/// out never says how long someone stays, only his own travel and return
+/// date together do. A package, a tour or a hotel that only has the word
+/// in its name is not one.
 bool _visaOnly(InvoiceItem i) =>
     _isVisa(i) &&
     !i.details.any((d) =>
@@ -207,8 +208,13 @@ List<_Stay> _staysFromDates(InvoiceDoc doc) {
   }
 
   for (final item in doc.items) {
-    if (_visaOnly(item)) continue;
     final who = _travellersOn(item);
+    if (_visaOnly(item)) {
+      final out = _dateOn(item, 'Travel date');
+      final back = _dateOn(item, 'Return date');
+      if (out != null && back != null) read(out, back, who);
+      continue;
+    }
     read(_dateOn(item, 'Check-in'), _dateOn(item, 'Check-out'), who,
         hotel: true);
     read(_dateOn(item, 'Departure'), _dateOn(item, 'Return'), who);

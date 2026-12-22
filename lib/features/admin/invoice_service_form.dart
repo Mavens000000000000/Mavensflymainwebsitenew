@@ -76,6 +76,7 @@ Future<({List<InvoiceItem> lines, ServiceCostLink? cost,
     showDialog<({List<InvoiceItem> lines, ServiceCostLink? cost,
         List<ListedTraveller> travellers})>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => _ServiceForm(
           service: service,
           packages: packages,
@@ -452,11 +453,30 @@ class _ServiceFormState extends State<_ServiceForm> {
         for (final t in list) t.detailLine,
       ];
       box.text = lines.join('\n');
-      if (countKey != null &&
-          (int.tryParse(_ctrl(countKey).text.trim()) ?? 0) < lines.length) {
-        _ctrl(countKey).text = '${lines.length}';
-      }
+      _countNames(countKey, lines.length);
     });
+  }
+
+  /// The head count follows the names when it was lower: ten names
+  /// pasted for one traveller were billed as one.
+  void _countNames(String? countKey, int names) {
+    if (countKey == null) return;
+    final count = _ctrl(countKey);
+    if ((int.tryParse(count.text.trim()) ?? 0) < names) count.text = '$names';
+  }
+
+  /// Why a visa or package cannot be added with more names than people.
+  String? _namesOver() {
+    final names = _ctrl('names')
+        .text
+        .split('\n')
+        .where((s) => s.trim().isNotEmpty)
+        .length;
+    return names <= _persons
+        ? null
+        : '$names names are written, but only $_persons '
+            '${_persons == 1 ? 'traveller is' : 'travellers are'} counted. '
+            'Correct the number or the names.';
   }
 
   /// Names with passport numbers, one traveller per line. The box
@@ -481,7 +501,11 @@ class _ServiceFormState extends State<_ServiceForm> {
             controller: _ctrl(key),
             minLines: 2,
             maxLines: 6,
-            onChanged: (_) => setState(() => _error = null),
+            onChanged: (v) => setState(() {
+              _error = null;
+              _countNames(countKey,
+                  v.split('\n').where((s) => s.trim().isNotEmpty).length);
+            }),
             decoration: InputDecoration(
                 labelText: label,
                 alignLabelWithHint: true,
@@ -1434,6 +1458,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         if (t('visaType').isEmpty && t('country').isEmpty) {
           return no('Write the visa type or the country.');
         }
+        if (_namesOver() case final why?) return no(why);
         if (_byAge) {
           return _byAgeBuild(
               visaLine(
@@ -1480,6 +1505,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         final price = _money(_ctrl('price'));
         if (t('title').isEmpty) return no('Choose or write the package.');
         final p = _package?.title == t('title') ? _package : null;
+        if (_namesOver() case final why?) return no(why);
         if (_byAge) {
           return _byAgeBuild(
               packageLine(
