@@ -1004,18 +1004,27 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The scrolling form with the error text under it, in front of the
   /// buttons. It used to be the last line of the form, and after a press
   /// on a tall form the window did not move to it: the clerk saw a press
-  /// without an answer (release 23 review).
+  /// without an answer (release 23 review). The error has room of its own:
+  /// the form may take two thirds of the height and the error one third,
+  /// each less when it needs less, and the error scrolls inside its share.
+  /// Neither can push the other off the screen, and nothing overflows
+  /// under the buttons, as a long refusal did on a phone with large text
+  /// (release 23, round 3).
   Widget _errorBelow(Widget form) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Flexible(child: form),
+          Flexible(flex: 2, child: form),
           if (_error != null) ...[
             const SizedBox(height: AppSpace.sm),
-            Text(
-              _error!,
-              key: const ValueKey('cost-error'),
-              style: AppType.bodySmall(color: cc.error),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Text(
+                  _error!,
+                  key: const ValueKey('cost-error'),
+                  style: AppType.bodySmall(color: cc.error),
+                ),
+              ),
             ),
           ],
         ],
