@@ -36,6 +36,7 @@ import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'posting_full_import_screen.dart' show showPostingFullImport;
 import 'widgets/search_picker.dart';
 
 const _views = <String, String>{
@@ -758,6 +759,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   child: const Text('Close')),
             ],
           ));
+
+  /// The CEO's import of every service from one file (owner, 22 Dec), on
+  /// a page of its own. Afterwards the list shows what it stored.
+  Future<void> _fullImport() async {
+    final open = await showPostingFullImport(context, board: _board!,
+        onStored: () {
+      if (mounted) _load(quiet: true);
+    });
+    if (open != null && mounted) _openService(open.service, open.view);
+  }
 
   /// Review (owner, 21 and 22 Dec): posted rows whose line was taken
   /// off their invoice before invoice sync existed, rows nobody can
@@ -1525,6 +1536,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       icon: Icons.upload_file_outlined,
                       label: 'Import Excel or CSV',
                     ),
+                    if (b.canFullImport)
+                      _stepButton(
+                        key: const ValueKey('posting-full-import'),
+                        primary: false,
+                        onPressed: _busy ? null : _fullImport,
+                        icon: Icons.table_view_outlined,
+                        label: 'Full detail import — all services (CEO)',
+                      ),
                     SizedBox(
                       width: 260,
                       child: SearchPickerField(
