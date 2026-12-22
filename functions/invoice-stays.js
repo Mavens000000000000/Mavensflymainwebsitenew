@@ -872,8 +872,11 @@ const lookups = (tx, db) => {
 
 /**
  * Finds the booking the sale is on and works out what would change there.
- * Reads only, through [look]. Answers {number, note} when nothing is to be
- * done, else {invoice, target, booking, created, adopt, plan, others}.
+ * Reads only, through [look].
+ *
+ * -> {number, invoice, mode, target, booking, created, adopt, plan, others},
+ * or {number, note, invoice, mode} when nothing is to be done: [note] says
+ * why, [number] is the booking it is about, or "".
  */
 async function decide(look, { id = "", number = "", deleted = false,
   now = new Date(), repair = null }) {
