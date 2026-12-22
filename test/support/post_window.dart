@@ -37,19 +37,22 @@ class PostWindow extends Desk {
   bool get locked =>
       t.widget<ButtonStyleButton>(key('post-confirm')).onPressed == null;
 
-  /// Opens the window over every unposted row of [rows]. [send] stands
-  /// before the server when a test wants an answer of its own.
+  /// Opens the window over every unposted row of [rows], worded as the fake
+  /// server words them, or [asGiven]. [send] stands before the server when a
+  /// test wants an answer of its own.
   static Future<PostWindow> open(WidgetTester t, List<PostingRow> rows,
       {String service = 'hotel',
       Size size = const Size(1280, 1000),
       double pixels = 1,
       bool profit = false,
       bool readable = true,
+      bool asGiven = false,
       FakeFxApi? fx,
       void Function(FakePostingServer server)? before,
       Future<PostingOutcome> Function(
               PostingRequest ask, FakePostingServer server)?
-          send}) async {
+          send,
+      Future<PostingRow?> Function(PostingRow row)? correct}) async {
     await t.runAsync(loadConsoleFonts);
     t.view.physicalSize = size * pixels;
     t.view.devicePixelRatio = pixels;
@@ -78,7 +81,7 @@ class PostWindow extends Desk {
                   w.result = await showPostWindow(context,
                       board: board,
                       rows: [
-                        for (final r in board.rows)
+                        for (final r in asGiven ? rows : board.rows)
                           if (!r.posted) r,
                       ],
                       send: (ask) =>
@@ -87,6 +90,7 @@ class PostWindow extends Desk {
                         w.refreshed++;
                         return readable ? await server.board(service) : null;
                       },
+                      correct: correct,
                       showProfit: profit);
                 },
                 child: const Text('Open'),

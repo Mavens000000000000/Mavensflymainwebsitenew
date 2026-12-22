@@ -552,11 +552,20 @@ class _State extends ConsumerState<PostToAccountDialog> {
   ({List<String> why, List<RowPrice> waiting}) _held(_Line l) {
     final r = l.row;
     final prices = [l.rate, if (_costs) l.cost];
+    // The sheet says something about its rooms that is no number ("2
+    // rooms"): the row waits until they are typed, whatever the price is
+    // for. Pricing it as a total says nothing about them.
+    final unread = [
+      for (final x in r.reasons)
+        if (x.endsWith(' is not a whole number')) x,
+    ];
     final waiting = [
-      if (!r.failed)
+      if (!r.failed && unread.isEmpty)
         for (final p in prices)
           if (p.holds.isNotEmpty) p,
     ];
+    String byPencil(String x) =>
+        widget.correct == null ? x : '$x (use the pencil)';
     return (
       waiting: waiting,
       why: [
@@ -568,11 +577,9 @@ class _State extends ConsumerState<PostToAccountDialog> {
           l.vendorId.isEmpty ? 'Vendor missing' : 'Cost missing',
         if (!r.failed)
           ...{
+            for (final x in unread) byPencil(x),
             for (final p in waiting)
-              for (final x in p.holds)
-                x == kRoomsNotStated && widget.correct != null
-                    ? '$x (use the pencil)'
-                    : x,
+              for (final x in p.holds) x == kRoomsNotStated ? byPencil(x) : x,
             for (final p in prices)
               if (p.figure > 0 && p.roe == null) 'ROE of ${p.currency} missing',
             for (final p in prices)
