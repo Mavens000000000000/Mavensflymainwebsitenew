@@ -866,6 +866,12 @@ void main() {
         _check(t, 'my-notifications-$w');
       });
 
+      testWidgets('my notifications at $w with larger text', (t) async {
+        // "WhatsApp" ran up to the next tick box, 14 px past its cell.
+        await _openDialog(t, w, _height(w), showMyNotifications, text: 1.3);
+        _check(t, 'my-notifications-large-text-$w');
+      });
+
       testWidgets('erase data confirmation at $w', (t) async {
         _window(t, w, _height(w));
         await t.pumpWidget(_section(const SingleChildScrollView(

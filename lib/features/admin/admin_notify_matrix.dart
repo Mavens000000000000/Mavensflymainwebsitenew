@@ -476,15 +476,17 @@ class _MyNotifyDialogState extends ConsumerState<_MyNotifyDialog> {
                   style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             ]);
-        // A cell is a 48 px checkbox and its word: 100 px holds
-        // "WhatsApp". At 84 every row overflowed by 15 px, and in a
-        // phone-width dialog the label was one letter a line, so
-        // under 520 the label takes a line and the channels the next.
+        // A cell is a 48 px checkbox and its word: 52 px hold
+        // "WhatsApp", and more when the reader's text is larger. At 84
+        // in all every row overflowed by 15 px, and in a phone-width
+        // dialog the label was one letter a line, so under 520 the
+        // label takes a line and the channels the next.
         if (box.maxWidth >= 520) {
+          final word = MediaQuery.textScalerOf(context).scale(52);
           return Row(children: [
             Expanded(child: label),
             for (final ch in ['whatsapp', 'push', 'email'])
-              SizedBox(width: 100, child: cell(ch)),
+              SizedBox(width: 48 + word, child: cell(ch)),
           ]);
         }
         return Column(
