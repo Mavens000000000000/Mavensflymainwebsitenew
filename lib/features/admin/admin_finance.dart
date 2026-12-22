@@ -7626,7 +7626,9 @@ class _ReportTable extends StatefulWidget {
 class _ReportTableState extends State<_ReportTable> {
   // One controller for the sideways scroll and its bar, so the bar
   // is drawn and stays visible: a reader on a phone could not tell
-  // that the columns off the right edge were there at all.
+  // that the columns off the right edge were there at all. The bar
+  // stands outside the up-and-down scroller, at the foot of the
+  // window: inside it, it lay under the last row of a long ledger.
   final _sideways = ScrollController();
 
   @override
@@ -7648,10 +7650,11 @@ class _ReportTableState extends State<_ReportTable> {
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
-    return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-      child: Scrollbar(
-        controller: _sideways,
-        thumbVisibility: true,
+    return LayoutBuilder(builder: (context, box) => Scrollbar(
+      controller: _sideways,
+      thumbVisibility: true,
+      notificationPredicate: (n) => n.depth == 1,
+      child: SingleChildScrollView(
         child: SingleChildScrollView(
         controller: _sideways,
         scrollDirection: Axis.horizontal,
@@ -7694,8 +7697,13 @@ class _ReportTableState extends State<_ReportTable> {
                         horizontal: 8, vertical: 6),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                          maxWidth: _ReportTable.wordsWidth(
-                              box.maxWidth, headers.length, wordColumns)),
+                          // A figure keeps its one line however large
+                          // the text is.
+                          maxWidth: i < row.length &&
+                                  _ReportTable.isWords(row[i])
+                              ? _ReportTable.wordsWidth(
+                                  box.maxWidth, headers.length, wordColumns)
+                              : double.infinity),
                       child: Text(i < row.length ? row[i] : '',
                           style: AppType.bodySmall(
                                   color: cc.textPrimary)
