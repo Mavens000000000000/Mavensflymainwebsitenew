@@ -220,10 +220,18 @@ function applySave(kind, rows, input, who, at) {
     after: moved ? ratesText(kind, row) : "" } };
 }
 
-/** Switch a rate off or on, archive or restore it. */
+/** Switch a rate off or on, archive, restore, or delete it for good.
+ * Delete removes the row itself (owner, 22 Dec: archive is not
+ * delete); the history event the route writes is what remains. */
 function applyState(kind, rows, id, op, who, at) {
   const i = rows.findIndex((r) => r.id === id);
   if (i < 0) return { ok: false, error: "That rate was not found." };
+  if (op === "delete") {
+    const row = rows[i];
+    return { ok: true, rows: rows.filter((r) => r.id !== id), row,
+      event: { action: "deleted", before: ratesText(kind, row),
+        after: "" } };
+  }
   const change = { deactivate: { active: false }, activate: { active: true },
     archive: { archived: true, active: false },
     restore: { archived: false, active: true } }[op];
@@ -279,7 +287,7 @@ function mapHeader(kind, header) {
  * only; a row already here is a conflict), update (a row already here
  * takes the sheet's values), skip (a row already here is left).
  */
-function planImport(kind, rows, header, lines, mode, who, at) {
+function planImport(kind, rows, header, lines, mode, who, at, category = "") {
   const keys = mapHeader(kind, header);
   const unknown = header.filter((h, i) => !keys[i] && clip(h, 60));
   const missing = KINDS[kind].fields.filter((f) => f.required &&
@@ -294,6 +302,12 @@ function planImport(kind, rows, header, lines, mode, who, at) {
     if (!cells.some((c) => clip(c, 5))) return;
     const input = {};
     keys.forEach((k, i) => { if (k) input[k] = cells[i]; });
+    // Imported into a named tab (Ticketing, Tour…): the row belongs
+    // to that tab whatever the sheet's Category column says, or it
+    // lands where the picker never looks (owner, 22 Dec).
+    if (category && KINDS[kind].fields.some((f) => f.key === "category")) {
+      input.category = category;
+    }
     const v = validateRow(kind, input);
     const name = clip(input.name, 80) || `row ${line}`;
     if (!v.ok) {
