@@ -886,11 +886,44 @@ final postingSummaryProvider = FutureProvider.autoDispose<PostingSummary>(
     (ref) => ref.watch(servicePostingApiProvider).summary());
 
 class PostingFailure implements Exception {
-  const PostingFailure(this.message, {this.unanswered = false});
+  const PostingFailure(this.message,
+      {this.unanswered = false, this.answer = const {}});
+
+  /// The failure behind an answer that is no yes. [wrote]: the request
+  /// stores something. A gateway that gave up waiting (500 and more) then
+  /// leaves it open whether it was stored: no refusal, but no answer.
+  factory PostingFailure.from(int status, Map<String, dynamic> answer,
+      {bool wrote = false}) {
+    final said = '${answer['error'] ?? ''}';
+    return PostingFailure(
+        switch (status) {
+          401 => 'Sign in again.',
+          403 when said.isNotEmpty && said != 'not authorised' => said,
+          403 => 'Your login is not allowed to do this.',
+          404 => 'This needs the latest server. Ask for the API to be deployed.',
+          413 => 'The file is too large. Split it and upload each part.',
+          400 || 409 when said.isNotEmpty => said,
+          _ => 'That did not work. Try again.',
+        },
+        unanswered: wrote && status >= 500,
+        answer: answer);
+  }
+
   final String message;
 
   /// No answer came: the server may have done it all the same.
   final bool unanswered;
+
+  /// What else the server said with its refusal.
+  final Map<String, dynamic> answer;
+
+  /// When a service was refused: those this login may open, in the order
+  /// of their buttons. None from a server that does not say it.
+  List<String> get services => [
+        if (answer['services'] case final List all)
+          for (final s in all)
+            if (kPostingServices.containsKey(s)) '$s',
+      ];
   @override
   String toString() => message;
 }
@@ -1394,17 +1427,8 @@ class HttpServicePostingApi implements PricedPostingApi {
       if (decoded is Map) map = Map<String, dynamic>.from(decoded);
     } catch (_) {}
     if (r.statusCode == 200 && map['ok'] == true) return map;
-    final said = '${map['error'] ?? ''}';
     noteGatewayStatus(r.statusCode);
-    throw PostingFailure(switch (r.statusCode) {
-      401 => 'Sign in again.',
-      403 when said.isNotEmpty && said != 'not authorised' => said,
-      403 => 'Your login is not allowed to do this.',
-      404 => 'This needs the latest server. Ask for the API to be deployed.',
-      413 => 'The file is too large. Split it and upload each part.',
-      400 || 409 when said.isNotEmpty => said,
-      _ => 'That did not work. Try again.',
-    });
+    throw PostingFailure.from(r.statusCode, map, wrote: body != null);
   }
 
   @override

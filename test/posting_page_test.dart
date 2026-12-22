@@ -616,4 +616,62 @@ void main() {
     expect(t.widget<IconButton>(p.key('posting-delete-6').last).tooltip,
         'Delete this row');
   });
+
+  group('a desk opens on its own service', () {
+    FakePostingServer hotels() => FakePostingServer({
+          '1': hotelRow('1', 'Test Guest One', sale: 120000),
+        })
+          ..canPost = false
+          ..services = const ['hotel'];
+
+    testWidgets('when Visa is not open to it, and only its own have a button',
+        (t) async {
+      final p = await PostingFrame.open(t, desk: true, server: hotels());
+      expect(p.has('posting-error'), isFalse);
+      expect(find.text('Test Guest One'), findsOneWidget);
+      expect(t.widget<ChoiceChip>(p.key('posting-service-hotel')).selected,
+          isTrue);
+      expect(p.server.opened, ['visa', 'hotel']);
+      expect(find.byType(ChoiceChip), findsOneWidget);
+    });
+
+    testWidgets('a server that does not name them yet: the reason and every '
+        'button, as today', (t) async {
+      final p = await PostingFrame.open(t,
+          desk: true, server: hotels()..silent = true);
+      expect(p.say('posting-error'), 'This service is not open to your login.');
+      expect(find.byType(ChoiceChip), findsNWidgets(kPostingServices.length));
+      await p.tap('posting-service-hotel');
+      expect(find.text('Test Guest One'), findsOneWidget);
+    });
+
+    testWidgets('a login with no service at all is told so, and nothing is '
+        'asked for over and over', (t) async {
+      final p = await PostingFrame.open(t,
+          desk: true, server: hotels()..services = const []);
+      expect(p.say('posting-error'), 'This service is not open to your login.');
+      expect(p.server.boards, 1);
+    });
+  });
+
+  test('what an answer that is no yes means', () {
+    PostingFailure of(int status, Map<String, dynamic> answer,
+            {bool wrote = false}) =>
+        PostingFailure.from(status, answer, wrote: wrote);
+    final closed = of(403, {
+      'error': 'This service is not open to your login.',
+      'services': ['hotel', 'transport', 'a service of tomorrow'],
+    });
+    expect(closed.message, 'This service is not open to your login.');
+    expect(closed.services, ['hotel', 'transport']);
+    expect(of(403, {'error': 'not authorised'}).message,
+        'Your login is not allowed to do this.');
+    expect(of(409, {'error': 'Somebody changed it.'}).message,
+        'Somebody changed it.');
+    // A gateway that gave up waiting: it may be stored all the same.
+    expect(of(502, {}, wrote: true).unanswered, isTrue);
+    expect(of(502, {}).unanswered, isFalse);
+    expect(of(409, {'error': 'No.'}, wrote: true).unanswered, isFalse);
+    expect(of(502, {}).message, 'That did not work. Try again.');
+  });
 }

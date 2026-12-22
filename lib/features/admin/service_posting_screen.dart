@@ -370,7 +370,7 @@ class _State extends ConsumerState<ServicePostingScreen>
 
   /// Another service: nothing of the one just left stays on screen,
   /// not its rows and not its counts.
-  void _openService(String service, String view) {
+  Future<bool> _openService(String service, String view) {
     setState(() {
       _service = service;
       _view = view;
@@ -378,7 +378,7 @@ class _State extends ConsumerState<ServicePostingScreen>
       _board = null;
       _stuckCount = _manualCount = _accountsCount = 0;
     });
-    _load();
+    return _load();
   }
 
   /// Reads the list again; false when it could not be read. An answer
@@ -429,7 +429,12 @@ class _State extends ConsumerState<ServicePostingScreen>
       return true;
     } on PostingFailure catch (e) {
       if (late()) return false;
-      // A desk opened on a service that is not its own: go to its own.
+      // A desk opened on a service that is not its own: its own opens, and
+      // only its own have a button.
+      if (e.services case [final own, ...] when !e.services.contains(_service)) {
+        _services = e.services;
+        return _openService(own, _view);
+      }
       setState(() {
         _error = e.message;
         _loading = false;

@@ -341,12 +341,18 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   /// Only the CEO's login is sent true.
   bool canDelete = false, canFullImport = false;
 
+  /// The services this login may open. The others are refused, and the
+  /// refusal names these unless [silent].
+  List<String> services = const ['visa', 'hotel'];
+  bool silent = false;
+
   /// The sheet has a gender column.
   bool gender = false;
 
-  /// How often the whole list was asked for, and what the next answers
-  /// wait for or fail with.
+  /// How often the whole list was asked for, of which services, and what
+  /// the next answers wait for or fail with.
   int boards = 0;
+  final opened = <String>[];
   Completer<void>? holdBoard;
   String? failBoard;
   Map<String, Completer<void>> holdStuck = {};
@@ -393,6 +399,13 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   @override
   Future<PostingBoard> board(String service) async {
     boards++;
+    opened.add(service);
+    if (!services.contains(service)) {
+      throw PostingFailure.from(403, {
+        'error': 'This service is not open to your login.',
+        if (!silent) 'services': services,
+      });
+    }
     bool stay(PostingRow r) => r.fields.containsKey('checkIn');
     // Hotel stays stand with the other rows, and show under Hotel.
     final now = [
@@ -434,7 +447,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
           : const [],
       batches: batches,
       reversals: reversals,
-      services: const ['visa', 'hotel'],
+      services: services,
       canImport: canImport,
       canPost: canPost,
       canSetDates: canSetDates,
