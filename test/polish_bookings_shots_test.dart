@@ -1061,7 +1061,44 @@ void main() {
         await _settle(t);
         await _shot(t, 'missing-dates-banner', w);
         _clean(t, 'missing-dates-banner $w');
+        // The sentence beside the button was one syllable to a line.
+        expect(
+            t.getSize(find.textContaining('45 posted visas have')).width,
+            greaterThan(180),
+            reason: 'the sentence is squeezed at $w');
       });
+    }
+  });
+
+  // The owner's order for the Posting Center: the same alert as one slim
+  // row. Its button drops under the words only on a phone.
+  testWidgets('the slim travel dates banner is one row from 480 px up',
+      (t) async {
+    _watch();
+    for (final w in [320.0, 360.0, 480.0, 560.0, 600.0, 700.0, 1280.0]) {
+      _window(t, w, 400);
+      await t.pumpWidget(_app(Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(children: [
+          MissingTravelDatesBanner(
+              count: 45,
+              message: 'posted visas have NO TRAVEL DATES — click a traveller '
+                  'and add the dates in Edit.',
+              actionLabel: 'See Posted',
+              compact: true,
+              onAction: () {}),
+        ]),
+      )));
+      await _settle(t);
+      final words = t.getRect(find.textContaining('NO TRAVEL DATES'));
+      final button = t.getRect(find.text('See Posted'));
+      if (w < 400) {
+        expect(button.top, greaterThan(words.bottom), reason: 'at $w');
+      } else {
+        expect(button.left, greaterThan(words.right), reason: 'at $w');
+      }
+      expect(words.width, greaterThan(170), reason: 'at $w');
+      _clean(t, 'slim banner $w');
     }
   });
 
@@ -1155,6 +1192,21 @@ void main() {
         await _shot(t, 'visa-tracking', w);
         _clean(t, 'visa-tracking $w');
         expect(find.textContaining('Saudi Arabia'), findsWidgets);
+        // The row's three buttons had left a long country name no room on
+        // a phone ("Unit…").
+        expect(_cut(find.text('United Arab Emirates')), isFalse,
+            reason: 'country cut at $w');
+        expect(
+            t
+                .renderObject<RenderBox>(find
+                    .ancestor(
+                        of: find.text('United Arab Emirates'),
+                        matching: find.byType(Wrap))
+                    .first)
+                .constraints
+                .maxWidth,
+            greaterThan(150),
+            reason: 'the country has no room at $w');
         final add = find.text('New Visa');
         if (add.evaluate().isNotEmpty) {
           await t.ensureVisible(add.first);

@@ -107,10 +107,13 @@ class MissingTravelDatesBanner extends StatelessWidget {
         border: Border.all(color: cc.error, width: 2),
       ),
       // On a phone the button took the width and the sentence was
-      // left one letter to a line; there it goes under the words.
+      // left one letter to a line; there it goes under the words. The
+      // slim banner stays one row for longer: that is what it is for.
       child: LayoutBuilder(builder: (context, box) {
         if (button == null) return words;
-        if (box.maxWidth >= 560) {
+        final beside =
+            compact ? MediaQuery.textScalerOf(context).scale(360) : 560;
+        if (box.maxWidth >= beside) {
           return Row(children: [
             Expanded(child: words),
             const SizedBox(width: 12),
