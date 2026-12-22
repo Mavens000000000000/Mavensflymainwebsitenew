@@ -451,7 +451,7 @@ class FakeRepo implements AdminRepo {
 
   @override
   Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
-      {String? existingId, num? paidWhenOpened}) async {
+      {String? existingId, num? paidWhenOpened, InvoiceDoc? opened}) async {
     _ask('save invoice ${doc.number}');
     saved = doc;
     this.paidWhenOpened = paidWhenOpened;

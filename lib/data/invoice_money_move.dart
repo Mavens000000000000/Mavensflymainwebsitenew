@@ -18,7 +18,7 @@
 /// (`saveInvoiceWithMoney`).
 library;
 
-import '../core/utils/format.dart' show money2, moneyPkr;
+import '../core/utils/format.dart' show money, money2, moneyPkr;
 import 'invoice_payment.dart' show statusAfterPayment;
 import 'models/cms_models.dart' show InvoiceDoc, InvoiceItem;
 import 'models/finance_models.dart' show Party;
@@ -436,4 +436,56 @@ Map<String, Object?> paperOnAccount(
     'taxPkr': 0,
     'paidPkr': money2(amountPkr),
   };
+}
+
+// ── An older copy, and the moments between two desks ──────────────────────
+
+/// Why an invoice does not go to another account while its advance entry
+/// may count the money applied with Excess Amount a second time (the live
+/// version posted such an entry at the save after Apply). Gone along, that
+/// entry would be the agent's own money on the new account; left behind,
+/// money on account that was never received.
+String advanceMayCountTwice(String number, num advancePkr, num appliedPkr) =>
+    '$number cannot go to another account yet: its advance entry '
+    '$number-ADV (Rs ${money(advancePkr)}) may count the Rs ${money(appliedPkr)} '
+    'applied with Excess Amount a second time. Nothing was saved. Take that '
+    'money off first, then save the invoice again.';
+
+/// Said with the result of a save whose typed Paid another desk had put on
+/// the invoice meanwhile, to the rupee: the same save pressed again after a
+/// lost answer looks just like it, so it is not refused, but said.
+String paidCountedOnceText(String number, num stoodPkr, num openedPkr) =>
+    'Paid on $number stood at Rs ${money(stoodPkr)} already when this was '
+    'saved (Rs ${money(openedPkr)} when it was opened), so it is counted '
+    'once. If you received it beside the money another desk put on this '
+    'invoice, record it with Receive payment.';
+
+/// Why a copy opened on another price is not written over the invoice: it
+/// would put the old price back, on the invoice and on the account.
+String priceChangedMeanwhile(String number, num openedPkr, num nowPkr) =>
+    'The price of $number changed after you opened it '
+    '(Rs ${money(openedPkr)} then, Rs ${money(nowPkr)} now). Nothing was '
+    'saved. Close this window and open the invoice again.';
+
+/// Whether the record [a] holds exactly the data [b], field by field and
+/// down into lists and maps, numbers compared as numbers. A transaction
+/// whose answer was lost is run again by the library and finds the invoice
+/// as its own first turn wrote it: that is done, not somebody else's change.
+bool sameRecord(Object? a, Object? b) {
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final k in a.keys) {
+      if (!b.containsKey(k) || !sameRecord(a[k], b[k])) return false;
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!sameRecord(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is num && b is num) return a == b;
+  return a == b;
 }

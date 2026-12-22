@@ -14,7 +14,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/file_ready_sheet.dart';
-import '../../core/utils/format.dart' show count;
+import '../../core/utils/format.dart' show count, money2;
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
@@ -379,17 +379,29 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   final held = a['payload'] is Map
       ? Map<String, dynamic>.from(a['payload'] as Map)
       : <String, dynamic>{};
+  // The copy as it was opened when the approval was asked for, where the
+  // window sent it along: the price corrected or the invoice given to
+  // another account since, the approval would put them back.
+  final openedHeld = held['opened'];
+  final opened = openedHeld is Map
+      ? InvoiceDoc.fromMap('${held['existingId'] ?? held['docId'] ?? ''}',
+          Map<String, dynamic>.from(openedHeld))
+      : null;
   // The invoice also goes to another account, and it was answered where
   // the money received on it belongs. That money has to be on it still,
-  // on the same account, before anything is used up or written.
+  // on the same account, before anything is used up or written: the whole
+  // of it, and the part applied with Excess Amount, which another desk
+  // may have exchanged for a receipt of the same amount meanwhile.
   final answer = InvoiceMoneyAnswer.values.asNameMap()['${held['moneyAnswer']}'];
   InvoiceMoney? money;
   if (answer != null) {
     final id = '${held['existingId']}';
     money = await repo.moneyOnStoredInvoice(id,
         InvoiceDoc.fromMap(id, Map<String, dynamic>.from(held['doc'] as Map)));
+    final appliedHeld = held['moneyAppliedPkr'] as num?;
     if (money?.totalPkr != held['moneyPkr'] ||
-        money?.from.id != held['moneyFrom']) {
+        money?.from.id != held['moneyFrom'] ||
+        (appliedHeld != null && money?.allocatedPkr != money2(appliedHeld))) {
       throw StateError('The money received on ${a['number']} changed since '
           'this was sent for approval. Nothing was saved. Open the invoice '
           'and save it again. $askAfresh');
@@ -409,6 +421,7 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
       await repo.checkApproved(type, doc,
           existingId: held['existingId'] as String?,
           paidWhenOpened: held['paidWhenOpened'] as num?,
+          opened: opened,
           amountPkr: held['amountPkr'] as num?,
           paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'),
           seen: receiptSeenFromMap(held['seen']));
@@ -444,7 +457,8 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
         final saved = money == null
             ? await repo.saveInvoice(doc,
                 existingId: held['existingId'] as String?,
-                paidWhenOpened: held['paidWhenOpened'] as num?)
+                paidWhenOpened: held['paidWhenOpened'] as num?,
+                opened: opened)
             : await repo.saveInvoiceWithMoney(doc,
                 money: money, answer: answer!);
         // The same words as the invoice form: saved and posted, saved with
