@@ -81,7 +81,10 @@ void main() {
     expect(boxes('Cost (PKR)'), findsNothing);
     expect(boxes('Rate (SAR)'), findsNWidgets(5));
     expect(boxes('Cost (SAR)'), findsNWidgets(5));
-    // 10 Jan 2027 to 14 Jan 2027.
-    expect(find.textContaining('4 nights'), findsNWidgets(5));
+    // 10 Jan 2027 to 14 Jan 2027, said in the window itself.
+    expect(
+        find.descendant(
+            of: find.byType(Dialog), matching: find.textContaining('4 nights')),
+        findsNWidgets(5));
   });
 }
