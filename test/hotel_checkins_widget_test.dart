@@ -237,6 +237,10 @@ Container _rowBox(WidgetTester t, String key) => t
       (d.border! as Border).top.color == cc.line;
 });
 
+/// The switch of the four lists; the other one is Board, List, Calendar.
+final _lists = find.byWidgetPredicate(
+    (w) => w is SegmentedFilter && w.options.length == StayTab.values.length);
+
 Future<void> _tapTab(WidgetTester t, String prefix) async {
   final tab = find.byWidgetPredicate((w) =>
       w is Text &&
@@ -693,7 +697,7 @@ void main() {
             expect(_cut(s), isFalse, reason: '"$s" at W $w');
           }
           if (w <= 358) {
-            final track = t.getRect(find.byType(SegmentedFilter));
+            final track = t.getRect(_lists);
             expect(track.width, moreOrLessEquals(w));
             for (final label in [
               'Arrivals  11',
@@ -1590,10 +1594,10 @@ void main() {
         t.widget<OpsStatusBox>(find.byType(OpsStatusBox)).showSteps, isFalse);
     expect(
         find.text('A status changes only when a member of staff presses the '
-            'button. Nothing changes by itself when a date passes.'),
+            'button, or takes the stay off its invoice. Nothing changes by '
+            'itself when a date passes.'),
         findsOneWidget);
-    expect(t.widget<SegmentedFilter>(find.byType(SegmentedFilter)).compact,
-        isTrue);
+    expect(t.widget<SegmentedFilter>(_lists).compact, isTrue);
     // Phone buttons are 44 high.
     expect(t.getSize(_buttonOf(_imtiaz)).height, greaterThanOrEqualTo(44));
     await t.pumpWidget(const SizedBox.shrink());
