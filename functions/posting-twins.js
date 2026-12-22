@@ -192,8 +192,8 @@ function directory(service, rules = SAME) {
       const key = keyOf(service, f);
       const old = byId.get(sp.rowId(service, key));
       const name = flat(f.name);
-      return old && !old.row.came && (flat(old.row.fields.name) === name ||
-        flat(key).includes(name)) ? old : null;
+      return old && !old.row.came && (flat(key).includes(name) ||
+        flat((old.row.fields || {}).name) === name) ? old : null;
     },
     /** Best first, each with what [agree] says of it. */
     alike: (f) => {
@@ -219,9 +219,10 @@ const telling = (service, a, b) => [...new Set(SAME[service]
 // ── A booking in words ─────────────────────────────────────────────────
 
 /** The row of the sheet that [row] came from: "row 4 of visa-dec.xlsx". */
-const sheetRow = ({ line, source, fullImport }) => `row ${line} of ${
-  fullImport && fullImport.tab ? `the ${clip(fullImport.tab, 40)} tab of `
-    : ""}${clip(source, 80) || "an earlier sheet"}`;
+const sheetRow = ({ line, source, fullImport }) => `${line ? `row ${line}`
+  : "a row"} of ${fullImport && fullImport.tab
+  ? `the ${clip(fullImport.tab, 40)} tab of ` : ""}${clip(source, 80) ||
+  "an earlier sheet"}`;
 /** Where the stored [row] is found, in words: its invoice, or its sheet. */
 const whereOf = (row) => (posted(row) ? row.posting.invoice : sheetRow(row));
 
@@ -333,10 +334,11 @@ function fillIn(row, fields, { who, at, from, party }) {
  * { filled: [id], left: [{ id, line, why }] }.
  */
 async function fillRows(db, fills, { who, at, source }) {
-  const out = { filled: [], left: [] };
-  for (const { id, line, fields, party } of fills || []) {
-    const ref = db.collection("postingRows").doc(id);
-    const why = await db.runTransaction(async (tx) => {
+  const list = fills || [];
+  const whys = [];
+  const fill = ({ id, line, fields, party }) => db.runTransaction(
+    async (tx) => {
+      const ref = db.collection("postingRows").doc(id);
       const snap = await tx.get(ref);
       const row = snap.exists ? snap.data() || {} : null;
       if (!row) return "That row was deleted meanwhile.";
@@ -347,10 +349,13 @@ async function fillRows(db, fills, { who, at, source }) {
       if (done.patch) tx.update(ref, done.patch);
       return done.error || "";
     });
-    if (why) out.left.push({ id, line, why });
-    else out.filled.push(id);
+  // A sheet may fill in hundreds: twenty at a time.
+  for (let i = 0; i < list.length; i += 20) {
+    whys.push(...await Promise.all(list.slice(i, i + 20).map(fill)));
   }
-  return out;
+  return { filled: list.filter((_, i) => !whys[i]).map(({ id }) => id),
+    left: list.flatMap(({ id, line }, i) =>
+      (whys[i] ? [{ id, line, why: whys[i] }] : [])) };
 }
 
 // ── The twin of a row that is saved ────────────────────────────────────

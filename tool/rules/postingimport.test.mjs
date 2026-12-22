@@ -414,6 +414,17 @@ console.log('\n2. the same row is the same row');
     posted.push([r.status, r.body.error]);
   }
   check('and so does Edit on a posted one', same(posted, Array(2).fill([400, 'Another imported entry already has these details.'])), JSON.stringify(posted));
+  // A guest of the group and a second visa have the number of another row, and are bookings of their own.
+  await w.store(ACCOUNTS, 'hotel', [['Guest name', 'Hotel', 'Check-in', 'Confirmation number'], ...[5, 6, 7].map((n) => [`Test Guest ${n}`, 'Sample Tower Makkah', '2027-01-10', 'HCNGROUP9'])]);
+  await w.store(ACCOUNTS, 'visa', [['Passenger name', 'Passport number', 'Visa type', 'Travel date'], ['Test Traveller 8', 'ZZ1000008', 'Umrah', '2027-01-10'], ['Test Traveller 8', 'ZZ1000008', 'Umrah', '2027-06-10']]);
+  const second = w.rows().find((x) => x.fields.travelDate === '2027-06-10').id;
+  const mended = [];
+  for (const [one, before, after] of [[id('Test Guest 6'), { city: 'Makkah' }, { city: 'Makka' }], [id('Test Guest 7'), { name: 'Test Guest 77' }, { name: 'Test Guest 777' }], [second, { nationality: 'Testland' }, { travelDate: '2027-06-12' }]]) {
+    mended.push((await w.call(ACCOUNTS, '/admin/posting/update', { id: one, fields: before })).status);
+    await w.call(ACCOUNTS, '/admin/posting/post', { ids: [one], agentId: 'AG1', rates: { [one]: 45000 } });
+    mended.push((await w.call(ACCOUNTS, '/admin/posting/edit-posted', { id: one, fields: after })).status);
+  }
+  check('a guest of the group and a second visa are corrected like any row, posted or not', same(mended, Array(6).fill(200)), JSON.stringify(mended));
   w.close();
 }
 {

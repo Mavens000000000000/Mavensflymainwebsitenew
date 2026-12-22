@@ -260,7 +260,8 @@ function storedRows(service, docs) {
     ? sp.freeId(service, r.fields, (id) => byId.has(id))
     : sp.rowId(service, r.was.failed));
   const isLoose = (x, r) => !!s.apart && !r.fields[day] !==
-    !(service === "visa" ? datesOf(x.row).departure : x.row.fields[day]);
+    !(service === "visa" ? datesOf(x.row).departure
+      : (x.row.fields || {})[day]);
   const find = (r) => {
     const failed = byId.get(sp.rowId(service, r.was.failed));
     // A row that is in the file twice is not the row it repeats.
