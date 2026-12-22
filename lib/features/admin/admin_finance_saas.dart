@@ -1860,6 +1860,9 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 controller: _terms,
                 maxLines: 4,
                 decoration: const InputDecoration(
+                    // The label sits at the top of a four-line field,
+                    // not floating in its middle while it is empty.
+                    alignLabelWithHint: true,
                     labelText: 'Terms & conditions (on invoices and '
                         'receipts)')),
             const SizedBox(height: AppSpace.md),
@@ -1902,6 +1905,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 controller: _quoteTerms,
                 maxLines: 4,
                 decoration: const InputDecoration(
+                    alignLabelWithHint: true,
                     labelText: 'Quotation terms & conditions',
                     helperText: 'Printed under "Terms" on the '
                         'quotation PDF. Empty = built-in wording.')),
