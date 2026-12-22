@@ -61,8 +61,8 @@ class PostingRequest {
   final List<String> ids;
   final String agentId;
 
-  /// The rupees of each whole row. No vendor and a cost of 0: the cost it
-  /// had is taken off.
+  /// The rupees of each whole row. No vendor and a cost of 0: it has none,
+  /// and one that is saved with it is taken off.
   final Map<String, num> rates;
   final Map<String, ({String vendorId, num costPkr})> costs;
 
@@ -841,13 +841,12 @@ class _State extends ConsumerState<PostToAccountDialog> {
       {
         for (final l in costed)
           l.id: (vendorId: l.vendorId, costPkr: l.cost.pkr),
-        // A cost that was taken off here is said to be off: of a row that is
-        // not named the server posts the one it holds.
+        // No vendor yet is said of every row that has its cost boxes here,
+        // whatever was saved with it: of a row that is not named the server
+        // bills the cost it holds, and nobody has seen that one.
         if (_costs)
           for (final l in ok)
-            if (l.vendorId.isEmpty &&
-                (l.row.costVendorId.isNotEmpty || l.row.costPkr > 0))
-              l.id: (vendorId: '', costPkr: 0),
+            if (l.vendorId.isEmpty) l.id: (vendorId: '', costPkr: 0),
       },
       departure: _departure == _sharedDeparture ? '' : _departure,
       returnDate: _return == _sharedReturn ? '' : _return,
