@@ -184,6 +184,9 @@ bool _cut(Finder f) => f.evaluate().any((e) {
       return r is RenderParagraph && r.didExceedMaxLines;
     });
 
+/// The one paragraph that begins with [words].
+Finder _begins(String words) => find.textContaining(RegExp('^$words'));
+
 /// True when a word of [f] is broken between its letters: "Dep / arts".
 bool _broken(WidgetTester t, Finder f) {
   final p = t.renderObject<RenderParagraph>(f);
@@ -867,11 +870,14 @@ void main() {
         await _shot(t, 'booking-crm', w);
         _clean(t, 'booking-crm attention $w');
         expect(find.textContaining('ZZ Noor Travels'), findsWidgets);
-        // What needs doing is read in full: three lines on a phone,
-        // two on a laptop, and the whole of it on hover.
+        // What needs doing: one thing is read in full, and of a list
+        // that ends in dots the ticket limit is what is read first. It
+        // is the one that loses the seats.
         final one = find.text('Ticketing time limit PASSED');
         expect(one, findsOneWidget);
         expect(_cut(one), isFalse, reason: 'needs doing cut at $w');
+        expect(_begins('Ticketing time limit due · '), findsOneWidget,
+            reason: 'the ticket limit is not read first at $w');
         // The hover carries the whole list only where there is a list:
         // the group with several problems has one, the single PASSED
         // limit does not.

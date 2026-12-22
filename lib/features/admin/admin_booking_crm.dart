@@ -1705,8 +1705,17 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
 }
 
 /// What is actually wrong with a booking, in words, not a colour.
+///
+/// The deadline is said first: it is the one that loses the seats, and
+/// a list that is too long for its cell is cut at the end.
 List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
   final out = <String>[];
+  for (final d in b.allDeadlines()) {
+    if (d.tierAt(now) == AlertTier.critical) {
+      out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
+      break;
+    }
+  }
   final overdue = b.overdueTasks(now);
   if (overdue.isNotEmpty) {
     out.add('${overdue.length} overdue: ${overdue.first.title}');
@@ -1719,12 +1728,6 @@ List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
   }
   if (b.cancellation.refundOutstanding) {
     out.add('refund ${rs(b.cancellation.refundDuePkr)} owed');
-  }
-  for (final d in b.allDeadlines()) {
-    if (d.tierAt(now) == AlertTier.critical) {
-      out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
-      break;
-    }
   }
   return out;
 }
