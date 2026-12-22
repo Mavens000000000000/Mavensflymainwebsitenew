@@ -401,7 +401,7 @@ class _BookingsTabState extends State<_BookingsTab> {
                             horizontal: 10, vertical: 8),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(fontSize: 12.5),
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
                     ),
                     OutlinedButton.icon(
@@ -416,7 +416,7 @@ class _BookingsTabState extends State<_BookingsTab> {
                             horizontal: 10, vertical: 8),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(fontSize: 12.5),
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
                     ),
                     FilledButton.icon(
@@ -428,7 +428,7 @@ class _BookingsTabState extends State<_BookingsTab> {
                             horizontal: 10, vertical: 8),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(fontSize: 12.5),
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
                     ),
                   ];

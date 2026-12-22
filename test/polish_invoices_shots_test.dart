@@ -1226,6 +1226,13 @@ void main() {
         expect(find.text('Issue voucher'), findsOneWidget);
         expect(find.text('Open quotation'), findsOneWidget);
         expect(find.text('Costs and progress'), findsOneWidget);
+        // The buttons print in the console's typeface, not the browser's
+        // default: a bare TextStyle(fontSize: 12.5) had dropped the family.
+        final issue = t.widget<FilledButton>(find.ancestor(
+            of: find.text('Issue voucher'),
+            matching: find.byType(FilledButton)));
+        expect(issue.style?.textStyle?.resolve(const {})?.fontFamily,
+            isNotNull);
         if (width < 640) {
           // On a phone card the buttons wrap; nothing scales them down.
           expect(
