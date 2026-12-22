@@ -7,6 +7,7 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
+import 'invoice_service_lines.dart' show HotelRateMode;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -171,12 +172,20 @@ InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
 }
 
 /// Passenger names written on one invoice line, in entered order.
+/// A traveller fact is written "Name · Passport X · Gender" (the
+/// service form and the import both do), so only its first part is
+/// the name: a passport number or a gender is never a passenger, and
+/// neither belongs on a vendor's statement.
 List<String> passengerNamesOnLine(InvoiceItem item) {
   final names = <String>[];
   for (final d in item.details) {
     final l = d.label.toLowerCase();
-    final v = d.value.trim();
-    if (v.isEmpty || int.tryParse(v) != null) continue;
+    final v = d.value.split(' · ').first.trim();
+    if (v.isEmpty ||
+        int.tryParse(v) != null ||
+        v.toLowerCase().startsWith('passport')) {
+      continue;
+    }
     if ((l.contains('traveller') ||
             l.contains('passenger') ||
             l.contains('pilgrim') ||
@@ -246,11 +255,23 @@ List<String> costStatementDetails(
             for (final item in invoice.items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes)
-        '${invoice.items[i].cleanHeading}'
-            '${_namesSuffix(passengerNamesOnLine(invoice.items[i]))}',
+      for (final i in indexes) _costedServiceLine(invoice.items[i]),
     costLine(),
   ];
+}
+
+/// One costed service as the vendor reads it: the line's name with
+/// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
+/// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
+/// The bare heading alone ("Visa") told a visa vendor nothing about
+/// which visa it was paid for.
+String _costedServiceLine(InvoiceItem item) {
+  final label = item.calculationLabel;
+  final said = label.toLowerCase();
+  return '$label${_namesSuffix([
+    for (final n in passengerNamesOnLine(item))
+      if (!said.contains(n.toLowerCase())) n,
+  ])}';
 }
 
 String _namesSuffix(List<String> names) {
@@ -271,11 +292,38 @@ String costWorkingWords(FinTxn bill) {
     if (p.contains(' per person × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
+        _roomNights.hasMatch(p) ||
+        p.startsWith('Total for the stay') ||
         p.startsWith('Total cost')) {
       return p;
     }
   }
   return '';
+}
+
+/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
+/// cost entered per room per night.
+final _roomNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
+
+final _personNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
+
+/// How a hotel cost was entered, read back from its bill; null for a
+/// total and for a bill from before the hotel ways.
+({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
+  for (final part in bill.description.split(' — ')) {
+    final p = part.trim();
+    for (final (mode, words) in [
+      (HotelRateMode.perRoomNight, _roomNights),
+      (HotelRateMode.perPerson, _personNights),
+    ]) {
+      final rate = num.tryParse(
+          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
+      if (rate != null) return (mode: mode, rate: rate);
+    }
+  }
+  return null;
 }
 
 /// The one costing of one service line, wherever it was entered:

@@ -299,9 +299,21 @@ const billStatus = (t, allocated, reversed = false) =>
  * One vendor's bills from the ledger, each with what is already
  * allocated to bookings and what is left to allocate.
  */
+/** The name part of a traveller fact. A fact is written "Name ·
+ * Passport X · Gender" (the service form and the import both do), so
+ * only its first part is the name: a passport number or a gender is
+ * never a passenger, and neither goes out on a vendor's sheet, report
+ * or statement (8b73a488). */
+const passengerName = (value) => {
+  const first = String(value || "").split(" · ")[0].trim();
+  if (!first || /^\d+$/.test(first) || /^passport/i.test(first)) return "";
+  return first;
+};
+
 /** Invoice facts a bill row carries so the sheet can show, in one
  * place, whose sale it costed: account, selling amount, service and
- * passengers. Read from the invoice the bill names; never invented. */
+ * passengers (names only). Read from the invoice the bill names;
+ * never invented. */
 function invoiceFacts(t, invoices, vendorName) {
   const own = invoiceOfBill(t.refNo);
   const inv = own ? invoices.get(own) : null;
@@ -320,16 +332,19 @@ function invoiceFacts(t, invoices, vendorName) {
     passengers = item.details
       .filter((x) => x && /traveller|passenger|guest|name/i.test(
         String(x.label || "")))
-      .map((x) => String(x.value || "").trim()).filter(Boolean).join(", ");
+      .map((x) => passengerName(x.value)).filter(Boolean).join(", ");
   }
   if (!passengers) {
-    // "Cost of invoice X — Line 1: Umrah Visa — Zulakha Bi — Vendor — SAR…"
+    // "Cost of invoice X — Line 1: Umrah Visa — Sample Person — Vendor — SAR…"
     const parts = String(t.description || "").split(" — ");
     const at = parts.findIndex((x) => /^Line \d+:/.test(x));
     if (at >= 0) {
-      const rest = parts.slice(at + 1).filter((x) =>
-        x && x !== vendorName && !/^(SAR|USD|AED|PKR) [\d,]+/.test(x) &&
-        !/^Passport\b/i.test(x));
+      const rest = parts.slice(at + 1)
+        // A part written like a traveller fact keeps its name only.
+        .map((x) => (x.includes(" · ") ? passengerName(x) : x))
+        .filter((x) =>
+          x && x !== vendorName && !/^(SAR|USD|AED|PKR) [\d,]+/.test(x) &&
+          !/^Passport\b/i.test(x));
       passengers = rest.join(" · ");
     }
   }

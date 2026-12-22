@@ -153,6 +153,56 @@ void main() {
       expect(partySignedAmount(_agent, b), 0);
     });
 
+    test('a vendor statement names the passengers, never a passport '
+        'number or a gender', () {
+      // A traveller fact is written "Name · Passport X · Gender" by the
+      // service form and the import alike (8b73a488): only its first
+      // part is the name, and nothing else of it reaches a vendor.
+      const inv = InvoiceDoc(
+        id: 'inv9',
+        number: 'MF-INV-9',
+        customerName: 'Sample Agency',
+        phone: '',
+        dept: 'sales',
+        partyType: 'b2b',
+        createdBy: 'sana@example.test',
+        items: [
+          InvoiceItem(
+              title: 'Visa · Umrah Visa · Saudia · 2 travellers',
+              qty: 2,
+              unitPkr: 50000,
+              details: [
+                ItemDetail('Travellers', '2'),
+                ItemDetail('Traveller 1',
+                    'Sample Person One · Passport ZZ1234567 · Male'),
+                ItemDetail('Traveller 2',
+                    'Sample Person Two · Passport ZZ7654321 · Female'),
+              ]),
+        ],
+      );
+      expect(passengerNamesOnLine(inv.items.single),
+          ['Sample Person One', 'Sample Person Two']);
+      final bill = buildCostBill(
+          invoice: inv,
+          n: 1,
+          vendorId: 'VE3',
+          vendorName: 'Sample Visa Desk',
+          service: 'visas',
+          amountPkr: 60000,
+          by: 'acc@example.test',
+          approved: true,
+          now: _now,
+          note: costLineTag(0, inv.items.single.title));
+      final stmt = costStatementDetails(bill, [inv]).join('\n');
+      expect(stmt, contains('Against invoice MF-INV-9'));
+      expect(stmt, contains('Sample Person One, Sample Person Two'));
+      for (final leak in [
+        'Passport', 'ZZ1234567', 'ZZ7654321', 'Male', 'Female',
+      ]) {
+        expect(stmt, isNot(contains(leak)), reason: leak);
+      }
+    });
+
     test('a foreign bill keeps the amount, the rate and the rupees apart',
         () {
       expect(pkrFor(1600, 75.25), 120400);

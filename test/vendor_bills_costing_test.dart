@@ -330,6 +330,91 @@ void main() {
     expect(find.byKey(const ValueKey('costing-bill-b1')), findsOneWidget);
   });
 
+  // The sale side of a bill (its Selling figure) lined up with the cost
+  // is the profit: the CEO sees it, and whoever the CEO ticked
+  // `accounts.profit` by name; an Accounts clerk with costing does not
+  // (owner decision 2026-12-17; audit 28 F9). Nothing else of the sheet
+  // or the report changes for the clerk.
+  testWidgets('the Selling figure shows to the CEO, not to a costing clerk',
+      (t) async {
+    t.view.physicalSize = const Size(1366, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    const ceo = StaffMember(
+      email: 'ceo@example.test',
+      name: 'CEO',
+      department: Department.superAdmin,
+      enabled: true,
+      perms: {},
+      permsConfigured: true,
+    );
+    const clerk = StaffMember(
+      email: 'accounts.desk@example.test',
+      name: 'Accounts Clerk',
+      department: Department.accounts,
+      enabled: true,
+      perms: {'accounts.view': true, 'accounts.costing': true},
+      permsConfigured: true,
+    );
+    List<dynamic> sheet(StaffMember me) => [
+          staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+          bookingCostsApiProvider.overrideWithValue(_CostsApi()),
+          finTxnsProvider
+              .overrideWith((ref) => Stream.value(const <FinTxn>[])),
+        ];
+    await t.pumpWidget(_app(const VendorBillTrailDialog(), sheet(clerk)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bill-trail-b1')), findsOneWidget);
+    expect(find.textContaining('Selling', findRichText: true), findsNothing);
+    expect(find.textContaining('135,000', findRichText: true), findsNothing);
+    expect(find.textContaining('SAR 1,350', findRichText: true), findsWidgets);
+    // A fresh tree each time: a ProviderScope does not swap a stream
+    // override in place.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_app(const VendorBillTrailDialog(), sheet(ceo)));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Selling', findRichText: true), findsWidgets);
+    expect(find.textContaining('PKR 135,000', findRichText: true),
+        findsWidgets);
+
+    List<dynamic> report(StaffMember me) => [
+          staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+          invoicesProvider.overrideWith((ref) => Stream.value(const [])),
+          finTxnsProvider
+              .overrideWith((ref) => Stream.value(const <FinTxn>[])),
+          confirmedBookingsProvider.overrideWith(
+              (ref) => Stream.value(const <ConfirmedBooking>[])),
+          bookingCostsProvider
+              .overrideWith((ref) async => const <String, BookingCosts>{}),
+          bookingCostsVisibleProvider.overrideWithValue(true),
+          postingSummaryProvider.overrideWith((ref) async =>
+              const PostingSummary(
+                  all: PostingCount(total: 0, noCost: 0),
+                  services: {},
+                  labels: {})),
+          bookingCostsApiProvider.overrideWithValue(_CostsApi()),
+        ];
+    String summary() => t
+            .widget<Text>(find.byKey(const ValueKey('costing-report-summary')))
+            .data ??
+        '';
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_app(const ServiceCostingScreen(), report(clerk)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Costing report'));
+    await t.pumpAndSettle();
+    expect(summary(), contains('costing PKR 173,950'));
+    expect(summary(), isNot(contains('selling')));
+    expect(find.textContaining('selling PKR'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_app(const ServiceCostingScreen(), report(ceo)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Costing report'));
+    await t.pumpAndSettle();
+    expect(summary(), contains('selling PKR 225,000'));
+    expect(summary(), contains('costing PKR 173,950'));
+  });
+
   testWidgets('rates: proper delete asks, then deletes (not archive)',
       (t) async {
     t.view.physicalSize = const Size(1366, 900);

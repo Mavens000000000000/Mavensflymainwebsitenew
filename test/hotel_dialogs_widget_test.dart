@@ -127,6 +127,13 @@ Future<void> _tapTab(WidgetTester t, String prefix) async {
       w is Text &&
       (w.textSpan?.toPlainText() ?? w.data ?? '').startsWith('$prefix  '));
   expect(tab, findsOneWidget, reason: prefix);
+  // Cards are the board's shape since 1df39cb5 and a returned stay
+  // keeps its card, so the board runs taller than the window: a stay
+  // opened far down leaves the tab row scrolled off the top, where a
+  // tap lands on nothing. Scroll it back into view first, as a user
+  // would.
+  await t.ensureVisible(tab);
+  await t.pump();
   await t.tap(tab);
   await _settle(t);
 }
@@ -665,6 +672,9 @@ void main() {
 
     // A future check-in: no check-in or no-show before the day.
     await _tapTab(t, 'Arrivals');
+    // The day chips sit beside the tabs: scrolled off the top as well.
+    await t.ensureVisible(find.text('Tomorrow'));
+    await t.pump();
     await t.tap(find.text('Tomorrow'));
     await _settle(t);
     await _open(t, _future);
