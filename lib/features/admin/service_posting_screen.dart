@@ -1127,6 +1127,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         ? const Center(child: Text('No rows in this view.'))
                         : _Table(
                             board: b,
+                            columns: wideColumns(b),
                             rows: shown,
                             picked: _picked,
                             onTick: (r) {
@@ -1666,6 +1667,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       key: const ValueKey('posting-empty')))
               : _Table(
                   board: b,
+                  columns: tableColumns(b),
                   rows: shown,
                   picked: _picked,
                   onTick: (r) => setState(() => _picked.contains(r.id)
@@ -1901,6 +1903,9 @@ class _Table extends StatelessWidget {
   final bool deleteIsReal;
 
   final PostingBoard board;
+
+  /// The facts of a row, before its agent, sale and status.
+  final List<PostingField> columns;
   final List<PostingRow> rows;
   final Set<String> picked;
   final void Function(PostingRow) onTick;
@@ -1911,9 +1916,33 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow)? onReverse;
   final void Function(PostingRow)? onDelete;
 
+  /// How wide a fact is drawn when there is room, and the least it is
+  /// read at: a count needs less than a name, a date is never cut. On a
+  /// phone a text is as wide as its longest value, so it is read whole.
+  (double, double) _widthOf(PostingField f, bool phone) {
+    if (f.type == 'date') return (120, 100);
+    if (f.type == 'int') return (92, phone ? 92 : 66);
+    if (!phone) return (150, 92);
+    var longest = f.label;
+    for (final r in rows) {
+      final v = r.shown(f.key);
+      if (v.length > longest.length) longest = v;
+    }
+    final text = TextPainter(
+        text: TextSpan(
+            text: longest,
+            style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700)),
+        textDirection: TextDirection.ltr)
+      ..layout();
+    final w = (text.width + 18).clamp(132.0, 220.0);
+    text.dispose();
+    return (math.max(150, w), w);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cols = keyFields(board).take(5).toList();
+    final cols = columns;
+    final ownNights = cols.any((f) => f.key == 'nights');
     // The table fits the screen it is on (owner, 22 Dec: View More
     // was stuck, spaces everywhere, not the whole screen). Columns
     // keep their full widths on a wide screen, share out extra room
@@ -1922,19 +1951,20 @@ class _Table extends StatelessWidget {
     // and then a mouse drag swipes it too, not just the wheel.
     return LayoutBuilder(builder: (context, box) {
       final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
-      // tick, row, fields…, agent, sale, reason, status, ref, actions
-      final base = <double>[
-        44, 48, for (final _ in cols) 150, 160, 100, 260, 400, 180, 144,
-      ];
       // A phone shows a few columns at a time, whatever their widths: a
       // name, a passport number and a badge are read there in one piece.
       final phone = MediaQuery.sizeOf(context).width < 700;
+      final facts = [for (final f in cols) _widthOf(f, phone)];
+      // tick, row, fields…, agent, sale, reason, status, ref, actions
+      final base = <double>[
+        44, 48, for (final f in facts) f.$1, 160, 100, 260, 400, 180, 144,
+      ];
       final mins = phone
           ? <double>[
-              44, 48, for (final _ in cols) 132, 132, 76, 190, 170, 104, 108,
+              44, 48, for (final f in facts) f.$2, 132, 76, 190, 170, 104, 108,
             ]
           : <double>[
-              44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
+              44, 36, for (final f in facts) f.$2, 96, 76, 120, 170, 104, 108,
             ];
       final total = base.fold(0.0, (a, b) => a + b) + 5;
       final w = [...base];
@@ -1966,7 +1996,6 @@ class _Table extends StatelessWidget {
         }
       }
       final wTick = w[0], wRow = w[1];
-      final wField = cols.isEmpty ? 150.0 : w[2];
       final wAgent = w[2 + cols.length];
       final wSale = w[3 + cols.length];
       final wReason = w[4 + cols.length];
@@ -1990,6 +2019,28 @@ class _Table extends StatelessWidget {
             ? AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontWeight: FontWeight.w700)
             : AppType.bodySmall(color: cc.textPrimary));
+    // What a row says for [f]. A count nobody wrote is no 0. The nights
+    // of a hotel stand under its check-out where they have no column.
+    Widget fact(PostingRow r, PostingField f) {
+      final v = r.shown(f.key);
+      final nights = f.key == 'checkOut' && !ownNights ? r.nights : null;
+      if (nights == null) {
+        final blank = f.type == 'int' &&
+            (v.isEmpty || v == '0' && !(f.key == 'nights' && r.isStay));
+        return txt(blank ? '—' : v);
+      }
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            txt(v),
+            Text(nightsWords(nights),
+                key: ValueKey('posting-nights-${r.id}'),
+                maxLines: 1,
+                style: AppType.bodyDense(color: cc.textTertiary)),
+          ]);
+    }
+
     // Every unposted row on show can be ticked, failed and rejected
     // ones too, so the top tick is never dead in the Failed view and
     // marks all (owner, 22 Dec); same rule as _tickAllShown.
@@ -2025,7 +2076,8 @@ class _Table extends StatelessWidget {
                   ),
                 ),
                 cell(wRow, txt('Row', head: true)),
-                for (final f in cols) cell(wField, txt(f.label, head: true)),
+                for (final (i, f) in cols.indexed)
+                  cell(w[2 + i], txt(f.label, head: true)),
                 cell(wAgent, txt('Agent', head: true)),
                 cell(wSale, txt('Sale (PKR)', head: true), right: true),
                 cell(wReason, txt('Reason for not posting', head: true)),
@@ -2064,8 +2116,8 @@ class _Table extends StatelessWidget {
                                   value: on, onChanged: (_) => onTick(r)),
                         ),
                         cell(wRow, txt('${r.line}')),
-                        for (final f in cols)
-                          cell(wField, txt(r.shown(f.key))),
+                        for (final (i, f) in cols.indexed)
+                          cell(w[2 + i], fact(r, f)),
                         cell(wAgent, txt(r.agentName.isEmpty ? '—' : r.agentName)),
                         cell(wSale,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
@@ -2081,6 +2133,7 @@ class _Table extends StatelessWidget {
                                       if (r.missing.isNotEmpty)
                                         'To fill in later: '
                                             '${r.missing.join(', ')}',
+                                      ...r.notes,
                                       if (r.postError.isNotEmpty) r.postError,
                                       ...r.errors,
                                     ].join('\n'),
@@ -2103,10 +2156,16 @@ class _Table extends StatelessWidget {
                                           postingBadge(x),
                                           const SizedBox(width: 4),
                                         ],
-                                        if (r.missing.isNotEmpty)
+                                        if (r.missing.isNotEmpty) ...[
                                           StatusChip.followUp(
                                               'To fill in later: '
                                               '${r.missing.join(', ')}'),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        for (final x in noteBadges(r.notes)) ...[
+                                          StatusChip.followUp(x),
+                                          const SizedBox(width: 4),
+                                        ],
                                       ]),
                                     ))),
                         cell(
@@ -2241,6 +2300,17 @@ class _Table extends StatelessWidget {
     );
     });
   }
+}
+
+/// A price in rupees with the sum it comes from: "PKR 289,520 · SAR 470 ×
+/// 2 rooms × 4 nights = SAR 3,760 at 77". The rupees stand first, so the
+/// sum does not end in them again.
+@visibleForTesting
+String priceWithSum(num pkr, String sum) {
+  final rupees = moneyPkr(pkr);
+  if (sum.isEmpty) return rupees;
+  final again = RegExp('${RegExp.escape(' = $rupees')}(?= |\$)');
+  return '$rupees · ${sum.replaceFirst(again, '')}';
 }
 
 /// What a save in an entry's window did: the words for it ('' when the
@@ -2737,6 +2807,14 @@ class _EntryDialogState extends State<_EntryDialog> {
                 .copyWith(fontWeight: FontWeight.w600)),
       );
 
+  /// What the sheet said and the import could not take.
+  Widget _amberNote(String words) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(words,
+            style: AppType.bodySmall(color: cc.warning)
+                .copyWith(fontWeight: FontWeight.w600)),
+      );
+
   String _fxWords(PostingFx fx) =>
       '${fx.currency} ${fx.amount} at ROE ${fx.rate}';
 
@@ -2753,9 +2831,12 @@ class _EntryDialogState extends State<_EntryDialog> {
         if (!r.posted && r.allocation.isNotEmpty)
           postingBadge(r.allocation),
       ]),
+      for (final n in r.notes) _amberNote(n),
       _section('TRAVELLER'),
-      for (final f in _boxes)
+      for (final f in _boxes) ...[
         if (f.key != 'salePkr') _detail(f.label, r.shown(f.key)),
+        if (f.key == 'checkOut') _detail('Nights', r.shown('nights')),
+      ],
       if (_visa) ...[
         // As they are saved, not as they were just picked in Edit.
         _section('TRAVELLING DATES'),
@@ -2764,11 +2845,12 @@ class _EntryDialogState extends State<_EntryDialog> {
       ],
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
-      _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
+      _detail('Selling rate',
+          r.salePkr > 0 ? priceWithSum(r.salePkr, r.saleWords) : ''),
       if (r.pricedAt case final fx?) _detail('Priced at', _fxWords(fx)),
       if (r.costVendor.isNotEmpty) ...[
         _detail('Vendor cost',
-            '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
+            '${r.costVendor} · ${priceWithSum(r.costPkr, r.costWords)}'),
         if (r.costFx case final fx?) _detail('Cost priced at', _fxWords(fx)),
       ],
       if (!r.posted && r.description.isNotEmpty)

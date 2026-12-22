@@ -1,0 +1,375 @@
+// What the Posting Center's lists show of a row (design parts A.2, B.2):
+// the columns are the server's, a hotel stay says its nights, and what a
+// sheet said that could not be read stands in amber and holds nothing
+// back. A server from before the column lists shows today's columns.
+//
+// Every guest, hotel and account is made up.
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/visa_travel.dart';
+import 'package:mavensfly/features/admin/service_posting_screen.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart' show dayOf;
+
+import 'support/fake_import_server.dart';
+import 'support/test_output.dart';
+
+const _laptop = Size(1280, 800);
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Future<void> _tap(WidgetTester t, String k) async {
+  await t.ensureVisible(_key(k).last);
+  await t.pumpAndSettle();
+  await t.tap(_key(k).last);
+  await t.pumpAndSettle();
+}
+
+Future<FakeImportServer> _open(WidgetTester t,
+    {Size size = _laptop, FakeImportServer? server}) async {
+  await t.runAsync(loadConsoleFonts);
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final s = server ?? FakeImportServer();
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      servicePostingApiProvider.overrideWithValue(s),
+      visaTravelApiProvider.overrideWithValue(s),
+    ],
+    child: MaterialApp(
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        home: const Scaffold(body: ServicePostingScreen())),
+  ));
+  await t.pumpAndSettle();
+  await _tap(t, 'posting-service-hotel');
+  return s;
+}
+
+/// The rows of the screen with these ids: a laptop draws the first few.
+List<Json> _rows(List<String> ids) => [
+      for (final r in hotelScreenRows())
+        if (ids.contains(r['id'])) r,
+    ];
+
+/// The texts of a row, or of the heading, from left to right.
+List<String> _texts(WidgetTester t, Finder row) {
+  final found = find.descendant(of: row, matching: find.byType(Text));
+  return [for (final w in t.widgetList<Text>(found)) w.data ?? ''];
+}
+
+/// The headings of the list on top, without what its rows hold.
+List<String> _heads(WidgetTester t) => _texts(
+    t,
+    find
+        .ancestor(of: _key('posting-tick-all').last, matching: find.byType(Row))
+        .first);
+
+/// A row of the list on top.
+List<String> _row(WidgetTester t, String id) =>
+    _texts(t, _key('posting-row-$id').last);
+
+/// Everything the entry's window says, one text after the other.
+List<String> _window(WidgetTester t) => [
+      for (final w in t.widgetList<Text>(find.descendant(
+          of: find.byType(AlertDialog), matching: find.byType(Text))))
+        w.data ?? w.textSpan!.toPlainText(),
+    ];
+
+/// The value the entry's window shows for [label].
+String _said(WidgetTester t, String label) {
+  final all = _window(t);
+  return all[all.indexOf(label) + 1];
+}
+
+void main() {
+  group('the main table', () {
+    testWidgets('takes its columns from the server; a hotel says its nights '
+        'under the check-out', (t) async {
+      await _open(t,
+          server: FakeImportServer(stays: _rows(['h2', 'h3', 'h6'])));
+      expect(_heads(t), [
+        'Row', 'Guest name', 'Hotel', 'Check-in', 'Check-out',
+        'Confirmation number', 'Agent', 'Sale (PKR)',
+        'Reason for not posting', 'Status', 'Posting reference',
+      ]);
+      expect(_row(t, 'h2').take(7), [
+        '2', 'Traveller One', 'Sample Tower Makkah', '2027-01-10',
+        '2027-01-14', '4 nights', 'HCN00002',
+      ]);
+      final out = t.getRect(find
+          .descendant(of: _key('posting-row-h2'), matching: find.text('2027-01-14')));
+      final nights = t.getRect(_key('posting-nights-h2'));
+      expect(nights.top, greaterThanOrEqualTo(out.bottom - 1));
+      expect(nights.left, out.left);
+      expect(t.widget<Text>(_key('posting-nights-h3')).data, '6 nights');
+      // The wrong way round is an error of the row, not a stay of 0
+      // nights; what is wrong stands in red beside it.
+      expect(_key('posting-nights-h6'), findsNothing);
+      expect(_row(t, 'h6'), contains('Check-out is before check-in.'));
+    });
+
+    test('a night, a day use, dates that are missing or are none', () {
+      int? of(String from, String to) =>
+          stayNights({'checkIn': from, 'checkOut': to, 'nights': 9});
+      expect(of('2027-01-10', '2027-01-11'), 1);
+      expect(of('2027-01-10', '2027-01-10'), 0);
+      expect(of('2027-01-10', '2027-01-09'), isNull);
+      expect(of('2027-01-10', ''), isNull);
+      expect(of('', '2027-01-10'), isNull);
+      expect(of('2027-01-10', 'after Umrah'), isNull);
+      // Over a change of the clocks, and over the end of a year.
+      expect(of('2027-03-27', '2027-03-29'), 2);
+      expect(of('2026-12-30', '2027-01-02'), 3);
+      expect(stayNights(const {'nights': 14}), isNull,
+          reason: 'an umrah package\'s nights are typed');
+      expect(nightsWords(1), '1 night');
+      expect(nightsWords(0), '0 nights');
+    });
+
+    testWidgets('what the sheet said and could not be read is an amber badge; '
+        'the whole sentence is in its tooltip, and it holds nothing back',
+        (t) async {
+      final ready = stay(9, 'Traveller Eight', sale: 45000, guests: 0,
+          notes: const ['Guests "2 adults" not read; fill in later.']);
+      await _open(t,
+          server: FakeImportServer(stays: [..._rows(['h2', 'h4']), ready]));
+      final badge = find.descendant(
+          of: _key('posting-row-h4'), matching: find.text('NOT READ: GUESTS'));
+      expect(badge, findsOneWidget);
+      expect(t.widget<Text>(badge).style!.color, cc.warning);
+      expect(
+          t.widget<Tooltip>(find
+              .ancestor(of: badge, matching: find.byType(Tooltip))
+              .first)
+              .message,
+          'Rate required\nGuests "2 adults" not read; fill in later.');
+      // Beside today's badges, which stay.
+      expect(
+          find.descendant(
+              of: _key('posting-row-h2'),
+              matching: find.text('TO FILL IN LATER: CITY')),
+          findsOneWidget);
+      // A row with a price and an account is ready, note or not.
+      expect(
+          find.descendant(
+              of: _key('posting-row-h9'),
+              matching: find.text('READY FOR POSTING')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: _key('posting-row-h9'),
+              matching: find.text('NOT READ: GUESTS')),
+          findsOneWidget);
+    });
+
+    test('a badge for each kind of note', () {
+      expect(noteBadges(const []), isEmpty);
+      expect(
+          noteBadges(const [
+            'Guests "2 adults" not read; fill in later.',
+            'Rooms "one" not read; fill in later.',
+          ]),
+          ['Not read: Guests, Rooms']);
+      expect(
+          noteBadges(const [
+            'Sale 470 not taken: the Currency column says SAR.',
+            "Guest name is an agent's name. Is this the traveller?",
+            'Return date 5 Jan 2027 is before the travel date, so it was not '
+                'taken; fill in later.',
+          ]),
+          [
+            'Sale 470 not taken',
+            "Guest name is an agent's name",
+            'Return date 5 Jan 2027 is before the travel date, so it was not '
+                'taken',
+          ]);
+    });
+
+    testWidgets('a server from before the lists: the template\'s first five '
+        'columns, as today, and the nights all the same', (t) async {
+      const old = [
+        ['Guest name', 'Hotel', 'Check-in', 'Check-out', 'Confirmation number'],
+        ['', '', '', '', ''],
+      ];
+      final rows = hotelScreenRows()
+        ..forEach((r) => (r['fields'] as Json).remove('nights'));
+      await _open(t,
+          server: FakeImportServer(stays: rows)
+            ..columns = null
+            ..template = old);
+      expect(_heads(t).take(6), [
+        'Row', 'Guest name', 'Hotel', 'Check-in', 'Check-out',
+        'Confirmation number',
+      ]);
+      expect(t.widget<Text>(_key('posting-nights-h2')).data, '4 nights');
+      await _tap(t, 'posting-view-more');
+      expect(_heads(t).take(6), [
+        'Row', 'Guest name', 'Hotel', 'Check-in', 'Check-out',
+        'Confirmation number',
+      ]);
+      expect(_key('posting-nights-h2'), findsNWidgets(2));
+    });
+
+    test('what a save leaves of the board: its columns, and the CEO\'s Delete',
+        () {
+      const board = PostingBoard(
+          service: 'hotel',
+          fields: [],
+          template: [],
+          rows: [],
+          agents: [],
+          batches: [],
+          services: [],
+          canImport: true,
+          canPost: true,
+          canDelete: true,
+          columns: PostingColumns(
+              table: [PostingField('name', 'Guest name', 'text', false)]));
+      final after = board.withRows(const []);
+      expect(after.columns.table.single.label, 'Guest name');
+      expect(after.canDelete, isTrue);
+    });
+  });
+
+  group('View More', () {
+    testWidgets('has the nights, the rooms, the guests and the city in columns '
+        'of their own', (t) async {
+      await _open(t);
+      await _tap(t, 'posting-view-more');
+      expect(_heads(t).take(11), [
+        'Row', 'Guest name', 'Hotel', 'City', 'Check-in', 'Check-out',
+        'Nights', 'Rooms', 'Guests', 'Room type', 'Confirmation number',
+      ]);
+      expect(_row(t, 'h3').take(11), [
+        '3', 'Traveller Two', 'Sample Plaza Madinah', 'Madinah', '2027-01-14',
+        '2027-01-20', '6', '2', '4', 'Double', 'HCN00003',
+      ]);
+      // A count nobody wrote is no 0, and wrong dates are no nights.
+      expect(_row(t, 'h4')[8], '—');
+      expect(_row(t, 'h6')[6], '—');
+      // In the list behind only.
+      expect(_key('posting-nights-h3'), findsOneWidget);
+      // The adjust buttons of the page are all there.
+      for (final k in ['posting-full-search', 'posting-full-picked',
+          'posting-full-agent', 'posting-full-allocate', 'posting-full-post',
+          'posting-full-download']) {
+        expect(_key(k), findsOneWidget, reason: k);
+      }
+    });
+  });
+
+  group('the view of one entry', () {
+    testWidgets('says the nights and the sum behind the price', (t) async {
+      await _open(t);
+      await _tap(t, 'posting-view-h5');
+      expect(_said(t, 'Check-out'), '2027-01-14');
+      expect(_said(t, 'Nights'), '4');
+      expect(_window(t).indexOf('Nights'), _window(t).indexOf('Check-out') + 2);
+      expect(_said(t, 'Selling rate'),
+          'PKR 289,520 · SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77');
+    });
+
+    testWidgets('and the note of the sheet, in whole', (t) async {
+      await _open(t);
+      await _tap(t, 'posting-view-h4');
+      expect(find.text('Guests "2 adults" not read; fill in later.'),
+          findsOneWidget);
+    });
+
+    test('a price with its sum, never the rupees twice', () {
+      expect(priceWithSum(45000, ''), 'PKR 45,000');
+      expect(
+          priceWithSum(50000, 'PKR 6,250 × 2 rooms × 4 nights = PKR 50,000'),
+          'PKR 50,000 · PKR 6,250 × 2 rooms × 4 nights');
+      expect(
+          priceWithSum(144760, 'SAR 470 per person for the stay × 4 persons = '
+              'SAR 1,880 at 77 = PKR 144,760 (2 rooms, 4 nights)'),
+          'PKR 144,760 · SAR 470 per person for the stay × 4 persons = '
+              'SAR 1,880 at 77 (2 rooms, 4 nights)');
+      // Not a longer figure that starts with the same digits.
+      expect(priceWithSum(50, 'PKR 50 × 10 persons = PKR 500'),
+          'PKR 50 · PKR 50 × 10 persons = PKR 500');
+    });
+  });
+
+  group('the import history', () {
+    testWidgets('"Last import" opens the list of the last imports', (t) async {
+      final s = FakeImportServer()
+        ..imports = [
+          for (var i = 50; i > 0; i--)
+            {'id': 'B2026122207${'$i'.padLeft(2, '0')}00ABCD',
+              'service': 'hotel', 'source': 'hotel-group-$i.xlsx',
+              'by': 'hotel.desk@example.test', 'byName': 'Hotel Desk',
+              'at': '2026-12-22T07:${'$i'.padLeft(2, '0')}:00.000Z',
+              'total': i + 3, 'valid': i, 'invalid': 1, 'duplicates': 2},
+        ];
+      await _open(t, server: s);
+      final day = dayOf(DateTime.parse('2026-12-22T07:50:00.000Z').toLocal());
+      expect(t.widget<Text>(_key('posting-history')).data,
+          startsWith('Last import: hotel-group-50.xlsx, '));
+      await _tap(t, 'posting-history-open');
+      expect(find.text('Imports of Hotel sheets'), findsOneWidget);
+      expect(find.text('The last 50 imports.'), findsOneWidget);
+      final first = _key('posting-import-B20261222075000ABCD');
+      final said = [
+        for (final w in t.widgetList<Text>(
+            find.descendant(of: first, matching: find.byType(Text))))
+          w.data ?? w.textSpan!.toPlainText(),
+      ];
+      expect(said[0], 'hotel-group-50.xlsx');
+      expect(said[1], startsWith('$day, '));
+      expect(said[1], endsWith('by Hotel Desk · import B20261222075000ABCD'));
+      expect(said[2], '53 rows: 50 valid, 1 failed, 2 already imported');
+      await t.scrollUntilVisible(
+          _key('posting-import-B20261222070100ABCD'), 300,
+          scrollable: find
+              .descendant(
+                  of: _key('posting-history-list'),
+                  matching: find.byType(Scrollable))
+              .first);
+      await t.tap(find.text('Close').last);
+      await t.pumpAndSettle();
+      expect(_key('posting-history-dialog'), findsNothing);
+    });
+
+    testWidgets('no import yet: no line, nothing to open', (t) async {
+      await _open(t, server: FakeImportServer()..imports = []);
+      expect(_key('posting-history'), findsNothing);
+      expect(_key('posting-history-open'), findsNothing);
+    });
+  });
+
+  for (final size in const [Size(390, 844), Size(360, 780)]) {
+    testWidgets('on a phone ${size.width.toInt()} wide the facts of a row are '
+        'read whole, and the page does not run over', (t) async {
+      await _open(t, size: size);
+      expect(t.takeException(), isNull);
+      for (final id in ['h2', 'h3']) {
+        final facts = t
+            .renderObjectList<RenderParagraph>(find.descendant(
+                of: _key('posting-row-$id'), matching: find.byType(RichText)))
+            .take(7);
+        for (final p in facts) {
+          expect(p.didExceedMaxLines, isFalse,
+              reason: '$id ${p.text.toPlainText()}');
+        }
+      }
+      for (final k in ['posting-view-more', 'posting-download',
+          'posting-history-open']) {
+        await t.ensureVisible(_key(k));
+        await t.pumpAndSettle();
+        final r = t.getRect(_key(k));
+        expect(r.left >= 0 && r.right <= size.width, isTrue, reason: '$k $r');
+        expect(r.height, greaterThanOrEqualTo(44), reason: k);
+      }
+      await _tap(t, 'posting-history-open');
+      expect(t.getRect(_key('posting-history-list')).width, size.width);
+      expect(t.takeException(), isNull);
+    });
+  }
+}
