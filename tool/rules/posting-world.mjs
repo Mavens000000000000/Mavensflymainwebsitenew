@@ -33,11 +33,12 @@ function noGaps(data, at = '') {
 
 /**
  * The database with two notebooks: `seen` counts what was read the way
- * Firestore bills it (one per document, at least one per question), and
- * `updates` keeps every change made to a record that already existed.
+ * Firestore bills it (one per document, at least one per question) and
+ * keeps the questions themselves (`asked`), and `updates` every change
+ * made to a record that already existed.
  */
 function watched(db) {
-  const seen = { queries: 0, docs: 0 };
+  const seen = { queries: 0, docs: 0, asked: [] };
   const updates = [];
   const wrapDoc = (ref, path) => ({ ...ref,
     get: async () => { seen.queries++; seen.docs++; return ref.get(); },
@@ -60,6 +61,7 @@ function watched(db) {
       if (k === 'get') {
         return async () => {
           const r = await t.get();
+          seen.asked.push({ of: col, where: clone(t.q.filters) });
           seen.queries++;
           seen.docs += Math.max(1, r.size);
           return { ...r, docs: r.docs.map((d) => ({ ...d, ref: wrapDoc(d.ref, `${col}/${d.id}`) })) };

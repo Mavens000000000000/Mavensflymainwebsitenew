@@ -6,6 +6,7 @@
  * API server reads and writes it, behind the bookings permissions.
  */
 const crypto = require("crypto");
+const { flat, passportOf } = require("./service-posting.js");
 
 const CASH = { id: "cash", name: "Cash sale", type: "cash" };
 const MAX_ROWS = 500;
@@ -170,6 +171,67 @@ function mergePostedUse(posted, use) {
   return same ? list : [...list, use];
 }
 
+/** A passport as it is compared; "" for none and for a word like "N/A". */
+const normPassport = (v) => passportOf({ passportNumber: v });
+/** A name as it is compared: no capitals, single spaces. */
+const normName = flat;
+
+/**
+ * Which imported [rows] are the [travellers] just used on an invoice of
+ * account [accountId] ("" when the customer is no account on file), and
+ * which may be. Two are the same person in two cases only:
+ *  - both passports are there and are equal;
+ *  - one is missing, the names are equal, and the row is on the
+ *    invoice's own account.
+ * Passports go first and are final: a row or a traveller found by one
+ * takes no part in the names. A row on another account never does.
+ *
+ * Returns [{ id, action, why, traveller }] with action "link", or "check"
+ * where only a name speaks for it and a person must look: `why` is
+ * "noAgent" for a row on no account, "twins" when that name does not tell
+ * two rows or two travellers apart. `traveller` is the one it matched.
+ */
+function postUseDecisions(rows, travellers, accountId) {
+  const own = accountId || "";
+  const people = [];
+  for (const t of travellers) {
+    const passport = normPassport(t.passportNumber);
+    // Picked for two services of the invoice, he is one person.
+    if (!passport || !people.some((p) => p.passport === passport)) {
+      people.push({ traveller: t, passport, name: normName(t.name) });
+    }
+  }
+  const out = [];
+  const found = new Set();
+  const left = [];
+  for (const { id, row } of rows) {
+    if ((row.posting || {}).invoice || row.state === "rejected" ||
+        ![own, ""].includes(row.agentId || "")) continue;
+    const passport = passportOf(row.fields);
+    const by = passport && people.find((p) => p.passport === passport);
+    if (by) {
+      found.add(by);
+      out.push({ id, action: "link", why: "", traveller: by.traveller });
+    } else {
+      left.push({ id, passport, name: normName((row.fields || {}).name),
+        onAccount: !!own && row.agentId === own });
+    }
+  }
+  const maybe = (r, p) => !!r.name && r.name === p.name && !found.has(p) &&
+    !(r.passport && p.passport);
+  for (const r of left) {
+    const hits = people.filter((p) => maybe(r, p));
+    if (!hits.length) continue;
+    const alone = hits.length === 1 &&
+      left.filter((x) => maybe(x, hits[0])).length === 1;
+    const why = !alone ? "twins" : r.onAccount ? "" : "noAgent";
+    out.push({ id: r.id, action: why ? "check" : "link", why,
+      traveller: hits[0].traveller });
+  }
+  return out;
+}
+
 module.exports = { CASH, MAX_ROWS, isoDate, genderOf, travellerKey,
   travellerId, validateImport, validatePost, validatePostUse,
-  mergePostedUse, publicTraveller };
+  mergePostedUse, publicTraveller, normPassport, normName,
+  postUseDecisions };

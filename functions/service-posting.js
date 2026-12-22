@@ -1286,8 +1286,39 @@ function accountOf(row, invoice) {
       String(inv.customerName || inv.agencyName || "").trim() };
 }
 
-/** What the console is shown of one stored row. */
-function publicRow(id, d, invoice, submittedPkr) {
+/** True when a line of [invoice] carries the name [name]. */
+const billsName = (invoice, name) => ((invoice || {}).items || [])
+  .some((i) => lineTexts(i).some((t) => asWords(flat(name)).test(flat(t))));
+
+/**
+ * Why a row that is not posted waits for a person: a traveller of its
+ * name is on an invoice, and only a person can say whether it is the same
+ * one. The mark is written when that invoice is saved (`linkCheck`, see
+ * postUseDecisions in traveller-lists.js). "" without one, for a row that
+ * was set aside, and as soon as [invoice], the one it names, does not
+ * bill him: cancelled, gone, or his line taken off.
+ */
+function linkWords(row, invoice) {
+  const { linkCheck: c, posting, state, agentId } = row || {};
+  if (!c || (posting || {}).invoice || state === "rejected" ||
+      !invoice || invoice.status === "cancelled" ||
+      (c.onLine && !billsName(invoice, c.name))) return "";
+  return `Same name as ${c.name} on invoice ${c.invoice}` +
+    `${c.account ? ` (${c.account})` : ""}, ` +
+    (c.why === "twins"
+      ? "and another traveller or row has that name too, with no passport " +
+        "to tell them apart. "
+      : "but there is no passport to compare and this row " +
+        `${agentId ? "had no agent then" : "has no agent"}. `) +
+    "Post it only if it is a different person. If it is the same person, " +
+    `set it aside: ${c.invoice} already bills them.`;
+}
+
+/**
+ * What the console is shown of one stored row. [marked] is the invoice
+ * its mark names, for a row that has one ([linkWords]).
+ */
+function publicRow(id, d, invoice, submittedPkr, marked) {
   const r = d || {};
   const inv = invoice || {};
   // Rows linked through an invoice (picked into it, or posted by the
@@ -1350,6 +1381,7 @@ function publicRow(id, d, invoice, submittedPkr) {
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),
     block: postBlock(r),
+    linkCheck: linkWords(r, marked),
   };
 }
 
@@ -1361,4 +1393,4 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
   stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
-  nextCostNo, costBill, sameCost };
+  nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords };

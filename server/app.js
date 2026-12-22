@@ -3001,52 +3001,62 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }, { merge: true });
         posted++;
       }
-      // An imported sheet row for the same traveller on the same
-      // account links to the invoice too, so it cannot be billed
-      // again and the register reads Posted from either source. A
-      // row another invoice already holds is left alone.
+      // An imported sheet row that is the same person links to the
+      // invoice too, so it cannot be billed again and the register
+      // reads Posted from either source. One that only has the name is
+      // marked for a person to look at (tl.postUseDecisions). Read are
+      // the rows of the invoice's account and those with none.
       if (v.invoice) {
-        const rows = await db.collection("postingRows").get();
-        for (const d of rows.docs) {
-          const r = d.data() || {};
-          const f = r.fields || {};
-          if ((r.posting || {}).invoice) continue;
-          const hit = v.travellers.some((t) => {
-            const pp = String(f.passportNumber || f.passport || "")
-              .toUpperCase().replace(/[^A-Z0-9]/g, "");
-            const mine = t.passportNumber.replace(/[^A-Z0-9]/g, "");
-            const samePerson = pp && mine ? pp === mine
-              : String(f.name || "").trim().toLowerCase() ===
-                t.name.toLowerCase();
-            const acc = String(r.agentName || r.customer || "")
-              .trim().toLowerCase();
-            return samePerson && (!acc || !v.accountName ||
-              acc === v.accountName.trim().toLowerCase());
-          });
-          if (!hit) continue;
-          const mine = v.travellers.find((t) => {
-            const pp = String(f.passportNumber || f.passport || "")
-              .toUpperCase().replace(/[^A-Z0-9]/g, "");
-            return pp && t.passportNumber.replace(/[^A-Z0-9]/g, "") === pp;
-          }) || v.travellers[0];
+        const acct = accountOf(v.accountName, v.accountType);
+        const found = await db.collection("postingRows")
+          .where("agentId", "in", acct ? [acct.id, ""] : [""]).get();
+        const decided = tl.postUseDecisions(found.docs.map((d) =>
+          ({ id: d.id, row: d.data() || {} })), v.travellers,
+        acct ? acct.id : "");
+        // eslint-disable-next-line global-require
+        const sp = require("../functions/service-posting.js");
+        // eslint-disable-next-line global-require
+        const ta = require("../functions/traveller-allocation.js");
+        const inv = decided.some((d) => d.action === "check")
+          ? await ta.invoiceByNumber(db, v.invoice) : null;
+        for (const { id, action, why, traveller: t } of decided) {
+          const ref = db.collection("postingRows").doc(id);
           // eslint-disable-next-line no-await-in-loop
-          await d.ref.update({
-            ...(mine && (mine.travelDate || mine.returnDate)
-              ? { fields: { ...f,
-                    travelDate: f.travelDate || mine.travelDate || "",
-                    returnDate: f.returnDate || mine.returnDate || "" },
-                  travel: { ...(r.travel || {}),
-                    departure: (r.travel || {}).departure ||
-                      mine.travelDate || "",
-                    return: (r.travel || {}).return ||
-                      mine.returnDate || "" } }
-              : {}),
-            posting: { invoice: v.invoice,
-            via: "invoice", reserved: false,
-            account: v.accountType === "agent" ? "agent" : "customer",
-            by: gate.email, at,
-            prevAgentId: r.agentId || "",
-            prevAgentName: r.agentName || "" } });
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const r = snap.exists ? snap.data() || {} : null;
+            // Posted or set aside at this very moment: left as it is.
+            if (!r || (r.posting || {}).invoice || r.state === "rejected") {
+              return;
+            }
+            const f = r.fields || {};
+            const was = r.linkCheck || {};
+            if (action === "check") {
+              const mark = { invoice: v.invoice,
+                account: acct ? acct.name : v.accountName,
+                name: t.name, why,
+                // Off that line again, nobody is told it bills him.
+                onLine: sp.billsName(inv, t.name) };
+              if (Object.keys(mark).some((k) => mark[k] !== was[k])) {
+                tx.update(ref, { linkCheck: { ...mark, by: gate.email, at } });
+              }
+              return;
+            }
+            tx.update(ref, {
+              ...(t.travelDate || t.returnDate
+                ? { fields: { ...f,
+                  travelDate: f.travelDate || t.travelDate || "",
+                  returnDate: f.returnDate || t.returnDate || "" },
+                travel: { ...(r.travel || {}),
+                  departure: (r.travel || {}).departure || t.travelDate || "",
+                  return: (r.travel || {}).return || t.returnDate || "" } }
+                : {}),
+              ...(r.linkCheck ? { linkCheck: null } : {}),
+              posting: { invoice: v.invoice, via: "invoice", reserved: false,
+                account: v.accountType === "agent" ? "agent" : "customer",
+                by: gate.email, at, prevAgentId: r.agentId || "",
+                prevAgentName: r.agentName || "" } });
+          });
         }
       }
       res.status(200).json({ ok: true, posted });
@@ -3176,9 +3186,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const reversals = revSnap.docs.map((d) => d.data() || {})
         .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
         .slice(0, 100);
-      const numbers = [...new Set(rowSnap.docs
-        .map((d) => ((d.data() || {}).posting || {}).invoice || "")
-        .filter(Boolean))];
+      // The invoice a row is on, and the one its mark names.
+      const numbers = [...new Set(rowSnap.docs.flatMap((d) => {
+        const r = d.data() || {};
+        return [(r.posting || {}).invoice, (r.linkCheck || {}).invoice];
+      }).filter(Boolean))];
       const invoices = {};
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
@@ -3195,9 +3207,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const rows = rowSnap.docs.map((d) => {
-        const inv = ((d.data() || {}).posting || {}).invoice || "";
-        const pub = sp.publicRow(d.id, d.data(), invoices[inv] || null,
-          waiting[inv] || 0);
+        const r = d.data() || {};
+        const inv = (r.posting || {}).invoice || "";
+        const pub = sp.publicRow(d.id, r, invoices[inv] || null,
+          waiting[inv] || 0, invoices[(r.linkCheck || {}).invoice]);
         if (!who.canPost) pub.cost = null;
         return pub;
       }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
@@ -3925,6 +3938,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 // Description is the posting's from here on.
                 pricedAt: sp.pricedAt(row),
                 ...(row.description ? { description: "" } : {}),
+                // Posted: a person has said that it is somebody else.
+                ...(row.linkCheck ? { linkCheck: null } : {}),
                 cost: c ? { ...c, bill } : null, postError: null,
                 ...(travelIn && service === "visa" ? (() => {
                   const t = vt.applyTravelOp(row.travel,
@@ -4867,7 +4882,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Every row names the vendor bill that goes when it is put back
    * (`bill`, `billPkr`, `vendorName`, and `billHold` when it is Accounts'
    * to decide about); a row that is not certain the lines that may be
-   * its own (`openLines`), those that carry its name first.
+   * its own (`openLines`), those that carry its name first. Last, a row
+   * with `notPosted`: a traveller of its name is on `invoice`, and only
+   * a person can say whether it is the same one.
    */
   app.get("/admin/posting/stuck-rows", async (req, res, next) => {
     try {
@@ -4897,11 +4914,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const rows = byInvoice.get(n);
         if (!rows.some((x) => x.id === id)) rows.push({ id, row });
       };
+      const marked = [];
       for (const d of rowSnap.docs) {
         const row = d.data() || {};
         if (!(row.posting || {}).reserved) put(d.id, row);
+        if (row.linkCheck) marked.push({ id: d.id, row });
       }
-      const invoices = await ta.invoicesByNumber(db, [...byInvoice.keys()]);
+      const invoices = await ta.invoicesByNumber(db, [...byInvoice.keys(),
+        ...marked.map(({ row }) => row.linkCheck.invoice)]);
       // Decide with EVERY service's rows on an invoice, exactly as the
       // automatic sync does: a mixed invoice also carries hotel/ticket
       // lines, and judging one service alone left those lines
@@ -4968,6 +4988,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
           }
         }));
       }));
+      // Rows that are not posted, whose name is on an invoice already.
+      for (const { id, row } of marked) {
+        const inv = invoices.get(row.linkCheck.invoice);
+        const reason = sp.linkWords(row, inv);
+        if (!reason) continue;
+        manual.push({ id, notPosted: true, reason, reasonCode: "same-name",
+          name: String((row.fields || {}).name || ""),
+          passport: String((row.fields || {}).passportNumber || ""),
+          agentName: row.agentName || "",
+          amountPkr: Number((row.fields || {}).salePkr) || 0,
+          invoice: row.linkCheck.invoice, paidPkr: 0,
+          invoiceStatus: String(inv.status || "") });
+      }
       const byName = (a, b) => a.name.localeCompare(b.name);
       res.status(200).json({ ok: true, service,
         stuck: stuck.sort(byName), manual: manual.sort(byName) });
