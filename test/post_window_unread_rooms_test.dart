@@ -4,7 +4,6 @@
 // 22 December; the server keeps the words and says so in the row's reasons).
 //
 // Every guest, hotel and account is made up.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/service_posting.dart';
 
