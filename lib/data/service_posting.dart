@@ -372,13 +372,27 @@ class PostingRow {
 
   /// What the list and the windows show for [key]: its [text], for a
   /// visa's two dates the ones tracking reads, wherever they were typed,
-  /// and for a hotel's nights what its two dates come to.
+  /// and for a hotel's nights what its two dates come to. A count nobody
+  /// wrote is stored as 0; that is a blank, not a fact.
   String shown(String key) => switch (key) {
         'travelDate' when travelDeparture.isNotEmpty => travelDeparture,
         'returnDate' when travelReturn.isNotEmpty => travelReturn,
         'nights' when isStay => '${nights ?? ''}',
-        _ => text(key),
+        'salePkr' => text(key),
+        _ => fields[key] == 0 ? '' : text(key),
       };
+
+  /// The [notes] that still ask for something: one about a value of
+  /// [fields] that was not read or not taken is done once somebody
+  /// filled it in.
+  List<String> openNotes(List<PostingField> fields) => [
+        for (final n in notes)
+          if (!RegExp('not (read|taken)').hasMatch(n) ||
+              !fields.any((f) => f.key == 'salePkr'
+                  ? n.startsWith('Sale ') && salePkr > 0
+                  : n.startsWith('${f.label} ') && shown(f.key).isNotEmpty))
+            n,
+      ];
 
   /// A hotel row: it has a check-in and a check-out. The nights of an
   /// Umrah package are typed.

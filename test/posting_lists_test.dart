@@ -167,6 +167,27 @@ void main() {
           findsOneWidget);
     });
 
+    test('a note is done once somebody filled in what it asks for', () {
+      const fields = [
+        PostingField('name', 'Guest name', 'text', true),
+        PostingField('guests', 'Guests', 'int', false),
+        PostingField('salePkr', 'Sale amount (PKR)', 'money', false),
+      ];
+      const asked = 'Guests "2 adults" not read; fill in later.';
+      const sale = 'Sale 470 not taken: the Currency column says SAR.';
+      const who = "Guest name is an agent's name. Is this the traveller?";
+      List<String> open({int guests = 0, num rupees = 0}) => PostingRow.fromJson({
+            'id': 'h4', 'line': 4, 'state': 'imported',
+            'notes': [asked, sale, who],
+            'fields': {'name': 'Traveller Three', 'guests': guests,
+              'salePkr': rupees},
+          }).openNotes(fields);
+      expect(open(), [asked, sale, who]);
+      expect(open(guests: 2), [sale, who]);
+      expect(open(guests: 2, rupees: 36190), [who],
+          reason: 'a name stands there either way: that note stays');
+    });
+
     test('a badge for each kind of note', () {
       expect(noteBadges(const []), isEmpty);
       expect(
@@ -188,6 +209,41 @@ void main() {
             'Return date 5 Jan 2027 is before the travel date, so it was not '
                 'taken',
           ]);
+    });
+
+    testWidgets('on a laptop names, dates and the invoice are read whole, on '
+        'two lines where they must', (t) async {
+      for (final width in [1280.0, 1366.0, 1536.0]) {
+        await _open(t,
+            size: Size(width, 800),
+            server: FakeImportServer(stays: _rows(['h2', 'h3', 'h8'])));
+        for (final id in ['h2', 'h3', 'h8']) {
+          final cells = t.widgetList<Text>(find.descendant(
+              of: _key('posting-row-$id'), matching: find.byType(Text)));
+          for (final w in cells.take(9)) {
+            final p = t.renderObject<RenderParagraph>(find.descendant(
+                of: find.byWidget(w), matching: find.byType(RichText)));
+            expect(p.didExceedMaxLines, isFalse, reason: '$width: ${w.data}');
+          }
+        }
+        final invoice = t.renderObject<RenderParagraph>(find.descendant(
+            of: find.text('MF-INV-20261222-0003'),
+            matching: find.byType(RichText)));
+        expect(invoice.didExceedMaxLines, isFalse, reason: '$width');
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a very long name gives way: the pencil stays on a laptop\'s '
+        'screen', (t) async {
+      await _open(t,
+          server: FakeImportServer(stays: [
+            ..._rows(['h2']),
+            stay(10, 'Muhammad Abdullah Traveller Bin Sample',
+                hotel: 'Sample Grand Plaza Tower Madinah Al Munawwarah'),
+          ]));
+      expect(t.getRect(_key('posting-edit-h10')).right,
+          lessThanOrEqualTo(_laptop.width - 16));
     });
 
     testWidgets('a server from before the lists: the template\'s first five '
@@ -279,6 +335,7 @@ void main() {
       await _tap(t, 'posting-view-h4');
       expect(find.text('Guests "2 adults" not read; fill in later.'),
           findsOneWidget);
+      expect(_said(t, 'Guests'), '—', reason: 'nobody wrote 0 guests');
     });
 
     test('a price with its sum, never the rupees twice', () {

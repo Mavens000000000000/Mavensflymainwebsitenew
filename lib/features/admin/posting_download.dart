@@ -29,12 +29,6 @@ String _amount(num v) => v > 0 ? '$v' : '';
 /// The file of [rows]. [showCost]: this login is shown profit.
 PostingSheetFile postingSheetFile(PostingBoard board, List<PostingRow> rows,
     {required bool showCost}) {
-  String fact(PostingRow r, PostingField f) {
-    final v = r.shown(f.key);
-    // A count nobody wrote is stored as 0: that is a blank, not a fact.
-    return f.type == 'int' && v == '0' ? '' : v;
-  }
-
   final columns = <_Column>[
     ('Sheet row', XlsxType.number, (r) => '${r.line}'),
     for (final f in board.fields)
@@ -46,7 +40,7 @@ PostingSheetFile postingSheetFile(PostingBoard board, List<PostingRow> rows,
             'int' || 'money' => XlsxType.number,
             _ => XlsxType.text,
           },
-          (r) => fact(r, f)
+          (r) => r.shown(f.key)
         ),
         if (f.key == 'checkOut')
           ('Nights', XlsxType.number, (r) => r.shown('nights')),
@@ -74,7 +68,11 @@ PostingSheetFile postingSheetFile(PostingBoard board, List<PostingRow> rows,
       XlsxType.text,
       (r) => r.posted ? '' : r.missing.join(', ')
     ),
-    ('Not read from the sheet', XlsxType.text, (r) => r.notes.join(' ')),
+    (
+      'Not read from the sheet',
+      XlsxType.text,
+      (r) => r.openNotes(board.fields).join(' ')
+    ),
     ('Status', XlsxType.text, _status),
     ('Posting reference', XlsxType.text, (r) => r.postingRef),
     ('Invoice', XlsxType.text, (r) => r.invoice),

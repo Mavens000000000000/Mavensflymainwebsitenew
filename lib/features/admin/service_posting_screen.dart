@@ -1128,6 +1128,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         : _Table(
                             board: b,
                             columns: wideColumns(b),
+                            fullPage: true,
                             rows: shown,
                             picked: _picked,
                             onTick: (r) {
@@ -1323,6 +1324,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final putBack = b.rows.where((r) => r.putBack).length;
     final returned = b.rows.where((r) => r.cameBack).length - putBack;
     final serviceLabel = kPostingServices[_service] ?? _service;
+    // The buttons somebody works with are as wide as a phone.
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    Widget wide(Widget button) =>
+        phone ? SizedBox(width: double.infinity, child: button) : button;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
@@ -1582,15 +1587,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       icon: const Icon(Icons.download_outlined, size: 18),
                       label: const Text('Template'),
                     ),
-                    _stepButton(
+                    wide(_stepButton(
                       key: const ValueKey('posting-import'),
                       primary: _view == 'all' || b.rows.isEmpty,
                       onPressed: _busy ? null : _import,
                       icon: Icons.upload_file_outlined,
                       label: 'Import Excel or CSV',
-                    ),
+                    )),
                     SizedBox(
-                      width: 260,
+                      width: phone ? double.infinity : 260,
                       child: SearchPickerField(
                         key: const ValueKey('posting-agent'),
                         label: 'Agent or customer',
@@ -1641,13 +1646,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       label: const Text('Delete'),
                     ),
                   if (b.canPost)
-                    _stepButton(
+                    wide(_stepButton(
                       key: const ValueKey('posting-post'),
                       primary: _view != 'all' && _view != 'unallocated',
                       onPressed: _busy ? null : _post,
                       icon: Icons.point_of_sale_outlined,
                       label: 'Post to account',
-                    )
+                    ))
                   else
                     Text('Accounts posts allocated rows.',
                         style: AppType.bodySmall(color: cc.textSecondary)),
@@ -1692,58 +1697,57 @@ class _State extends ConsumerState<ServicePostingScreen> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilledButton.tonalIcon(
+            wide(FilledButton.tonalIcon(
               key: const ValueKey('posting-view-more'),
               onPressed: () => _viewMore(b),
               icon: const Icon(Icons.open_in_full, size: 18),
               label: Text('View More — all ${shown.length} '
                   'traveller${shown.length == 1 ? '' : 's'} full screen'),
-            ),
-            OutlinedButton.icon(
+            )),
+            wide(OutlinedButton.icon(
               key: const ValueKey('posting-download'),
               onPressed: shown.isEmpty ? null : _download,
               icon: const Icon(Icons.download_outlined, size: 18),
               label: const Text('Download this view'),
-            ),
+            )),
           ],
         ),
-        if (b.canPost)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('posting-stuck-rows'),
-              onPressed: _busy ? null : _stuckRows,
-              icon: const Icon(Icons.fact_check_outlined, size: 16),
-              label: const Text('Check stuck rows'),
-            ),
-          ),
-        if (b.reversals.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const ValueKey('posting-reversals'),
-              onPressed: _reversalHistory,
-              child: Text('${b.reversals.length} reversed posting'
-                  '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
-            ),
-          ),
-        if (b.batches.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('posting-history-open'),
-              onPressed: () => showImportHistory(context,
-                  serviceLabel: serviceLabel, batches: b.batches),
-              icon: const Icon(Icons.history, size: 16),
-              label: Text(
-                  'Last import: ${b.batches.first.source.isEmpty ? 'file' : b.batches.first.source}, '
-                  '${dayOf(DateTime.tryParse(b.batches.first.at))} by ${b.batches.first.by}: '
-                  '${b.batches.first.valid} valid, ${b.batches.first.invalid} failed, '
-                  '${b.batches.first.duplicates} already imported. '
-                  '${b.batches.length} import${b.batches.length == 1 ? '' : 's'} in the history.',
-                  key: const ValueKey('posting-history')),
-            ),
-          ),
+        // On one line where there is room: every line here is a row less
+        // in the list above.
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (b.canPost)
+              TextButton.icon(
+                key: const ValueKey('posting-stuck-rows'),
+                onPressed: _busy ? null : _stuckRows,
+                icon: const Icon(Icons.fact_check_outlined, size: 16),
+                label: const Text('Check stuck rows'),
+              ),
+            if (b.reversals.isNotEmpty)
+              TextButton(
+                key: const ValueKey('posting-reversals'),
+                onPressed: _reversalHistory,
+                child: Text('${b.reversals.length} reversed posting'
+                    '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
+              ),
+            if (b.batches.firstOrNull case final last?)
+              TextButton.icon(
+                key: const ValueKey('posting-history-open'),
+                onPressed: () => showImportHistory(context,
+                    serviceLabel: serviceLabel, batches: b.batches),
+                icon: const Icon(Icons.history, size: 16),
+                label: Text(
+                    'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
+                    '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
+                    '${last.valid} valid, ${last.invalid} failed, '
+                    '${last.duplicates} already imported. '
+                    '${b.batches.length} import'
+                    '${b.batches.length == 1 ? '' : 's'} in the history.',
+                    key: const ValueKey('posting-history')),
+              ),
+          ],
+        ),
       ];
     // On a phone the counters, steps, views, search and actions are
     // taller than the screen: pinned, they overflowed and the rows
@@ -1884,6 +1888,7 @@ class _Table extends StatelessWidget {
   const _Table({
     required this.board,
     required this.columns,
+    this.fullPage = false,
     required this.rows,
     required this.picked,
     required this.onTick,
@@ -1906,6 +1911,9 @@ class _Table extends StatelessWidget {
 
   /// The facts of a row, before its agent, sale and status.
   final List<PostingField> columns;
+
+  /// View More: the list has the screen to itself.
+  final bool fullPage;
   final List<PostingRow> rows;
   final Set<String> picked;
   final void Function(PostingRow) onTick;
@@ -1916,27 +1924,68 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow)? onReverse;
   final void Function(PostingRow)? onDelete;
 
-  /// How wide a fact is drawn when there is room, and the least it is
-  /// read at: a count needs less than a name, a date is never cut. On a
-  /// phone a text is as wide as its longest value, so it is read whole.
-  (double, double) _widthOf(PostingField f, bool phone) {
-    if (f.type == 'date') return (120, 100);
-    if (f.type == 'int') return (92, phone ? 92 : 66);
-    if (!phone) return (150, 92);
-    var longest = f.label;
-    for (final r in rows) {
-      final v = r.shown(f.key);
-      if (v.length > longest.length) longest = v;
+  static TextStyle _cellStyle({bool head = false}) =>
+      AppType.bodySmall(color: head ? cc.textSecondary : cc.textPrimary)
+          .copyWith(height: 1.25, fontWeight: head ? FontWeight.w700 : null);
+
+  /// How many letters wide [v] is on two lines: broken at the space
+  /// nearest to its middle.
+  static int _halves(String v) {
+    final mid = v.length ~/ 2;
+    var best = v.length;
+    for (final at in [v.lastIndexOf(' ', mid), v.indexOf(' ', mid)]) {
+      if (at > 0) best = math.min(best, math.max(at, v.length - at - 1));
     }
-    final text = TextPainter(
-        text: TextSpan(
-            text: longest,
-            style: AppType.bodySmall().copyWith(fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    final w = (text.width + 18).clamp(132.0, 220.0);
-    text.dispose();
-    return (math.max(150, w), w);
+    return best;
+  }
+
+  /// How a fact is drawn: its width when there is room, the width it is
+  /// read whole at (a date and a count on one line, a name on two, no word
+  /// of it broken), and the least it gives way to.
+  ({double room, double whole, double least}) _widthOf(
+      PostingField f, bool phone) {
+    double twoLines(String text, {bool head = false}) {
+      final p = TextPainter(
+          text: TextSpan(text: text, style: _cellStyle(head: head)),
+          textDirection: TextDirection.ltr,
+          maxLines: 2)
+        ..layout();
+      var w = p.minIntrinsicWidth.ceilToDouble();
+      for (p.layout(maxWidth: w); p.didExceedMaxLines && w < 200;) {
+        p.layout(maxWidth: w += 6);
+      }
+      p.dispose();
+      return w + 16;
+    }
+
+    final heading = twoLines(f.label, head: true);
+    if (f.type == 'date') return (room: 120, whole: 100, least: 100);
+    if (f.type == 'int') {
+      final w = math.max(phone ? 92.0 : 60.0, heading);
+      return (room: math.max(92, w), whole: w, least: w);
+    }
+    // The few that need the most room by their letters, then measured. Of
+    // every row, shown or not: the columns stand still while somebody
+    // searches.
+    final longest = <(int, String)>[];
+    for (final r in board.rows) {
+      final v = r.shown(f.key), n = _halves(v);
+      if (longest.length == 6 && n <= longest.last.$1 ||
+          longest.contains((n, v))) {
+        continue;
+      }
+      if (longest.length == 6) longest.removeLast();
+      longest
+        ..add((n, v))
+        ..sort((a, b) => b.$1.compareTo(a.$1));
+    }
+    final least = math.max(phone ? 132.0 : 92.0, heading);
+    var whole = least;
+    for (final (_, v) in longest) {
+      // A little over: another name of as many letters can be wider.
+      whole = math.max(whole, math.min(220, twoLines(v) + 4));
+    }
+    return (room: math.max(150, whole), whole: whole, least: least);
   }
 
   @override
@@ -1957,16 +2006,30 @@ class _Table extends StatelessWidget {
       final facts = [for (final f in cols) _widthOf(f, phone)];
       // tick, row, fields…, agent, sale, reason, status, ref, actions
       final base = <double>[
-        44, 48, for (final f in facts) f.$1, 160, 100, 260, 400, 180, 144,
+        44, 48, for (final f in facts) f.room, 160, 100, 308, 400, 180, 144,
       ];
+      double sum(Iterable<double> all) => all.fold(0.0, (a, b) => a + b);
+      // Long names give way before the table runs off a laptop's screen.
+      final spare = sum([for (final f in facts) f.whole - f.least]);
+      final off = sum([for (final f in facts) f.whole]) +
+          (44 + 46 + 96 + 76 + 120 + 140 + 104 + 108 + 5) -
+          avail;
+      final give = off > 0 && off <= spare ? off / spare : 0.0;
+      // A page of its own that has to be swiped all the same shows its
+      // badges in one piece. Beside the menu every step to the pencil
+      // counts.
+      final swiped = fullPage && off > spare;
       final mins = phone
           ? <double>[
-              44, 48, for (final f in facts) f.$2, 132, 76, 190, 170, 104, 108,
+              44, 48, for (final f in facts) f.whole, 132, 76, 190, 170, 104,
+              108,
             ]
           : <double>[
-              44, 36, for (final f in facts) f.$2, 96, 76, 120, 170, 104, 108,
+              44, 46,
+              for (final f in facts) f.whole - (f.whole - f.least) * give,
+              96, 76, swiped ? 308 : 120, swiped ? 220 : 140, 104, 108,
             ];
-      final total = base.fold(0.0, (a, b) => a + b) + 5;
+      final total = sum(base) + 5;
       final w = [...base];
       if (avail >= total) {
         final extra = avail - total;
@@ -1979,7 +2042,7 @@ class _Table extends StatelessWidget {
         }
         // Still wider than the screen: take the rest off the widest
         // flexible columns, never below their minimums.
-        var over = w.fold(0.0, (a, b) => a + b) + 5 - avail;
+        var over = sum(w) + 5 - avail;
         while (over > 0.5) {
           var widest = -1;
           var room = 0.0;
@@ -2002,7 +2065,7 @@ class _Table extends StatelessWidget {
       final wStatus = w[5 + cols.length];
       final wRef = w[6 + cols.length];
       final wActions = w[7 + cols.length];
-      final width = w.fold(0.0, (a, b) => a + b) + 5;
+      final width = sum(w) + 5;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -2010,24 +2073,24 @@ class _Table extends StatelessWidget {
           child: Align(
               alignment:
                   right ? Alignment.centerRight : Alignment.centerLeft,
-              child: child),
+              child: !right
+                  ? child
+                  : DefaultTextStyle.merge(
+                      textAlign: TextAlign.right, child: child)),
         ));
-    Widget txt(String s, {bool head = false}) => Text(s,
-        maxLines: 1,
+    Widget txt(String s, {bool head = false, int lines = 1}) => Text(s,
+        maxLines: head ? 2 : lines,
         overflow: TextOverflow.ellipsis,
-        style: head
-            ? AppType.bodySmall(color: cc.textSecondary)
-                .copyWith(fontWeight: FontWeight.w700)
-            : AppType.bodySmall(color: cc.textPrimary));
-    // What a row says for [f]. A count nobody wrote is no 0. The nights
-    // of a hotel stand under its check-out where they have no column.
+        style: _cellStyle(head: head));
+    // What a row says for [f]. The nights of a hotel stand under its
+    // check-out where they have no column.
     Widget fact(PostingRow r, PostingField f) {
       final v = r.shown(f.key);
       final nights = f.key == 'checkOut' && !ownNights ? r.nights : null;
       if (nights == null) {
-        final blank = f.type == 'int' &&
-            (v.isEmpty || v == '0' && !(f.key == 'nights' && r.isStay));
-        return txt(blank ? '—' : v);
+        return f.type == 'int'
+            ? txt(v.isEmpty ? '—' : v)
+            : txt(v, lines: f.type == 'date' ? 1 : 2);
       }
       return Column(
           mainAxisSize: MainAxisSize.min,
@@ -2095,6 +2158,7 @@ class _Table extends StatelessWidget {
                   final on = picked.contains(r.id);
                   final noDates =
                       board.service == 'visa' && r.missingTravelDates;
+                  final notes = r.openNotes(board.fields);
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
                     onTap: r.posted ? () => onView(r) : () => onTick(r),
@@ -2118,7 +2182,10 @@ class _Table extends StatelessWidget {
                         cell(wRow, txt('${r.line}')),
                         for (final (i, f) in cols.indexed)
                           cell(w[2 + i], fact(r, f)),
-                        cell(wAgent, txt(r.agentName.isEmpty ? '—' : r.agentName)),
+                        cell(
+                            wAgent,
+                            txt(r.agentName.isEmpty ? '—' : r.agentName,
+                                lines: 2)),
                         cell(wSale,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
                             right: true),
@@ -2133,7 +2200,7 @@ class _Table extends StatelessWidget {
                                       if (r.missing.isNotEmpty)
                                         'To fill in later: '
                                             '${r.missing.join(', ')}',
-                                      ...r.notes,
+                                      ...notes,
                                       if (r.postError.isNotEmpty) r.postError,
                                       ...r.errors,
                                     ].join('\n'),
@@ -2162,7 +2229,7 @@ class _Table extends StatelessWidget {
                                               '${r.missing.join(', ')}'),
                                           const SizedBox(width: 4),
                                         ],
-                                        for (final x in noteBadges(r.notes)) ...[
+                                        for (final x in noteBadges(notes)) ...[
                                           StatusChip.followUp(x),
                                           const SizedBox(width: 4),
                                         ],
@@ -2177,7 +2244,8 @@ class _Table extends StatelessWidget {
                                     Expanded(
                                         child: Tooltip(
                                             message: r.errors.join('\n'),
-                                            child: txt(r.errors.join(' ')))),
+                                            child: txt(r.errors.join(' '),
+                                                lines: 2))),
                                   ])
                                 : SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
@@ -2221,7 +2289,7 @@ class _Table extends StatelessWidget {
                                     message: 'Posted ${dayOf(DateTime.tryParse(r.postedAt))} '
                                         'by ${r.postedBy} (${r.postingRef}). '
                                         'Paid ${moneyPkr(r.paidPkr)}.',
-                                    child: txt(r.invoice))
+                                    child: txt(r.invoice, lines: 2))
                                 : txt('—')),
                         SizedBox(
                           width: wActions,
@@ -2831,7 +2899,7 @@ class _EntryDialogState extends State<_EntryDialog> {
         if (!r.posted && r.allocation.isNotEmpty)
           postingBadge(r.allocation),
       ]),
-      for (final n in r.notes) _amberNote(n),
+      for (final n in r.openNotes(widget.board.fields)) _amberNote(n),
       _section('TRAVELLER'),
       for (final f in _boxes) ...[
         if (f.key != 'salePkr') _detail(f.label, r.shown(f.key)),
