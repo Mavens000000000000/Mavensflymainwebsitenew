@@ -342,4 +342,17 @@ void main() {
     expect(x.total.keys, isNot(contains('Selling (PKR)')));
     expect(x.total['Service'], '');
   });
+
+  testWidgets('a bill with no passengers leaves no gap in its line', (t) async {
+    await report(t, _ceo, [
+      {..._standing.first, 'passengers': ''},
+      _standing[8],
+    ]);
+    for (final v in ['Vendor A', 'Vendor C']) {
+      await t.tap(find.byKey(ValueKey('costing-vendor-$v')));
+      await t.pumpAndSettle();
+    }
+    expect(find.textContaining('Umrah package · Economy · PKR'), findsOneWidget);
+    expect(find.textContaining('·  ·'), findsNothing);
+  });
 }

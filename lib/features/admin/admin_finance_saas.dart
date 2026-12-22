@@ -1061,9 +1061,13 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                                           color: cc.textPrimary)
                                       .copyWith(fontWeight: FontWeight.w700)),
                               subtitle: Text(
-                                  '${v.serviceTitle} · ${v.passengers} · '
-                                  '${v.currency} ${f.format(v.amountFx)} · '
-                                  'PKR ${f.format(v.amountPkr)} · ${v.status}',
+                                  [
+                                    v.serviceTitle,
+                                    v.passengers,
+                                    '${v.currency} ${f.format(v.amountFx)}',
+                                    'PKR ${f.format(v.amountPkr)}',
+                                    v.status,
+                                  ].where((s) => s.isNotEmpty).join(' · '),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall(
