@@ -6,7 +6,6 @@ library;
 
 import 'dart:ui' show PointerDeviceKind;
 
-import 'widgets/admin_responsive.dart';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -28,6 +27,7 @@ import '../../data/traveller_lists.dart'
     show travellerFileTable, TravellerListFailure;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'admin_providers.dart' show invoicesProvider;
+import 'invoice_costs_dialog.dart' show showInvoiceCosts;
 import 'transaction_panel.dart' show TransactionDialog;
 import 'traveller_lists.dart' show travellerFilePickerProvider;
 import 'posting_check_window.dart';
@@ -41,6 +41,7 @@ import 'posting_full_import_screen.dart' show showPostingFullImport;
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/posting_page_parts.dart';
 import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
 
@@ -54,6 +55,7 @@ const _views = <String, String>{
   'pending': 'Payment pending',
   'paid': 'Fully paid',
   'failed': 'Failed or rejected',
+  'aside': 'Set aside',
 };
 
 class _Step {
@@ -81,23 +83,44 @@ const _steps = [
           'reversed with a reason.'),
 ];
 
+/// A step of the work, with how many rows it has. With a [height] it is
+/// one small line, for a window that needs its room for the list; there
+/// it can also be the button of a [menu], which has no number.
 class _StepCard extends StatelessWidget {
   const _StepCard(
       {super.key,
-      required this.number,
+      this.number = 0,
       required this.name,
       required this.label,
       required this.selected,
       required this.attention,
-      required this.onTap});
+      this.height,
+      this.menu = false,
+      this.onTap});
   final int number;
   final String name, label;
-  final bool selected, attention;
-  final VoidCallback onTap;
+  final bool selected, attention, menu;
+  final double? height;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : cc.textPrimary;
+    // The dark ground of the chosen one is a light one at night.
+    final fg = selected ? cc.onAccent : cc.textPrimary;
+    final small = height != null;
+    final words = small
+        ? stepWords(fg)
+        : AppType.bodySmall(color: fg).copyWith(fontWeight: FontWeight.w600);
+    final circle = Container(
+      width: small ? 20 : 26,
+      height: small ? 20 : 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          shape: BoxShape.circle, color: selected ? cc.onAccent : cc.mist),
+      child: Text('$number',
+          style: AppType.bodySmall(color: cc.ink800).copyWith(
+              fontSize: small ? 12 : null, fontWeight: FontWeight.w700)),
+    );
     return Material(
       color: selected ? cc.ink800 : cc.surface,
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -105,41 +128,47 @@ class _StepCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          height: height,
+          padding: small
+              ? const EdgeInsets.symmetric(horizontal: 9)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                   color: selected
                       ? cc.ink800
                       : (attention ? cc.error : cc.line))),
-          child: Row(children: [
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? Colors.white : cc.mist),
-              child: Text('$number',
-                  style: AppType.bodySmall(color: cc.ink800)
-                      .copyWith(fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        style: AppType.eyebrow(
-                            color: selected ? Colors.white70 : cc.textTertiary)),
-                    Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: fg)
-                            .copyWith(fontWeight: FontWeight.w600)),
+          child: small
+              ? Tooltip(
+                  message: menu ? '' : name,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (!menu) ...[circle, const SizedBox(width: 6)],
+                    Text(label, maxLines: 1, style: words),
+                    if (menu) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.expand_more, size: 18, color: fg),
+                    ],
                   ]),
-            ),
-          ]),
+                )
+              : Row(children: [
+                  circle,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              style: AppType.eyebrow(
+                                  color: selected
+                                      ? cc.onAccent.withValues(alpha: 0.7)
+                                      : cc.textTertiary)),
+                          Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: words),
+                        ]),
+                  ),
+                ]),
         ),
       ),
     );
@@ -155,6 +184,7 @@ bool _inView(String view, PostingRow r) => switch (view) {
       'pending' => r.posted && r.payment != 'Fully Paid',
       'paid' => r.payment == 'Fully Paid',
       'failed' => r.failed,
+      'aside' => r.setAside,
       _ => true,
     };
 
@@ -184,6 +214,10 @@ Widget postingBadge(String text) {
     'Payment Submitted' ||
     'Partially Paid' =>
       StatusChip.followUp(text),
+    // Rooms "2 rooms" is not a whole number: as the other counts that were
+    // not read. What the sheet says stands in the tip and in the window.
+    _ when text.endsWith('" is not a whole number') =>
+      StatusChip.followUp('Not read: ${text.split(' "').first.toLowerCase()}'),
     // A hotel stay that cannot be priced yet: what is missing ("Rooms not
     // stated"), without what it is needed for.
     _ when text.contains(' — ') =>
@@ -202,7 +236,18 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
   ConsumerState<ServicePostingScreen> createState() => _State();
 }
 
-class _State extends ConsumerState<ServicePostingScreen> {
+class _State extends ConsumerState<ServicePostingScreen>
+    with AutomaticKeepAliveClientMixin {
+  /// A look at the other tab of the Posting Center loses nothing here:
+  /// the service, the view, the search and the ticks stay.
+  @override
+  bool get wantKeepAlive => true;
+
+  /// The tabs this page stands behind, its own place among them, and
+  /// whether another one is looked at now.
+  TabController? _tabs;
+  int _tab = 0;
+  bool _aside = false;
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
@@ -231,7 +276,28 @@ class _State extends ConsumerState<ServicePostingScreen> {
   final _agent = TextEditingController();
   String _agentId = '';
 
+  /// Counts how often this page was drawn: the full-screen list is a page
+  /// of its own over it and follows, so its buttons wait when these do.
+  final _drawn = ValueNotifier(0);
+
+  /// On a low window and on a phone: what "More" shows, and the buttons
+  /// over the bar of a phone.
+  bool _more = false, _barOpen = false;
+
+  /// The red and the amber notice as somebody opened or folded them; null
+  /// until then.
+  bool? _datesOpen, _syncOpen;
+
+  /// The bar at the foot of the page.
+  final _foot = GlobalKey();
+
   ServicePostingApi get _api => ref.read(servicePostingApiProvider);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _drawn.value++;
+  }
 
   @override
   void initState() {
@@ -240,10 +306,32 @@ class _State extends ConsumerState<ServicePostingScreen> {
     _load();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tabs = DefaultTabController.maybeOf(context);
+    if (tabs == _tabs) return;
+    _tabs?.removeListener(_onTab);
+    _tabs = tabs?..addListener(_onTab);
+    _tab = tabs?.index ?? 0;
+  }
+
+  void _onTab() {
+    final aside = _tabs?.index != _tab;
+    if (aside == _aside) return;
+    _aside = aside;
+    // Back on this page: the list is read again without a word.
+    if (!aside) _load(quiet: _board != null);
+  }
+
   /// The screen's keys, wherever the focus is, while it is the page on
   /// top. Typing in a field keeps its own Ctrl+A and `/`.
   bool _onKey(KeyEvent e) {
-    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    if (!mounted ||
+        _aside ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return false;
+    }
     return _keys(e, _search, () {
       if (mounted) setState(() {});
     });
@@ -278,16 +366,18 @@ class _State extends ConsumerState<ServicePostingScreen> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _tabs?.removeListener(_onTab);
     _search.dispose();
     _fullSearch.dispose();
     _searchText.dispose();
     _agent.dispose();
+    _drawn.dispose();
     super.dispose();
   }
 
   /// Another service: nothing of the one just left stays on screen,
   /// not its rows and not its counts.
-  void _openService(String service, String view) {
+  Future<bool> _openService(String service, String view) {
     setState(() {
       _service = service;
       _view = view;
@@ -295,7 +385,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _board = null;
       _stuckCount = _manualCount = _accountsCount = 0;
     });
-    _load();
+    return _load();
   }
 
   /// Reads the list again; false when it could not be read. An answer
@@ -322,7 +412,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
         _services = b.services;
         _error = null;
         _loading = false;
-        _picked.removeWhere((id) => !b.rows.any((r) => r.id == id));
+        // A row that is gone, or posted by somebody else, has no tick.
+        _picked.retainAll([
+          for (final r in b.rows)
+            if (!r.posted) r.id,
+        ]);
       });
       if (b.canPost) {
         try {
@@ -342,7 +436,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
       return true;
     } on PostingFailure catch (e) {
       if (late()) return false;
-      // A desk opened on a service that is not its own: go to its own.
+      // A desk opened on a service that is not its own: its own opens, and
+      // only its own have a button.
+      if (e.services case [final own, ...] when !e.services.contains(_service)) {
+        _services = e.services;
+        return _openService(own, _view);
+      }
       setState(() {
         _error = e.message;
         _loading = false;
@@ -351,20 +450,38 @@ class _State extends ConsumerState<ServicePostingScreen> {
     }
   }
 
-  void _say(String text, {bool good = false}) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(text,
-            // On the green: the bar's own light text is lost there at
-            // night.
-            style: good ? AppType.bodySmall(color: cc.onAccent) : null),
-        backgroundColor: good ? cc.success : null,
-      ));
+  /// Says [text] over the bar at the foot of the page: what was done just
+  /// now never covers the button that comes next.
+  void _say(String text, {bool good = false}) {
+    final foot = _foot.currentContext?.findRenderObject();
+    final bar = foot is RenderBox && foot.hasSize ? foot.size.height : 0.0;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(AppSpace.md, 0, AppSpace.md, bar + 8),
+      content: Text(text,
+          // On the green: the bar's own light text is lost there at
+          // night.
+          style: good ? AppType.bodySmall(color: cc.onAccent) : null),
+      backgroundColor: good ? cc.success : null,
+    ));
+  }
 
-  /// Runs [work] with the buttons locked. A failure is said in the bar
-  /// below, or by [failed].
+  /// True, and said, while another answer is awaited: what is pressed
+  /// now is not done, and is never dropped in silence.
+  bool _waits() {
+    if (_busy) {
+      _say('Not done: another answer is still on its way. Press it again '
+          'in a moment.');
+    }
+    return _busy;
+  }
+
+  /// Runs [work] with the service buttons, the row buttons and the other
+  /// buttons locked: what was asked belongs to the service it was asked
+  /// for. A failure is said in the bar below, or by [failed].
   Future<T?> _run<T>(Future<T> Function() work,
       {void Function(PostingFailure e)? failed}) async {
-    if (_busy) return null;
+    if (_waits()) return null;
     setState(() => _busy = true);
     try {
       return await work();
@@ -399,8 +516,20 @@ class _State extends ConsumerState<ServicePostingScreen> {
 
   List<PostingRow> get _pickedRows => [
         for (final r in _board?.rows ?? const <PostingRow>[])
-          if (_picked.contains(r.id)) r,
+          if (_picked.contains(r.id) && !r.posted) r,
       ];
+
+  /// How many of the [picked] rows are not among those on show: the
+  /// buttons act on them all the same, so it is said beside the ticks. ''
+  /// when there are none.
+  static String _away(List<PostingRow> picked, List<PostingRow> shown) {
+    final on = {for (final r in shown) r.id};
+    final n = picked.where((r) => !on.contains(r.id)).length;
+    return n == 0 ? '' : '$n not in this view';
+  }
+
+  static TextStyle get _awayStyle => AppType.bodySmall(color: cc.warning)
+      .copyWith(fontWeight: FontWeight.w700);
 
   /// The top tick marks every row on show that is not posted, failed
   /// and rejected rows included (owner, 22 Dec: "when I click at the
@@ -418,13 +547,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
         }
       });
 
-  Future<void> _template() async {
-    final t = _board?.template ?? const [];
+  Future<void> _template(PostingBoard b) async {
+    final t = b.template;
     if (t.length < 2) return;
-    await exportSheet('$_service-import-template.xlsx', t[0], [t[1]]);
+    await exportSheet('${b.service}-import-template.xlsx', t[0], [t[1]]);
   }
 
+  /// The sheet goes where Import was pressed, also when another service
+  /// was opened while the file was chosen.
   Future<void> _import() async {
+    if (_waits()) return;
+    final service = _service, board = _board!;
     final file = await ref.read(travellerFilePickerProvider)();
     if (file == null || !mounted) return;
     List<List<String>> table;
@@ -434,7 +567,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say(e.message);
       return;
     }
-    final service = _service, board = _board!;
     final preview = await _run(
         () => _api.import(service, file.name, table, dryRun: true),
         // Refused as it stands (a column is missing, it is the CEO's
@@ -443,16 +575,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
         failed: (e) => e.unanswered
             ? _say(e.message)
             : showSheetRefused(context,
-                file: file.name, why: e.message, template: _template));
+                file: file.name,
+                why: e.message,
+                template: () => _template(board)));
     if (preview == null || !mounted) return;
     final (:done, :tried) = await showPostingCheck(context,
         file: file.name,
         result: preview,
         board: board,
         columns: checkColumns(board),
-        send: (accounts, {required dryRun}) => _api.import(
-            service, file.name, table,
-            dryRun: dryRun, accounts: accounts));
+        send: (accounts, {required dryRun, answers = const {}}) => _api
+            .withAnswers(rows: answers)
+            .import(service, file.name, table,
+                dryRun: dryRun, accounts: accounts));
     if (!mounted) return;
     if (done != null) {
       // Stored, but on nobody's account: the sheet names an agent no
@@ -464,13 +599,23 @@ class _State extends ConsumerState<ServicePostingScreen> {
               r.agentName.isEmpty &&
               '${r.fields['agent'] ?? ''}'.trim().isNotEmpty)
           .length;
-      _say('${done.valid} imported, ${done.invalid} failed, '
-          '${done.duplicates} already imported.'
+      final here = _service == service;
+      _say('${here ? '' : '${kPostingServices[service] ?? service}: '}'
+          '${done.valid} imported, ${done.invalid} failed, '
+          '${done.duplicates - done.asked - done.filled - done.left.length} '
+          'already imported.'
+          '${done.filled == 0 ? '' : ' ${done.filled} filled in.'}'
+          '${done.asked == 0 ? '' : ' ${done.asked} not imported: nobody said '
+              'whether ${done.asked == 1 ? 'it is a new one' : 'they are new '
+                  'ones'}.'}'
           '${waiting == 0 ? '' : ' $waiting without an account yet: '
               'allocate ${waiting == 1 ? 'it' : 'them'} in Step 3.'}');
-      setState(() => _view = done.valid > 0 ? 'all' : 'failed');
+      if (here) setState(() => _view = done.valid > 0 ? 'all' : 'failed');
     }
     if (tried) await _load(quiet: true);
+    if (mounted && done != null && done.left.isNotEmpty) {
+      await showNotFilled(context, done);
+    }
   }
 
   /// The entries on show, as they are filtered, as an Excel file.
@@ -513,12 +658,46 @@ class _State extends ConsumerState<ServicePostingScreen> {
           : 'Tick the rows to allocate first.');
     }
     if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
+    // Rows that already stand with another account move only on a yes.
+    final others = [
+      for (final r in _pickedRows)
+        if (ids.contains(r.id) &&
+            r.agentId.isNotEmpty &&
+            r.agentId != _agentId)
+          r,
+    ];
+    if (others.isNotEmpty) {
+      final one = others.length == 1;
+      final go = await confirmDialog(context,
+          title: 'Move ${one ? 'it' : 'them'} to another account?',
+          message: '${others.length} of the ${ids.length} ticked '
+              'row${ids.length == 1 ? '' : 's'} already '
+              '${one ? 'stands' : 'stand'} with '
+              '${{for (final r in others) r.agentName}.join(', ')}. '
+              'Move ${one ? 'it' : 'them'} to ${_agent.text} too?',
+          confirmLabel: 'Move',
+          destructive: false);
+      if (!go || !mounted) return;
+    }
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
+    // A row that leaves the view with this keeps no tick: out of sight
+    // it went to the next agent as well.
+    setState(() => _picked.removeAll(ids));
     _say('${r.done} allocated to ${_agent.text}.'
         '${failed > 0 ? ' $failed failed or rejected ${failed == 1 ? 'row' : 'rows'} skipped: they cannot be allocated.' : ''}');
     await _load(quiet: true);
+    if (!mounted || _error != null) return;
+    // One that is still on show stays ticked for Post and Add costing.
+    setState(() => _picked.addAll([
+          for (final r in _shown)
+            if (ids.contains(r.id)) r.id,
+        ]));
   }
+
+  static const _asideMeans = 'Nothing is deleted. The row stays in the '
+      'view Set aside. It is not posted while it is set aside. Saving it '
+      'brings it back.';
 
   Future<void> _reject() async {
     final ids = [
@@ -531,8 +710,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (context) => AlertDialog(
               title: Text('Set ${ids.length} row${ids.length == 1 ? '' : 's'} '
                   'aside as Rejected?'),
-              content: const Text('Nothing is deleted. The rows stay in '
-                  'the Failed or rejected view and can never be posted.'),
+              content: Text(ids.length == 1
+                  ? _asideMeans
+                  : 'Nothing is deleted. The rows stay in the view Set '
+                      'aside. They are not posted while they are set aside. '
+                      'Saving a row brings it back.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
@@ -546,8 +728,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final r = await _run(() => _api.allocate(ids, '', reject: true));
     if (r == null || !mounted) return;
     setState(() => _picked.clear());
-    _say('${r.done} set aside as Rejected: kept in the Failed or '
-        'rejected view, nothing deleted.');
+    _say('${r.done} set aside as Rejected: kept in the view Set aside, '
+        'nothing deleted.');
     await _load(quiet: true);
   }
 
@@ -648,8 +830,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (context) => AlertDialog(
               title: const Text('Set this row aside as Rejected?'),
-              content: const Text('Nothing is deleted. The row stays in '
-                  'the Failed or rejected view and can never be posted.'),
+              content: const Text(_asideMeans),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
@@ -664,110 +845,90 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (r == null || !mounted) return;
     setState(() => _picked.remove(row.id));
     _say(r.done > 0
-        ? 'Set aside as Rejected: kept in the Failed or rejected view, '
-            'nothing deleted.'
+        ? 'Set aside as Rejected: kept in the view Set aside, nothing '
+            'deleted.'
         : 'Not set aside: the row is posted or already gone.');
     await _load(quiet: true);
   }
 
   Future<void> _post() async {
-    if (_board?.canPost != true) return;
-    final rows = [
-      for (final r in _pickedRows)
-        if (!r.posted) r,
-    ];
+    final board = _board;
+    if (board?.canPost != true || _waits()) return;
+    final rows = _pickedRows;
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    // Agent, rates and vendor costs are entered and checked here.
-    final ask = await showDialog<PostingRequest>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => PostToAccountDialog(
-            board: _board!,
-            rows: rows,
-            line: _board!.columns.line,
-            correct: _board!.canImport ? _corrected : null,
-            showProfit: ref.read(profitVisibleProvider)));
-    if (ask == null || !mounted) return;
-    final r = await _run(() => ask.postTo(_api));
-    if (r == null || !mounted) return;
-    final held = rows.length - ask.ids.length + r.blocked.length;
-    _say([
-      if (r.postings.isNotEmpty)
+    // Agent, rates and vendor costs are entered and checked in the window.
+    // It sends them itself and stays open until they are answered, so a
+    // refusal loses nothing that was typed.
+    final r = await showPostWindow(context,
+        board: board!,
+        rows: rows,
+        send: (ask) => ask.postTo(_api),
+        refresh: _refresh,
+        line: board.columns.line,
+        correct: board.canImport ? _corrected : null,
+        showProfit: ref.read(profitVisibleProvider));
+    if (!mounted) return;
+    if (r.done case final done?) {
+      final posted = done.postings.fold<int>(0, (n, p) => n + p.rows);
+      _say(_postedWords(done, posted: posted, held: r.held, gone: r.gone));
+      setState(() {
+        _picked.clear();
+        // Stay on what is still unposted; show the posted when none is.
+        if (r.held == 0 && posted + done.already > 0) _view = 'posted';
+      });
+    }
+    if (r.tried) await _load(quiet: true);
+  }
+
+  /// What a posting did: [posted] rows are on an account now, [held] are
+  /// still unposted, those that failed among them, and [gone] are not in
+  /// the Posting Center any more: somebody deleted them meanwhile.
+  static String _postedWords(PostingOutcome done,
+      {required int posted, required int held, required int gone}) {
+    String rows(int n) => '$n row${n == 1 ? '' : 's'}';
+    final back = held - done.failed.length;
+    final nothing = done.postings.isEmpty && held == 0;
+    return [
+      if (done.postings.isNotEmpty)
         'Posted: ${[
-          for (final p in r.postings)
+          for (final p in done.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
-      for (final p in r.postings)
+      for (final p in done.postings)
         for (final x in p.datesRefused)
           'Travel dates not saved for ${x.name}: ${x.reason}',
-      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
-        'Nothing new was posted: these rows were already posted.',
-      if (held > 0)
-        '$held held back and still unposted'
-            '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
-      if (r.failed.isNotEmpty)
-        '${r.failed.length} failed and stay unposted: ${r.failed.first}',
-    ].join(' '));
-    setState(() {
-      _picked.clear();
-      // Stay on what is still unposted; show the posted when none is.
-      if (held == 0 && r.failed.isEmpty) _view = 'posted';
-    });
-    await _load(quiet: true);
+      if (nothing && done.already == 0)
+        'Nothing was posted: these rows are no longer in the Posting Center.'
+      else ...[
+        if (nothing && gone > 0)
+          'Nothing new was posted: ${done.already} of these rows '
+              '${done.already == 1 ? 'was' : 'were'} already posted.'
+        else if (nothing)
+          'Nothing new was posted: these rows were already posted.',
+        if (gone > 0)
+          '${rows(gone)} ${gone == 1 ? 'is' : 'are'} no longer in the Posting '
+              'Center: nothing was posted for ${gone == 1 ? 'it' : 'them'}.',
+      ],
+      if (back > 0)
+        '$back held back and still unposted${done.blocked.isEmpty ? '' : ' ('
+            '${done.blocked.first.name}: ${done.blocked.first.reason})'}.',
+      if (done.failed.isNotEmpty)
+        '${done.failed.length} failed and stay unposted: ${done.failed.first}',
+    ].join(' ');
   }
 
   Future<void> _reverse(PostingRow row) async {
-    final b = _board!;
-    final same = [
-      for (final r in b.rows)
-        if (r.invoice == row.invoice) r,
-    ];
-    final total = same.fold<num>(0, (a, r) => a + r.salePkr);
-    final reason = TextEditingController();
     final why = await showDialog<String>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: Text('Reverse posting ${row.invoice}?'),
-              content: SingleChildScrollView(child: SizedBox(
-                width: 440,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        '${same.length} row${same.length == 1 ? '' : 's'}, '
-                        '${moneyPkr(total)}, ${row.agentName}. The invoice '
-                        'is cancelled, its sale leaves the agent\'s '
-                        'account, and the rows go back to Allocated so '
-                        'they can be corrected and posted again. Nothing '
-                        'is deleted.',
-                        key: const ValueKey('posting-reverse-summary')),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const ValueKey('posting-reverse-reason'),
-                      controller: reason,
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                          isDense: true, labelText: 'Reason *'),
-                      onSubmitted: (v) => v.trim().length >= 4
-                          ? Navigator.pop(context, v.trim())
-                          : null,
-                    ),
-                  ],
-                ),
-              )),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel')),
-                FilledButton(
-                    key: const ValueKey('posting-reverse-confirm'),
-                    onPressed: () => reason.text.trim().length >= 4
-                        ? Navigator.pop(context, reason.text.trim())
-                        : null,
-                    child: const Text('Reverse posting')),
-              ],
-            ));
+        builder: (_) => _ReverseDialog(
+            rows: [
+              for (final r in _board!.rows)
+                if (r.invoice == row.invoice) r,
+            ],
+            costs: (context) => _withInvoice(ref, row.invoice, (doc) async {
+                  if (context.mounted) await showInvoiceCosts(context, doc);
+                  return true;
+                })));
     if (why == null || !mounted) return;
     final n = await _run(() => _api.reverse(row.invoice, why));
     if (n == null || !mounted) return;
@@ -775,6 +936,21 @@ class _State extends ConsumerState<ServicePostingScreen> {
         'Allocated.');
     setState(() => _view = 'allocated');
     await _load(quiet: true);
+  }
+
+  /// The invoice of a row that was added on it: corrected there, and taken
+  /// off there.
+  Future<void> _toInvoice(PostingRow row) async {
+    final bool? saved;
+    try {
+      saved = await _invoiceEditor(context, ref, row.invoice);
+    } catch (e) {
+      if (mounted) _say(_invoiceNotRead(e, row.invoice));
+      return;
+    }
+    if (!mounted) return;
+    if (saved == null) return _say('Invoice ${row.invoice} was not found.');
+    if (saved) await _load(quiet: true);
   }
 
   void _reversalHistory() => showDialog<void>(
@@ -818,17 +994,19 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// match to a line for certain, and rows whose vendor bill is
   /// Accounts' to decide about, in one card.
   Future<void> _stuckRows() async {
-    final found = await _run(() => _api.stuckRows(_service));
+    final service = _service;
+    final found = await _run(() => _api.stuckRows(service));
     if (found == null || !mounted) return;
     if (found.stuck.isEmpty && found.manual.isEmpty) {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
     await _popup((changed) => _ManualCheckDialog(
-          serviceLabel: kPostingServices[_service] ?? _service,
+          serviceLabel: kPostingServices[service] ?? service,
           stuck: found.stuck,
           manual: found.manual,
-          openInvoice: _openInvoice,
+          openInvoice: (context, number) =>
+              _invoiceEditor(context, ref, number),
           board: _board!,
           api: _api,
           travelApi: ref.read(visaTravelApiProvider),
@@ -849,35 +1027,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
               _keep(rows);
             }));
     if (changed && mounted) await _load(quiet: true);
-  }
-
-  /// Opens invoice [number] the way Invoices & Receipts does: true when
-  /// it was saved there, null when it is not to be found.
-  Future<bool?> _openInvoice(BuildContext context, String number) async {
-    // Nothing on this screen shows the invoices or the ledger, and a
-    // list nobody listens to does not load: its reader waits for ever.
-    // Invoices & Receipts has both open under its editor.
-    final lists = [
-      ref.listenManual(invoicesProvider, (_, _) {}),
-      ref.listenManual(finTxnsProvider, (_, _) {}),
-    ];
-    try {
-      final doc = (await ref.read(invoicesProvider.future))
-          .where((d) => d.number == number)
-          .firstOrNull;
-      if (doc == null) return null;
-      var saved = false;
-      if (!context.mounted) return saved;
-      await showInvoiceEditor(context, ProviderScope.containerOf(context),
-          existing: doc,
-          partyType: doc.partyType,
-          onSaved: (_) async => saved = true);
-      return saved;
-    } finally {
-      for (final l in lists) {
-        l.close();
-      }
-    }
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -954,15 +1103,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog.fullscreen(
-        child: StatefulBuilder(builder: (context, setLocal) {
+        // Drawn again with the page under it, and by itself at every
+        // letter of the search.
+        child: ListenableBuilder(listenable: _drawn, builder: (_, _) =>
+            StatefulBuilder(builder: (context, setLocal) {
           final b = _board ?? board;
           final shown = _shown;
           final picked = _pickedRows;
           final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
           void refresh() {
             if (mounted) setState(() {});
-            // An answer can come after the page was closed.
-            if (context.mounted) setLocal(() {});
           }
 
           final page = Scaffold(
@@ -1038,12 +1188,23 @@ class _State extends ConsumerState<ServicePostingScreen> {
                             color: cc.mist,
                             borderRadius:
                                 BorderRadius.circular(AppRadius.sm)),
-                        child: Text(
-                            '${picked.length} selected · '
-                            '${moneyPkr(pickedTotal)}',
-                            key: const ValueKey('posting-full-picked'),
-                            style: AppType.body()
-                                .copyWith(fontWeight: FontWeight.w600)),
+                        child: Wrap(
+                            spacing: 10,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                  '${picked.length} selected · '
+                                  '${moneyPkr(pickedTotal)}',
+                                  key: const ValueKey('posting-full-picked'),
+                                  style: AppType.body()
+                                      .copyWith(fontWeight: FontWeight.w600)),
+                              if (_away(picked, shown) case final n
+                                  when n.isNotEmpty)
+                                Text(n,
+                                    key: const ValueKey(
+                                        'posting-full-picked-away'),
+                                    style: _awayStyle),
+                            ]),
                       ),
                       if (b.canImport) ...[
                         SizedBox(
@@ -1168,12 +1329,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
                               refresh();
                             },
                             onPayments: _payments,
+                            onInvoice: b.canPost ? _toInvoice : null,
                             onReverse: b.canPost
                                 ? (r) async {
                                     await _reverse(r);
                                     refresh();
                                   }
                                 : null,
+                            locked: _busy,
                             deleteIsReal: b.canDelete,
                             onDelete: b.canDelete
                                 ? (r) async {
@@ -1199,16 +1362,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 : KeyEventResult.ignored,
             child: page,
           );
-        }),
+        })),
       ),
     );
     if (mounted) setState(() {});
   }
 
+  /// By its number first: an invoice made in Invoices & Receipts has a
+  /// document name of its own.
   Future<void> _payments(PostingRow row) async {
-    final snap = await FirebaseFirestore.instance
-        .doc('invoices/${row.invoice}')
-        .get();
+    final DocumentSnapshot<Map<String, dynamic>> snap;
+    try {
+      final all = FirebaseFirestore.instance.collection('invoices');
+      final byNumber =
+          await all.where('number', isEqualTo: row.invoice).limit(1).get();
+      snap = byNumber.docs.firstOrNull ?? await all.doc(row.invoice).get();
+    } catch (e) {
+      if (mounted) _say(_invoiceNotRead(e, row.invoice));
+      return;
+    }
     if (!mounted) return;
     if (!snap.exists) return _say('Invoice ${row.invoice} was not found.');
     await showDialog<void>(
@@ -1218,99 +1390,218 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await _load(quiet: true);
   }
 
+  /// The height from which the page shows everything at once. On a lower
+  /// window, and on a phone, what is not the list folds: the list is what
+  /// the page is for.
+  static const _roomy = 780.0;
+
+  /// Five rows under their heading.
+  static const _listRoom = 270.0;
+
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = _board;
-    final services = _services ?? kPostingServices.keys.toList();
-    return SizedBox(
-      child: SizedBox(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
-          child: TablePageColumn(
+    return LayoutBuilder(builder: (context, box) {
+      final phone = MediaQuery.sizeOf(context).width < 700;
+      final roomy = !phone && box.maxHeight >= _roomy;
+      const side = EdgeInsets.symmetric(horizontal: AppSpace.md);
+      Widget column(List<Widget> all) => Padding(
+            padding: side,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: roomy ? AppSpace.sm : 6),
+                  for (final w in all) ...[
+                    w,
+                    SizedBox(height: roomy || phone ? 6 : 4),
+                  ],
+                ]),
+          );
+      final top = [
+        if (!widget.embedded) _title(roomy: roomy),
+        _serviceLine(b, phone: phone, roomy: roomy),
+      ];
+      if (_loading || b == null) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          column(top),
+          Expanded(
+            child: Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_error ?? 'Could not load.',
+                          key: const ValueKey('posting-error')),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                          onPressed: _load, child: const Text('Try again')),
+                    ]),
+            ),
+          ),
+        ]);
+      }
+      final shown = _shown;
+      final head = HeadOverList(
+        room: _listRoom,
+        child: column([
+          ...top,
+          ..._head(b, shown,
+              phone: phone,
+              roomy: roomy,
+              width: box.maxWidth - side.horizontal),
+        ]),
+      );
+      final list = Padding(
+        padding: side,
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!widget.embedded)
-                SectionToolbar(
-                  title: 'Unposted Entries Center',
-                  subtitle: 'Import the basic sheet, complete each entry '
-                      'here, then post it to the agent\'s account with its '
-                      'rate. An entry stays here until its posting succeeds.',
-                  actions: [
-                    if (Navigator.of(context).canPop())
-                      IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close)),
-                  ],
-                ),
-              Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                Text('SERVICE',
-                    style: AppType.eyebrow(color: cc.textTertiary)),
-                for (final s in services)
-                  ChoiceChip(
-                    key: ValueKey('posting-service-$s'),
-                    label: Text('${kPostingServices[s]}'),
-                    selected: _service == s,
-                    onSelected: (_) => _openService(s, 'all'),
-                  ),
-              ]),
-              const SizedBox(height: AppSpace.sm),
-              if (_loading)
-                const Expanded(
-                    child: Center(child: CircularProgressIndicator()))
-              else if (b == null)
-                Expanded(
-                    child: Center(
-                        child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error ?? 'Could not load.',
-                        key: const ValueKey('posting-error')),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                        onPressed: _load, child: const Text('Try again')),
-                  ],
-                )))
-              else
-                Expanded(child: _body(b)),
-            ],
-          ),
+              Expanded(
+                  child: NeverLower(height: 90, child: _list(b, shown))),
+              if (roomy) _tools(b),
+            ]),
+      );
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          // Inside a page that scrolls the same way already, a second one
+          // of its kind hangs the console (see TablePageColumn).
+          child: context.findAncestorWidgetOfExactType<NestedScrollView>() !=
+                  null
+              ? CustomScrollView(slivers: [
+                  head,
+                  SliverFillRemaining(hasScrollBody: true, child: list),
+                ])
+              : NestedScrollView(
+                  headerSliverBuilder: (_, _) => [head], body: list),
         ),
+        KeyedSubtree(key: _foot, child: _bar(b, shown, phone: phone)),
+      ]);
+    });
+  }
+
+  Widget _title({required bool roomy}) {
+    const title = 'Unposted Entries Center';
+    const says = 'Import the basic sheet, complete each entry here, then post '
+        'it to the agent\'s account with its rate. An entry stays here until '
+        'its posting succeeds.';
+    final close = [
+      // Is there a page below this one? A window over it does not count.
+      if (ModalRoute.of(context)?.canPop ?? false)
+        IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close)),
+    ];
+    return roomy
+        ? SectionToolbar(title: title, subtitle: says, actions: close)
+        : Row(children: [
+            Expanded(
+              child: Tooltip(
+                message: says,
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.h3(color: cc.textPrimary)),
+              ),
+            ),
+            ...close,
+          ]);
+  }
+
+  /// The services, on a phone in one line that is swiped.
+  Widget _serviceLine(PostingBoard? b,
+      {required bool phone, required bool roomy}) {
+    final services = _services ?? kPostingServices.keys.toList();
+    final chips = <Widget>[
+      Text('SERVICE', style: AppType.eyebrow(color: cc.textTertiary)),
+      for (final s in services)
+        ChoiceChip(
+          key: ValueKey('posting-service-$s'),
+          label: Text('${kPostingServices[s]}'),
+          padding: phone
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 13.5)
+              : null,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          selected: _service == s,
+          onSelected: _busy ? null : (_) => _openService(s, 'all'),
+        ),
+    ];
+    if (phone) {
+      return SwipedLine(
+          selected: 1 + services.indexOf(_service), children: chips);
+    }
+    return Row(children: [
+      Expanded(
+        child: Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: chips),
       ),
-    );
+      if (b != null && b.canFullImport)
+        _fullImportButton(size: _size(phone: false, roomy: roomy)),
+    ]);
   }
 
   /// The step's own action is the filled one; the rest stay to hand.
   Widget _stepButton(
-          {required Key key,
-          required bool primary,
-          required VoidCallback? onPressed,
-          required IconData icon,
-          required String label}) =>
-      primary
-          ? FilledButton.icon(
-              key: key,
-              onPressed: onPressed,
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 44)),
-              icon: Icon(icon, size: 18),
-              label: Text(label))
-          : OutlinedButton.icon(
-              key: key,
-              onPressed: onPressed,
-              style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44)),
-              icon: Icon(icon, size: 18),
-              label: Text(label));
+      {required Key key,
+      required bool primary,
+      required VoidCallback? onPressed,
+      required IconData icon,
+      required String label,
+      ButtonStyle? size}) {
+    final style = size ??
+        const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+    return primary
+        ? FilledButton.icon(
+            key: key,
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon, size: 18),
+            label: Text(label))
+        : OutlinedButton.icon(
+            key: key,
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon, size: 18),
+            label: Text(label));
+  }
 
-  Widget _body(PostingBoard b) {
-    final shown = _shown;
-    final picked = _pickedRows;
-    final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
+  Widget _fullImportButton({ButtonStyle? size}) => _stepButton(
+        key: const ValueKey('posting-full-import'),
+        primary: false,
+        size: size,
+        onPressed: _busy ? null : _fullImport,
+        icon: Icons.table_view_outlined,
+        label: 'Full detail import — all services (CEO)',
+      );
+
+  List<PickOption> _accounts(PostingBoard b) => [
+        for (final a in b.agents)
+          PickOption(a.id, a.name, subtitle: a.code, tag: 'Travel agent'),
+        for (final a in b.customers)
+          PickOption(a.id, a.name, subtitle: a.code, tag: 'Customer'),
+      ];
+
+  /// How high the buttons over the list are: a finger's width on a phone,
+  /// lower where the list needs the room.
+  ButtonStyle? _size({required bool phone, required bool roomy}) => roomy
+      ? null
+      : ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
+          padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 14)),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.standard);
+
+  /// Everything between the services and the list. On a low window and on
+  /// a phone each notice is one line, the steps are small, and what is
+  /// looked at now and then stands behind "More".
+  List<Widget> _head(PostingBoard b, List<PostingRow> shown,
+      {required bool phone, required bool roomy, required double width}) {
     // One pass over the rows for every view's count: a sheet can hold
     // thousands of travellers and this runs on every rebuild.
     final counts = <String, int>{for (final v in _views.keys) v: 0};
@@ -1324,529 +1615,745 @@ class _State extends ConsumerState<ServicePostingScreen> {
     for (final st in _steps) {
       if (st.view == _view) step = st;
     }
-    // Where the work is waiting: the first step with rows in it.
+    // Where the work is waiting: the first step with rows in it. A row
+    // set aside is finished work, not a fault to fix.
+    final toFix = b.rows.where((r) => r.state == 'failed').length;
     final (String nextView, String nextLabel) = b.rows.isEmpty
         ? ('all', 'Start: import a sheet')
-        : count('failed') > 0
-            ? ('failed', 'Next: fix ${count('failed')} failed')
+        : toFix > 0
+            ? ('failed', 'Next: fix $toFix failed')
             : count('unallocated') > 0
                 ? ('unallocated',
-                    'Next: allocate ${count('unallocated')} rows')
+                    'Next: allocate ${count('unallocated')} '
+                        'row${count('unallocated') == 1 ? '' : 's'}')
                 : count('ready') > 0
                     ? ('ready', 'Next: post ${count('ready')} ready')
                     : ('posted', 'All done: see posted');
-    // Rows an invoice/agent removal already brought back Unposted
-    // by itself — shown at once, so nobody has to go looking.
-    final putBack = b.rows.where((r) => r.putBack).length;
-    final returned = b.rows.where((r) => r.cameBack).length - putBack;
-    final serviceLabel = kPostingServices[_service] ?? _service;
     // The buttons somebody works with are as wide as a phone.
-    final phone = MediaQuery.sizeOf(context).width < 700;
     Widget wide(Widget button) =>
         phone ? SizedBox(width: double.infinity, child: button) : button;
+    final size = _size(phone: phone, roomy: roomy);
     final next = nextView == _view
         ? null
         : FilledButton.tonalIcon(
             key: const ValueKey('posting-next-step'),
             onPressed: () => setState(() => _view = nextView),
+            style: size,
             icon: const Icon(Icons.arrow_forward, size: 16),
             label:
                 Text(nextLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
           );
+    final title = Text(step?.title ?? _views[_view] ?? '',
+        key: const ValueKey('posting-step-title'),
+        maxLines: roomy ? null : 1,
+        overflow: roomy ? null : TextOverflow.ellipsis,
+        style: roomy
+            ? AppType.h3(color: cc.textPrimary)
+            : AppType.body(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700));
+    // What to do in it, for a login that may do it.
+    final says = switch (step?.view) {
+      null => b.canImport || b.canPost
+          ? 'Tick rows, then allocate or post them.'
+          : '',
+      'posted' when !b.canPost =>
+        'Posted rows with their invoice and payment status. Click a row to '
+            'view it whole.',
+      'ready' when !b.canPost =>
+        'These rows have an account and a rate. Accounts posts them.',
+      'all' || 'failed' || 'unallocated' when !b.canImport => '',
+      _ => step!.help,
+    };
+    final help = says.isEmpty
+        ? null
+        : Text(says,
+            key: const ValueKey('posting-step-help'),
+            style: AppType.bodySmall(color: cc.textSecondary));
+    final counters = _summary == null
+        ? null
+        : UnpostedCounters(
+            compact: true,
+            summary: _summary!,
+            selected: _service,
+            onOpen: _busy ? null : (s) => _openService(s, 'unposted'));
+    final more = roomy
+        ? null
+        : TextButton.icon(
+            key: const ValueKey('posting-more'),
+            onPressed: () => setState(() => _more = !_more),
+            style: size,
+            icon: Icon(_more ? Icons.expand_less : Icons.expand_more,
+                size: 18),
+            label: Text(_more ? 'Less' : 'More'));
+
+    return [
+      ..._notices(b, phone: phone, roomy: roomy, width: width),
+      if (roomy) ?counters,
+      _searchLine(b, phone: phone, roomy: roomy, width: width),
+      _stepLine(count,
+          toFix: toFix, phone: phone, roomy: roomy, width: width),
+      if (roomy) _otherViews(count),
+      // On a phone the chosen view says what is on show; its title and
+      // what to do there stand behind "More".
+      if (phone) ...[
+        Row(children: [
+          Expanded(child: next ?? title),
+          const SizedBox(width: AppSpace.sm),
+          more!,
+        ]),
+        ?_importLine(b, phone: true),
+        if (b.canFullImport) wide(_fullImportButton()),
+      ] else
+        Row(children: [
+          Expanded(
+            child: roomy
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, const SizedBox(height: 2), ?help])
+                : title,
+          ),
+          const SizedBox(width: AppSpace.sm),
+          if (next != null) ...[next, const SizedBox(width: AppSpace.sm)],
+          _viewMoreButton(b, shown.length, style: size),
+          if (roomy) ...[
+            const SizedBox(width: AppSpace.sm),
+            _downloadButton(shown.isEmpty),
+          ],
+          ?more,
+        ]),
+      // Folded away: opened with "More".
+      if (!roomy && _more) ...[
+        if (phone && next != null) title,
+        ?help,
+        ?counters,
+        if (phone) ...[
+          wide(_viewMoreButton(b, shown.length, style: size)),
+          wide(_downloadButton(shown.isEmpty, style: size)),
+          _tools(b),
+        ] else
+          _tools(b, download: _downloadButton(shown.isEmpty, style: size)),
+      ],
+    ];
+  }
+
+  /// The two notices of the day, a line each; side by side where there is
+  /// room. Somebody opens and closes them; until then a window with room
+  /// shows them whole.
+  List<Widget> _notices(PostingBoard b,
+      {required bool phone, required bool roomy, required double width}) {
+    final serviceLabel = kPostingServices[_service] ?? _service;
+    // Rows an invoice/agent removal already brought back Unposted
+    // by itself — shown at once, so nobody has to go looking.
+    final putBack = b.rows.where((r) => r.putBack).length;
+    final returned = b.rows.where((r) => r.cameBack).length - putBack;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
     final missingDates = _service == 'visa'
         ? b.rows.where((r) => r.posted && r.missingTravelDates).length
         : 0;
-    final head = <Widget>[
-        // Big red alert with the count (owner, 21 Dec): a posted visa
-        // without travelling dates cannot be tracked, so it shouts.
-        if (missingDates > 0) ...[
-          MissingTravelDatesBanner(
-            key: const ValueKey('posting-missing-dates-alert'),
-            compact: true,
-            count: missingDates,
-            message: 'posted visa${missingDates == 1 ? '' : 's'} '
-                '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'click a traveller and add the dates in Edit.',
-            actionLabel: 'See Posted',
-            onAction: _missingDates,
-          ),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        if (returned + putBack > 0 ||
-            _stuckCount + _manualCount + _accountsCount > 0) ...[
-          _Notice(
-            key: const ValueKey('posting-sync-alert'),
-            says: [
-              if (returned > 0)
-                '$returned $serviceLabel '
-                    'row${returned == 1 ? '' : 's'} taken off '
-                    'an invoice or agent account came back Unposted '
-                    'by ${returned == 1 ? 'itself' : 'themselves'}'
-                    '${putBack == 0 ? '' : ', and $putBack '
-                        '${putBack == 1 ? 'was' : 'were'} put back by a '
-                        'person'} — ready to post to the right account.'
-              else if (putBack > 0)
-                '$putBack $serviceLabel '
-                    'row${putBack == 1 ? ' was' : 's were'} put back '
-                    'to Unposted by a person — ready to post to the '
-                    'right account.',
-              if (_stuckCount > 0)
-                '$_stuckCount old $serviceLabel '
-                    'row${_stuckCount == 1 ? ' still shows' : 's still '
-                        'show'} Posted although taken off the '
-                    'invoice (from before automatic sync).',
-              if (_manualCount > 0)
-                '$_manualCount $serviceLabel '
-                    'row${_manualCount == 1 ? ' needs' : 's need'} '
-                    'a manual check — nothing is changed '
-                    'for ${_manualCount == 1 ? 'it' : 'them'} until a '
-                    'person checks.',
-              if (_accountsCount > 0)
-                '$_accountsCount $serviceLabel '
-                    'row${_accountsCount == 1 ? ' needs' : 's need'} '
-                    'Accounts: the vendor bill is paid or in a '
-                    'closed month.',
-            ].join(' '),
-            buttons: [
-              if (returned + putBack > 0)
-                TextButton(
-                  key: const ValueKey('posting-sync-alert-view'),
-                  onPressed: _returnedRows,
-                  child: const Text('See Unposted'),
-                ),
-              if (_stuckCount + _manualCount + _accountsCount > 0)
-                TextButton(
-                  key: const ValueKey('posting-sync-alert-check'),
-                  onPressed: _busy ? null : _stuckRows,
-                  child: const Text('Review'),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        if (_summary != null) ...[
-          UnpostedCounters(
-              compact: true,
-              summary: _summary!,
-              selected: _service,
-              onOpen: (s) => _openService(s, 'unposted')),
-          const SizedBox(height: AppSpace.sm),
-        ],
-        // Search first and big (owner, 22 Dec): find a traveller by
-        // name at once; import, allocate and move stay in view below.
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 520,
-              child: TextField(
-                key: const ValueKey('posting-search'),
-                controller: _searchText,
-                focusNode: _search,
-                decoration: InputDecoration(
-                    filled: true,
-                    prefixIcon: const Icon(Icons.search, size: 24),
-                    hintText:
-                        'Search traveller name, passport, type, date  ( / )',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 16)),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            SizedBox(
-              width: 320,
-              child: SearchPickerField(
-                key: const ValueKey('posting-agent-filter'),
-                label: 'Show account',
-                hint: 'All accounts',
-                icon: Icons.business_outlined,
-                value: _agentFilter,
-                noneLabel: 'All accounts',
-                options: [
-                  for (final a in b.agents)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Travel agent'),
-                  for (final a in b.customers)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Customer'),
-                ],
-                onChanged: (v) => setState(() => _agentFilter = v),
-              ),
-            ),
-            Tooltip(
-              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
-                  'Esc clear ticks. Click a row to tick it; the pencil '
-                  'corrects it.',
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.keyboard_outlined,
-                    size: 16, color: cc.textTertiary),
-                const SizedBox(width: 4),
-                Text('Shortcuts',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
+    final checks = _stuckCount + _manualCount + _accountsCount;
+    final datesOpen = _datesOpen ?? roomy, syncOpen = _syncOpen ?? roomy;
+    final all = [
+      // Big red alert with the count (owner, 21 Dec): a posted visa
+      // without travelling dates cannot be tracked, so it shouts.
+      if (missingDates > 0)
+        PostingNotice(
+          key: const ValueKey('posting-missing-dates-alert'),
+          loud: true,
+          number: '$missingDates',
+          short: 'posted visa${missingDates == 1 ? '' : 's'} '
+              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES',
+          says: 'posted visa${missingDates == 1 ? '' : 's'} '
+              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES'
+              // Only to a login that may set them.
+              '${b.canPost || b.canSetDates ? ' — click a traveller and add '
+                  'the dates in Edit' : ''}.',
+          buttons: [
+            (
+              key: 'posting-missing-dates-open',
+              label: 'See Posted',
+              onPressed: _missingDates
             ),
           ],
+          open: datesOpen,
+          onFold: () => setState(() => _datesOpen = !datesOpen),
         ),
-        const SizedBox(height: AppSpace.sm),
-        // The work, in the order it is done. A step is a view of the
-        // rows plus the one thing to do with them.
-        LayoutBuilder(builder: (context, box) {
-          final cards = [
-            for (var n = 0; n < _steps.length; n++)
-              _StepCard(
-                key: ValueKey('posting-view-${_steps[n].view}'),
-                number: n + 1,
-                name: _steps[n].name,
-                label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
-                selected: _view == _steps[n].view,
-                attention: _steps[n].view == 'failed' && count('failed') > 0,
-                onTap: () => setState(() => _view = _steps[n].view),
+      if (returned + putBack + checks > 0)
+        PostingNotice(
+          key: const ValueKey('posting-sync-alert'),
+          short: [
+            if (returned > 0) '$returned came back',
+            if (putBack > 0) '$putBack put back',
+            if (_stuckCount > 0)
+              '$_stuckCount still show${_stuckCount == 1 ? 's' : ''} Posted',
+            if (_manualCount > 0) '$_manualCount to check',
+            if (_accountsCount > 0) '$_accountsCount for Accounts',
+          ].join(' · '),
+          says: [
+            if (returned > 0)
+              '$returned $serviceLabel '
+                  'row${returned == 1 ? '' : 's'} taken off '
+                  'an invoice or agent account came back Unposted '
+                  'by ${returned == 1 ? 'itself' : 'themselves'}'
+                  '${putBack == 0 ? '' : ', and $putBack '
+                      '${putBack == 1 ? 'was' : 'were'} put back by a '
+                      'person'} — ready to post to the right account.'
+            else if (putBack > 0)
+              '$putBack $serviceLabel '
+                  'row${putBack == 1 ? ' was' : 's were'} put back '
+                  'to Unposted by a person — ready to post to the '
+                  'right account.',
+            if (_stuckCount > 0)
+              '$_stuckCount old $serviceLabel '
+                  'row${_stuckCount == 1 ? ' still shows' : 's still '
+                      'show'} Posted although taken off the '
+                  'invoice (from before automatic sync).',
+            if (_manualCount > 0)
+              '$_manualCount $serviceLabel '
+                  'row${_manualCount == 1 ? ' needs' : 's need'} '
+                  'a manual check — nothing is changed '
+                  'for ${_manualCount == 1 ? 'it' : 'them'} until a '
+                  'person checks.',
+            if (_accountsCount > 0)
+              '$_accountsCount $serviceLabel '
+                  'row${_accountsCount == 1 ? ' needs' : 's need'} '
+                  'Accounts: the vendor bill is paid or in a '
+                  'closed month.',
+          ].join(' '),
+          buttons: [
+            if (returned + putBack > 0)
+              (
+                key: 'posting-sync-alert-view',
+                label: 'See Unposted',
+                onPressed: _returnedRows
               ),
+            if (checks > 0)
+              (
+                key: 'posting-sync-alert-check',
+                label: 'Review',
+                onPressed: _busy ? null : _stuckRows
+              ),
+          ],
+          open: syncOpen,
+          onFold: () => setState(() => _syncOpen = !syncOpen),
+        ),
+    ];
+    if (phone || all.length < 2 || datesOpen || syncOpen) return all;
+    final need = [for (final n in all) n.lineWidth];
+    return need[0] + AppSpace.sm + need[1] > width
+        ? all
+        : [
+            Row(children: [
+              Expanded(flex: need[0].round(), child: all[0]),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(flex: need[1].round(), child: all[1]),
+            ]),
           ];
-          return box.maxWidth >= 900
-              ? Row(children: [
-                  for (var n = 0; n < cards.length; n++) ...[
-                    if (n > 0)
-                      Icon(Icons.chevron_right,
-                          size: 18, color: cc.textTertiary),
-                    Expanded(child: cards[n]),
-                  ],
-                ])
-              : Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final c in cards) SizedBox(width: 200, child: c),
-                ]);
-        }),
-        const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
-            for (final v in _views.entries)
-              if (!_steps.any((st) => st.view == v.key))
-                FilterChip(
-                  key: ValueKey('posting-view-${v.key}'),
-                  visualDensity: VisualDensity.compact,
-                  label: Text('${v.value} ${count(v.key)}'),
-                  selected: _view == v.key,
-                  onSelected: (_) => setState(() => _view = v.key),
-                ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpace.smd),
-          decoration: BoxDecoration(
-            color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: cc.line),
+  }
+
+  /// Search first and big (owner, 22 Dec): find a traveller by name at
+  /// once. Beside it whose rows are shown, and the sheet that comes in.
+  Widget _searchLine(PostingBoard b,
+      {required bool phone, required bool roomy, required double width}) {
+    final search = TextField(
+      key: const ValueKey('posting-search'),
+      controller: _searchText,
+      focusNode: _search,
+      decoration: InputDecoration(
+          filled: true,
+          isDense: !roomy,
+          prefixIcon: const Icon(Icons.search, size: 24),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 48, minHeight: 44),
+          hintText: 'Search traveller name, passport, type, date  ( / )',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          contentPadding: EdgeInsets.symmetric(
+              horizontal: 16, vertical: roomy ? 13 : 11)),
+      onChanged: (_) => setState(() {}),
+    );
+    const label = 'Show account', all = 'All accounts';
+    const icon = Icons.business_outlined;
+    void only(String v) => setState(() => _agentFilter = v);
+    final account = SearchPickerField(
+      key: const ValueKey('posting-agent-filter'),
+      label: label,
+      hint: all,
+      icon: icon,
+      value: _agentFilter,
+      noneLabel: all,
+      options: _accounts(b),
+      onChanged: only,
+    );
+    if (phone) {
+      // One button beside the search until an account is chosen: from then
+      // on its name stands under it, as what filters the rows is always
+      // seen.
+      return _agentFilter.isNotEmpty
+          ? Column(
+              children: [search, const SizedBox(height: 12), account])
+          : Row(children: [
+              Expanded(child: search),
+              const SizedBox(width: AppSpace.sm),
+              IconButton.outlined(
+                key: const ValueKey('posting-agent-filter'),
+                tooltip: label,
+                style: IconButton.styleFrom(
+                    fixedSize: const Size(44, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    side: BorderSide(color: cc.lineStrong),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14))),
+                onPressed: () async {
+                  final v = await showSearchPicker(context,
+                      options: _accounts(b),
+                      title: label,
+                      noneLabel: all,
+                      icon: icon);
+                  if (v != null && mounted) only(v);
+                },
+                icon: const Icon(icon, size: 20),
+              ),
+            ]);
+    }
+    final import = _importLine(b, phone: false);
+    final find = Row(children: [
+      Expanded(
+        child: Row(children: [
+          Flexible(
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: search),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(step?.title ?? _views[_view] ?? '',
-                          key: const ValueKey('posting-step-title'),
-                          style: AppType.h3(color: cc.textPrimary)),
-                      const SizedBox(height: 2),
-                      Text(
-                          step?.help ??
-                              'Tick rows, then allocate or post them.',
-                          style: AppType.bodySmall(color: cc.textSecondary)),
-                    ],
-                  ),
-                ),
-                if (_busy)
-                  const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2)),
-                if (next != null && !phone) Flexible(child: next),
-              ]),
-              // Beside the words of the step its own were cut on a phone.
-              if (next != null && phone) ...[
-                const SizedBox(height: AppSpace.sm),
-                wide(next),
+          const SizedBox(width: AppSpace.sm),
+          SizedBox(width: width < 1300 ? 240 : 320, child: account),
+        ]),
+      ),
+      if (width >= 1300) ...[const SizedBox(width: AppSpace.sm), _shortcuts()],
+      if (width >= 900 && import != null) ...[
+        const SizedBox(width: AppSpace.sm),
+        import,
+      ],
+    ]);
+    return width >= 900 || import == null
+        ? find
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            find,
+            const SizedBox(height: 6),
+            import,
+          ]);
+  }
+
+  /// The template and the import; null for a login that brings no sheet.
+  Widget? _importLine(PostingBoard b, {required bool phone}) {
+    if (!b.canImport) return null;
+    final template = OutlinedButton.icon(
+      key: const ValueKey('posting-template'),
+      onPressed: () => _template(b),
+      style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: phone ? const EdgeInsets.symmetric(horizontal: 12) : null),
+      icon: const Icon(Icons.download_outlined, size: 18),
+      label: const Text('Template'),
+    );
+    final import = _stepButton(
+      key: const ValueKey('posting-import'),
+      primary: _view == 'all' || b.rows.isEmpty,
+      onPressed: _busy ? null : _import,
+      icon: Icons.upload_file_outlined,
+      label: 'Import Excel or CSV',
+    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      template,
+      const SizedBox(width: AppSpace.sm),
+      phone ? Expanded(child: import) : import,
+    ]);
+  }
+
+  Widget _shortcuts() => Tooltip(
+        message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+            'Esc clear ticks. Click a row to tick it; the pencil '
+            'corrects it.',
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.keyboard_outlined, size: 16, color: cc.textTertiary),
+          const SizedBox(width: 4),
+          Text('Shortcuts', style: AppType.bodySmall(color: cc.textTertiary)),
+        ]),
+      );
+
+  /// The work, in the order it is done. A step is a view of the rows plus
+  /// the one thing to do with them. On a low window the steps are small
+  /// and the other views stand behind them in a menu; on a phone all of
+  /// them are in one line that is swiped.
+  Widget _stepLine(int Function(String) count,
+      {required int toFix,
+      required bool phone,
+      required bool roomy,
+      required double width}) {
+    void show(String view) => setState(() => _view = view);
+    String label(String view) => '${_views[view]} ${count(view)}';
+    final others = [
+      for (final v in _views.keys)
+        if (!_steps.any((st) => st.view == v)) v,
+    ];
+    final cards = [
+      for (var n = 0; n < _steps.length; n++)
+        _StepCard(
+          key: ValueKey('posting-view-${_steps[n].view}'),
+          number: n + 1,
+          name: _steps[n].name,
+          label: label(_steps[n].view),
+          height: roomy ? null : phone ? 44 : 34,
+          selected: _view == _steps[n].view,
+          attention: _steps[n].view == 'failed' && toFix > 0,
+          onTap: () => show(_steps[n].view),
+        ),
+    ];
+    if (phone) {
+      final all = [
+        for (final st in _steps) st.view,
+        ...others,
+      ];
+      return SwipedLine(selected: all.indexOf(_view), children: [
+        ...cards,
+        for (final v in others)
+          FilterChip(
+            key: ValueKey('posting-view-$v'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13.5),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            label: Text(label(v)),
+            selected: _view == v,
+            onSelected: (_) => show(v),
+          ),
+      ]);
+    }
+    if (roomy) {
+      return width >= 900
+          ? Row(children: [
+              for (var n = 0; n < cards.length; n++) ...[
+                if (n > 0)
+                  Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
+                Expanded(child: cards[n]),
               ],
-              const SizedBox(height: AppSpace.smd),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 11),
-                    decoration: BoxDecoration(
-                        color: cc.mist,
-                        borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    child: Text(
-                        '${picked.length} ticked · ${moneyPkr(pickedTotal)}',
-                        key: const ValueKey('posting-picked'),
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w600)),
-                  ),
-                  if (b.canImport) ...[
-                    OutlinedButton.icon(
-                      key: const ValueKey('posting-template'),
-                      onPressed: _template,
-                      style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      label: const Text('Template'),
-                    ),
-                    wide(_stepButton(
-                      key: const ValueKey('posting-import'),
-                      primary: _view == 'all' || b.rows.isEmpty,
-                      onPressed: _busy ? null : _import,
-                      icon: Icons.upload_file_outlined,
-                      label: 'Import Excel or CSV',
-                    )),
-                    if (b.canFullImport)
-                      wide(_stepButton(
-                        key: const ValueKey('posting-full-import'),
-                        primary: false,
-                        onPressed: _busy ? null : _fullImport,
-                        icon: Icons.table_view_outlined,
-                        label: 'Full detail import — all services (CEO)',
-                      )),
-                    SizedBox(
-                      width: phone ? double.infinity : 260,
-                      child: SearchPickerField(
-                        key: const ValueKey('posting-agent'),
-                        label: 'Agent or customer',
-                        hint: 'Choose an account',
-                        icon: Icons.business_outlined,
-                        value: _agentId,
-                        options: [
-                          for (final a in b.agents)
-                            PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Travel agent'),
-                          for (final a in b.customers)
-                            PickOption(a.id, a.name,
-                                subtitle: a.code, tag: 'Customer'),
-                        ],
-                        onChanged: (v) => setState(() {
-                          _agentId = v;
-                          _agent.text = [
-                            for (final a in [...b.agents, ...b.customers])
-                              if (a.id == v) a.name,
-                          ].firstOrNull ?? '';
-                        }),
-                      ),
-                    ),
-                    _stepButton(
-                      key: const ValueKey('posting-allocate'),
-                      primary: _view == 'unallocated',
-                      onPressed: _busy ? null : _allocate,
-                      icon: Icons.person_add_alt_outlined,
-                      label: 'Allocate',
-                    ),
-                    TextButton(
-                      key: const ValueKey('posting-reject'),
-                      onPressed: _busy ? null : _reject,
-                      style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
-                      child: const Text('Set aside'),
-                    ),
-                  ],
-                  if (b.canDelete)
-                    TextButton.icon(
-                      key: const ValueKey('posting-delete-picked'),
-                      onPressed: _busy ? null : _deleteRows,
-                      style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          foregroundColor:
-                              Theme.of(context).colorScheme.error),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Delete'),
-                    ),
-                  if (b.canPost)
-                    wide(_stepButton(
-                      key: const ValueKey('posting-post'),
-                      primary: _view != 'all' && _view != 'unallocated',
-                      onPressed: _busy ? null : _post,
-                      icon: Icons.point_of_sale_outlined,
-                      label: 'Post to account',
-                    ))
-                  else
-                    Text('Accounts posts allocated rows.',
-                        style: AppType.bodySmall(color: cc.textSecondary)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ];
-    final table = shown.isEmpty
-              ? Center(
-                  child: Text(
-                      b.rows.isEmpty
-                          ? 'Nothing imported yet. Download the template, '
-                              'fill it, then press Import Excel or CSV.'
-                          : 'No rows in this view.',
-                      key: const ValueKey('posting-empty')))
-              : _Table(
-                  board: b,
-                  columns: tableColumns(b),
-                  rows: shown,
-                  picked: _picked,
-                  onTick: (r) => setState(() => _picked.contains(r.id)
-                      ? _picked.remove(r.id)
-                      : _picked.add(r.id)),
-                  onTickAll: _tickAllShown,
-                  onEdit: b.canImport ? _edit : null,
-                  onView: _viewRow,
-                  onPayments: _payments,
-                  onReverse: b.canPost ? _reverse : null,
-                  deleteIsReal: b.canDelete,
-                  onDelete: b.canDelete
-                      ? _deleteRow
-                      : (b.canImport ? _rejectRow : null),
-                );
-    final foot = <Widget>[
-        // View More (owner, 22 Dec): the travellers also open on a
-        // whole new full-screen page where they stand clear, with
-        // the adjust buttons on top. Scrolling here stays as it is.
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            wide(FilledButton.tonalIcon(
-              key: const ValueKey('posting-view-more'),
-              onPressed: () => _viewMore(b),
-              icon: const Icon(Icons.open_in_full, size: 18),
-              label: Text('View More — all ${shown.length} '
-                  'traveller${shown.length == 1 ? '' : 's'} full screen'),
-            )),
-            wide(OutlinedButton.icon(
-              key: const ValueKey('posting-download'),
-              onPressed: shown.isEmpty ? null : _download,
-              icon: const Icon(Icons.download_outlined, size: 18),
-              label: const Text('Download this view'),
-            )),
-          ],
-        ),
-        // On one line where there is room: every line here is a row less
-        // in the list above.
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (b.canPost)
-              TextButton.icon(
-                key: const ValueKey('posting-stuck-rows'),
-                onPressed: _busy ? null : _stuckRows,
-                icon: const Icon(Icons.fact_check_outlined, size: 16),
-                label: const Text('Check stuck rows'),
-              ),
-            if (b.reversals.isNotEmpty)
-              TextButton(
-                key: const ValueKey('posting-reversals'),
-                onPressed: _reversalHistory,
-                child: Text('${b.reversals.length} reversed posting'
-                    '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
-              ),
-            if (b.batches.firstOrNull case final last?)
-              TextButton.icon(
-                key: const ValueKey('posting-history-open'),
-                onPressed: () => showImportHistory(context,
-                    serviceLabel: serviceLabel, batches: b.batches),
-                icon: const Icon(Icons.history, size: 16),
-                label: Text(
-                    'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
-                    '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
-                    '${last.valid} valid, ${last.invalid} failed, '
-                    '${last.duplicates} already imported. '
-                    '${b.batches.length} import'
-                    '${b.batches.length == 1 ? '' : 's'} in the history.',
-                    key: const ValueKey('posting-history')),
-              ),
-          ],
-        ),
-      ];
-    // On a phone the counters, steps, views, search and actions are
-    // taller than the screen: pinned, they overflowed and the rows
-    // had no room at all. There the whole page scrolls and the rows
-    // get a fixed window; on wider screens the header stays pinned
-    // and the rows take what is left, as before.
-    return LayoutBuilder(builder: (context, box) {
-      if (box.maxWidth < 900 || box.maxHeight < 640) {
-        return SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ...head,
-              const SizedBox(height: AppSpace.sm),
-              SizedBox(height: 520, child: table),
-              ...foot,
-            ],
-          ),
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+            ])
+          : Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final c in cards) SizedBox(width: 200, child: c),
+            ]);
+    }
+    final other = others.contains(_view) ? _view : '';
+    final menu = PopupMenuButton<String>(
+      key: const ValueKey('posting-more-views'),
+      tooltip: 'More views',
+      position: PopupMenuPosition.under,
+      onSelected: show,
+      itemBuilder: (_) => [
+        for (final v in others)
+          CheckedPopupMenuItem(
+              key: ValueKey('posting-view-$v'),
+              value: v,
+              checked: _view == v,
+              child: Text(label(v))),
+      ],
+      child: _StepCard(
+          name: 'MORE VIEWS',
+          label: other.isEmpty ? 'More views' : label(other),
+          height: 34,
+          selected: other.isNotEmpty,
+          attention: false,
+          menu: true),
+    );
+    // As wide as their words; each arrow is worth less than a word.
+    final need = [
+      for (final c in cards) stepWidth(c.label),
+      stepWidth(other.isEmpty ? 'More views' : label(other)),
+    ];
+    final free = width - need.fold(0.0, (a, w) => a + w);
+    if (free < 5 * 4) {
+      return Wrap(spacing: 6, runSpacing: 6, children: [...cards, menu]);
+    }
+    return Row(children: [
+      for (final (i, c) in [...cards, menu].indexed) ...[
+        if (i > 0)
+          free >= 5 * 18 && i < cards.length
+              ? Icon(Icons.chevron_right, size: 18, color: cc.textTertiary)
+              : SizedBox(width: math.min(12, free / 5)),
+        c,
+      ],
+    ]);
+  }
+
+  Widget _otherViews(int Function(String) count) => Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          ...head,
-          const SizedBox(height: AppSpace.sm),
-          Expanded(child: table),
-          ...foot,
+          Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
+          for (final v in _views.entries)
+            if (!_steps.any((st) => st.view == v.key))
+              FilterChip(
+                key: ValueKey('posting-view-${v.key}'),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text('${v.value} ${count(v.key)}'),
+                selected: _view == v.key,
+                onSelected: (_) => setState(() => _view = v.key),
+              ),
         ],
       );
-    });
-  }
-}
 
-/// The amber notice over the list: what waits for somebody, and the
-/// buttons that show it, beside the words; on a phone under them.
-class _Notice extends StatelessWidget {
-  const _Notice({super.key, required this.says, required this.buttons});
-  final String says;
-  final List<Widget> buttons;
+  /// View More (owner, 22 Dec): the travellers also open on a whole new
+  /// full-screen page where they stand clear, with the adjust buttons on
+  /// top. Scrolling here stays as it is.
+  Widget _viewMoreButton(PostingBoard b, int shown, {ButtonStyle? style}) =>
+      FilledButton.tonalIcon(
+        key: const ValueKey('posting-view-more'),
+        onPressed: () => _viewMore(b),
+        style: style,
+        icon: const Icon(Icons.open_in_full, size: 18),
+        label: Text('View More — all $shown '
+            'traveller${shown == 1 ? '' : 's'} full screen'),
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < 700;
-    final line = Row(
-        crossAxisAlignment:
-            phone ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+  Widget _downloadButton(bool nothing, {ButtonStyle? style}) =>
+      OutlinedButton.icon(
+        key: const ValueKey('posting-download'),
+        onPressed: nothing ? null : _download,
+        style: style,
+        icon: const Icon(Icons.download_outlined, size: 18),
+        label: const Text('Download this view'),
+      );
+
+  /// What is looked at now and then: the check for stuck rows, what was
+  /// reversed, what was imported.
+  Widget _tools(PostingBoard b, {Widget? download}) => Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Icon(Icons.notifications_active_outlined,
-              size: 20, color: cc.warning),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(says,
-                style: AppType.bodySmall(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w600)),
-          ),
-          if (!phone) ...buttons,
+          if (download != null) ...[
+            download,
+            const SizedBox(width: AppSpace.sm),
+          ],
+          if (b.canPost)
+            TextButton.icon(
+              key: const ValueKey('posting-stuck-rows'),
+              onPressed: _busy ? null : _stuckRows,
+              icon: const Icon(Icons.fact_check_outlined, size: 16),
+              label: const Text('Check stuck rows'),
+            ),
+          if (b.reversals.isNotEmpty)
+            TextButton(
+              key: const ValueKey('posting-reversals'),
+              onPressed: _reversalHistory,
+              child: Text('${b.reversals.length} reversed posting'
+                  '${b.reversals.length == 1 ? '' : 's'}: who, when and why'),
+            ),
+          if (b.batches.firstOrNull case final last?)
+            TextButton.icon(
+              key: const ValueKey('posting-history-open'),
+              onPressed: () => showImportHistory(context,
+                  serviceLabel: kPostingServices[b.service] ?? b.service,
+                  batches: b.batches),
+              icon: const Icon(Icons.history, size: 16),
+              label: Text(
+                  'Last import: ${last.source.isEmpty ? 'file' : last.source}, '
+                  '${dayOf(DateTime.tryParse(last.at))} by ${last.by}: '
+                  '${last.valid} valid, ${last.invalid} failed, '
+                  '${last.duplicates} already imported. '
+                  '${b.batches.length} import'
+                  '${b.batches.length == 1 ? '' : 's'} in the history.',
+                  key: const ValueKey('posting-history')),
+            ),
+        ],
+      );
+
+  Widget _list(PostingBoard b, List<PostingRow> shown) => shown.isEmpty
+      ? Align(
+          alignment: const Alignment(0, -0.6),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Text(
+                b.rows.isEmpty
+                    ? 'Nothing imported yet. Download the template, '
+                        'fill it, then press Import Excel or CSV.'
+                    : 'No rows in this view.',
+                key: const ValueKey('posting-empty')),
+          ))
+      : _Table(
+          board: b,
+          columns: tableColumns(b),
+          rows: shown,
+          picked: _picked,
+          onTick: (r) => setState(() => _picked.contains(r.id)
+              ? _picked.remove(r.id)
+              : _picked.add(r.id)),
+          onTickAll: _tickAllShown,
+          onEdit: b.canImport ? _edit : null,
+          onView: _viewRow,
+          onPayments: _payments,
+          onReverse: b.canPost ? _reverse : null,
+          onInvoice: b.canPost ? _toInvoice : null,
+          locked: _busy,
+          deleteIsReal: b.canDelete,
+          onDelete:
+              b.canDelete ? _deleteRow : (b.canImport ? _rejectRow : null),
+        );
+
+  /// The bar under the list: what is ticked and what to do with it. It
+  /// never scrolls away. On a phone it keeps the ticks and the button that
+  /// posts; the rest opens over them with a press on the ticks.
+  Widget _bar(PostingBoard b, List<PostingRow> shown, {required bool phone}) {
+    final picked = _pickedRows;
+    final total = picked.fold<num>(0, (a, r) => a + r.salePkr);
+    final away = _away(picked, shown);
+    // One above the other: the buttons keep their places beside them.
+    final ticks = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${picked.length} ticked · ${moneyPkr(total)}',
+              key: const ValueKey('posting-picked'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(height: 1.2, fontWeight: FontWeight.w600)),
+          if (away.isNotEmpty)
+            Text(away,
+                key: const ValueKey('posting-picked-away'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _awayStyle.copyWith(height: 1.2)),
         ]);
+    final waiting = _busy
+        ? const Padding(
+            padding: EdgeInsets.symmetric(horizontal: AppSpace.smd),
+            child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        : null;
+    final post = b.canPost
+        ? _stepButton(
+            key: const ValueKey('posting-post'),
+            primary: _view != 'all' && _view != 'unallocated',
+            onPressed: _busy ? null : _post,
+            icon: Icons.point_of_sale_outlined,
+            label: 'Post to account',
+          )
+        : Text('Accounts posts allocated rows.',
+            style: AppType.bodySmall(color: cc.textSecondary));
+    final account = SearchPickerField(
+      key: const ValueKey('posting-agent'),
+      label: 'Agent or customer',
+      hint: 'Choose an account',
+      icon: Icons.business_outlined,
+      value: _agentId,
+      options: _accounts(b),
+      onChanged: (v) => setState(() {
+        _agentId = v;
+        _agent.text = [
+          for (final a in [...b.agents, ...b.customers])
+            if (a.id == v) a.name,
+        ].firstOrNull ?? '';
+      }),
+    );
+    final others = [
+      if (b.canImport) ...[
+        _stepButton(
+          key: const ValueKey('posting-allocate'),
+          primary: _view == 'unallocated',
+          onPressed: _busy ? null : _allocate,
+          icon: Icons.person_add_alt_outlined,
+          label: 'Allocate',
+        ),
+        TextButton(
+          key: const ValueKey('posting-reject'),
+          onPressed: _busy ? null : _reject,
+          style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+          child: const Text('Set aside'),
+        ),
+      ],
+      if (b.canDelete)
+        TextButton.icon(
+          key: const ValueKey('posting-delete-picked'),
+          onPressed: _busy ? null : _deleteRows,
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              foregroundColor: Theme.of(context).colorScheme.error),
+          icon: const Icon(Icons.delete_outline, size: 18),
+          label: const Text('Delete'),
+        ),
+    ];
+    final more = b.canImport || b.canDelete;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      key: const ValueKey('posting-bar'),
       decoration: BoxDecoration(
-        color: cc.mist,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.warning),
-      ),
+          color: cc.surface,
+          border: Border(top: BorderSide(color: cc.lineStrong))),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 4),
       child: phone
-          ? Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              line,
-              Wrap(spacing: AppSpace.sm, children: buttons),
-            ])
-          : line,
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                  if (more && _barOpen) ...[
+                    if (b.canImport) ...[
+                      const SizedBox(height: 6),
+                      account,
+                      const SizedBox(height: 6),
+                    ],
+                    Wrap(spacing: AppSpace.sm, children: others),
+                  ],
+                  Row(children: [
+                    Expanded(
+                      child: InkWell(
+                        key: const ValueKey('posting-bar-more'),
+                        onTap: !more
+                            ? null
+                            : () => setState(() => _barOpen = !_barOpen),
+                        child: SizedBox(
+                          height: 44,
+                          child: Row(children: [
+                            Flexible(child: ticks),
+                            if (more)
+                              Icon(
+                                  _barOpen
+                                      ? Icons.expand_more
+                                      : Icons.expand_less,
+                                  size: 20,
+                                  color: cc.textSecondary),
+                            ?waiting,
+                          ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    b.canPost ? post : Flexible(child: post),
+                  ]),
+                ])
+          : Row(children: [
+              Expanded(
+                child: Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                            color: cc.mist,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm)),
+                        child: ticks,
+                      ),
+                      if (b.canImport) SizedBox(width: 260, child: account),
+                      ...others,
+                    ]),
+              ),
+              ?waiting,
+              const SizedBox(width: AppSpace.sm),
+              post,
+            ]),
     );
   }
 }
@@ -1896,16 +2403,26 @@ List<PostingField> checkColumns(PostingBoard board) =>
         : {...keyFields(board), ...board.fields.take(4)}.take(6).toList();
 
 /// The amber badges of what a sheet said and the import could not take:
-/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests".
-/// The whole sentence stands in the tooltip and in the entry's window.
+/// `Guests "2 adults" not read; fill in later.` is "Not read: Guests", a
+/// second trip on a passport that is there is "Same passport", another
+/// guest under one confirmation number "Same confirmation". The whole
+/// sentence stands in the tooltip and in the entry's window.
 @visibleForTesting
 List<String> noteBadges(List<String> notes) {
   final unread = <String>[], other = <String>[];
   for (final n in notes) {
     final what = RegExp(r'^(.+?) ".*" not read').firstMatch(n)?.group(1);
-    what == null
-        ? other.add(n.split(RegExp(r'[.,;:](\s|$)| \(')).first)
-        : unread.add(what);
+    what != null
+        ? unread.add(what)
+        : other.add(switch (n) {
+            _ when n.startsWith('Same passport as ') ||
+                n.startsWith('This passport is on another row ') =>
+              'Same passport',
+            _ when n.startsWith('Confirmation number ') &&
+                n.contains(' is on another row ') =>
+              'Same confirmation',
+            _ => n.split(RegExp(r'[.,;:](\s|$)| \(')).first,
+          });
   }
   return [
     if (unread.isNotEmpty) 'Not read: ${unread.join(', ')}',
@@ -1913,9 +2430,9 @@ List<String> noteBadges(List<String> notes) {
   ];
 }
 
-typedef _Width = ({double room, double whole, double least});
+typedef _Width = ({double room, double whole});
 
-class _Table extends StatelessWidget {
+class _Table extends StatefulWidget {
   const _Table({
     required this.board,
     required this.columns,
@@ -1928,9 +2445,15 @@ class _Table extends StatelessWidget {
     required this.onView,
     required this.onPayments,
     required this.onReverse,
+    this.onInvoice,
     required this.onDelete,
     this.deleteIsReal = false,
+    this.locked = false,
   });
+
+  /// An answer is awaited: the buttons of the rows wait for it too. A row
+  /// can be ticked meanwhile.
+  final bool locked;
 
   /// True when [onDelete] removes the row for good (the CEO); false
   /// when it only sets the row aside as Rejected, so the icon and its
@@ -1953,7 +2476,25 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow) onView;
   final void Function(PostingRow) onPayments;
   final void Function(PostingRow)? onReverse;
+
+  /// Opens the invoice of a row that was added on it, in place of
+  /// [onReverse].
+  final void Function(PostingRow)? onInvoice;
   final void Function(PostingRow)? onDelete;
+
+  @override
+  State<_Table> createState() => _TableState();
+}
+
+class _TableState extends State<_Table> {
+  /// How far the table is swiped to the side.
+  final _across = ScrollController();
+
+  @override
+  void dispose() {
+    _across.dispose();
+    super.dispose();
+  }
 
   /// What stays free on each side of a cell.
   static const _side = 6.0;
@@ -1992,15 +2533,15 @@ class _Table extends StatelessWidget {
     return best;
   }
 
-  /// How a column of names is drawn: its width when there is room, the
-  /// width every name is read whole at on two lines, and the least it
-  /// gives way to. [of] says the name of a row.
+  /// How a column of names is drawn: its width when there is room, and the
+  /// width every name is read whole at on two lines. [of] says the name of
+  /// a row.
   _Width _names(String label, bool phone, String Function(PostingRow) of) {
     // The few that need the most room by their letters, then measured. Of
     // every row, shown or not: the columns stand still while somebody
     // searches.
     final longest = <(int, String)>[];
-    for (final r in board.rows) {
+    for (final r in widget.board.rows) {
       final v = of(r), n = _halves(v);
       if (longest.length == 6 && n <= longest.last.$1 ||
           longest.contains((n, v))) {
@@ -2011,35 +2552,40 @@ class _Table extends StatelessWidget {
         ..add((n, v))
         ..sort((a, b) => b.$1.compareTo(a.$1));
     }
-    final least =
-        math.max(phone ? 132.0 : 88.0, _fits(label, head: true, lines: 2));
-    var whole = least;
+    var whole =
+        math.max(phone ? 132.0 : 60.0, _fits(label, head: true, lines: 2));
     for (final (_, v) in longest) {
       // A little over: another name of as many letters can be wider.
       whole = math.max(whole, math.min(220, _fits(v, lines: 2) + 4));
     }
-    return (room: math.max(150, whole), whole: whole, least: least);
+    return (room: math.max(150, whole), whole: whole);
   }
 
   /// The same for a fact: a date and a count stand on one line.
   _Width _widthOf(PostingField f, bool phone) {
-    if (f.type == 'date') return (room: 120, whole: 95, least: 95);
+    if (f.type == 'date') return (room: 120, whole: 95);
     if (f.type != 'int') return _names(f.label, phone, (r) => r.shown(f.key));
     final w = math.max(
         phone ? 92.0 : 60.0, _fits(f.label, head: true, lines: 2));
-    return (room: math.max(92, w), whole: w, least: w);
+    return (room: math.max(92, w), whole: w);
   }
 
   @override
   Widget build(BuildContext context) {
-    final cols = columns;
+    final _Table(
+      :board, :fullPage, :rows, :picked, :locked, :deleteIsReal, //
+      :onTick, :onTickAll, :onEdit, :onView, :onPayments, :onReverse, //
+      :onInvoice, :onDelete,
+    ) = widget;
+    final cols = widget.columns;
     final ownNights = cols.any((f) => f.key == 'nights');
     // The table fits the screen it is on (owner, 22 Dec: View More
     // was stuck, spaces everywhere, not the whole screen). Columns
-    // keep their full widths on a wide screen, share out extra room
-    // to Status/Reason, and shrink together on a narrow one down to
-    // readable minimums — only below those does it scroll sideways,
-    // and then a mouse drag swipes it too, not just the wheel.
+    // keep their full widths on a wide screen and share out extra room
+    // to Status/Reason. On a narrow one they are as wide as it takes to
+    // read a name and a passport number whole; what has no room then is
+    // swiped, with the mouse too, under the buttons of the rows, which
+    // stay at the right edge.
     return LayoutBuilder(builder: (context, box) {
       final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
       // A phone shows a few columns at a time, whatever their widths: a
@@ -2055,29 +2601,34 @@ class _Table extends StatelessWidget {
           41.0, board.rows.any((r) => r.line > 999) ? _fits('4444') : 0.0);
       final most = board.rows
           .fold<num>(0, (most, r) => math.max(most, r.salePkr));
-      final sale = math.max(
-          74.0, _fits(money(most).replaceAll(RegExp(r'\d'), '4')));
+      final sale = math.max(_fits('Sale (PKR)', head: true, lines: 2),
+          _fits(money(most).replaceAll(RegExp(r'\d'), '4')));
       // What is posted has no reason why not, and more to its status.
       final done = rows.isNotEmpty && rows.every((r) => r.posted);
+      // Where nothing on show is posted there is no number of an invoice.
+      final ref = rows.any((r) => r.posted)
+          ? 100.0
+          : _fits('Posting reference', head: true, lines: 2);
+      // Three buttons, and the line that sets them off. On a phone each is
+      // a finger wide, as the tick is: the eye and the bin are neighbours.
+      final edge = phone ? 44.0 : 32.0, buttons = 3 * edge + 1;
+      final tick = phone ? 44.0 : 40.0;
       double sum(Iterable<double> all) => all.fold(0.0, (a, b) => a + b);
       // The least of the columns after the names: a reason is read whole
       // there, and of the status "Not allocated".
       List<double> least({required double status}) => [
-            sale, done ? 86 : 168, status, 100, 108,
+            sale, done ? 86 : 168, status, ref, buttons,
           ];
-      // Long names give way before the table runs off a laptop's screen.
-      final spare = sum([for (final n in names) n.whole - n.least]);
-      final off = 44 + line + sum([for (final n in names) n.whole]) +
+      final off = tick + line + sum([for (final n in names) n.whole]) +
           sum(least(status: done ? 203 : 133)) + 5 - avail;
-      final give = !phone && off > 0 && off <= spare ? off / spare : 0.0;
       // A page of its own that has to be swiped all the same shows every
-      // status whole. Beside the menu each step to the pencil counts.
+      // status whole. Beside the menu each step counts.
       const everyStatus = 229.0;
-      final swiped = fullPage && off > spare;
+      final swiped = fullPage && off > 0;
       // tick, row, fields…, agent, sale, reason, status, ref, actions
       final w = <double>[
-        44, line,
-        for (final n in names) n.whole - (n.whole - n.least) * give,
+        tick, line,
+        for (final n in names) n.whole,
         ...least(
             status: phone
                 ? 170
@@ -2094,7 +2645,7 @@ class _Table extends StatelessWidget {
         // Then what each column likes to have, and the rest to the badges.
         final likes = <double>[
           44, 48, for (final n in names) n.room, 100, done ? 120 : 260,
-          done ? 360 : 240, 180, 144,
+          done ? 360 : 240, 180, buttons,
         ];
         final wish = [
           for (final (i, l) in likes.indexed) math.max(0.0, l - w[i]),
@@ -2115,6 +2666,46 @@ class _Table extends StatelessWidget {
       final wRef = w[6 + cols.length];
       final wActions = w[7 + cols.length];
       final width = sum(w) + 5;
+    // The buttons of a row, at the right edge of a laptop's list wherever
+    // it is swiped to. A phone has no room for them beside a name.
+    Widget fixed(Color ground, [Widget? child]) => phone
+        ? SizedBox(width: wActions, child: child)
+        : ListenableBuilder(
+            listenable: _across,
+            builder: (_, child) => Transform.translate(
+                offset: Offset(
+                    math.min(
+                        0,
+                        avail - width +
+                            (_across.hasClients ? _across.offset : 0)),
+                    0),
+                child: child),
+            child: Material(
+              color: width > avail ? ground : Colors.transparent,
+              child: Container(
+                  width: wActions,
+                  height: double.infinity,
+                  decoration: width > avail
+                      ? BoxDecoration(
+                          border: Border(left: BorderSide(color: cc.line)))
+                      : null,
+                  child: child),
+            ),
+          );
+    final paper = Theme.of(context).scaffoldBackgroundColor;
+    Widget button(String key, String tip, IconData icon,
+            VoidCallback? onPressed, {Color? color}) =>
+        IconButton(
+            key: ValueKey(key),
+            style: IconButton.styleFrom(
+                minimumSize: Size(edge, phone ? edge : 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(
+                width: edge, height: phone ? edge : 36),
+            tooltip: tip,
+            icon: Icon(icon, size: 18, color: color),
+            onPressed: onPressed);
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -2157,6 +2748,8 @@ class _Table extends StatelessWidget {
     // ones too, so the top tick is never dead in the Failed view and
     // marks all (owner, 22 Dec); same rule as _tickAllShown.
     final open = rows.where((r) => !r.posted).toList();
+    VoidCallback? press(void Function(PostingRow) what, PostingRow r) =>
+        locked ? null : () => what(r);
     return ScrollConfiguration(
       // A mouse drag swipes the table too (owner, 22 Dec: swipe
       // did not work); the wheel and touch already did.
@@ -2167,13 +2760,16 @@ class _Table extends StatelessWidget {
         PointerDeviceKind.stylus,
       }),
       child: Scrollbar(
+      controller: _across,
       child: SingleChildScrollView(
+        controller: _across,
         scrollDirection: Axis.horizontal,
         child: SizedBox(
           width: width,
           child: Column(children: [
             Container(
-              height: 40,
+              // The top tick is as high as a finger, and its line under it.
+              height: phone ? 45 : 40,
               decoration: BoxDecoration(
                   color: cc.mist,
                   border: Border(bottom: BorderSide(color: cc.lineStrong))),
@@ -2198,7 +2794,7 @@ class _Table extends StatelessWidget {
                 cell(wReason, txt('Reason for not posting', head: true)),
                 cell(wStatus, txt('Status', head: true)),
                 cell(wRef, txt('Posting reference', head: true)),
-                SizedBox(width: wActions),
+                fixed(cc.mist),
               ]),
             ),
             Expanded(
@@ -2213,7 +2809,7 @@ class _Table extends StatelessWidget {
                   final notes = r.openNotes(board.fields);
                   return InkWell(
                     key: ValueKey('posting-row-${r.id}'),
-                    onTap: r.posted ? () => onView(r) : () => onTick(r),
+                    onTap: r.posted ? press(onView, r) : () => onTick(r),
                     child: Container(
                       decoration: BoxDecoration(
                           color: on ? cc.ink50 : null,
@@ -2331,70 +2927,58 @@ class _Table extends StatelessWidget {
                                         'Paid ${moneyPkr(r.paidPkr)}.',
                                     child: txt(r.invoice, lines: 2))
                                 : txt('—')),
-                        SizedBox(
-                          width: wActions,
-                          child: Row(children: [
-                            IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                key: ValueKey('posting-view-${r.id}'),
-                                tooltip: 'View entry',
-                                icon: const Icon(Icons.visibility_outlined,
-                                    size: 18),
-                                onPressed: () => onView(r)),
-                            if (r.posted) ...[
-                              IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                  key: ValueKey('posting-pay-${r.id}'),
-                                  tooltip: 'Payments on ${r.invoice}',
-                                  icon: const Icon(Icons.payments_outlined,
-                                      size: 18),
-                                  onPressed: () => onPayments(r)),
-                              if (onReverse != null && r.paidPkr == 0)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey(
-                                        'posting-reverse-${r.id}'),
-                                    tooltip:
-                                        'Reverse posting ${r.invoice}',
-                                    icon:
-                                        const Icon(Icons.undo, size: 18),
-                                    onPressed: () => onReverse!(r)),
-                            ] else ...[
-                              if (onEdit != null)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey('posting-edit-${r.id}'),
-                                    tooltip: 'Edit this row',
-                                    icon: const Icon(Icons.edit_outlined,
-                                        size: 18),
-                                    onPressed: () => onEdit!(r)),
-                              if (onDelete != null)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey('posting-delete-${r.id}'),
-                                    tooltip: deleteIsReal
-                                        ? 'Delete this row'
-                                        : 'Set aside as Rejected '
-                                            '(nothing is deleted)',
-                                    icon: Icon(
-                                        deleteIsReal
-                                            ? Icons.delete_outline
-                                            : Icons.block,
-                                        size: 18,
-                                        color: deleteIsReal
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .error
-                                            : null),
-                                    onPressed: () => onDelete!(r)),
-                            ],
-                          ]),
-                        ),
+                        fixed(
+                            on ? cc.ink50 : paper,
+                            Row(children: [
+                              button('posting-view-${r.id}', 'View entry',
+                                  Icons.visibility_outlined, press(onView, r)),
+                              if (r.posted) ...[
+                                button(
+                                    'posting-pay-${r.id}',
+                                    'Payments on ${r.invoice}',
+                                    Icons.payments_outlined,
+                                    press(onPayments, r)),
+                                if (r.viaInvoice) ...[
+                                  if (onInvoice != null)
+                                    button(
+                                        'posting-invoice-${r.id}',
+                                        'Open invoice ${r.invoice}',
+                                        Icons.receipt_long_outlined,
+                                        press(onInvoice, r)),
+                                ] else if (onReverse != null)
+                                  r.paidPkr == 0
+                                      ? button(
+                                          'posting-reverse-${r.id}',
+                                          'Reverse posting ${r.invoice}',
+                                          Icons.undo,
+                                          press(onReverse, r))
+                                      : button(
+                                          'posting-reverse-${r.id}',
+                                          'Money was received on this '
+                                              'invoice: reverse the receipt '
+                                              'first',
+                                          Icons.undo,
+                                          null),
+                              ] else ...[
+                                if (onEdit != null)
+                                  button('posting-edit-${r.id}', 'Edit this row',
+                                      Icons.edit_outlined, press(onEdit, r)),
+                                if (onDelete != null)
+                                  button(
+                                      'posting-delete-${r.id}',
+                                      deleteIsReal
+                                          ? 'Delete this row'
+                                          : 'Set aside as Rejected '
+                                              '(nothing is deleted)',
+                                      deleteIsReal
+                                          ? Icons.delete_outline
+                                          : Icons.block,
+                                      press(onDelete, r),
+                                      color: deleteIsReal
+                                          ? Theme.of(context).colorScheme.error
+                                          : null),
+                              ],
+                            ])),
                       ]),
                     ),
                   );
@@ -2514,6 +3098,174 @@ class _TwoLines extends MultiChildLayoutDelegate {
   bool shouldRelayout(_TwoLines old) => old.count != count;
 }
 
+/// Shows the invoice [number] as Invoices & Receipts has it, and hands
+/// back what [show] does; null when it is not to be found there.
+Future<T?> _withInvoice<T>(WidgetRef ref, String number,
+    Future<T> Function(InvoiceDoc doc) show) async {
+  // Nothing on this screen shows the invoices or the ledger, and a
+  // list nobody listens to does not load: its reader waits for ever.
+  // Invoices & Receipts has both open under its editor.
+  final lists = [
+    ref.listenManual(invoicesProvider, (_, _) {}),
+    ref.listenManual(finTxnsProvider, (_, _) {}),
+  ];
+  try {
+    final doc = (await ref.read(invoicesProvider.future))
+        .where((d) => d.number == number)
+        .firstOrNull;
+    return doc == null ? null : await show(doc);
+  } finally {
+    for (final l in lists) {
+      l.close();
+    }
+  }
+}
+
+/// Why the invoice [number] is not on show, in words.
+String _invoiceNotRead(Object e, String number) =>
+    '$e'.contains('permission-denied')
+        ? 'Your login may not open invoice $number. Ask Accounts.'
+        : 'Invoice $number could not be read. Check your connection and try '
+            'again.';
+
+/// Opens invoice [number] in its editor the way Invoices & Receipts does:
+/// true when it was saved there, null when it is not to be found.
+Future<bool?> _invoiceEditor(
+        BuildContext context, WidgetRef ref, String number) =>
+    _withInvoice(ref, number, (doc) async {
+      var saved = false;
+      if (!context.mounted) return saved;
+      await showInvoiceEditor(context, ProviderScope.containerOf(context),
+          existing: doc,
+          partyType: doc.partyType,
+          onSaved: (_) async => saved = true);
+      return saved;
+    });
+
+/// "Reverse posting?": what goes out with it and what stays, with the
+/// sums the list knows, and the reason. Gives the reason back.
+class _ReverseDialog extends StatefulWidget {
+  const _ReverseDialog({required this.rows, required this.costs});
+
+  /// Every row of the invoice.
+  final List<PostingRow> rows;
+
+  /// Opens the invoice's Costs and vendors; null when it has no such
+  /// invoice.
+  final Future<bool?> Function(BuildContext context) costs;
+
+  @override
+  State<_ReverseDialog> createState() => _ReverseDialogState();
+}
+
+class _ReverseDialogState extends State<_ReverseDialog> {
+  final _reason = TextEditingController();
+  bool _notFound = false;
+  String get _why => _reason.text.trim();
+  bool get _ready => _why.length >= 4;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  /// "Taken out with it: 2 vendor bills, PKR 240,000 (…)."; '' when the
+  /// posting raised none.
+  String get _bills {
+    final bills = <String>{}, owed = <String, num>{};
+    for (final r in widget.rows) {
+      if (r.costBill.isEmpty) continue;
+      bills.add(r.costBill);
+      owed.update(r.costVendor, (a) => a + r.costPkr,
+          ifAbsent: () => r.costPkr);
+    }
+    if (bills.isEmpty) return '';
+    final one = owed.length == 1;
+    return 'Taken out with it: ${bills.length} vendor '
+        'bill${bills.length == 1 ? '' : 's'}, '
+        '${moneyPkr(owed.values.fold<num>(0, (a, v) => a + v))} (${[
+      for (final e in owed.entries)
+        one ? e.key : '${e.key} ${moneyPkr(e.value)}',
+    ].join(', ')}).';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows, first = rows.first;
+    final total = rows.fold<num>(0, (a, r) => a + r.salePkr);
+    final small = AppType.bodySmall(color: cc.textPrimary);
+    Widget says(String key, String words, [TextStyle? style]) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(words, key: ValueKey(key), style: style ?? small));
+    return AlertDialog(
+      title: Text('Reverse posting ${first.invoice}?'),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  '${rows.length} row${rows.length == 1 ? '' : 's'}, '
+                  '${moneyPkr(total)}, ${first.agentName}. The invoice '
+                  'is cancelled, its sale leaves the agent\'s '
+                  'account, and the rows go back to Allocated so '
+                  'they can be corrected and posted again. Nothing '
+                  'is deleted.',
+                  key: const ValueKey('posting-reverse-summary')),
+              if (_bills.isNotEmpty)
+                says('posting-reverse-bills', _bills,
+                    small.copyWith(fontWeight: FontWeight.w700)),
+              says(
+                  'posting-reverse-stays',
+                  'Not taken out: a cost entered on this invoice in Costs '
+                      'and vendors. It stays on the vendor\'s account. If '
+                      'it is not owed any more, take it out there first.'),
+              TextButton.icon(
+                key: const ValueKey('posting-reverse-costs'),
+                onPressed: () async {
+                  final found = await widget.costs(context);
+                  if (mounted) setState(() => _notFound = found == null);
+                },
+                icon: const Icon(Icons.price_change_outlined, size: 16),
+                label: const Text('Costs and vendors'),
+              ),
+              if (_notFound)
+                Text('Invoice ${first.invoice} was not found.',
+                    style: AppType.bodySmall(color: cc.error)),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('posting-reverse-reason'),
+                controller: _reason,
+                autofocus: true,
+                decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Reason *',
+                    helperText:
+                        _ready ? null : 'Write the reason (4 letters or more)'),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) =>
+                    _ready ? Navigator.pop(context, _why) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+            key: const ValueKey('posting-reverse-confirm'),
+            onPressed: _ready ? () => Navigator.pop(context, _why) : null,
+            child: const Text('Reverse posting')),
+      ],
+    );
+  }
+}
+
 /// What a save in an entry's window did: the words for it ('' when the
 /// window showed them itself), and the entry as it is now, to show
 /// until the list is read again.
@@ -2613,12 +3365,37 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
 
   bool get _visa => widget.board.service == 'visa';
   bool get _canEdit => r.posted
-      ? widget.board.canPost || _datesOnly
+      ? widget.board.canPost && !r.viaInvoice || _datesOnly
       : widget.board.canImport;
 
-  /// A posted visa on a desk that may set its dates and no more.
+  /// A posted visa of which only the dates are changed here: on a desk
+  /// that may set them and no more, and for everybody when it was added on
+  /// its invoice.
   bool get _datesOnly =>
-      r.posted && _visa && !widget.board.canPost && widget.board.canSetDates;
+      r.posted &&
+      _visa &&
+      (r.viaInvoice || !widget.board.canPost) &&
+      (widget.board.canPost || widget.board.canSetDates);
+
+  /// Why its invoice did not open; '' when it did.
+  String _noInvoice = '';
+
+  /// All that a save of a posted entry does is open to read.
+  bool _moreSaid = false;
+
+  /// The invoice this entry was added on. Saved there, the list behind is
+  /// read again.
+  Future<void> _toInvoice() async {
+    var said = '';
+    try {
+      final saved = await _invoiceEditor(context, ref, r.invoice);
+      if (saved == true && mounted) Navigator.pop(context, _Saved('', r));
+      if (saved == null) said = 'Invoice ${r.invoice} was not found.';
+    } catch (e) {
+      said = _invoiceNotRead(e, r.invoice);
+    }
+    if (mounted) setState(() => _noInvoice = said);
+  }
 
   /// Saving posts the entry too: it has an account, it was not set
   /// aside, and this login may post.
@@ -2781,7 +3558,10 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   }
 
   /// [post] false is Save only: nothing is posted.
-  Future<void> _save({bool post = true}) async {
+  /// [different]: the same once more, and it is a booking of its own.
+  Future<void> _save({bool post = true, bool different = false}) async {
+    _others = different ? {..._others, ..._twins} : const {};
+    _posting = post;
     final wrong = _priceProblem.isNotEmpty
         ? _priceProblem
         : _datesChanged
@@ -2789,6 +3569,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             : null;
     setState(() {
       _error = wrong ?? '';
+      _twins = const [];
       _saving = wrong == null;
     });
     if (wrong != null) return;
@@ -2801,7 +3582,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _sale?.askWhy();
         _paid?.askWhy();
       }
-      _error = e.message;
+      _error = _refusal(e);
+      _twins = e.twins;
       _behind = true;
     } on VisaTravelFailure catch (e) {
       _error = e.message;
@@ -2851,7 +3633,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       return null;
     }
     final paid = newCost && _vendorId.isNotEmpty ? _paid : null;
-    final done = await widget.api.editPostedPriced(r.id,
+    final done = await _api.editPostedPriced(r.id,
         agentId: moved ? _agentId : '',
         // Both dates always, with what was shown: the server then knows
         // which one, if any, was changed here.
@@ -2912,6 +3694,15 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             )));
   }
 
+  /// The bookings this one looks the same as, after a save was refused
+  /// for it; and those of which a person said here that they are others.
+  List<String> _twins = const [];
+  Set<String> _others = const {};
+  bool _posting = true;
+
+  /// The server, with what was said about the twins.
+  ServicePostingApi get _api => widget.api.withAnswers(different: _others);
+
   /// Out of Edit. What was typed stays in its box, except an amount that
   /// could not be worked out: it is as it was saved again.
   void _backToView() => setState(() {
@@ -2950,7 +3741,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         newPrice ||
         newWords ||
         r.failed) {
-      final errors = await widget.api.updatePriced(
+      final errors = await _api.updatePriced(
           r.id, {...typed, if (_datesChanged) ..._dateFields},
           travelSeen: _datesChanged ? _seen : null,
           pricedAt: newPrice ? (fx: price) : null,
@@ -2967,6 +3758,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           description: words,
           pricing: (sum: _sale?.after(r.pricing)),
           state: failed ? 'failed' : 'imported',
+          errors: errors,
           agentId: failed ? '' : null,
           agentName: failed ? '' : null));
       _sale?.nowSaved(SavedPrice.rateOf(r), HotelStay.of(r.fields));
@@ -3089,6 +3881,43 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
             style: AppType.eyebrow(color: cc.textTertiary)),
       );
 
+  /// One side of a correction: the account with its amount and invoice, or
+  /// that it was Unposted.
+  static String _stood(String agent, num pkr, String invoice) =>
+      invoice.isEmpty
+          ? 'Unposted, ${agent.isEmpty ? 'no account' : agent}'
+          : '$agent ${moneyPkr(pkr)} ($invoice)';
+
+  /// Why the entry failed its checks, or why its last posting did. The
+  /// first thing to read, in the view and in Edit.
+  List<Widget> _whyFailed() {
+    final why = [
+      ...r.errors,
+      if (r.postError.isNotEmpty) 'Not posted: ${r.postError}',
+    ];
+    return [
+      if (why.isNotEmpty && !r.posted)
+        Container(
+          key: const ValueKey('posting-entry-failed'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+              color: cc.error.withValues(alpha: cc.dark ? 0.16 : 0.08),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(color: cc.error)),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final w in why)
+                  Text(w,
+                      style: AppType.bodySmall(color: cc.error)
+                          .copyWith(fontWeight: FontWeight.w700)),
+              ]),
+        ),
+    ];
+  }
+
   /// Why nothing here posts an entry that was set aside.
   Widget _asideNote([String more = '']) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -3099,14 +3928,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
 
   /// Why the last save did not go through. Above the buttons and never
   /// scrolled away: the box it speaks of may be far down the form.
-  Widget _errorLine() => ConstrainedBox(
+  Widget _errorLine(String said) => ConstrainedBox(
         constraints: BoxConstraints(
             maxHeight: (MediaQuery.sizeOf(context).height -
                     MediaQuery.viewInsetsOf(context).bottom) /
                 4),
         child: SingleChildScrollView(
           padding: const EdgeInsets.only(top: 10),
-          child: Text(_error,
+          child: Text(said,
               key: const ValueKey('posting-entry-error'),
               style: AppType.bodySmall(color: cc.error)),
         ),
@@ -3173,6 +4002,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   List<Widget> _viewBody() {
     final b = widget.board;
     return [
+      ..._whyFailed(),
       if (_aside) _asideNote(),
       if (r.linkCheck.isNotEmpty) _sameNameNote(),
       Wrap(spacing: 6, runSpacing: 6, children: [
@@ -3187,7 +4017,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       _section('TRAVELLER'),
       for (final f in _boxes)
         if (f.key != 'salePkr') ...[
-          _detail(f.label, _textOf(f)),
+          _detail(
+              f.label,
+              switch (r.unread[f.key]) {
+                final said? => 'Not read: the sheet says "$said"',
+                _ => _textOf(f),
+              }),
           if (_stays && f.key == 'checkOut') _detail('Nights', _nights),
         ],
       if (_visa) ...[
@@ -3220,6 +4055,15 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _detail('Description', r.description),
       if (r.posted) ...[
         _section('POSTING'),
+        if (r.viaInvoice)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+                'Added on the invoice itself. Its account, rate and details '
+                'are changed there.',
+                key: const ValueKey('posting-entry-via-invoice'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
         _detail('Invoice', r.invoice),
         if (r.description.isNotEmpty)
           _detail('Description', r.description),
@@ -3240,9 +4084,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         for (final e in r.edits)
           _detail(
               '${e.by} · ${momentOfRaw(e.at)}',
-              '${e.fromAgent} ${moneyPkr(e.fromAmountPkr)} '
-                  '(${e.fromInvoice}) to ${e.toAgent} '
-                  '${moneyPkr(e.toAmountPkr)} (${e.toInvoice})'
+              '${_stood(e.fromAgent, e.fromAmountPkr, e.fromInvoice)} to '
+                  '${_stood(e.toAgent, e.toAmountPkr, e.toInvoice)}'
                   '${e.changed.isEmpty ? '' : ' · changed ${e.changed.join(', ')}'}'
                   '${e.reason.isEmpty ? '' : ' · ${e.reason}'}'),
       ],
@@ -3252,7 +4095,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           _detail('${x.by} · ${momentOfRaw(x.at)}',
               '${x.invoice} reversed: ${x.reason}'),
       ],
-      if (r.posted && !_canEdit)
+      if (r.history.isNotEmpty) ...[
+        _section('HISTORY'),
+        for (final h in r.history)
+          _detail('${h.by} · ${momentOfRaw(h.at)}', h.words),
+      ],
+      if (r.posted && !_canEdit && !(r.viaInvoice && b.canPost))
         Padding(
           padding: const EdgeInsets.only(top: 14),
           child: Text(
@@ -3294,6 +4142,44 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         const SizedBox(height: 10),
       ];
 
+  /// What a save of a posted entry does. The rest of it is for whoever
+  /// wants to know: Edit is opened many times a day.
+  List<Widget> _savingMeans() {
+    final style = AppType.bodySmall(color: cc.textSecondary);
+    return [
+      Text(
+          'This entry is posted. What you save here also changes its invoice '
+          'and the ledger.',
+          key: const ValueKey('posting-entry-posted-note'),
+          style: style),
+      if (_moreSaid)
+        for (final s in [
+          'Another account: the entry leaves ${r.agentName} at once.',
+          'Another rate: the invoice, the statement and the balance take the '
+              'new amount.',
+          'Another vendor cost: the old vendor bill is cancelled and a new '
+              'one is raised under the invoice\'s next cost number, in the '
+              'currency you enter. A vendor bill that is paid, or dated in a '
+              'closed month, is never changed here.',
+          'Nothing is entered twice, and every correction is kept in the '
+              'history of the entry.',
+        ])
+          Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(s, style: style)),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+            key: const ValueKey('posting-entry-posted-more'),
+            onPressed: () => setState(() => _moreSaid = !_moreSaid),
+            style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(44, 44)),
+            child: Text(_moreSaid ? 'Less' : 'More')),
+      ),
+    ];
+  }
+
   List<Widget> _editBody() {
     final b = widget.board;
     final accounts = [...b.agents, ...b.customers];
@@ -3303,8 +4189,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
               'The travelling dates can be changed here. The account, the '
-              'rate and the other details of a posted entry are changed '
-              'by Accounts.',
+              'rate and the other details '
+              '${r.viaInvoice ? 'are changed on invoice ${r.invoice}.' : 'of a '
+                  'posted entry are changed by Accounts.'}',
               key: const ValueKey('posting-entry-dates-only'),
               style: AppType.bodySmall(color: cc.textSecondary)),
         ),
@@ -3312,25 +4199,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       ];
     }
     return [
+      ..._whyFailed(),
       if (_aside)
         _asideNote(' Saving takes it back into the Unposted list and does '
             'not post it.'),
       if (r.linkCheck.isNotEmpty) _sameNameNote(),
-      if (r.posted)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-              'Saving moves the invoice and ledger with this entry. '
-              'Move it to another account and it leaves '
-              '${r.agentName} at once; change the rate and the invoice, '
-              'statement and balance take the new amount. A changed '
-              'vendor cost voids the old vendor bill and raises a new '
-              'one under the invoice\'s next cost number, in the currency '
-              'you enter. A vendor bill that is paid, or dated in a closed '
-              'month, is never changed here. Nothing is duplicated, and '
-              'the correction is kept in the entry\'s history.',
-              style: AppType.bodySmall(color: cc.textSecondary)),
-        ),
+      if (r.posted) ..._savingMeans(),
       SearchPickerField(
         key: const ValueKey('posting-entry-agent'),
         label: 'Agent / customer account',
@@ -3375,6 +4249,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                       id: 'posting-entry',
                       fields: b.fields,
                       boxes: _c,
+                      unread: r.unread,
                       onChanged: (stay) => setState(() {
                             sale.stay = stay;
                             _paid?.stay = stay;
@@ -3409,8 +4284,14 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                   : TextInputType.text,
               decoration: InputDecoration(
                   isDense: true,
+                  errorText: StayFactsBoxes.unreadWords(
+                      r.unread[f.key], _c[f.key]!.text),
+                  errorMaxLines: 4,
                   labelText:
                       '${f.label}${f.required ? ' *' : ''}${f.type == 'date' ? ' (year-month-day)' : ''}'),
+              onChanged: r.unread.containsKey(f.key)
+                  ? (_) => setState(() {})
+                  : null,
             ),
           ),
       ],
@@ -3496,6 +4377,13 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       TextButton(
           onPressed: _saving ? null : () => Navigator.maybePop(context),
           child: const Text('Close')),
+      if (_editing && _twins.isNotEmpty)
+        TextButton(
+            key: const ValueKey('posting-entry-different'),
+            onPressed: _saving
+                ? null
+                : () => _save(post: _posting, different: true),
+            child: const Text(_anotherBooking)),
       if (_editing && _posts)
         TextButton(
             key: const ValueKey('posting-entry-save-only'),
@@ -3546,7 +4434,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                         children: _editing ? _editBody() : _viewBody()),
                   ),
                 ),
-                if (_editing && _error.isNotEmpty) _errorLine(),
+                if ((_editing ? _error : _noInvoice) case final said
+                    when said.isNotEmpty)
+                  _errorLine(said),
               ]),
         ),
         actions: [
@@ -3565,12 +4455,18 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
                 ])
           else ...[
             ...aside,
+            if (!_editing && r.viaInvoice && widget.board.canPost)
+              FilledButton.icon(
+                  key: const ValueKey('posting-entry-invoice'),
+                  onPressed: _toInvoice,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                  label: const Text('Open invoice')),
             if (!_editing && _canEdit)
               FilledButton.icon(
                   key: const ValueKey('posting-entry-edit'),
                   onPressed: _toEdit,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit')),
+                  label: Text(r.viaInvoice ? 'Edit travel dates' : 'Edit')),
             ?save,
           ],
         ],
@@ -4106,6 +5002,12 @@ class _MissingDatesDialogState
                         '${_maySetDates ? ' — choose the dates once and Apply '
                             'to all, or click one traveller to set only '
                             'theirs.' : ''}'
+                    : !_maySetDates
+                        ? _account.isNotEmpty
+                            ? '$account — open an invoice to see its '
+                                'travellers.'
+                            : 'Open a travel agent, then an invoice, to see '
+                                'its travellers.'
                     : _account.isNotEmpty
                         ? '$account — open an invoice to add dates for all '
                             'its travellers at once.'
@@ -4383,8 +5285,9 @@ class _ManualCheckDialogState
   static String _titleOf(StuckLine l) =>
       l.title.isEmpty ? 'A line without a title' : l.title;
 
-  static String _billOf(StuckRow r) => 'vendor bill ${r.bill}, '
-      '${moneyPkr(r.billPkr)}${r.vendorName.isEmpty ? '' : ' (${r.vendorName})'}';
+  static String _billOf(StuckRow r) => 'vendor bill ${r.bill} of '
+      '${moneyPkr(r.billPkr)}'
+      '${r.vendorName.isEmpty ? '' : ' for ${r.vendorName}'}';
 
   /// Which line of the invoice is this traveller's: a [StuckLine], a
   /// [_NoLine], or null when it was not answered. [back]: asked before he
@@ -4448,13 +5351,15 @@ class _ManualCheckDialogState
                       children: [
                         Text(
                             back
-                                ? '${r.invoice} still charges $account for '
-                                    '${one ? 'this line' : 'these lines'} '
-                                    'nobody else is matched to:'
-                                : 'Nobody else is matched to '
+                                ? '${one ? 'This line is' : 'These lines are'} '
+                                    'still on the invoice, charged to '
+                                    '$account, and no entry is matched to '
+                                    '${one ? 'it' : 'them'}:'
+                                : 'No entry is matched to '
                                     '${one ? 'this line' : 'these lines'}. '
-                                    'The entry takes the amount of its line, '
-                                    'and can be corrected after that.',
+                                    'The entry will get the amount of '
+                                    '${one ? 'this line' : 'the line you choose'}. '
+                                    'You can correct it afterwards.',
                             key: const ValueKey('manual-line-text'),
                             style: AppType.body(color: cc.textPrimary)),
                         for (final l in r.openLines) line(context, l),
@@ -4466,8 +5371,8 @@ class _ManualCheckDialogState
                               'charged twice: say which line is his and change '
                               'the account in the entry, or take the line off '
                               'the invoice.'
-                              '${r.bill.isEmpty ? '' : ' Back to Unposted, '
-                                  '${_billOf(r)}, is voided.'}',
+                              '${r.bill.isEmpty ? '' : ' If you put it '
+                                  'back, ${_billOf(r)} is cancelled.'}',
                               key: const ValueKey('manual-back-text'),
                               style: AppType.body(color: cc.textPrimary)),
                         ],
@@ -4713,7 +5618,7 @@ class _ManualCheckDialogState
                 manual: true,
                 about: 'Put back to Unposted, the account is cleared and the '
                     'selling amount kept. The vendor bill named on the row is '
-                    'voided; it is raised again when the row is posted '
+                    'cancelled; it is raised again when the row is posted '
                     'again.'),
             ..._part('Check manually — not changed by this',
                 [for (final r in _manual) if (r.notPosted) r],
@@ -4726,7 +5631,7 @@ class _ManualCheckDialogState
                 [for (final r in _manual) if (r.needsAccounts) r],
                 key: const ValueKey('posting-stuck-accounts'),
                 about: 'The vendor bill of each row below is paid, or dated '
-                    'in a closed month, so it was not voided and the row '
+                    'in a closed month, so it was not cancelled and the row '
                     'stays Posted. Accounts decides what happens to that '
                     'bill and its payment. Once the bill is free, the row '
                     'can be put back to Unposted here.'),
@@ -4736,7 +5641,7 @@ class _ManualCheckDialogState
                 key: const ValueKey('posting-stuck-summary'),
                 about: 'Put back to Unposted, the account is cleared and the '
                     "selling amount kept. A row's vendor bill, if it has "
-                    'one, is voided; it is raised again when the row is '
+                    'one, is cancelled; it is raised again when the row is '
                     'posted again. Nothing is deleted.'),
           ];
     return _window('manual-check-dialog',
@@ -4828,13 +5733,14 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
                         'so they came back by themselves'
                         '${rows.any((r) => r.putBack) ? ', or put back '
                             'by a person' : ''}. The '
-                        'selling amount is kept; click a row, '
-                        'choose the right account and save'
-                        '${_board.canPost ? ' — it posts into that '
-                            'account at once. Several for one '
-                            'agent? Tick them in the list and press '
-                            'Post to account.' : '. Accounts posts '
-                            'it.'}',
+                        'selling amount is kept'
+                        '${!_board.canImport ? '.' : '; click a row, '
+                            'choose the right account and save'
+                            '${_board.canPost ? ' — it posts into that '
+                                'account at once. Several for one '
+                                'agent? Tick them in the list and press '
+                                'Post to account.' : '. Accounts posts '
+                                'it.'}'}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   ]),
             ),
@@ -4963,6 +5869,15 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
   String _error = '';
   bool _saving = false;
 
+  /// A save was sent and did not go through as it was: the list behind may
+  /// show what was before, and is read again when this window closes.
+  bool _behind = false;
+
+  /// As in the entry's window: the bookings this one looks the same as,
+  /// and those a person said here are others.
+  List<String> _twins = const [];
+  Set<String> _others = const {};
+
   @override
   void initState() {
     super.initState();
@@ -4985,7 +5900,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  /// [different]: the same once more, and it is a booking of its own.
+  Future<void> _save({bool different = false}) async {
+    _others = different ? {..._others, ..._twins} : const {};
     final price = _price;
     if (price != null && price.problem.isNotEmpty) {
       return setState(() => _error = '${price.problem} Nothing was saved.');
@@ -4993,6 +5910,7 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     setState(() {
       _saving = true;
       _error = '';
+      _twins = const [];
     });
     const dates = ['travelDate', 'returnDate'];
     final typed = {
@@ -5006,8 +5924,9 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     final dated = widget.board.service == 'visa' &&
         dates.any(typed.containsKey);
     final priced = price != null && price.changed;
+    final api = widget.api.withAnswers(different: _others);
     try {
-      final errors = await widget.api.updatePriced(
+      final errors = await api.updatePriced(
           widget.row.id,
           {
             ...typed,
@@ -5028,13 +5947,25 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
       setState(() {
         _error = errors.join(' ');
         _saving = false;
+        _behind = true;
       });
     } on PostingFailure catch (e) {
       if (!mounted) return;
       if (e.message.startsWith(kSayWhy)) price?.askWhy();
       setState(() {
-        _error = e.message;
+        _error = _refusal(e);
+        _twins = e.twins;
         _saving = false;
+        _behind = true;
+      });
+    } catch (e, trace) {
+      // Nothing the server said. The window must not stay locked.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: trace));
+      if (!mounted) return;
+      setState(() {
+        _error = 'That did not work. Try again.';
+        _saving = false;
+        _behind = true;
       });
     }
   }
@@ -5051,8 +5982,14 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
               isDense: true,
+              errorText: StayFactsBoxes.unreadWords(
+                  widget.row.unread[f.key], _c[f.key]!.text),
+              errorMaxLines: 4,
               labelText: '${StayFactsBoxes.labelOf(f)}'
                   '${f.type == 'date' ? ' (year-month-day)' : ''}'),
+          onChanged: widget.row.unread.containsKey(f.key)
+              ? (_) => setState(() {})
+              : null,
           onSubmitted: f.key == _fields.last.key ? (_) => _save() : null,
         );
 
@@ -5061,7 +5998,13 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
     final price = _price;
     Widget message(String text, {Key? key}) => Text(text,
         key: key, style: AppType.bodySmall(color: cc.error));
-    return AlertDialog(
+    // However it is closed. While a save is under way it stays.
+    return PopScope<bool>(
+      canPop: !_behind && !_saving,
+      onPopInvokedWithResult: (closed, _) {
+        if (!closed && !_saving) Navigator.pop(context, true);
+      },
+      child: AlertDialog(
       title: Text('Correct row ${widget.row.line}'),
       // On a phone the boxes need the width.
       insetPadding: MediaQuery.sizeOf(context).width < 700
@@ -5095,6 +6038,7 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
                                 id: 'posting-edit',
                                 fields: _fields,
                                 boxes: _c,
+                                unread: widget.row.unread,
                                 onChanged: (stay) =>
                                     setState(() => price.stay = stay)),
                             const SizedBox(height: 12),
@@ -5126,16 +6070,36 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: _saving
+                ? null
+                : () => Navigator.maybePop(context, false),
             child: const Text('Cancel')),
+        if (_twins.isNotEmpty)
+          TextButton(
+              key: const ValueKey('posting-edit-different'),
+              onPressed: _saving ? null : () => _save(different: true),
+              child: const Text(_anotherBooking)),
         FilledButton(
             key: const ValueKey('posting-edit-save'),
             onPressed: _saving ? null : _save,
             child: Text(_saving ? 'Saving…' : 'Save')),
       ],
+      ),
     );
   }
 }
+
+/// What a person answers when a row looks the same as one that is there.
+const _anotherBooking = 'A different booking';
+
+/// Why a save was refused, for the window it is read in. A row that was
+/// posted meanwhile is answered with "Open View on the row and edit it
+/// there": he is in that window, and it shows what was before.
+String _refusal(PostingFailure e) =>
+    e.message.contains('Open View on the row')
+        ? 'Somebody posted this entry meanwhile. Close this window and open '
+            'it again.'
+        : e.message;
 
 /// A count of rooms or guests that nobody wrote: the box is empty, and says
 /// no 0.

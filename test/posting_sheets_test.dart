@@ -71,7 +71,7 @@ void main() {
                     result: HttpServicePostingApi.importOf(answer),
                     board: board,
                     columns: checkColumns(board),
-                    send: (_, {required dryRun}) =>
+                    send: (_, {required dryRun, answers = const {}}) =>
                         throw StateError('nothing is sent by itself')))));
         await t.pumpAndSettle();
         final said = <String>{};

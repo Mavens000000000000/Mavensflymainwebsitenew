@@ -57,7 +57,15 @@ Future<void> showImportHistory(BuildContext context,
                                         color: cc.error,
                                         fontWeight: FontWeight.w600)),
                             TextSpan(
-                                text: ', ${b.duplicates} already imported'),
+                                text: ', ${b.duplicates - b.asked} already '
+                                    'imported'),
+                            // Nobody said whether they are new ones.
+                            if (b.asked > 0)
+                              TextSpan(
+                                  text: ', ${b.asked} not imported, no answer',
+                                  style: TextStyle(
+                                      color: cc.warning,
+                                      fontWeight: FontWeight.w600)),
                           ]),
                           style: AppType.bodySmall(color: cc.textPrimary)),
                     ]),

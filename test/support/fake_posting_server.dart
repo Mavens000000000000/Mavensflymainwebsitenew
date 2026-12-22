@@ -9,7 +9,9 @@ import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 
 /// A visa as the server sends it. [dates]: typed at posting, so tracking
-/// has them and the row's own fields do not.
+/// has them and the row's own fields do not. [bill]: the vendor bill its
+/// posting raised; [paid]: what came in on its invoice; [ref]: how it was
+/// posted.
 PostingRow visaRow(String id, String name,
         {num sale = 45000,
         String invoice = 'MF-INV-1',
@@ -20,11 +22,22 @@ PostingRow visaRow(String id, String name,
         String returned = '',
         bool back = false,
         bool putBack = false,
+        PostingReversal? reversed,
+        List<PostingEdit> edits = const [],
         bool aside = false,
         PostingFx? pricedAt,
         String description = '',
         num cost = 0,
         PostingFx? costFx,
+        String vendor = 'V1',
+        String bill = '',
+        num paid = 0,
+        String ref = 'MF-PST-1',
+        List<String> errors = const [],
+        List<String> notes = const [],
+        List<({String at, String by, String words})> history = const [],
+        String postError = '',
+        String passengers = '',
         String linkCheck = ''}) =>
     PostingRow(
       id: id,
@@ -35,19 +48,32 @@ PostingRow visaRow(String id, String name,
         'visaType': 'Umrah',
         'travelDate': sheet.$1,
         'returnDate': sheet.$2,
+        if (passengers.isNotEmpty) 'passengers': 0,
         'salePkr': sale,
       },
-      errors: const [],
-      state: aside ? 'rejected' : 'imported',
+      errors: errors,
+      notes: [
+        ...notes,
+        if (passengers.isNotEmpty)
+          'Passengers "$passengers" not read; fill in later.',
+      ],
+      unread: {if (passengers.isNotEmpty) 'passengers': passengers},
+      history: history,
+      postError: postError,
+      state: aside
+          ? 'rejected'
+          : errors.isEmpty
+              ? 'imported'
+              : 'failed',
       agentId: back ? '' : agent,
       agentName: back ? '' : agentName ?? kTestAccounts[agent]!,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'visas.xlsx',
-      postingRef: back ? '' : 'MF-PST-1',
+      postingRef: back ? '' : ref,
       invoice: back ? '' : invoice,
       postedBy: back ? '' : 'Test Accounts',
       postedAt: back ? '' : '2026-12-20T09:00:00Z',
-      paidPkr: 0,
+      paidPkr: paid,
       invoiceTotalPkr: sale,
       // The server words these from the rest.
       importStatus: '',
@@ -58,13 +84,15 @@ PostingRow visaRow(String id, String name,
       travelDeparture: dates.$1.isEmpty ? sheet.$1 : dates.$1,
       travelReturn: dates.$2.isEmpty ? sheet.$2 : dates.$2,
       travelReturned: returned,
-      costVendorId: cost > 0 ? 'V1' : '',
-      costVendor: cost > 0 ? 'Test Vendor One' : '',
+      costVendorId: cost > 0 ? vendor : '',
+      costVendor: cost > 0 ? kTestVendors[vendor]! : '',
       costPkr: cost,
+      costBill: bill,
       costFx: costFx,
       linkCheck: linkCheck,
       pricedAt: pricedAt,
       description: description,
+      edits: edits,
       reversals: back
           ? [
               PostingReversal('MF-INV-1', 'Test Agent One', 1, 45000,
@@ -77,6 +105,8 @@ PostingRow visaRow(String id, String name,
                       : 'Removed from invoice MF-INV-1 by Test Accounts; back '
                           'to Unposted, account cleared, selling amount '
                           'retained. Vendor bill MF-INV-1-COST-1 voided.'),
+              // Posted once more since, and reversed.
+              ?reversed,
             ]
           : const [],
     );
@@ -102,7 +132,9 @@ PostingRow hotelRow(String id, String name,
     String agent = '',
     String? agentName,
     String invoice = '',
+    String ref = 'MF-PST-1',
     String description = '',
+    String unreadRooms = '',
     List<String> errors = const []}) {
     final stay = {
       'checkIn': checkIn,
@@ -127,12 +159,13 @@ PostingRow hotelRow(String id, String name,
         'note': '',
       },
       errors: errors,
+      unread: {if (unreadRooms.isNotEmpty) 'rooms': unreadRooms},
       state: errors.isEmpty ? 'imported' : 'failed',
       agentId: agent,
       agentName: agentName ?? kTestAccounts[agent]!,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'hotel-group.xlsx',
-      postingRef: invoice.isEmpty ? '' : 'MF-PST-1',
+      postingRef: invoice.isEmpty ? '' : ref,
       invoice: invoice,
       postedBy: invoice.isEmpty ? '' : 'Test Accounts',
       postedAt: invoice.isEmpty ? '' : '2026-12-20T09:00:00Z',
@@ -304,7 +337,8 @@ const kTestVendors = {'V1': 'Test Vendor One', 'V2': 'Test Vendor Two'};
 
 /// The server, as far as these windows need it: it keeps what it is
 /// sent, and a date sent back as it was shown changes nothing.
-class FakePostingServer implements PricedPostingApi, VisaTravelApi {
+class FakePostingServer
+    implements PricedPostingApi, AskingPostingApi, VisaTravelApi {
   FakePostingServer(this.rows);
   Map<String, PostingRow> rows;
   final calls = <String>[];
@@ -338,12 +372,21 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   })>[];
   bool canPost = true, canImport = true, canSetDates = true;
 
-  /// The sheet has a gender column.
-  bool gender = false;
+  /// Only the CEO's login is sent true.
+  bool canDelete = false, canFullImport = false;
 
-  /// How often the whole list was asked for, and what the next answers
-  /// wait for or fail with.
+  /// The services this login may open. The others are refused, and the
+  /// refusal names these unless [silent].
+  List<String> services = const ['visa', 'hotel'];
+  bool silent = false;
+
+  /// The sheet has a gender column, or one for how many travel.
+  bool gender = false, passengers = false;
+
+  /// How often the whole list was asked for, of which services, and what
+  /// the next answers wait for or fail with.
   int boards = 0;
+  final opened = <String>[];
   Completer<void>? holdBoard;
   String? failBoard;
   Map<String, Completer<void>> holdStuck = {};
@@ -352,8 +395,44 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   /// Why the next posting, or the next correction, is refused.
   String? blockPost, refuseEdit;
 
+  /// The bookings a correction repeats: what the refusal says, and their
+  /// ids. It is taken once a person said of each that it is another one;
+  /// [told] is what was said with every correction.
+  ({String words, List<String> ids})? twin;
+  final told = <List<String>>[];
+  List<String> _different = const [];
+
+  /// What was said of the lines of a sheet, with the last import or check.
+  Map<int, String> lines = const {};
+
+  @override
+  ServicePostingApi answered(
+      {List<String> different = const [], Map<int, String> rows = const {}}) {
+    _different = different;
+    lines = rows;
+    return this;
+  }
+
+  void _askAboutTwins() {
+    final said = _different;
+    _different = const [];
+    told.add(said);
+    if (twin case final t? when !t.ids.every(said.contains)) {
+      throw PostingFailure.from(409, {
+        'error': t.words,
+        'twins': [for (final id in t.ids) {'id': id}],
+      });
+    }
+  }
+
+  /// What the checks still find wrong with the next row that is corrected.
+  List<String> stillWrong = const [];
+
   /// The posting is done, and its answer never comes.
   bool loseAnswer = false;
+
+  /// The next posting is refused as a whole with this.
+  PostingFailure? breakPost;
 
   /// What the next save of an entry's details waits for, or breaks with.
   Completer<void>? holdSave;
@@ -378,9 +457,29 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   List<PostingBatch> batches = const [];
   List<PostingReversal> reversals = const [];
 
+  /// Every sheet that was sent, with the service it was sent as, and what
+  /// the next answer to one waits for.
+  final sheets = <({String service, String source, bool stored})>[];
+  Completer<void>? holdImport;
+
+  /// What the next answer to Allocate, Set aside, Delete or Reverse waits
+  /// for.
+  Completer<void>? holdWork;
+
+  /// Rows somebody posted or deleted in the meantime: Allocate and Set
+  /// aside skip them.
+  Set<String> skips = const {};
+
   @override
   Future<PostingBoard> board(String service) async {
     boards++;
+    opened.add(service);
+    if (!services.contains(service)) {
+      throw PostingFailure.from(403, {
+        'error': 'This service is not open to your login.',
+        if (!silent) 'services': services,
+      });
+    }
     bool stay(PostingRow r) => r.fields.containsKey('checkIn');
     // Hotel stays stand with the other rows, and show under Hotel.
     final now = [
@@ -401,6 +500,8 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
             'passportNumber', 'Passport number', 'passport', true),
         const PostingField('visaType', 'Visa type', 'text', true),
         if (gender) const PostingField('gender', 'Gender', 'gender', false),
+        if (passengers)
+          const PostingField('passengers', 'Passengers', 'int', false),
         const PostingField('travelDate', 'Travel date', 'date', false),
         const PostingField('returnDate', 'Return date', 'date', false),
         const PostingField('agent', 'Agent', 'text', false),
@@ -422,11 +523,26 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
           : const [],
       batches: batches,
       reversals: reversals,
-      services: const ['visa', 'hotel'],
+      services: services,
       canImport: canImport,
       canPost: canPost,
       canSetDates: canSetDates,
+      canDelete: canDelete,
+      canFullImport: canFullImport,
     );
+  }
+
+  /// Every row of the sheet is good.
+  @override
+  Future<ImportResult> import(String service, String source,
+      List<List<String>> table,
+      {required bool dryRun, Map<String, String> accounts = const {}}) async {
+    sheets.add((service: service, source: source, stored: !dryRun));
+    await holdImport?.future;
+    return ImportResult(table.length - 1, table.length - 1, 0, 0, [
+      for (final (i, r) in table.indexed)
+        if (i > 0) PreviewRow(i + 1, {'name': r.first}, const [], '', ''),
+    ]);
   }
 
   /// [r] with its badges as the real server words them, from what it
@@ -440,6 +556,8 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         'Validation required'
       else if (!r.posted) ...[
         if (r.agentId.isEmpty) 'Agent not selected',
+        if (r.unread['rooms'] case final said?)
+          'Rooms "$said" is not a whole number',
         if (r.salePkr <= 0) 'Rate required',
         if (pricing != null) ...waitingFor(pricing.typed, r.fields),
       ],
@@ -449,6 +567,10 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       line: r.line,
       fields: r.fields,
       errors: r.errors,
+      postError: r.postError,
+      notes: r.notes,
+      history: r.history,
+      unread: r.unread,
       missing: r.missing,
       state: r.state,
       agentId: r.agentId,
@@ -481,9 +603,11 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
       block: why.join('. '),
       reasons: why,
       reversals: r.reversals,
+      edits: r.edits,
       costVendorId: r.costVendorId,
       costVendor: r.costVendor,
       costPkr: r.costPkr,
+      costBill: r.costBill,
       costFx: r.costFx,
       costPricing: old ? null : _holding(r.costPricing, r.fields, r.costPkr),
       linkCheck: r.linkCheck,
@@ -684,6 +808,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         '${description == null ? '' : ' description="$description"'}');
     await holdSave?.future;
     if (breakSave case final broken?) throw broken;
+    _askAboutTwins();
     final was = rows[id]!, price = old ? null : pricing?.price;
     final fx = pricedAt?.fx;
     if (!old && price != null || fx != null && !old) {
@@ -702,9 +827,11 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
     final sum = price == null ? null : workOut(price, now);
     if (sum != null) now['salePkr'] = sum.amountPkr;
     // Checked again, so one that was set aside is taken back in.
+    final wrong = stillWrong;
     rows[id] = was.saved(
         fields: now,
-        state: 'imported',
+        state: wrong.isEmpty ? 'imported' : 'failed',
+        errors: wrong,
         pricedAt: sum == null ? pricedAt : (fx: sum.fx),
         description: description,
         pricing: (
@@ -715,18 +842,43 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         ),
         costPricing: (sum: _holding(was.costPricing, now, was.costPkr)));
     _dates(id, fields['travelDate'], fields['returnDate'], travelSeen);
-    return const [];
+    return wrong;
   }
 
   @override
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false}) async {
     calls.add('allocate ${ids.join(',')} $agentId');
-    for (final id in ids) {
+    await holdWork?.future;
+    final done = [for (final id in ids) if (!skips.contains(id)) id];
+    for (final id in done) {
       rows[id] =
           rows[id]!.saved(agentId: agentId, agentName: kTestAccounts[agentId]);
     }
-    return (done: ids.length, skipped: 0);
+    return (done: done.length, skipped: ids.length - done.length);
+  }
+
+  /// A posted row stays; the others go.
+  @override
+  Future<({int done, int skipped, int posted})> delete(
+      List<String> ids) async {
+    calls.add('delete ${ids.join(',')}');
+    await holdWork?.future;
+    final kept = ids.where((id) => rows[id]?.posted ?? false).length;
+    rows.removeWhere((id, r) => ids.contains(id) && !r.posted);
+    return (done: ids.length - kept, skipped: kept, posted: kept);
+  }
+
+  /// Every row of the invoice is back with its account, not posted.
+  @override
+  Future<int> reverse(String invoice, String reason) async {
+    calls.add('reverse $invoice $reason');
+    await holdWork?.future;
+    final on = [for (final r in rows.values) if (r.invoice == invoice) r.id];
+    for (final id in on) {
+      rows[id] = rows[id]!.saved(invoice: '');
+    }
+    return on.length;
   }
 
   @override
@@ -837,6 +989,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
             ? '' : ' dates=$departure/$returnDate'}'
         '${datesOver.isEmpty ? '' : ' on every one: ${datesOver.join(' and ')}'}'
         '${description.isEmpty ? '' : ' description="$description"'}');
+    if (breakPost case final broken?) throw broken;
     // A row it no longer has (deleted meanwhile) is in none of its lists.
     ids = [for (final id in ids) if (rows.containsKey(id)) id];
     if (ids.isEmpty) return const PostingOutcome(postings: [], already: 0);
@@ -965,6 +1118,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
         '${clearCost ? ' cost off' : ''}'
         '${reason.isEmpty ? '' : ' reason=$reason'}${_seen(travelSeen)}');
     if (refuseEdit case final why?) throw PostingFailure(why);
+    _askAboutTwins();
     final was = rows[id]!;
     final moved = agentId.isNotEmpty && agentId != was.agentId;
     final changed = cost != null || clearCost;

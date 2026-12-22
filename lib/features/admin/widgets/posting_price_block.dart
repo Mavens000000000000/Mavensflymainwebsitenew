@@ -1280,7 +1280,11 @@ class StayFactsBoxes extends StatelessWidget {
       required this.id,
       required this.fields,
       required this.boxes,
-      required this.onChanged});
+      required this.onChanged,
+      this.unread = const {}});
+
+  /// What the sheet says where a count belongs ([PostingRow.unread]).
+  final Map<String, String> unread;
 
   /// What the keys of its boxes begin with.
   final String id;
@@ -1299,6 +1303,13 @@ class StayFactsBoxes extends StatelessWidget {
   static String labelOf(PostingField f) => '${f.label}'
       '${f.required ? ' *' : f.need ? ' (fill in later)' : ''}';
 
+  /// Under the empty box of a count the sheet has only words for, while
+  /// nothing is [typed] in it; null when there is nothing to say.
+  static String? unreadWords(String? said, String typed) =>
+      said == null || typed.trim().isNotEmpty
+          ? null
+          : 'The sheet says "$said". Type a whole number.';
+
   @override
   Widget build(BuildContext context) {
     PostingField? field(String key) =>
@@ -1316,6 +1327,8 @@ class StayFactsBoxes extends StatelessWidget {
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                   isDense: true,
+                  errorText: unreadWords(unread[k], box.text),
+                  errorMaxLines: 4,
                   labelText: field(k) == null ? k : labelOf(field(k)!)),
               onChanged: (_) => _tell(),
             ),

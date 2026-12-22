@@ -211,6 +211,7 @@ void main() {
     testWidgets('another account and a cost', (t) async {
       final s = await _open(t, [visaRow('1', 'Test Traveller One', cost: 30000)]);
       await _editRow(t, '1');
+      await _tap(t, 'posting-entry-posted-more');
       expect(find.textContaining('A vendor bill that is paid, or dated in a '
           'closed month, is never changed here.'), findsOneWidget);
       await _account(t, 'Test Agent Two');
@@ -778,15 +779,29 @@ void main() {
       expect(box(t, 'fx-convert-Cost-amount'), '400');
       expect(box(t, 'fx-convert-Cost-roe'), '75');
       expect(box(t, 'posting-entry-cost'), '30000');
-      expect(find.text(
-          'Saving moves the invoice and ledger with this entry. Move it to '
-          'another account and it leaves Test Agent One at once; change the '
-          'rate and the invoice, statement and balance take the new amount. A '
-          'changed vendor cost voids the old vendor bill and raises a new one '
-          "under the invoice's next cost number, in the currency you enter. A "
-          'vendor bill that is paid, or dated in a closed month, is never '
-          'changed here. Nothing is duplicated, and the correction is kept in '
-          "the entry's history."), findsOneWidget);
+      // Two short sentences; the rest behind "More".
+      expect(find.text('This entry is posted. What you save here also changes '
+          'its invoice and the ledger.'), findsOneWidget);
+      const rest = [
+        'Another account: the entry leaves Test Agent One at once.',
+        'Another rate: the invoice, the statement and the balance take the '
+            'new amount.',
+        'Another vendor cost: the old vendor bill is cancelled and a new one '
+            "is raised under the invoice's next cost number, in the currency "
+            'you enter. A vendor bill that is paid, or dated in a closed '
+            'month, is never changed here.',
+        'Nothing is entered twice, and every correction is kept in the '
+            'history of the entry.',
+      ];
+      for (final s in rest) {
+        expect(find.text(s), findsNothing);
+      }
+      await _tap(t, 'posting-entry-posted-more');
+      for (final s in rest) {
+        expect(find.text(s), findsOneWidget);
+      }
+      await _tap(t, 'posting-entry-posted-more');
+      expect(find.text(rest.first), findsNothing);
       await type(t, 'posting-entry-salePkr', '52000');
       await _tap(t, 'posting-entry-save');
       expect(s.calls.single, 'editPosted 1 agent= {salePkr: 52000, '
@@ -1596,8 +1611,8 @@ void main() {
         final s = await _open(t, [
           for (var i = 1; i <= 12; i++) visaRow('$i', 'Test Traveller $i'),
         ], size: size);
-        // The banner itself is not laid out for a phone yet (part C).
-        while (t.takeException() != null) {}
+        expect(t.takeException(), isNull);
+        await _tap(t, 'posting-missing-dates-alert');
         await t.tap(find.text('See Posted'));
         await t.pumpAndSettle();
         await _tap(t, 'missing-dates-agent-AG1');
@@ -1807,14 +1822,17 @@ void main() {
       double top(String text) => t.getTopLeft(find.textContaining(text)).dy;
       expect(top('Need a manual check (1)') < top('Needs Accounts —'), isTrue);
       expect(top('Needs Accounts —') < top('Taken off their invoice, still'), isTrue);
-      expect(find.textContaining("A row's vendor bill, if it has one, is voided; "
-          'it is raised again when the row is posted again.'), findsOneWidget);
-      expect(find.textContaining('The vendor bill named on the row is voided; it '
-          'is raised again when the row is posted again.'), findsOneWidget);
+      expect(find.textContaining("A row's vendor bill, if it has one, is "
+          'cancelled; it is raised again when the row is posted again.'),
+          findsOneWidget);
+      expect(find.textContaining('The vendor bill named on the row is '
+          'cancelled; it is raised again when the row is posted again.'),
+          findsOneWidget);
       // Which bill, before anybody presses.
-      expect(find.text('Has vendor bill MF-INV-1-COST-2, PKR 30,000 (Test Vendor '
-          'One).'), findsOneWidget);
-      expect(find.text('Has vendor bill MF-INV-1-COST-3, PKR 30,000.'), findsOneWidget);
+      expect(find.text('Has vendor bill MF-INV-1-COST-2 of PKR 30,000 for Test '
+          'Vendor One.'), findsOneWidget);
+      expect(find.text('Has vendor bill MF-INV-1-COST-3 of PKR 30,000.'),
+          findsOneWidget);
       expect(find.textContaining('does not move that receipt.'), findsOneWidget);
       expect(find.textContaining('No money moves'), findsNothing);
     });
@@ -1826,8 +1844,8 @@ void main() {
       await _tap(t, 'manual-unpost-2');
       String says(String key) => t.widget<Text>(_key(key)).data!;
       expect(find.text('Is Test Traveller Two still on MF-INV-1?'), findsOneWidget);
-      expect(says('manual-line-text'), 'MF-INV-1 still charges Test Agent One '
-          'for these lines nobody else is matched to:');
+      expect(says('manual-line-text'), 'These lines are still on the invoice, '
+          'charged to Test Agent One, and no entry is matched to them:');
       Finder on(int line, String text) => find.descendant(
           of: _key('manual-line-$line'), matching: find.text(text));
       expect(on(1, 'Umrah visas, second group'), findsOneWidget);
@@ -1838,8 +1856,8 @@ void main() {
       expect(says('manual-back-text'), 'If one of them is Test Traveller Two, do '
           'not put the entry back, or the traveller is charged twice: say which '
           'line is his and change the account in the entry, or take the line off '
-          'the invoice. Back to Unposted, vendor bill MF-INV-1-COST-2, PKR '
-          '30,000 (Test Vendor One), is voided.');
+          'the invoice. If you put it back, vendor bill MF-INV-1-COST-2 of PKR '
+          '30,000 for Test Vendor One is cancelled.');
       expect(s.calls, isEmpty);
       await t.tap(find.text('Cancel'));
       await t.pumpAndSettle();
@@ -1894,9 +1912,9 @@ void main() {
       await _tap(t, 'posting-sync-alert-check');
       await _tap(t, 'manual-line-of-2');
       expect(find.text("Which line of MF-INV-1 is Test Traveller Two's?"), findsOneWidget);
-      expect(t.widget<Text>(_key('manual-line-text')).data, 'Nobody else is matched '
-          'to these lines. The entry takes the amount of its line, and can be '
-          'corrected after that.');
+      expect(t.widget<Text>(_key('manual-line-text')).data, 'No entry is '
+          'matched to these lines. The entry will get the amount of the line '
+          'you choose. You can correct it afterwards.');
       // This question puts nothing back.
       expect(_key('manual-not-on-yes'), findsNothing);
       await _tap(t, 'manual-line-his-1');
@@ -2085,7 +2103,7 @@ void main() {
           s.manual['visa'] = [check, held];
           s.stuck['visa'] = [stuck];
         });
-        await t.ensureVisible(_key('posting-sync-alert-check'));
+        await _tap(t, 'posting-sync-alert');
         await _tap(t, 'posting-sync-alert-check');
         expect(t.takeException(), isNull);
         final window = t.getRect(find.descendant(of: _key('manual-check-dialog'),

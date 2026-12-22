@@ -41,7 +41,11 @@ PostingRow _row(String id, String name, {String agent = ''}) => PostingRow(
       },
       errors: const [],
       state: 'imported',
-      agentId: agent.isEmpty ? '' : 'AG1',
+      agentId: const {
+        'Al Noor Travels': 'AG1',
+        'Test Agent Two': 'AG2',
+      }[agent] ??
+          '',
       agentName: agent,
       importedAt: '2026-12-12T08:00:00Z',
       source: 'group.xlsx',
@@ -66,6 +70,9 @@ class _Api implements ServicePostingApi {
       (done: ids.length, skipped: 0, posted: 0);
 
   final calls = <String>[];
+
+  /// The account each row was given: the server keeps it.
+  final _given = <String, String>{};
   @override
   Future<PostingBoard> board(String service) async => PostingBoard(
         service: service,
@@ -82,8 +89,8 @@ class _Api implements ServicePostingApi {
         ],
         rows: [
           _row('1', 'Ali Raza', agent: 'Al Noor Travels'),
-          _row('2', 'Sara Raza'),
-          _row('3', 'Bilal Khan'),
+          _row('2', 'Sara Raza', agent: _given['2'] ?? ''),
+          _row('3', 'Bilal Khan', agent: _given['3'] ?? ''),
         ],
         agents: const [
           PostingAgent('AG1', 'Al Noor Travels'),
@@ -113,6 +120,9 @@ class _Api implements ServicePostingApi {
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false}) async {
     calls.add('allocate ${ids.join(',')} $agentId');
+    for (final id in ids) {
+      _given[id] = agentId == 'AG2' ? 'Test Agent Two' : 'Al Noor Travels';
+    }
     return (done: ids.length, skipped: 0);
   }
 
@@ -315,6 +325,10 @@ void main() {
       ),
     ));
     await t.pumpAndSettle();
+    if (size.width < 700) {
+      await t.tap(box('posting-more'));
+      await t.pumpAndSettle();
+    }
     await t.ensureVisible(box('posting-view-more'));
     await t.pumpAndSettle();
     await t.tap(box('posting-view-more'));

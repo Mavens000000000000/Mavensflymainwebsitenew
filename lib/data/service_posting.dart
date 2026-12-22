@@ -268,7 +268,18 @@ class PostingRow {
     this.pricedAt,
     this.pricing,
     this.linkCheck = '',
+    this.history = const [],
+    this.unread = const {},
   });
+
+  /// What the sheet says where a whole number belongs, by field: "2 rooms"
+  /// for `rooms`. The count is 0 until somebody types one; for the rooms of
+  /// a stay the row waits for that.
+  final Map<String, String> unread;
+
+  /// What people said about it, oldest first: "A different booking from
+  /// row 4 of visa-dec.xlsx (…)", with who and when.
+  final List<({String at, String by, String words})> history;
 
   /// Every reason it is not posted yet, as the badges word them.
   final List<String> reasons;
@@ -380,10 +391,21 @@ class PostingRow {
   bool get setAside => state == 'rejected';
   bool get posted => invoice.isNotEmpty;
 
-  /// What brought it back to Unposted the last time, null when nothing
-  /// did.
-  PostingReversal? get wentBack =>
-      reversals.where((x) => x.reason.contains('back to Unposted')).lastOrNull;
+  /// Added on its invoice in Invoices & Receipts, not posted from here:
+  /// its account, rate and details are changed there, and it is taken off
+  /// there. The server refuses both for such a row.
+  bool get viaInvoice =>
+      posted && postingRef.startsWith('Posted via invoice');
+
+  /// What brought it back to Unposted, null when nothing did. Only the
+  /// last thing that happened to it counts: one that came back, was posted
+  /// again and then reversed by hand did not come back by itself.
+  PostingReversal? get wentBack {
+    final last = reversals.lastOrNull;
+    return last != null && last.reason.contains('back to Unposted')
+        ? last
+        : null;
+  }
 
   /// Taken off its invoice or account, so it came back Unposted by
   /// itself, or [putBack] there, and waits for the right account. Not one
@@ -436,6 +458,7 @@ class PostingRow {
   PostingRow saved({
     Map<String, dynamic> fields = const {},
     String? state,
+    List<String>? errors,
     String? agentId,
     String? agentName,
     String? invoice,
@@ -457,7 +480,8 @@ class PostingRow {
             'returnDate': dates.returnDate,
           },
         },
-        errors: errors,
+        // One that passed its checks has none any more.
+        errors: errors ?? (state == 'imported' ? const [] : this.errors),
         state: state ?? this.state,
         agentId: agentId ?? this.agentId,
         agentName: agentName ?? this.agentName,
@@ -504,6 +528,13 @@ class PostingRow {
                 ? this.pricing
                 : null,
         linkCheck: linkCheck,
+        history: history,
+        // A number was typed for it: what the sheet said is done with.
+        unread: {
+          for (final e in unread.entries)
+            if ((num.tryParse('${fields[e.key] ?? ''}') ?? 0) <= 0)
+              e.key: e.value,
+        },
       );
 
   factory PostingRow.fromJson(Map<String, dynamic> m) {
@@ -568,6 +599,19 @@ class PostingRow {
       invoiceTotalPkr: (m['invoiceTotalPkr'] as num?) ?? 0,
       allocatedBy: '${m['allocatedBy'] ?? ''}',
       allocatedAt: '${m['allocatedAt'] ?? ''}',
+      history: [
+        for (final x in (m['history'] is List ? m['history'] as List : const []))
+          if (x is Map)
+            (
+              at: '${x['at'] ?? ''}',
+              by: '${x['by'] ?? ''}',
+              words: '${x['words'] ?? ''}',
+            ),
+      ],
+      unread: {
+        if (m['unread'] case final Map all)
+          for (final e in all.entries) '${e.key}': '${e.value}',
+      },
     );
   }
 }
@@ -637,7 +681,11 @@ class PostingEdit {
 class PostingBatch {
   const PostingBatch(this.source, this.by, this.at, this.total, this.valid,
       this.invalid, this.duplicates,
-      {this.id = ''});
+      {this.id = '', this.asked = 0});
+
+  /// Among [duplicates]: rows that were not stored, because nobody said
+  /// whether they are new. 0 from a server that does not tell them apart.
+  final int asked;
 
   /// The number of the import (B…), as the activity list names it.
   final String id;
@@ -728,7 +776,14 @@ class PostingBoard {
 class PreviewRow {
   const PreviewRow(this.line, this.fields, this.errors, this.already,
       this.agentName,
-      {this.notes = const []});
+      {this.notes = const [], this.like});
+
+  /// The booking it may be, which is there already, with the question
+  /// about it; null when there is nothing to ask.
+  final SheetTwin? like;
+
+  /// The booking somebody said it is, as the server took it.
+  SheetTwin? get fills => like?.of(like!.answer);
   final int line;
   final Map<String, dynamic> fields;
   final List<String> errors;
@@ -787,10 +842,69 @@ class SheetAccount {
   bool get unknown => agentId.isEmpty && how != 'none';
 }
 
+/// A booking that is there already and that a row of a sheet may be: the
+/// sheet knows more of it, or writes it otherwise.
+class SheetTwin {
+  const SheetTwin(
+      {required this.id,
+      required this.line,
+      this.source = '',
+      this.words = '',
+      this.adds = const [],
+      this.answer = '',
+      this.others = const []});
+
+  static SheetTwin? fromJson(Object? v) {
+    if (v is! Map) return null;
+    List<Map> maps(Object? all) =>
+        [for (final x in (all is List ? all : const [])) if (x is Map) x];
+    return SheetTwin(
+        id: '${v['id'] ?? ''}',
+        line: _i(v['line']),
+        source: '${v['source'] ?? ''}',
+        words: '${v['words'] ?? ''}',
+        adds: [
+          for (final a in maps(v['adds']))
+            (label: '${a['label'] ?? ''}', value: '${a['value'] ?? ''}'),
+        ],
+        answer: '${v['answer'] ?? ''}',
+        others: [for (final o in maps(v['others'])) ?fromJson(o)]);
+  }
+
+  /// The two answers that are no row's id: it is this one, as the server
+  /// says it; or it is a new booking. This one is sent by its id: another
+  /// row may have come in since, and be the better guess by then.
+  static const fill = 'fill', isNew = 'new';
+
+  /// The row that is there: its number in the sheet it came from.
+  final String id, source;
+  final int line;
+
+  /// The question in whole; of one of the [others], which row it is.
+  final String words;
+
+  /// What that row would get from the sheet. Nothing for one that has it
+  /// all, or that is on an invoice: a sheet changes no invoice.
+  final List<({String label, String value})> adds;
+
+  /// What a person said, as the server took it: [fill], [isNew] or the id
+  /// of one of the [others]; '' while nobody did.
+  final String answer;
+
+  /// When more than one row may be it: the rest, the best first.
+  final List<SheetTwin> others;
+
+  /// The booking [answer] means, null for a new one and for no answer.
+  SheetTwin? of(String answer) => answer == fill || answer == id
+      ? this
+      : others.where((o) => o.id == answer).firstOrNull;
+}
+
 class ImportResult {
   const ImportResult(this.total, this.valid, this.invalid, this.duplicates,
       this.rows,
-      {this.accounts = const [],
+      {this.left = const [],
+      this.accounts = const [],
       this.unread = const [],
       this.notes = const [],
       this.columns = const []});
@@ -799,6 +913,22 @@ class ImportResult {
   final int invalid;
   final int duplicates;
   final List<PreviewRow> rows;
+
+  /// Rows that were to fill in a booking and did not, with why: it was
+  /// posted or deleted between the check and the import.
+  final List<({int line, String why})> left;
+
+  bool _isLeft(PreviewRow r) => left.any((l) => l.line == r.line);
+
+  /// The rows among [duplicates] that may be a booking which is there
+  /// ([PreviewRow.like]): [asked] wait for an answer and are not stored
+  /// without one, [filled] fill in what it lacks, and [same] are one that
+  /// has it all.
+  int get asked => rows.where((r) => r.like?.answer == '').length;
+  int get filled =>
+      rows.where((r) => (r.fills?.adds ?? []).isNotEmpty && !_isLeft(r)).length;
+  int get same =>
+      rows.where((r) => r.fills?.adds.isEmpty ?? false).length;
 
   /// Every agent name on the sheet with the account it means.
   final List<SheetAccount> accounts;
@@ -938,6 +1068,15 @@ class PostingFailure implements Exception {
         if (answer['services'] case final List all)
           for (final s in all)
             if (kPostingServices.containsKey(s)) '$s',
+      ];
+
+  /// When a save would have made a booking that is there already: the ids
+  /// of those it is the same as. A person can say that it is another one
+  /// ([AskedCalls.withAnswers]).
+  List<String> get twins => [
+        if (answer['twins'] case final List all)
+          for (final t in all)
+            if (t is Map) '${t['id']}',
       ];
   @override
   String toString() => message;
@@ -1176,6 +1315,29 @@ abstract interface class PricedPostingApi implements ServicePostingApi {
       String roeReason = ''});
 }
 
+/// A server that asks about a request, and takes what a person answered
+/// with the next one.
+abstract class AskingPostingApi implements ServicePostingApi {
+  /// These calls with the answers. [different]: the ids of the bookings
+  /// that a row is not the same as, though it looks like it. [rows]: what
+  /// each line of a sheet is ([SheetTwin.answer]).
+  ServicePostingApi answered(
+      {List<String> different = const [], Map<int, String> rows = const {}});
+}
+
+extension AskedCalls on ServicePostingApi {
+  /// This server with what a person answered; one that asks nothing gets
+  /// the same request as ever.
+  ServicePostingApi withAnswers(
+      {Iterable<String> different = const [],
+      Map<int, String> rows = const {}}) {
+    final api = this;
+    return api is AskingPostingApi && (different.isNotEmpty || rows.isNotEmpty)
+        ? api.answered(different: [...different], rows: rows)
+        : api;
+  }
+}
+
 /// The same calls on any server the windows are given: one that does not
 /// take the new parts gets today's alone.
 extension PricedCalls on ServicePostingApi {
@@ -1410,8 +1572,22 @@ PostingFx? _fxOf(Object? fx) => fx is Map
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;
 
-class HttpServicePostingApi implements PricedPostingApi {
-  const HttpServicePostingApi();
+class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
+  const HttpServicePostingApi() : answers = const {};
+  const HttpServicePostingApi._(this.answers);
+
+  /// What goes with every request that is sent through this one.
+  final Map<String, Object> answers;
+
+  @override
+  HttpServicePostingApi answered(
+          {List<String> different = const [],
+          Map<int, String> rows = const {}}) =>
+      HttpServicePostingApi._({
+        if (different.isNotEmpty) 'different': different,
+        if (rows.isNotEmpty)
+          'answers': {for (final e in rows.entries) '${e.key}': e.value},
+      });
 
   Future<Map<String, dynamic>> _call(String path,
       {Map<String, String>? query, Object? body}) async {
@@ -1428,7 +1604,8 @@ class HttpServicePostingApi implements PricedPostingApi {
                     'Content-Type': 'application/json',
                     'Authorization': 'Bearer $token',
                   },
-                  body: json.encode(body)))
+                  body: json.encode(
+                      body is Map ? {...body, ...answers} : body)))
           .timeout(const Duration(seconds: 60));
     } catch (_) {
       noteServerUnreachable();
@@ -1483,7 +1660,8 @@ class HttpServicePostingApi implements PricedPostingApi {
           PostingBatch('${b['source'] ?? ''}', '${b['byName'] ?? b['by'] ?? ''}',
               '${b['at'] ?? ''}', _i(b['total']), _i(b['valid']),
               _i(b['invalid']), _i(b['duplicates']),
-              id: '${b['id'] ?? ''}'),
+              id: '${b['id'] ?? ''}',
+              asked: _i(b['asked'])),
       ],
       columns: PostingColumns.fromJson(m['columns']),
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
@@ -1532,8 +1710,13 @@ class HttpServicePostingApi implements PricedPostingApi {
             words(r['errors']),
             '${r['already'] ?? ''}',
             '${r['agentName'] ?? ''}',
-            notes: words(r['notes'])),
+            notes: words(r['notes']),
+            like: SheetTwin.fromJson(r['like'])),
     ],
+        left: [
+          for (final l in (m['left'] as List? ?? const []).whereType<Map>())
+            (line: _i(l['line']), why: '${l['why'] ?? ''}'),
+        ],
         accounts: [
           for (final a in (m['accounts'] as List? ?? const []))
             if (a is Map) SheetAccount.fromJson(Map<String, dynamic>.from(a)),

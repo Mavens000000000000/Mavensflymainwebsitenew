@@ -35,6 +35,15 @@ class _Shots {
 
   /// In the window on top: the list behind may have a box of that name.
   Future<void> tap(String k) async {
+    // On a phone it may stand behind "More", or in a folded notice.
+    for (final door in ['posting-more', 'posting-sync-alert']) {
+      if (key(k).evaluate().isEmpty && key(door).evaluate().isNotEmpty) {
+        await t.ensureVisible(key(door).last);
+        await t.pumpAndSettle();
+        await t.tap(key(door).last);
+        await t.pumpAndSettle();
+      }
+    }
     await t.ensureVisible(key(k).last);
     await t.pumpAndSettle();
     await t.tap(key(k).last);
@@ -343,6 +352,9 @@ void main() {
               invoice: 'MF-INV-20261220-000${i <= 4 ? 1 : i <= 5 ? 2 : 3}',
               dates: i == 3 ? (_d, '') : ('', '')),
       ], (s) async {
+    if (find.text('See Posted').evaluate().isEmpty) {
+      await s.tap('posting-missing-dates-alert');
+    }
     await s.t.tap(find.text('See Posted'));
     await s.t.pumpAndSettle();
     await s.shot('07-missing-dates');

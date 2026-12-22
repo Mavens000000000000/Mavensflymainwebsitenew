@@ -567,6 +567,7 @@ void main() {
         reason: 'no reason, no reversal');
     await t.enterText(
         find.byKey(const ValueKey('posting-reverse-reason')), 'wrong agent');
+    await t.pump(); // The button is grey until there is a reason.
     await t.tap(find.byKey(const ValueKey('posting-reverse-confirm')));
     await t.pumpAndSettle();
     expect(api.calls.last, 'reverse MF-INV-1 wrong agent');
@@ -991,8 +992,8 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls, contains('allocate 1,2,3,4  reject=true'));
     expect(
-        find.text('4 set aside as Rejected: kept in the Failed or rejected '
-            'view, nothing deleted.'),
+        find.text('4 set aside as Rejected: kept in the view Set aside, '
+            'nothing deleted.'),
         findsOneWidget);
   });
 
@@ -1013,8 +1014,8 @@ void main() {
     expect(api.calls, contains('allocate 2  reject=true'));
     expect(api.calls.where((c) => c.startsWith('delete')), isEmpty);
     expect(
-        find.text('Set aside as Rejected: kept in the Failed or rejected '
-            'view, nothing deleted.'),
+        find.text('Set aside as Rejected: kept in the view Set aside, '
+            'nothing deleted.'),
         findsOneWidget);
   });
 
