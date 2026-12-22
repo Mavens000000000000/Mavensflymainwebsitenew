@@ -13,6 +13,7 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
 import '../../data/booking_costs.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show costLineIndexOf;
 import 'admin_finance.dart' show showVoucherDetail;
 import 'booking_detail.dart';
 import 'widgets/admin_ui.dart';
@@ -31,6 +32,43 @@ Future<void> showVendorBillTrail(
     onlyOpen: onlyOpen,
   ),
 );
+
+/// What was sold behind [bills], every sale once, before the invoice's
+/// discount. A bill carries the whole sale of the invoice line it was
+/// entered for, so a package bought from three vendors shows its sale on
+/// three bills; added up, one sale of 500,000 read 1,500,000. A bill
+/// that names no line of its invoice carries the invoice total, which
+/// holds every line already.
+num sellingOnce(Iterable<VendorBill> bills) {
+  final whole = <String, num>{};
+  final lines = <String, Map<int, num>>{};
+  for (final v in bills) {
+    final line = costLineIndexOf(v.description);
+    final total = v.invoiceTotalPkr;
+    if (line == null || (total > 0 && v.sellingPkr >= total)) {
+      whole[v.invoiceNumber] = total > 0 ? total : v.sellingPkr;
+    } else {
+      (lines[v.invoiceNumber] ??= {})[line] = v.sellingPkr;
+    }
+  }
+  num sum(Iterable<num> xs) => xs.fold<num>(0, (s, x) => s + x);
+  return sum(whole.values) +
+      sum([
+        for (final e in lines.entries)
+          if (!whole.containsKey(e.key)) sum(e.value.values),
+      ]);
+}
+
+/// Stands in the Total row of the Excel and the PDF, in the Service
+/// column, which is wide and empty there: the rows above repeat a sale
+/// for each of its bills, so the column does not add up to its total.
+const kSellingTotalNote = 'Selling: each sale once, before discount';
+
+/// Whether the server sent the selling figures with [bills]. It decides
+/// for itself who sees profit; where it said no and the console says yes,
+/// there is no figure to show, and "selling PKR 0" would be a wrong one.
+bool sellingSent(Iterable<VendorBill>? bills) =>
+    (bills ?? const <VendorBill>[]).any((v) => v.m.containsKey('sellingPkr'));
 
 class VendorBillTrailDialog extends ConsumerStatefulWidget {
   const VendorBillTrailDialog({
@@ -145,7 +183,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
   }
 
   void _openBill(VendorBill v) {
-    final profit = ref.read(profitVisibleProvider);
+    final profit = ref.read(profitVisibleProvider) && sellingSent(_bills);
     final txns = ref.read(finTxnsProvider).value ?? const [];
     for (final t in txns) {
       if (t.id == v.id) {
@@ -257,7 +295,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     'Bill number', 'Invoice', 'Agent / account', 'Selling (PKR)',
     'Vendor', 'Service', 'Passengers', 'Currency', 'Cost (FX)',
     'Rate', 'Cost (PKR)', 'Allocated (PKR)', 'Left (PKR)', 'Status',
-    'Date', 'Description',
+    'Date',
   ];
 
   /// The Selling column goes out only with profit (see [_chips]).
@@ -268,6 +306,15 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
           if (profit || i != _sellingColumn) _headers[i],
       ];
 
+  /// The bills the Total adds up. A bill that was corrected or voided
+  /// stays in the list, but the vendor is no longer owed it.
+  static List<VendorBill> _standing(List<VendorBill> rows) => [
+        for (final v in rows)
+          if (v.status != 'Reversed' && v.status != 'Cancelled') v,
+      ];
+
+  /// The bill's own text is not a column here: it names the customer, and
+  /// these files are sent to vendors for matching.
   List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
         for (final row in [
           for (final v in rows)
@@ -277,16 +324,22 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
               v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
               v.passengers, v.currency, '${v.amountFx}', '${v.fxRate}',
               '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
-              v.status, v.date, v.description,
+              v.status, v.date,
             ],
           [
             'Total', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
-            '', '', '', '', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
-            '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
-            '', '', '',
+            '${sellingOnce(_standing(rows))}',
+            '',
+            [
+              if (profit) kSellingTotalNote,
+              if (_standing(rows).length < rows.length)
+                'Reversed and cancelled bills left out',
+            ].join('. '),
+            '', '', '', '',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${_standing(rows).fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '', '',
           ],
         ])
           [
@@ -328,7 +381,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     }.toList()
       ..sort();
     final phone = MediaQuery.sizeOf(context).width < 600;
-    final profit = ref.watch(profitVisibleProvider);
+    final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
     return AlertDialog(
       insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
       title: Column(

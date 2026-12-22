@@ -853,8 +853,8 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
             ],
           [
             'Total', '', '', '',
-            '${rows.fold<num>(0, (s, v) => s + v.sellingPkr)}',
-            '', '', '', '', '',
+            '${sellingOnce(rows)}',
+            profit ? kSellingTotalNote : '', '', '', '', '',
             '${rows.fold<num>(0, (s, v) => s + v.amountPkr)}',
             '${rows.fold<num>(0, (s, v) => s + v.allocatedPkr)}',
             '${rows.fold<num>(0, (s, v) => s + v.remainingPkr)}',
@@ -906,7 +906,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     }
     final names = byVendor.keys.toList()..sort();
     final f = MoneyFormat();
-    final profit = ref.watch(profitVisibleProvider);
+    final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
     num sum(List<VendorBill> xs, num Function(VendorBill) pick) =>
         xs.fold<num>(0, (s, v) => s + pick(v));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -977,7 +977,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
       Text(
         '${rows.length} bill${rows.length == 1 ? '' : 's'} · '
         '${names.length} vendor${names.length == 1 ? '' : 's'} · '
-        '${profit ? 'selling PKR ${f.format(sum(rows, (v) => v.sellingPkr))} · ' : ''}'
+        '${profit ? 'selling PKR ${f.format(sellingOnce(rows))} before discount · ' : ''}'
         'costing PKR ${f.format(sum(rows, (v) => v.amountPkr))} · '
         'left PKR ${f.format(sum(rows, (v) => v.remainingPkr))}',
         key: const ValueKey('costing-report-summary'),
@@ -1015,8 +1015,9 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                               style: AppType.body(color: cc.textPrimary)
                                   .copyWith(fontWeight: FontWeight.w800)),
                           subtitle: Text(
+                              // No selling here: one vendor's part of a
+                              // package never matches the whole sale.
                               '${byVendor[name]!.length} ${byVendor[name]!.length == 1 ? 'bill' : 'bills'} · '
-                              '${profit ? 'selling PKR ${f.format(sum(byVendor[name]!, (v) => v.sellingPkr))} · ' : ''}'
                               'costing PKR ${f.format(sum(byVendor[name]!, (v) => v.amountPkr))} · '
                               'left PKR ${f.format(sum(byVendor[name]!, (v) => v.remainingPkr))}',
                               style: AppType.bodySmall(
@@ -1060,9 +1061,13 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
                                           color: cc.textPrimary)
                                       .copyWith(fontWeight: FontWeight.w700)),
                               subtitle: Text(
-                                  '${v.serviceTitle} · ${v.passengers} · '
-                                  '${v.currency} ${f.format(v.amountFx)} · '
-                                  'PKR ${f.format(v.amountPkr)} · ${v.status}',
+                                  [
+                                    v.serviceTitle,
+                                    v.passengers,
+                                    '${v.currency} ${f.format(v.amountFx)}',
+                                    'PKR ${f.format(v.amountPkr)}',
+                                    v.status,
+                                  ].where((s) => s.isNotEmpty).join(' · '),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppType.bodySmall(

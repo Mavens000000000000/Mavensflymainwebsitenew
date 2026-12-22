@@ -362,11 +362,22 @@ console.log('\n3. the routes');
     check('that bill is listed as fully allocated to its invoice',
       (await bills()).find((x) => x.id === 'C1').status === 'Fully allocated');
     // The sale the bill costed, as the sheet and the report show it:
-    // passengers by name only, never a passport number or a gender.
+    // passengers by name only, never a passport number or a gender. The
+    // facts of a line are stored as {l, v} (InvoiceItem.toMap), and "Add
+    // travellers" writes the passport into the title.
     await db.doc('invoices/MF-INV-9').set({ number: 'MF-INV-9', customerName: 'Sample Agency', partyType: 'b2b',
-      items: [{ title: 'Visa · Umrah Visa', qty: 1, unitPkr: 50000,
-        details: [{ label: 'Traveller 1', value: 'Sample Person One · Passport ZZ1234567 · Male' },
-          { label: 'Traveller 2', value: 'Sample Person Two · Passport ZZ7654321 · Female' }] }] });
+      items: [{ title: 'Umrah Visa · Sample Person One · Passport ZZ1234567', qty: 1, unitPkr: 50000,
+        details: [{ l: 'Traveller 1', v: 'Sample Person One · Passport ZZ1234567 · Male' },
+          { l: 'Traveller 2', v: 'Sample Person Two · Passport ZZ7654321 · Female' }] }] });
+    // A line from a quotation names our selling rate, and a cost entered
+    // on the invoice form names the booking and the customer.
+    await db.doc('invoices/MF-INV-10').set({ number: 'MF-INV-10', customerName: 'Sample Agency', partyType: 'b2b',
+      items: [{ title: 'Visa: Umrah visa - Adult x 2 @ SAR 555', qty: 1, unitPkr: 85470,
+        details: [{ l: 'Travellers', v: '2' }] }] });
+    await db.doc('finTxns/C10').set({ voucher: 'bill', partyId: 'V9', refNo: 'MF-INV-10-COST-1', amountPkr: 72380,
+      currency: 'SAR', amountFx: 940, fxRate: 77,
+      description: 'Cost of invoice MF-INV-10 — Visa — Makkah Hotels Co — Line 1: Visa: Umrah visa - Adult x 2 @ SAR 555 — '
+        + 'SAR 470 per person × 2 persons = SAR 940 at 77 = PKR 72,380 — Booking MF-BKG-1 — Customer Sample Agency' });
     const sheet = async () => (await (await fetch(`${base}/admin/booking-costs/bills?vendorId=V9`,
       { headers: { Authorization: 'Bearer x' } })).json()).bills || [];
     const sc1 = (await sheet()).find((x) => x.id === 'C1');
@@ -376,6 +387,8 @@ console.log('\n3. the routes');
     const vc1 = (await bills()).find((x) => x.id === 'C1');
     check('so does the vendor-bills list', vc1 && vc1.passengers === 'Sample Person One, Sample Person Two'
       && !/ZZ1234567|Passport/.test(JSON.stringify(vc1)), JSON.stringify(vc1));
+    check('the service is the line as sold, without the passport in its title',
+      sc1 && sc1.serviceTitle === 'Umrah Visa · Sample Person One' && vc1.serviceTitle === sc1.serviceTitle, JSON.stringify(sc1));
     // The sale side of a bill — the account it was sold to, the selling
     // figure, the invoice total — lined up with the cost is the profit:
     // the CEO and a login the CEO ticked `accounts.profit` by name
@@ -384,6 +397,11 @@ console.log('\n3. the routes');
       sc1 && !('sellingPkr' in sc1) && !('invoiceTotalPkr' in sc1) && !('accountName' in sc1)
         && vc1 && !('sellingPkr' in vc1) && !('invoiceTotalPkr' in vc1) && !('accountName' in vc1),
       JSON.stringify([sc1, vc1]));
+    for (const row of [(await sheet()).find((x) => x.id === 'C10'), (await bills()).find((x) => x.id === 'C10')]) {
+      check('nor does another field name them: no account in Passengers, no selling rate anywhere',
+        row && row.serviceTitle === 'Visa: Umrah visa - Adult x 2' && row.passengers === ''
+          && !/@ SAR|555/.test(JSON.stringify(row)), JSON.stringify(row));
+    }
     await staff('profit@example.test', 'accounts', { 'accounts.view': true, 'accounts.profit': true });
     who = 'profit@example.test';
     const pc1 = (await sheet()).find((x) => x.id === 'C1');
@@ -420,6 +438,117 @@ console.log('\n4. the console never writes a cost to the booking');
   const rules = readFileSync(`${ROOT}/firestore.rules`, 'utf8');
   check('no Firestore rule opens bookingCosts', !rules.includes('bookingCosts'));
   check('and there is no catch-all rule that would', !/match \/\{document=\*\*\}/.test(rules));
+}
+
+console.log('\n5. what a bill says of the line it costed');
+{
+  // One table for this module and the console's vendor statement: a
+  // paper made on either side carries the same words.
+  const table = JSON.parse(readFileSync(`${ROOT}/tool/rules/fixtures/costed-line-words.json`, 'utf8')).cases;
+  const db = memDb();
+  await db.doc('parties/V1').set({ name: 'Sample Vendor', type: 'vendor' });
+  const put = (ref, description, extra = {}) => db.doc(`finTxns/${ref}`).set({ voucher: 'bill', partyId: 'V1', refNo: ref,
+    amountPkr: 36190, currency: 'SAR', amountFx: 470, fxRate: 77, date: '2026-12-22', approved: true, voided: false, description, ...extra });
+  for (const [n, c] of table.entries()) {
+    const N = `INV-T${n}`;
+    await db.doc(`invoices/${N}`).set({ number: N, customerName: 'Sample Agency', partyType: 'b2b',
+      items: [{ title: c.title, qty: 1, unitPkr: 45000, details: c.details }] });
+    // The three texts a cost bill has: from the console, from a posting,
+    // and from a posted entry edited before 22 December (no line number).
+    await put(`${N}-COST-1`, `Cost of invoice ${N} — Visa — Sample Vendor — Line 1: ${c.title} — `
+      + 'SAR 470 per person × 1 person = SAR 470 at 77 = PKR 36,190');
+    await put(`${N}-COST-2`, `Cost of invoice ${N} — Line 1: ${c.title} — Sample Vendor — `
+      + 'PKR 36190 per person × 1 person = PKR 36190 — Bill B-9');
+    await put(`${N}-COST-Emx1`, `Cost of invoice ${N} — ${c.title} — Sample Vendor — `
+      + 'PKR 36190 per person × 1 person = PKR 36190');
+  }
+  const rows = await bc.allBills(db);
+  const tagged = rows.filter((r) => /-COST-\d$/.test(r.refNo));
+  const caseOf = (r) => table[Number(/INV-T(\d+)-/.exec(r.refNo)[1])];
+  const wrong = tagged.filter((r) => r.serviceTitle !== caseOf(r).clean || r.passengers !== caseOf(r).names.join(', '));
+  check(`service and passengers are the words of the shared table, all ${table.length} rows`,
+    table.length >= 18 && tagged.length === table.length * 2 && !wrong.length,
+    wrong.slice(0, 4).map((r) => `${caseOf(r).about}: "${r.serviceTitle}" | "${r.passengers}"`).join('\n        '));
+  const secret = /ZZ1\d{6}|Pakistani|2031-02-02|1990-01-31|35202-|@ (SAR|PKR)/;
+  const leaks = rows.filter((r) => secret.test(JSON.stringify(r)));
+  check('no passport, birth date, nationality, CNIC or selling rate in any field of any row, the bill\'s own text included',
+    !leaks.length, leaks.slice(0, 4).map((r) => `${r.refNo}: ${r.description}`).join('\n        '));
+  const one = (ref) => rows.find((r) => r.refNo === ref) || {};
+  check('the rest of the bill\'s text stays as written: its line, the vendor\'s working, his bill number',
+    one('INV-T0-COST-1').description === 'Cost of invoice INV-T0 — Visa — Sample Vendor — Line 1: Umrah visa · Test Traveller One — '
+        + 'SAR 470 per person × 1 person = SAR 470 at 77 = PKR 36,190'
+      && one('INV-T0-COST-2').description === 'Cost of invoice INV-T0 — Line 1: Umrah visa · Test Traveller One — Sample Vendor — '
+        + 'PKR 36190 per person × 1 person = PKR 36190 — Bill B-9',
+    JSON.stringify([one('INV-T0-COST-1').description, one('INV-T0-COST-2').description]));
+  // A clerk's own note is not the invoice's line: a hotel confirmation
+  // looks like a passport number, a vendor's rate like ours.
+  await put('INV-T17-COST-3', 'Cost of invoice INV-T17 — Hotel — Sample Vendor — Line 1: Umrah Visa — '
+    + 'Total cost: PKR 36,190 — HCN12345 — 5 rooms @ SAR 94 — Booking MF-BKG-1 — Customer Sample Agency');
+  const noted = (await bc.allBills(db)).find((r) => r.refNo === 'INV-T17-COST-3');
+  check('a note on the bill is left alone, and is never a passenger',
+    / — HCN12345 — 5 rooms @ SAR 94 — Booking MF-BKG-1 — Customer Sample Agency$/.test(noted.description) && noted.passengers === '',
+    JSON.stringify(noted));
+
+  // A reversal takes a bill out only while it stands itself.
+  await db.doc('confirmedBookings/BK-R').set({ number: 'BK-R', invoiceNumber: 'INV-R', components: [{ id: 'inv1', kind: 'visa' }] });
+  await db.doc('invoices/INV-R').set({ number: 'INV-R', customerName: 'Sample Agency', items: [{ title: 'Umrah Visa', qty: 1, unitPkr: 45000 }] });
+  await put('INV-R-COST-1', 'Cost of invoice INV-R — Visa — Sample Vendor — Line 1: Umrah Visa', { amountPkr: 40000 });
+  const after = async (reversal) => {
+    if (reversal) await db.doc('finTxns/INV-R-COST-1-REV').set({ voucher: 'journal', partyId: 'V1', refNo: 'INV-R-COST-1-REV', amountPkr: 40000, ...reversal });
+    const pick = (list) => list.find((r) => r.refNo === 'INV-R-COST-1').status;
+    return [pick(await bc.allBills(db)), pick(await bc.vendorBills(db, 'V1')),
+      ((await bc.readAll(db))['BK-R'] || { components: {} }).components.inv1 || 0].join(' | ');
+  };
+  const got = [await after(null), await after({ approved: true, voided: false }), await after({ approved: true, voided: true }),
+    await after({ approved: false, voided: false })];
+  check('no reversal: the bill stands, on the sheet, the vendor\'s list and the booking', got[0] === 'Fully allocated | Fully allocated | 40000', got[0]);
+  check('reversed: it says so and the booking has no cost', got[1] === 'Reversed | Reversed | 0', got[1]);
+  check('the reversal voided: the bill stands again in all three', got[2] === 'Fully allocated | Fully allocated | 40000', got[2]);
+  // The booking keeps reading a waiting reversal as done: its corrected
+  // cost waits beside it, and the two would show as one doubled cost.
+  check('a reversal waiting for approval has not taken the bill out of the vendor\'s account yet',
+    got[3] === 'Fully allocated | Fully allocated | 0', got[3]);
+}
+
+console.log('\n6. the cost of a posted entry changed afterwards');
+{
+  const db = memDb();
+  const app = createApp(db, { log, FieldValue, auth: { verifyIdToken: async () => ({ email: 'acc@example.test', email_verified: true }) } });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const call = async (path, body) => {
+    const headers = { Authorization: 'Bearer x', 'Content-Type': 'application/json' };
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}${path}`, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  await db.doc('staff/acc@example.test').set({ name: 'ZZ Test Desk', department: 'accounts', enabled: true, permsConfigured: true,
+    perms: { 'accounts.view': true, 'accounts.post': true, 'accounts.profit': true } });
+  await db.doc('parties/AG1').set({ name: 'Sample Agency', type: 'agent', enabled: true });
+  await db.doc('parties/V1').set({ name: 'Sample Vendor', type: 'vendor', enabled: true });
+  const people = ['One', 'Two', 'Three', 'Four', 'Five'].map((n) => `Test Traveller ${n}`);
+  await call('/admin/posting/import', { service: 'visa', source: 'zz.csv', table: [
+    ['Passenger name', 'Passport number', 'Nationality', 'Passport expiry', 'Visa type', 'Visa country'],
+    ...people.map((n, i) => [n, `ZZ200000${i + 1}`, 'Pakistani', '2031-05-01', 'Umrah', 'Saudi Arabia'])] });
+  const rows = (await call('/admin/posting/rows?service=visa')).body.rows;
+  const all = (v) => Object.fromEntries(rows.map((x) => [x.id, v]));
+  const posted = await call('/admin/posting/post', { ids: rows.map((x) => x.id), agentId: 'AG1', rates: all(45000), costs: all({ vendorId: 'V1', costPkr: 36000 }) });
+  const N = posted.body.postings[0].invoice;
+  // The row's own place on the invoice, whatever order it was posted in.
+  const at = db.store.get(`invoices/${N}`).items.findIndex((i) => /Three$/.test(i.title)) + 1;
+  const edit = await call('/admin/posting/edit-posted', { id: rows.find((x) => /Three$/.test(x.fields.name)).id, fields: {},
+    cost: { vendorId: 'V1', costPkr: 35000 }, reason: 'the vendor charged less' });
+  const bills = [...db.store.entries()].filter(([k, v]) => k.startsWith('finTxns/') && v.voucher === 'bill').map(([, v]) => v);
+  const made = bills.find((t) => t.refNo.startsWith(`${N}-COST-E`)) || {};
+  check('the new bill names the line it is for, in the words of the first posting', posted.status === 200 && edit.status === 200 && at > 0
+    && made.description === `Cost of invoice ${N} — Line ${at}: Umrah visa — Test Traveller Three — Sample Vendor — `
+      + 'PKR 35000 per person × 1 person = PKR 35000', JSON.stringify([edit.body, made.description]));
+  const row = ((await call('/admin/booking-costs/bills')).body.bills || []).find((x) => x.refNo === made.refNo) || {};
+  check('so the report gives it its own traveller and its own sale, not the whole invoice',
+    row.passengers === 'Test Traveller Three' && row.serviceTitle === 'Umrah visa — Test Traveller Three'
+      && row.sellingPkr === 45000 && row.invoiceTotalPkr === 225000, JSON.stringify(row));
+  const { uncostedInvoices } = require('../../functions/uncosted-reminder.js');
+  const missing = uncostedInvoices([{ id: N, ...db.store.get(`invoices/${N}`) }], bills);
+  check('and Accounts is not asked for that cost a second time', missing.length === 0, JSON.stringify(missing));
+  srv.close();
 }
 
 console.log(`\nbookingcosts: ${pass} passed, ${fail} failed`);

@@ -4464,7 +4464,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
               debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
               amountPkr: cost.costPkr, partyId: cost.vendorId,
               dept: s.dept, invoiceId: invoice,
-              description: `Cost of invoice ${invoice} — ${line.title} — ` +
+              // "Line N: ", as the first posting writes it: every list
+              // finds the service a cost is for by that number.
+              description: `Cost of invoice ${invoice} — ` +
+                `Line ${(invoice === oldInvoice ? idx : 0) + 1}: ` +
+                `${line.title} — ` +
                 `${cost.vendorName} — PKR ${cost.costPkr} per person ` +
                 `× 1 person = PKR ${cost.costPkr}` +
                 `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
