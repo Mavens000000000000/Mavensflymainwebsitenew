@@ -230,15 +230,34 @@ void main() {
             "Guest name is an agent's name. Is this the traveller?",
             'Return date 5 Jan 2027 is before the travel date, so it was not '
                 'taken; fill in later.',
-            'This passport is on another row already (Economy Umrah, no travel '
-                'date). Is this a second trip?',
           ]),
           [
             'Sale 470 not taken',
             "Guest name is an agent's name",
             'Return date 5 Jan 2027 is before the travel date',
-            'This passport is on another row already',
           ]);
+    });
+
+    test('what may be somebody else\'s asks in a badge that is read whole on '
+        'a laptop', () {
+      expect(
+          noteBadges(const [
+            'Same passport as MF-INV-20261222-0001, travel 10 Jan 2027.',
+          ]),
+          ['Same passport']);
+      expect(
+          noteBadges(const [
+            'This passport is on another row already (Economy Umrah, no travel '
+                'date). Is this a second trip?',
+          ]),
+          ['Same passport']);
+      expect(
+          noteBadges(const [
+            'Confirmation number HCNTEST1 is on another row already (Test '
+                'Guest One, posted on MF-INV-20261222-0001). Is this another '
+                'guest?',
+          ]),
+          ['Same confirmation']);
     });
 
     testWidgets('on a laptop names, dates and the invoice are read whole, on '
