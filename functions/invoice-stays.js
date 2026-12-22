@@ -105,6 +105,9 @@ const BY_AGE = / · \d+ (adults?|child(ren)?|infants?) \(per [a-z]+\)$/;
 
 const titleOf = (item) => text((item || {}).title, 400);
 const isTransfer = (title) => /^hotel\s+(transfer|to)\b/i.test(title);
+/** "Visa · …", "Air ticket …": it names another service, and no hotel. */
+const isOther = (title) => !/\bhotels?\b/i.test(title) &&
+  /^(air tickets?|flights?|tickets?|(umrah |hajj )?visas?|transport)\b/i.test(title);
 /** "Hotel · …", "Hotel: …" or "Hotel — …", and not "Hotel Makkah …". */
 const isHotelHead = (title) =>
   title.split(/[·:—]/)[0].trim().toLowerCase() === "hotel";
@@ -179,7 +182,8 @@ function factsOfTitle(title) {
  * The stay an invoice line tells of, or null when it tells of none.
  *
  * `bare`: a hotel, but no facts and no dates. `weak`: a line that says
- * nothing about a hotel and has no facts; it only holds its place.
+ * nothing about a hotel or another service and has no facts; it only holds
+ * its place.
  * [prev] is the stay of the line before it (a price by age continues it).
  */
 function stayOfItem(item, prev) {
@@ -191,7 +195,8 @@ function stayOfItem(item, prev) {
   if (!s.hotelName && !s.checkIn) {
     if (isTransfer(title) || continues(title, details, prev)) return null;
     if (!/^hotel\b/i.test(title)) {
-      return details.length ? null : { bare: true, weak: true, title };
+      return details.length || isOther(title) ? null
+        : { bare: true, weak: true, title };
     }
     if (!range || !isHotelHead(title)) return { bare: true, title };
     // Only the title speaks here: "Guests" beside it may be the quantity.

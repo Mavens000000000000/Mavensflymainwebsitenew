@@ -230,6 +230,29 @@ test('a hotel line retyped until it says nothing keeps its stay, and what it sai
   assert.deepEqual(d.link('inv1').says, { checkOut: '2027-01-17' });
 });
 
+test('a line that names another service is no retyped hotel line: the stay ends with its line', () => {
+  // At the same place and at the same price, typed by hand without facts.
+  const line = hotelLine(); const sell = line.qty * line.unitPkr;
+  for (const title of ['Visa · Umrah · Saudi Arabia', 'Umrah visas for two', 'Air ticket Lahore to Jeddah',
+    'Flights as agreed', 'Transport, Makkah to Madinah']) {
+    const d = desk([line]);
+    const p = d.save([{ title, qty: 1, unitPkr: sell }]);
+    assert.deepEqual(p.events, [{ id: 'inv1', what: 'cancelled', why: 'removed' }], title);
+    assert.deepEqual(d.stays, [], title);
+    const e = desk([line]);
+    e.checkIn('inv1');
+    e.save([{ title, qty: 1, unitPkr: sell }]);
+    assert.equal(e.link('inv1').gone, 'removed', 'a guest in the house is flagged');
+    assert.equal(e.stays.length, 1);
+  }
+  // Words that name no other service still hold the place of the hotel.
+  for (const title of ['Five nights as in our letter', 'Umrah stay in Makkah', 'Visa and hotel, one price']) {
+    const d = desk([line]);
+    assert.deepEqual(d.save([{ title, qty: 1, unitPkr: sell }]).events, [], title);
+    assert.deepEqual(d.stays.map((c) => c.id), ['inv1'], title);
+  }
+});
+
 test('an id is never used twice: a new stay never comes with an old check-in mark', () => {
   const two = [hotelLine(), hotelLine({ hotel: 'Sample Garden' })];
   const d = desk(two);
