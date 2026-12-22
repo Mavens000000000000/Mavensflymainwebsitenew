@@ -299,22 +299,83 @@ const billStatus = (t, allocated, reversed = false) =>
  * One vendor's bills from the ledger, each with what is already
  * allocated to bookings and what is left to allocate.
  */
-/** The name part of a traveller fact. A fact is written "Name ·
- * Passport X · Gender" (the service form and the import both do), so
- * only its first part is the name: a passport number or a gender is
- * never a passenger, and neither goes out on a vendor's sheet, report
- * or statement (8b73a488). */
-const passengerName = (value) => {
-  const first = String(value || "").split(" · ")[0].trim();
-  if (!first || /^\d+$/.test(first) || /^passport/i.test(first)) return "";
-  return first;
+/**
+ * What a sheet or a report that may reach a vendor says of an invoice
+ * line. Its title can hold a passport number, a birth date or a
+ * nationality ("Umrah visa · Name · Passport X"), and a line from a
+ * quotation our own selling rate ("@ SAR 555"): none of them goes out.
+ * lib/data/invoice_costs.dart keeps the same rule for the vendor's
+ * statement. Both sides are tested against one table,
+ * tool/rules/fixtures/costed-line-words.json: change the two together.
+ */
+const PRIVATE_LABEL = /passport|national|birth|expiry|gender|dob|cnic/i;
+const PRIVATE_PART = /^(passport|gender|dob|date of birth|nationality|cnic)\b/i;
+const PASSPORT_LIKE = /^[a-z]{1,3}\d{5,}$/i;
+const OUR_RATE = /\s*@\s*[A-Z]{3}\s*[\d,.]+(?:\/night)?/g;
+const PERSON_LABEL = /traveller|passenger|pilgrim|guest/i;
+// A passport typed after a name in any form: "Name - X", "Name (X)",
+// "Name, Passport No: X".
+const NAME_TAIL = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.:#\-]*)?\b[A-Za-z]{0,3}\d{5,}\b.*$/i;
+
+/** The facts of a line as [label, value]; they are stored as {l, v}. */
+const factsOf = (item) => {
+  const list = (item || {}).details;
+  return (Array.isArray(list) ? list : []).filter(Boolean)
+    .map((x) => [String(x.l ?? x.label ?? ""), String(x.v ?? x.value ?? "")]);
 };
+
+/** The title of a sold line, without its private parts and our rate. */
+function costedWords(item) {
+  const known = new Set(factsOf(item).filter(([l]) => PRIVATE_LABEL.test(l))
+    .map(([, v]) => v.trim().toLowerCase()).filter(Boolean));
+  const secret = (part) => {
+    const t = part.trim().toLowerCase();
+    return !t || known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
+  };
+  return String((item || {}).title || "").replace(OUR_RATE, "")
+    .split(" · ").filter((p) => !secret(p))
+    .map((p) => p.split(", ").filter((c) => !secret(c)).join(", "))
+    .join(" · ").trim();
+}
+
+/** The travellers a sold line names. A fact is written "Name · Passport
+ * X · Gender", one person to a row; a count ("2", "4 adults") is nobody. */
+function costedNames(item) {
+  const name = (row) => {
+    const first = row.split(" · ")[0].trim();
+    if (/^passport\b/i.test(first)) return "";
+    const s = first.replace(NAME_TAIL, "").trim();
+    return /^\d/.test(s) ? "" : s;
+  };
+  return [...new Set(factsOf(item)
+    .filter(([l]) => PERSON_LABEL.test(l) || /^name$/i.test(l.trim()))
+    .flatMap(([, v]) => v.split("\n")).map(name).filter(Boolean))];
+}
+
+/** A cost bill's own text with the invoice line's words in it cleaned the
+ * same way: they follow "Line N: ", or stand before the vendor's name on
+ * a posted entry. The vendor's working, his bill number, the booking and
+ * a clerk's note stay as written. */
+function billWords(t, invoice, vendorName) {
+  const items = Array.isArray((invoice || {}).items) ? invoice.items : [];
+  const item = items[billLine(t.description)];
+  // A bill that names no line may be for any: every private fact counts.
+  const details = (item ? [item] : items)
+    .flatMap((x) => factsOf(x).map(([l, v]) => ({ l, v })));
+  const parts = String(t.description || "").split(" — ");
+  const vendorAt = parts.indexOf(vendorName);
+  return parts.map((part, i) => {
+    const tag = (/^Line \d+: /.exec(part) || [""])[0];
+    return tag || i < vendorAt
+      ? tag + costedWords({ title: part.slice(tag.length), details }) : part;
+  }).filter(Boolean).join(" — ");
+}
 
 /** Invoice facts a bill row carries so the sheet can show, in one
  * place, whose sale it costed: account, selling amount, service and
  * passengers (names only). Read from the invoice the bill names;
- * never invented. */
-function invoiceFacts(t, invoices, vendorName) {
+ * never invented: a line that names nobody has no passengers. */
+function invoiceFacts(t, invoices) {
   const own = invoiceOfBill(t.refNo);
   const inv = own ? invoices.get(own) : null;
   if (!inv) return { invoiceNumber: own, accountName: "",
@@ -327,35 +388,14 @@ function invoiceFacts(t, invoices, vendorName) {
     ? whole((Number(item.qty) || 1) * (Number(item.unitPkr) || 0))
     : items.reduce((sum, x) =>
         sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0);
-  let passengers = "";
-  if (item && Array.isArray(item.details)) {
-    passengers = item.details
-      .filter((x) => x && /traveller|passenger|guest|name/i.test(
-        String(x.label || "")))
-      .map((x) => passengerName(x.value)).filter(Boolean).join(", ");
-  }
-  if (!passengers) {
-    // "Cost of invoice X — Line 1: Umrah Visa — Sample Person — Vendor — SAR…"
-    const parts = String(t.description || "").split(" — ");
-    const at = parts.findIndex((x) => /^Line \d+:/.test(x));
-    if (at >= 0) {
-      const rest = parts.slice(at + 1)
-        // A part written like a traveller fact keeps its name only.
-        .map((x) => (x.includes(" · ") ? passengerName(x) : x))
-        .filter((x) =>
-          x && x !== vendorName && !/^(SAR|USD|AED|PKR) [\d,]+/.test(x) &&
-          !/^Passport\b/i.test(x));
-      passengers = rest.join(" · ");
-    }
-  }
   return { invoiceNumber: own,
     accountName: String(inv.agencyName || inv.customerName || ""),
     accountType: String(inv.partyType || ""),
     sellingPkr: selling,
     invoiceTotalPkr: items.reduce((sum, x) =>
       sum + whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)), 0),
-    serviceTitle: item ? String(item.title || "") : "",
-    passengers };
+    serviceTitle: item ? costedWords(item) : "",
+    passengers: item ? costedNames(item).join(", ") : "" };
 }
 
 const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
@@ -372,11 +412,12 @@ const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
     vendorId: String(t.partyId || ""),
     date: String(t.date && t.date.toDate ? t.date.toDate().toISOString()
       : t.date || "").slice(0, 10),
-    description: String(t.description || "").slice(0, 240),
+    description: (own ? billWords(t, invoices.get(own), vendorName)
+      : String(t.description || "")).slice(0, 240),
     service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
     currency: String(t.currency || "PKR"),
     amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
-    ...invoiceFacts(t, invoices, vendorName),
+    ...invoiceFacts(t, invoices),
     posted: t.approved !== false && t.voided !== true,
     status: billStatus(t, allocated,
       reversedRefs.has(`${String(t.refNo || "")}-REV`)),
@@ -644,5 +685,6 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
   return { moved, ok: true };
 }
 
-module.exports = { needs, vendorBills, allBills, withPosted, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
+module.exports = { needs, vendorBills, allBills, withPosted, costedWords,
+  costedNames, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
   applyOp, readAll, change, moveOne, runBookingCostSweep };
