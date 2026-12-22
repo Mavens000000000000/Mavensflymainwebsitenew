@@ -5904,7 +5904,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const [txns, subs, reconSnap] = await Promise.all([
         txnsOf(invoice.id), subsOf(invoice.id),
         db.collection("transactionRecon").doc(invoice.id).get()]);
-      const status = ps.transactionStatus(invoice, txns, subs,
+      const status = await ps.statusWithApplied(db, invoice, txns, subs,
         reconSnap.exists ? reconSnap.data() : null, who.see);
       if (status.vendors) {
         const names = {};
@@ -5952,7 +5952,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (action === "reconcile") {
         const [txns, subs] = await Promise.all([
           txnsOf(invoice.id), subsOf(invoice.id)]);
-        const st = ps.transactionStatus(invoice, txns, subs, null,
+        const st = await ps.statusWithApplied(db, invoice, txns, subs, null,
           { finance: true, costs: false });
         const blocking = st.problems.filter((p) =>
           !p.startsWith("No vendor cost"));
@@ -6347,12 +6347,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       ]);
       const payments = who.see.money ? l.invoices.flatMap((i) => i.subs)
         .filter((s) => mine(who, s)) : [];
-      const invoices = l.invoices.map((i) => ({
+      const invoices = await Promise.all(l.invoices.map(async (i) => ({
         number: invNo(i), id: i.doc.id,
         createdAt: String(i.doc.createdAt || ""),
         createdBy: String(i.doc.createdBy || ""),
-        status: who.see.money ? i.status
-          : { invoice: i.status.invoice, badges: i.status.badges } }));
+        status: who.see.money
+          ? await ps.statusWithApplied(db, i.doc, i.txns, i.subs, i.recon,
+            who.see)
+          : { invoice: i.status.invoice, badges: i.status.badges } })));
       const events = ql.timeline({
         audit: auditSnap.docs.map((d) => d.data() || {}),
         invoices: l.invoices.map((i) => {

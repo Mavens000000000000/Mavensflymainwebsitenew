@@ -145,7 +145,9 @@ class _NoteState extends ConsumerState<NoteDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'The note was not posted. Try again.';
+        _error = e is StateError
+            ? e.message
+            : 'The note was not posted. Try again.';
       });
     }
   }

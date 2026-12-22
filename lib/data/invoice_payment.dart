@@ -16,14 +16,24 @@
 ///
 /// So each instalment carries its own reference: the RCP number plus
 /// `-P<paid-so-far>`. The suffix is the invoice's cumulative paid
-/// figure AFTER this instalment, which makes it deterministic — a
+/// figure AFTER this instalment, which makes it deterministic: a
 /// retry of the same instalment (voucher posted, invoice not yet
-/// updated) recomputes the same reference and re-syncs instead of
-/// doubling — and unique, because instalment amounts are positive,
-/// so the cumulative figure strictly grows with every payment.
+/// updated) comes to the same reference and re-syncs instead of
+/// doubling.
+///
+/// ── WHEN TWO PAYMENTS COME TO THE SAME FIGURE ────────────────────────
+///
+/// Paid can also go DOWN: money taken off with Excess Amount, a receipt
+/// voided or corrected, a lower Paid typed in the editor. A later
+/// payment then comes to a figure an earlier receipt already has, and
+/// posted under that number it would replace the earlier receipt: money
+/// received, and no trace of it. So a number that is taken is followed
+/// by `-2`, `-3` … and only a payment that stopped half-way takes its
+/// own number again ([receiptNumberFor]).
 library;
 
 import '../core/utils/format.dart';
+import 'models/cms_models.dart' show InvoiceDoc;
 
 /// The receipt number (and voucher reference) for one instalment:
 /// the invoice's RCP number, suffixed with the cumulative paid
@@ -33,9 +43,9 @@ String instalmentReceiptNumber(String invoiceNumber, num paidAfterPkr) =>
     '${invoiceNumber.replaceFirst('INV', 'RCP')}-P$paidAfterPkr';
 
 /// The reference prefix every instalment voucher of one invoice
-/// shares — what `_settledByReceipt` ranges over so an invoice
-/// re-save counts instalment cash as settled and never re-posts it
-/// as an advance.
+/// shares — what a save ranges over (`ownMoneyOf`, and the same by query
+/// in the repository) so an invoice re-save counts instalment cash as
+/// settled and never re-posts it as an advance.
 String instalmentRefPrefix(String invoiceNumber) =>
     '${invoiceNumber.replaceFirst('INV', 'RCP')}-P';
 
@@ -45,19 +55,6 @@ String instalmentRefPrefix(String invoiceNumber) =>
 String invoiceNumberFromReceipt(String receiptNumber) => receiptNumber
     .replaceFirst('RCP', 'INV')
     .replaceAll(RegExp(r'-P[\d.]+(-\d+)?$'), '');
-
-/// [wanted], or the first free `-2`, `-3` … after it when [taken] says it
-/// is held by money that stayed with another account when the invoice went
-/// from there (invoice_money_move.dart). Posted under that number, the new
-/// payment would replace the other account's receipt.
-Future<String> freeReceiptNumber(
-    String wanted, Future<bool> Function(String number) taken) async {
-  var number = wanted;
-  for (var n = 2; await taken(number); n++) {
-    number = '$wanted-$n';
-  }
-  return number;
-}
 
 /// Why a payment amount cannot be recorded, in the operator's words —
 /// or null when it can. The same three refusals the Mark-paid path
@@ -136,3 +133,298 @@ String receiptNumberForSettling(String invoiceNumber, num totalPkr,
     plainTaken
         ? instalmentReceiptNumber(invoiceNumber, totalPkr)
         : invoiceNumber.replaceFirst('INV', 'RCP');
+
+/// One receipt number of an invoice, as the books hold it.
+class HeldReceipt {
+  const HeldReceipt(
+    this.number, {
+    this.amountPkr,
+    this.voided = false,
+    this.ours = true,
+    this.documented = true,
+    this.same = false,
+  });
+
+  final String number;
+
+  /// What its live entry stands at in the ledger; null when there is none.
+  final num? amountPkr;
+
+  /// An entry under this number was voided.
+  final bool voided;
+
+  /// Its entry is this invoice's, not one of another invoice that carries
+  /// the same number.
+  final bool ours;
+
+  /// Its receipt document is there. It is written together with the
+  /// invoice's Paid, so an entry without one stopped half-way. (An earlier
+  /// version wrote the document first and Paid after it.)
+  final bool documented;
+
+  /// Its details are the ones being recorded now ([samePayment]).
+  final bool same;
+
+  /// Whether it is a live receipt of [amount] on this invoice.
+  bool holds(num amount) => !voided && ours && amountPkr == amount;
+}
+
+/// 1 for [base] itself, 2 for `[base]-2` and so on; null for a number of
+/// another run.
+int? _placeIn(String base, String number) {
+  if (number == base) return 1;
+  if (!number.startsWith('$base-')) return null;
+  return int.tryParse(number.substring(base.length + 1));
+}
+
+/// The last one taken of [base], `[base]-2`, `[base]-3` …; null when all
+/// of them are free.
+HeldReceipt? lastReceiptOf(String base, Iterable<HeldReceipt> held) {
+  HeldReceipt? last;
+  var place = 0;
+  for (final r in held) {
+    final at = _placeIn(base, r.number);
+    if (at == null || at <= place) continue;
+    last = r;
+    place = at;
+  }
+  return last;
+}
+
+/// How a payment stands to the number it is given ([receiptNumberFor]).
+enum ReceiptNumberUse {
+  /// Nobody holds the number: the payment is posted under it.
+  free,
+
+  /// The ledger holds this payment under it already. It stopped half-way
+  /// and is finished, not posted a second time.
+  again,
+
+  /// The ledger holds a receipt under it that Paid does not count, with
+  /// other details. It may be this payment, or another one: nothing may
+  /// be posted until Paid is put right.
+  unclear,
+}
+
+/// The number a payment of [amountPkr] is posted under.
+///
+/// [wanted] is what its number should be, in the order to try; [held] is
+/// every number of this invoice that is taken, by an entry in the ledger,
+/// live or voided, or by a receipt document.
+///
+/// A number that is taken belongs to another payment, and this one takes
+/// the next free `-2`, `-3` … A voided number is never used again. The one
+/// exception is a payment that stopped after its entry was posted and is
+/// recorded once more: it must finish under its own number and must not be
+/// posted twice. It is told from another payment by three signs:
+///
+///  * the same amount;
+///  * no receipt document yet. (An earlier version could leave one and
+///    not raise Paid: that is looked at only under the very number this
+///    payment comes to);
+///  * the invoice's own figures. [uncountedPkr] is what the ledger holds
+///    for the invoice (its live receipts, its advance and the money applied
+///    with Excess Amount) less its Paid: a payment that stopped half-way is
+///    the money Paid does not count yet, and 0 says that all of it is
+///    counted. It is asked for only when there is something to decide.
+Future<({String number, ReceiptNumberUse use})> receiptNumberFor({
+  required List<String> wanted,
+  required List<HeldReceipt> held,
+  required num amountPkr,
+  required Future<num> Function() uncountedPkr,
+}) async {
+  final here = [for (final w in wanted) ?lastReceiptOf(w, held)];
+  final elsewhere = [
+    for (final r in held)
+      if (!here.contains(r) && !r.documented) r,
+  ];
+  if ([...here, ...elsewhere].any((r) => r.holds(amountPkr))) {
+    final uncounted = money2(await uncountedPkr());
+    // A receipt voided by hand used to leave its money in Paid, which can
+    // hide what Paid does not count: there 0 proves nothing.
+    final counted = uncounted == 0 && !held.any((r) => r.voided);
+    for (final r in here) {
+      if (!r.documented && r.holds(amountPkr) && !counted) {
+        return (number: r.number, use: ReceiptNumberUse.again);
+      }
+    }
+    for (final r in elsewhere) {
+      if (r.holds(amountPkr) && uncounted >= amountPkr) {
+        return (number: r.number, use: ReceiptNumberUse.again);
+      }
+    }
+    for (final r in here) {
+      if (r.documented && r.holds(amountPkr) && uncounted == amountPkr) {
+        return (
+          number: r.number,
+          use: r.same ? ReceiptNumberUse.again : ReceiptNumberUse.unclear,
+        );
+      }
+    }
+  }
+  for (final w in wanted) {
+    if (lastReceiptOf(w, held) == null) {
+      return (number: w, use: ReceiptNumberUse.free);
+    }
+  }
+  final base = wanted.last;
+  final last = lastReceiptOf(base, held)!;
+  return (
+    number: '$base-${_placeIn(base, last.number)! + 1}',
+    use: ReceiptNumberUse.free,
+  );
+}
+
+/// Whether two receipts are for one and the same payment, their amounts
+/// aside: the same method, day, payer, currency, reference and remarks.
+/// The number of a combined receipt is not compared; whether there is one
+/// is.
+bool samePayment(InvoiceDoc a, InvoiceDoc b) {
+  String notes(InvoiceDoc d) =>
+      d.notes.replaceFirst(RegExp(r'^Combined receipt \S+( · )?'), '');
+
+  return (a.paymentMethod ?? '') == (b.paymentMethod ?? '') &&
+      _dayOf(a.paidAt) == _dayOf(b.paidAt) &&
+      a.payerName == b.payerName &&
+      a.currency == b.currency &&
+      a.totalFx == b.totalFx &&
+      a.receiptGroup.isEmpty == b.receiptGroup.isEmpty &&
+      notes(a) == notes(b);
+}
+
+/// The day money was received, to compare; '' when it is not known.
+String _dayOf(DateTime? at) {
+  final d = at?.toLocal();
+  return d == null ? '' : '${d.year}-${d.month}-${d.day}';
+}
+
+/// Why a payment stopped when its number turned out to be voided.
+String voidedReceiptText(String number) =>
+    '$number is a voided receipt, so nothing was posted. Open the invoice '
+    'again and record the payment once more.';
+
+/// Why a payment stopped when somebody else's took its number at the same
+/// moment.
+String takenReceiptText(String number) =>
+    'Number $number was taken by another payment a moment ago, so nothing '
+    'was posted. Open the invoice again and record the payment once more.';
+
+/// Why a payment is not recorded from a copy of the invoice that is older
+/// than its Paid. A [combined] payment is typed in a window that is still
+/// open, and part of it may be posted from an earlier press.
+String paidMovedText(String invoiceNumber, num opened, num now,
+        {bool combined = false}) =>
+    'Paid on $invoiceNumber changed after the payment window was opened '
+    '(Rs ${money(opened)} then, Rs ${money(now)} now), for example by Excess '
+    'Amount, Take off or another payment. '
+    '${combined ? 'Nothing was posted this time. Close this window, open it '
+        'again and post only what is not posted yet.' : 'Nothing was posted. '
+        'Open the invoice again and record the payment once more.'}';
+
+/// Why a payment waits on an invoice whose Paid does not count the receipt
+/// [number]: whoever records it is the only one who knows whether this is
+/// that payment.
+String uncountedReceiptText(
+        String number, num amountPkr, String invoiceNumber, num paidPkr) =>
+    'Receipt $number of Rs ${money(amountPkr)} is in the ledger, but Paid on '
+    '$invoiceNumber does not count it, so nothing was posted. Put that right '
+    'first: if that money came in, set Paid on the invoice to '
+    'Rs ${money(paidPkr + amountPkr)}; if it did not, void that receipt. '
+    'Then, if this is another payment, record it.';
+
+/// Why a combined payment stops at an invoice that has its share already,
+/// from an earlier press, when what is typed now is not the same: another
+/// amount, day, method, account, reference or payer.
+String shareAlreadyPostedText(
+        String invoiceNumber, String receiptNumber, num postedPkr) =>
+    'Rs ${money(postedPkr)} is already posted on $invoiceNumber (receipt '
+    '$receiptNumber) from the last time Post was pressed, and what is typed '
+    'now differs from it. Nothing was posted this time. Close this window, '
+    'open it again and post only what is still missing.';
+
+/// Why a combined payment stopped, in amounts: what of it is in the ledger,
+/// what is not, and that the same press carries on. [why] is what went
+/// wrong at [atInvoice].
+String combinedStoppedText(
+    {required List<({String invoiceNumber, num amountPkr})> posted,
+    required num leftPkr,
+    required String atInvoice,
+    required String why}) {
+  final on = [for (final p in posted) p.invoiceNumber];
+  final done = posted.fold<num>(0, (s, p) => s + p.amountPkr);
+  return '${posted.isEmpty ? '' : 'Rs ${money(done)} is posted on '
+      '${on.length == 1 ? on.single : '${on.sublist(0, on.length - 1).join(', ')} and ${on.last}'}. '}'
+      'Rs ${money(leftPkr)} is not posted yet: $why at $atInvoice. Press '
+      'Post payment again; what is posted is not posted twice.';
+}
+
+/// Asked before the window of a payment that stopped half-way is closed:
+/// what stays in the ledger, and what is left to record.
+String leaveHalfPostedText(
+    {required String group,
+    required List<InvoiceDoc> posted,
+    required num receivedPkr}) {
+  if (posted.isEmpty) {
+    return 'The Rs ${money(receivedPkr)} is not posted yet. Record it again '
+        'later.';
+  }
+  final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
+  final left = 'Rs ${money(money2(receivedPkr - done))}';
+  return 'Rs ${money(done)} is posted on '
+      '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')} '
+      '(receipt $group) and stays there. $left is not posted yet: record '
+      'only that $left later, not the whole Rs ${money(receivedPkr)}.';
+}
+
+/// The receipts among [receipts] that look like the payment about to be
+/// posted: the same [reference], or without one the same method and day.
+List<InvoiceDoc> receiptsLike(Iterable<InvoiceDoc> receipts,
+    {required String reference,
+    required String method,
+    required DateTime paidAt}) {
+  final ref = reference.trim();
+  bool same(InvoiceDoc r) {
+    final notes = r.notes.split(' · ');
+    return ref.isEmpty
+        ? r.paymentMethod == method &&
+            _dayOf(r.paidAt) == _dayOf(paidAt) &&
+            !notes.any((n) => n.startsWith('Ref: '))
+        : notes.contains('Ref: $ref');
+  }
+
+  return [
+    for (final r in receipts)
+      if (same(r)) r,
+  ];
+}
+
+/// Said in the question before a payment is posted, when [like] of the same
+/// account are posted already: part of it may be in the ledger from a
+/// window that was closed half-way.
+String alreadyPostedText(List<InvoiceDoc> like,
+    {required String reference, required String method}) {
+  final numbers = {
+    for (final r in like) r.receiptGroup.isEmpty ? r.number : r.receiptGroup,
+  };
+  return 'Rs ${money(like.fold<num>(0, (s, r) => s + r.paidPkr))} '
+      '${reference.trim().isEmpty ? 'received by $method on the same day' : 'with reference ${reference.trim()}'} '
+      'is already posted on '
+      '${[for (final r in like) r.relatedNumber ?? ''].join(', ')} '
+      '(receipt ${numbers.join(', ')}). If it is part of this payment, go '
+      'back and post only what is not posted yet.';
+}
+
+/// Why nothing more is posted under a combined receipt: what the books hold
+/// under its number already and what is sent now come to more than was
+/// received.
+String combinedTooMuchText(
+        {required String group,
+        required num heldPkr,
+        required List<String> heldOn,
+        required num sentPkr,
+        required num receivedPkr}) =>
+    'Rs ${money(heldPkr)} of receipt $group is already posted on '
+    '${heldOn.join(', ')}. With the Rs ${money(sentPkr)} sent now it would '
+    'be more than the Rs ${money(receivedPkr)} received, so nothing was '
+    'posted this time. Close this window, open it again and post only what '
+    'is not posted yet.';

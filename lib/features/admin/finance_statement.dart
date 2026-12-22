@@ -29,9 +29,9 @@ import '../../data/invoice_costs.dart'
         passengerNamesOnLine,
         staffCostDetails,
         statementServiceOf;
-import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/models/cms_models.dart'
     show
         Department,

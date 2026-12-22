@@ -1,0 +1,118 @@
+{
+  "about": "Shared cases for what an invoice's Paid is made of: its own receipts, the money applied to it with Excess Amount, and the advance taken when it was raised. The console and the server must count it the same way. Read by test/excess_amount_rules_test.dart and tool/rules/invoiceledger.test.mjs. Change every implementation together; every suite must pass. appliedPkr: what counts as applied to the invoice. advancePkr: what is left as its advance. doublePkr: how much of the live advance entry counts applied money a second time.",
+  "invoice": "MF-INV-261219-0001",
+  "cases": [
+    {
+      "name": "the audit's sequence: money applied on top of a receipt is not an advance",
+      "paidPkr": 250000,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000}],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 150000}]}
+      ],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 150000, "advancePkr": 0, "doublePkr": 0}
+    },
+    {
+      "name": "the same invoice after an old save posted that money as an advance",
+      "paidPkr": 250000,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000}],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 150000}]}
+      ],
+      "liveAdvancePkr": 150000,
+      "expect": {"appliedPkr": 150000, "advancePkr": 0, "doublePkr": 150000}
+    },
+    {
+      "name": "a real advance beside applied money",
+      "paidPkr": 280000,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000}],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 150000}]}
+      ],
+      "liveAdvancePkr": 30000,
+      "expect": {"appliedPkr": 150000, "advancePkr": 30000, "doublePkr": 0}
+    },
+    {
+      "name": "an advance entry that holds a real advance and counts the applied money too",
+      "paidPkr": 180000,
+      "receipts": [],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 150000}]}
+      ],
+      "liveAdvancePkr": 180000,
+      "expect": {"appliedPkr": 150000, "advancePkr": 30000, "doublePkr": 150000}
+    },
+    {
+      "name": "the same after Take off: the money is on the account, the entry may be lowered",
+      "paidPkr": 30000,
+      "receipts": [],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000,
+         "invoiceAllocations": []}
+      ],
+      "liveAdvancePkr": 180000,
+      "expect": {"appliedPkr": 0, "advancePkr": 30000, "doublePkr": 0}
+    },
+    {
+      "name": "money of a voucher voided since still counts until it is taken off",
+      "paidPkr": 250000,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000}],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 150000, "voided": true,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 150000}]}
+      ],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 150000, "advancePkr": 0, "doublePkr": 0}
+    },
+    {
+      "name": "two vouchers to the paisa, one of them also applied to another invoice",
+      "paidPkr": 175000.75,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000}],
+      "vouchers": [
+        {"refNo": "MF-VCH-261220-000077", "voucher": "receipt", "amountPkr": 70000.25,
+         "invoiceAllocations": [
+           {"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 40000},
+           {"invoiceNumber": "MF-INV-261219-0002", "amountPkr": 20000},
+           {"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 10000.25}
+         ]},
+        {"refNo": "MF-CN-261220-101530", "voucher": "journal", "amountPkr": 25000.5,
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261219-0001", "amountPkr": 25000.5}]}
+      ],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 75000.75, "advancePkr": 0, "doublePkr": 0}
+    },
+    {
+      "name": "receipts numbered -2 are this invoice's receipts like any other",
+      "paidPkr": 300000,
+      "receipts": [
+        {"refNo": "MF-RCP-261219-0001-P100000", "amountPkr": 100000},
+        {"refNo": "MF-RCP-261219-0001-P300000", "amountPkr": 50000},
+        {"refNo": "MF-RCP-261219-0001-P250000", "amountPkr": 100000},
+        {"refNo": "MF-RCP-261219-0001-P300000-2", "amountPkr": 50000}
+      ],
+      "vouchers": [],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 0, "advancePkr": 0, "doublePkr": 0}
+    },
+    {
+      "name": "nothing applied: the money taken at invoicing is the advance, as always",
+      "paidPkr": 40000,
+      "receipts": [],
+      "vouchers": [],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 0, "advancePkr": 40000, "doublePkr": 0}
+    },
+    {
+      "name": "Paid below what the receipts brought: never an advance below zero",
+      "paidPkr": 50000,
+      "receipts": [{"refNo": "MF-RCP-261219-0001-P80000", "amountPkr": 80000}],
+      "vouchers": [],
+      "liveAdvancePkr": 0,
+      "expect": {"appliedPkr": 0, "advancePkr": 0, "doublePkr": 0}
+    }
+  ]
+}

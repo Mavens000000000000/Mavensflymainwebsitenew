@@ -1146,7 +1146,8 @@ void main() {
           invoice: doc('inv2'),
           amountPkr: 15000);
       expect(await refusal(() => correct(10000)),
-          contains('PKR 15,000 of it is on other invoices with Excess'));
+          contains('Rs 15,000 of $_rcp-P20000 is applied to invoice '
+              'MF-INV-20261221-0008 with Excess Amount'));
     });
   });
 

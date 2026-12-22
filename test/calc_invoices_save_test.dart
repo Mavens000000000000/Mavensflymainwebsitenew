@@ -115,7 +115,7 @@ class _Repo implements AdminRepo {
   final saved = <InvoiceDoc>[];
   @override
   Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
-      {String? existingId}) async {
+      {String? existingId, num? paidWhenOpened}) async {
     saved.add(doc);
     return InvoiceSaveResult(id: existingId ?? 'inv-new', ledgerPosted: true);
   }

@@ -123,7 +123,9 @@ mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     } on PaymentFailure catch (e) {
       showRootSnack(e.message, error: true);
     } on StateError catch (e) {
-      showRootSnack(e.message, error: true);
+      // A refusal says what to do next: time to read it.
+      showRootSnack(e.message,
+          error: true, duration: const Duration(seconds: 10));
     } catch (e) {
       showRootSnack(
           '$e'.contains('permission-denied')

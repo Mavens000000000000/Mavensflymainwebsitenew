@@ -2,6 +2,11 @@
 /// customer: choose the account, tick its outstanding invoices, write
 /// the one amount, and it is shared oldest invoice first (each share
 /// can be changed). One receipt number covers the whole payment.
+///
+/// The shares are posted one after another. When that stops half-way, the
+/// window keeps the payment exactly as it was asked and Post payment sends
+/// it again: the repository knows the shares it has already. Shared out
+/// afresh over the invoices that still owe, its money would be posted twice.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,11 +18,13 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 import 'widgets/admin_responsive.dart';
+import 'widgets/admin_ui.dart' show confirmDialog, failureText;
 import 'widgets/entry_shell.dart';
 import 'widgets/fx_convert.dart';
 
@@ -86,6 +93,21 @@ String _day(DateTime? d) =>
     d == null ? '' : '${d.day} ${_months[d.month - 1]} ${d.year}';
 num _pkr(String v) => parseAmount(v) ?? 0;
 
+/// One payment as it was asked for.
+typedef _Payment = ({
+  String group,
+  num amountPkr,
+  List<({InvoiceDoc invoice, num amountPkr})> shares,
+  FinAccount account,
+  String method,
+  DateTime paidAt,
+  String reference,
+  String payer,
+  String remarks,
+  String currency,
+  double fxRate,
+});
+
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
   const CombinedReceiptDialog({super.key, this.startWith});
 
@@ -118,6 +140,12 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   DateTime _paidAt = DateTime.now();
   String _error = '';
   bool _busy = false;
+
+  /// A payment that stopped half-way, and the receipts of the shares that
+  /// are in the ledger. The window then holds this payment and nothing else
+  /// until all of it is posted.
+  _Payment? _halfPosted;
+  List<InvoiceDoc> _posted = const [];
 
   @override
   void initState() {
@@ -183,43 +211,50 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                                 'transaction ID or cheque number.'
                             : null;
     if (problem != null) return setState(() => _error = problem);
-    final live = [
-      for (final s in shares)
-        if (s.amountPkr > 0) s,
-    ];
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final _Payment payment = (
+      group: 'MF-CRV-${two(now.year % 100)}${two(now.month)}${two(now.day)}'
+          '-${two(now.hour)}${two(now.minute)}${two(now.second)}',
+      amountPkr: amount,
+      shares: [
+        for (final s in shares)
+          if (s.amountPkr > 0) s,
+      ],
+      account: account!,
+      method: _method,
+      paidAt: _paidAt,
+      reference: _reference.text.trim(),
+      payer: _payer.text.trim(),
+      remarks: _remarks.text.trim(),
+      currency: _fx?.currency ?? 'PKR',
+      fxRate: double.tryParse(_fx?.rate ?? '') ?? 0,
+    );
+    final like = _receiptsLike(payment);
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Post this payment?'),
         content: SizedBox(
           width: 420,
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    '${moneyPkr(amount)} from ${ticked.first.customerName} by '
-                    '$_method into ${account!.name} on ${_day(_paidAt)}. One '
-                    'receipt, shared over ${live.length} '
-                    'invoice${live.length == 1 ? '' : 's'}:',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-                const SizedBox(height: 10),
-                for (final s in live)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(s.invoice.number,
-                              style: AppType.bodySmall())),
-                      Text(moneyPkr(s.amountPkr),
-                          style: AppType.bodySmall().copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ])),
-                    ]),
-                  ),
-              ]),
+          child: SingleChildScrollView(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _paymentInWords(payment),
+                  if (like.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                        alreadyPostedText(like,
+                            reference: payment.reference,
+                            method: payment.method),
+                        key: const ValueKey('combined-already-posted'),
+                        style: AppType.bodySmall(color: cc.warning)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ],
+                ]),
+          ),
         ),
         actions: [
           TextButton(
@@ -233,50 +268,184 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       ),
     );
     if (sure != true || !mounted) return;
+    await _send(payment);
+  }
+
+  Future<void> _send(_Payment p) async {
     setState(() {
       _busy = true;
       _error = '';
     });
-    final now = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
-    final group = 'MF-CRV-${two(now.year % 100)}${two(now.month)}'
-        '${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}';
     final messenger = ScaffoldMessenger.of(context);
     try {
       final receipts = await ref.read(adminRepoProvider).recordCombinedPayment(
-            live,
-            group: group,
-            method: _method,
-            paidAt: _paidAt,
-            reference: _reference.text.trim(),
-            accountId: account!.id,
-            payerName: _payer.text.trim(),
-            remarks: _remarks.text.trim(),
-            currency: _fx?.currency ?? 'PKR',
-            fxRate: double.tryParse(_fx?.rate ?? '') ?? 0,
+            p.shares,
+            group: p.group,
+            method: p.method,
+            paidAt: p.paidAt,
+            reference: p.reference,
+            accountId: p.account.id,
+            payerName: p.payer,
+            remarks: p.remarks,
+            currency: p.currency,
+            fxRate: p.fxRate,
+            receivedPkr: p.amountPkr,
           );
       if (!mounted) return;
       Navigator.pop(context);
       messenger.showSnackBar(SnackBar(
         duration: const Duration(seconds: 10),
-        content: Text('${moneyPkr(amount)} received into ${account.name} '
-            'and shared over ${receipts.length} invoices. Receipt $group.'),
+        content: Text('${moneyPkr(p.amountPkr)} received into '
+            '${p.account.name} and shared over ${_invoices(receipts.length)}. '
+            'Receipt ${p.group}.'),
         action: SnackBarAction(
             label: 'Print receipt',
             onPressed: () =>
-                printInvoicePdf(combinedReceiptDoc(group, receipts))),
+                printInvoicePdf(combinedReceiptDoc(p.group, receipts))),
       ));
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e is StateError ? e.message : '$e';
+        _error = failureText(e);
+        if (e is CombinedPaymentStopped) {
+          _halfPosted = p;
+          _posted = e.posted;
+        }
       });
     }
   }
 
+  static String _invoices(int n) => '$n invoice${n == 1 ? '' : 's'}';
+
+  /// The receipts of the same account that look like [p], from what the
+  /// console has loaded. A voided one holds no money.
+  List<InvoiceDoc> _receiptsLike(_Payment p) {
+    final container = ProviderScope.containerOf(context);
+    final voided = {
+      if (container.exists(finTxnsProvider))
+        for (final t
+            in container.read(finTxnsProvider).value ?? const <FinTxn>[])
+          if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+    };
+    final accounts = {for (final s in p.shares) receiptAccountKey(s.invoice)};
+    return receiptsLike([
+      for (final d in ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
+        if (d.kind == 'receipt' &&
+            !voided.contains(d.number) &&
+            accounts.contains(receiptAccountKey(d)))
+          d,
+    ], reference: p.reference, method: p.method, paidAt: p.paidAt);
+  }
+
+  /// What is posted, or about to be: the payment in a sentence and a line
+  /// for each share. Half posted, each line says whether it is in the
+  /// ledger.
+  Widget _paymentInWords(_Payment p) {
+    final posted = {for (final r in _posted) r.relatedNumber};
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+              '${moneyPkr(p.amountPkr)} from '
+              '${p.shares.first.invoice.customerName} by ${p.method} into '
+              '${p.account.name} on ${_day(p.paidAt)}. One receipt, shared '
+              'over ${_invoices(p.shares.length)}:',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+          const SizedBox(height: 10),
+          for (final (:invoice, :amountPkr) in p.shares)
+            Padding(
+              key: ValueKey('combined-share-of-${invoice.id}'),
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                if (_halfPosted != null) ...[
+                  Icon(
+                      posted.contains(invoice.number)
+                          ? Icons.check_circle_outline
+                          : Icons.schedule,
+                      size: 17,
+                      color: posted.contains(invoice.number)
+                          ? cc.success
+                          : cc.warning),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(invoice.number, style: AppType.bodySmall()),
+                        if (_halfPosted != null)
+                          Text(
+                              posted.contains(invoice.number)
+                                  ? 'Posted'
+                                  : 'Not posted yet',
+                              style: AppType.bodySmall(
+                                  color: posted.contains(invoice.number)
+                                      ? cc.success
+                                      : cc.warning)),
+                      ]),
+                ),
+                Text(moneyPkr(amountPkr),
+                    style: AppType.bodySmall().copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+            ),
+        ]);
+  }
+
+  /// Closing the window of a half-posted payment: the rest of it is then
+  /// for somebody to record by hand, so it says how much that is.
+  Future<void> _leave(_Payment p) async {
+    final sure = await confirmDialog(context,
+        title: 'Close before all of it is posted?',
+        message: leaveHalfPostedText(
+            group: p.group, posted: _posted, receivedPkr: p.amountPkr),
+        confirmLabel: 'Close window',
+        maxWidth: 420);
+    if (sure && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final half = _halfPosted;
+    return PopScope(
+      canPop: !_busy && half == null,
+      onPopInvokedWithResult: (closed, _) {
+        if (!closed && !_busy && half != null) _leave(half);
+      },
+      child: half == null
+          ? _form(context)
+          : EntryDialogShell(
+              icon: Icons.payments_outlined,
+              title: 'Receive payment',
+              subtitle: '${half.shares.first.invoice.customerName}  ·  '
+                  '${_posted.length} of ${_invoices(half.shares.length)} '
+                  'posted',
+              maxWidth: 760,
+              error: _error,
+              canClose: !_busy,
+              actions: [
+                TextButton(
+                    onPressed: _busy ? null : () => _leave(half),
+                    child: const Text('Cancel')),
+                FilledButton.icon(
+                  key: const ValueKey('combined-post'),
+                  onPressed: _busy ? null : () => _send(half),
+                  icon: const Icon(Icons.check, size: 18),
+                  label: Text(_busy ? 'Posting…' : 'Post payment'),
+                ),
+              ],
+              body: SingleChildScrollView(
+                child: EntrySection('THIS PAYMENT', Icons.payments_outlined,
+                    _paymentInWords(half)),
+              ),
+            ),
+    );
+  }
+
+  Widget _form(BuildContext context) {
     final unpaid = [
       for (final d
           in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
