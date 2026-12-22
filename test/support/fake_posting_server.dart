@@ -833,6 +833,9 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
             ? '' : ' dates=$departure/$returnDate'}'
         '${datesOver.isEmpty ? '' : ' on every one: ${datesOver.join(' and ')}'}'
         '${description.isEmpty ? '' : ' description="$description"'}');
+    // A row it no longer has (deleted meanwhile) is in none of its lists.
+    ids = [for (final id in ids) if (rows.containsKey(id)) id];
+    if (ids.isEmpty) return const PostingOutcome(postings: [], already: 0);
     final first = rows[ids.first]!;
     if (first.posted) {
       return PostingOutcome(postings: const [], already: ids.length);

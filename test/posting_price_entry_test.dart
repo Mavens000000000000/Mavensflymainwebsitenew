@@ -379,6 +379,21 @@ void main() {
           reason: 'the message says the same figure');
     });
 
+    testWidgets('does not call an entry posted that was deleted meanwhile',
+        (t) async {
+      final d = await PostingDesk.open(
+          t, [_stay('1', price: sar(470)), _stay('2')]);
+      await d.edit('1');
+      d.server.rows.remove('1');
+      await d.tap('posting-entry-save');
+      expect(d.say('posting-entry-error'),
+          'Not posted: it is no longer in the Posting Center.');
+      // The list is read again when the window is closed.
+      await d.press('Close');
+      expect(d.has('posting-view-1'), isFalse);
+      expect(d.has('posting-view-2'), isTrue);
+    });
+
     testWidgets('a posted stay with another size takes its sale and its cost '
         'with it', (t) async {
       final d = await PostingDesk.open(t, [_posted('1')]);

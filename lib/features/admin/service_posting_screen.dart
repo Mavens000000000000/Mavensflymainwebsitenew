@@ -2639,7 +2639,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       _behind = true;
       final why = outcome.blocked.isNotEmpty
           ? outcome.blocked.first.reason
-          : outcome.failed.firstOrNull;
+          : outcome.failed.firstOrNull ??
+              // An entry the CEO deleted while this window was open is in
+              // none of the lists the server answers with.
+              (outcome.already == 0
+                  ? 'it is no longer in the Posting Center'
+                  : null);
       _error = why == null
           ? 'This entry is posted already. Close this window: the list '
               'shows its invoice.'
