@@ -466,8 +466,7 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
         if (saved.reason.isNotEmpty) {
           said = saved.ledgerPosted
               ? 'Applied, and posted to the ledger. ${saved.reason}'
-              : 'Applied: the invoice is saved, but it is not in the ledger. '
-                  '${saved.reason}';
+              : 'Applied, but not posted to the ledger. ${saved.reason}';
         }
       case 'refund':
         final done = await repo.cancelInvoiceDoc(doc,

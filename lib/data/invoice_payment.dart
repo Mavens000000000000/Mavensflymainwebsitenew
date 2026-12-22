@@ -32,6 +32,8 @@
 /// own number again ([receiptNumberFor]).
 library;
 
+import 'dart:math' show min;
+
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart';
@@ -164,10 +166,26 @@ String? receiptEditError({
   if (totalPkr == null || paidPkr == null) return null;
   final paidAfter = money2(paidPkr - oldAmountPkr + amountPkr);
   if (paidAfter > totalPkr) {
-    return 'That would make PKR $paidAfter received on an invoice of '
-        'PKR $totalPkr.';
+    return 'That would make Rs ${money(paidAfter)} received on an invoice '
+        'of Rs ${money(totalPkr)}.';
   }
   return null;
+}
+
+/// The one sentence for a month the CEO has closed, after what was not done
+/// ([notDone], "Not voided"): the same words on every screen, before the
+/// database refuses the write. That refusal read as a missing permission.
+String closedMonthText(String notDone, String month) =>
+    '$notDone: $month is closed. Ask the CEO to reopen the month.';
+
+/// [error] from [paymentAmountError] with "Nothing was posted." after it,
+/// unless it says so already. Said twice, it read as two faults.
+String andNothingPosted(String error) {
+  final said = error.toLowerCase();
+  return said.contains('nothing was posted') ||
+          said.contains('no payment was recorded')
+      ? error
+      : '$error Nothing was posted.';
 }
 
 /// The number of the receipt that settles an invoice: the plain
@@ -447,15 +465,39 @@ List<InvoiceDoc> receiptsLike(Iterable<InvoiceDoc> receipts,
 /// window that was closed half-way.
 String alreadyPostedText(List<InvoiceDoc> like,
     {required String reference, required String method}) {
-  final numbers = {
-    for (final r in like) r.receiptGroup.isEmpty ? r.number : r.receiptGroup,
-  };
+  String receipts(Iterable<InvoiceDoc> of) {
+    final numbers = {
+      for (final r in of) r.receiptGroup.isEmpty ? r.number : r.receiptGroup,
+    };
+    return 'receipt ${numbers.join(', ')}';
+  }
+
+  // A receipt that stayed with the account as money on account when its
+  // invoice went to another account is on no invoice: it is named by the
+  // account it is on, and the way to put it on an invoice.
+  bool onAccount(InvoiceDoc r) =>
+      r.offInvoice.isNotEmpty || (r.relatedNumber ?? '').isEmpty;
+  final onInvoices = [
+    for (final r in like)
+      if (!onAccount(r)) r,
+  ];
+  final left = [
+    for (final r in like)
+      if (onAccount(r)) r,
+  ];
+  final where = [
+    if (onInvoices.isNotEmpty)
+      'posted on ${[for (final r in onInvoices) r.relatedNumber].join(', ')} '
+          '(${receipts(onInvoices)})',
+    if (left.isNotEmpty)
+      'on the account of ${left.first.customerName.trim()} '
+          '(${receipts(left)})',
+  ].join(' and ');
   return 'Rs ${money(like.fold<num>(0, (s, r) => s + r.paidPkr))} '
       '${reference.trim().isEmpty ? 'received by $method on the same day' : 'with reference ${reference.trim()}'} '
-      'is already posted on '
-      '${[for (final r in like) r.relatedNumber ?? ''].join(', ')} '
-      '(receipt ${numbers.join(', ')}). If it is part of this payment, go '
-      'back and post only what is not posted yet.';
+      'is already $where. If it is part of this payment, go back and post '
+      'only what is not posted yet.'
+      '${left.isEmpty ? '' : ' Use Excess Amount to put the money on account on an invoice.'}';
 }
 
 /// Why nothing more is posted under a combined receipt: what the books hold
@@ -488,37 +530,124 @@ final _inCurrency = RegExp(r'\b([A-Z]{3}) [\d.,]+(?= at [\d.]+$)');
 /// The rest stays as the payment wrote it. The words used to be written
 /// afresh from those three, and the combined receipt, who paid and the
 /// riyals were gone from the statement, which reads them here.
+///
+/// [name] is the name the payment was written under (the invoice's, as it
+/// stands in [words]): the method is the word after `— <name> via`, so a
+/// name that holds " via " or " · " itself keeps its middle. Without the
+/// name, the method is taken as the last " via " of the first part that has
+/// one. [oldReference] is the reference the receipt carried; given, exactly
+/// that is cut, with every " · " it holds, and nothing else that begins with
+/// "Ref:". Without it the first part that begins so is taken for it.
 String correctedPaymentWords(String words,
-    {required String method, required String reference, num? amountFx}) {
-  final parts = words.split(' · ');
-  if (parts.first == 'AUTO') parts.removeAt(0);
-  // `Payment MF-INV-… — name via Cash`, and from the server `… via Cash: SAR
-  // 400 received at 76, …`. The name may hold anything. A receipt whose
-  // method was never recorded keeps its words as they are.
-  final how = parts.indexWhere((p) => p.contains(' via '));
+    {required String method,
+    required String reference,
+    num? amountFx,
+    String name = '',
+    String? oldReference}) {
+  var text = words.startsWith('AUTO · ') ? words.substring(7) : words;
+  if (text == 'AUTO') text = '';
+  // The part the method stands in; the reference and who paid come after it.
+  var head = 0;
+  final under = name.trim();
+  final mark = under.isEmpty ? -1 : text.indexOf(' — $under via ');
   if (method.isEmpty) {
-    // Nothing to say about the method.
-  } else if (how < 0) {
-    parts.first = '${parts.first} via $method';
+    // A receipt whose method was never recorded keeps its words as they are.
+    if (mark >= 0) head = text.substring(0, mark).split(' · ').length - 1;
+  } else if (mark >= 0) {
+    final start = mark + ' — $under via '.length;
+    final end = _methodEnd(text, start);
+    text = '${text.substring(0, start)}$method${text.substring(end)}';
+    head = text.substring(0, start).split(' · ').length - 1;
   } else {
-    final said = parts[how];
-    final via = said.lastIndexOf(' via ');
-    final more = said.indexOf(': ', via);
-    parts[how] = '${said.substring(0, via)} via $method'
-        '${more < 0 ? '' : said.substring(more)}';
+    // `Payment MF-INV-… — name via Cash`, and from the server `… via Cash:
+    // SAR 400 received at 76, …`.
+    final parts = text.split(' · ');
+    final how = parts.indexWhere((p) => p.contains(' via '));
+    if (how < 0) {
+      parts.first = '${parts.first} via $method';
+    } else {
+      final said = parts[how];
+      final via = said.lastIndexOf(' via ');
+      parts[how] = '${said.substring(0, via)} via $method'
+          '${said.substring(_methodEnd(said, via + 5))}';
+      head = how;
+    }
+    text = parts.join(' · ');
   }
+  final parts = text.split(' · ');
   if (amountFx != null) {
     for (final (i, p) in parts.indexed) {
       parts[i] = withAmountFx(p, amountFx);
     }
   }
-  parts.removeWhere((p) => p.startsWith(_refMark));
+  _cutReference(parts, oldReference, from: head);
   if (reference.isNotEmpty) {
-    final at = parts.indexWhere(
-        (p) => p.startsWith('Paid by ') || p.startsWith('was on '));
-    parts.insert(at < 0 ? parts.length : at, '$_refMark$reference');
+    var at = parts.length;
+    for (var i = head; i < parts.length; i++) {
+      if (parts[i].startsWith('Paid by ') || parts[i].startsWith('was on ')) {
+        at = i;
+        break;
+      }
+    }
+    parts.insert(at, '$_refMark$reference');
   }
-  return parts.join(' · ');
+  return [
+    for (final p in parts)
+      if (p.isNotEmpty) p,
+  ].join(' · ');
+}
+
+/// Where the method that starts at [from] in [text] ends: at the next
+/// " · " or ": ", else at the end.
+int _methodEnd(String text, int from) {
+  final ends = [text.indexOf(' · ', from), text.indexOf(': ', from)]
+      .where((i) => i >= 0);
+  return ends.isEmpty ? text.length : ends.reduce(min);
+}
+
+/// Takes the reference out of [parts], from the part [from] on: exactly
+/// [old] when it is known (empty: there is none to take out), else the first
+/// part that begins with "Ref: ". Where it stood, or -1.
+int _cutReference(List<String> parts, String? old, {int from = 0}) {
+  if (old == null) {
+    for (var i = from; i < parts.length; i++) {
+      if (parts[i].startsWith(_refMark)) {
+        parts.removeAt(i);
+        return i;
+      }
+    }
+    return -1;
+  }
+  if (old.isEmpty) return -1;
+  final said = '$_refMark$old'.split(' · ');
+  for (var i = from; i + said.length <= parts.length; i++) {
+    if (parts.sublist(i, i + said.length).join(' · ') == said.join(' · ')) {
+      parts.removeRange(i, i + said.length);
+      return i;
+    }
+  }
+  return -1;
+}
+
+/// The bank or cheque reference the ledger words of a payment say, or ''.
+/// It stands after the method, before who paid; a reference that holds
+/// " · " is read whole.
+String referenceInWords(String description) {
+  final parts = description.split(' · ');
+  var how = parts.indexWhere((p) => p.contains(' via '));
+  if (how < 0) how = 0;
+  for (var i = how; i < parts.length; i++) {
+    if (!parts[i].startsWith(_refMark)) continue;
+    final rest = <String>[parts[i].substring(_refMark.length)];
+    for (var j = i + 1; j < parts.length; j++) {
+      if (parts[j].startsWith('Paid by ') || parts[j].startsWith('was on ')) {
+        break;
+      }
+      rest.add(parts[j]);
+    }
+    return rest.join(' · ');
+  }
+  return '';
 }
 
 /// [text] with [amountFx] in the place of the riyals or dollars at its end
@@ -527,25 +656,30 @@ String withAmountFx(String text, num amountFx) =>
     text.replaceFirstMapped(_inCurrency, (m) => '${m[1]} $amountFx');
 
 /// The bank or cheque reference a receipt's notes say, or ''.
-String referenceInNotes(String notes) =>
-    notes
-        .split(' · ')
-        .where((p) => p.startsWith(_refMark))
-        .firstOrNull
-        ?.substring(_refMark.length) ??
-    '';
+String referenceInNotes(String notes) {
+  // The notes are written as [Combined receipt] · [Ref] · [Paid by] ·
+  // [remarks]: a part that begins with "Ref:" after who paid is a remark.
+  for (final p in notes.split(' · ')) {
+    if (p.startsWith('Paid by: ')) break;
+    if (p.startsWith(_refMark)) return p.substring(_refMark.length);
+  }
+  return '';
+}
 
 /// [notes] with [reference] in place of the one they say. The combined
 /// receipt, who paid and the remarks beside it stay.
-String notesWithReference(String notes, String reference) {
+///
+/// [oldReference] is the reference the receipt carried; given, exactly that
+/// is taken out, and a remark that begins with "Ref:" stays. Without it the
+/// first part that begins so is taken for the reference.
+String notesWithReference(String notes, String reference,
+    {String? oldReference}) {
   final parts = [
     for (final p in notes.split(' · '))
       if (p.isNotEmpty) p,
   ];
-  var at = parts.indexWhere((p) => p.startsWith(_refMark));
-  if (at >= 0) {
-    parts.removeAt(at);
-  } else {
+  var at = _cutReference(parts, oldReference);
+  if (at < 0) {
     at = parts.isNotEmpty && parts.first.startsWith('Combined receipt ')
         ? 1
         : 0;

@@ -30,7 +30,7 @@ void main() {
     expect(e(0), contains('delete it'));
     expect(e(85500), isNull);
     expect(e(80000), isNull);
-    expect(e(90000), contains('PKR 90000 received on an invoice of PKR 85500'));
+    expect(e(90000), contains('Rs 90,000 received on an invoice of Rs 85,500'));
     // Two receipts of 40,000 and 45,500: the first may grow only by
     // what is still outstanding (nothing).
     expect(e(40001, old: 40000, paid: 85500), isNotNull);

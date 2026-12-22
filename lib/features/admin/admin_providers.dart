@@ -716,6 +716,21 @@ class _PaidMoved implements Exception {
   final num nowPkr;
 }
 
+/// Money of one account was about to be applied to an invoice of another
+/// ([AdminRepo.allocateExcessAmount]): the sale stands on [accountId], the
+/// money is [moneyOf]'s. Said with their names, read outside the step.
+class _NotThisAccount implements Exception {
+  const _NotThisAccount(this.accountId, this.moneyOf);
+  final String accountId;
+  final String moneyOf;
+}
+
+/// The invoice was deleted between the save of its document and the posting
+/// of its entries: nothing of it is posted, and the save says it is gone.
+class _InvoiceGone implements Exception {
+  const _InvoiceGone();
+}
+
 /// A combined payment that stopped at one of its shares. The shares before
 /// it are in the ledger, and the same shares sent again carry on from there
 /// ([AdminRepo.recordCombinedPayment]).
@@ -1002,7 +1017,10 @@ class AdminRepo {
     if (id == null || id.isEmpty) {
       await col.add(data);
     } else {
-      if (collection == 'finTxns') await _refuseWhileApplied(id, data);
+      if (collection == 'finTxns') {
+        await _refuseWhileApplied(id, data);
+        await _refuseClosedMonthEntry(id, data);
+      }
       await col.doc(id).set(data, SetOptions(merge: true));
     }
     // Commit point passed — the log leg must not un-report it.
@@ -1050,6 +1068,56 @@ class AdminRepo {
         for (final t in lines)
           _refuseWhileApplied(t.id, const {'voided': true}),
       ]);
+
+  /// Refuses a void, another amount or another day of an entry of a closed
+  /// month, in words, before the database refuses it: that refusal was told
+  /// as a missing permission, and sent the clerk to the wrong person. The
+  /// CEO reopens the month first, as for Take off and Edit receipt.
+  Future<void> _refuseClosedMonthEntry(
+      String id, Map<String, dynamic> data) async {
+    final touches = data.containsKey('voided') ||
+        data.containsKey('amountPkr') ||
+        data.containsKey('date');
+    // A whole voucher (the booking import writes one) is not an edit.
+    if (!touches || data.containsKey('voucher')) return;
+    final [entry, books] = await Future.wait([
+      _db.collection('finTxns').doc(id).get(),
+      _db.doc('settings/books').get(),
+    ]);
+    if (!entry.exists) return;
+    final closed = _closedMonth(books.data(), [
+      '${entry.data()!['date'] ?? ''}',
+      if (data['date'] is String) data['date'] as String,
+    ]);
+    if (closed == null) return;
+    final what = data['voided'] == true
+        ? 'Not voided'
+        : data['voided'] == false
+            ? 'Not brought back'
+            : 'Not changed';
+    throw StateError(closedMonthText(what, closed));
+  }
+
+  /// [_refuseClosedMonthEntry] for the void of several lines in one write.
+  Future<void> refuseVoidInClosedMonth(Iterable<FinTxn> lines,
+      {bool voided = true}) async {
+    final books = await _db.doc('settings/books').get();
+    final closed = _closedMonth(books.data(),
+        [for (final t in lines) t.date.toUtc().toIso8601String()]);
+    if (closed != null) {
+      throw StateError(
+          closedMonthText(voided ? 'Not voided' : 'Not brought back', closed));
+    }
+  }
+
+  /// A payment is not dated in a closed month: the database refuses its
+  /// entry, and the refusal read as a missing permission.
+  Future<void> _refuseClosedPaymentDay(DateTime paidAt) async {
+    final books = await _db.doc('settings/books').get();
+    final closed =
+        _closedMonth(books.data(), [paidAt.toUtc().toIso8601String()]);
+    if (closed != null) throw StateError(closedMonthText('Not recorded', closed));
+  }
 
   /// The invoices whose numbers the Excess Amount allocations of [lines]
   /// name, read from the database: a screen has only the newest ones.
@@ -1790,6 +1858,11 @@ class AdminRepo {
     Future<void Function()> Function(
             Transaction tx, Map<String, dynamic>? entry)?
         along,
+
+    /// The entry to write, when the caller chose it among several under
+    /// [refNo] (a receipt's own entry beside one somebody typed under its
+    /// number, [receiptsOwnEntries]). Else the first one found.
+    String? entryId,
   }) async {
     if (amountPkr <= 0 || refNo.isEmpty) return AutoPostResult.nothingToPost;
     // The duplicate look-up and the two account look-ups do not depend
@@ -1828,9 +1901,17 @@ class AdminRepo {
     // converge on one document instead. Vouchers written before this
     // (random ids) are still found by the query and re-synced below;
     // only new posts take the deterministic id.
-    final found = dup.docs.firstOrNull;
+    final first = dup.docs.firstOrNull;
+    // The entry the caller chose under the number: the first one found could
+    // be one somebody typed in Vouchers, and the correction would be theirs.
+    final chosen = entryId == null || entryId == first?.id
+        ? null
+        : await _db.collection('finTxns').doc(entryId).get();
+    final found = chosen != null ? chosen.data() : first?.data();
     final docId = autoVoucherDocId(refNo, voucher);
-    var entryRef = found?.reference ?? _db.collection('finTxns').doc(docId);
+    var entryRef = chosen?.reference ??
+        first?.reference ??
+        _db.collection('finTxns').doc(docId);
     // An advance that stayed with another account keeps its document and
     // was given a number of its own ([saveInvoiceWithMoney]). The next
     // advance on the invoice is written beside it, never over it.
@@ -1844,7 +1925,7 @@ class AdminRepo {
     // the new one would be asked for it again. The editor asks where it
     // belongs ([moneyOnMovedInvoice]); this is for every other way here.
     num staysPkr = 0;
-    final heldBy = '${found?.data()['partyId'] ?? ''}';
+    final heldBy = '${found?['partyId'] ?? ''}';
     if (voucher == VoucherType.sale &&
         invoiceId != null &&
         partyId != null &&
@@ -2001,7 +2082,7 @@ class AdminRepo {
         return (result, fields);
       });
     } else {
-      (result, written) = decide(found?.data());
+      (result, written) = decide(found);
       if (result == AutoPostResult.posted) {
         await entryRef.set(written);
       } else if (written.isNotEmpty) {
@@ -2703,7 +2784,7 @@ class AdminRepo {
           number: doc.number,
           kind: doc.kind,
           action: 'created',
-          note: 'Created for ${doc.customerName}, Rs ${doc.totalPkr}'));
+          note: 'Created for ${doc.customerName}, Rs ${money(doc.totalPkr)}'));
     }
     // Paid moved while the copy was open, to the very figure typed here:
     // this save pressed again after a lost answer, or other money of the
@@ -2729,23 +2810,22 @@ class AdminRepo {
         return InvoiceSaveResult(id: id, ledgerPosted: true, reason: once);
       }
       final why = 'The invoice is saved. $refused';
-      await col.doc(id).set({
-        'ledgerPending': true,
-        'ledgerError': why,
-      }, SetOptions(merge: true)).catchError((_) {});
+      await _flagLedger(id, pending: true, error: why);
       return InvoiceSaveResult(
           id: id, ledgerPosted: false, reason: andOnce(why));
     }
     try {
       await _postInvoiceLedger(doc, invoiceId: id, was: before, isNew: isNew);
+    } on _InvoiceGone {
+      // The CEO deleted it in the second between the document and its
+      // entries: the sale used to come back into the ledger by itself.
+      throw StateError(
+          'The invoice was deleted in the meantime. Nothing was saved.');
     } on AdvanceNotChanged catch (e) {
       // The sale is in the ledger; its advance or its tax is not what the
       // invoice says, and why is said on the screen and kept on the
       // invoice.
-      await col.doc(id).set({
-        'ledgerPending': true,
-        'ledgerError': e.message,
-      }, SetOptions(merge: true)).catchError((_) {});
+      await _flagLedger(id, pending: true, error: e.message);
       await _announceInvoice(doc).catchError((_) {});
       return InvoiceSaveResult(
           id: id, ledgerPosted: true, reason: andOnce(e.message));
@@ -2766,10 +2846,7 @@ class AdminRepo {
       final why = serverWhy ?? _deniedLedgerReason(e);
       // Best-effort flag; never let stamping the failure become a
       // second failure that hides the first.
-      await col.doc(id).set({
-        'ledgerPending': true,
-        'ledgerError': why,
-      }, SetOptions(merge: true)).catchError((_) {});
+      await _flagLedger(id, pending: true, error: why);
       await _announceInvoice(doc).catchError((_) {});
       return InvoiceSaveResult(
           id: id, ledgerPosted: false, reason: andOnce(why));
@@ -2777,14 +2854,22 @@ class AdminRepo {
     // Posted (or nothing to post) — clear any earlier failure flag,
     // and announce, side by side: neither waits on the other.
     await Future.wait([
-      col.doc(id).set({
-        'ledgerPending': false,
-        'ledgerError': '',
-      }, SetOptions(merge: true)).catchError((_) {}),
+      _flagLedger(id, pending: false, error: ''),
       _announceInvoice(doc).catchError((_) {}),
     ]);
     return InvoiceSaveResult(id: id, ledgerPosted: true, reason: once);
   }
+
+  /// Stamps how the ledger went on the invoice [id]. Best effort, and only
+  /// on an invoice that is there: written with merge, the flags of an
+  /// invoice deleted in the meantime made a nameless document among the
+  /// invoices.
+  Future<void> _flagLedger(String id,
+          {required bool pending, required String error}) =>
+      _db.collection('invoices').doc(id).update({
+        'ledgerPending': pending,
+        'ledgerError': error,
+      }).catchError((_) {});
 
   /// Writes [doc] over the invoice [id], and answers with the invoice as it
   /// was; null when there was none.
@@ -2803,23 +2888,27 @@ class AdminRepo {
     return _beforeSave(
         () => _inTransaction((tx) async {
               final snap = await tx.get(ref);
-              final now =
-                  snap.exists ? InvoiceDoc.fromMap(id, snap.data()!) : null;
+              // Deleted while this copy was open, or in the second the save
+              // takes: written all the same, the invoice, its sale and its
+              // advance came back without a word.
+              if (!snap.exists) {
+                throw StateError(
+                    'The invoice was deleted in the meantime. Nothing was '
+                    'saved.');
+              }
+              final now = InvoiceDoc.fromMap(id, snap.data()!);
               // Given to another account since the money on it was looked
               // at, in the same second: this copy would take it back, and
               // the advance with it. Not when it stands on the very account
               // this copy saves it for (the first turn's own write, read
               // back after a lost answer).
-              if (now != null &&
-                  was != null &&
+              if (was != null &&
                   now.kind == 'invoice' &&
                   invoiceChangesAccount(was, now) &&
                   invoiceChangesAccount(doc, now)) {
                 throw StateError(invoiceMovedMeanwhile(now));
               }
-              if (now != null) {
-                await _checkCopy(now, doc, paidWhenOpened, opened: opened);
-              }
+              await _checkCopy(now, doc, paidWhenOpened, opened: opened);
               tx.set(ref, doc.toMap());
               return now;
             }),
@@ -2871,13 +2960,13 @@ class AdminRepo {
     }
     if (doc.kind != 'invoice') return;
     // An invoice without a saved agent belongs to whoever has its phone or
-    // its name.
-    final moves = stands > 0 &&
-        (now.agentId != doc.agentId ||
-            doc.agentId.isEmpty &&
-                (now.phone != doc.phone ||
-                    now.customerName != doc.customerName ||
-                    now.agencyName != doc.agencyName));
+    // its name. Applied money is looked for whenever the invoice changes
+    // hands, whatever Paid says: typed down by hand, Paid hid it.
+    final moves = now.agentId != doc.agentId ||
+        doc.agentId.isEmpty &&
+            (now.phone != doc.phone ||
+                now.customerName != doc.customerName ||
+                now.agencyName != doc.agencyName);
     if (next == stands && !moves) return;
     final List<AppliedMoney> applied;
     final OwnMoney own;
@@ -2925,8 +3014,13 @@ class AdminRepo {
     // and it means further saves will never post this invoice. Said in
     // its own words rather than as "did not post: Bad state: …".
     if (e is StateError) return 'The invoice is saved. ${e.message}';
-    return 'The invoice is saved, but its ledger entries did not post: '
-        '$e';
+    // The database's own text ("[cloud_firestore/unavailable] The service
+    // is currently unavailable.") never reaches a window; it goes to the
+    // log, where whoever looks into it reads it.
+    unawaited(_logBestEffort('finance', 'Ledger entries did not post: $e'));
+    return 'The invoice is saved, but its ledger entries did not post: the '
+        'database did not answer just now. Save it again in a minute; what '
+        'is posted is not posted twice.';
   }
 
   // ── The Wave 12 tax-split migration ─────────────────────────────────
@@ -3181,7 +3275,7 @@ class AdminRepo {
       // ever charged, showed no liability for it anywhere on the
       // balance sheet, and made dept-wise profit and the P&L wrong by
       // the same amount. The tax rides on its own voucher below.
-      final sale = await autoPost(
+      final sale = await _autoPost(
         invoiceId: invoiceId,
         voucher: VoucherType.sale,
         refNo: doc.number,
@@ -3192,6 +3286,7 @@ class AdminRepo {
         dept: doc.dept,
         partyId: partyId,
         date: doc.createdAt,
+        along: (tx, there) => _invoiceStands(tx, invoiceId, there),
       );
       if (sale == AutoPostResult.blockedByVoid) {
         throw StateError(
@@ -3211,7 +3306,7 @@ class AdminRepo {
       // re-syncs this voucher rather than posting a second one.
       final notes = <String>[];
       if (doc.taxPkr > 0) {
-        final tax = await autoPost(
+        final tax = await _autoPost(
           invoiceId: invoiceId,
           // A JOURNAL, not a sale. Every "sales" report — the
           // dashboard's Sales Today tile, salesByPeriod, Sales by
@@ -3231,6 +3326,7 @@ class AdminRepo {
           dept: doc.dept,
           partyId: partyId,
           date: doc.createdAt,
+          along: (tx, there) => _invoiceStands(tx, invoiceId, there),
         );
         // Tax set to 0 and typed again meets the entry that was voided when
         // it went to 0. It is not posted over that, and nobody was told.
@@ -3255,6 +3351,19 @@ class AdminRepo {
       if (advance.isNotEmpty) notes.add(advance);
       if (notes.isNotEmpty) throw AdvanceNotChanged(notes.join(' '));
     }
+  }
+
+  /// Inside the step that posts a new entry of the invoice [id] ([entry] is
+  /// null): the invoice is still there. Deleted in the second between the
+  /// save of its document and this posting, its sale used to come back alone
+  /// into the ledger. An entry that stands already is brought in line
+  /// without this read: a delete takes the entries with the invoice.
+  Future<void Function()> _invoiceStands(
+      Transaction tx, String id, Map<String, dynamic>? entry) async {
+    if (entry != null) return () {};
+    final snap = await tx.get(_db.collection('invoices').doc(id));
+    if (!snap.exists) throw const _InvoiceGone();
+    return () {};
   }
 
   /// Brings the advance entry of an invoice in line with its Paid: posts
@@ -3313,7 +3422,7 @@ class AdminRepo {
     var paid = money2(doc.paidPkr);
     // Throws when Paid is not what the entry was worked out from.
     void paidStands(DocumentSnapshot<Map<String, dynamic>> snap) {
-      if (!snap.exists) throw AdvanceNotChanged('$number no longer exists.');
+      if (!snap.exists) throw const _InvoiceGone();
       final now = InvoiceDoc.fromMap(invoiceId, snap.data()!);
       if (now.status == 'cancelled') {
         throw AdvanceNotChanged('$number was cancelled while it was being '
@@ -3544,14 +3653,15 @@ class AdminRepo {
   /// handed back. That money moved, and deleting the document must not put
   /// it back into the bank. Its sale and its tax go, also where an earlier
   /// cancellation left them standing.
-  Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+  Future<int> deleteInvoiceDoc(InvoiceDoc doc,
+      {void Function(String note)? said}) async {
     if (doc.kind == 'receipt') {
       // Paid on its invoice is worked out from what remains, in the one
       // step; when another desk moved Paid between the look-ups and that
       // step, it is all read again, up to three turns, as Take off does.
       for (var turn = 1;; turn++) {
         try {
-          return await _deleteReceipt(doc);
+          return await _deleteReceipt(doc, said: said);
         } on _PaidMoved {
           if (turn == 3) {
             throw StateError('Not deleted: Paid on '
@@ -3561,40 +3671,84 @@ class AdminRepo {
         }
       }
     }
-    if (doc.kind == 'invoice' && doc.status != 'cancelled') {
-      final applied = await excessAppliedTo(doc);
-      if (applied == null) {
-        throw StateError('Not deleted: the money applied with Excess Amount '
-            'could not be checked. Try again.');
-      }
-      if (applied.lines.isNotEmpty) {
-        throw StateError(deleteLockText(doc.number, applied.lines));
-      }
-    }
-    final txns = await _db
-        .collection('finTxns')
-        .where('refNo', isGreaterThanOrEqualTo: doc.number)
-        .where('refNo', isLessThan: '${doc.number}\uf8ff')
-        .get();
-    final batch = _db.batch();
+    final ref = _db.collection('invoices').doc(doc.id);
     var vouchers = 0;
-    for (final d in txns.docs) {
-      final t = FinTxn.fromMap(d.id, d.data());
-      if (!isInvoicesOwnEntry(t,
-          invoiceNumber: doc.number, invoiceId: doc.id)) {
+    // The document and its entries go in one step that reads the invoice
+    // first: money applied to it in the second between the look-ups and the
+    // deletion changes its Paid, and it is all looked up again, up to three
+    // turns. Written as a batch, the voucher went on naming an invoice that
+    // was gone, with its money tied up.
+    for (var turn = 1;; turn++) {
+      final fresh = await ref.get();
+      if (!fresh.exists) throw StateError('${doc.number} is deleted already.');
+      final current = InvoiceDoc.fromMap(doc.id, fresh.data()!);
+      if (current.kind == 'invoice' && current.status != 'cancelled') {
+        final applied = await excessAppliedTo(current);
+        if (applied == null) {
+          throw StateError('Not deleted: the money applied with Excess Amount '
+              'could not be checked. Try again.');
+        }
+        if (applied.lines.isNotEmpty) {
+          throw StateError(deleteLockText(doc.number, applied.lines));
+        }
+      }
+      final txns = await _db
+          .collection('finTxns')
+          .where('refNo', isGreaterThanOrEqualTo: doc.number)
+          .where('refNo', isLessThan: '${doc.number}\uf8ff')
+          .get();
+      final going = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+      for (final d in txns.docs) {
+        final t = FinTxn.fromMap(d.id, d.data());
+        if (!isInvoicesOwnEntry(t,
+            invoiceNumber: doc.number, invoiceId: doc.id)) {
+          continue;
+        }
+        if (current.status == 'cancelled' &&
+            !t.voided &&
+            (t.voucher == VoucherType.receipt ||
+                t.voucher == VoucherType.payment)) {
+          continue; // the refund, and the money it handed back
+        }
+        going.add(d);
+      }
+      // An invoice of a closed month, or one with entries there, is not
+      // deleted: the month's books would change. Said in words, as Cancel
+      // and Edit receipt say it; the database let the CEO through without.
+      final books = await _db.doc('settings/books').get();
+      final closed = _closedMonth(books.data(), [
+        for (final d in going) '${d.data()['date'] ?? ''}',
+        if (current.createdAt != null)
+          current.createdAt!.toUtc().toIso8601String(),
+      ]);
+      if (closed != null) {
+        throw StateError(closedMonthText('Not deleted', closed));
+      }
+      try {
+        await _inTransaction((tx) async {
+          final snap = await tx.get(ref);
+          if (!snap.exists) {
+            throw StateError('${doc.number} is deleted already.');
+          }
+          final live = InvoiceDoc.fromMap(doc.id, snap.data()!);
+          if (money2(live.paidPkr) != money2(current.paidPkr)) {
+            throw _PaidMoved(money2(live.paidPkr));
+          }
+          for (final d in going) {
+            tx.delete(d.reference);
+          }
+          tx.delete(ref);
+        });
+      } on _PaidMoved {
+        if (turn == 3) {
+          throw StateError('Not deleted: Paid on ${doc.number} is being '
+              'changed by somebody else. Try again in a minute.');
+        }
         continue;
       }
-      if (doc.status == 'cancelled' &&
-          !t.voided &&
-          (t.voucher == VoucherType.receipt ||
-              t.voucher == VoucherType.payment)) {
-        continue; // the refund, and the money it handed back
-      }
-      batch.delete(d.reference);
-      vouchers++;
+      vouchers = going.length;
+      break;
     }
-    batch.delete(_db.collection('invoices').doc(doc.id));
-    await batch.commit();
     await _log('delete',
         'Invoice ${doc.number} deleted with $vouchers auto ledger entr'
         '${vouchers == 1 ? 'y' : 'ies'}');
@@ -3624,7 +3778,8 @@ class AdminRepo {
   /// difference into the bank. Paid itself has to be what it was before the
   /// step, or [_PaidMoved] asks for a fresh turn. The invoice then shows
   /// the method and day of the latest receipt that remains.
-  Future<int> _deleteReceipt(InvoiceDoc receipt) async {
+  Future<int> _deleteReceipt(InvoiceDoc receipt,
+      {void Function(String note)? said}) async {
     final number = receipt.number;
     final invoices = _db.collection('invoices');
     final txns = _db.collection('finTxns');
@@ -3646,9 +3801,13 @@ class AdminRepo {
     // Money on account is on no invoice any more.
     final onAccount =
         receipt.offInvoice.isNotEmpty || (entry?.offInvoice ?? '').isNotEmpty;
-    final on = onAccount
+    final ofReceipt = onAccount
         ? null
         : await _invoiceOfReceipt(receipt, entry?.invoiceId ?? '');
+    final on = ofReceipt?.invoice;
+    // Two invoices under one number, and this receipt on neither or on both:
+    // Paid is left alone on them, and the deletion says so.
+    final note = ofReceipt?.note ?? '';
     // Money on account whose money a cancellation paid back (applied to an
     // invoice that was then cancelled with a refund) stays in the books.
     if (entry != null && onAccount) {
@@ -3670,8 +3829,9 @@ class AdminRepo {
         ? const <DocumentReference<Map<String, dynamic>>>[]
         : await _refundRefsOf(on);
     final paid = await _inTransaction((tx) async {
-      final [paper, ...held] = await Future.wait([
+      final [paper, books, ...held] = await Future.wait([
         tx.get(invoices.doc(receipt.id)),
+        tx.get(_db.doc('settings/books')),
         for (final t in own) tx.get(txns.doc(t.id)),
         if (on != null) tx.get(invoices.doc(on.id)),
         // What else the invoice holds, as it stands in this very step:
@@ -3699,6 +3859,15 @@ class AdminRepo {
           throw StateError('$number changed just now. Nothing was deleted. '
               'Try again.');
         }
+      }
+      // A receipt of a closed month stays: the month's books would change.
+      // The database let the CEO through without a word.
+      final closed = _closedMonth(books.data(), [
+        for (final d in entries) '${d.data()?['date'] ?? ''}',
+        if (receipt.paidAt != null) receipt.paidAt!.toUtc().toIso8601String(),
+      ]);
+      if (closed != null) {
+        throw StateError(closedMonthText('Not deleted', closed));
       }
       for (final d in entries) {
         tx.delete(d.reference);
@@ -3804,7 +3973,9 @@ class AdminRepo {
         'Receipt $number deleted with ${own.length} auto ledger entr'
             '${own.length == 1 ? 'y' : 'ies'}'
             '${paid == null ? '' : '. Paid on ${on!.number}: ${paid.from} '
-                'before, ${paid.to} now'}');
+                'before, ${paid.to} now'}'
+            '${note.isEmpty ? '' : '. $note'}');
+    if (note.isNotEmpty) said?.call(note);
     if (paid != null) {
       unawaited(addRecordHistory(
           recordId: on!.id,
@@ -3821,7 +3992,8 @@ class AdminRepo {
   /// entries, and the vouchers whose money is applied to it with Excess
   /// Amount. Found here; read again, as they stand, inside the one step.
   Future<({List<FinTxn> entries, List<FinTxn> vouchers})> _moneyBeside(
-      InvoiceDoc on, List<FinTxn> without) async {
+      InvoiceDoc on, List<FinTxn> without,
+      {String notDone = 'Not deleted'}) async {
     try {
       final (entries, applied) =
           await (_ownEntriesOf(on), _readApplied(on)).wait;
@@ -3834,7 +4006,7 @@ class AdminRepo {
         vouchers: [for (final a in applied.lines) a.txn],
       );
     } catch (_) {
-      throw StateError('Not deleted: what else was received on ${on.number} '
+      throw StateError('$notDone: what else was received on ${on.number} '
           'could not be read just now. Try again in a minute.');
     }
   }
@@ -3946,23 +4118,40 @@ class AdminRepo {
 
   /// The invoice a receipt was received on, by the id its entry carries or
   /// by its number; null when there is none.
-  Future<InvoiceDoc?> _invoiceOfReceipt(
+  /// The invoice a receipt was received on: by its id, else by its number.
+  /// Two invoices may carry one number (from before numbers were given one
+  /// by one): the one on the receipt's account is taken; with none or
+  /// several of them there, none, and [note] says why Paid is left alone.
+  Future<({InvoiceDoc? invoice, String note})> _invoiceOfReceipt(
       InvoiceDoc receipt, String invoiceId) async {
     final invoices = _db.collection('invoices');
     if (invoiceId.isNotEmpty) {
       final byId = await invoices.doc(invoiceId).get();
-      if (byId.exists) return InvoiceDoc.fromMap(byId.id, byId.data()!);
+      if (byId.exists) {
+        return (invoice: InvoiceDoc.fromMap(byId.id, byId.data()!), note: '');
+      }
     }
     final related = receipt.relatedNumber ?? '';
-    final byNumber = await invoices
-        .where('number',
-            isEqualTo: related.isNotEmpty
-                ? related
-                : invoiceNumberFromReceipt(receipt.number))
-        .limit(1)
-        .get();
-    final d = byNumber.docs.firstOrNull;
-    return d == null ? null : InvoiceDoc.fromMap(d.id, d.data());
+    final number =
+        related.isNotEmpty ? related : invoiceNumberFromReceipt(receipt.number);
+    final byNumber = await invoices.where('number', isEqualTo: number).get();
+    final all = [
+      for (final d in byNumber.docs)
+        if (d.data()['kind'] != 'receipt') InvoiceDoc.fromMap(d.id, d.data()),
+    ];
+    if (all.length <= 1) return (invoice: all.firstOrNull, note: '');
+    final mine = [
+      for (final i in all)
+        if (!invoiceChangesAccount(i, receipt)) i,
+    ];
+    if (mine.length == 1) return (invoice: mine.single, note: '');
+    return (
+      invoice: null,
+      note: '${all.length} invoices carry the number $number and '
+          '${mine.isEmpty ? 'none of them is' : '${mine.length} of them are'} '
+          'on the account of ${receipt.customerName.trim()}, so Paid was left '
+          'as it is on all of them.'
+    );
   }
 
   /// Every entry an invoice's money can stand in: those stamped with it, and
@@ -4397,7 +4586,7 @@ class AdminRepo {
         status: invoice.status,
       );
       if (error != null) {
-        throw StateError('${invoice.number}: $error Nothing was posted.');
+        throw StateError('${invoice.number}: ${andNothingPosted(error)}');
       }
     }
 
@@ -4650,7 +4839,7 @@ class AdminRepo {
           status: now.status,
         );
         if (error != null) {
-          throw StateError('${invoice.number}: $error Nothing was posted.');
+          throw StateError('${invoice.number}: ${andNothingPosted(error)}');
         }
         final after = money2(now.paidPkr + plan.amountPkr);
         paid = (fromPkr: now.paidPkr, toPkr: after);
@@ -4808,14 +4997,27 @@ class AdminRepo {
         .collection('finTxns')
         .where('refNo', isEqualTo: receipt.number)
         .where('voucher', isEqualTo: VoucherType.receipt.name)
-        .limit(1)
         .get();
     if (found.docs.isEmpty) {
       throw StateError('${receipt.number} has no entry in the ledger, so '
           'there is nothing to correct. Delete it and record the payment '
           'again.');
     }
-    final entry = found.docs.first.data();
+    // Its own entry among those under its number: one somebody typed in
+    // Vouchers under the same number is theirs, and is not corrected here
+    // ([receiptsOwnEntries], as the deletion chooses). The first one found
+    // used to be taken, and the typed one was changed.
+    final all = [for (final d in found.docs) FinTxn.fromMap(d.id, d.data())];
+    final own = receiptsOwnEntries(receipt.number, all).firstOrNull;
+    if (own == null) {
+      final one = all.length == 1;
+      throw StateError('${receipt.number} has no entry of its own in the '
+          'ledger: ${one ? 'the entry' : 'the ${all.length} entries'} under '
+          'its number ${one ? 'was' : 'were'} typed in Vouchers, and '
+          '${one ? 'it is' : 'they are'} not changed here. Delete the receipt '
+          'and record the payment again.');
+    }
+    final entry = found.docs.firstWhere((d) => d.id == own.id).data();
     if (entry['voided'] == true) {
       throw StateError('The ledger entry of ${receipt.number} was voided. '
           'Record the payment again instead.');
@@ -4825,19 +5027,21 @@ class AdminRepo {
       return (
         amountPkr: ((entry['amountPkr'] as num?) ?? 0),
         invoice: null,
-        id: found.docs.first.id,
+        id: own.id,
         entry: entry,
       );
     }
-    final invoice =
-        await _invoiceOfReceipt(receipt, '${entry['invoiceId'] ?? ''}');
+    final of = await _invoiceOfReceipt(receipt, '${entry['invoiceId'] ?? ''}');
+    final invoice = of.invoice;
     if (invoice == null) {
-      throw StateError('The invoice of ${receipt.number} was not found.');
+      throw StateError(of.note.isNotEmpty
+          ? 'Not corrected: ${of.note}'
+          : 'The invoice of ${receipt.number} was not found.');
     }
     return (
       amountPkr: ((entry['amountPkr'] as num?) ?? 0),
       invoice: invoice,
-      id: found.docs.first.id,
+      id: own.id,
       entry: entry,
     );
   }
@@ -4881,6 +5085,13 @@ class AdminRepo {
     // No invoice for money that stayed on account when its invoice went to
     // another one.
     final invoice = now.invoice;
+    final words = '${now.entry['description'] ?? ''}';
+    // The reference the receipt carries, cut exactly as it was written: the
+    // one in its ledger words, else (a receipt recorded before the words
+    // carried it) the one on its paper.
+    final oldRef = referenceInWords(words).isNotEmpty
+        ? referenceInWords(words)
+        : referenceInNotes(receipt.notes);
     void check(num stood, InvoiceDoc? on) {
       final error = receiptEditError(
           amountPkr: amountPkr,
@@ -4896,7 +5107,15 @@ class AdminRepo {
     if (amountPkr != now.amountPkr) {
       _refuseSettledAmount(receipt, now.entry);
       if (invoice == null) {
-        await _refuseWhileApplied(now.id, {'amountPkr': amountPkr});
+        try {
+          await _refuseWhileApplied(now.id, {'amountPkr': amountPkr});
+        } on StateError catch (e) {
+          // The same refusal serves the Vouchers screen, which has a
+          // narration; this window has a method and a reference.
+          throw StateError(e.message.replaceFirst(
+              'The date and narration can still be changed.',
+              'The method, the date and the reference can still be changed.'));
+        }
       }
     }
     final ref = reference.trim();
@@ -4965,6 +5184,12 @@ class AdminRepo {
             for (final t in await _ownEntriesOf(invoice))
               if (t.voided) t.refNo,
           };
+    // What else the invoice holds: its other entries and the money applied
+    // to it. Read again inside the step; Paid never goes below them.
+    final held = invoice == null
+        ? null
+        : await _moneyBeside(invoice, [FinTxn.fromMap(now.id, now.entry)],
+            notDone: 'Not corrected');
     final posted = await _autoPost(
       invoiceId: invoice?.id,
       voucher: VoucherType.receipt,
@@ -4972,16 +5197,19 @@ class AdminRepo {
       amountPkr: amountPkr,
       debitAccountId: into,
       creditAccountId: kAccountsReceivableId,
+      entryId: now.id,
       description: correctedPaymentWords(
           invoice == null
-              ? '${now.entry['description'] ?? ''}'
-              : withAccountName('${now.entry['description'] ?? ''}',
+              ? words
+              : withAccountName(words,
                   invoiceNumber: invoice.number,
                   oldName: receipt.customerName,
                   newName: invoice.customerName),
           method: method,
           reference: ref,
-          amountFx: amountFx),
+          amountFx: amountFx,
+          name: invoice?.customerName ?? receipt.customerName,
+          oldReference: oldRef),
       currency: amountFx == null ? 'PKR' : currency,
       fxRate: rate,
       amountFx: amountFx ?? 0,
@@ -4991,20 +5219,32 @@ class AdminRepo {
           : '${now.entry['partyId']}',
       date: paidAt,
       along: (tx, entry) async {
+        final finTxns = _db.collection('finTxns');
         final [paper, books, ...on] = await Future.wait([
           tx.get(receiptRef),
           tx.get(_db.doc('settings/books')),
           if (invoiceRef != null) tx.get(invoiceRef),
           for (final p in others) tx.get(p),
           for (final r in refundRefs) tx.get(r),
+          if (held != null) ...[
+            for (final t in held.entries) tx.get(finTxns.doc(t.id)),
+            for (final t in held.vouchers) tx.get(finTxns.doc(t.id)),
+          ],
         ]);
         final snap = invoiceRef == null ? null : on.first;
-        final rest = invoiceRef == null ? on : on.skip(1);
+        final rest = (invoiceRef == null ? on : on.skip(1)).toList();
         final papers = rest.take(others.length);
-        final refundsNow = [
-          for (final d in rest.skip(others.length))
-            if (d.exists) FinTxn.fromMap(d.id, d.data()!),
-        ];
+        List<FinTxn> found(
+                Iterable<DocumentSnapshot<Map<String, dynamic>>> docs) =>
+            [
+              for (final d in docs)
+                if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+            ];
+        final refundsNow =
+            found(rest.skip(others.length).take(refundRefs.length));
+        final heldNow = rest.skip(others.length + refundRefs.length).toList();
+        final entriesNow = found(heldNow.take(held?.entries.length ?? 0));
+        final vouchersNow = found(heldNow.skip(held?.entries.length ?? 0));
         if (entry == null || !paper.exists || (snap != null && !snap.exists)) {
           throw StateError('${receipt.number} was deleted in the meantime. '
               'Nothing was changed.');
@@ -5014,15 +5254,25 @@ class AdminRepo {
         // Both as they stand now: somebody else may have corrected the
         // receipt, or changed Paid, since they were read above.
         final stood = (entry['amountPkr'] as num?) ?? 0;
+        // The paper's figure: it and Paid are written together, and an
+        // earlier version could leave the entry corrected and the paper not.
+        // Paid follows from the paper's figure to the corrected one, and the
+        // paper is written whenever it differs from it.
+        final paperStood =
+            money2(said.paidPkr) > 0 ? money2(said.paidPkr) : money2(stood);
         final live =
             snap == null ? null : InvoiceDoc.fromMap(snap.id, snap.data()!);
+        // The entry's account, as it stands in this step: the invoice went to
+        // another account with its money between the look-ups above and now,
+        // and the entry would be written back onto the account it left.
         if (isOnAccount(entry) != (invoice == null) ||
-            (live != null && invoiceChangesAccount(invoice!, live))) {
+            (live != null && invoiceChangesAccount(invoice!, live)) ||
+            '${entry['partyId'] ?? ''}' != '${now.entry['partyId'] ?? ''}') {
           throw StateError('The invoice of ${receipt.number} went to another '
               'account in the meantime. Nothing was changed. Close this '
               'window and open the receipt again.');
         }
-        check(stood, live);
+        check(paperStood, live);
         // Cancelled with a refund in the meantime: what was paid back stays.
         if (live != null &&
             live.status == 'cancelled' &&
@@ -5048,7 +5298,7 @@ class AdminRepo {
             notes: said.notes,
             paperAmountPkr: said.paidPkr);
         if (since != null) throw StateError(since);
-        final changed = amountPkr != stood;
+        final changed = amountPkr != stood || amountPkr != paperStood;
         // Its amount in riyals was worked out from what it stood at.
         if (stood != now.amountPkr && currency != 'PKR') {
           throw StateError('${receipt.number} changed just now. Nothing was '
@@ -5068,7 +5318,7 @@ class AdminRepo {
             // A method that was never recorded stays unrecorded.
             'paymentMethod': method.isEmpty ? said.paymentMethod : method,
             'paidAt': paidAt.toUtc().toIso8601String(),
-            'notes': notesWithReference(said.notes, ref),
+            'notes': notesWithReference(said.notes, ref, oldReference: oldRef),
             // A corrected amount is printed as what it is: one payment
             // line.
             if (changed) ...{
@@ -5091,7 +5341,31 @@ class AdminRepo {
             },
           });
           if (live == null) return;
-          final paidAfter = money2(live.paidPkr - stood + amountPkr);
+          // Paid by the difference, and never below the money that stands
+          // on the invoice in this step: its other receipts, this one as
+          // corrected, and the money applied to it where Paid counts that.
+          // Typed down by hand, Paid went below zero. The advance is what
+          // Paid holds beyond those, not what its entry says: a save that
+          // takes the advance out while this runs has lowered Paid, and its
+          // entry follows later. An invoice whose Paid counts its receipts
+          // and none of the applied money (put right by hand before there
+          // was Take off) goes on so.
+          final ownNow = ownMoneyOf(live.number, [
+            for (final t in entriesNow)
+              // An entry somebody typed under one of its numbers is theirs.
+              if (isInvoicesReceiptEntry(t,
+                  invoiceNumber: live.number, invoiceId: live.id))
+                t,
+          ]);
+          final appliedNow =
+              appliedTotalPkr(appliedToInvoice(live.number, vouchersNow));
+          final receiptsBeside = money2(ownNow.receiptsPkr);
+          final beyond = money2(live.paidPkr - receiptsBeside - paperStood);
+          final countsApplied = appliedNow <= 0 || beyond != 0;
+          final floor = money2(
+              receiptsBeside + amountPkr + (countsApplied ? appliedNow : 0));
+          var paidAfter = money2(live.paidPkr - paperStood + amountPkr);
+          if (paidAfter < floor) paidAfter = floor;
           // The invoice shows the method and day of the latest receipt
           // that remains, this one as corrected.
           final latest = latestReceipt([
@@ -5107,12 +5381,13 @@ class AdminRepo {
                   !voidedNumbers.contains(p.number))) ??
               (method: method, paidAt: paidAt);
           final shown = <String, dynamic>{
-            if (changed) 'paidPkr': paidAfter,
-            if (changed)
+            if (paidAfter != money2(live.paidPkr)) ...{
+              'paidPkr': paidAfter,
               'status': statusAfterPayment(
                   totalPkr: live.totalPkr,
                   paidAfterPkr: paidAfter,
                   status: live.status),
+            },
             if (latest.method != live.paymentMethod)
               'paymentMethod': latest.method,
             if (!sameMoment(latest.paidAt, live.paidAt))
@@ -5135,13 +5410,16 @@ class AdminRepo {
     final paidOn = day(receipt.paidAt ?? paidAt);
     final change = <FieldChange>[
       if (changed)
-        (field: 'Amount', from: 'Rs ${now.amountPkr}', to: 'Rs $amountPkr'),
+        (
+          field: 'Amount',
+          from: 'Rs ${money(now.amountPkr)}',
+          to: 'Rs ${money(amountPkr)}'
+        ),
       if (!sameMethod)
         (field: 'Method', from: receipt.paymentMethod ?? '', to: method),
       if (paidOn != day(paidAt))
         (field: 'Paid on', from: paidOn, to: day(paidAt)),
-      if (referenceInNotes(receipt.notes) != ref)
-        (field: 'Reference', from: referenceInNotes(receipt.notes), to: ref),
+      if (oldRef != ref) (field: 'Reference', from: oldRef, to: ref),
     ];
     for (final (rid, num, kind) in [
       (receipt.id, receipt.number, 'receipt'),
@@ -5201,6 +5479,7 @@ class AdminRepo {
         accountId: accountId,
         payerName: payerName,
         remarks: remarks);
+    await _refuseClosedPaymentDay(paidAt);
     final plan = await _planInvoicePayment(
         invoice, payment, amountPkr, amountFx: amountFx);
     await _recordInvoicePayment(plan, payment, amountFx: amountFx);
@@ -5240,6 +5519,7 @@ class AdminRepo {
         if (s.amountPkr > 0) s,
     ];
     if (live.isEmpty) throw StateError('Nothing to post.');
+    await _refuseClosedPaymentDay(paidAt);
     final total = live.fold<num>(0, (a, s) => a + s.amountPkr);
     if (receivedPkr != null) {
       final held = await _heldUnder(
@@ -5374,13 +5654,32 @@ class AdminRepo {
     // the answer to the first was lost, and the library ran the body again.
     // Counted again, one press stood twice on the voucher.
     List<({String invoiceNumber, num amountPkr})>? first;
+    // The invoice's own sale entry: the account it stands on is the account
+    // whose money may be applied (the window offers by it too). Found here,
+    // read again inside the step.
+    final sales = await _db
+        .collection('finTxns')
+        .where('refNo', isEqualTo: invoice.number)
+        .where('voucher', isEqualTo: VoucherType.sale.name)
+        .get();
     await _inTransaction((tx) async {
       final txnRef = _db.collection('finTxns').doc(txn.id);
       final invRef = _db.collection('invoices').doc(invoice.id);
       final txnSnap = await tx.get(txnRef);
       final invSnap = await tx.get(invRef);
-      if (!txnSnap.exists || !invSnap.exists) {
-        throw StateError('The voucher or the invoice no longer exists.');
+      final books = await tx.get(_db.doc('settings/books'));
+      final salesNow = [
+        for (final d in sales.docs)
+          if ((await tx.get(d.reference)).data() case final data?)
+            FinTxn.fromMap(d.id, data),
+      ];
+      if (!txnSnap.exists) {
+        throw StateError('Not applied: ${voucherName(txn)} was deleted in '
+            'the meantime.');
+      }
+      if (!invSnap.exists) {
+        throw StateError('Not applied: ${invoice.number} was deleted in the '
+            'meantime.');
       }
       final liveTxn = FinTxn.fromMap(txn.id, txnSnap.data()!);
       final liveInv = InvoiceDoc.fromMap(invoice.id, invSnap.data()!);
@@ -5395,11 +5694,30 @@ class AdminRepo {
       if (liveTxn.voided) {
         throw StateError('Not applied: ${voucherName(liveTxn)} was voided.');
       }
+      // Money of a closed month: the database refuses the write, and the
+      // refusal read as a missing permission.
+      final closed = _closedMonth(
+          books.data(), [liveTxn.date.toUtc().toIso8601String()]);
+      if (closed != null) {
+        throw StateError(closedMonthText('Not applied', closed));
+      }
       // Given to another account since the window was opened (for an
       // invoice outside the loaded list the window never refreshes): the
       // money would go on another account's invoice.
       if (invoiceChangesAccount(invoice, liveInv)) {
         throw StateError(invoiceMovedMeanwhile(liveInv));
+      }
+      // Only money of the account the invoice's sale stands on; without a
+      // sale entry, of the account saved on the invoice. Two customers of
+      // one name: the window used to offer the other one's money.
+      final saleOn = salesNow
+          .where((s) => !s.voided && (s.partyId ?? '').isNotEmpty)
+          .map((s) => s.partyId!)
+          .firstOrNull;
+      final accountOf = saleOn ?? (liveInv.agentId.isNotEmpty ? liveInv.agentId : null);
+      final moneyOf = liveTxn.partyId ?? '';
+      if (accountOf != null && moneyOf.isNotEmpty && moneyOf != accountOf) {
+        throw _NotThisAccount(accountOf, moneyOf);
       }
       final source = ExcessSource(
           liveTxn, money2(liveTxn.amountPkr),
@@ -5421,6 +5739,13 @@ class AdminRepo {
         if (paid >= liveInv.totalPkr)
           'paidAt': DateTime.now().toUtc().toIso8601String(),
       });
+    }).onError<_NotThisAccount>((e, _) async {
+      // Said with the names, read outside the step.
+      final (account, money) =
+          await (_partyName(e.accountId), _partyName(e.moneyOf)).wait;
+      throw StateError('Not applied: ${voucherName(txn)} is money of $money, '
+          'and ${invoice.number} is on the account of $account. Money is '
+          'applied only to an invoice of the account it was received on.');
     });
     final ref = txn.refNo.isEmpty ? txn.id : txn.refNo;
     // A credit note, a journal or a transfer is not a payment, and the
@@ -5439,6 +5764,27 @@ class AdminRepo {
             ? 'Rs ${money(amount)} credited from ${excessLabel(txn)} $ref '
                 '(Excess Amount)'
             : 'Rs ${money(amount)} allocated from excess payment $ref'));
+  }
+
+  /// How an account is named in a sentence: its kind and its name, with its
+  /// phone, because two accounts may share a name; the id when it cannot be
+  /// read.
+  Future<String> _partyName(String id) async {
+    try {
+      final data = (await _db.collection('parties').doc(id).get()).data();
+      if (data == null) return id;
+      final p = Party.fromMap(id, data);
+      final kind = switch (p.type) {
+        'agent' => 'the agent ',
+        'customer' => 'the customer ',
+        'vendor' => 'the vendor ',
+        _ => 'the account ',
+      };
+      final phone = p.phone.trim();
+      return '$kind${p.name.trim()}${phone.isEmpty ? '' : ' ($phone)'}';
+    } catch (_) {
+      return id;
+    }
   }
 
   /// Whether [now] is [before] with exactly one allocation of [amountPkr] to
@@ -5590,11 +5936,11 @@ class AdminRepo {
         changes: [
           (
             field: 'Paid',
-            from: 'Rs ${paid.fromPkr}',
-            to: 'Rs ${paid.toPkr}'
+            from: 'Rs ${money(paid.fromPkr)}',
+            to: 'Rs ${money(paid.toPkr)}'
           ),
         ],
-        note: 'Rs $amountPkr received via $method, receipt '
+        note: 'Rs ${money(amountPkr)} received via $method, receipt '
             '${receipt.number}'));
   }
 

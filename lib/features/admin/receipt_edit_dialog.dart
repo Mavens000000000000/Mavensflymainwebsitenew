@@ -17,7 +17,25 @@ import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart' show failureText;
 import 'widgets/entry_shell.dart' show kPaymentMethods;
+
+/// The change was sent for approval instead of being made: the window says
+/// so and its Save stays off, so a second press cannot send a second
+/// request.
+class SentForApproval extends StateError {
+  SentForApproval(super.message);
+}
+
+/// What went wrong, as the operator reads it: a refusal in its own words, a
+/// denial as what to do about it, and anything else (the database did not
+/// answer) in plain words, never the database's own text.
+String _words(Object e) => e is StateError ||
+        e.toString().contains('permission-denied')
+    ? failureText(e)
+    : 'The database did not answer just now. Close this window, open the '
+        'receipt again and check whether the correction was saved before '
+        'saving it once more.';
 
 /// What the form needs of the ledger: the amount the receipt stands
 /// at, and the invoice's total and paid figure (null for money on
@@ -102,7 +120,7 @@ Future<bool> showReceiptEditor(
                           'reference': reference,
                           if (opened != null) 'seen': receiptSeenToMap(opened),
                         });
-                    throw StateError('That change is over the limit of '
+                    throw SentForApproval('That change is over the limit of '
                         '${formatPkr(books.approvalLimitPkr)}, so it was '
                         'sent for approval. Nothing was changed yet; apply '
                         'it from Approvals once approved.');
@@ -152,6 +170,10 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
   String? _error;
   bool _busy = false;
 
+  /// The change went to Approvals: Save stays off, or a second press would
+  /// send a second request.
+  bool _sent = false;
+
   @override
   void initState() {
     super.initState();
@@ -162,9 +184,8 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
         _amount.text = '${f.amountPkr}';
       });
     }).catchError((Object e) {
-      if (mounted) {
-        setState(() => _error = e is StateError ? e.message : '$e');
-      }
+      // In the operator's words, never the database's own text.
+      if (mounted) setState(() => _error = _words(e));
     });
   }
 
@@ -202,11 +223,19 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
       Navigator.pop(context, true);
       showRootSnack('${widget.receipt.number} corrected. The ledger '
           '${f.totalPkr == null ? 'follows' : 'and the invoice follow'}.');
+    } on SentForApproval catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _sent = true;
+          _error = e.message;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e is StateError ? e.message : '$e';
+          _error = _words(e);
         });
       }
     }
@@ -313,8 +342,12 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
             child: const Text('Cancel')),
         FilledButton(
             key: const ValueKey('receipt-edit-save'),
-            onPressed: _busy || f == null ? null : _save,
-            child: Text(_busy ? 'Saving…' : 'Save')),
+            onPressed: _busy || _sent || f == null ? null : _save,
+            child: Text(_busy
+                ? 'Saving…'
+                : _sent
+                    ? 'Sent for approval'
+                    : 'Save')),
       ],
     );
   }

@@ -336,7 +336,11 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
   // inflating receivables and revenue forever — worse books than the
   // junk document itself.
   const PROV2 = read('lib/features/admin/admin_providers.dart');
-  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc\) async \{[\s\S]*?\n  \}/
+  // Since release 24 the delete takes a listener for what it has to say
+  // (twins under one number), and runs as one transaction that reads the
+  // invoice first instead of a batch: Paid moved by another desk in the
+  // second before the delete asks for a fresh turn.
+  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc,?[\s\S]*?\) async \{[\s\S]*?\n  \}/
     .exec(PROV2)?.[0] ?? '';
   check('deleteInvoiceDoc exists', del.length > 0);
   check('it sweeps the number AND its suffixed refs in one range query',
@@ -352,9 +356,10 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
     /if \(!isInvoicesOwnEntry\(t,[\s\S]{0,80}?\{\s*continue;/.test(del) &&
     /startsWith\('AUTO ·'\)/.test(OWN),
     "an accountant's hand-posted entry against the same ref must stay");
-  check('document and vouchers go in ONE batch',
-    /batch\.delete\(d\.reference\)/.test(del) &&
-    /batch\.delete\(_db\.collection\('invoices'\)\.doc\(doc\.id\)\)/.test(del),
+  check('document and vouchers go in ONE step, a transaction that reads the invoice first',
+    /final ref = _db\.collection\('invoices'\)\.doc\(doc\.id\);/.test(del) &&
+    /_inTransaction\(\(tx\) async \{[\s\S]*?tx\.delete\(d\.reference\);[\s\S]*?tx\.delete\(ref\);/.test(del) &&
+    !/batch\.delete\(/.test(del),
     'a partial delete is corrupted books');
 
   const INV2 = read('lib/features/admin/admin_invoices.dart');

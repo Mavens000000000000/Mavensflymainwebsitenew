@@ -322,7 +322,7 @@ void main() {
         for (final c in h['changes'] as List)
           (c['field'], c['from'], c['to']),
       ], [
-        ('Amount', 'Rs 50000', 'Rs 45000'),
+        ('Amount', 'Rs 50,000', 'Rs 45,000'),
         ('Method', 'Bank Transfer', 'Cash'),
         ('Paid on', '20 Dec 2026', '22 Dec 2026'),
         ('Reference', 'TT-9', 'TT-10'),

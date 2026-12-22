@@ -366,8 +366,8 @@ void main() {
       expect(live(kAdv), hasLength(1));
     });
 
-    test('a customer invoice without an account: the money is found on the '
-        'account with its phone and on the one with its name', () async {
+    test('a customer invoice without an account: the sale is posted by its '
+        'phone, and only money of that account is applied to it', () async {
       seed();
       store.docs['parties/C1'] =
           const Party(name: 'Bilal Ahmed', phone: '0321-5555555').toMap();
@@ -380,24 +380,33 @@ void main() {
         items: const [InvoiceItem(title: 'Umrah visa', unitPkr: 90000)],
         createdAt: DateTime.utc(2026, 12, 19, 5),
       ));
-      // The Excess Amount window goes by name: the money is C2's.
-      final parties = [
-        for (final e in store.col('parties'))
-          Party.fromMap(e.key.split('/').last, e.value),
-      ];
-      expect(partyForInvoice(inv(saved.id), parties)?.id, 'C2');
       expect(live('MF-INV-261219-0002').single.partyId, 'C1');
+      // Money on the account the name leads to is another account's money:
+      // applied, it would settle an invoice that stands on C1 with C2's
+      // deposit, and both statements would be wrong.
       put('onacc2', FinTxn.fromMap('', {...onAccount().toMap(), 'partyId': 'C2', 'amountPkr': 40000}));
+      await expectLater(
+          repo.allocateExcessAmount(
+              txn: txn('onacc2'), invoice: inv(saved.id), amountPkr: 40000),
+          refusal('Not applied: $kOnAccount is money of the customer Sana '
+              'Tariq, and MF-INV-261219-0002 is on the account of the '
+              'customer Bilal Ahmed (0321-5555555). Money is applied only to '
+              'an invoice of the account it was received on.'));
+      expect(inv(saved.id).paidPkr, 0);
+      expect(txn('onacc2').invoiceAllocations, isEmpty);
+      // The same deposit on the account the sale stands on is applied, and
+      // no later save takes it for an advance.
+      voucher('onacc2')['partyId'] = 'C1';
       await repo.allocateExcessAmount(
           txn: txn('onacc2'), invoice: inv(saved.id), amountPkr: 40000);
-      await resave(saved.id);
+      await resave(saved.id, {'notes': 'x'});
       expect(live('MF-INV-261219-0002-ADV'), isEmpty);
       expect(bank(), 40000);
       expect(inv(saved.id).paidPkr, 40000);
     });
 
-    test('six accounts with one name: the money is found on the sixth',
-        () async {
+    test('six accounts with one name: only money of the one the sale stands '
+        'on is applied', () async {
       seed();
       for (var i = 1; i <= 6; i++) {
         store.docs['parties/N$i'] = Party(
@@ -412,12 +421,22 @@ void main() {
         items: const [InvoiceItem(title: 'Umrah visa', unitPkr: 90000)],
         createdAt: DateTime.utc(2026, 12, 19, 5),
       ));
-      put('onacc6', FinTxn.fromMap('', {...onAccount().toMap(), 'partyId': 'N6', 'amountPkr': 40000}));
+      final on = live('MF-INV-261219-0003').single.partyId!;
+      final other = on == 'N6' ? 'N5' : 'N6';
+      put('onacc6', FinTxn.fromMap('', {...onAccount().toMap(), 'partyId': other, 'amountPkr': 40000}));
+      await expectLater(
+          repo.allocateExcessAmount(
+              txn: txn('onacc6'), invoice: inv(saved.id), amountPkr: 40000),
+          refusal('Money is applied only to an invoice of the account it was '
+              'received on.'));
+      expect(inv(saved.id).paidPkr, 0);
+      voucher('onacc6')['partyId'] = on;
       await repo.allocateExcessAmount(
           txn: txn('onacc6'), invoice: inv(saved.id), amountPkr: 40000);
-      await resave(saved.id);
+      await resave(saved.id, {'notes': 'x'});
       expect(live('MF-INV-261219-0003-ADV'), isEmpty);
       expect(bank(), 40000);
+      expect(inv(saved.id).paidPkr, 40000);
     });
 
     test('it goes to another account with an answer about its money, never '
@@ -461,8 +480,9 @@ void main() {
       check();
     });
 
-    test('money applied from the account its name leads to: the name cannot '
-        'change while it is applied', () async {
+    test('money applied from the account the sale stands on: a plain save '
+        'does not take the invoice to another account while it is applied',
+        () async {
       seed();
       store.docs['parties/C1'] =
           const Party(name: 'Bilal Ahmed', phone: '0321-5555555').toMap();
@@ -478,25 +498,32 @@ void main() {
           .id;
       put('onacc5', FinTxn.fromMap('', {
         ...onAccount(amountPkr: 40000).toMap(),
-        'partyId': 'C2',
+        'partyId': 'C1',
       }));
       await repo.allocateExcessAmount(
           txn: txn('onacc5'), invoice: inv(id), amountPkr: 40000);
       final before = Map.of(store.docs);
-      // The sale stays where it is, by the phone. The Rs 40,000 would not be
-      // found again, and the save after this one would post it.
+      // To a phone nobody has, under a name that leads to another account:
+      // the Rs 40,000 would stay behind on C1, and the save after this one
+      // would post it as an advance. Applied money counts like a deposit
+      // here: the editor asks what becomes of it, a plain save is refused.
       await expectLater(
-          resave(id, {'customerName': 'Bilal Ahmed'}),
-          refusal('MF-INV-261219-0005 cannot move to another account yet: '
-              'Rs 40,000 from $kOnAccount is applied to it with Excess '
-              'Amount, and stays on the account it has now. Nothing was '
-              'saved. Take it off first'));
+          resave(id, {'phone': '0321-6666666'}),
+          refusal('PKR 40,000 received on MF-INV-261219-0005 stands on the '
+              'account of Bilal Ahmed, and the invoice goes to Sana Tariq. '
+              'Nothing was saved.'));
       expect(store.docs, before);
-      await repo.takeOffExcessAllocation(txn: txn('onacc5'), invoice: inv(id));
+      // The name corrected to the account's own: the invoice stays on C1 by
+      // its phone, the money is found there, and nothing is posted twice.
       expect((await resave(id, {'customerName': 'Bilal Ahmed'})).reason,
           isEmpty);
       expect(live('MF-INV-261219-0005').single.partyId, 'C1');
       expect(live('MF-INV-261219-0005-ADV'), isEmpty);
+      expect(inv(id).paidPkr, 40000);
+      await repo.takeOffExcessAllocation(txn: txn('onacc5'), invoice: inv(id));
+      expect((await resave(id, {'phone': '0321-6666666'})).reason, isEmpty);
+      expect(live('MF-INV-261219-0005-ADV'), isEmpty);
+      expect(inv(id).paidPkr, 0);
     });
 
     test('one moved before this release: its applied money is still not an '

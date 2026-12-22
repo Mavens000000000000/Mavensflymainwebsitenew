@@ -343,6 +343,10 @@ InvoiceDoc onAnother(InvoiceDoc d, Party on, {num? paid, num? price}) =>
     });
 
 Future<InvoiceDoc> raise(InvoiceDoc d) async {
+  // Under a chosen id, so the tests can name it. The save writes over an
+  // invoice that is there: one saved under an id that is gone was deleted
+  // in the meantime, and is refused.
+  store.docs['invoices/${d.id}'] = d.toMap();
   final r = await repo.saveInvoice(d, existingId: d.id);
   expect(r.ledgerPosted, isTrue, reason: r.reason);
   await settle();

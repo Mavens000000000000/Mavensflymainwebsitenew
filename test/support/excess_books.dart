@@ -375,7 +375,8 @@ class FakeRepo implements AdminRepo {
   }
 
   @override
-  Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+  Future<int> deleteInvoiceDoc(InvoiceDoc doc,
+      {void Function(String note)? said}) async {
     if (deleteRefuses != null) throw deleteRefuses!;
     _ask('delete ${doc.number}');
     return 0;
