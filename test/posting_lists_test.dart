@@ -203,6 +203,14 @@ void main() {
           }).openNotes(fields);
       expect(stayed(''), [nights]);
       expect(stayed('2027-01-14'), isEmpty);
+      // The nights of an umrah package are typed, like any other count.
+      List<String> umrah(int n) => PostingRow.fromJson({
+            'id': 'u2', 'line': 2, 'state': 'imported',
+            'notes': ['Nights "ten" not read; fill in later.'],
+            'fields': {'name': 'Traveller One', 'nights': n},
+          }).openNotes(const [PostingField('nights', 'Nights', 'int', false)]);
+      expect(umrah(0), hasLength(1));
+      expect(umrah(10), isEmpty);
     });
 
     test('a badge for each kind of note', () {

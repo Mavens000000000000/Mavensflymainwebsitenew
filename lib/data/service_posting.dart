@@ -384,10 +384,10 @@ class PostingRow {
 
   /// The [notes] that still ask for something: one about a value of
   /// [fields] that was not read or not taken is done once somebody
-  /// filled it in, one about the nights once both dates are there.
+  /// filled it in, one about a hotel's nights once both dates are there.
   List<String> openNotes(List<PostingField> fields) => [
         for (final n in notes)
-          if (n.startsWith('Nights ')
+          if (isStay && n.startsWith('Nights ')
               ? nights == null
               : !n.contains(RegExp('not (read|taken)')) ||
                   !fields.any((f) => f.key == 'salePkr'
