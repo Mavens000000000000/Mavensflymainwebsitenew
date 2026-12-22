@@ -65,9 +65,28 @@ const CASH = { "Bank Transfer": "bank", Card: "bank", Cash: "cash" };
  * Money received in the invoice's own currency. The receivable is
  * cleared at the invoice's rate; what the money is worth today goes to
  * cash or bank; the difference is the exchange gain or loss.
+ *
+ * The invoice is read again inside the transaction that writes the
+ * receipt: Paid changed meanwhile (Excess Amount applied or taken off by
+ * another desk) and the whole posting starts afresh from the invoice as
+ * it stands, up to three times. `pressKey`, the console's key for one
+ * press of the button, is kept on the receipt: the same key sent again
+ * (the answer was lost on its way back) is answered with the first
+ * receipt, and nothing is posted twice.
  */
-async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
-  reason, who, mayOverride, accountId = "", now = new Date() }, deps = {}) {
+async function settleInvoice(db, args, deps = {}) {
+  for (let turn = 1; turn <= 3; turn += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const out = await settleOnce(db, args, deps);
+    if (!out.again) return out;
+  }
+  return { status: 409, body: { error: "Paid on this invoice kept changing "
+    + "while the payment was being recorded. Try again in a minute." } };
+}
+
+async function settleOnce(db, { invoiceId, receivedFx, method, rate,
+  reason, who, mayOverride, accountId = "", pressKey = "",
+  now = new Date() }, deps = {}) {
   const ref = db.collection("invoices").doc(String(invoiceId || "-"));
   const snap = await ref.get();
   const inv = snap.exists ? snap.data() || {} : null;
@@ -133,15 +152,16 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
       "CEO to reopen it." } };
   }
   const number = String(inv.number || "");
-  let earlier = (await db.collection("finTxns")
-    .where("invoiceId", "==", snap.id).get()).docs
+  const txns = db.collection("finTxns");
+  let earlier = (await txns.where("invoiceId", "==", snap.id).get()).docs
     .filter((d) => (d.data() || {}).voucher === "receipt").length;
   // A payment that stayed with another account when the invoice went from
   // there (offInvoice) is not the invoice's any more and is not counted,
   // but it keeps its number: the next free one is taken.
   // eslint-disable-next-line no-await-in-loop
-  while ((await db.collection("finTxns")
-    .doc(`rcp_${snap.id}_${earlier + 1}`).get()).exists) earlier += 1;
+  while ((await txns.doc(`rcp_${snap.id}_${earlier + 1}`).get()).exists) {
+    earlier += 1;
+  }
   const rcp = `${number.replace("INV", "RCP")}-F${earlier + 1}`;
   const partyId = deps.partyIdFor ? await deps.partyIdFor(db, inv) : null;
   const arId = partyId ? subHeadOf((await db.collection("parties")
@@ -152,55 +172,90 @@ async function settleInvoice(db, { invoiceId, receivedFx, method, rate,
     approved: true, reconciled: false, attachmentData: "",
     attachmentName: "" };
   const paid = whole(inv.paidPkr) + bookPkr;
-  const batch = db.batch();
-  batch.create(db.collection("finTxns").doc(`rcp_${snap.id}_${earlier + 1}`),
-    { ...base, voucher: "receipt", refNo: rcp, amountPkr: bookPkr,
-      debitAccountId: cash, creditAccountId: arId, currency: cur,
-      amountFx: units, fxRate: bookRate, rateSource: "invoice",
+  const key = String(pressKey || "").trim().slice(0, 120);
+  const rcpRef = txns.doc(`rcp_${snap.id}_${earlier + 1}`);
+  return db.runTransaction(async (tx) => {
+    // Reads first: the invoice as it stands, the number about to be taken
+    // and the press this answers.
+    const again = await tx.get(ref);
+    const taken = await tx.get(rcpRef);
+    const pressed = key ? await tx.get(txns.where("pressKey", "==", key))
+      : null;
+    const live = again.exists ? again.data() || {} : null;
+    if (pressed && pressed.docs.length) {
+      // The same press was answered once already: its answer was lost on
+      // the way back, and the button was pressed again. The first receipt
+      // is the answer; nothing more is posted.
+      const first = pressed.docs[0];
+      const e = first.data() || {};
+      const n = String(first.id).split("_").pop();
+      const fxd = await tx.get(txns.doc(`fxd_${snap.id}_${n}`));
+      const f = fxd.exists ? fxd.data() || {} : null;
+      const d = !f ? 0 : f.debitAccountId === "fx_loss"
+        ? -whole(f.amountPkr) : whole(f.amountPkr);
+      const livePaid = whole((live || {}).paidPkr);
+      return { status: 200, body: { ok: true, repeated: true,
+        receipt: String(e.refNo || ""), currency: e.currency || cur,
+        receivedFx: Number(e.amountFx) || 0, rate: e.receivedRate,
+        rateSource: e.receivedRateSource, bookPkr: whole(e.amountPkr),
+        actualPkr: whole(whole(e.amountPkr) + d), differencePkr: d,
+        remainingFx: whole(Math.max(0, total - livePaid) / bookRate),
+        paid: livePaid >= total } };
+    }
+    // Paid moved, the invoice was cancelled, or the number was taken, while
+    // this was worked out: nothing is written, and it starts afresh.
+    if (!live || live.status === "cancelled" || taken.exists
+      || whole(live.paidPkr) !== whole(inv.paidPkr)) {
+      return { again: true };
+    }
+    tx.create(rcpRef, { ...base, voucher: "receipt", refNo: rcp,
+      amountPkr: bookPkr, debitAccountId: cash, creditAccountId: arId,
+      currency: cur, amountFx: units, fxRate: bookRate, rateSource: "invoice",
       receivedRate: todayRate, receivedRateSource: r.value.rateSource,
+      ...(key ? { pressKey: key } : {}),
       description: `Payment ${number} — ${inv.customerName || ""} via ` +
         `${method}: ${cur} ${units} received at ${todayRate}, cleared at ` +
         `the invoice rate ${bookRate}` });
-  if (diff !== 0) {
-    const gain = diff > 0;
-    batch.create(db.collection("finTxns").doc(`fxd_${snap.id}_${earlier + 1}`),
-      { ...base, partyId: null, voucher: "journal", refNo: `FXD-${rcp}`,
-        amountPkr: Math.abs(diff),
-        debitAccountId: gain ? cash : "fx_loss",
-        creditAccountId: gain ? "fx_gain" : cash,
-        description: `Exchange ${gain ? "gain" : "loss"} on ${number}: ` +
-          `${cur} ${units} billed at ${bookRate}, received at ${todayRate}` });
-  }
-  batch.set(db.collection("invoices").doc(rcp), { number: rcp,
-    kind: "receipt", partyType: inv.partyType || "b2c",
-    customerName: inv.customerName || "", agencyName: inv.agencyName || "",
-    agentId: inv.agentId || "", phone: inv.phone || "",
-    email: inv.email || "", dept: inv.dept || "",
-    serviceCategory: inv.serviceCategory || "",
-    // The customer's copy: the amount beside the rate it is worked at
-    // (the invoice's). The rate the money was received at, and the
-    // exchange difference, stay in the books.
-    items: [{ title: `Payment against ${number}: ${cur} ` +
-      `${units.toLocaleString("en-US")}, cleared at the invoice rate of ` +
-      `1 ${cur} = PKR ${bookRate}`, qty: 1, unitPkr: bookPkr }],
-    discountPkr: 0, discountPct: 0, marginPkr: 0, taxPkr: 0,
-    paidPkr: bookPkr, status: "paid", notes: "", terms: inv.terms || "",
-    createdBy: who.email, createdAt: at, paidAt: at, paymentMethod: method,
-    relatedNumber: number, currency: cur, fxRate: fx.rateText(invRate),
-    totalFx: units, rateSource: "invoice" });
-  batch.update(ref, { paidPkr: paid,
-    status: paid >= total ? "paid" : "partial", paidAt: at,
-    paymentMethod: method });
-  batch.set(db.collection("activity").doc(), { user: who.email,
-    action: "Foreign payment received", at, module: "fx",
-    detail: `${number}: ${cur} ${units} at ${todayRate} = ${rs(actualPkr)}` +
-      `${diff ? `, exchange ${diff > 0 ? "gain" : "loss"} ` +
-        `${rs(Math.abs(diff))}` : ""}` });
-  await batch.commit();
-  return { status: 200, body: { ok: true, receipt: rcp, currency: cur,
-    receivedFx: units, rate: r.value.fxRate, rateSource: r.value.rateSource,
-    bookPkr, actualPkr, differencePkr: diff,
-    remainingFx: whole(dueFx - units), paid: paid >= total } };
+    if (diff !== 0) {
+      const gain = diff > 0;
+      tx.create(txns.doc(`fxd_${snap.id}_${earlier + 1}`),
+        { ...base, partyId: null, voucher: "journal", refNo: `FXD-${rcp}`,
+          amountPkr: Math.abs(diff),
+          debitAccountId: gain ? cash : "fx_loss",
+          creditAccountId: gain ? "fx_gain" : cash,
+          description: `Exchange ${gain ? "gain" : "loss"} on ${number}: ` +
+            `${cur} ${units} billed at ${bookRate}, received at ${todayRate}` });
+    }
+    tx.set(db.collection("invoices").doc(rcp), { number: rcp,
+      kind: "receipt", partyType: inv.partyType || "b2c",
+      customerName: inv.customerName || "", agencyName: inv.agencyName || "",
+      agentId: inv.agentId || "", phone: inv.phone || "",
+      email: inv.email || "", dept: inv.dept || "",
+      serviceCategory: inv.serviceCategory || "",
+      // The customer's copy: the amount beside the rate it is worked at
+      // (the invoice's). The rate the money was received at, and the
+      // exchange difference, stay in the books.
+      items: [{ title: `Payment against ${number}: ${cur} ` +
+        `${units.toLocaleString("en-US")}, cleared at the invoice rate of ` +
+        `1 ${cur} = PKR ${bookRate}`, qty: 1, unitPkr: bookPkr }],
+      discountPkr: 0, discountPct: 0, marginPkr: 0, taxPkr: 0,
+      paidPkr: bookPkr, status: "paid", notes: "", terms: inv.terms || "",
+      createdBy: who.email, createdAt: at, paidAt: at, paymentMethod: method,
+      relatedNumber: number, currency: cur, fxRate: fx.rateText(invRate),
+      totalFx: units, rateSource: "invoice" });
+    tx.update(ref, { paidPkr: paid,
+      status: paid >= total ? "paid" : "partial", paidAt: at,
+      paymentMethod: method });
+    tx.set(db.collection("activity").doc(), { user: who.email,
+      action: "Foreign payment received", at, module: "fx",
+      detail: `${number}: ${cur} ${units} at ${todayRate} = ${rs(actualPkr)}` +
+        `${diff ? `, exchange ${diff > 0 ? "gain" : "loss"} ` +
+          `${rs(Math.abs(diff))}` : ""}` });
+    return { status: 200, body: { ok: true, receipt: rcp, currency: cur,
+      receivedFx: units, rate: r.value.fxRate, rateSource: r.value.rateSource,
+      bookPkr, actualPkr, differencePkr: diff,
+      remainingFx: whole(dueFx - units), paid: paid >= total } };
+  });
 }
 
 const KIND = { sale: "Invoices", receipt: "Receipts", payment: "Payments",

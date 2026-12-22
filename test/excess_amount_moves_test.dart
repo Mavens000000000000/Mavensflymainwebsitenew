@@ -631,6 +631,45 @@ void main() {
     }
   });
 
+  group('A payment recorded while only the invoice, not its sale, was on '
+      'another agent', () {
+    for (final (name, to) in [
+      ('back to Gill', gill),
+      ('to Sahar Air', _sahar),
+    ]) {
+      test(
+        'the money is asked about from where it stands, and goes $name',
+        () async {
+          // Accounts raised it for Gill: the sale is on Gill. A selling desk
+          // changed the agent to Noor Tours, and the server kept the sale where
+          // it was ("Only the person who raised this invoice can confirm it").
+          final id = await _invoice();
+          expect(live(kInv).single.partyId, 'AG1');
+          store.docs['invoices/$id']!.addAll({
+            'agentId': 'AG2',
+            'customerName': 'Noor Tours',
+            'agencyName': 'Noor Tours',
+            'phone': _noor.phone,
+          });
+          // Accounts records Rs 100,000: it goes on Noor, the invoice's account.
+          await _receive(id, 100000);
+          expect(live('$kRcp-P100000').single.partyId, 'AG2');
+          // Accounts gives the invoice $name: the question is asked, and the
+          // money goes along.
+          final saved = await _move(id, to, move);
+          expect(saved.ledgerPosted, isTrue, reason: saved.reason);
+          expect(inv(id).agentId, to.id);
+          expect(live('$kRcp-P100000').single.partyId, to.id);
+          expect(live(kInv).single.partyId, to.id);
+          expect(_owes(to.id), 200000);
+          expect(_owes('AG2'), 0);
+          if (to.id != 'AG1') expect(_owes('AG1'), 0);
+          expect(bank(), 100000);
+        },
+      );
+    }
+  });
+
   group('In the same second', () {
     test(
       'a note saved from an older copy while the invoice goes to Noor '

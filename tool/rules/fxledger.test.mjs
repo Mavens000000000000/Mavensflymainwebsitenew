@@ -15,7 +15,12 @@ function fakeDb(seed) {
     collection: (c) => ({ ...query(c), doc: (id) => doc(c, id || `auto${++n}`), add: async (v) => { data[c][`auto${++n}`] = v; } }),
     batch: () => { const ops = []; return { create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
       set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }), update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)),
-      commit: async () => ops.forEach((f) => f()) }; } };
+      commit: async () => ops.forEach((f) => f()) }; },
+    // A transaction: reads answer live, writes land together at the end.
+    runTransaction: async (fn) => { const ops = []; const out = await fn({ get: (r) => r.get(),
+      create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
+      set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }), update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)) });
+      ops.forEach((f) => f()); return out; } };
 }
 const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const rate = (cur, r) => ({ from: cur, to: 'PKR', rate: String(r), date: day, status: 'approved' });

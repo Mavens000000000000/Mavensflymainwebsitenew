@@ -2186,7 +2186,7 @@ class AdminRepo {
             e['voucher'] == VoucherType.sale.name &&
             e['refNo'] == number)
         .firstOrNull;
-    final from = '${sale?['partyId'] ?? ''}'.isNotEmpty
+    var from = '${sale?['partyId'] ?? ''}'.isNotEmpty
         ? '${sale!['partyId']}'
         : live.agentId.isNotEmpty
             ? live.agentId
@@ -2194,6 +2194,24 @@ class AdminRepo {
     final to = doc.agentId.isNotEmpty
         ? doc.agentId
         : await _findPartyId(name: doc.customerName, phone: doc.phone);
+    // Money received while the invoice said one account and its sale stood
+    // on another (a selling desk changed the agent, and the server kept the
+    // sale where it was) is on the account the invoice said. When the
+    // sale's account is the one the invoice goes to, or holds none of the
+    // money, the money is asked about from where it stands.
+    if (from != null) {
+      final holds = {
+        for (final e in entries.values)
+          if (stands(e) &&
+              e['voucher'] == VoucherType.receipt.name &&
+              '${e['partyId'] ?? ''}'.isNotEmpty)
+            '${e['partyId']}',
+      };
+      if ((from == to || !holds.contains(from)) &&
+          holds.any((p) => p != to && p != from)) {
+        from = holds.firstWhere((p) => p != to && p != from);
+      }
+    }
     if (from == null || from == to) return null;
 
     final rcpts = [

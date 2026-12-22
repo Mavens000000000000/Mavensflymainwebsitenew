@@ -7057,6 +7057,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         { invoiceId: b.invoiceId, receivedFx: b.receivedFx, method: b.method,
           rate: b.rate, reason: b.reason, who, mayOverride: who.override,
           accountId: b.accountId,
+          // The console's key for one press of the button: pressed again
+          // after a lost answer, the first receipt is the answer.
+          pressKey: typeof b.pressKey === "string" ? b.pressKey : "",
           // The day the money came in, when the operator chose one.
           ...(/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) &&
             Number.isFinite(Date.parse(`${b.date}T07:00:00Z`)) &&
