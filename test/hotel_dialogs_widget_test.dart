@@ -1310,7 +1310,8 @@ void main() {
             if (e.widget case DetailRow(:final label, :final value)
                 when value.trim().isNotEmpty)
               '$label: $value'
-            else if (e.widget case OpsDetailRow(:final label, :final value))
+            else if (e.widget case OpsDetailRow(:final label, :final value)
+                when value.trim().isNotEmpty)
               '$label: $value',
         ];
 
@@ -1363,6 +1364,34 @@ void main() {
       expect(find.textContaining('300000'), findsNothing);
       expect(find.textContaining('300,000'), findsNothing);
     });
+
+    /// How much of the fact [words] stands on its first line.
+    String firstLine(WidgetTester t, String words) {
+      final e = t.allRenderObjects
+          .whereType<RenderEditable>()
+          .singleWhere((r) => r.text!.toPlainText() == words);
+      final line = e.getLineAtOffset(const TextPosition(offset: 0));
+      return words.substring(line.start, line.end).trim();
+    }
+
+    // W 358 and 328: a phone 390 and one 360 px wide.
+    for (final w in [358.0, 328.0]) {
+      testWidgets('on a phone ${_pane(w).toInt()} wide no number and no day '
+          'is broken in two', (t) async {
+        await window(
+            t,
+            invoiceBooking('MF-BKG-270104-100033',
+                checkIn: '2027-01-10', checkOut: '2027-01-20'),
+            w: w,
+            height: 844);
+        expect(firstLine(t, 'MF-INV-270104-100033'), 'MF-INV-270104-100033');
+        expect(firstLine(t, 'MF-BKG-270104-100033 · Confirmed'),
+            startsWith('MF-BKG-270104-100033'));
+        expect(firstLine(t, 'Wed 20 Jan 2027'), 'Wed 20 Jan 2027');
+        expect(firstLine(t, '4 adults, 1 child'), '4 adults, 1 child');
+        expect(t.takeException(), isNull);
+      });
+    }
 
     testWidgets('a customer\'s stay, and one the desk made that has no invoice '
         'yet', (t) async {

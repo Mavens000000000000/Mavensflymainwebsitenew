@@ -20,6 +20,7 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart';
 import '../admin_providers.dart';
 import '../booking_detail.dart' show showBookingDetail;
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import 'hotel_stay_card.dart';
 import 'ops_model.dart';
@@ -423,8 +424,11 @@ class _StayDialogState extends ConsumerState<StayDialog> {
       onPressed: () => Navigator.of(context).pop(),
       child: const Text('Close'),
     );
+    // The window's margin on a phone, as the console's other windows.
+    final edge = context.isNarrow ? const EdgeInsets.all(AppSpace.sm) : null;
     if (stay == null) {
       return AlertDialog(
+        insetPadding: edge,
         title: const Text('Stay'),
         content: data == null
             ? const SizedBox.shrink()
@@ -443,6 +447,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final busy = _busy != null;
 
     return AlertDialog(
+      insetPadding: edge,
       title: _title(s, flags, now),
       content: SizedBox(
         width: dialogWidth(context, 640),
@@ -551,36 +556,40 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final r = s.rescheduledFrom;
     final muted = AppType.bodySmall(color: cc.textTertiary)
         .copyWith(fontSize: 12);
+    // On a phone the names stand closer, so that no booking number, no
+    // invoice number and no day is broken in two.
+    final names = context.isNarrow ? 112.0 : 150.0;
+    Widget fact(String label, String value, [TextStyle? style]) =>
+        OpsDetailRow(label, value, valueStyle: style, labelWidth: names);
     return [
-      DetailRow('Hotel', hotel.isEmpty ? '—' : hotel),
-      OpsDetailRow(
-        'Check-in',
-        stayDateWithYear(s.checkIn),
-        valueStyle: stayCheckInLate(flags)
-            ? TextStyle(fontWeight: FontWeight.w600, color: cc.warning)
-            : null,
-      ),
-      DetailRow('Check-out', out == null ? 'Not set' : stayDateWithYear(out)),
-      DetailRow('Nights', s.nights == null ? '—' : '${s.nights}'),
-      DetailRow('Room', s.room.isEmpty ? '—' : s.room),
-      DetailRow('Guests', s.occupancy.isEmpty ? '—' : s.occupancy),
-      DetailRow('Guest names', s.guestNames.join(', ')),
-      DetailRow('Meal plan', s.mealPlan.isEmpty ? '—' : s.mealPlan),
-      DetailRow('Confirmation no.',
+      fact('Hotel', hotel.isEmpty ? '—' : hotel),
+      fact(
+          'Check-in',
+          stayDateWithYear(s.checkIn),
+          stayCheckInLate(flags)
+              ? TextStyle(fontWeight: FontWeight.w600, color: cc.warning)
+              : null),
+      fact('Check-out', out == null ? 'Not set' : stayDateWithYear(out)),
+      fact('Nights', s.nights == null ? '—' : '${s.nights}'),
+      fact('Room', s.room.isEmpty ? '—' : s.room),
+      fact('Guests', s.occupancy.isEmpty ? '—' : s.occupancy),
+      fact('Guest names', s.guestNames.join(', ')),
+      fact('Meal plan', s.mealPlan.isEmpty ? '—' : s.mealPlan),
+      fact('Confirmation no.',
           s.confirmation.isEmpty ? 'None yet' : s.confirmation),
-      DetailRow('Supplier', s.supplier.isEmpty ? '—' : s.supplier),
-      DetailRow(s.isAgent ? 'Agent' : 'Customer', s.partyName),
-      DetailRow(
+      fact('Supplier', s.supplier.isEmpty ? '—' : s.supplier),
+      fact(s.isAgent ? 'Agent' : 'Customer', s.partyName),
+      fact(
           'Contact',
           [s.booking.phone.trim(), s.booking.email.trim()]
               .where((p) => p.isNotEmpty)
               .join(' · ')),
-      DetailRow('Booking', '${s.booking.number} · ${s.booking.stage.label}'),
-      DetailRow('Invoice', s.invoice.isEmpty ? 'No invoice yet' : s.invoice),
-      DetailRow('Payment', _payment(s)),
-      DetailRow('Special requests',
+      fact('Booking', '${s.booking.number} · ${s.booking.stage.label}'),
+      fact('Invoice', s.invoice.isEmpty ? 'No invoice yet' : s.invoice),
+      fact('Payment', _payment(s)),
+      fact('Special requests',
           '${s.line.fields['specialRequests'] ?? ''}'.trim()),
-      DetailRow('Notes', _bookingNotes(s)),
+      fact('Notes', _bookingNotes(s)),
       // The moments show only for the steps that have them (Y28): a
       // step marked on another day keeps its stored moments until a
       // press clears them.
@@ -588,13 +597,13 @@ class _StayDialogState extends ConsumerState<StayDialog> {
           (step == StayStep.checkedIn ||
               step == StayStep.checkedOut ||
               step == StayStep.leftEarly))
-        DetailRow('Checked in', _moment(checkedInAt, s.ops.latestAction('checkIn'))),
+        fact('Checked in', _moment(checkedInAt, s.ops.latestAction('checkIn'))),
       if (checkedOutAt != null && step == StayStep.checkedOut)
-        DetailRow('Checked out',
+        fact('Checked out',
             _moment(checkedOutAt, s.ops.latestAction('checkOut'))),
       if (leftOn != null && step == StayStep.leftEarly)
-        DetailRow('Left on', stayDateWithYear(leftOn)),
-      DetailRow('Reason', s.reasonText),
+        fact('Left on', stayDateWithYear(leftOn)),
+      fact('Reason', s.reasonText),
       if (r != null) ...[
         const SizedBox(height: AppSpace.sm),
         Text(

@@ -487,13 +487,16 @@ class _OpsFocusRingState extends State<OpsFocusRing> {
 /// check-in date that nobody marked). [valueStyle] is laid over the
 /// row's own value style, so `TextStyle(fontWeight: FontWeight.w600,
 /// color: cc.warning)` is enough. An empty value draws nothing, as
-/// [DetailRow] does.
+/// [DetailRow] does. [labelWidth] is [DetailRow]'s own; a window that
+/// shows long numbers on a phone gives its names less.
 class OpsDetailRow extends StatelessWidget {
-  const OpsDetailRow(this.label, this.value, {super.key, this.valueStyle});
+  const OpsDetailRow(this.label, this.value,
+      {super.key, this.valueStyle, this.labelWidth = 150});
 
   final String label;
   final String value;
   final TextStyle? valueStyle;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -504,7 +507,7 @@ class OpsDetailRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 150,
+            width: labelWidth,
             child: Text(label,
                 style: AppType.bodySmall(color: cc.textTertiary)
                     .copyWith(fontSize: 11.5)),
