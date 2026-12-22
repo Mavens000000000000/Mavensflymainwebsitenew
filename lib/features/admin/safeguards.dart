@@ -14,9 +14,11 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/file_ready_sheet.dart';
+import '../../core/utils/format.dart' show count;
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/document_vault.dart' show docSize;
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
@@ -32,6 +34,64 @@ void _say(BuildContext context, String text, {bool error = false}) {
 String _when(Object? iso) {
   final d = DateTime.tryParse('${iso ?? ''}');
   return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d.toLocal());
+}
+
+/// What the CEO reads about the automatic copies, a line for each place:
+/// when its last good copy was made, or in red why there is none since and
+/// what to do about it. The reasons come from the server
+/// (functions/offsite-backup.js), each with its next step.
+List<({String text, bool bad})> backupLines(Map<String, dynamic> b) {
+  final d = b['drive'] is Map ? b['drive'] as Map : null;
+  final files = b['files'] is List ? b['files'] as List : const [];
+  final newest = files.isNotEmpty && files.first is Map
+      ? files.first as Map
+      : const {};
+  final onServer = b['configured'] == true;
+  final driveAt = _when(d?['at']);
+  final driveError = '${d?['error'] ?? ''}';
+
+  ({String text, bool bad}) failed(String where, String at, String error) => (
+        text: at.isEmpty
+            ? 'There is no copy $where yet. $error'
+            : 'The last good copy $where is from $at. $error',
+        bad: true
+      );
+  String size(Object? bytes) => docSize((bytes as num? ?? 0).toInt());
+
+  return [
+    if (driveError.isNotEmpty)
+      failed('in Google Drive', driveAt, driveError)
+    else if (d?['connected'] == true)
+      (
+        text: 'Every night a full copy goes to the company Google Drive, in '
+            'the folder “${d!['folder']}”. '
+            '${driveAt.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: $driveAt, ${count(d['records'] as num?)} records, ${size(d['bytes'])}.'}',
+        bad: false
+      )
+    else if (!onServer)
+      (
+        text: 'Not set up: the company Google Drive is not connected. '
+            'Connect it in Documents and a copy is made every night. Until '
+            'then, use Download full backup in Settings.',
+        bad: false
+      )
+    else if (d != null)
+      (
+        text: 'No copy goes to Google Drive: it is not connected. Connect it '
+            'in Documents, so that a copy is kept away from the server too.',
+        bad: false
+      ),
+    if (onServer)
+      if ('${b['error'] ?? ''}'.isNotEmpty)
+        failed('on the server', _when(newest['at']), '${b['error']}')
+      else
+        (
+          text: 'Every night a full copy is kept on the server, the last 30 '
+              'of them. '
+              '${newest.isEmpty ? 'The first copy has not been made yet.' : 'Last copy: ${_when(newest['at'])}, ${size(newest['bytes'])}.'}',
+          bad: false
+        ),
+  ];
 }
 
 /// A dialog that loads a list once and shows it, or the reason it
@@ -431,11 +491,21 @@ Future<bool> queueIfOverLimit(BuildContext context,
 }
 
 // ── Books: month-end lock, limits, WhatsApp, backups ──────────────
-Future<void> showBooks(BuildContext context) =>
-    showDialog<void>(context: context, builder: (_) => const _BooksDialog());
+Future<void> showBooks(BuildContext context,
+        {Future<Books> Function() load = fetchBooks,
+        Future<Map<String, dynamic>> Function() loadBackups = fetchBackups,
+        Future<Map<String, dynamic>> Function() backUp = runBackupNow}) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _BooksDialog(
+            load: load, loadBackups: loadBackups, backUp: backUp));
 
 class _BooksDialog extends StatefulWidget {
-  const _BooksDialog();
+  const _BooksDialog(
+      {required this.load, required this.loadBackups, required this.backUp});
+  final Future<Books> Function() load;
+  final Future<Map<String, dynamic>> Function() loadBackups;
+  final Future<Map<String, dynamic>> Function() backUp;
   @override
   State<_BooksDialog> createState() => _BooksDialogState();
 }
@@ -456,8 +526,8 @@ class _BooksDialogState extends State<_BooksDialog> {
 
   Future<void> _load() async {
     try {
-      final b = await fetchBooks();
-      final bk = b.isCeo ? await fetchBackups() : null;
+      final b = await widget.load();
+      final bk = b.isCeo ? await widget.loadBackups() : null;
       if (!mounted) return;
       setState(() {
         _books = b;
@@ -469,7 +539,9 @@ class _BooksDialogState extends State<_BooksDialog> {
     }
   }
 
-  Future<void> _do(Future<Object?> Function() work, String done) async {
+  /// [showAnyway]: what is on screen has changed even when [work] fails.
+  Future<void> _do(Future<Object?> Function() work, String done,
+      {bool showAnyway = false}) async {
     setState(() => _busy = true);
     try {
       final out = await work();
@@ -478,6 +550,7 @@ class _BooksDialogState extends State<_BooksDialog> {
       await _load();
     } catch (e) {
       if (mounted) _say(context, '$e', error: true);
+      if (showAnyway) await _load();
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -601,29 +674,28 @@ class _BooksDialogState extends State<_BooksDialog> {
                           style: AppType.bodyDense()),
                       if (_backups != null) ...[
                         _head('Automatic daily backup'),
-                        Text(
-                            _backups!['configured'] != true
-                                ? 'Not set up: the server has no backup '
-                                    'folder yet. Until it has, use Download '
-                                    'backup in Settings.'
-                                : '${_backups!['error'] ?? 'Every night at 2:10 am. The last 30 are kept on the server.'}',
-                            key: const ValueKey('books-backup'),
-                            style: AppType.bodyDense()),
+                        for (final (i, l) in backupLines(_backups!).indexed)
+                          Text(l.text,
+                              key: ValueKey(
+                                  i == 0 ? 'books-backup' : 'books-backup-$i'),
+                              style: AppType.bodyDense(
+                                  color: l.bad ? cc.error : null)),
                         for (final f
                             in ((_backups!['files'] as List?) ?? const []).take(5))
                           if (f is Map)
                             Text(
                                 '${f['name']} · ${((f['bytes'] as num) / 1024).round()} KB',
                                 style: AppType.bodyDense()),
-                        if (_backups!['configured'] == true)
+                        if (_backups!['configured'] == true ||
+                            (_backups!['drive'] as Map?)?['connected'] == true)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpace.sm),
                             child: OutlinedButton(
                                 key: const ValueKey('books-backup-run'),
                                 onPressed: _busy
                                     ? null
-                                    : () => _do(runBackupNow,
-                                        'Backup written on the server.'),
+                                    : () => _do(widget.backUp,
+                                        'Backup made.', showAnyway: true),
                                 child: const Text('Back up now')),
                           ),
                       ],

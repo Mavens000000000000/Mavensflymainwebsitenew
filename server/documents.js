@@ -289,6 +289,24 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
       account: companyAccountOf() }), account: companyAccountOf() });
   }));
 
+  /**
+   * The same account signs in again, as it must whenever the sign-in has
+   * expired: it keeps every folder it can still open. Otherwise each
+   * sign-in starts a second set with the same names, and nobody looks
+   * after the older ones any more, the one with the backups included.
+   * A folder of another account, or one that is gone, does not open.
+   */
+  const keepFolders = async (folders = {}) => {
+    const kept = {};
+    try {
+      await Promise.all(Object.entries(folders).map(async ([path, id]) => {
+        if (await drive.stat(id)) kept[path] = id;
+      }));
+      await secret().set({ folders: kept }, { merge: true });
+      credCache = null;
+    } catch { /* Google did not answer: new ones are made when needed */ }
+  };
+
   /** Google sends the CEO back here after consent. */
   app.get("/oauth/drive/callback", async (req, res) => {
     const page = (title, text) => res.status(200).type("html").send(
@@ -340,6 +358,7 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
           "the company documents account, and try again.");
         return;
       }
+      if (account) await keepFolders(cur.folders);
       await audit({ email: saved.by, name: saved.byName, department: "super" },
         "document", "drive connected", "drive", { after: account });
       flushSpool().catch(() => {});
@@ -718,10 +737,16 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
   }));
 
   /**
-   * For the server log (functions/live-facts.js): can the company Drive
-   * be used. Yes or no, never whose account it is.
+   * For the server log (functions/live-facts.js) and the nightly copy
+   * (functions/offsite-backup.js): can the company Drive be used, how
+   * many bytes are free (null when Google sets no limit), and since when
+   * it is connected. Google is asked whose Drive it is every time: when
+   * it did not answer while the CEO was connecting, nobody has checked.
+   * Never the address itself. With the name of a `folder` this server made
+   * at the top of the Drive it also looks at that one: `shared`, can other
+   * people open it.
    */
-  const driveState = async () => {
+  const driveState = async ({ folder = "" } = {}) => {
     const c = await loadCreds();
     const configured = !!(c.clientId && c.clientSecret);
     if (!configured || !c.refreshToken) {
@@ -729,15 +754,21 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
     }
     try {
       const a = await drive.about();
-      return { configured, connected: true,
-        state: a.limit && a.usage >= a.limit ? "full" : "connected" };
+      const free = a.limit ? a.limit - a.usage : null;
+      const state = !a.email ? "unknownAccount"
+        : a.email.toLowerCase() !== companyAccountOf() ? "otherAccount"
+          : free !== null && free <= 0 ? "full" : "connected";
+      const id = c.folders[folder];
+      const there = id ? await drive.stat(id) : null;
+      return { configured, connected: true, state, free, since: c.connectedAt,
+        ...(folder && { shared: !!there && there.shared }) };
     } catch (e) {
       return { configured, connected: true,
         state: e.kind === "auth" ? "expired" : "unreachable" };
     }
   };
 
-  return { flushSpool, audit, caller, driveState };
+  return { flushSpool, audit, caller, drive, driveState };
 }
 
 module.exports = { mountDocuments };
