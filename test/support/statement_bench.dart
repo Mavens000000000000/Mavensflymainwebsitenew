@@ -229,7 +229,9 @@ Future<Uint8List> _press(WidgetTester t, String button) async {
 
 /// The words of a PDF on one line, or null where pdftotext is not
 /// installed: read across the page (the figures under their headings),
-/// then as it was written (the sentences whole).
+/// then as it was written (the sentences whole). The paper's own number is
+/// drawn at random, so it is left out: a test that looks for a rate must
+/// not find it there.
 String? pdfWords(Uint8List bytes) {
   final f = File('${Directory.systemTemp.createTempSync('mf-stmt').path}/s.pdf')
     ..writeAsBytesSync(bytes);
@@ -240,7 +242,9 @@ String? pdfWords(Uint8List bytes) {
     ];
     return read.every((r) => r.exitCode == 0)
         ? read
-            .map((r) => '${r.stdout}'.replaceAll(RegExp(r'\s+'), ' '))
+            .map((r) => '${r.stdout}'
+                .replaceAll(RegExp(r'MF-STM-[\d-]+'), 'MF-STM')
+                .replaceAll(RegExp(r'\s+'), ' '))
             .join(' ¶ ')
         : null;
   } catch (_) {
