@@ -470,7 +470,10 @@ class FinTxn {
         // finTxns has to learn three new keys to stay correct.
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
-        if (currency != 'PKR') 'amountFx': money2(amountFx),
+        // Four decimals, as amountInCurrency gives them: the database holds
+        // the riyals or dollars against the rupees to a rupee, and two
+        // decimals of a dollar at 281.35 were 1.11 rupees off.
+        if (currency != 'PKR') 'amountFx': (amountFx * 10000).round() / 10000,
         'createdBy': createdBy,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),

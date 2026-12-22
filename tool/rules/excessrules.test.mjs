@@ -486,6 +486,38 @@ await check('the advance entry is written with the invoice read beside it',
     same((await now('finTxns/adv1')).amountPkr, 6000, 'the entry');
   });
 
+console.log('\nexcessrules — riyals and dollars against the rupees');
+// Rs 77,777.50 received in dollars at 281.35: 276.44 dollars are 1.11
+// rupees off, which the rules refuse; the four decimals the console keeps
+// (lib/data/invoice_payment.dart, amountInCurrency; FinTxn.toMap) pass.
+await check('a dollar payment with the rupees typed: four decimals pass, two '
+  + 'are refused', async () => {
+  await seed();
+  const d = db(ACCOUNTS);
+  const dollars = (amountFx) => own(ACCOUNTS, { refNo: `${RCP}-P77777.5`,
+    amountPkr: 77777.5, currency: 'USD', fxRate: 281.35, amountFx });
+  await assertFails(setDoc(doc(d, 'finTxns/usd2'), dollars(276.44)));
+  await assertSucceeds(setDoc(doc(d, 'finTxns/usd4'), dollars(276.4439)));
+  same((await now('finTxns/usd4')).amountFx, 276.4439, 'the dollars');
+});
+
+console.log('\nexcessrules — a closed month: the rules refuse, so the console '
+  + 'says it first');
+// What the console checks before it writes (recordInvoicePayment, Excess
+// Amount, the CEO\'s delete): the database refuses a payment dated in a
+// closed month and Apply on a voucher of one as a whole, with the words of
+// a missing permission. The console names the month instead.
+await check('a payment dated in a closed month, and Apply on a voucher of '
+  + 'one: refused as a whole, nothing posted', async () => {
+  await seed({ books: { closedUntilIso: '2026-12-31T19:00:00.000Z' } });
+  await assertFails(receive(db(ACCOUNTS), ACCOUNTS));
+  same(await now(`finTxns/receipt_${NUMBER}`), undefined, 'the entry');
+  same(await now(`invoices/${NUMBER}`), undefined, 'the receipt');
+  same(await paid(), 250000, 'Paid');
+  await assertFails(apply(db(ACCOUNTS)));
+  await untouched();
+});
+
 await env.cleanup();
 console.log(`\nexcessrules: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

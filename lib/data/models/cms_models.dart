@@ -925,7 +925,14 @@ class InvoiceDoc {
     this.discountFx = 0,
     this.rateSource = '',
     this.amendments = const [],
+    this.deletedReceiptNumbers = const [],
   });
+
+  /// The numbers of receipts of this invoice that were deleted. A number is
+  /// never given out again: the printed receipt and the files of the old one
+  /// would show on the new one (lib/data/invoice_payment.dart,
+  /// receiptNumberFor).
+  final List<String> deletedReceiptNumbers;
 
   /// The currency the invoice was issued in. The books stay in rupees:
   /// every PKR figure here is that amount at [fxRate], the rate fixed
@@ -1118,6 +1125,8 @@ class InvoiceDoc {
         if (currency != 'PKR' && discountFx > 0) 'discountFx': money2(discountFx),
         if (currency != 'PKR') 'rateSource': rateSource,
         if (amendments.isNotEmpty) 'amendments': amendments,
+        if (deletedReceiptNumbers.isNotEmpty)
+          'deletedReceiptNumbers': deletedReceiptNumbers,
       };
 
   factory InvoiceDoc.fromMap(String id, Map<String, dynamic> m) =>
@@ -1165,6 +1174,10 @@ class InvoiceDoc {
         discountFx: (m['discountFx'] as num?) ?? 0,
         rateSource: m['rateSource'] as String? ?? '',
         amendments: m['amendments'] as List? ?? const [],
+        deletedReceiptNumbers: [
+          for (final n in (m['deletedReceiptNumbers'] as List? ?? const []))
+            '$n',
+        ],
       );
 }
 

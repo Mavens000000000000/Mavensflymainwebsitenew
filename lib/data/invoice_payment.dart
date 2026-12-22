@@ -32,6 +32,8 @@
 /// own number again ([receiptNumberFor]).
 library;
 
+import 'package:intl/intl.dart' show DateFormat;
+
 import '../core/utils/format.dart';
 import 'models/cms_models.dart' show InvoiceDoc;
 
@@ -103,13 +105,45 @@ String statusAfterPayment({
 
 /// What goes when [receipt] is deleted, for the question before it. The
 /// invoice is named: what it shows as paid changes too.
-String receiptDeleteWords(InvoiceDoc receipt) {
+///
+/// [invoice] is the receipt's invoice when the window has it. Of a
+/// cancelled invoice the money was paid back, and the refund stays: the
+/// question says what the account then shows (the deletion itself is
+/// refused while the refund stands, [refundedReceiptText]).
+String receiptDeleteWords(InvoiceDoc receipt, {InvoiceDoc? invoice}) {
   final on = receipt.relatedNumber ?? '';
+  if (invoice != null && invoice.status == 'cancelled') {
+    return 'This is permanent. The receipt and its entry in the ledger are '
+        'removed together. ${invoice.number} was cancelled and the '
+        'Rs ${money(receipt.paidPkr)} it received was paid back; that refund '
+        'stays in the books, so the account of ${receipt.customerName.trim()} '
+        'would then show Rs ${money(receipt.paidPkr)} owed for money that was '
+        'received and paid back.';
+  }
   return 'This is permanent. The receipt and its entry in the ledger are '
       'removed together'
       '${receipt.offInvoice.isNotEmpty ? ', and the money is off the account.' : ', and its amount comes off what ${on.isEmpty ? 'its invoice' : on} '
           'shows as paid.'}';
 }
+
+/// Why a receipt of a cancelled invoice is neither deleted nor changed in
+/// its amount or its money account while the refund of that cancellation
+/// stands: [paidBackPkr] was paid back on [on] by the entry [entry]. For a
+/// receipt whose money was applied to the invoice with Excess Amount,
+/// [whole] is false: only that share of it was paid back.
+String refundedReceiptText({
+  required String invoiceNumber,
+  required num paidBackPkr,
+  required DateTime on,
+  required String entry,
+  bool whole = true,
+  bool delete = true,
+}) =>
+    '${delete ? 'Not deleted' : 'Not corrected'}: $invoiceNumber was '
+    'cancelled and ${whole ? 'this ' : ''}Rs ${money(paidBackPkr)}'
+    '${whole ? '' : ' of this receipt'} was paid back on '
+    '${DateFormat('d MMM yyyy').format(on.toLocal())} (entry $entry). Money '
+    'that was paid back stays in the books.';
 
 /// What is wrong with a corrected receipt amount, else null.
 ///
@@ -459,9 +493,12 @@ String correctedPaymentWords(String words,
   final parts = words.split(' · ');
   if (parts.first == 'AUTO') parts.removeAt(0);
   // `Payment MF-INV-… — name via Cash`, and from the server `… via Cash: SAR
-  // 400 received at 76, …`. The name may hold anything.
+  // 400 received at 76, …`. The name may hold anything. A receipt whose
+  // method was never recorded keeps its words as they are.
   final how = parts.indexWhere((p) => p.contains(' via '));
-  if (how < 0) {
+  if (method.isEmpty) {
+    // Nothing to say about the method.
+  } else if (how < 0) {
     parts.first = '${parts.first} via $method';
   } else {
     final said = parts[how];

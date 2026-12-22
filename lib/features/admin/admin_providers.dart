@@ -3523,10 +3523,26 @@ class AdminRepo {
     final on = onAccount
         ? null
         : await _invoiceOfReceipt(receipt, entry?.invoiceId ?? '');
+    // Money on account whose money a cancellation paid back (applied to an
+    // invoice that was then cancelled with a refund) stays in the books.
+    if (entry != null && onAccount) {
+      await _refusePaidBack(entry, null, const [], delete: true);
+    }
     final beside = on == null ? null : await _moneyBeside(on, own);
-    final papers = on == null
+    final others = on == null
         ? const <DocumentReference<Map<String, dynamic>>>[]
-        : await _receiptPapersOf(on);
+        : [
+            for (final p in await _receiptPapersOf(on))
+              if (p.id != receipt.id) p,
+          ];
+    // The refund a cancellation of the invoice posted, when it was
+    // cancelled: money that was paid back stays in the books, and so does
+    // the receipt it paid back. Found here, read again inside the step,
+    // where a refund posted in between is found under the id its first
+    // share takes.
+    final refunds = on == null
+        ? const <DocumentReference<Map<String, dynamic>>>[]
+        : await _refundRefsOf(on);
     final paid = await _inTransaction((tx) async {
       final [paper, ...held] = await Future.wait([
         tx.get(invoices.doc(receipt.id)),
@@ -3534,12 +3550,12 @@ class AdminRepo {
         if (on != null) tx.get(invoices.doc(on.id)),
         // What else the invoice holds, as it stands in this very step:
         // another desk may have deleted, corrected, applied or taken off
-        // in the meantime.
+        // in the meantime, or cancelled the invoice with a refund.
         if (beside != null) ...[
           for (final t in beside.entries) tx.get(txns.doc(t.id)),
           for (final t in beside.vouchers) tx.get(txns.doc(t.id)),
-          for (final p in papers)
-            if (p.id != receipt.id) tx.get(p),
+          for (final p in others) tx.get(p),
+          for (final r in refunds) tx.get(r),
         ],
       ]);
       if (!paper.exists) throw StateError('$number is deleted already.');
@@ -3566,36 +3582,60 @@ class AdminRepo {
       final inv = held[own.length];
       if (!inv.exists) return null;
       final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
-      // Of a cancelled invoice the money was paid back, and what had been
-      // paid on it is its history.
-      if (live.status == 'cancelled') return null;
+      var at = own.length + 1;
+      List<DocumentSnapshot<Map<String, dynamic>>> next(int n) {
+        final out = held.sublist(at, at + n);
+        at += n;
+        return out;
+      }
+      List<FinTxn> found(Iterable<DocumentSnapshot<Map<String, dynamic>>> docs) =>
+          [
+            for (final d in docs)
+              if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+          ];
+      final entriesNow = found(next(beside.entries.length));
+      final vouchersNow = found(next(beside.vouchers.length));
+      final papersNow = [
+        for (final d in next(others.length))
+          if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
+      ];
+      final refundsNow = found(next(refunds.length));
+      // Its number is never given out again.
+      final gone = [
+        ...live.deletedReceiptNumbers,
+        if (!live.deletedReceiptNumbers.contains(number)) number,
+      ];
+      // Of a cancelled invoice the money was paid back. While that refund
+      // stands, the receipt it paid back stays too; without one, what had
+      // been paid on the invoice is its history.
+      if (live.status == 'cancelled') {
+        final refund =
+            _liveRefund(refundsNow, live, entry?.debitAccountId ?? '');
+        if (refund != null) {
+          throw StateError(refundedReceiptText(
+              invoiceNumber: live.number,
+              paidBackPkr: entry?.amountPkr ?? receipt.paidPkr,
+              on: refund.date,
+              entry: refund.refNo));
+        }
+        tx.update(inv.reference, {'deletedReceiptNumbers': gone});
+        return null;
+      }
       // Paid as it was read before this step, or the whole is read again:
       // the money beside this receipt was looked for with that Paid.
       if (money2(live.paidPkr) != money2(on.paidPkr)) {
         throw _PaidMoved(money2(live.paidPkr));
       }
-      var at = own.length + 1;
-      List<FinTxn> standing(int n) {
-        final out = [
-          for (final d in held.sublist(at, at + n))
-            if (d.exists) FinTxn.fromMap(d.id, d.data()!),
-        ];
-        at += n;
-        return out;
-      }
-      final entriesNow = standing(beside.entries.length);
       final ownNow = ownMoneyOf(on.number, entriesNow);
-      final appliedNow = appliedTotalPkr(
-          appliedToInvoice(on.number, standing(beside.vouchers.length)));
+      final appliedNow =
+          appliedTotalPkr(appliedToInvoice(on.number, vouchersNow));
       // The receipts that remain: their papers, less the voided ones.
       final voided = {
         for (final t in entriesNow)
           if (t.voided) t.refNo,
       };
-      final latest = latestReceipt([
-        for (final d in held.sublist(at))
-          if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
-      ].where((p) => p.offInvoice.isEmpty && !voided.contains(p.number)));
+      final latest = latestReceipt(papersNow
+          .where((p) => p.offInvoice.isEmpty && !voided.contains(p.number)));
       // Of a voided entry the money is off Paid already when Paid says no
       // more than the books hold without it.
       final offAlready = (entry?.voided ?? false) &&
@@ -3611,6 +3651,7 @@ class AdminRepo {
       // The invoice shows the method and day of the latest receipt that
       // remains; none, once nothing is paid on it.
       final shown = <String, dynamic>{
+        'deletedReceiptNumbers': gone,
         if (lowered != null) ...{
           'paidPkr': lowered.paidPkr,
           'status': lowered.status,
@@ -3624,7 +3665,7 @@ class AdminRepo {
             'paidAt': latest.paidAt?.toUtc().toIso8601String(),
         },
       };
-      if (shown.isNotEmpty) tx.update(inv.reference, shown);
+      tx.update(inv.reference, shown);
       return lowered == null
           ? null
           : (
@@ -3690,6 +3731,91 @@ class AdminRepo {
         for (final d in s.docs)
           if (d.data()['kind'] == 'receipt') d.id: d.reference,
     }.values.toList();
+  }
+
+  /// The refund entries a cancellation of [invoice] posted, as references:
+  /// those under its number, and the id the first share of a refund takes
+  /// ([refundNumber]), so that a cancellation that lands between the look-up
+  /// and the step is found inside the step too.
+  Future<List<DocumentReference<Map<String, dynamic>>>> _refundRefsOf(
+      InvoiceDoc invoice) async {
+    final txns = _db.collection('finTxns');
+    final refs = {
+      for (final d in await _entriesUnder(invoice))
+        if (isRefundEntry(FinTxn.fromMap(d.id, d.data()),
+            invoiceNumber: invoice.number, invoiceId: invoice.id))
+          d.id: d.reference,
+    };
+    final first =
+        autoVoucherDocId(refundNumber(invoice.number, 0), VoucherType.payment);
+    refs.putIfAbsent(first, () => txns.doc(first));
+    return refs.values.toList();
+  }
+
+  /// The live refund entry of [invoice] among [refunds], the one that credits
+  /// [accountId] first; null when none stands.
+  FinTxn? _liveRefund(
+      List<FinTxn> refunds, InvoiceDoc invoice, String accountId) {
+    final live = [
+      for (final t in refunds)
+        if (!t.voided &&
+            isRefundEntry(t,
+                invoiceNumber: invoice.number, invoiceId: invoice.id))
+          t,
+    ];
+    return live.where((t) => t.creditAccountId == accountId).firstOrNull ??
+        live.firstOrNull;
+  }
+
+  /// Refuses the deletion of a receipt, or a change of its amount or money
+  /// account, when a cancellation paid its money back and that refund
+  /// stands: of its own [invoice], or, for money on account ([invoice]
+  /// null), of an invoice its money was applied to with Excess Amount. The
+  /// refunds are read as they stand now ([refundRefs] for the invoice).
+  Future<void> _refusePaidBack(
+      FinTxn entry,
+      InvoiceDoc? invoice,
+      List<DocumentReference<Map<String, dynamic>>> refundRefs,
+      {required bool delete}) async {
+    Future<FinTxn?> refundOf(InvoiceDoc of,
+        List<DocumentReference<Map<String, dynamic>>> refs) async {
+      final docs = await Future.wait([for (final r in refs) r.get()]);
+      return _liveRefund([
+        for (final d in docs)
+          if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+      ], of, entry.debitAccountId);
+    }
+
+    if (invoice != null) {
+      if (invoice.status != 'cancelled') return;
+      final refund = await refundOf(invoice, refundRefs);
+      if (refund == null) return;
+      throw StateError(refundedReceiptText(
+          invoiceNumber: invoice.number,
+          paidBackPkr: entry.amountPkr,
+          on: refund.date,
+          entry: refund.refNo,
+          delete: delete));
+    }
+    if (entry.invoiceAllocations.isEmpty) return;
+    final named = await invoicesNamedBy([entry]);
+    if (named == null) throw StateError(allocationsUnreadText(entry));
+    for (final i in named) {
+      if (i.status != 'cancelled') continue;
+      final share = money2(entry.invoiceAllocations
+          .where((a) => a.invoiceNumber == i.number)
+          .fold<num>(0, (s, a) => s + a.amountPkr));
+      if (share <= 0) continue;
+      final refund = await refundOf(i, await _refundRefsOf(i));
+      if (refund == null) continue;
+      throw StateError(refundedReceiptText(
+          invoiceNumber: i.number,
+          paidBackPkr: share,
+          on: refund.date,
+          entry: refund.refNo,
+          whole: false,
+          delete: delete));
+    }
   }
 
   /// The invoice a receipt was received on, by the id its entry carries or
@@ -3841,6 +3967,14 @@ class AdminRepo {
         }
         if (amountPkr != null && amountPkr != now.amountPkr) {
           _refuseSettledAmount(doc, now.entry);
+          // Money that a cancellation paid back stays in the books.
+          await _refusePaidBack(
+              FinTxn.fromMap(now.id, now.entry),
+              now.invoice,
+              now.invoice == null
+                  ? const []
+                  : await _refundRefsOf(now.invoice!),
+              delete: false);
         }
         _checkReceiptMonth(
             doc, await _db.doc('settings/books').get(), now.entry, paidAt);
@@ -4209,7 +4343,13 @@ class AdminRepo {
     }
 
     final taken = [
-      for (final n in {for (final t in entries) t.refNo, ...papers.keys})
+      for (final n in {
+        for (final t in entries) t.refNo,
+        ...papers.keys,
+        // The numbers of receipts that were deleted hold nothing and are
+        // never given out again (held as taken, with no entry and no paper).
+        ...invoice.deletedReceiptNumbers,
+      })
         held(n),
     ];
     _PaymentPlan plan(String number,
@@ -4630,18 +4770,36 @@ class AdminRepo {
       }
     }
     final ref = reference.trim();
-    final sameMethod = method == (receipt.paymentMethod ?? '');
-    final (cashName, _) = _cashAccountFor(method);
+    final wasMethod = receipt.paymentMethod ?? '';
+    final sameMethod = method == wasMethod;
     final receiptRef = _db.collection('invoices').doc(receipt.id);
     final invoiceRef =
         invoice == null ? null : _db.collection('invoices').doc(invoice.id);
-    // The account the money was put in stays unless the method moved.
+    // The money stays in the account it was put in unless the method was
+    // changed from a cash one to a bank one or the other way round: Bank
+    // Transfer for Online / IBFT, or Bank Transfer for a cheque that went
+    // into Meezan, keeps it where it is. It used to go to the till for every
+    // method that was not Bank Transfer or Card.
     final wasIn = '${now.entry['debitAccountId'] ?? ''}';
-    final into = sameMethod && wasIn.isNotEmpty
+    final wasCash =
+        wasIn.isNotEmpty ? wasIn == kCashId : isCashMethod(wasMethod);
+    final willBeCash = isCashMethod(method);
+    final into = wasIn.isNotEmpty &&
+            (sameMethod || method.isEmpty || wasCash == willBeCash)
         ? wasIn
-        : cashName == 'Bank Account'
-            ? kBankId
-            : kCashId;
+        : willBeCash
+            ? kCashId
+            : kBankId;
+    // Money that a cancellation paid back stays in the books, in the
+    // account it was in: neither the amount nor the account of such a
+    // receipt changes while the refund stands.
+    final refundRefs = invoice == null
+        ? const <DocumentReference<Map<String, dynamic>>>[]
+        : await _refundRefsOf(invoice);
+    if (amountPkr != now.amountPkr || into != wasIn) {
+      await _refusePaidBack(FinTxn.fromMap(now.id, now.entry), invoice,
+          refundRefs, delete: false);
+    }
     // Money that came in riyals or dollars: its amount there follows the
     // rupees at the rate it was taken at, or the database refuses the two.
     final currency = '${now.entry['currency'] ?? 'PKR'}';
@@ -4708,9 +4866,15 @@ class AdminRepo {
           tx.get(_db.doc('settings/books')),
           if (invoiceRef != null) tx.get(invoiceRef),
           for (final p in others) tx.get(p),
+          for (final r in refundRefs) tx.get(r),
         ]);
-        final snap = on.firstOrNull;
-        final papers = on.skip(1);
+        final snap = invoiceRef == null ? null : on.first;
+        final rest = invoiceRef == null ? on : on.skip(1);
+        final papers = rest.take(others.length);
+        final refundsNow = [
+          for (final d in rest.skip(others.length))
+            if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+        ];
         if (entry == null || !paper.exists || (snap != null && !snap.exists)) {
           throw StateError('${receipt.number} was deleted in the meantime. '
               'Nothing was changed.');
@@ -4729,6 +4893,20 @@ class AdminRepo {
               'window and open the receipt again.');
         }
         check(stood, live);
+        // Cancelled with a refund in the meantime: what was paid back stays.
+        if (live != null &&
+            live.status == 'cancelled' &&
+            (amountPkr != stood || into != wasIn)) {
+          final refund = _liveRefund(refundsNow, live, wasIn);
+          if (refund != null) {
+            throw StateError(refundedReceiptText(
+                invoiceNumber: live.number,
+                paidBackPkr: stood,
+                on: refund.date,
+                entry: refund.refNo,
+                delete: false));
+          }
+        }
         // The receipt as the window found it (a caller without the window
         // saw the paper), or another desk corrected it in the meantime and
         // this window would write that over.
@@ -4757,7 +4935,8 @@ class AdminRepo {
             });
           }
           tx.update(receiptRef, {
-            'paymentMethod': method,
+            // A method that was never recorded stays unrecorded.
+            'paymentMethod': method.isEmpty ? said.paymentMethod : method,
             'paidAt': paidAt.toUtc().toIso8601String(),
             'notes': notesWithReference(said.notes, ref),
             // A corrected amount is printed as what it is: one payment
@@ -4955,7 +5134,7 @@ class AdminRepo {
         currency: fx ? currency : 'PKR',
         fxRate: fx ? fxRate : 0,
         group: group);
-    num fxOf(num amountPkr) => fx ? money2(amountPkr / fxRate) : 0;
+    num fxOf(num amountPkr) => fx ? amountInCurrency(amountPkr, fxRate) : 0;
     // Every share is worked out before the first is posted: one that is
     // refused stops them all with nothing in the ledger.
     final plans = await Future.wait([

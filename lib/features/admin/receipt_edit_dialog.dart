@@ -136,9 +136,16 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
   final _amount = TextEditingController();
   late final _reference =
       TextEditingController(text: referenceInNotes(widget.receipt.notes));
-  late String _method = kPaymentMethods.contains(widget.receipt.paymentMethod)
-      ? widget.receipt.paymentMethod!
-      : kPaymentMethods.first;
+  /// The receipt's own method, as recorded ('' when none was). A method
+  /// outside the five of the list is shown as its own line, and selected: it
+  /// used to open as Cash, and saving the reference alone then moved the
+  /// money from the bank to the till.
+  late final String _own = widget.receipt.paymentMethod ?? '';
+  late String _method = _own;
+  late final List<String> _methods = [
+    ...kPaymentMethods,
+    if (!kPaymentMethods.contains(_own)) _own,
+  ];
   late DateTime _paidAt =
       widget.receipt.paidAt ?? widget.receipt.createdAt ?? DateTime.now();
   ReceiptFacts? _facts;
@@ -257,8 +264,10 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                       decoration: const InputDecoration(
                           labelText: 'Payment method'),
                       items: [
-                        for (final m in kPaymentMethods)
-                          DropdownMenuItem(value: m, child: Text(m)),
+                        for (final m in _methods)
+                          DropdownMenuItem(
+                              value: m,
+                              child: Text(m.isEmpty ? 'Not recorded' : m)),
                       ],
                       onChanged: (v) =>
                           setState(() => _method = v ?? _method),

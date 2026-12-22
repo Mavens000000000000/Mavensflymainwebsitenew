@@ -338,8 +338,26 @@ String cancelMoneyMovedText(String invoiceNumber) =>
 /// at cancellation. The refund used to hard-code Cash in Hand, so a
 /// bank-transfer invoice cancelled with a refund left Bank overstated
 /// and Cash driven negative by the same amount.
+///
+/// Online / IBFT and Cheque are bank methods, as the receive window says
+/// (lib/features/admin/widgets/entry_shell.dart, kPaymentMethods): choosing
+/// either used to move a receipt's money from the bank to the till.
 String cashAccountNameFor(String? paymentMethod) =>
-    switch ((paymentMethod ?? '').toLowerCase()) {
-      'bank' || 'bank transfer' || 'transfer' || 'card' => 'Bank Account',
+    switch ((paymentMethod ?? '').toLowerCase().trim()) {
+      'bank' ||
+      'bank transfer' ||
+      'transfer' ||
+      'card' ||
+      'cheque' ||
+      'check' ||
+      'online / ibft' ||
+      'online/ibft' ||
+      'online' ||
+      'ibft' =>
+        'Bank Account',
       _ => 'Cash in Hand',
     };
+
+/// Whether [paymentMethod] puts money in the till rather than a bank.
+bool isCashMethod(String? paymentMethod) =>
+    cashAccountNameFor(paymentMethod) != 'Bank Account';
