@@ -1651,9 +1651,24 @@ class _State extends ConsumerState<ServicePostingScreen>
             ? AppType.h3(color: cc.textPrimary)
             : AppType.body(color: cc.textPrimary)
                 .copyWith(fontWeight: FontWeight.w700));
-    final help = Text(step?.help ?? 'Tick rows, then allocate or post them.',
-        key: const ValueKey('posting-step-help'),
-        style: AppType.bodySmall(color: cc.textSecondary));
+    // What to do in it, for a login that may do it.
+    final says = switch (step?.view) {
+      null => b.canImport || b.canPost
+          ? 'Tick rows, then allocate or post them.'
+          : '',
+      'posted' when !b.canPost =>
+        'Posted rows with their invoice and payment status. Click a row to '
+            'view it whole.',
+      'ready' when !b.canPost =>
+        'These rows have an account and a rate. Accounts posts them.',
+      'all' || 'failed' || 'unallocated' when !b.canImport => '',
+      _ => step!.help,
+    };
+    final help = says.isEmpty
+        ? null
+        : Text(says,
+            key: const ValueKey('posting-step-help'),
+            style: AppType.bodySmall(color: cc.textSecondary));
     final counters = _summary == null
         ? null
         : UnpostedCounters(
@@ -1694,7 +1709,7 @@ class _State extends ConsumerState<ServicePostingScreen>
             child: roomy
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [title, const SizedBox(height: 2), help])
+                    children: [title, const SizedBox(height: 2), ?help])
                 : title,
           ),
           const SizedBox(width: AppSpace.sm),
@@ -1709,7 +1724,7 @@ class _State extends ConsumerState<ServicePostingScreen>
       // Folded away: opened with "More".
       if (!roomy && _more) ...[
         if (phone && next != null) title,
-        help,
+        ?help,
         ?counters,
         if (phone) ...[
           wide(_viewMoreButton(b, shown.length, style: size)),
@@ -1749,8 +1764,10 @@ class _State extends ConsumerState<ServicePostingScreen>
           short: 'posted visa${missingDates == 1 ? '' : 's'} '
               '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES',
           says: 'posted visa${missingDates == 1 ? '' : 's'} '
-              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-              'click a traveller and add the dates in Edit.',
+              '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES'
+              // Only to a login that may set them.
+              '${b.canPost || b.canSetDates ? ' — click a traveller and add '
+                  'the dates in Edit' : ''}.',
           buttons: [
             (
               key: 'posting-missing-dates-open',
@@ -4940,6 +4957,12 @@ class _MissingDatesDialogState
                         '${_maySetDates ? ' — choose the dates once and Apply '
                             'to all, or click one traveller to set only '
                             'theirs.' : ''}'
+                    : !_maySetDates
+                        ? _account.isNotEmpty
+                            ? '$account — open an invoice to see its '
+                                'travellers.'
+                            : 'Open a travel agent, then an invoice, to see '
+                                'its travellers.'
                     : _account.isNotEmpty
                         ? '$account — open an invoice to add dates for all '
                             'its travellers at once.'
@@ -5662,13 +5685,14 @@ class _ReturnedDialogState extends _EntriesPopupState<_ReturnedDialog> {
                         'so they came back by themselves'
                         '${rows.any((r) => r.putBack) ? ', or put back '
                             'by a person' : ''}. The '
-                        'selling amount is kept; click a row, '
-                        'choose the right account and save'
-                        '${_board.canPost ? ' — it posts into that '
-                            'account at once. Several for one '
-                            'agent? Tick them in the list and press '
-                            'Post to account.' : '. Accounts posts '
-                            'it.'}',
+                        'selling amount is kept'
+                        '${!_board.canImport ? '.' : '; click a row, '
+                            'choose the right account and save'
+                            '${_board.canPost ? ' — it posts into that '
+                                'account at once. Several for one '
+                                'agent? Tick them in the list and press '
+                                'Post to account.' : '. Accounts posts '
+                                'it.'}'}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   ]),
             ),

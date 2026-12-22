@@ -1298,6 +1298,66 @@ void main() {
         findsOneWidget);
   });
 
+  group('nobody is told to do what his login may not do', () {
+    Future<PostingFrame> open(WidgetTester t, {required bool desk}) {
+      final s = _ordinary()..canPost = false;
+      if (!desk) s..canImport = false..canSetDates = false;
+      return PostingFrame.open(t,
+          size: _desk, server: s, desk: true);
+    }
+
+    testWidgets('a login that may only view: the notices, their windows and '
+        'the steps say what there is, and ask for nothing', (t) async {
+      final p = await open(t, desk: false);
+      final told = <String>[];
+      void read() => told.addAll([
+            for (final w in t.widgetList<Text>(find.byType(Text)))
+              w.data ?? w.textSpan!.toPlainText(),
+          ]);
+      read();
+      expect(told, contains('posted visas have NO TRAVEL DATES.'));
+      for (final v in ['all', 'failed', 'unallocated', 'ready', 'posted']) {
+        await p.tap('posting-view-$v');
+        read();
+      }
+      await p.tap('posting-missing-dates-open');
+      read();
+      await p.tap('missing-dates-agent-AG1');
+      read();
+      await t.tap(find.byTooltip('Close').last);
+      await t.pumpAndSettle();
+      await p.tap('posting-sync-alert-view');
+      read();
+      expect(told, contains(endsWith('so they came back by themselves. The '
+          'selling amount is kept.')));
+      for (final word in [
+        'click a traveller', 'add dates', 'add the', 'choose the right account',
+        'fill it in', 'Use the pencil', 'press Allocate', 'Tick', 'edit it',
+      ]) {
+        expect(told.where((s) => s.contains(word)), isEmpty, reason: word);
+      }
+    });
+
+    testWidgets('a desk that does not post is told who does, and the rest as '
+        'before', (t) async {
+      final p = await open(t, desk: true);
+      expect(find.text('posted visas have NO TRAVEL DATES — click a traveller '
+          'and add the dates in Edit.'), findsOneWidget);
+      String help() => p.say('posting-step-help')!;
+      await p.tap('posting-view-unallocated');
+      expect(help(), contains('then press Allocate.'));
+      await p.tap('posting-view-ready');
+      expect(help(),
+          'These rows have an account and a rate. Accounts posts them.');
+      await p.tap('posting-view-posted');
+      expect(help(), 'Posted rows with their invoice and payment status. '
+          'Click a row to view it whole.');
+      await p.tap('posting-sync-alert-view');
+      expect(find.textContaining('choose the right account and save. '
+          'Accounts posts it.'), findsOneWidget);
+    });
+  });
+
   group('on a phone every button is a finger wide', () {
     void of(String what, Size size, List<String> press,
         {FakePostingServer Function()? server}) {
