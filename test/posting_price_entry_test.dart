@@ -224,6 +224,27 @@ void main() {
       expect(d.server.rows['1']!.pricing!.words, _sum470);
     });
 
+    testWidgets('gives a price that waited for the rooms its amount',
+        (t) async {
+      // The CEO's sheet said SAR 470 a night, and no rooms.
+      final d = await PostingDesk.open(t,
+          [_stay('1', price: sar(470), rooms: 0)]);
+      expect(d.server.rows['1']!.salePkr, 0);
+      await d.tap('posting-edit-1');
+      expect(d.box('posting-edit-salePkr'), '470');
+      expect(d.say('posting-edit-price-holds'),
+          'Rooms not stated — needed to price per room per night');
+      await d.text('posting-edit-rooms', '2');
+      expect(d.say('post-sum-posting-edit-price'), _sum470);
+      expect(find.textContaining('It was PKR'), findsNothing);
+      expect(d.has('posting-edit-price-keep'), isFalse);
+      await d.tap('posting-edit-save');
+      final sent = d.server.corrections.single;
+      expect(sent.fields, {'rooms': '2', 'salePkr': '289520'});
+      expect('${sent.pricing!.price}', 'perRoomNight SAR 470 at 77');
+      expect(d.server.rows['1']!.salePkr, 289520);
+    });
+
     testWidgets('takes a price off when its box is emptied', (t) async {
       final d = await PostingDesk.open(t, [_stay('1', price: sar(470))]);
       await d.tap('posting-edit-1');

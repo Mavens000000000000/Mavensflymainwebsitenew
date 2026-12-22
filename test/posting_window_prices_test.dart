@@ -191,6 +191,35 @@ void main() {
       expect(_total(d), 'PKR 913,560');
     });
 
+    testWidgets('also with a price that waits for its rooms, and with a cost '
+        'whose vendor nobody named', (t) async {
+      // As the CEO's sheet leaves them.
+      final d = await PostingDesk.open(t, [
+        hotelRow('1', 'Traveller One', agent: 'AG1', price: sar(470),
+            rooms: 0),
+        hotelRow('2', 'Traveller Two', agent: 'AG1', price: sar(470),
+            costPrice: sar(400)),
+      ]);
+      await d.post();
+      expect((d.box('post-rate-1'), d.has('post-sum-1')), ('470', false));
+      expect(d.say('post-why-1'), 'Rooms not stated — needed to price per '
+          'room per night (use the pencil) · ');
+      expect(d.box('post-cost-2'), '400');
+      expect(d.say('post-cost-sum-2'), startsWith('Cost: SAR 400 × 2 rooms '));
+      expect(d.say('post-why-2'), 'Vendor missing');
+      expect((_total(d), d.say('post-held')), ('PKR 0', '2'));
+      await d.tap('post-vendor-2');
+      await d.press('Test Vendor One');
+      await d.tap('post-correct-1');
+      await d.text('posting-edit-rooms', '3');
+      await d.tap('posting-edit-save');
+      expect(d.say('post-sum-1'), 'SAR 470 × 3 rooms × 4 nights = SAR 5,640 '
+          'at 77 = PKR 434,280');
+      final sent = await d.confirm();
+      expect(sent.rates, {'1': 434280, '2': 289520});
+      expect(sent.costs, {'2': (vendorId: 'V1', costPkr: 246400)});
+    });
+
     testWidgets('in riyals when that is the one currency they are priced in',
         (t) async {
       final d = await PostingDesk.open(t, [

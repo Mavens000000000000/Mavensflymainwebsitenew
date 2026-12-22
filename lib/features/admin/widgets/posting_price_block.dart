@@ -1558,8 +1558,9 @@ class HotelPriceBlock extends StatelessWidget {
                               .copyWith(fontWeight: FontWeight.w600)),
                     ),
                   // The rooms or the dates were corrected: the price
-                  // follows them, or stays as it was agreed.
-                  if (p.moved || p.kept)
+                  // follows them, or stays as it was agreed. One that waited
+                  // for them had no amount to stay at.
+                  if ((p.moved || p.kept) && p.saved!.pkr > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 4, left: 4),
                       child: Wrap(
