@@ -11,8 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'support/fake_posting_server.dart';
+import 'support/made_up_sign_in.dart';
 import 'support/post_window.dart';
-import 'support/signed_in.dart';
 
 void main() {
   setUpAll(signInMadeUp);

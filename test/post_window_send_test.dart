@@ -12,9 +12,9 @@ import 'package:http/testing.dart';
 import 'package:mavensfly/data/service_posting.dart';
 
 import 'support/fake_posting_server.dart';
+import 'support/made_up_sign_in.dart';
 import 'support/post_window.dart';
 import 'support/posting_desk.dart' show sar;
-import 'support/signed_in.dart';
 
 /// Three visas from the sheet at 45,000 each, on no account yet.
 List<PostingRow> _visas([int n = 3]) => [
