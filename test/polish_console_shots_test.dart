@@ -935,6 +935,20 @@ void main() {
             findsOneWidget);
         expect(_cut(t, 'The user must change it on first login'), isFalse,
             reason: 'the password helper is cut');
+        // Dice and Copy beside the box, not beside the box and its line.
+        final password = find.byWidgetPredicate((x) =>
+            x is TextField &&
+            x.decoration?.labelText == 'Temporary password');
+        await t.ensureVisible(password);
+        await _settle(t);
+        final typed = t.getCenter(
+            find.descendant(of: password, matching: find.byType(EditableText)));
+        for (final tip in ['Generate new', 'Copy']) {
+          expect(t.getCenter(find.byTooltip(tip)).dy,
+              moreOrLessEquals(typed.dy, epsilon: 4),
+              reason: '$tip hangs below the password');
+        }
+        await _shot(t, 'user-create-password', w);
         _check(t, 'user-create-dialog-$w');
       });
     }
