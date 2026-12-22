@@ -2039,6 +2039,37 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             message: 'Ctrl+Enter',
                             child: Text('Post journal')),
                       );
+                if (constraints.maxWidth < 480) {
+                  // On a phone held upright the Post button beside the
+                  // two figures left them 80 px each, and the operator
+                  // confirmed 'PKR 108…' (22 Dec). The totals have their
+                  // own line; the chip and the button share the next, the
+                  // button dropping under the chip when the two do not
+                  // fit. A phone held sideways keeps the lower bar below,
+                  // so the box being typed in stays above the keyboard.
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(children: [
+                        Flexible(child: _total('DEBITS', _drTotal)),
+                        const SizedBox(width: AppSpace.lg),
+                        Flexible(child: _total('CREDITS', _crTotal)),
+                      ]),
+                      const SizedBox(height: AppSpace.sm),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpace.sm,
+                          runSpacing: AppSpace.sm,
+                          children: [balanceChip, postAction],
+                        ),
+                      ),
+                    ],
+                  );
+                }
                 if (constraints.maxWidth < 640) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

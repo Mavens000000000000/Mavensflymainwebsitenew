@@ -1869,6 +1869,17 @@ class _VoucherDetailDialog extends ConsumerWidget {
     final d = DateFormat('d MMM yyyy');
     String accName(String id) => accounts[id]?.name ?? id;
     final color = _voucherColor(t.voucher);
+    // On a phone (22 Dec) the type tag, the status chip and the cross left
+    // the title a column 40 px wide, which wrapped letter by letter and
+    // left the table no height; the two 130 px amount columns overflowed
+    // the window. There the tags go under the title and each line carries
+    // its one amount under its account.
+    final phone = MediaQuery.sizeOf(context).width < 480;
+    final statusChip = t.voided
+        ? const StatusChip.cancelled('VOID')
+        : t.approved
+            ? const StatusChip.confirmed('POSTED')
+            : const StatusChip.followUp('PENDING');
 
     Widget section(String title) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 6),
@@ -1880,6 +1891,13 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // The proper double entry: one debit line, one credit line,
     // amounts in their own columns, totals equal.
     Widget entryTable() {
+      final amountStyle =
+          moneyStyle(color: cc.textPrimary, weight: FontWeight.w700);
+      Widget amountCell(String text, {TextStyle? style}) => SizedBox(
+            width: 130,
+            child: Text(text,
+                textAlign: TextAlign.right, style: style ?? amountStyle),
+          );
       Widget line(String side, String account, String? sub,
               {required bool debit}) =>
           Padding(
@@ -1915,24 +1933,26 @@ class _VoucherDetailDialog extends ConsumerWidget {
                             style: AppType.bodySmall(
                                     color: cc.textSecondary)
                                 .copyWith(fontSize: 12)),
+                      // One amount per line on a phone, under its account.
+                      if (phone)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                              '${debit ? 'Debit' : 'Credit'} PKR '
+                              '${_n.format(t.amountPkr)}',
+                              style: amountStyle),
+                        ),
                     ]),
               ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? _n.format(t.amountPkr) : '—',
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? '—' : _n.format(t.amountPkr),
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
+              if (!phone) ...[
+                amountCell(debit ? _n.format(t.amountPkr) : '—'),
+                amountCell(debit ? '—' : _n.format(t.amountPkr)),
+              ],
             ]),
           );
+      final headStyle =
+          AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10.5);
+      final totalStyle = moneyStyle(color: cc.ink800, weight: FontWeight.w800);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
@@ -1945,22 +1965,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 8, bottom: 2),
             child: Row(children: [
               const SizedBox(width: 44),
-              Expanded(
-                  child: Text('ACCOUNT',
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('DEBIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('CREDIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
+              Expanded(child: Text('ACCOUNT', style: headStyle)),
+              if (!phone) ...[
+                amountCell('DEBIT (PKR)', style: headStyle),
+                amountCell('CREDIT (PKR)', style: headStyle),
+              ],
             ]),
           ),
           const Divider(height: 1),
@@ -1980,18 +1989,12 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   child: Text('Total — entry balances',
                       style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontWeight: FontWeight.w700))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
+              if (phone)
+                Text('PKR ${_n.format(t.amountPkr)}', style: totalStyle)
+              else ...[
+                amountCell(_n.format(t.amountPkr), style: totalStyle),
+                amountCell(_n.format(t.amountPkr), style: totalStyle),
+              ],
             ]),
           ),
         ]),
@@ -2000,7 +2003,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
 
     return AlertDialog(
       key: const ValueKey('voucher-detail-dialog'),
-      title: Row(children: [
+      // The window takes the phone's width but for 12 px a side.
+      insetPadding: phone
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+          : null,
+      title: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2013,15 +2020,22 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     '${party == null ? '' : '  ·  ${party.name}'}'
                     '${canEdit ? '' : '  ·  View only'}',
                     style: AppType.bodySmall(color: cc.textSecondary)),
+                if (phone)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [TypeTag(t.voucher.label, color), statusChip]),
+                  ),
               ]),
         ),
-        TypeTag(t.voucher.label, color),
-        const SizedBox(width: 8),
-        t.voided
-            ? const StatusChip.cancelled('VOID')
-            : t.approved
-                ? const StatusChip.confirmed('POSTED')
-                : const StatusChip.followUp('PENDING'),
+        if (!phone) ...[
+          TypeTag(t.voucher.label, color),
+          const SizedBox(width: 8),
+          statusChip,
+        ],
         IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close),
@@ -2225,11 +2239,23 @@ class _VoucherDetailDialog extends ConsumerWidget {
   }
 }
 
+/// The rows an entry stands on. A journal of several lines is one row per
+/// line against Journal Clearing, so one row never tells the whole entry:
+/// every row of the number comes back, voided ones too (a half-voided
+/// journal is still one entry). Any other voucher is its own row: the
+/// shares of a vendor payment group write one `payment` row each under the
+/// group's number, and each share is its own balanced entry (Dr payable /
+/// Cr bank), so one share is still edited or voided alone, as before.
+/// Null when a journal's other lines could not be read.
+Future<List<FinTxn>?> _entryRows(WidgetRef ref, FinTxn t) =>
+    t.voucher == VoucherType.journal
+        ? _rowsOfNumber(ref, t)
+        : Future.value([t]);
+
 /// Every row a voucher number has in the ledger: from the ledger stream
 /// when a screen is watching it, else asked of the database by number (a
 /// stream nobody listens to never answers). Null when the database could
-/// not be asked. A journal of several lines is one row per line against
-/// Journal Clearing, so one row never tells the whole entry.
+/// not be asked.
 Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
   if (t.refNo.isEmpty) return [t];
   final known = ref.read(finTxnsProvider).value;
