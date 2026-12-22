@@ -704,40 +704,9 @@ const _notSwept = {
 /// and goes on guarding against anything NEW; once the owning area's
 /// fix is merged the entry is stale and can go.
 final _known = <String, List<(RegExp, String)>>{
-  'Dashboard': [
-    (RegExp(r'ceo_overview\.dart:139'), 'area 5: overview tile Column at 360'),
-  ],
-  'Finance Dashboard': [
-    (RegExp(r'popup from "Invoices not in the ledger" has no Close'),
-        'area 5: dashboard/accounts_queue.dart:148'),
-  ],
-  'Group Tickets': [
-    (RegExp(r'admin_group_tickets\.dart'), 'area 3: ticket row at phone widths'),
-    (RegExp(r'Failed assertion'), 'area 3: ticket row at phone widths'),
-    (RegExp(r'Trailing widget consumes'), 'area 3: ticket row at phone widths'),
-    (RegExp(r'RenderBox was not laid out'), 'area 3: ticket row at phone widths'),
-    (RegExp(r'Multiple exceptions'), 'area 3: ticket row at phone widths'),
-    (RegExp(r'Null check operator'), 'area 3: ticket row at phone widths'),
-  ],
-  'Booking CRM': [
-    (RegExp(r'booking_quick_add\.dart:291'), 'area 3: Add booking at 360/390'),
-  ],
-  'Chart of Accounts': [
-    (RegExp(r'admin_finance\.dart:6329'), 'area 1: New Account at 360/390'),
-  ],
-  'User Management': [
-    (RegExp(r'admin_staff\.dart:(966|1001)'), 'area 5: Create User at 360/390'),
-  ],
-  'Email & AI Setup': [
-    (RegExp(r'admin_email_ai\.dart:419'), 'area 5: Gmail vault header at 360'),
-  ],
   'Settings': [
     (RegExp(r'core/no-app'),
         'area 5: Marketing tracking card reads Firestore in build (no provider)'),
-    (RegExp(r'admin_notify_matrix\.dart:86'),
-        'area 5: Event & channel matrix dialog overflows at 360'),
-    (RegExp(r'ink splashes may be invisible'),
-        'area 5: tiles in a coloured box inside the Event & channel matrix dialog'),
   ],
 };
 
@@ -745,7 +714,7 @@ final _known = <String, List<(RegExp, String)>>{
 /// to lay out on a phone (forwarded, see [_known]) and leaves a
 /// viewport no finder can walk afterwards. Each is still mounted and
 /// pictured on its own above; the entry goes when the fix is merged.
-const _skipInWalk = {'Group Tickets': 'area 3: ticket row at phone widths'};
+const _skipInWalk = <String, String>{};
 
 /// Splits [errors] into the ones already forwarded for [label] and
 /// the new ones.
