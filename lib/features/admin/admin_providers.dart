@@ -3419,7 +3419,22 @@ class AdminRepo {
   /// it back into the bank. Its sale and its tax go, also where an earlier
   /// cancellation left them standing.
   Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
-    if (doc.kind == 'receipt') return _deleteReceipt(doc);
+    if (doc.kind == 'receipt') {
+      // Paid on its invoice is worked out from what remains, in the one
+      // step; when another desk moved Paid between the look-ups and that
+      // step, it is all read again, up to three turns, as Take off does.
+      for (var turn = 1;; turn++) {
+        try {
+          return await _deleteReceipt(doc);
+        } on _PaidMoved {
+          if (turn == 3) {
+            throw StateError('Not deleted: Paid on '
+                '${doc.relatedNumber ?? invoiceNumberFromReceipt(doc.number)} '
+                'is being changed by somebody else. Try again in a minute.');
+          }
+        }
+      }
+    }
     if (doc.kind == 'invoice' && doc.status != 'cancelled') {
       final applied = await excessAppliedTo(doc);
       if (applied == null) {
@@ -3475,6 +3490,14 @@ class AdminRepo {
   /// its entry, because the words of what the server posts are others.
   ///
   /// An entry somebody typed against the same number is theirs and stays.
+  ///
+  /// What the invoice shows as paid is worked out from the entries that
+  /// remain, read again inside the step: two receipts deleted in the same
+  /// second, or one deleted while another is corrected, applied or taken
+  /// off, used to leave Paid above the ledger, and the next save posted the
+  /// difference into the bank. Paid itself has to be what it was before the
+  /// step, or [_PaidMoved] asks for a fresh turn. The invoice then shows
+  /// the method and day of the latest receipt that remains.
   Future<int> _deleteReceipt(InvoiceDoc receipt) async {
     final number = receipt.number;
     final invoices = _db.collection('invoices');
@@ -3501,11 +3524,23 @@ class AdminRepo {
         ? null
         : await _invoiceOfReceipt(receipt, entry?.invoiceId ?? '');
     final beside = on == null ? null : await _moneyBeside(on, own);
+    final papers = on == null
+        ? const <DocumentReference<Map<String, dynamic>>>[]
+        : await _receiptPapersOf(on);
     final paid = await _inTransaction((tx) async {
       final [paper, ...held] = await Future.wait([
         tx.get(invoices.doc(receipt.id)),
         for (final t in own) tx.get(txns.doc(t.id)),
         if (on != null) tx.get(invoices.doc(on.id)),
+        // What else the invoice holds, as it stands in this very step:
+        // another desk may have deleted, corrected, applied or taken off
+        // in the meantime.
+        if (beside != null) ...[
+          for (final t in beside.entries) tx.get(txns.doc(t.id)),
+          for (final t in beside.vouchers) tx.get(txns.doc(t.id)),
+          for (final p in papers)
+            if (p.id != receipt.id) tx.get(p),
+        ],
       ]);
       if (!paper.exists) throw StateError('$number is deleted already.');
       final entries = held.sublist(0, own.length);
@@ -3527,21 +3562,75 @@ class AdminRepo {
         tx.delete(d.reference);
       }
       tx.delete(paper.reference);
-      final inv = on == null ? null : held.last;
-      if (inv == null || !inv.exists) return null;
+      if (on == null || beside == null) return null;
+      final inv = held[own.length];
+      if (!inv.exists) return null;
       final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
       // Of a cancelled invoice the money was paid back, and what had been
       // paid on it is its history.
       if (live.status == 'cancelled') return null;
-      final after = paidAfterTakeOff(live, entry?.amountPkr ?? receipt.paidPkr,
-          stillAppliedPkr: beside!.appliedPkr, own: beside.own);
-      if (after.paidPkr == money2(live.paidPkr)) return null;
-      tx.update(inv.reference, {
-        'paidPkr': after.paidPkr,
-        'status': after.status,
-        if (after.paidPkr <= 0) ...{'paidAt': null, 'paymentMethod': null},
-      });
-      return (from: 'Rs ${money(live.paidPkr)}', to: 'Rs ${money(after.paidPkr)}');
+      // Paid as it was read before this step, or the whole is read again:
+      // the money beside this receipt was looked for with that Paid.
+      if (money2(live.paidPkr) != money2(on.paidPkr)) {
+        throw _PaidMoved(money2(live.paidPkr));
+      }
+      var at = own.length + 1;
+      List<FinTxn> standing(int n) {
+        final out = [
+          for (final d in held.sublist(at, at + n))
+            if (d.exists) FinTxn.fromMap(d.id, d.data()!),
+        ];
+        at += n;
+        return out;
+      }
+      final entriesNow = standing(beside.entries.length);
+      final ownNow = ownMoneyOf(on.number, entriesNow);
+      final appliedNow = appliedTotalPkr(
+          appliedToInvoice(on.number, standing(beside.vouchers.length)));
+      // The receipts that remain: their papers, less the voided ones.
+      final voided = {
+        for (final t in entriesNow)
+          if (t.voided) t.refNo,
+      };
+      final latest = latestReceipt([
+        for (final d in held.sublist(at))
+          if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
+      ].where((p) => p.offInvoice.isEmpty && !voided.contains(p.number)));
+      // Of a voided entry the money is off Paid already when Paid says no
+      // more than the books hold without it.
+      final offAlready = (entry?.voided ?? false) &&
+          money2(live.paidPkr) <=
+              money2(ownNow.receiptsPkr + ownNow.advancePkr + appliedNow);
+      final after = offAlready
+          ? null
+          : paidAfterTakeOff(live, entry?.amountPkr ?? receipt.paidPkr,
+              stillAppliedPkr: appliedNow, own: ownNow);
+      final lowered =
+          after == null || after.paidPkr == money2(live.paidPkr) ? null : after;
+      final paidNow = lowered?.paidPkr ?? money2(live.paidPkr);
+      // The invoice shows the method and day of the latest receipt that
+      // remains; none, once nothing is paid on it.
+      final shown = <String, dynamic>{
+        if (lowered != null) ...{
+          'paidPkr': lowered.paidPkr,
+          'status': lowered.status,
+        },
+        if (paidNow <= 0)
+          ...{'paidAt': null, 'paymentMethod': null}
+        else if (latest != null) ...{
+          if (latest.method != live.paymentMethod)
+            'paymentMethod': latest.method,
+          if (!sameMoment(latest.paidAt, live.paidAt))
+            'paidAt': latest.paidAt?.toUtc().toIso8601String(),
+        },
+      };
+      if (shown.isNotEmpty) tx.update(inv.reference, shown);
+      return lowered == null
+          ? null
+          : (
+              from: 'Rs ${money(live.paidPkr)}',
+              to: 'Rs ${money(lowered.paidPkr)}'
+            );
     });
     await _logBestEffort(
         'delete',
@@ -3562,21 +3651,45 @@ class AdminRepo {
   }
 
   /// What [on] holds in the ledger beside the entries [without]: its own
-  /// money, and what is applied to it with Excess Amount.
-  Future<({OwnMoney own, num appliedPkr})> _moneyBeside(
+  /// entries, and the vouchers whose money is applied to it with Excess
+  /// Amount. Found here; read again, as they stand, inside the one step.
+  Future<({List<FinTxn> entries, List<FinTxn> vouchers})> _moneyBeside(
       InvoiceDoc on, List<FinTxn> without) async {
     try {
       final (entries, applied) =
           await (_ownEntriesOf(on), _readApplied(on)).wait;
       final ids = {for (final t in without) t.id};
       return (
-        own: ownMoneyOf(on.number, entries.where((t) => !ids.contains(t.id))),
-        appliedPkr: applied.totalPkr,
+        entries: [
+          for (final t in entries)
+            if (!ids.contains(t.id)) t,
+        ],
+        vouchers: [for (final a in applied.lines) a.txn],
       );
     } catch (_) {
       throw StateError('Not deleted: what else was received on ${on.number} '
           'could not be read just now. Try again in a minute.');
     }
+  }
+
+  /// The receipt papers of [invoice]: those that name it, and the older ones
+  /// under its number.
+  Future<List<DocumentReference<Map<String, dynamic>>>> _receiptPapersOf(
+      InvoiceDoc invoice) async {
+    final invoices = _db.collection('invoices');
+    final rcp = invoice.number.replaceFirst('INV', 'RCP');
+    final found = await Future.wait([
+      invoices.where('relatedNumber', isEqualTo: invoice.number).get(),
+      invoices
+          .where('number', isGreaterThanOrEqualTo: rcp)
+          .where('number', isLessThan: '$rcp\uf8ff')
+          .get(),
+    ]);
+    return {
+      for (final s in found)
+        for (final d in s.docs)
+          if (d.data()['kind'] == 'receipt') d.id: d.reference,
+    }.values.toList();
   }
 
   /// The invoice a receipt was received on, by the id its entry carries or
@@ -3667,7 +3780,8 @@ class AdminRepo {
       {String? existingId,
       num? paidWhenOpened,
       num? amountPkr,
-      DateTime? paidAt}) async {
+      DateTime? paidAt,
+      ReceiptSeen? seen}) async {
     final invoices = _db.collection('invoices');
     switch (type) {
       case 'discount':
@@ -3698,6 +3812,25 @@ class AdminRepo {
             await _db.doc('settings/books').get());
       case 'receipt':
         final now = await receiptInLedger(doc);
+        // The receipt as the window found it when the correction was asked
+        // for (an older approval carries only the paper, and that is what
+        // was seen); corrected by another desk since, the approval is of no
+        // use.
+        final opened = seen ?? seenOnPaper(doc);
+        final paper = await invoices.doc(doc.id).get();
+        if (!paper.exists) {
+          throw StateError('${doc.number} was deleted in the meantime. '
+              'Nothing was changed.');
+        }
+        final said = InvoiceDoc.fromMap(paper.id, paper.data()!);
+        final since = receiptChangedSince(opened,
+            amountPkr: now.amountPkr,
+            accountId: '${now.entry['debitAccountId'] ?? ''}',
+            method: said.paymentMethod ?? '',
+            paidAt: said.paidAt,
+            notes: said.notes,
+            paperAmountPkr: said.paidPkr);
+        if (since != null) throw StateError(since);
         final error = receiptEditError(
             amountPkr: amountPkr ?? now.amountPkr,
             oldAmountPkr: now.amountPkr,
@@ -4472,6 +4605,7 @@ class AdminRepo {
     required String method,
     required DateTime paidAt,
     String reference = '',
+    ReceiptSeen? seen,
   }) async {
     final now = await receiptInLedger(receipt);
     // No invoice for money that stayed on account when its invoice went to
@@ -4529,6 +4663,20 @@ class AdminRepo {
                   d.data()['invoiceId'] == now.entry['invoiceId'])
                 d,
           ];
+    // The other receipts of the invoice: it shows the method and day of the
+    // latest one that remains once this one is corrected.
+    final others = invoice == null
+        ? const <DocumentReference<Map<String, dynamic>>>[]
+        : [
+            for (final p in await _receiptPapersOf(invoice))
+              if (p.id != receipt.id) p,
+          ];
+    final voidedNumbers = invoice == null
+        ? const <String>{}
+        : {
+            for (final t in await _ownEntriesOf(invoice))
+              if (t.voided) t.refNo,
+          };
     final posted = await _autoPost(
       invoiceId: invoice?.id,
       voucher: VoucherType.receipt,
@@ -4559,8 +4707,10 @@ class AdminRepo {
           tx.get(receiptRef),
           tx.get(_db.doc('settings/books')),
           if (invoiceRef != null) tx.get(invoiceRef),
+          for (final p in others) tx.get(p),
         ]);
         final snap = on.firstOrNull;
+        final papers = on.skip(1);
         if (entry == null || !paper.exists || (snap != null && !snap.exists)) {
           throw StateError('${receipt.number} was deleted in the meantime. '
               'Nothing was changed.');
@@ -4579,6 +4729,17 @@ class AdminRepo {
               'window and open the receipt again.');
         }
         check(stood, live);
+        // The receipt as the window found it (a caller without the window
+        // saw the paper), or another desk corrected it in the meantime and
+        // this window would write that over.
+        final since = receiptChangedSince(seen ?? seenOnPaper(receipt),
+            amountPkr: stood,
+            accountId: '${entry['debitAccountId'] ?? ''}',
+            method: said.paymentMethod ?? '',
+            paidAt: said.paidAt,
+            notes: said.notes,
+            paperAmountPkr: said.paidPkr);
+        if (since != null) throw StateError(since);
         final changed = amountPkr != stood;
         // Its amount in riyals was worked out from what it stood at.
         if (stood != now.amountPkr && currency != 'PKR') {
@@ -4622,15 +4783,33 @@ class AdminRepo {
           });
           if (live == null) return;
           final paidAfter = money2(live.paidPkr - stood + amountPkr);
-          tx.update(snap!.reference, {
+          // The invoice shows the method and day of the latest receipt
+          // that remains, this one as corrected.
+          final latest = latestReceipt([
+                InvoiceDoc.fromMap(paper.id, {
+                  ...paper.data()!,
+                  'paymentMethod': method,
+                  'paidAt': paidAt.toUtc().toIso8601String(),
+                }),
+                for (final d in papers)
+                  if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
+              ].where((p) =>
+                  p.offInvoice.isEmpty &&
+                  !voidedNumbers.contains(p.number))) ??
+              (method: method, paidAt: paidAt);
+          final shown = <String, dynamic>{
             if (changed) 'paidPkr': paidAfter,
             if (changed)
               'status': statusAfterPayment(
                   totalPkr: live.totalPkr,
                   paidAfterPkr: paidAfter,
                   status: live.status),
-            'paymentMethod': method,
-          });
+            if (latest.method != live.paymentMethod)
+              'paymentMethod': latest.method,
+            if (!sameMoment(latest.paidAt, live.paidAt))
+              'paidAt': latest.paidAt?.toUtc().toIso8601String(),
+          };
+          if (shown.isNotEmpty) tx.update(snap!.reference, shown);
         };
       },
     );

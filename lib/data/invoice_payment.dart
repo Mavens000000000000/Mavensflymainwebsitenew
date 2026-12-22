@@ -539,3 +539,123 @@ String settledAmountText(String receipt, String currency) =>
     'invoice, with an exchange difference posted beside it, so its amount '
     'cannot be corrected. Ask the CEO to delete it, then record the payment '
     'again. The method, the date and the reference can be corrected here.';
+
+// ── A correction window and what it was opened on ──────────────────────
+
+/// What the correction window showed when it was opened: the receipt as it
+/// stood then, in the ledger (amount, money account) and on its paper
+/// (method, day, reference). A correction saved from a window older than the
+/// receipt is refused ([receiptChangedSince]): another desk corrected it in
+/// the meantime, and the older window would write that correction over.
+typedef ReceiptSeen = ({
+  num amountPkr,
+  String accountId,
+  String method,
+  DateTime? paidAt,
+  String reference,
+});
+
+/// [receipt] as the window found it, standing at [amountPkr] in [accountId].
+ReceiptSeen receiptSeen(InvoiceDoc receipt,
+        {required num amountPkr, required String accountId}) =>
+    (
+      amountPkr: amountPkr,
+      accountId: accountId,
+      method: receipt.paymentMethod ?? '',
+      paidAt: receipt.paidAt,
+      reference: referenceInNotes(receipt.notes),
+    );
+
+/// What a caller that has only the receipt's paper saw: an approval asked
+/// before windows said what they saw, or a correction made without the
+/// window. The paper's amount stands for the entry's; the money account is
+/// not on the paper and is not compared.
+ReceiptSeen seenOnPaper(InvoiceDoc receipt) =>
+    receiptSeen(receipt, amountPkr: receipt.paidPkr, accountId: '');
+
+/// [seen] as an approval carries it.
+Map<String, dynamic> receiptSeenToMap(ReceiptSeen seen) => {
+      'amountPkr': seen.amountPkr,
+      'accountId': seen.accountId,
+      'method': seen.method,
+      'paidAt': seen.paidAt?.toUtc().toIso8601String(),
+      'reference': seen.reference,
+    };
+
+/// The other way; null for an approval asked before windows said what they
+/// saw.
+ReceiptSeen? receiptSeenFromMap(Object? m) {
+  if (m is! Map) return null;
+  return (
+    amountPkr: (m['amountPkr'] as num?) ?? 0,
+    accountId: '${m['accountId'] ?? ''}',
+    method: '${m['method'] ?? ''}',
+    paidAt: DateTime.tryParse('${m['paidAt'] ?? ''}'),
+    reference: '${m['reference'] ?? ''}',
+  );
+}
+
+/// Why a correction from a window opened on [seen] is refused now that the
+/// receipt stands at [amountPkr] in [accountId] and its paper says [method],
+/// [paidAt] and [notes]; null while the receipt is still what the window
+/// showed.
+///
+/// [paperAmountPkr] is what the paper says now. An earlier version could
+/// leave a correction half done, the entry changed and the paper not; a
+/// window that saw the paper's amount is not refused for that, and the
+/// correction then brings the paper in line with the entry.
+String? receiptChangedSince(ReceiptSeen seen,
+    {required num amountPkr,
+    required String accountId,
+    required String method,
+    required DateTime? paidAt,
+    required String notes,
+    num? paperAmountPkr}) {
+  final saw = money2(seen.amountPkr);
+  final same = (saw == money2(amountPkr) ||
+          (paperAmountPkr != null && saw == money2(paperAmountPkr))) &&
+      (seen.accountId.isEmpty ||
+          accountId.isEmpty ||
+          seen.accountId == accountId) &&
+      seen.method == method &&
+      sameMoment(seen.paidAt, paidAt) &&
+      seen.reference == referenceInNotes(notes);
+  return same ? null : receiptCorrectedMeanwhileText(amountPkr, method);
+}
+
+/// The refusal, with what the receipt stands at now.
+String receiptCorrectedMeanwhileText(num amountPkr, String method) =>
+    'This receipt was corrected in the meantime (now Rs ${money(amountPkr)}'
+    '${method.isEmpty ? '' : ' by $method'}). Nothing was changed. Open it '
+    'again.';
+
+/// Whether two moments are one; none and none are.
+bool sameMoment(DateTime? a, DateTime? b) => a == null
+    ? b == null
+    : b != null && a.toUtc().isAtSameMomentAs(b.toUtc());
+
+// ── What the invoice shows after its receipts changed ────────────────────
+
+/// The method and day an invoice shows once a receipt of it was deleted or
+/// corrected: those of the latest of [receipts] by the day it was paid (the
+/// newer paper when two share a day). Null when no receipt remains.
+({String? method, DateTime? paidAt})? latestReceipt(
+    Iterable<InvoiceDoc> receipts) {
+  InvoiceDoc? latest;
+  for (final r in receipts) {
+    if (latest == null || _receiptOrder(r, latest) > 0) latest = r;
+  }
+  return latest == null
+      ? null
+      : (method: latest.paymentMethod, paidAt: latest.paidAt);
+}
+
+int _receiptOrder(InvoiceDoc a, InvoiceDoc b) {
+  final byDay = _when(a.paidAt, a).compareTo(_when(b.paidAt, b));
+  return byDay != 0
+      ? byDay
+      : _when(a.createdAt, a).compareTo(_when(b.createdAt, b));
+}
+
+DateTime _when(DateTime? at, InvoiceDoc r) =>
+    at ?? r.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);

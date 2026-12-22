@@ -40,6 +40,10 @@ typedef ReceiptSave = Future<void> Function(
 Future<bool> showReceiptEditor(
     BuildContext context, WidgetRef ref, InvoiceDoc receipt) async {
   final repo = ref.read(adminRepoProvider);
+  // What the window showed when it opened. A correction is refused when the
+  // receipt is not that any more: another desk corrected it in the
+  // meantime, and this window would write that correction over.
+  ReceiptSeen? seen;
   return await showDialog<bool>(
           context: context,
           barrierDismissible: false,
@@ -47,6 +51,9 @@ Future<bool> showReceiptEditor(
                 receipt: receipt,
                 load: () async {
                   final r = await repo.receiptInLedger(receipt);
+                  seen = receiptSeen(receipt,
+                      amountPkr: r.amountPkr,
+                      accountId: '${r.entry['debitAccountId'] ?? ''}');
                   return (
                     amountPkr: r.amountPkr,
                     totalPkr: r.invoice?.totalPkr,
@@ -76,6 +83,7 @@ Future<bool> showReceiptEditor(
                         'month.');
                   }
                   final by = (amountPkr - now.amountPkr).abs();
+                  final opened = seen;
                   if (books.needsApproval(by)) {
                     await requestApproval(
                         type: 'receipt',
@@ -92,6 +100,7 @@ Future<bool> showReceiptEditor(
                           'method': method,
                           'paidAt': paidAt.toIso8601String(),
                           'reference': reference,
+                          if (opened != null) 'seen': receiptSeenToMap(opened),
                         });
                     throw StateError('That change is over the limit of '
                         '${formatPkr(books.approvalLimitPkr)}, so it was '
@@ -102,7 +111,8 @@ Future<bool> showReceiptEditor(
                       amountPkr: amountPkr,
                       method: method,
                       paidAt: paidAt,
-                      reference: reference);
+                      reference: reference,
+                      seen: opened);
                 },
               )) ??
       false;

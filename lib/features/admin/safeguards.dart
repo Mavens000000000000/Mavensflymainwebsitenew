@@ -23,6 +23,7 @@ import '../../data/invoice_money_move.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
+import '../../data/invoice_payment.dart' show receiptSeenFromMap;
 import 'widgets/admin_ui.dart' show confirmDialog, failureText;
 
 void _say(BuildContext context, String text, {bool error = false}) {
@@ -409,7 +410,8 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
           existingId: held['existingId'] as String?,
           paidWhenOpened: held['paidWhenOpened'] as num?,
           amountPkr: held['amountPkr'] as num?,
-          paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'));
+          paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'),
+          seen: receiptSeenFromMap(held['seen']));
     } on StateError catch (e) {
       throw StateError('${e.message} $askAfresh');
     }
@@ -462,7 +464,8 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
             amountPkr: (held['amountPkr'] as num),
             method: '${held['method']}',
             paidAt: DateTime.parse('${held['paidAt']}'),
-            reference: '${held['reference'] ?? ''}');
+            reference: '${held['reference'] ?? ''}',
+            seen: receiptSeenFromMap(held['seen']));
       default:
         throw StateError('Unknown approval type "$type". Nothing was changed.');
     }
