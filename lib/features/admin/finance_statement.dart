@@ -27,6 +27,7 @@ import '../../data/invoice_costs.dart'
         isReversedCostPair,
         linkedInvoiceOf,
         passengerNamesOnLine,
+        staffCostDetails,
         statementServiceOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
@@ -2223,9 +2224,9 @@ class _StatementEntryDialog extends ConsumerWidget {
               // bill shows what the vendor is to be paid — bill
               // number, linked invoice, passengers, per-pax Riyal +
               // PKR — not only the invoice's selling side below.
-              if (costStatementDetails(txn, docs).isNotEmpty) ...[
+              if (staffCostDetails(txn, docs).isNotEmpty) ...[
                 _entrySection('VENDOR COST — TO PAY'),
-                for (final line in costStatementDetails(txn, docs))
+                for (final line in staffCostDetails(txn, docs))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(line,
@@ -2251,8 +2252,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('Account email', party.email),
               DetailRow(
                   'Narration',
-                  costStatementDetails(txn, docs).isNotEmpty
-                      ? costStatementDetails(txn, docs).join('\n')
+                  staffCostDetails(txn, docs).isNotEmpty
+                      ? staffCostDetails(txn, docs).join('\n')
                       : txn.description),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
@@ -2311,7 +2312,7 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (doc != null) ...[
                 _entrySection(doc.kind == 'receipt'
                     ? 'RECEIPT'
-                    : costStatementDetails(txn, docs).isNotEmpty
+                    : staffCostDetails(txn, docs).isNotEmpty
                         ? 'LINKED INVOICE (SELLING SIDE)'
                         : 'INVOICE'),
                 DetailRow('Number', doc.number),

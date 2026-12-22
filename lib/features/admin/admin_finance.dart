@@ -29,13 +29,13 @@ import '../../data/invoice_costs.dart'
         costEntryWords,
         costLineIndexOf,
         costLineIndexesOf,
-        costStatementDetails,
         enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
         perVehicleCostWords,
         saysOurPrice,
+        staffCostDetails,
         withoutOurRate;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
@@ -2113,9 +2113,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (costStatementDetails(t, docs).isNotEmpty) ...[
+                if (staffCostDetails(t, docs).isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in costStatementDetails(t, docs))
+                  for (final line in staffCostDetails(t, docs))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2136,8 +2136,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
                 DetailRow(
                     'Narration',
-                    costStatementDetails(t, docs).isNotEmpty
-                        ? costStatementDetails(t, docs).join('\n')
+                    staffCostDetails(t, docs).isNotEmpty
+                        ? staffCostDetails(t, docs).join('\n')
                         : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),

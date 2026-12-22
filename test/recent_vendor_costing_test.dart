@@ -145,7 +145,8 @@ Future<void> _shot(WidgetTester t, String name) async {
   });
 }
 
-Future<void> _pump(WidgetTester t, Widget child) async {
+Future<void> _pump(WidgetTester t, Widget child,
+    {List<InvoiceDoc> invoices = const [_invoice], FinTxn? bill}) async {
   await t.runAsync(_loadFonts);
   t.view.physicalSize = const Size(1500, 1100);
   t.view.devicePixelRatio = 1;
@@ -154,10 +155,11 @@ Future<void> _pump(WidgetTester t, Widget child) async {
     overrides: [
       staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
       finPermsProvider.overrideWithValue(_fin),
-      finTxnsProvider.overrideWith((ref) => Stream.value([_bill, _jv])),
+      finTxnsProvider
+          .overrideWith((ref) => Stream.value([bill ?? _bill, _jv])),
       partiesProvider
           .overrideWith((ref) => Stream.value(const [_vendor, _agent])),
-      invoicesProvider.overrideWith((ref) => Stream.value([_invoice])),
+      invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
       finAccountsProvider.overrideWith((ref) => Stream.value(_accounts)),
       docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
     ],
@@ -241,5 +243,58 @@ void main() {
     expect(find.text('Costs and vendors'), findsWidgets);
     expect(find.textContaining('Adeeba Shahzad'), findsWidgets);
     await _shot(t, '03-costing-from-vendor-side.png');
+  });
+
+  // The screens hold the newest 250 invoices and receipts. Of a bill whose
+  // invoice is not among them staff read what was written on it: the
+  // customer, the booking, the line with its traveller. What the vendor is
+  // given stays clean (vendor_papers_words_test.dart).
+  group('a bill whose invoice is not loaded: staff read its own words', () {
+    final old = FinTxn.fromMap(_bill.id, {
+      ..._bill.toMap(),
+      'description': '${_bill.description} — Booking MF-BKG-1 — '
+          'Customer Sample Agency',
+      'createdAt': '2026-12-22T04:20:00.000Z',
+    });
+    const recent =
+        Padding(padding: EdgeInsets.all(24), child: RecentEntriesCard());
+
+    testWidgets('in Recent entries', (t) async {
+      await _pump(t, recent, invoices: const [], bill: old);
+      expect(find.textContaining(old.description), findsOneWidget);
+    });
+
+    testWidgets('in the window of the voucher', (t) async {
+      await _pump(t, recent, invoices: const [], bill: old);
+      await t.tap(find.byKey(const ValueKey('posting-recent-view-0')));
+      await t.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('voucher-detail-dialog')),
+              matching: find.text(old.description)),
+          findsOneWidget);
+      expect(find.text('VENDOR COST — TO PAY'), findsNothing);
+    });
+
+    testWidgets('in the window of a statement entry; the row itself is what '
+        'the vendor gets', (t) async {
+      await _pump(
+          t,
+          const SizedBox(
+              height: 1000, child: StatementBody(fixedParty: _vendor)),
+          invoices: const [],
+          bill: old);
+      expect(find.textContaining('Customer Sample Agency'), findsNothing);
+      final open = find.byKey(ValueKey('statement-open-${old.refNo}'));
+      await t.ensureVisible(open);
+      await t.pumpAndSettle();
+      await t.tap(open);
+      await t.pumpAndSettle();
+      final entry = find.byKey(const ValueKey('statement-entry-dialog'));
+      expect(entry, findsOneWidget);
+      expect(find.descendant(of: entry, matching: find.text(old.description)),
+          findsOneWidget);
+      expect(find.text('VENDOR COST — TO PAY'), findsNothing);
+    });
   });
 }

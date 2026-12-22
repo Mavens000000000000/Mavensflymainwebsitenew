@@ -307,7 +307,7 @@ final _passportTail = RegExp(
     r'\b[a-z]{0,3}\d{5,}\b.*$',
     caseSensitive: false);
 
-/// The number of a row in a pasted list: "1. <name>", "2) <name>".
+/// The number of a row in a pasted list: "1. Name", "2) Name".
 final _rowNumber = RegExp(r'^\d{1,2}[.)]\s*');
 
 /// A date typed after a name is a birth or an expiry date.
@@ -352,6 +352,14 @@ List<String> passengerNamesOnLine(InvoiceItem item) {
   }
   return names;
 }
+
+/// [costStatementDetails] for the windows of our own staff. Nothing while
+/// the bill's invoice is not loaded: they then show its own text, which
+/// names the customer, the booking and the traveller.
+List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
+    linkedInvoiceOf(txn, invoices) == null
+        ? const []
+        : costStatementDetails(txn, invoices);
 
 /// The clean vendor-statement narration of a cost bill (owner,
 /// 22 Dec): vendor bill number, linked invoice number, the costed
