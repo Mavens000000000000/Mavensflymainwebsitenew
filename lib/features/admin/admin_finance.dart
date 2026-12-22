@@ -26,13 +26,16 @@ import '../../data/invoice_service_lines.dart'
         isTransportLine;
 import '../../data/invoice_costs.dart'
     show
+        costEntryWords,
         costLineIndexOf,
         costLineIndexesOf,
         costStatementDetails,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
-        perVehicleCostWords;
+        perVehicleCostWords,
+        saysOurPrice,
+        withoutOurRate;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -7601,9 +7604,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     ],
     if (invoice != null && txn.refNo != invoice.number)
       'Against invoice ${invoice.number}',
-    if (costWords.isNotEmpty &&
+    if (reversedBill != null &&
+        costWords.isNotEmpty &&
         !txn.description.contains(costWords))
-      costWords,
+      costEntryWords(reversedBill).trim(),
     if (invoice != null) ...[
       'Customer: ${invoice.customerName}',
       if (invoice.agencyName.isNotEmpty)
@@ -7619,7 +7623,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // full, passenger names and every fact as the invoice shows
       // them, never the invoice's other services. The amount is
       // the vendor COST, so no selling price or price calculation
-      // is printed here.
+      // is printed here, neither as a fact nor in the title ("@ SAR
+      // 555" on a line made from a quotation).
       if (txn.voucher == VoucherType.bill ||
           txn.refNo.contains('-COST-')) ...[
         for (final i in costLineIndexesOf(
@@ -7629,9 +7634,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
                 : costWords))
           if (i < invoice.items.length) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
-                '${invoice.items[i].title}',
+                '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
-              if (!row.startsWith('Calculation:')) '   $row',
+              if (!saysOurPrice(row)) '   ${withoutOurRate(row)}',
           ],
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine

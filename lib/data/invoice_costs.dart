@@ -232,8 +232,7 @@ String costedLineWords(InvoiceItem item) {
     return cut == part ? part : cut.replaceFirst(RegExp(r'[\s:]+$'), '');
   }
 
-  var title = item.title
-      .replaceAll(_ourRate, '')
+  var title = withoutOurRate(item.title)
       .replaceFirstMapped(_visaEntry, (m) => m[1]!);
   // A name typed together with its passport stands the same way in the
   // title: "Umrah visa · <name> - ZZ1000001".
@@ -250,6 +249,38 @@ String costedLineWords(InvoiceItem item) {
             if (!hidden(p)) open(p),
         ].join(', '),
   ].where((part) => part.isNotEmpty).join(' · ').trim();
+}
+
+/// [words] of an invoice line without the rate we sell at.
+String withoutOurRate(String words) => words.replaceAll(_ourRate, '');
+
+/// True for a fact row of an invoice line that says what WE charge:
+/// "Rate: SAR 700 per person ...", "Priced at: SAR 650 at ROE 77". "Rate
+/// basis" and "Priced" say how a service is counted, not its price.
+bool saysOurPrice(String row) => _ourPriceRow.hasMatch(row);
+
+final _ourPriceRow = RegExp(
+    r'^(calculation|rate|roe|rate of exchange|priced at|priced in [a-z]{3}'
+    r'|additional charges|discount|rupee price[^:]*):',
+    caseSensitive: false);
+
+/// What a vendor's cost entry says of itself, for its voucher: as it was
+/// written, but for the rate we sell at, which stands in the title of a
+/// quotation's line ("Line 2: Visa: Umrah visa - Adult x 2 @ SAR 555").
+/// The working of his own cost and what staff wrote after it stay.
+String costEntryWords(FinTxn txn) {
+  final words = txn.description;
+  final tags = RegExp(r' — Line \d+: ').allMatches(words);
+  if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
+  // The title ends where the working starts; in a bill from before the
+  // working was written, at the next long dash.
+  final working = costWorkingWords(txn);
+  final end = working.isEmpty
+      ? words.indexOf(' — ', tags.last.end)
+      : words.indexOf(working);
+  return end < 0
+      ? withoutOurRate(words)
+      : withoutOurRate(words.substring(0, end)) + words.substring(end);
 }
 
 /// A fact that says who a line is for.
