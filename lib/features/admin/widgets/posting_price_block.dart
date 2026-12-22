@@ -1251,7 +1251,8 @@ class PriceSums extends StatelessWidget {
 
 /// The sum behind [pkr], the rupees of [row], in the currency it was priced
 /// in: "SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77". '' for a plain
-/// amount, and for a sum that is not its own any more.
+/// amount, and for a sum that is not its own any more. It stands behind
+/// those rupees, so one in rupees does not end in them again.
 String savedSumWords(PostingRow row, HotelPricing? pricing, num pkr) {
   if (pricing == null) return '';
   final sum = hotelSum(pricing.basis, pricing.rate,
@@ -1261,7 +1262,8 @@ String savedSumWords(PostingRow row, HotelPricing? pricing, num pkr) {
   if (sum == null || (sum.amountPkr - pkr).abs() >= 0.005) return '';
   return !sum.foreign && sum.basis == HotelRateMode.total
       ? 'total for the stay'
-      : sum.wordsInCurrency;
+      : sum.wordsInCurrency.replaceFirst(
+          RegExp('${RegExp.escape(' = ${moneyPkr(pkr)}')}(?= |\$)'), '');
 }
 
 /// What the price of a stay is worked out with: its dates, picked, with the

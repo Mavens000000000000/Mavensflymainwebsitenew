@@ -262,11 +262,8 @@ class FullImportPrice {
   final String words;
 
   /// The key its reason goes by, "SAR|78".
-  String get roeKey => '$currency|${fxKeyRate(roe)}';
+  String get roeKey => PostingWorkings.key(currency, roe);
 }
-
-/// A rate as the server writes it in a key: 77, 77.5, never 77.0.
-String fxKeyRate(num r) => r == r.roundToDouble() ? '${r.round()}' : '$r';
 
 /// A name on the sheet and the account it means.
 class FullImportName {
@@ -685,6 +682,12 @@ class FullImportChanged implements Exception {
   String toString() => message;
 }
 
+/// The import broke off halfway and the server says so itself: nothing was
+/// posted, and some of the rows are stored by now.
+class FullImportStopped extends PostingFailure {
+  const FullImportStopped(super.message);
+}
+
 /// One tab of the template: its name, the headings and an example row.
 typedef FullImportTemplateTab = ({
   String name,
@@ -702,8 +705,9 @@ abstract class FullImportApi {
 
   /// Stores the rows and, with [post], posts what is ready. [digest] is
   /// the one of the check the CEO saw. Throws [FullImportChanged] when it
-  /// would no longer come to the same, and a [PostingFailure] that is
-  /// `unanswered` when it may have been done all the same.
+  /// would no longer come to the same, [FullImportStopped] when it broke off
+  /// before anything was posted, and a [PostingFailure] that is `unanswered`
+  /// when it may have been done all the same.
   Future<FullImportDone> run(FullImportFile file, FullImportChoices choices,
       {required bool post, required String digest});
 }
@@ -812,6 +816,11 @@ Exception fullImportRefusal(int status, Map<String, dynamic> map,
     return FullImportChanged(
         said.isEmpty ? 'Something changed since the check. Look again.' : said,
         FullImportCheck.fromJson(_map(map['check'])));
+  }
+  // A fault nobody foresaw is sent with its cause, in words for no clerk.
+  // Without one these are the import's own words for where it stopped.
+  if (wrote && status == 500 && said.isNotEmpty && !map.containsKey('cause')) {
+    return FullImportStopped(said);
   }
   return PostingFailure(
       switch (status) {

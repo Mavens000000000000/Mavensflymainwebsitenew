@@ -24,7 +24,8 @@ import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/file_ready_sheet.dart' show savesThroughSheet;
 import '../../core/utils/export/xlsx.dart';
 import '../../core/utils/format.dart';
-import '../../data/fx_api.dart' show FxCurrency, fxCurrenciesProvider;
+import '../../data/fx_api.dart'
+    show FxCurrency, fxCurrenciesProvider, fxRateText;
 import '../../data/posting_full_import.dart';
 import '../../data/service_posting.dart';
 import 'traveller_lists.dart' show travellerFilePickerProvider;
@@ -280,15 +281,16 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       });
       _toTop();
     } on PostingFailure catch (e) {
-      if (e.unanswered) widget.onStored();
+      // What is on the page may be stored or posted by now.
+      final later = e.unanswered || e is FullImportStopped;
+      if (later) widget.onStored();
       if (!mounted) {
         return showRootSnack('Full detail import: ${e.message}', error: true);
       }
       setState(() {
         _busy = _Busy.no;
         _unanswered = e.unanswered;
-        // What is on the page may be posted by now.
-        _stale = e.unanswered;
+        _stale = later;
         _problem = e.message;
       });
       _toTop();
@@ -1373,7 +1375,7 @@ String _pkr(num v) => _whole(moneyPkr(v));
 
 String _fx(List<FullImportFx> list, [String between = _dot]) => [
       for (final x in list)
-        _whole('${x.currency} ${money(x.amount)} at ${fxKeyRate(x.roe)}'),
+        _whole('${x.currency} ${money(x.amount)} at ${fxRateText(x.roe)}'),
     ].join(between);
 
 /// "28 rows, selling PKR 3,219,240, cost PKR 2,671,200"
@@ -1402,7 +1404,7 @@ String fullImportRates(FullImportCheck check) {
   for (final r in check.ready) {
     for (final p in [r.selling, r.cost]) {
       if (p == null || p.currency.isEmpty || p.currency == 'PKR') continue;
-      (rates[p.currency] ??= {})[fxKeyRate(p.roe)] = p.roeSource == 'daily';
+      (rates[p.currency] ??= {})[fxRateText(p.roe)] = p.roeSource == 'daily';
     }
   }
   return [

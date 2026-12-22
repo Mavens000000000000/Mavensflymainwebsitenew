@@ -186,8 +186,17 @@ void main() {
         'Only the CEO can use the Full detail import.');
     expect(said(404, const {}).message, contains('latest server'));
     expect(said(413, const {}).message, contains('too large'));
-    expect(said(500, const {'error': 'TypeError: x'}).message,
+    const fault = {'error': 'TypeError: x', 'cause': 'unknown'};
+    expect(said(500, fault).message, 'That did not work. Try again.');
+    expect(said(500, fault, wrote: true).message,
         'That did not work. Try again.');
+    expect(said(500, fault, wrote: true).unanswered, isTrue);
+    // Where the import stopped it says itself, and that nothing was posted.
+    const stopped = {'error': 'The import stopped halfway, and nothing was '
+        'posted. Import the same file again: no row comes in twice.'};
+    expect(said(500, stopped, wrote: true), isA<FullImportStopped>());
+    expect(said(500, stopped, wrote: true).message, stopped['error']);
+    expect(said(500, stopped, wrote: true).unanswered, isFalse);
     // A check writes nothing, so there it is only a mishap.
     expect(said(502, const {}).unanswered, isFalse);
     expect(said(502, const {}, wrote: true).unanswered, isTrue);

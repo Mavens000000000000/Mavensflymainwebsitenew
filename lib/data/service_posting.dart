@@ -238,8 +238,6 @@ class PostingRow {
     this.reasons = const [],
     this.missing = const [],
     this.notes = const [],
-    this.saleWords = '',
-    this.costWords = '',
     this.costBill = '',
     this.postError = '',
     this.costVendorId = '',
@@ -273,7 +271,8 @@ class PostingRow {
   /// server's words ("SAR 470 × 2 rooms × 4 nights = SAR 3,760 at 77 =
   /// PKR 289,520"). '' when there is none, or when it does not come to
   /// the row's rupees any more.
-  final String saleWords, costWords;
+  String get saleWords => pricing?.words ?? '';
+  String get costWords => costPricing?.words ?? '';
 
   /// The vendor bill the posting raised, '' for none.
   final String costBill;
@@ -466,10 +465,6 @@ class PostingRow {
         reasons: reasons,
         missing: missing,
         notes: notes,
-        // A sum is said only of the price it was worked out for: the
-        // list that is read next brings the new one.
-        saleWords: fields.isEmpty && pricedAt == null ? saleWords : '',
-        costWords: fields.isEmpty && cost == null ? costWords : '',
         costBill: cost == null ? costBill : '',
         postError: postError,
         costVendorId: cost?.vendorId ?? costVendorId,
@@ -527,8 +522,6 @@ class PostingRow {
       reasons: [for (final e in (m['reasons'] as List? ?? const [])) '$e'],
       missing: [for (final e in (m['missing'] as List? ?? const [])) '$e'],
       notes: [for (final e in (m['notes'] as List? ?? const [])) '$e'],
-      saleWords: _wordsOf(m['pricing']),
-      costWords: m['cost'] is Map ? _wordsOf(m['cost']['pricing']) : '',
       costBill: m['cost'] is Map ? '${m['cost']['bill'] ?? ''}' : '',
       postError: '${m['postError'] ?? ''}',
       costVendorId: m['cost'] is Map ? '${m['cost']['vendorId'] ?? ''}' : '',
@@ -1364,10 +1357,6 @@ PostingFx? _fxOf(Object? fx) => fx is Map
         rate: '${fx['rate']}'
       )
     : null;
-
-/// The sum of a price the server worked out, in words; '' without one.
-String _wordsOf(Object? pricing) =>
-    pricing is Map ? '${pricing['words'] ?? ''}' : '';
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 num _amt(Object? v) => (v as num?) ?? 0;

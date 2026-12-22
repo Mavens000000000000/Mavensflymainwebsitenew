@@ -10,10 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/hotel_pricing.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/visa_travel.dart';
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart' show dayOf;
+import 'package:mavensfly/features/admin/widgets/posting_price_block.dart'
+    show savedSumWords;
 
 import 'support/fake_import_server.dart';
 import 'support/test_output.dart';
@@ -494,19 +497,28 @@ void main() {
       expect(_said(t, 'Guests'), '—', reason: 'nobody wrote 0 guests');
     });
 
-    test('a price with its sum, never the rupees twice', () {
-      expect(priceWithSum(45000, ''), 'PKR 45,000');
+    test('the sum behind the rupees, never the rupees twice', () {
+      String behind(num pkr, {HotelRateMode? by, num rate = 0,
+          String currency = 'PKR', num roe = 1}) {
+        final row = PostingRow.fromJson(stay(2, 'Traveller One'));
+        return savedSumWords(row, by == null ? null : HotelPricing(
+            basis: by, rate: rate, currency: currency, roe: roe), pkr);
+      }
+
+      expect(behind(45000), '');
+      expect(behind(50000, by: HotelRateMode.perRoomNight, rate: 6250),
+          'PKR 6,250 × 2 rooms × 4 nights');
       expect(
-          priceWithSum(50000, 'PKR 6,250 × 2 rooms × 4 nights = PKR 50,000'),
-          'PKR 50,000 · PKR 6,250 × 2 rooms × 4 nights');
-      expect(
-          priceWithSum(144760, 'SAR 470 per person for the stay × 4 persons = '
-              'SAR 1,880 at 77 = PKR 144,760 (2 rooms, 4 nights)'),
-          'PKR 144,760 · SAR 470 per person for the stay × 4 persons = '
-              'SAR 1,880 at 77 (2 rooms, 4 nights)');
-      // Not a longer figure that starts with the same digits.
-      expect(priceWithSum(50, 'PKR 50 × 10 persons = PKR 500'),
-          'PKR 50 · PKR 50 × 10 persons = PKR 500');
+          behind(144760, by: HotelRateMode.perPersonStay, rate: 470,
+              currency: 'SAR', roe: 77),
+          'SAR 470 per person for the stay × 4 persons = SAR 1,880 at 77 '
+              '(2 rooms, 4 nights)');
+      expect(behind(50000, by: HotelRateMode.perPersonStay, rate: 12500),
+          'PKR 12,500 per person for the stay × 4 persons (2 rooms, 4 nights)');
+      expect(behind(50000, by: HotelRateMode.total, rate: 50000),
+          'total for the stay');
+      expect(behind(49000, by: HotelRateMode.perRoomNight, rate: 6250), '',
+          reason: 'a sum that does not come to them is not theirs');
     });
   });
 

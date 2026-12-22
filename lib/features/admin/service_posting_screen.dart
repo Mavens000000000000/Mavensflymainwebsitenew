@@ -2514,17 +2514,6 @@ class _TwoLines extends MultiChildLayoutDelegate {
   bool shouldRelayout(_TwoLines old) => old.count != count;
 }
 
-/// A price in rupees with the sum it comes from: "PKR 289,520 · SAR 470 ×
-/// 2 rooms × 4 nights = SAR 3,760 at 77". The rupees stand first, so the
-/// sum does not end in them again.
-@visibleForTesting
-String priceWithSum(num pkr, String sum) {
-  final rupees = moneyPkr(pkr);
-  if (sum.isEmpty) return rupees;
-  final again = RegExp('${RegExp.escape(' = $rupees')}(?= |\$)');
-  return '$rupees · ${sum.replaceFirst(again, '')}';
-}
-
 /// What a save in an entry's window did: the words for it ('' when the
 /// window showed them itself), and the entry as it is now, to show
 /// until the list is read again.

@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:mavensfly/core/utils/export/xlsx.dart';
 import 'package:mavensfly/core/utils/format.dart';
+import 'package:mavensfly/data/fx_api.dart' show fxRateText;
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/posting_full_import.dart';
 import 'package:mavensfly/data/service_posting.dart';
@@ -232,6 +233,9 @@ class FakeFullImportServer implements FullImportApi {
   /// before anything is.
   bool loseAnswer = false, breakRun = false;
 
+  /// It stores the rows, breaks off before it posts, and says so.
+  bool stopRun = false;
+
   /// Services whose group does not post, and why.
   Map<String, String> fails = {};
   int _invoice = 10;
@@ -330,6 +334,13 @@ class FakeFullImportServer implements FullImportApi {
             'check': now,
           }),
           wrote: true);
+    }
+    if (stopRun) {
+      _store(now, post: false);
+      throw fullImportRefusal(500, const {
+        'error': 'The import stopped halfway, and nothing was posted. Import '
+            'the same file again: no row comes in twice.',
+      }, wrote: true);
     }
     final done = _store(now, post: post);
     if (loseAnswer) {
@@ -570,19 +581,19 @@ class FakeFullImportServer implements FullImportApi {
           typed != null && today != null && typed != today;
       var reason = cells['ROE reason'] ?? '';
       if (changed && reason.isEmpty) {
-        final key = '$currency|${fxKeyRate(typed)}';
+        final key = '$currency|${fxRateText(typed)}';
         reason = '${(m['roeReasons'] as Map)[key] ?? ''}';
         final ask = reasons[key] ??= {
-          'key': key, 'currency': currency, 'roe': fxKeyRate(typed),
-          'daily': fxKeyRate(today), 'rows': 0, 'reason': reason,
+          'key': key, 'currency': currency, 'roe': fxRateText(typed),
+          'daily': fxRateText(today), 'rows': 0, 'reason': reason,
           'of': <String>{}, //
         };
         if ((ask['of'] as Set).add('$tab|$line')) {
           ask['rows'] = (ask['rows'] as int) + 1;
         }
         if (reason.length < 3) {
-          held.add('Say why the rate was changed: $currency ${fxKeyRate(typed)}, '
-              'today\'s Daily ROE is ${fxKeyRate(today)}.');
+          held.add('Say why the rate was changed: $currency ${fxRateText(typed)}, '
+              'today\'s Daily ROE is ${fxRateText(today)}.');
         }
       }
       final said = cell('basis').isEmpty && what == 'Cost'
@@ -625,7 +636,7 @@ class FakeFullImportServer implements FullImportApi {
       final qty = used == 0 ? 0 : (fx / used).round();
       final pkr = _r2(qty * unit);
       final then = currency == 'PKR' || roe == null
-          ? '' : ' at ${fxKeyRate(roe)} = PKR ${money(pkr)}';
+          ? '' : ' at ${fxRateText(roe)} = PKR ${money(pkr)}';
       return {
         'basis': mode.name, 'rate': used, 'currency': currency,
         'roe': roe ?? 0,

@@ -805,6 +805,27 @@ void main() {
       expect(p.words, contains('Import and post 28 ready'));
     });
 
+    testWidgets('one that stopped before it posted says so in the server\'s '
+        'words, and the same file goes on from there', (t) async {
+      final p = FullImportPage(t);
+      await p.open();
+      await p.choose(_december);
+      p.server.stopRun = true;
+      await p.tap('full-import-post');
+      await p.tap('full-import-yes');
+      expect(p.words, contains('The import stopped halfway, and nothing was '
+          'posted. Import the same file again: no row comes in twice.'));
+      expect(p.words, isNot(contains('may have been posted')));
+      expect(_live(t, p.key('full-import-post')), isFalse,
+          reason: 'the rows are stored by now, so it is checked again first');
+      expect(p.stored, 1, reason: 'the list behind is read again');
+      p.server.stopRun = false;
+      await p.tap('full-import-again');
+      await p.tap('full-import-post');
+      await p.tap('full-import-yes');
+      expect(p.words, contains('28 rows posted'));
+    });
+
     testWidgets('one service that could not post is named; the other stands',
         (t) async {
       final p = FullImportPage(t);
