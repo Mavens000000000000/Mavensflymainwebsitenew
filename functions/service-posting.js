@@ -1205,9 +1205,10 @@ function lineService(title) {
 }
 
 /** What tells one line of a traveller from another of the same service. */
-const MARKS = { visa: ["visaType"], ticket: ["pnr", "ticketNumber", "sector"],
+const MARKS = { ticket: ["pnr", "ticketNumber", "sector"],
   hotel: ["hotel"], umrah: ["package"], tour: ["destination"] };
-/** Those of one row; a transfer has its route, in either spelling. */
+/** Those of one row; a visa has its type, whether the word "visa" is written
+ * with it or not, and a transfer its route, in either spelling. */
 function marksOf({ service, fields }) {
   const f = fields || {};
   const route = [flat(f.pickup), flat(f.dropoff)];
@@ -1215,8 +1216,20 @@ function marksOf({ service, fields }) {
     return route[0] && route[1]
       ? [route.join(" to "), route.join(" › ")] : [];
   }
+  if (service === "visa") return [visaKind(f.visaType)].filter(Boolean);
   return (MARKS[service] || []).map((k) => flat(f[k])).filter(Boolean);
 }
+
+/** The PNRs and the ticket numbers the line [item] says are its own. */
+function numbersOn(item) {
+  const under = (label) => detailsOn(item).filter((d) => label.test(flat(d.l)))
+    .map((d) => squeezed(d.v)).filter(Boolean);
+  const [, inTitle] = /\bpnr[ :]+([a-z0-9]{5,8})\b/.exec(
+    flat((item || {}).title)) || [];
+  return { pnr: [...under(/\bpnr\b/), ...(inTitle ? [inTitle] : [])],
+    ticketNumber: under(/\bticket (no|number)\b/) };
+}
+const squeezed = (v) => flat(v).replace(/[^\p{L}\p{N}]/gu, "");
 
 /** [name] as whole words, in any script: "Ali" is not in "Alina". */
 const asWords = (name) => new RegExp(
@@ -1296,13 +1309,16 @@ function stillAsChecked(confirmed, invoice) {
  *  1. by its row-id stamp, or, when one line has it, by the very title
  *     the Posting Center gives the row or the title of the line a person
  *     said is its own (posting.lineTitle): the console's invoice editor
- *     keeps a title and drops the stamp;
+ *     keeps a title and drops the stamp. Of two trips with one title the
+ *     day on the line says whose it is;
  *  2. by a passport, then a name, that stands on exactly one line with
  *     room for it, wherever on the line (owner, 22 Dec). A visa is never
  *     on the hotel line that lists the same guests: a line that names a
  *     service holds rows of that service only. And a traveller may have
  *     another line there, a second ticket or a fee: a line found by the
- *     name must have a mark of the row ([MARKS]) or its price too.
+ *     name must have a mark of the row ([MARKS]) or its price too. A
+ *     passport on one line only of the row's own service needs none, unless
+ *     that line says it is another visa or ticket.
  * A hotel or a transport line holds one booking, whatever its quantity
  * (nights, rooms, vehicles); a line of travellers holds as many as its
  * quantity, or as it names. Two rows of one name are one traveller there,
@@ -1400,13 +1416,15 @@ function syncDecisions(rows, invoice, opts) {
    */
   const namedOn = (n) => {
     if (people[n] === undefined) {
-      const by = new Map(); // name -> how many of its passports are there
+      const by = new Map(); // name -> which of its passports are there
       for (const y of list) {
         if (whole(y) || !names(y, n) || (lineOf.get(y.id) ?? n) !== n) continue;
         const name = needleOf(y, "name") || needleOf(y, "passport");
-        by.set(name, (by.get(name) || 0) + (says(y, n, "passport") ? 1 : 0));
+        by.set(name, by.get(name) || new Set());
+        if (says(y, n, "passport")) by.get(name).add(needleOf(y, "passport"));
       }
-      people[n] = [...by.values()].reduce((sum, k) => sum + Math.max(1, k), 0);
+      people[n] = [...by.values()].reduce((sum, k) =>
+        sum + Math.max(1, k.size), 0);
     }
     return people[n];
   };
@@ -1432,12 +1450,30 @@ function syncDecisions(rows, invoice, opts) {
     if (marked || (marks.length && whole(x))) return marked;
     if (near(lineTotal(items[n]), amountOf(x)) ||
         near(cents((items[n] || {}).unitPkr), amountOf(x))) {
-      const [what, who] = flat((items[n] || {}).title).split(" — ");
-      return !marks.length || !service[n] || who !== needleOf(x, "name") ||
-        !what.replace(/\b(visas?|air|group|tickets?|tour|package)\b/g, "")
-          .trim();
+      return !marks.length || !service[n] || !titledElse(x, n);
     }
     return !marks.length && !!service[n] && !whole(x);
+  };
+  /** True for "Air ticket JED-LHE — his name": it says what else it is. */
+  const titledElse = (x, n) => {
+    const [what, who] = flat((items[n] || {}).title).split(" — ");
+    return who === needleOf(x, "name") && !!what
+      .replace(/\b(visas?|air|group|tickets?|tour|package)\b/g, "").trim();
+  };
+  // His passport on one line of the service, and on no other of it, is proof
+  // without a mark: a form need not say the visa type or the PNR as the sheet
+  // does. Not when the line itself says it is something else of his.
+  const his = (x) => {
+    const found = items.map((_, n) => n).filter((n) =>
+      service[n] === x.row.service && says(x, n, "passport"));
+    const [n] = found;
+    if (found.length !== 1 || !room(x, n) || titledElse(x, n)) return null;
+    const theirs = numbersOn(items[n]);
+    const other = Object.keys(theirs).some((k) => {
+      const own = squeezed((x.row.fields || {})[k]);
+      return own && theirs[k].length && !theirs[k].some((v) => v.includes(own));
+    });
+    return other ? null : n;
   };
   const free = () => list.filter((x) => !lineOf.has(x.id));
   // 1. The row-id stamp is proof, and so is the row's own title.
@@ -1452,13 +1488,28 @@ function syncDecisions(rows, invoice, opts) {
       .map((title) => title(x.row.fields || {}).slice(0, 200)),
     x.row.posting.lineTitle].map(flat).filter(Boolean);
   };
+  // Two trips of one traveller have one title: the day tells their lines
+  // apart, the one the row has now or had before it was moved.
+  const onDay = (x, n) => {
+    const { service: is, fields } = x.row;
+    const { label } = serviceOf(is).fields.find((f) => f.key === DAY[is]);
+    const days = is === "visa" ? travelDates(x.row) : [(fields || {})[DAY[is]]];
+    return detailsOn(items[n]).some((d) => flat(d.l) === flat(label) &&
+      !!clip(d.v, 40) && days.includes(sheetDate(d.v)));
+  };
   for (const x of free()) {
     for (const title of titlesOf(x)) {
       const hits = items.map((_, n) => n).filter((n) =>
         !on[n].length && flat((items[n] || {}).title) === title);
-      if (!lineOf.has(x.id) && hits.length === 1 &&
-          free().filter((y) => titlesOf(y).includes(title)).length === 1) {
-        claim(x, hits[0]);
+      const like = free().filter((y) => titlesOf(y).includes(title));
+      if (lineOf.has(x.id) || !hits.length) continue;
+      if (hits.length === 1 && like.length === 1) claim(x, hits[0]);
+      else {
+        const mine = hits.filter((n) => onDay(x, n));
+        if (mine.length === 1 &&
+            like.filter((y) => onDay(y, mine[0])).length === 1) {
+          claim(x, mine[0]);
+        }
       }
     }
   }
@@ -1477,8 +1528,9 @@ function syncDecisions(rows, invoice, opts) {
       const hits = items.map((_, n) => n).filter((n) => fits(x, n) &&
         says(x, n, key) && room(x, n) > 0 && sure(x, n));
       const own = hits.filter((n) => service[n] === x.row.service);
-      if (hits.length === 1) claim(x, hits[0]);
-      else if (own.length === 1) claim(x, own[0]);
+      const n = hits.length === 1 ? hits[0] : own.length === 1 ? own[0]
+        : key === "passport" ? his(x) : null;
+      if (n != null) claim(x, n);
     }
   }
 

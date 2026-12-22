@@ -125,6 +125,29 @@ console.log('\n1. the cases of the audit');
     ['a line without a quantity is for one', [ONE], [{ title: 'Umrah visa — Test Traveller One', unitPkr: 40000 }], ['amount 40000']],
     ['a passport typed "N/A" is no passport', [visa('na', 'Test Traveller Six', 'N/A'), TWO],
       [own(TWO), { title: 'Umrah visa', qty: 1, unitPkr: 45000, details: facts({ Nationality: 'China' }) }], ['manual', 'keep']],
+    // The words of the sheet and of the invoice form need not be the same (review of 22 December, money 9).
+    ['the sheet says "Umrah Visa", the form "Umrah"', [visa('v', 'Test Traveller One', 'ZZ1000001', 0, { visaType: 'Umrah Visa' })],
+      [{ title: 'Visa · Umrah · Saudi Arabia', qty: 1, unitPkr: 45000, details: listed([visa('v', 'Test Traveller One', 'ZZ1000001')]) }], ['amount 45000']],
+    ['the sheet says "Umrah", the form "Umrah visa", and there is no passport on it', [visa('v', 'Test Traveller One', '', 0)],
+      [{ title: 'Umrah visa · Saudi Arabia', qty: 1, unitPkr: 45000, details: listed([visa('v', 'Test Traveller One', '')]) }], ['amount 45000']],
+    ['"Visit" on the sheet, "Tourist" on the form: his passport stands on that one visa line', [visa('v', 'Test Traveller One', 'ZZ1000001', 0, { visaType: 'Visit' })],
+      [{ title: 'Visa · Tourist · Testland', qty: 1, unitPkr: 45000, details: listed([visa('v', 'Test Traveller One', 'ZZ1000001')]) }, stay(4, 12000, [visa('v', 'Test Traveller One', 'ZZ1000001')])], ['amount 45000']],
+    ['the same without a passport: a person looks', [visa('v', 'Test Traveller One', '', 0, { visaType: 'Visit' })],
+      [{ title: 'Visa · Tourist · Testland', qty: 1, unitPkr: 45000, details: listed([visa('v', 'Test Traveller One', '')]) }], ['manual']],
+    ['his passport on two visa lines, neither of the type of his sheet: a person looks', [visa('v', 'Test Traveller One', 'ZZ1000001', 0, { visaType: 'Visit' })],
+      ['Tourist', 'Work'].map((type) => ({ title: `Visa · ${type} · Testland`, qty: 1, unitPkr: 45000, details: listed([visa('v', 'Test Traveller One', 'ZZ1000001')]) })), ['manual']],
+    ...[['the PNR was not typed on the form', {}, 'amount 145000'], ['the PNR on the form is another one', { PNR: 'PNRBBB' }, 'manual'], ['the PNR is his, in small letters', { PNR: 'pnraaa' }, 'amount 145000'],
+      ['the form has a ticket number, the sheet has none', { 'Ticket no.': '157 0000000001' }, 'amount 145000']].map(([what, more, want]) => [`a ticket found by its passport: ${what}`,
+      [ticket('t', 'Test Traveller One', 0, { passportNumber: 'ZZ1000001', pnr: 'PNRAAA', sector: '' })],
+      [{ title: `Air ticket · Test Traveller One · Test Air · LHE › JED${more.PNR ? ` · PNR ${more.PNR.toUpperCase()}` : ''}`, qty: 1, unitPkr: 145000, details: facts({ Passenger: 'Test Traveller One', 'Passport no.': 'ZZ1000001', ...more }) }], [want]]),
+    ['a ticket whose number on the line is another one\'s', [ticket('t', 'Test Traveller One', 0, { passportNumber: 'ZZ1000001', ticketNumber: '1570000000001', sector: '' })],
+      [{ title: 'Air ticket · Test Traveller One · Test Air', qty: 1, unitPkr: 145000, details: facts({ 'Passport no.': 'ZZ1000001', 'Ticket no.': '1570000000002' }) }], ['manual']],
+    // Two trips of one passport, posted on one invoice and saved again in the invoice form.
+    ...[['both lines are there, one of them dearer now', [0, 1], ['keep', 'amount 48000']], ['the first trip was taken off', [1], ['manual', 'amount 48000']]].map(([what, left, want]) => {
+      const trip = (id, travelDate) => visa(id, 'Test Traveller One', 'ZZ1000001', 45000, { travelDate });
+      const both = [trip('jan', '2027-01-10'), trip('jun', '2027-06-10')];
+      return [`two visas of one passport for two dates: ${what}`, both, left.map((i) => ({ ...own(both[i]), unitPkr: i ? 48000 : 45000 })), want];
+    }),
     ['names in Urdu', [visa('u1', 'علی رضا', ''), visa('u2', 'سارہ خان', '')],
       [{ title: 'ویزا — سارہ خان', qty: 1, unitPkr: 45000 }, { title: 'ویزا — بلال احمد', qty: 1, unitPkr: 45000, postingRowId: 'x' }], ['manual', 'keep']],
   ]) {
