@@ -200,10 +200,28 @@ async function eligible(db, FieldValue, { services, sees }) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const listOf = (v) => (Array.isArray(v) ? v : []);
+
 /**
- * Makes [ids] the travellers of invoice [number], and frees any it held
- * before that are no longer on it. One transaction: a traveller another
- * invoice took in the meantime refuses the whole request.
+ * True when record [id], held by an invoice as [p] says, goes off it: his own
+ * line stands on it as it is [stored], before this save, or he was only held
+ * for it until now. Any other one was put there from the Traveller Register,
+ * and his line does not say which record he is. Such a one was set free at
+ * every second save, though his line stood, and billed again (22 Dec); the
+ * sync that follows the save finds him by his passport and name.
+ *
+ * A [draft] that waits for approval is not saved: the invoice that is there
+ * still bills whoever stands on it.
+ */
+function goesOff(p, id, stored, draft) {
+  const onIt = listOf((stored || {}).items).some((i) => sp.stampedFor(i, id));
+  return draft ? p.reserved === true && !onIt : p.reserved === true || onIt;
+}
+
+/**
+ * Makes [ids] the travellers of invoice [number], and frees those whose line
+ * was taken off it. One transaction: a traveller another invoice took in the
+ * meantime refuses the whole request.
  *
  * One whose name is on an invoice already ([sp.sameNameMark]) is taken only
  * when somebody said that it is a different person: his id is in
@@ -227,6 +245,7 @@ async function link(db, FieldValue, v) {
       .where("invoiceNumbers", "array-contains", number).get()]);
   const at = new Date().toISOString();
   const b2b = v.partyType === "b2b";
+  const draft = v.kind !== "invoice";
   return db.runTransaction(async (tx) => {
     const get = (from) => tx.get(from);
     const taken = [];
@@ -245,8 +264,7 @@ async function link(db, FieldValue, v) {
       if (!snap.exists) {
         taken.push({ id, name, invoice: "", reason: "no longer exists" });
       } else if (list) {
-        const other = (Array.isArray(d.posted) ? d.posted : [])
-          .find((p) => p.invoice !== number);
+        const other = listOf(d.posted).find((p) => p.invoice !== number);
         if (other) {
           taken.push({ id, name, invoice: other.invoice || other.booking || "" });
         }
@@ -265,24 +283,46 @@ async function link(db, FieldValue, v) {
       fresh.push({ id, ref, d, list, said: marked ? c : null });
     }
     if (taken.length) return { status: 409, taken };
+
+    const mine = (p) => !!p && p.via === "invoice" && p.invoice === number;
+    const keep = new Set(ids.map((i) => i.replace(/^row:/, "")));
+    const others = [...heldRows.docs.filter((h) => !keep.has(h.id)),
+      ...heldList.docs.filter((h) => !keep.has(`list:${h.id}`))];
+    const stored = others.length
+      ? await invoiceByNumber(db, number, get) : null;
+    /** Those of [docs] that go off the invoice, as they are now. */
+    const leaving = async (docs, goes) => {
+      const some = docs.filter((h) => goes(h.id, h.data() || {}));
+      const now = await Promise.all(some.map((h) => tx.get(h.ref)));
+      return some.map((h, n) => ({ ref: h.ref, d: now[n].data() || {} }))
+        .filter(({ ref, d }) => goes(ref.id, d));
+    };
+    const off = await leaving(heldRows.docs, (id, { posting: p }) =>
+      !keep.has(id) && mine(p) && goesOff(p, id, stored, draft));
+    // Only the travellers of a saved list that were picked here say so
+    // (`via`), and no sync looks after them.
+    const offList = await leaving(heldList.docs, (id, { posted }) => {
+      const p = listOf(posted).find(mine);
+      return !keep.has(`list:${id}`) && !!p &&
+        (!draft || goesOff(p, `list:${id}`, stored, draft));
+    });
     for (const { id, ref, d, list, said } of fresh) {
       if (list) {
-        const posted = (Array.isArray(d.posted) ? d.posted : [])
-          .filter((p) => p.invoice !== number);
+        const posted = listOf(d.posted).filter((p) => p.invoice !== number);
         posted.push({ booking: "", componentId: "",
           service: text(v.service, 40), invoice: number, via: "invoice",
-          reserved: v.kind !== "invoice", by: v.by, at });
+          reserved: draft, by: v.by, at });
         tx.update(ref, { posted, invoiceLinked: true,
           invoiceNumbers: FieldValue.arrayUnion(number) });
         continue;
       }
       const old = d.posting && d.posting.invoice === number ? d.posting : null;
       const posting = { invoice: number, via: "invoice",
-        reserved: v.kind !== "invoice", account: b2b ? "agent" : "customer",
+        reserved: draft, account: b2b ? "agent" : "customer",
         ref: "", amountPkr: Number((v.amounts || {})[id]) || 0,
         by: v.by, byName: v.byName || v.by,
         // A reservation that becomes the invoice's own starts afresh.
-        at: old && (!old.reserved || v.kind !== "invoice") ? old.at : at,
+        at: old && (!old.reserved || draft) ? old.at : at,
         prevAgentId: old ? old.prevAgentId || "" : d.agentId || "",
         prevAgentName: old ? old.prevAgentName || "" : d.agentName || "" };
       tx.update(ref, { posting,
@@ -296,20 +336,12 @@ async function link(db, FieldValue, v) {
             customer: FieldValue.delete() }
           : { customer: text(v.customerName) }) });
     }
-    const keep = new Set(ids.map((i) => i.replace(/^row:/, "")));
-    for (const h of heldRows.docs) {
-      if (keep.has(h.id)) continue;
-      const p = (h.data() || {}).posting || {};
-      if (p.via === "invoice") {
-        tx.update(h.ref, freeRow(FieldValue, p, "Taken off the invoice"));
-      }
+    for (const { ref, d } of off) {
+      tx.update(ref, freeRow(FieldValue, d.posting, "Taken off the invoice"));
     }
-    for (const h of heldList.docs) {
-      if (keep.has(`list:${h.id}`)) continue;
-      const posted = (Array.isArray((h.data() || {}).posted)
-        ? h.data().posted : [])
-        .filter((p) => !(p.via === "invoice" && p.invoice === number));
-      tx.update(h.ref, { posted,
+    for (const { ref, d } of offList) {
+      const posted = listOf(d.posted).filter((p) => !mine(p));
+      tx.update(ref, { posted,
         invoiceLinked: posted.some((p) => p.via === "invoice"),
         invoiceNumbers: FieldValue.arrayRemove(number) });
     }

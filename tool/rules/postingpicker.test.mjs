@@ -9,7 +9,10 @@
  *  2. nothing takes him without the answer "a different person", and the
  *     refusal says why;
  *  3. with the answer he is taken, and who gave it stays with him;
- *  4. nobody is asked who need not be.
+ *  4. nobody is asked who need not be;
+ *  5. an invoice that is saved again (money 4): it lets go of a traveller only
+ *     when his own line was on it. One from the Traveller Register came free at
+ *     every second save, though his line stood, and could be billed again.
  *
  * Everything goes through the real routes, but for the answer itself: the
  * route that takes it is asked for in the contract, and the module is called
@@ -167,11 +170,93 @@ for (const [what, change] of [['the invoice is cancelled', { status: 'cancelled'
   const [him] = buildRegister({ rows: [marked], invoices: new Map() });
   check('the register does not say it when it knows that the invoice is gone', him.linkCheck === '' && him.status === 'Imported', him);
   const [believed] = buildRegister({ rows: [marked] });
-  check('and believes the mark when nobody looked', believed.linkCheck.startsWith(`Same name as ${ONE} on invoice ${FIRST}, and another traveller `
+  check('and believes the mark when nobody looked', String(believed.linkCheck).startsWith(`Same name as ${ONE} on invoice ${FIRST}, and another traveller `
     + 'or row has that name too, with no passport number to tell them apart. Add only a different person'), believed.linkCheck);
   const posted = { ...marked, linkCheck: null, posting: { invoice: SECOND } };
   const [both] = buildRegister({ rows: [marked, posted] });
   check('with another entry of his posted he is Posted, and still asked about', both.status === 'Posted' && both.linkInvoice === FIRST, both);
+}
+
+console.log('\n5. the same invoice, saved again');
+{
+  const [THREE, NINE] = ['Test Traveller Three', 'MF-INV-20261222-0909'];
+  const visa = (name, passport, extra = {}) => ({ service: 'visa', state: 'imported', line: 2, key: `${passport}|umrah`, source: 'visas.xlsx',
+    agentId: 'AG1', agentName: 'Test Agent One', posting: null, cost: null, fields: { name, passportNumber: passport, visaType: 'Umrah',
+      travelDate: '', returnDate: '', salePkr: 45000 }, ...extra });
+  const visaLine = (name, passport, rowId = '') => ({ title: `Visa · ${name} · Passport ${passport}`, qty: 1, unitPkr: 45000,
+    details: [{ l: 'Traveller', v: name }, { l: 'Passport no.', v: passport }], ...(rowId ? { rowId } : {}) });
+  const picked = visaLine(ONE, 'ZZ1000001', 'row:a'), typed = visaLine(TWO, 'ZZ1000002'), third = visaLine(THREE, 'ZZ1000003', 'row:c');
+  /** One invoice with both buttons: One from "Imported travellers", Two from the Traveller Register. */
+  const both = async () => {
+    const w = await world({ a: visa(ONE, 'ZZ1000001'), b: visa(TWO, 'ZZ1000002'), c: visa(THREE, 'ZZ1000003') });
+    await w.picked(NINE, [picked, typed]);
+    await w.call(SALES, '/admin/travellers/post-use', { invoice: NINE, service: 'Visa', accountName: 'Test Agent One', accountType: 'agent',
+      travellers: [{ name: TWO, passportNumber: 'ZZ1000002' }] });
+    return { ...w, on: () => ['a', 'b', 'c'].map((id) => (w.row(id).posting || {}).invoice === NINE),
+      draft: (items) => w.call(SALES, '/admin/posting/link-invoice', { number: NINE, kind: 'draft', partyType: 'b2b', agentId: 'AG1',
+        agentName: 'Test Agent One', customerName: 'Test Agent One', service: 'Visa', ids: items.filter((i) => i.rowId).map((i) => i.rowId) }) };
+  };
+  const is = (w, ...want) => JSON.stringify(w.on()) === JSON.stringify(want);
+  {
+    const w = await both();
+    check('both are on it', is(w, true, true, false), w.on());
+    await w.picked(NINE, [picked, typed]);
+    check('a note is added and it is saved again: both still are', is(w, true, true, false) && !(w.row('b').reversals || []).length, [w.on(), w.row('b').reversals]);
+    const free = (await w.call(SALES, '/admin/posting/eligible')).body.travellers.map((t) => t.name);
+    check('the one from the register is not offered as free', !free.includes(TWO), free);
+    const r = await w.call(ACCOUNTS, '/admin/posting/post', { ids: ['b'], agentId: 'AG1', rates: { b: 45000 } });
+    check('and cannot be posted a second time', !(r.body.postings || []).length && w.owed() === 90000, [r.body, w.owed()]);
+    w.close();
+  }
+  {
+    const w = await both();
+    await w.picked(NINE, [typed]);
+    check('the line of the picked one is taken off: he is free, and the other stays', is(w, false, true, false)
+      && w.row('a').reversals[0].reason === 'Taken off the invoice' && w.row('a').agentId === 'AG1', [w.on(), w.row('a')]);
+    await w.picked(NINE, [typed, third]);
+    check('another one is picked into it: he is on it, and nobody else goes', is(w, false, true, true), w.on());
+    w.close();
+  }
+  {
+    const w = await both();
+    await w.picked(NINE, [picked]);
+    check('the line of the one from the register is taken off: the sync after the save sets him free', is(w, true, false, false)
+      && (w.row('b').reversals || []).length === 1, [w.on(), w.row('b').reversals]);
+    w.close();
+  }
+  {
+    // The link goes first and the save second: here the save never came.
+    const w = await both();
+    await w.call(SALES, '/admin/posting/link-invoice', { number: NINE, kind: 'invoice', partyType: 'b2b', agentId: 'AG1', agentName: 'Test Agent One',
+      customerName: 'Test Agent One', service: 'Visa', ids: ['row:a', 'row:c'], amounts: {} });
+    await w.picked(NINE, [picked, typed]);
+    check('one whose line was never saved is set free by the next save', is(w, true, true, false), w.on());
+    w.close();
+  }
+  {
+    // A discount that waits for approval: the invoice that is there still bills them.
+    const w = await both();
+    await w.draft([third]);
+    check('a change that waits for approval lets nobody go who stands on the invoice', is(w, true, true, true) && w.row('c').posting.reserved, w.on());
+    await w.draft([picked]);
+    check('one who was only held for that change goes when he is taken off it', is(w, true, true, false), w.on());
+    await w.draft([third]);
+    await w.picked(NINE, [third]);
+    check('once it is approved and saved, those who are off it are free', is(w, false, false, true) && !w.row('c').posting.reserved, w.on());
+    w.close();
+  }
+  {
+    const w = await world({});
+    w.put('accountTravellers/t1', { name: ONE, passportNumber: 'ZZ1000001', accountId: 'AG1', invoiceLinked: true, invoiceNumbers: [NINE],
+      posted: [{ booking: '', componentId: '', service: 'Visa', invoice: NINE, by: SALES, at: new Date().toISOString() }] });
+    w.put('accountTravellers/t2', { name: TWO, passportNumber: 'ZZ1000002', accountId: 'AG1', invoiceLinked: true, invoiceNumbers: [NINE],
+      posted: [{ booking: '', componentId: '', service: 'Visa', invoice: NINE, via: 'invoice', by: SALES, at: new Date().toISOString() }] });
+    const was = JSON.stringify(w.get('accountTravellers/t1'));
+    await w.picked(NINE, []);
+    check('a saved traveller from the register keeps his link too, and one who was picked goes', JSON.stringify(w.get('accountTravellers/t1')) === was
+      && !w.get('accountTravellers/t2').posted.length && !w.get('accountTravellers/t2').invoiceNumbers.length, [w.get('accountTravellers/t1'), w.get('accountTravellers/t2')]);
+    w.close();
+  }
 }
 
 console.log(`\npostingpicker: ${pass} passed, ${fail} failed`);
