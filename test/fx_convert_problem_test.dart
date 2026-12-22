@@ -50,4 +50,31 @@ void main() {
     expect(pkr.text.replaceAll(',', ''), '53900');
     expect(price, (currency: 'SAR', amount: '700', rate: '77'));
   });
+
+  testWidgets('in a form that centres what is narrow, the boxes of a price '
+      'start where the other boxes start', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [fxApiProvider.overrideWithValue(const _NoRate())],
+      child: MaterialApp(
+          home: Scaffold(
+              body: Column(children: [
+        const TextField(key: ValueKey('above')),
+        FxConvert(
+            what: 'Selling',
+            pkr: TextEditingController(),
+            kind: 'airTicket',
+            rateB2b: false,
+            onChanged: (_) {}),
+      ]))),
+    ));
+    await t.pumpAndSettle();
+    double left(Finder f) => t.getTopLeft(f).dx;
+    final edge = left(find.byKey(const ValueKey('above')));
+    expect(left(find.byKey(const ValueKey('price-from-rates-Selling'))), edge);
+    expect(left(find.byKey(const ValueKey('price-basis-Selling'))), edge);
+    expect(left(find.byType(FxConvert)), edge);
+  });
 }
