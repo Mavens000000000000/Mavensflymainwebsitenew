@@ -2033,11 +2033,20 @@ class _VoucherDetailDialog extends ConsumerWidget {
       );
     });
 
+    // On a phone the reference stands on its own line, so it is never
+    // broken mid-token ("MF-IN / V-2026…") beside the voucher type.
+    final narrow = MediaQuery.sizeOf(context).width < 560;
     final heading = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
+          if (narrow) ...[
+            Text(t.voucher.label, style: AppType.h2Page()),
+            Text(t.refNo,
+                key: const ValueKey('voucher-detail-ref'),
+                style: AppType.h3().copyWith(fontSize: 15)),
+          ] else
+            Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
           Text(
               '${d.format(t.date)}'
               '${party == null ? '' : '  ·  ${party.name}'}'
@@ -2060,7 +2069,6 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // On a phone the two tags beside the heading squeezed it to a
     // sliver that wrapped letter by letter down the whole screen and
     // pushed the buttons off the bottom: there the tags sit under it.
-    final narrow = MediaQuery.sizeOf(context).width < 560;
     return AlertDialog(
       key: const ValueKey('voucher-detail-dialog'),
       title: narrow
