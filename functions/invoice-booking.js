@@ -11,8 +11,8 @@
 
 const { isDeepStrictEqual } = require("util");
 const { count } = require("./read-meter");
-const { stayOfItem, kindOfLine, planInvoiceStays, syncInvoiceStays, rollUpDates } =
-  require("./invoice-stays.js");
+const { stayOfItem, kindOfLine, workedOn, planInvoiceStays, syncInvoiceStays,
+  rollUpDates } = require("./invoice-stays.js");
 
 const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
   visas: "visa", transport: "transport", tours: "tour" };
@@ -214,6 +214,18 @@ const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const BY = "automatic check";
 /** What the check below remembers of a database until the process stops. */
 const memory = new WeakMap();
+const linked = (doc) => !!doc && isMap(doc.data().invoiceStays);
+
+/**
+ * Whether nobody has saved an invoice's own copy or worked on a service of
+ * it. A check-in mark moves no `updatedAt`, so the services are looked at
+ * as well; the program's own cancel of a stay is nobody's work.
+ */
+const untouched = (b) => text(b.updatedAt, 40) === text(b.createdAt, 40) &&
+  !(Array.isArray(b.components) ? b.components : []).filter(isMap).some((c) => {
+    const link = (isMap(b.invoiceStays) ? b.invoiceStays : {})[c.id] || {};
+    return workedOn(b, link.by === "sync" ? { ...c, status: link.prev } : c, link);
+  });
 
 /**
  * Every recent invoice that has no booking yet gets one, and a booking this
@@ -265,23 +277,33 @@ async function runInvoiceBookingSweep(db, { limit = 500, log, now = new Date() }
     const mine = on.get(r.inv.number) || [];
     const staff = mine.find((d) => d.data().fromInvoice !== true);
     const copy = mine.find((d) => d.data().fromInvoice === true);
-    // A booking made from an invoice that a staff-made booking also names
-    // is a second copy of one sale: the untouched copy goes.
-    if (staff && copy && text(copy.data().updatedAt, 40) === text(copy.data().createdAt, 40)) {
-      await copy.ref.delete();
-      if (log) log.info("duplicate invoice booking removed", { id: copy.id, kept: staff.id });
-    }
+    const sync = () => syncInvoiceStays(db, { id: r.id, by: BY, now });
     const booking = staff || copy;
     if (!booking) {
-      if (live(r) && (await syncInvoiceStays(db, { id: r.id, by: BY, now })).created) made += 1;
+      if (live(r) && (await sync()).created) made += 1;
       return;
     }
     const b = booking.data();
-    if (!isMap(b.invoiceStays) || ["cancelled", "completed"].includes(b.stage)) return;
-    const plan = planInvoiceStays({ booking: b, invoice: r.inv, number: r.inv.number,
-      doc: r.id, mode: live(r) ? "live" : "cancelled" });
-    if (plan.changed &&
-        (await syncInvoiceStays(db, { id: r.id, by: BY, now })).changed) caught += 1;
+    const behind = () => linked(booking) && !["cancelled", "completed"].includes(b.stage) &&
+      planInvoiceStays({ booking: b, invoice: r.inv, number: r.inv.number,
+        doc: r.id, mode: live(r) ? "live" : "cancelled" }).changed;
+    // A booking of the staff that names the invoice of a copy is the same
+    // sale: the copy's stays go to it first.
+    let at = booking.id;
+    if ((staff && linked(copy) && !linked(staff)) || behind()) {
+      const s = await sync();
+      at = s.number;
+      if (s.changed) caught += 1;
+    }
+    // Then the copy goes, unless somebody has worked on it since.
+    if (!staff || !copy || at !== staff.id || !untouched(copy.data())) return;
+    const gone = await db.runTransaction(async (tx) => {
+      const s = await tx.get(copy.ref);
+      if (!s.exists || !untouched(s.data())) return false;
+      tx.delete(copy.ref);
+      return true;
+    });
+    if (gone && log) log.info("duplicate invoice booking removed", { id: copy.id, kept: staff.id });
   };
   for (const r of rows) {
     if (done.has(r.id) || times.get(r.inv.number) > 1) continue;

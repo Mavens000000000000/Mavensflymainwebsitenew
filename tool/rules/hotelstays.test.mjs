@@ -759,6 +759,59 @@ test('a booking from before this build is left to its next save or to the repair
   assert.equal(w.text('confirmedBookings'), before);
 });
 
+test('a booking the desk has closed is left alone, and costs the check nothing', async () => {
+  const w = world({ i1: invoice(N, [hotelLine()]) });
+  await count(w, { number: N });
+  w.at(`confirmedBookings/${B}`).stage = 'completed';
+  w.at('invoices/i1').items = [hotelLine({ to: '2027-01-20' })];
+  const before = w.text(); w.reset();
+  assert.equal((await ib.runInvoiceBookingSweep(w.db, { now: NOW })).caught, 0);
+  assert.deepEqual([w.text() === before, w.meter.reads], [true, 2], 'the invoice and its booking, nothing more');
+});
+
+test('a booking of the desk names the invoice later: its stays go there first, then the copy goes', async () => {
+  for (const [name, change, want] of [
+    ['nobody touched the copy', () => {}, { copy: false, staff: ['inv1'] }],
+    // A mark on the board does not move the booking's saved time.
+    ['a guest was checked in on it', (b) => { b.ops = { inv1: { status: 'checkedIn', day: '2027-01-10' } }; }, { copy: true, staff: ['inv1'] }],
+    ['somebody has saved it', (b) => { b.updatedAt = '2026-12-21T10:00:00.000Z'; }, { copy: true, staff: ['inv1'] }],
+    ['the desk has closed its own booking', (_, s) => { s.stage = 'cancelled'; }, { copy: false, staff: [] }]]) {
+    const w = world({ i1: invoice(N, [hotelLine()]) });
+    await count(w, { number: N });
+    w.put('confirmedBookings/MF-BKG-S', { ...made(), number: 'MF-BKG-S', invoiceNumber: N });
+    change(w.at(`confirmedBookings/${B}`), w.at('confirmedBookings/MF-BKG-S'));
+    const run = (at) => ib.runInvoiceBookingSweep(w.db, { now: new Date(at) });
+    await run('2026-12-22T05:00:00.000Z');
+    const copy = w.at(`confirmedBookings/${B}`);
+    assert.equal(!!copy, want.copy, name);
+    assert.deepEqual(standing(w.at('confirmedBookings/MF-BKG-S')).map((c) => c.id), want.staff, name);
+    if (/checked in/.test(name)) {
+      assert.deepEqual([copy.ops.inv1.status, copy.invoiceStays.inv1.gone, copy.invoiceStays.inv1.kept], ['checkedIn', 'moved', 'desk'],
+        'the mark is kept, and the desk is told');
+    }
+    if (/saved/.test(name)) assert.equal(standing(copy).length, 0, 'the stay is on the board once');
+    const before = w.text();
+    await run('2026-12-23T05:00:00.000Z');
+    assert.equal(w.text(), before, `${name}: the next day there is nothing to do`);
+  }
+  // Its stays had already gone to the desk's booking with a save: the copy goes with the next check.
+  const w = world({ i1: invoice(N, [hotelLine()]) });
+  await count(w, { number: N });
+  w.put('confirmedBookings/MF-BKG-S', { ...made(), number: 'MF-BKG-S', invoiceNumber: N });
+  await count(w, { number: N });
+  assert.equal(w.at(`confirmedBookings/${B}`).components[0].status, 'cancelled');
+  await ib.runInvoiceBookingSweep(w.db, { now: NOW });
+  assert.equal(w.at(`confirmedBookings/${B}`), undefined, 'the program’s own cancel is nobody’s work');
+  // No machine knows whose sale this is: the stay stays where it is.
+  const x = world({ i1: invoice(N, [hotelLine()]), i2: invoice('MF-INV-OTHER', [visaLine()]) });
+  await count(x, { number: N });
+  x.at('invoices/i1').bookingNumber = 'MF-BKG-X';
+  x.put('confirmedBookings/MF-BKG-X', { ...made(), number: 'MF-BKG-X', invoiceNumber: 'MF-INV-OTHER' });
+  x.put('confirmedBookings/MF-BKG-S', { ...made(), number: 'MF-BKG-S', invoiceNumber: N });
+  await ib.runInvoiceBookingSweep(x.db, { now: NOW });
+  assert.equal(standing(x.at(`confirmedBookings/${B}`)).length, 1);
+});
+
 test('two live invoices with one number: the check touches neither, and asks nothing about them', async () => {
   const w = world({ i1: invoice(N, [hotelLine()]), i2: invoice(N, [hotelLine({ hotel: 'Sample Inn' })]) });
   w.reset();
