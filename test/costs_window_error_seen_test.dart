@@ -83,7 +83,14 @@ final _invoice = InvoiceDoc(
   ],
 );
 
-final _writer = FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo);
+/// The writer of a desk whose list is up to date (release 23: the writer
+/// reads the ledger before it posts).
+FirestoreInvoiceCostWriter _writer(MemStore store) =>
+    FirestoreInvoiceCostWriter(
+      FirebaseFirestore.instance,
+      _ceo,
+      ledger: () => _txns(store),
+    );
 
 List<FinTxn> _txns(MemStore store) => [
   for (final e in store.col('finTxns'))
@@ -140,7 +147,7 @@ Future<void> _open(WidgetTester t, MemStore store, Size screen) async {
         ),
         finTxnsProvider.overrideWith((ref) => _ledger(store)),
         partiesProvider.overrideWith((ref) => Stream.value(const [_vendor])),
-        invoiceCostWriterProvider.overrideWithValue(_writer),
+        invoiceCostWriterProvider.overrideWithValue(_writer(store)),
         costBooksProvider.overrideWithValue(() async => const Books()),
       ],
       child: MaterialApp(
