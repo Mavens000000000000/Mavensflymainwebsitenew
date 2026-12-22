@@ -631,6 +631,25 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   w.close();
 }
 {
+  // The CEO's sheet has the confirmation numbers the team's has not, and still the names from before the team corrected them.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1), theirs(2)]);
+  const one = ids['Test Guest 1'], two = ids['Test Guest 2'];
+  await w.accounts('update', { id: one, fields: { name: 'Test Guest One' } });
+  const before = w.row(one), sheet = [hotels(stay(1, { 'Confirmation number': 'HCN00001' }), stay(2, { 'Confirmation number': 'HCN00002' }))];
+  const r = await w.press(sheet), [old, fuller] = r.seen.tabs[0].rows;
+  check('a sheet that says more, under the name from before the correction, makes no second row either', old.status === 'error'
+    && same(old.why, ['Imported earlier and corrected since: guest name Test Guest One. Write the same here, or delete that row if it is another booking.'])
+    && fuller.status === 'ready' && fuller.id === two && w.docs('postingRows').length === 2 && same(w.row(one), before) && r.postings[0].rows === 1 && !booksOff(w), [old, fuller]);
+  const { invoice } = w.row(two).posting;
+  const edited = await w.accounts('edit-posted', { id: two, fields: { name: 'Test Guest Two', confirmationNumber: 'HCN00022' } });
+  const again = (await w.look(sheet)).tabs[0].rows[1], poorer = (await w.look([hotels(stay(2))])).tabs[0].rows[0];
+  check('nor when it is on an invoice by then, and corrected there: the same sheet and the team\'s own are known by what they said', edited.status === 200 && [again, poorer].every((x) => x.status === 'posted')
+    && same(again.why, [`Already imported, corrected since (confirmation number HCN00022 and guest name Test Guest Two) and posted (${invoice}).`])
+    && same(poorer.why, [`Already imported, corrected since (confirmation number HCN00022 and guest name Test Guest Two) and posted (${invoice}).`]), [edited.body, again, poorer]);
+  w.close();
+}
+{
   // A passport number the team typed wrong and corrected: it belongs to somebody else.
   for (const marked of [true, false]) {
     const w = await world();
