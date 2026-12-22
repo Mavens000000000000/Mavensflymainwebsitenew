@@ -332,9 +332,11 @@ const billStatus = (t, allocated, reversed = false) =>
  * statement. Both sides are tested against one table,
  * tool/rules/fixtures/costed-line-words.json: change the two together.
  */
-const PRIVATE_LABEL = /passport|national|birth|expiry|gender|dob|cnic/i;
+const PRIVATE_LABEL = /passport|national|birth|expiry|gender|\bsex\b|dob|cnic/i;
 const PRIVATE_PART = /^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b|(?:fe)?male$)/i;
 const PASSPORT_LIKE = /^[a-z]{1,3}\d{5,}$/i;
+// "Male" is a city too, and "Passport renewal" a service.
+const CITY_OR_SERVICE = /^(?:(?:fe)?male$|(?:passport|cnic|nationality|gender) [a-z])/i;
 // The Posting Center's visa entry when its facts are gone: "Visa: name,
 // passport, nationality, expiry".
 const VISA_ENTRY = /^(Visa: [^,·]+), [a-z]{0,3}[ \-]?\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b/i;
@@ -437,19 +439,32 @@ function costedWords(item) {
   const values = (wanted) => new Set(factsOf(item).filter(([l]) => wanted(l))
     .map(([, v]) => v.trim().toLowerCase()).filter(Boolean));
   const known = values((l) => PRIVATE_LABEL.test(l));
-  const open = values((l) => !PRIVATE_LABEL.test(l) && !PERSON_LABEL.test(l));
+  let title = String((item || {}).title || "").replace(OUR_RATE, "")
+    .replace(VISA_ENTRY, "$1");
+  // What the line says openly: its other facts, and the title's first
+  // words, the service itself. "Details" only repeats the title.
+  const open = values((l) => !PRIVATE_LABEL.test(l) && !PERSON_LABEL.test(l)
+    && !/^\s*details\s*$/i.test(l));
+  const first = (words) => words.split(/ · |, /)[0].trim().toLowerCase();
+  for (const words of [...open]) open.add(first(words));
+  if (!ONLY_FACTS.test(first(title))) open.add(first(title));
   // "Name · Passport X · Male · DOB ... · Pakistani", a row picked from the
   // register, is the whole title of a billed traveller: what follows the
   // name is private too, unless another fact of the line says the same.
   const behind = new Set(personRows(item)
     .flatMap((row) => row.split(" · ").slice(1))
     .map((p) => p.trim().toLowerCase()).filter((p) => !open.has(p)));
-  // With its facts gone a nationality is told by its place: beside a
-  // passport or after one. "Saudi" may be the visa's country elsewhere.
+  // The city of a hotel and the name of a service stay when the line says
+  // them openly and no number or date is in them.
   const secret = (part) => {
     const t = part.trim().toLowerCase();
-    return known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
+    const stays = CITY_OR_SERVICE.test(t) && open.has(first(t))
+      && !/\d{3}/.test(t) && !TAIL.test(t);
+    return known.has(t) || PASSPORT_LIKE.test(t)
+      || (PRIVATE_PART.test(t) && !stays);
   };
+  // With its facts gone a nationality is told by its place: beside a
+  // passport or after one. "Saudi" may be the visa's country elsewhere.
   const nation = (part) => {
     const t = part.trim().toLowerCase();
     return NATIONALITY.test(t) && !open.has(t);
@@ -464,8 +479,6 @@ function costedWords(item) {
     const left = (s) => s.split("(").length - s.split(")").length;
     return left(now) > left(was) ? `${now})` : now;
   };
-  let title = String((item || {}).title || "").replace(OUR_RATE, "")
-    .replace(VISA_ENTRY, "$1");
   // What was typed with a name stands the same way in the title.
   for (const typed of typedNames(item)) {
     const name = nameIn(typed);
