@@ -193,7 +193,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
-  String _query = '';
   String _agentFilter = '';
   PostingBoard? _board;
   String? _error;
@@ -212,6 +211,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
   int _accountsCount = 0;
   final _picked = <String>{};
   final _search = FocusNode();
+  // One text for the search box here and in the full-screen list, so
+  // what filters the rows always stands in the box.
+  final _searchText = TextEditingController();
+  String get _query => _searchText.text;
   final _agent = TextEditingController();
   String _agentId = '';
 
@@ -253,6 +256,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _search.dispose();
+    _searchText.dispose();
     _agent.dispose();
     super.dispose();
   }
@@ -770,7 +774,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         width: 420,
                         child: TextFormField(
                           key: const ValueKey('posting-full-search'),
-                          initialValue: _query,
+                          controller: _searchText,
                           decoration: InputDecoration(
                               filled: true,
                               prefixIcon:
@@ -781,10 +785,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
                                   borderRadius: BorderRadius.circular(14)),
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 16)),
-                          onChanged: (v) {
-                            _query = v;
-                            refresh();
-                          },
+                          // The list under this page follows when it
+                          // is closed, not at every letter.
+                          onChanged: (_) => setLocal(() {}),
                         ),
                       ),
                       Container(
@@ -1155,6 +1158,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
               width: 560,
               child: TextField(
                 key: const ValueKey('posting-search'),
+                controller: _searchText,
                 focusNode: _search,
                 decoration: InputDecoration(
                     filled: true,
@@ -1165,7 +1169,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         borderRadius: BorderRadius.circular(14)),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 16)),
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: (_) => setState(() {}),
               ),
             ),
             SizedBox(

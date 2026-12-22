@@ -27,6 +27,8 @@ import 'package:mavensfly/features/admin/traveller_lists.dart'
 import 'package:mavensfly/features/admin/widgets/profit_gate.dart';
 import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
 
+import 'support/test_output.dart';
+
 PostingRow _row(String id, String name, {String agent = ''}) => PostingRow(
       id: id,
       missing: const [],
@@ -81,12 +83,12 @@ class _Api implements ServicePostingApi {
         ],
         agents: const [
           PostingAgent('AG1', 'Al Noor Travels'),
-          PostingAgent('AG2', 'Gill Travel'),
+          PostingAgent('AG2', 'Test Agent Two'),
         ],
         customers: const [PostingAgent('CU1', 'Walk-in Customer')],
-        vendors: const [PostingAgent('VN1', 'kashif MTTL')],
+        vendors: const [PostingAgent('VN1', 'Test Vendor One')],
         batches: const [
-          PostingBatch('group.xlsx', 'Nida', '2026-12-12T08:00:00Z', 3, 3, 0, 0)
+          PostingBatch('group.xlsx', 'Test Clerk', '2026-12-12T08:00:00Z', 3, 3, 0, 0)
         ],
         services: const ['visa', 'ticket', 'hotel', 'transport'],
         canImport: true,
@@ -138,19 +140,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  for (final root in [
-    '${Platform.environment['HOME']}/flutter-sdk/flutter',
-    '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter',
-  ]) {
-    final f = File(
-        '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-    if (f.existsSync()) {
-      final icons = FontLoader('MaterialIcons')
-        ..addFont(f.readAsBytes().then((b) => ByteData.view(b.buffer)));
-      await icons.load();
-      break;
-    }
-  }
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -160,8 +150,8 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots').createSync(recursive: true);
-    File('../screenshots/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
+    testOutputFile('sheet-import-restore/$name')
+        .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
 
@@ -247,7 +237,7 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const ValueKey('posting-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Gill Travel').last);
+    await t.tap(find.text('Test Agent Two').last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-allocate')));
     await t.pumpAndSettle();
@@ -276,7 +266,7 @@ void main() {
     expect(find.textContaining('2 selected'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-full-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Gill Travel').last);
+    await t.tap(find.text('Test Agent Two').last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('posting-full-allocate')));
     await t.pumpAndSettle();
@@ -298,6 +288,54 @@ void main() {
     expect(api.calls, contains('import dry=true'));
   });
 
+  testWidgets('what is typed in the search of the full-screen list stands in '
+      'the search box when it is closed', (t) async {
+    t.view.physicalSize = const Size(1366, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [servicePostingApiProvider.overrideWithValue(_Api())],
+      child: MaterialApp(
+        theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+        home: const Scaffold(body: ServicePostingScreen(embedded: true)),
+      ),
+    ));
+    await t.pumpAndSettle();
+    Finder box(String key) => find.byKey(ValueKey(key));
+    String typed(String key) => t
+        .widget<EditableText>(find.descendant(
+            of: box(key), matching: find.byType(EditableText)))
+        .controller
+        .text;
+    await t.tap(box('posting-view-more'));
+    await t.pumpAndSettle();
+    await t.enterText(box('posting-full-search'), 'Sara');
+    await t.pumpAndSettle();
+    // The page follows each letter; the list under it waits.
+    Finder page(String text) => find.descendant(
+        of: find.ancestor(
+            of: box('posting-full-page'), matching: find.byType(Dialog)),
+        matching: find.text(text));
+    expect(page('Sara Raza'), findsOneWidget);
+    expect(page('Bilal Khan'), findsNothing);
+    expect(find.text('Bilal Khan'), findsOneWidget);
+    await t.tap(box('posting-full-close'));
+    await t.pumpAndSettle();
+    // The list and its box say the same.
+    expect(typed('posting-search'), 'Sara');
+    expect(find.text('Sara Raza'), findsOneWidget);
+    expect(find.text('Bilal Khan'), findsNothing);
+    await t.enterText(box('posting-search'), '');
+    await t.pumpAndSettle();
+    expect(find.text('Bilal Khan'), findsOneWidget);
+    // And the other way: the page opens with what the box says.
+    await t.enterText(box('posting-search'), 'Bilal');
+    await t.pumpAndSettle();
+    await t.tap(box('posting-view-more'));
+    await t.pumpAndSettle();
+    expect(typed('posting-full-search'), 'Bilal');
+  });
+
   testWidgets('recent 10 entries stand in Bookings & payments',
       (t) async {
     await t.runAsync(_fonts);
@@ -313,7 +351,7 @@ void main() {
       amountPkr: 82795,
       partyId: 'a1',
       refNo: 'JV-1042',
-      description: 'refund processed into Gill Travel account',
+      description: 'refund processed into Test Agent Two account',
       createdAt: DateTime(2026, 12, 22, 4, 10),
     );
     await t.pumpWidget(ProviderScope(
@@ -321,11 +359,11 @@ void main() {
         servicePostingApiProvider.overrideWithValue(_Api()),
         staffSelfProvider.overrideWith((ref) => Stream.value(
             const StaffMember(
-                email: 'ceo@x.com',
+                email: 'ceo@example.test',
                 name: 'CEO',
                 department: Department.superAdmin))),
         finPermsProvider.overrideWithValue(const FinanceUser(
-            email: 'ceo@x.com',
+            email: 'ceo@example.test',
             admin: true,
             role: 'financeManager',
             perms: {
@@ -338,7 +376,7 @@ void main() {
             })),
         finTxnsProvider.overrideWith((ref) => Stream.value([jv])),
         partiesProvider.overrideWith((ref) => Stream.value(
-            const [Party(id: 'a1', name: 'Gill Travel', type: 'agent')])),
+            const [Party(id: 'a1', name: 'Test Agent Two', type: 'agent')])),
         invoicesProvider.overrideWith((ref) => Stream.value(const [])),
         finAccountsProvider.overrideWith((ref) => Stream.value(const [
               FinAccount(
