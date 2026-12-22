@@ -593,6 +593,14 @@ Future<Color> _painted(WidgetTester t, Offset at) async {
   return colour;
 }
 
+/// The field somebody is typing in, by the words in it; null for none.
+String? _typingIn(WidgetTester t) => t
+    .stateList<EditableTextState>(find.byType(EditableText))
+    .where((f) => f.widget.focusNode.hasFocus)
+    .firstOrNull
+    ?.textEditingValue
+    .text;
+
 const _widths = [1280.0, 390.0, 360.0];
 double _height(double width) => width > 600 ? 800 : (width > 380 ? 844 : 800);
 
@@ -895,6 +903,36 @@ void main() {
         _check(t, 'user-create-dialog-$w');
       });
     }
+
+    // Turned on its side the phone built the form anew: the cursor was
+    // gone and the keyboard closed in the middle of a name.
+    testWidgets('Create User: turning the phone keeps the field that is '
+        'being typed in', (t) async {
+      for (final label in ['Full name *', 'Mobile number', 'Branch / office']) {
+        _window(t, 390, 844);
+        await t.pumpWidget(const SizedBox());
+        await t.pumpWidget(_section(const AdminStaffSection()));
+        await _settle(t);
+        await t.tap(find.text('Create User'));
+        await _settle(t);
+        final field = find.widgetWithText(TextField, label);
+        await t.ensureVisible(field);
+        await _settle(t);
+        await t.tap(field);
+        await _settle(t);
+        await t.enterText(field, 'ZZ 0300');
+        for (final (w, h) in const [(844.0, 390.0), (390.0, 844.0)]) {
+          t.view.physicalSize = Size(w, h);
+          await _settle(t);
+          expect(_typingIn(t), 'ZZ 0300', reason: '$label at ${w}x$h');
+          expect(t.testTextInput.isVisible, isTrue,
+              reason: 'the keyboard closed: $label at ${w}x$h');
+        }
+      }
+      // A 390 px high window has no room for the page behind the form.
+      _errors.clear();
+      t.takeException();
+    });
 
     // Between 600 and 640 the rows used to keep the laptop layout and
     // overflow beside the five icon actions.
