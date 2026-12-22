@@ -2,6 +2,8 @@
 /// vendor costs to post and services with no cost, each one press away.
 library;
 
+import 'dart:math' as math;
+
 import '../invoice_posting_queue.dart';
 import '../posting_waiting_bookings.dart';
 import '../booking_providers.dart';
@@ -136,8 +138,10 @@ class _State extends ConsumerState<AccountsQueue> {
               () async {
             await showDialog<void>(
                 context: context,
-                builder: (_) => const Dialog.fullscreen(
-                    child: Scaffold(body: ServicePostingScreen())));
+                builder: (_) => const AccountsQueueDialog(
+                    title: 'Unposted entries',
+                    fullscreen: true,
+                    child: ServicePostingScreen()));
             ref.invalidate(postingSummaryProvider);
           }),
           // Saved in Invoices or raised from a quotation, but not yet
@@ -149,12 +153,11 @@ class _State extends ConsumerState<AccountsQueue> {
               ref.watch(pendingLedgerInvoicesProvider).length,
               () => showDialog<void>(
                   context: context,
-                  builder: (_) => const Dialog(
-                      child: SizedBox(
-                          width: 980,
-                          child: SingleChildScrollView(
-                              padding: EdgeInsets.all(16),
-                              child: InvoicePostingQueue()))))),
+                  builder: (_) => const AccountsQueueDialog(
+                      title: 'Invoices not in the ledger',
+                      child: SingleChildScrollView(
+                          padding: EdgeInsets.all(16),
+                          child: InvoicePostingQueue())))),
           // Booked in Booking CRM and still without an invoice.
           _tile(
               'bookings',
@@ -163,19 +166,86 @@ class _State extends ConsumerState<AccountsQueue> {
               bookingsWaitingToPost(ref.watch(myBookingsProvider)).length,
               () => showDialog<void>(
                   context: context,
-                  builder: (_) => const Dialog(
-                      child: SizedBox(
-                          width: 980,
-                          height: 620,
-                          child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: WaitingBookingsPanel()))))),
+                  builder: (_) => const AccountsQueueDialog(
+                      title: 'Bookings without an invoice',
+                      height: 620,
+                      child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: WaitingBookingsPanel())))),
           _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
               uncosted, () => showUncostedReport(context)),
           _tile('spend', Icons.payments_outlined, 'Vendor spend', null,
               () => showVendorSpend(context)),
         ]),
       ],
+    );
+  }
+}
+
+/// The frame of a queue opened from one of the tiles above: its name,
+/// a Close, and the queue itself under them. Before, two of the queues
+/// opened in a bare 980 px Dialog — the whole screen on a phone — that
+/// only the system back could close, and the Posting Center opened
+/// full screen with no way out of its own. The queues are unchanged.
+class AccountsQueueDialog extends StatelessWidget {
+  const AccountsQueueDialog({
+    super.key,
+    required this.title,
+    required this.child,
+    this.height,
+    this.fullscreen = false,
+  });
+
+  final String title;
+  final Widget child;
+
+  /// The queue's own height, when it needs one (a panel that scrolls
+  /// inside itself); never more than the screen leaves.
+  final double? height;
+
+  /// The whole screen, for the Posting Center.
+  final bool fullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg, AppSpace.sm, AppSpace.sm, AppSpace.sm),
+      child: Row(children: [
+        Expanded(child: Text(title, style: AppType.h2Page())),
+        IconButton(
+          key: const ValueKey('accounts-queue-close'),
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ]),
+    );
+    if (fullscreen) {
+      return Dialog.fullscreen(
+        child: Column(children: [
+          header,
+          const Divider(height: 1),
+          Expanded(child: child),
+        ]),
+      );
+    }
+    final screen = MediaQuery.sizeOf(context);
+    // Inset, header and divider: what the queue cannot have.
+    final room = screen.height - 2 * AppSpace.md - 72;
+    final body = height == null
+        ? child
+        : SizedBox(height: math.min(height!, room), child: child);
+    return Dialog(
+      insetPadding: const EdgeInsets.all(AppSpace.md),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 980, maxHeight: screen.height),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          header,
+          const Divider(height: 1),
+          Flexible(child: body),
+        ]),
+      ),
     );
   }
 }
