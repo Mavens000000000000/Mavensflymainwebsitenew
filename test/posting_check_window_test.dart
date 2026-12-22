@@ -495,18 +495,19 @@ void main() {
               'Sample Tower Makkah). Fill it in, or a new one?',
           'It would get: Confirmation number HCNTEST1.',
         ]));
-        await _tap(t, 'posting-like-fill-3');
+        await _tap(t, 'posting-like-there-4-3');
         expect(await row(3), contains('Fills in row 4 of stays-dec.xlsx.'));
         await row(4);
         await _tap(t, 'posting-like-new-4');
         expect(await row(4), contains('A new one.'));
         // Nothing to add to it: it is the same one, or it is not.
         expect(await row(6), contains('The same one'));
-        await _tap(t, 'posting-like-fill-6');
+        await _tap(t, 'posting-like-there-12-6');
         expect(await row(6), contains('Already imported.'));
         expect(button(t), 'Import 2 rows, fill in 1');
         await _tap(t, 'posting-preview-import');
-        expect(s.storedLines, [{3: 'fill', 4: 'new', 6: 'fill'}]);
+        // The one that was shown, by its id: another may have come in since.
+        expect(s.storedLines, [{3: 'there-4', 4: 'new', 6: 'there-12'}]);
         expect(find.textContaining('2 imported, 0 failed, 1 already imported. '
             '1 filled in. 1 not imported: nobody said whether it is a new '
             'one.'), findsOneWidget);
@@ -524,7 +525,7 @@ void main() {
       final before = t.getTopLeft(row).dy;
       expect(all, findsOneWidget);
       // One of two that can be filled in: "Fill in all 2" goes away.
-      await t.tap(_key('posting-like-fill-4'));
+      await t.tap(_key('posting-like-there-7-4'));
       await t.pumpAndSettle();
       expect(all, findsNothing);
       expect(t.getTopLeft(row).dy, moreOrLessEquals(before, epsilon: 0.5));
@@ -534,6 +535,9 @@ void main() {
       final s = await ask(t);
       await _to(t, 5);
       expect(_row(t, 5), containsAll([
+        'Looks like the booking of row 8 of stays-dec.xlsx (Traveller One, '
+            'Sample Tower Makkah) or row 9 of stays-dec.xlsx (Traveller One, '
+            'Sample Plaza Madinah). Which one is it, or is it a new one?',
         'Row 8 would get: Confirmation number HCNTEST1.',
         'Row 9 would get: Room type Double.', 'Row 8', 'Row 9', 'A new one',
       ]));
@@ -555,7 +559,43 @@ void main() {
       expect(button(t), 'Import 1 row, fill in 1');
       expect(_key('posting-like-fill-all'), findsNothing);
       await _tap(t, 'posting-preview-import');
-      expect(s.storedLines, [{4: 'fill'}]);
+      expect(s.storedLines, [{4: 'there-7'}]);
+    });
+
+    testWidgets('"The same one" alone is kept too, or the next sheet asks it '
+        'again', (t) async {
+      final a = likeCheckAnswer();
+      a['rows'] = [(a['rows'] as List).last];
+      a['count'] = {'total': 1, 'valid': 0, 'invalid': 0, 'duplicates': 1,
+        'asked': 1};
+      final s = await _check(t, server: FakeImportServer(answer: a));
+      expect(t.widget<FilledButton>(_key('posting-preview-import')).enabled,
+          isFalse);
+      await _tap(t, 'posting-like-there-12-6');
+      expect(_text(t, 'posting-preview-count'), '1 row: 0 valid, 0 with '
+          'problems, 1 already imported.');
+      expect(button(t), 'Keep the answer');
+      await _tap(t, 'posting-preview-import');
+      expect(s.storedLines, [{6: 'there-12'}]);
+      expect(find.text('0 imported, 0 failed, 1 already imported.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a booking that was posted before the import came is named, '
+        'with why it was not filled in', (t) async {
+      final s = await ask(t);
+      s.gone = {3: 'It was posted meanwhile (MF-INV-20261222-0009).'};
+      await _tap(t, 'posting-like-fill-all');
+      await _tap(t, 'posting-preview-import');
+      expect(find.descendant(of: _key('posting-not-filled'),
+          matching: find.text('Row 3, Traveller Two: It was posted meanwhile '
+              '(MF-INV-20261222-0009).')), findsOneWidget);
+      expect(find.text('1 imported, 0 failed, 0 already imported. 1 filled '
+          'in. 2 not imported: nobody said whether they are new ones.'),
+          findsOneWidget);
+      await t.tap(find.text('Close'));
+      await t.pumpAndSettle();
+      expect(_key('posting-not-filled'), findsNothing);
     });
 
     testWidgets('one that cannot be filled in is a question again, and says '
@@ -563,10 +603,10 @@ void main() {
       final s = await ask(t);
       s.noFill = {3: 'Check-out is before check-in.'};
       await _to(t, 3);
-      await _tap(t, 'posting-like-fill-3');
+      await _tap(t, 'posting-like-there-4-3');
       expect(_row(t, 3), contains(endsWith('It cannot be filled in: Check-out '
           'is before check-in.')));
-      expect(_key('posting-like-fill-3'), findsOneWidget);
+      expect(_key('posting-like-there-4-3'), findsOneWidget);
       expect(_key('posting-check-error'), findsNothing);
       await _tap(t, 'posting-preview-import');
       expect(s.storedLines, [<int, String>{}]);
@@ -577,10 +617,10 @@ void main() {
       final s = await ask(t);
       s.deaf = true;
       await _to(t, 3);
-      await _tap(t, 'posting-like-fill-3');
+      await _tap(t, 'posting-like-there-4-3');
       expect(_text(t, 'posting-check-error'),
           'The answer for row 3 was not taken: it is not imported.');
-      expect(_key('posting-like-fill-3'), findsOneWidget);
+      expect(_key('posting-like-there-4-3'), findsOneWidget);
     });
 
     testWidgets('answers given while the sheet is checked go with the next '
@@ -595,7 +635,7 @@ void main() {
         await t.pump();
       }
 
-      await press('posting-like-fill-3');
+      await press('posting-like-there-4-3');
       await press('posting-like-new-4');
       expect(t.widget<FilledButton>(_key('posting-preview-import')).enabled,
           isFalse);
@@ -603,13 +643,13 @@ void main() {
       await t.pumpAndSettle();
       expect(button(t), 'Import 2 rows, fill in 1');
       await _tap(t, 'posting-preview-import');
-      expect(s.storedLines, [{3: 'fill', 4: 'new'}]);
+      expect(s.storedLines, [{3: 'there-4', 4: 'new'}]);
     });
 
     test('goes to the server by the line of the sheet', () {
       expect((const HttpServicePostingApi().withAnswers(
-              rows: const {5: 'fill', 7: 'there-9'}) as HttpServicePostingApi)
-          .answers, {'answers': {'5': 'fill', '7': 'there-9'}});
+              rows: const {5: 'new', 7: 'there-9'}) as HttpServicePostingApi)
+          .answers, {'answers': {'5': 'new', '7': 'there-9'}});
     });
   });
 

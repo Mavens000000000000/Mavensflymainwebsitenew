@@ -259,15 +259,23 @@ Json likeCheckAnswer({int of = 5}) {
   const hcn = {'key': 'confirmationNumber', 'label': 'Confirmation number',
     'value': 'HCNTEST1'};
   const room = {'key': 'roomType', 'label': 'Room type', 'value': 'Double'};
-  Json like(int line, {List<Json> adds = const [], List<Json>? others}) => {
-        'id': 'there-$line', 'line': line, 'source': 'stays-dec.xlsx',
-        'name': 'Traveller One', 'invoice': '', 'answer': '',
-        'words': 'Looks like the booking of row $line of stays-dec.xlsx '
-            '(Traveller One, Sample Tower Makkah). '
-            '${adds.isEmpty ? 'The same one' : 'Fill it in'}, or a new one?',
-        'adds': adds,
-        'others': ?others,
-      };
+  Json like(int line, {List<Json> adds = const [], Json? other}) {
+    const who = '(Traveller One, Sample Tower Makkah)';
+    final row = 'row $line of stays-dec.xlsx $who';
+    return {
+      'id': 'there-$line', 'line': line, 'source': 'stays-dec.xlsx',
+      'name': 'Traveller One', 'invoice': '', 'answer': '',
+      'words': 'Looks like the booking of $row'
+          '${other == null ? '' : ' or ${other['words']}'}. '
+          '${other != null ? 'Which one is it, or is it a new one?'
+              : '${adds.isEmpty ? 'The same one' : 'Fill it in'}, or a new '
+                  'one?'}',
+      'adds': adds,
+      if (other != null) 'others': [other],
+    };
+  }
+
+  const twoWho = '(Traveller One, Sample Plaza Madinah)';
   final a = hotelCheckAnswer();
   final rows = [
     for (final r in (a['rows'] as List).cast<Json>().take(of))
@@ -275,9 +283,9 @@ Json likeCheckAnswer({int of = 5}) {
   ];
   final likes = {
     3: like(4, adds: [hcn]), 4: like(7, adds: [hcn, room]),
-    5: like(8, adds: [hcn], others: [
-      {...like(9, adds: [room]), 'words': 'row 9 of stays-dec.xlsx'},
-    ]),
+    5: like(8, adds: [hcn], other: {
+      ...like(9, adds: [room]), 'words': 'row 9 of stays-dec.xlsx $twoWho',
+    }),
     6: like(12),
   };
   for (final r in rows) {
@@ -327,9 +335,10 @@ class FakeImportServer extends FakePostingServer {
   final stored = <Map<String, String>>[];
   final storedLines = <Map<int, String>>[];
 
-  /// Lines that would not be a good booking when filled in, with why; and
-  /// a server that asks but takes no answer yet.
-  Map<int, String> noFill = {};
+  /// Lines that would not be a good booking when filled in, with why, and
+  /// lines whose booking is gone when the import comes; and a server that
+  /// asks but takes no answer yet.
+  Map<int, String> noFill = {}, gone = {};
   bool deaf = false;
 
   /// [r] with the answer [said] to its question, counted in [count].
@@ -343,7 +352,8 @@ class FakeImportServer extends FakePostingServer {
       r['already'] = like['words'];
       return;
     }
-    like['answer'] = said;
+    // The one that was shown first is "fill", also when it came by its id.
+    like['answer'] = said == like['id'] ? 'fill' : said;
     add('asked', -1);
     if (said == 'new') {
       r['already'] = '';
@@ -356,7 +366,7 @@ class FakeImportServer extends FakePostingServer {
     r['already'] = adds.isEmpty
         ? 'Already imported.'
         : 'Fills in row ${to['line']} of ${to['source']}.';
-    if (adds.isNotEmpty) add('filled', 1);
+    add('filled', 1);
   }
 
   static const _parties = {
@@ -455,6 +465,11 @@ class FakeImportServer extends FakePostingServer {
       }
     }
     if (!dryRun) {
+      said['left'] = [
+        for (final e in gone.entries)
+          if ((answered_[e.key] ?? 'new') != 'new')
+            {'id': answered_[e.key], 'line': e.key, 'why': e.value},
+      ];
       stored.add(Map.of(accounts));
       storedLines.add(answered_);
       imports = [

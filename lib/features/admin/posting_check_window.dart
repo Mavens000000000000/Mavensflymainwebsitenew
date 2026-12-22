@@ -110,6 +110,51 @@ Future<void> showSheetRefused(BuildContext context,
             );
         });
 
+/// The rows of [done] that were to fill in a booking and did not, with why.
+/// Nobody finds that by himself, so it stays until it is read.
+Future<void> showNotFilled(BuildContext context, ImportResult done) {
+  String name(int line) => '${done.rows.where((r) => r.line == line)
+      .firstOrNull?.fields['name'] ?? ''}'.trim();
+  return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+            key: const ValueKey('posting-not-filled'),
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            title: Row(children: [
+              Icon(Icons.warning_amber_rounded, size: 22, color: cc.warning),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Not filled in')),
+            ]),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final l in done.left)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                              'Row ${l.line}'
+                              '${name(l.line).isEmpty ? '' : ', '}'
+                              '${name(l.line)}: ${l.why}',
+                              style: AppType.body(color: cc.textPrimary)),
+                        ),
+                    ]),
+              ),
+            ),
+            actions: [
+              FilledButton(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size(44, 44)),
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close')),
+            ],
+          ));
+}
+
 /// How the check window says a value: a date in words, a count with what
 /// it counts ("4 passengers"), and nothing for a count left blank.
 String checkWords(PostingField f, Map<String, dynamic> fields) {
@@ -297,20 +342,23 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     }
   }
 
-  /// The answer about row [r]: what was said here, else what the server
-  /// has; '' while nobody said anything.
-  String _saidOf(PreviewRow r) => _answers[r.line] ?? r.like?.answer ?? '';
+  /// What row [r] is: the id of a booking that is there, or a new one
+  /// ([SheetTwin.isNew]); what was said here, else what the server has. ''
+  /// while nobody said anything.
+  String _saidOf(PreviewRow r) {
+    final said = _answers[r.line] ?? r.like?.answer ?? '';
+    return r.like?.of(said)?.id ?? said;
+  }
   bool _asks(PreviewRow r) => r.like != null && _saidOf(r).isEmpty;
 
-  /// Says [answer] of [lines], '' takes it back, and has the sheet checked
-  /// with it: only the server knows whether the row is a good one then.
-  Future<void> _answer(Iterable<int> lines, String answer) async {
-    final row = lines.length == 1 ? lines.first : null;
+  /// Takes the [given] answers by the line of the sheet, '' takes one back,
+  /// and has the sheet checked with them: only the server knows whether the
+  /// row is a good one then.
+  Future<void> _answer(Map<int, String> given) async {
+    final row = given.length == 1 ? given.keys.first : null;
     _keeping(row, () {
       _error = '';
-      for (final l in lines) {
-        _answers[l] = answer;
-      }
+      _answers.addAll(given);
     });
     if (_checking) {
       _more = true;
@@ -619,29 +667,30 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     Widget button(String answer, String label) => OutlinedButton(
         key: ValueKey('posting-like-$answer-${r.line}'),
         style: style,
-        onPressed: locked ? null : () => _answer([r.line], answer),
+        onPressed: locked ? null : () => _answer({r.line: answer}),
         child: Text(label));
     Text words(String text, Color color, {bool bold = true}) => Text(text,
         style: AppType.bodySmall(color: color)
             .copyWith(fontWeight: bold ? FontWeight.w600 : null));
     if (said.isNotEmpty) {
-      final same = all.where((t) => t.id == said).firstOrNull ?? like;
-      final isNew = said == SheetTwin.isNew;
+      final same = like.of(said);
+      // What the server says of it, once it was checked with the answer.
+      final heard = r.fills != null && r.fills?.id == same?.id;
       return [
         Row(children: [
           Flexible(
             child: words(
-                isNew
+                same == null
                     ? 'A new one.'
-                    : r.like?.answer == said && r.already.isNotEmpty
+                    : heard && r.already.isNotEmpty
                         ? r.already
                         : 'The same as row ${same.line} of ${same.source}.',
-                isNew ? cc.textSecondary : cc.success),
+                same == null ? cc.textSecondary : cc.success),
           ),
           TextButton(
               key: ValueKey('posting-like-change-${r.line}'),
               style: style,
-              onPressed: locked ? null : () => _answer([r.line], ''),
+              onPressed: locked ? null : () => _answer({r.line: ''}),
               child: const Text('Change')),
         ]),
       ];
@@ -658,11 +707,14 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
               bold: false),
       const SizedBox(height: 4),
       Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
-        if (one)
-          button(SheetTwin.fill, like.adds.isEmpty ? 'The same one' : 'Fill it in')
-        else
-          for (final t in all)
-            button(identical(t, like) ? SheetTwin.fill : t.id, _rowName(t, like)),
+        for (final t in all)
+          button(
+              t.id,
+              !one
+                  ? _rowName(t, like)
+                  : t.adds.isEmpty
+                      ? 'The same one'
+                      : 'Fill it in'),
         button(SheetTwin.isNew, 'A new one'),
       ]),
       const SizedBox(height: 4),
@@ -805,10 +857,11 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     // Rows that may be a booking which is there: what is still open, and
     // those of which one press can say that they are.
     final open = r.rows.where(_asks).toList();
-    final fills = [
+    final fills = {
       for (final x in open)
-        if (x.like!.others.isEmpty && x.like!.adds.isNotEmpty) x.line,
-    ];
+        if (x.like!.others.isEmpty && x.like!.adds.isNotEmpty)
+          x.line: x.like!.id,
+    };
     final side = phone ? 16.0 : 24.0;
     final title = Text('Check ${widget.file}',
         key: const ValueKey('posting-check-title'),
@@ -845,7 +898,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         if (fills.length > 1)
           TextButton(
               key: const ValueKey('posting-like-fill-all'),
-              onPressed: _busy ? null : () => _answer(fills, SheetTwin.fill),
+              onPressed: _busy ? null : () => _answer(fills),
               style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
               child: Text('Fill in all ${fills.length}')),
       ],
@@ -861,13 +914,17 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         key: const ValueKey('posting-preview-import'),
         autofocus: true,
         style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-        onPressed: going + r.filled == 0 || _busy ? null : _import,
+        onPressed: going + r.filled + r.same == 0 || _busy ? null : _import,
         child: Text(_saving
             ? 'Importing…'
-            : going == 0 && r.filled > 0
-                ? 'Fill in ${_rowsWord(r.filled)}'
-                : 'Import ${_rowsWord(going)}'
-                    '${r.filled == 0 ? '' : ', fill in ${r.filled}'}'));
+            : going > 0 || r.filled + r.same == 0
+                ? 'Import ${_rowsWord(going)}'
+                    '${r.filled == 0 ? '' : ', fill in ${r.filled}'}'
+                : r.filled > 0
+                    ? 'Fill in ${_rowsWord(r.filled)}'
+                    // Nothing to store but what was said, or the next
+                    // sheet asks the same again.
+                    : 'Keep the answer${r.same == 1 ? '' : 's'}'));
     // A short sheet is as high as it is; a long one scrolls in the window
     // and is drawn as it is scrolled to.
     final short = r.rows.length <= 40;

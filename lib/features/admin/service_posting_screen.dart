@@ -598,7 +598,8 @@ class _State extends ConsumerState<ServicePostingScreen>
       final here = _service == service;
       _say('${here ? '' : '${kPostingServices[service] ?? service}: '}'
           '${done.valid} imported, ${done.invalid} failed, '
-          '${done.duplicates - done.asked - done.filled} already imported.'
+          '${done.duplicates - done.asked - done.filled - done.left.length} '
+          'already imported.'
           '${done.filled == 0 ? '' : ' ${done.filled} filled in.'}'
           '${done.asked == 0 ? '' : ' ${done.asked} not imported: nobody said '
               'whether ${done.asked == 1 ? 'it is a new one' : 'they are new '
@@ -608,6 +609,9 @@ class _State extends ConsumerState<ServicePostingScreen>
       if (here) setState(() => _view = done.valid > 0 ? 'all' : 'failed');
     }
     if (tried) await _load(quiet: true);
+    if (mounted && done != null && done.left.isNotEmpty) {
+      await showNotFilled(context, done);
+    }
   }
 
   /// The entries on show, as they are filtered, as an Excel file.

@@ -741,6 +741,9 @@ class PreviewRow {
   /// The booking it may be, which is there already, with the question
   /// about it; null when there is nothing to ask.
   final SheetTwin? like;
+
+  /// The booking somebody said it is, as the server took it.
+  SheetTwin? get fills => like?.of(like!.answer);
   final int line;
   final Map<String, dynamic> fields;
   final List<String> errors;
@@ -828,8 +831,9 @@ class SheetTwin {
         others: [for (final o in maps(v['others'])) ?fromJson(o)]);
   }
 
-  /// The two answers that are no row's id: it is this one, and it gets
-  /// what it lacks; or it is a new booking.
+  /// The two answers that are no row's id: it is this one, as the server
+  /// says it; or it is a new booking. This one is sent by its id: another
+  /// row may have come in since, and be the better guess by then.
   static const fill = 'fill', isNew = 'new';
 
   /// The row that is there: its number in the sheet it came from.
@@ -849,13 +853,17 @@ class SheetTwin {
 
   /// When more than one row may be it: the rest, the best first.
   final List<SheetTwin> others;
+
+  /// The booking [answer] means, null for a new one and for no answer.
+  SheetTwin? of(String answer) => answer == fill || answer == id
+      ? this
+      : others.where((o) => o.id == answer).firstOrNull;
 }
 
 class ImportResult {
   const ImportResult(this.total, this.valid, this.invalid, this.duplicates,
       this.rows,
-      {this.asked = 0,
-      this.filled = 0,
+      {this.left = const [],
       this.accounts = const [],
       this.unread = const [],
       this.notes = const [],
@@ -866,9 +874,21 @@ class ImportResult {
   final int duplicates;
   final List<PreviewRow> rows;
 
-  /// Among [duplicates]: rows that wait for an answer ([PreviewRow.like])
-  /// and are not stored without one, and rows that fill in a booking.
-  final int asked, filled;
+  /// Rows that were to fill in a booking and did not, with why: it was
+  /// posted or deleted between the check and the import.
+  final List<({int line, String why})> left;
+
+  bool _isLeft(PreviewRow r) => left.any((l) => l.line == r.line);
+
+  /// The rows among [duplicates] that may be a booking which is there
+  /// ([PreviewRow.like]): [asked] wait for an answer and are not stored
+  /// without one, [filled] fill in what it lacks, and [same] are one that
+  /// has it all.
+  int get asked => rows.where((r) => r.like?.answer == '').length;
+  int get filled =>
+      rows.where((r) => (r.fills?.adds ?? []).isNotEmpty && !_isLeft(r)).length;
+  int get same =>
+      rows.where((r) => r.fills?.adds.isEmpty ?? false).length;
 
   /// Every agent name on the sheet with the account it means.
   final List<SheetAccount> accounts;
@@ -1652,8 +1672,10 @@ class HttpServicePostingApi implements PricedPostingApi, AskingPostingApi {
             notes: words(r['notes']),
             like: SheetTwin.fromJson(r['like'])),
     ],
-        asked: _i(c['asked']),
-        filled: _i(c['filled']),
+        left: [
+          for (final l in (m['left'] as List? ?? const []).whereType<Map>())
+            (line: _i(l['line']), why: '${l['why'] ?? ''}'),
+        ],
         accounts: [
           for (final a in (m['accounts'] as List? ?? const []))
             if (a is Map) SheetAccount.fromJson(Map<String, dynamic>.from(a)),

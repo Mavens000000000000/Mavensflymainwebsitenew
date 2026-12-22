@@ -217,7 +217,7 @@ void main() {
   _each('a sheet that knows more of bookings which are there', (s) async {
     await s.tap('posting-import');
     await s.shot('14-check-asks');
-    await s.tap('posting-like-fill-3');
+    await s.tap('posting-like-there-4-3');
     await s.tap('posting-like-new-4');
     await s.scroll('posting-check-list', -2000);
     await s.shot('15-check-answered');
