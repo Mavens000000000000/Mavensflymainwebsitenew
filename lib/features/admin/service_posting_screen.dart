@@ -210,7 +210,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   int _manualCount = 0;
   int _accountsCount = 0;
   final _picked = <String>{};
-  final _search = FocusNode();
+  final _search = FocusNode(), _fullSearch = FocusNode();
   // One text for the search box here and in the full-screen list, so
   // what filters the rows always stands in the box.
   final _searchText = TextEditingController();
@@ -230,8 +230,16 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// The screen's keys, wherever the focus is, while it is the page on
   /// top. Typing in a field keeps its own Ctrl+A and `/`.
   bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent || !mounted) return false;
-    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    return _keys(e, _search, () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// The same keys here and on the full-screen list: [search] is the box
+  /// of the one on top, [redraw] draws it again.
+  bool _keys(KeyEvent e, FocusNode search, VoidCallback redraw) {
+    if (e is! KeyDownEvent) return false;
     final typing = FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>() !=
         null;
@@ -239,13 +247,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
         HardwareKeyboard.instance.isMetaPressed;
     final k = e.logicalKey;
     if (ctrl && k == LogicalKeyboardKey.enter) {
-      _post();
+      _post().then((_) => redraw());
     } else if (ctrl && k == LogicalKeyboardKey.keyA && !typing) {
       _tickAllShown();
+      redraw();
     } else if (k == LogicalKeyboardKey.slash && !typing && !ctrl) {
-      _search.requestFocus();
+      search.requestFocus();
     } else if (k == LogicalKeyboardKey.escape && _picked.isNotEmpty) {
-      setState(_picked.clear);
+      _picked.clear();
+      redraw();
     } else {
       return false;
     }
@@ -256,6 +266,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _search.dispose();
+    _fullSearch.dispose();
     _searchText.dispose();
     _agent.dispose();
     super.dispose();
@@ -731,8 +742,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
   /// View More (owner, 22 Dec): a whole new page, travellers full
   /// screen and clear, scroll as well. Select travellers there and
   /// the adjust buttons stand on top — choose the agent/customer
-  /// account, Allocate, Post to account, Add costing (the posting
-  /// dialog's vendor + cost) — the same structure as below.
+  /// account, Allocate, Post to account, the same with costing (the
+  /// posting dialog's vendor + cost) — the same structure as below.
   Future<void> _viewMore(PostingBoard board) async {
     await showDialog<void>(
       context: context,
@@ -744,10 +755,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
           final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
           void refresh() {
             if (mounted) setState(() {});
-            setLocal(() {});
+            // An answer can come after the page was closed.
+            if (context.mounted) setLocal(() {});
           }
 
-          return Scaffold(
+          final page = Scaffold(
             appBar: AppBar(
               key: const ValueKey('posting-full-page'),
               title: Text(
@@ -775,6 +787,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                         child: TextFormField(
                           key: const ValueKey('posting-full-search'),
                           controller: _searchText,
+                          focusNode: _fullSearch,
                           decoration: InputDecoration(
                               filled: true,
                               prefixIcon:
@@ -862,13 +875,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                           onPressed: _busy
                               ? null
                               : () async {
-                                  // Add costing: the posting dialog
-                                  // carries vendor + cost per row.
+                                  // The posting dialog carries vendor
+                                  // + cost per row: it posts.
                                   await _post();
                                   refresh();
                                 },
                           icon: const Icon(Icons.payments_outlined, size: 18),
-                          label: const Text('Add costing'),
+                          label: const Text('Post to account with costing'),
                         ),
                       ],
                     ],
@@ -913,6 +926,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 ],
               ),
             ),
+          );
+          return FocusScope(
+            autofocus: true,
+            onKeyEvent: (_, e) => _keys(e, _fullSearch, refresh)
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored,
+            child: page,
           );
         }),
       ),
@@ -1206,6 +1226,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
             ),
           ],
         ),
+        const SizedBox(height: AppSpace.sm),
         // The work, in the order it is done. A step is a view of the
         // rows plus the one thing to do with them.
         LayoutBuilder(builder: (context, box) {
@@ -1252,7 +1273,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 ),
           ],
         ),
-        const SizedBox(height: AppSpace.sm),
         const SizedBox(height: AppSpace.sm),
         Container(
           width: double.infinity,
@@ -2143,7 +2163,9 @@ class _EntryDialogState extends State<_EntryDialog> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-              width: 170,
+              // On a phone the value needs the room: a passport number
+              // or a date is read in one piece.
+              width: MediaQuery.sizeOf(context).width < 480 ? 120 : 170,
               child: Text(label,
                   style: AppType.bodySmall(color: cc.textSecondary))),
           Expanded(
@@ -2260,15 +2282,22 @@ class _EntryDialogState extends State<_EntryDialog> {
   }
 
   List<Widget> _datesBody() => [
-        Row(children: [
-          Expanded(
-              child: Text('TRAVELLING DATES',
-                  style: AppType.eyebrow(color: cc.textTertiary))),
-          if (r.travelReturned.isEmpty &&
-              (_departure.isEmpty || _return.isEmpty))
-            MissingTravelDatesBadge(
-                incomplete: _departure.isEmpty != _return.isEmpty),
-        ]),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Text('TRAVELLING DATES',
+                    style: AppType.eyebrow(color: cc.textTertiary)),
+                if (r.travelReturned.isEmpty &&
+                    (_departure.isEmpty || _return.isEmpty))
+                  MissingTravelDatesBadge(
+                      incomplete: _departure.isEmpty != _return.isEmpty),
+              ]),
+        ),
         const SizedBox(height: 6),
         TravelDatesEditor(
           key: const ValueKey('posting-entry-travel-dates'),

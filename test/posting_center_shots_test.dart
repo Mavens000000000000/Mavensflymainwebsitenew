@@ -1,5 +1,5 @@
 // Pictures of the Posting Center's windows after Release 4, part A, on a
-// laptop and on a phone, with the console's own fonts and theme:
+// laptop and on two phones, with the console's own fonts and theme:
 //   build/test-output/posting-center/<name>-<width>.png
 //
 // The phone's layout is part C of the release: what runs over there is
@@ -24,7 +24,8 @@ import 'support/fake_posting_server.dart';
 import 'support/test_output.dart';
 
 const _d = '2027-01-10', _r = '2027-01-25';
-const _laptop = Size(1280, 860), _phone = Size(390, 844);
+const _laptop = Size(1280, 860);
+const _phone = Size(390, 844), _smallPhone = Size(360, 740);
 
 Future<void> _fonts() async {
   Future<void> load(String family, String file) async {
@@ -93,6 +94,16 @@ class _Shots {
     await t.pumpAndSettle();
   }
 
+  /// How many lines [text] takes in the window on top.
+  int lines(String text) => t
+      .renderObject<RenderParagraph>(find.descendant(
+          of: find.byType(AlertDialog).last, matching: find.text(text)).first)
+      .getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length))
+      .map((b) => b.top.round())
+      .toSet()
+      .length;
+
   Future<void> shot(String name) async {
     // The typing cursor would blink in and out of the picture.
     FocusManager.instance.primaryFocus?.unfocus();
@@ -110,11 +121,11 @@ class _Shots {
   }
 }
 
-/// Draws the pictures of [draw] at both widths.
-void _both(String what, List<PostingRow> Function() rows,
+/// Draws the pictures of [draw] at every width.
+void _each(String what, List<PostingRow> Function() rows,
     Future<void> Function(_Shots s) draw,
     {void Function(FakePostingServer)? before, Widget? screen}) {
-  for (final size in const [_laptop, _phone]) {
+  for (final size in const [_laptop, _phone, _smallPhone]) {
     testWidgets('$what, ${size.width.toInt()} wide', (t) async {
       await t.runAsync(_fonts);
       t.view.physicalSize = size * 2;
@@ -186,7 +197,7 @@ void main() {
           "no line on that invoice carries this traveller's name or passport "
           '— the line may be grouped or renamed.');
 
-  _both('the notices and the Review window', () => [
+  _each('the notices and the Review window', () => [
         visaRow('1', 'Test Traveller One', dates: (_d, _r)),
         visaRow('2', 'Test Traveller Two'),
         visaRow('3', 'Test Traveller Three', dates: (_d, _r)),
@@ -210,13 +221,39 @@ void main() {
     s.manual['visa'] = [held, check];
   });
 
-  _both('the window of a posted entry', () => [
+  _each('the full-screen list of travellers', () => [
+        for (var i = 1; i <= 14; i++)
+          visaRow('$i', 'Test Traveller $i', back: true, dates: (_d, _r)),
+      ], (s) async {
+    await s.tap('posting-view-more');
+    await s.shot('29-full-screen-list');
+    for (final i in [1, 2, 3]) {
+      await s.t.tap(find.text('Test Traveller $i').last);
+      await s.t.pumpAndSettle();
+    }
+    await s.tap('posting-full-agent');
+    await s.t.tap(find.text('Test Agent Two').last);
+    await s.t.pumpAndSettle();
+    await s.shot('30-full-screen-list-ticked');
+    await s.text('posting-full-search', 'Traveller 1');
+    await s.shot('31-full-screen-list-searched');
+    await s.tap('posting-full-close');
+    await s.t.ensureVisible(s.key('posting-search'));
+    await s.t.pumpAndSettle();
+    await s.shot('32-back-on-the-screen');
+  });
+
+  _each('the window of a posted entry', () => [
         visaRow('1', 'Test Traveller One',
             invoice: 'MF-INV-20261220-0004', dates: (_d, _r), cost: 30000),
       ], (s) async {
     await s.tap('posting-view-posted');
     await s.tap('posting-view-1');
     await s.shot('03-posted-view');
+    // Read in one piece on a phone too.
+    for (final v in ['ZZ0000001', _d, _r, 'PKR 45,000']) {
+      expect(s.lines(v), 1, reason: v);
+    }
     await s.tap('posting-entry-edit');
     await s.shot('04-posted-edit');
     s.server.refuseEdit = 'Vendor bill MF-INV-20261220-0004-COST-1 is paid '
@@ -229,7 +266,7 @@ void main() {
     await s.shot('05-posted-edit-refused');
   });
 
-  _both('the window of a posted visa on a desk', () => [
+  _each('the window of a posted visa on a desk', () => [
         visaRow('1', 'Test Traveller One', invoice: 'MF-INV-20261220-0004'),
       ], (s) async {
     await s.tap('posting-view-posted');
@@ -237,9 +274,10 @@ void main() {
     await s.tap('posting-entry-edit');
     await s.pick('travel-departure', 26);
     await s.shot('06-desk-dates-only');
+    expect(s.lines('TRAVELLING DATES'), 1);
   }, before: (s) => s.canPost = false);
 
-  _both('the popup of visas without travel dates', () => [
+  _each('the popup of visas without travel dates', () => [
         // Four of one agent on an invoice, one on another; two of the next.
         for (var i = 1; i <= 7; i++)
           visaRow('$i', 'Test Traveller $i',
@@ -270,7 +308,7 @@ void main() {
     await s.shot('25-missing-dates-applied-to-all');
   });
 
-  _both('the popup of rows back to Unposted', () => [
+  _each('the popup of rows back to Unposted', () => [
         for (var i = 1; i <= 3; i++)
           visaRow('$i', 'Test Traveller $i',
               back: true,
@@ -298,7 +336,7 @@ void main() {
     await s.shot('12-returned-rows-after-a-post');
   });
 
-  _both('an entry that is not posted, on a login that may not post', () => [
+  _each('an entry that is not posted, on a login that may not post', () => [
         visaRow('1', 'Test Traveller One', back: true, dates: (_d, _r)),
       ], (s) async {
     await s.tap('posting-view-unallocated');
@@ -313,7 +351,7 @@ void main() {
     await s.shot('15-pencil');
   }, before: (s) => s.canPost = false);
 
-  _both('an entry that was set aside', () => [
+  _each('an entry that was set aside', () => [
         visaRow('1', 'Test Traveller One',
             back: true, aside: true, dates: (_d, _r)),
       ], (s) async {
@@ -325,7 +363,7 @@ void main() {
     await s.shot('20-set-aside-edit');
   });
 
-  _both('a text that is not a date', () => [
+  _each('a text that is not a date', () => [
         visaRow('1', 'Test Traveller One', sheet: ('30/02/2027', _r)),
       ], (s) async {
     await s.tap('posting-view-posted');
@@ -334,7 +372,7 @@ void main() {
     await s.shot('16-not-a-date');
   });
 
-  _both('travel tracking for Accounts', () => const [], (s) async {
+  _each('travel tracking for Accounts', () => const [], (s) async {
     await s.row('travel-row-r1');
     await s.shot('17-tracking-accounts');
     await s.tap('travel-edit');

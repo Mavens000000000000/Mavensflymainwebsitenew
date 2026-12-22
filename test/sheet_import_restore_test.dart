@@ -271,7 +271,10 @@ void main() {
     await t.tap(find.byKey(const ValueKey('posting-full-allocate')));
     await t.pumpAndSettle();
     expect(api.calls, contains('allocate 2,3 AG2'));
-    // Add costing opens the posting dialog with vendor + cost.
+    // Its second door to the posting dialog, with vendor + cost, says
+    // that it posts.
+    expect(find.text('Add costing'), findsNothing);
+    expect(find.text('Post to account with costing'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-full-costing')));
     await t.pumpAndSettle();
     expect(find.text('Vendor for all'), findsWidgets);
@@ -288,27 +291,111 @@ void main() {
     expect(api.calls, contains('import dry=true'));
   });
 
-  testWidgets('what is typed in the search of the full-screen list stands in '
-      'the search box when it is closed', (t) async {
-    t.view.physicalSize = const Size(1366, 1000);
+  Finder box(String key) => find.byKey(ValueKey(key));
+
+  /// The sheet import, and its full-screen list on top of it.
+  Future<void> fullPage(WidgetTester t,
+      [Size size = const Size(1366, 1000)]) async {
+    t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(ProviderScope(
-      overrides: [servicePostingApiProvider.overrideWithValue(_Api())],
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(_Api()),
+        profitVisibleProvider.overrideWithValue(true),
+      ],
       child: MaterialApp(
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
         home: const Scaffold(body: ServicePostingScreen(embedded: true)),
       ),
     ));
     await t.pumpAndSettle();
-    Finder box(String key) => find.byKey(ValueKey(key));
+    await t.ensureVisible(box('posting-view-more'));
+    await t.pumpAndSettle();
+    await t.tap(box('posting-view-more'));
+    await t.pumpAndSettle();
+  }
+
+  for (final size in const [Size(390, 844), Size(360, 740)]) {
+    testWidgets('the full-screen list on a phone ${size.width.toInt()} wide: '
+        'nothing runs over, and the travellers are there', (t) async {
+      await fullPage(t, size);
+      expect(t.takeException(), isNull);
+      for (final k in [
+        'posting-full-search',
+        'posting-full-picked',
+        'posting-full-agent',
+        'posting-full-allocate',
+        'posting-full-post',
+        'posting-full-costing',
+      ]) {
+        final r = t.getRect(box(k));
+        expect(r.left, greaterThanOrEqualTo(0), reason: k);
+        expect(r.right, lessThanOrEqualTo(size.width), reason: k);
+        expect(r.bottom, lessThanOrEqualTo(size.height), reason: k);
+      }
+      await t.tap(find.text('Sara Raza').last);
+      await t.pumpAndSettle();
+      expect(find.textContaining('1 selected'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the keys of the screen work on the full-screen list too',
+      (t) async {
+    await fullPage(t);
+    Future<void> ctrl(LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(k);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+    }
+
+    // Ctrl+A ticks all shown, Esc takes the ticks away and stays.
+    await ctrl(LogicalKeyboardKey.keyA);
+    expect(find.textContaining('3 selected'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(box('posting-full-page'), findsOneWidget);
+    expect(find.textContaining('0 selected'), findsOneWidget);
+    // "/" goes to the search of this page; there it is a letter.
+    await t.sendKeyEvent(LogicalKeyboardKey.slash);
+    await t.pumpAndSettle();
+    final search = t.widget<EditableText>(find.descendant(
+        of: box('posting-full-search'), matching: find.byType(EditableText)));
+    expect(search.focusNode.hasFocus, isTrue);
+    await t.enterText(box('posting-full-search'), 'Sara');
+    await t.pumpAndSettle();
+    await ctrl(LogicalKeyboardKey.keyA);
+    expect(find.textContaining('0 selected'), findsOneWidget,
+        reason: 'in the box Ctrl+A marks what is typed');
+    // Out of the box again, by a click beside it.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    await ctrl(LogicalKeyboardKey.keyA);
+    expect(find.textContaining('1 selected'), findsOneWidget);
+    // Ctrl+Enter posts what is ticked: its window opens.
+    await ctrl(LogicalKeyboardKey.enter);
+    expect(find.text('Vendor for all'), findsWidgets);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    // Nothing ticked: Esc goes back to the screen.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(box('posting-full-page'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(box('posting-full-page'), findsNothing);
+  });
+
+  testWidgets('what is typed in the search of the full-screen list stands in '
+      'the search box when it is closed', (t) async {
+    await fullPage(t);
     String typed(String key) => t
         .widget<EditableText>(find.descendant(
             of: box(key), matching: find.byType(EditableText)))
         .controller
         .text;
-    await t.tap(box('posting-view-more'));
-    await t.pumpAndSettle();
     await t.enterText(box('posting-full-search'), 'Sara');
     await t.pumpAndSettle();
     // The page follows each letter; the list under it waits.
