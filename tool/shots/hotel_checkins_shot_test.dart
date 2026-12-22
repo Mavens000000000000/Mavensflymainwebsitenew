@@ -1,15 +1,6 @@
-import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:mavensfly/core/design/console_palette.dart';
-import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_providers.dart';
@@ -20,51 +11,14 @@ import 'package:mavensfly/features/admin/ops/stay_list_logic.dart';
 import 'package:mavensfly/features/admin/ops/stay_reads.dart';
 
 import '../../test/support/ops_sample_days.dart';
+import 'hotel_checkins_camera.dart';
 
 /// Pictures of Hotel check-ins for the owner (made-up data only). Run:
 ///   `OUT=dir flutter test --no-pub tool/shots/hotel_checkins_shot_test.dart`
 /// `NIGHT=1` draws them in night mode, with `-night` in their names.
 ///
-/// 1280 and 1440 are the widths of the WINDOW: the side menu takes 248 of
-/// them, so the page is drawn 1,032 and 1,192 px wide.
-///
-/// `board-before` is the first picture of this file drawn in a copy of
-/// acca2ccd, the branch point, with today's `ops_sample_days.dart` beside
-/// it: the same made-up day. The List, the Calendar, the history and the
-/// repair card are not there, so in that copy this file keeps only the
-/// Board.
-final _out = Platform.environment['OUT'] ?? 'build/shots';
-final _night = (Platform.environment['NIGHT'] ?? '').isNotEmpty;
-
-const _menu = 248.0;
-
-Future<void> _fonts() async {
-  const weights = {
-    'Regular': 400,
-    'Medium': 500,
-    'SemiBold': 600,
-    'Bold': 700,
-    'ExtraBold': 800,
-  };
-  for (final e in weights.entries) {
-    final bytes =
-        File('assets/google_fonts/Inter-${e.key}.ttf').readAsBytesSync();
-    for (final name in [
-      'Inter_${e.value}',
-      'Inter',
-      if (e.value == 400) 'Roboto',
-    ]) {
-      final l = FontLoader(name)
-        ..addFont(Future.value(ByteData.view(bytes.buffer)));
-      await l.load();
-    }
-  }
-  final icons = File(
-      '/root/flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-  final l = FontLoader('MaterialIcons')
-    ..addFont(Future.value(ByteData.view(icons.readAsBytesSync().buffer)));
-  await l.load();
-}
+/// The Board before and after has a file of its own,
+/// hotel_checkins_board_shot_test.dart.
 
 // ── Made-up data ────────────────────────────────────────────────────────
 
@@ -157,11 +111,9 @@ StayRepairPlan _plan() {
       'count': 41,
       'rows': [
         row(1, 'Adeel Sample', 'Sample Towers', '2027-01-10', '2027-01-15',
-            'new on the board'),
+            'gets its dates'),
         row(2, 'Second Sample Travel and Tours', 'Sample Garden',
-            '2027-01-28', '2027-02-02', 'gets its dates'),
-        row(3, 'Bilal Sample', 'Sample Garden', '2027-01-14', '2027-01-19',
-            'gets its guest names and confirmation number'),
+            '2027-01-28', '2027-02-02', 'new on the board'),
       ],
     },
     'cancel': {
@@ -196,71 +148,44 @@ StayRepairPlan _plan() {
   });
 }
 
-// ── Camera ──────────────────────────────────────────────────────────────
-
-final _frame = GlobalKey();
-
-Future<ProviderContainer> _open(WidgetTester t, double window, double height,
-    Widget page, {StaffMember me = _desk}) async {
-  final size = Size(window > 600 ? window - _menu : window, height);
-  t.view.physicalSize = size;
-  t.view.devicePixelRatio = 1;
-  addTearDown(t.view.reset);
-  await t.binding.setSurfaceSize(size);
-  addTearDown(() => t.binding.setSurfaceSize(null));
-  setConsoleBrightness(_night);
-  addTearDown(() => setConsoleBrightness(false));
+Future<ProviderContainer> _open(
+    WidgetTester t, double window, double height, Widget page,
+    {StaffMember me = _desk}) async {
   final bookings = sampleInvoiceDay();
-  await t.pumpWidget(ProviderScope(
-    retry: (_, _) => null,
-    overrides: [
-      staffSelfProvider.overrideWith((ref) => Stream.value(me)),
-      staffListProvider.overrideWith((ref) => Stream.value(sampleStaff())),
-      confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
-      opsRangeBookingsProvider.overrideWith(
-          (ref, key) => Stream.value(OpsRangeResult(bookings))),
-      opsClockProvider.overrideWithValue(() => kInvoiceNow),
-      stayReaderProvider.overrideWithValue((
-        timeline: (number, lineId) async =>
-            '$number#$lineId' == _manyNames ? _history : const [],
-        invoice: (doc) async => const {'status': 'partial'},
-      )),
-      stayRepairApiProvider.overrideWithValue((
-        check: () async => _plan(),
-        apply: (numbers) async =>
-            (changed: numbers.length, failed: 0, stopped: false),
-      )),
-    ],
-    child: RepaintBoundary(
-      key: _frame,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: consoleTheme(cc, AppTheme.console),
-        home: Scaffold(backgroundColor: cc.paper, body: page),
-      ),
+  await openShot(
+    t,
+    window,
+    height,
+    page,
+    (app) => ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+        staffListProvider.overrideWith((ref) => Stream.value(sampleStaff())),
+        confirmedBookingsProvider
+            .overrideWith((ref) => Stream.value(bookings)),
+        opsRangeBookingsProvider.overrideWith(
+            (ref, key) => Stream.value(OpsRangeResult(bookings))),
+        opsClockProvider.overrideWithValue(() => kInvoiceNow),
+        stayReaderProvider.overrideWithValue((
+          timeline: (number, lineId) async =>
+              '$number#$lineId' == _manyNames ? _history : const [],
+          invoice: (doc) async => const {'status': 'partial'},
+        )),
+        stayRepairApiProvider.overrideWithValue((
+          check: () async => _plan(),
+          apply: (numbers) async =>
+              (changed: numbers.length, failed: 0, stopped: false),
+        )),
+      ],
+      child: app,
     ),
-  ));
-  await GoogleFonts.pendingFonts();
-  await t.pumpAndSettle();
+  );
   return ProviderScope.containerOf(t.element(find.byType(Scaffold).first));
 }
 
-Future<void> _shoot(WidgetTester t, String name) async {
-  await t.pumpAndSettle();
-  expect(t.takeException(), isNull);
-  final b = _frame.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  await t.runAsync(() async {
-    final image = await b.toImage(pixelRatio: 1.5);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory(_out).createSync(recursive: true);
-    File('$_out/$name${_night ? '-night' : ''}.png')
-        .writeAsBytesSync(bytes!.buffer.asUint8List());
-  });
-}
-
-Future<ProviderContainer> _screen(
-    WidgetTester t, double window, double height) =>
-    _open(t, window, height, const HotelCheckinsSection());
+Future<ProviderContainer> _screen(WidgetTester t, double window) =>
+    _open(t, window, 844, const HotelCheckinsSection());
 
 Future<void> _list(
     WidgetTester t, ProviderContainer c, StayQuery query) async {
@@ -270,39 +195,35 @@ Future<void> _list(
 }
 
 void main() {
-  setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
-    await _fonts();
-  });
+  setUpAll(loadShotFonts);
 
-  for (final (window, tall) in [(1280.0, 1150.0), (390.0, 1900.0)]) {
+  for (final window in [1280.0, 390.0]) {
     final at = '${window.toInt()}';
 
-    testWidgets('the Board, $at', (t) async {
-      await _screen(t, window, tall);
-      await _shoot(t, 'board-after-$at');
-    });
-
     testWidgets('the List, Upcoming check-ins, $at', (t) async {
-      final c = await _screen(t, window, tall);
+      final c = await _screen(t, window);
       await _list(t, c, const StayQuery());
-      await _shoot(t, 'list-upcoming-$at');
+      await fitPage(t);
+      await shoot(t, 'list-upcoming-$at');
     });
 
     testWidgets('the List, what does not match its invoice, $at', (t) async {
-      final c = await _screen(t, window, tall);
+      final c = await _screen(t, window);
       await _list(t, c, const StayQuery(view: StayListView.mismatch));
-      await _shoot(t, 'list-mismatch-$at');
+      await fitPage(t);
+      await shoot(t, 'list-mismatch-$at');
     });
 
     testWidgets('the Calendar, $at', (t) async {
-      final c = await _screen(t, window, window > 600 ? 1050 : 1000);
+      final c = await _screen(t, window);
       c.read(hotelViewProvider.notifier).show(HotelView.calendar);
-      await _shoot(t, 'calendar-$at');
+      await t.pumpAndSettle();
+      await fitPage(t);
+      await shoot(t, 'calendar-$at');
     });
 
     testWidgets('a stay, its facts and its history, $at', (t) async {
-      await _screen(t, window, window > 600 ? 860 : 844);
+      await _screen(t, window);
       final row = find.byKey(const ValueKey(_manyNames));
       await t.ensureVisible(row);
       await t.pumpAndSettle();
@@ -310,38 +231,45 @@ void main() {
           .descendant(
               of: row, matching: find.text('Muhammad Abdullah Khan Sample'))
           .first);
-      await _shoot(t, 'stay-open-$at');
-      await t.ensureVisible(find.textContaining('Booking created'));
-      await _shoot(t, 'stay-history-$at');
+      await t.pumpAndSettle();
+      await fitDialog(t);
+      await shoot(t, 'stay-open-$at');
+      await fitDialogFrom(t, find.text('HISTORY'));
+      await shoot(t, 'stay-history-$at');
     });
 
     testWidgets('the repair of older bookings, $at', (t) async {
       await _open(
           t,
           window,
-          window > 600 ? 900 : 1250,
+          844,
           const SingleChildScrollView(
               padding: EdgeInsets.all(16), child: HotelStaysRepairCard()),
           me: _ceo);
       await t.tap(find.byKey(const ValueKey('hotel-stays-check')));
-      await _shoot(t, 'repair-plan-$at');
+      await t.pumpAndSettle();
+      await fitPage(t);
+      await shoot(t, 'repair-plan-$at');
       await t.tap(find.byKey(const ValueKey('hotel-stays-apply')));
-      await _shoot(t, 'repair-done-$at');
+      await t.pumpAndSettle();
+      await fitPage(t);
+      await shoot(t, 'repair-done-$at');
     });
   }
 
   testWidgets('the List as a table, 1440', (t) async {
-    final c = await _screen(t, 1440, 1150);
+    final c = await _screen(t, 1440);
     await _list(t, c, const StayQuery(view: StayListView.all));
-    await _shoot(t, 'list-table-1440');
+    await fitPage(t);
+    await shoot(t, 'list-table-1440');
   });
 
   testWidgets('the filters on a phone, 390', (t) async {
-    final c = await _screen(t, 390, 844);
+    final c = await _screen(t, 390);
     await _list(t, c, const StayQuery(agent: 'Sample Agency'));
     await t.ensureVisible(find.byKey(const ValueKey('stays-filter-more')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('stays-filter-more')));
-    await _shoot(t, 'list-filters-390');
+    await shoot(t, 'list-filters-390');
   });
 }
