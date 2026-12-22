@@ -370,7 +370,7 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
   check('the confirmation explains the ledger consequence',
     /receivables and revenue go back/.test(INV2));
   check('a PAID invoice names its separate receipt document',
-    /its receipt is a separate/.test(INV2),
+    /(?:its|each) receipt is a separate/.test(INV2),
     'deleting the invoice does not delete the RCP row, and silence there reads as a bug');
   const INV2_FLAT = INV2.replace(/'\s*\n\s*'/g, '');
   check('a rules refusal names the Super Admin requirement',
