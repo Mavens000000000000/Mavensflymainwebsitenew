@@ -1396,6 +1396,66 @@ void main() {
       expect(asked.invoice, isEmpty);
     });
 
+    testWidgets('a hotel booked in the Booking CRM: every fact its form '
+        'holds, as the console stores it', (t) async {
+      final typed = _booking(
+          'MF-BKG-270107-100154',
+          'Omar Sample',
+          const BookingComponent(
+            id: 'c1',
+            kind: 'hotel',
+            status: ComponentStatus.confirmed,
+            supplierName: 'Sample Supplier',
+            supplierRef: 'HCN-1541',
+          ).copyWith(
+            startAt: const OpsDay(2027, 1, 16).startUtc(5),
+            endAt: const OpsDay(2027, 1, 17).startUtc(5),
+            fields: {
+              'hotelName': 'Sample Garden',
+              'city': 'Madinah',
+              'country': 'Saudi Arabia',
+              'roomType': 'Double',
+              'rooms': 1,
+              'adults': 1,
+              'children': 2,
+              'mealPlan': 'Half board',
+              'specialRequests': 'A cot in the room.',
+            },
+          ));
+      // The guests are the travellers of the booking, each with a
+      // passport the board never shows.
+      final stored = ConfirmedBooking.fromMap(typed.number, {
+        ...typed.toMap(),
+        'email': 'omar.sample@example.test',
+        'notes': 'Pays on arrival.',
+        'pilgrims': [
+          {'name': 'Rida Sample', 'passportNumber': 'ZZ0000001'},
+          {'name': 'Saad Sample', 'passportNumber': 'ZZ0000002'},
+        ],
+      });
+      final asked = await window(t, stored);
+      expect(facts(), [
+        'Hotel: Sample Garden, Madinah, Saudi Arabia',
+        'Check-in: Sat 16 Jan 2027',
+        'Check-out: Sun 17 Jan 2027',
+        'Nights: 1',
+        'Room: Double × 1',
+        'Guests: 1 adult, 2 children',
+        'Guest names: Rida Sample, Saad Sample',
+        'Meal plan: Half board',
+        'Confirmation no.: HCN-1541',
+        'Supplier: Sample Supplier',
+        'Customer: Omar Sample',
+        'Contact: +92 300 0000000 · omar.sample@example.test',
+        'Booking: MF-BKG-270107-100154 · Confirmed',
+        'Invoice: No invoice yet',
+        'Special requests: A cot in the room.',
+        'Notes: Pays on arrival.',
+      ]);
+      expect(find.textContaining('ZZ0000'), findsNothing);
+      expect(asked.invoice, isEmpty);
+    });
+
     group('the payment of its invoice', () {
       final stay = invoiceBooking('MF-BKG-270102-100011',
           checkIn: '2027-01-10', checkOut: '2027-01-15');
