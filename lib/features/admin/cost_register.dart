@@ -128,12 +128,72 @@ Future<CostLock> costLockFor({String? dept}) async {
 
 /// Said when the ledger's rules refuse a write the screen did not foresee.
 /// [unread] adds that the invoice itself could not be read beforehand.
-String ledgerRefusedWords({bool unread = false}) =>
+/// [correction] is false for a cost being entered now ("Post this cost?",
+/// "Post same cost on all", Enter all costs): its invoice can only have
+/// changed while the window was open, not after the cost was entered
+/// (release 23, round 3).
+String ledgerRefusedWords({bool unread = false, bool correction = true}) =>
     'The ledger did not take this. Your account may not have the right to '
-    'it, the month of one of these entries is closed, or the category of the '
-    'invoice was changed after this cost was entered'
+    'it, the month of one of these entries is closed, or the '
+    '${_categoryReason(correction)}'
     '${unread ? ' (the invoice itself could not be read from this account, so that was not checked beforehand)' : ''}'
     '. Nothing was changed.';
+
+/// The third of the ledger's reasons, for a [correction] or a new cost.
+String _categoryReason(bool correction) => correction
+    ? 'category of the invoice was changed after this cost was entered'
+    : "invoice's category was changed while this window was open";
+
+/// Said when [done] of [n] costs posted as one group are in the ledger and
+/// its rules refused the next. What landed stands and is said to stand, so
+/// this never says "Nothing was changed"; the rest is posted again, and
+/// nothing is entered twice (release 23, round 3).
+String groupRefusedWords(int done, int n) =>
+    '$done of $n were posted. The ledger did not take the ${_nth(done + 1)}: '
+    'your account may not have the right to it, the month of one of these '
+    'entries is closed, or the ${_categoryReason(false)}. '
+    '${done == 1 ? 'The first stands' : 'The first ${_count(done)} stand'}; '
+    'post the rest again, nothing is entered twice.';
+
+const _ordinals = [
+  '',
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+  'tenth',
+];
+const _counts = [
+  '',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
+
+/// 'second', 'third', ... '11th', '22nd'.
+String _nth(int i) {
+  if (i < _ordinals.length) return _ordinals[i];
+  final tens = i % 100;
+  final suffix = tens >= 11 && tens <= 13
+      ? 'th'
+      : switch (i % 10) { 1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th' };
+  return '$i$suffix';
+}
+
+/// 'two', 'three', ... '11'.
+String _count(int i) => i < _counts.length ? _counts[i] : '$i';
 
 /// The costs [step] leaves as they are, named: what waits of them cannot be
 /// approved now and counts nowhere, so that nobody looks for it in the

@@ -43,7 +43,12 @@ import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
 import 'cost_register.dart'
-    show costLockFor, entriesUnreadWords, invoiceDeptOf, ledgerRefusedWords;
+    show
+        costLockFor,
+        entriesUnreadWords,
+        groupRefusedWords,
+        invoiceDeptOf,
+        ledgerRefusedWords;
 import 'widgets/fx_convert.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
@@ -1031,7 +1036,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         ],
       );
 
-  Future<void> _guard(Future<void> Function() work, String done) async {
+  /// Runs [work], the write, and says [done] when it went through. A
+  /// refusal is said under the form; [newCost] is true when a cost is
+  /// being entered, for the ledger's reasons differ from a correction's.
+  Future<void> _guard(Future<void> Function() work, String done,
+      {bool newCost = false}) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _busy = true;
@@ -1044,7 +1053,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _error = e.message;
     } catch (e) {
       // The ledger's rules refused it, or no answer came back.
-      _error = _refused(e) ? ledgerRefusedWords() : _noAnswer;
+      _error = _refused(e)
+          ? ledgerRefusedWords(correction: !newCost)
+          : _noAnswer;
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -1516,6 +1527,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           }
         },
         _done(bill, vendor),
+        newCost: old == null,
       );
       if (!mounted) return;
       if (_error == null) return _close();
@@ -1670,12 +1682,18 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           unanswered.remove(bill);
           done++;
         }
-      }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.');
+      }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.',
+          newCost: true);
       if (!mounted) return;
       if (_error != null && done > 0) {
-        setState(() => _error = '$done of $n were posted, then: $_error'
-            '${_error == _noAnswer ? '' : ' Post the rest again; nothing is '
-                'entered twice.'}');
+        // Some of the group stand: that is said, and never "Nothing was
+        // changed" (release 23, round 3).
+        final refused = _error == ledgerRefusedWords(correction: false);
+        setState(() => _error = refused
+            ? groupRefusedWords(done, n)
+            : '$done of $n were posted, then: $_error'
+                '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
+                    'is entered twice.'}');
       }
       if (_error == null) _close();
     });

@@ -422,12 +422,13 @@ void main() {
         await _fillIn(t);
         await _post(t);
         // Since the vendor-balance repair the window says that the ledger
-        // refused, not that the connection failed.
+        // refused, not that the connection failed; for a new cost, with the
+        // reasons a new cost can have.
         await _refusalSeen(
           t,
           w,
           screen,
-          words: ledgerRefusedWords(),
+          words: ledgerRefusedWords(correction: false),
           typed: '21000',
           button: 'Post cost',
         );
@@ -450,7 +451,7 @@ void main() {
           t,
           w,
           screen,
-          words: ledgerRefusedWords(),
+          words: ledgerRefusedWords(correction: false),
           typed: '15000',
           button: 'Post cost',
         );
