@@ -730,7 +730,7 @@ void main() {
       await d.header(basis: 'Per room per night', rate: 470, cost: 400);
       await d.text('post-rate-roe', '78');
       expect(d.say('post-rate-roe-note'),
-          "1 SAR = PKR 78, typed here (today's Daily ROE is 77).");
+          "1 SAR = PKR 78 (today's Daily ROE is 77).");
       await d.text('post-cost-roe', '78');
       await d.tap('post-apply-all');
       const why = "Say why the rate was changed: SAR 78, today's Daily ROE "
@@ -817,7 +817,7 @@ void main() {
       await t.pumpAndSettle();
       expect(d.box('post-rate-roe'), '76');
       expect(d.say('post-rate-roe-note'),
-          "1 SAR = PKR 76, typed here (today's Daily ROE is 77).");
+          "1 SAR = PKR 76 (today's Daily ROE is 77).");
     });
   });
 

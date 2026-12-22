@@ -296,8 +296,7 @@ class PriceEntry extends ChangeNotifier {
           ? '$one, typed here.'
           : typed == today.rate
               ? '$one (${today.words}).'
-              : '$one, typed here (${today.words} is '
-                  '${fxRateText(today.rate)}).',
+              : '$one (${today.words} is ${fxRateText(today.rate)}).',
       false
     );
   }
