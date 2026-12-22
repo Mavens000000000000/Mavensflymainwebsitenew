@@ -13,7 +13,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_full_import_server.dart';
-import 'support/fake_import_server.dart' show hotelCheckAnswer, hotelScreenRows;
 import 'support/posting_wire.dart';
 
 /// Where [made] and [real] differ, one line a place; the lists of a file's
@@ -60,7 +59,7 @@ void main() {
           by: 'Hotel Desk', account: '', day: '22 Dec');
 
     test('the file has a check, a refusal, a posting and an import', () {
-      expect([for (final s in steps) '${(s['body'] as Json)['mode']} ${s['status']}'].toSet(),
+      expect({for (final s in steps) '${(s['body'] as Json)['mode']} ${s['status']}'},
           {'check 200', 'post 409', 'post 200', 'import 200'});
     });
 
