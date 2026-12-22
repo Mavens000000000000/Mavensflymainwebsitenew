@@ -3,6 +3,8 @@
 // owed 10,000 instead of 250,000, or stood at minus 240,000. The same came
 // of a bill that had been voided meanwhile and was taken back once more,
 // and of a bill approved or voided without the entry that took it back.
+// And two desks at a time did it: one had the question on the screen, or an
+// old list, while the other changed the cost.
 //
 // The REAL costs window, the REAL cost writer and the REAL Vouchers
 // register run over an in-memory Firestore (support/mem_firestore_costs);
@@ -24,7 +26,7 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
-    show VouchersScreen;
+    show VouchersScreen, showVoucherDetail;
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
@@ -64,7 +66,10 @@ final _invoice = InvoiceDoc(
           ratePerNightPkr: 20000),
     ]);
 
-final _writer = FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo);
+/// The writer of a desk whose list is up to date.
+FirestoreInvoiceCostWriter _desk2(MemStore store) =>
+    FirestoreInvoiceCostWriter(FirebaseFirestore.instance, _ceo,
+        ledger: () => _txns(store));
 
 List<FinTxn> _txns(MemStore store) => [
       for (final e in store.col('finTxns'))
@@ -170,7 +175,6 @@ Future<void> _show(WidgetTester t, MemStore store, Widget child) async {
       docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
       fxApiProvider.overrideWithValue(_Fx()),
       fxCurrenciesProvider.overrideWith((ref) async => const <FxCurrency>[]),
-      invoiceCostWriterProvider.overrideWithValue(_writer),
       costBooksProvider.overrideWithValue(() async => const Books()),
     ],
     child: MaterialApp(
@@ -231,9 +235,39 @@ void main() {
   /// The clerk's cost is in the ledger; its document.
   Future<String> posted(WidgetTester t,
       {bool approved = false, bool line = true}) async {
-    await t.runAsync(() => _writer.post(_bill(approved: approved, line: line),
+    await t.runAsync(() => _desk2(store).post(
+        _bill(approved: approved, line: line),
         logAs: 'Cost posted'));
     return 'finTxns/${costDocId('$_number-COST-1')}';
+  }
+
+  /// Another desk makes the standing cost [to], or removes it: the CEO's,
+  /// or a clerk's who may not approve.
+  Future<void> elsewhere(WidgetTester t,
+      {num? to, bool approver = true, bool line = true}) async {
+    final txns = _txns(store);
+    final old = standingCostBills(txns)[_number]!.single;
+    final by = approver ? 'other@example.test' : 'clerk@example.test';
+    await t.runAsync(() => _desk2(store).post(
+        to == null
+            ? buildCostReversal(old,
+                by: by, approved: approver, now: DateTime.now())
+            : CorrectedCost(
+                buildCostBill(
+                    invoice: _invoice,
+                    n: nextCostNumber(_number, txns),
+                    vendorId: _desk.id,
+                    vendorName: _desk.name,
+                    service: 'hotels',
+                    amountPkr: to,
+                    by: by,
+                    approved: approver,
+                    now: DateTime.now(),
+                    note: line
+                        ? costLineTag(0, _invoice.items.first.title)
+                        : 'Extra beds'),
+                replaces: old),
+        logAs: 'on another desk'));
   }
 
   group('the CEO, on a cost that waits for approval,', () {
@@ -243,7 +277,7 @@ void main() {
       await _window(t, store);
       await _press(t, 'cost-line-edit-0');
       await _correct(t);
-      expect(_entries(store), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
+      expect(_entries(store), ['COST-1', 'COST-1-REV', 'COST-2']);
       expect(_owed(store), 250000);
     });
 
@@ -251,8 +285,35 @@ void main() {
       await posted(t);
       await _window(t, store);
       await _remove(t, 'cost-line-remove-0');
-      expect(_entries(store), ['COST-1 waits', 'COST-1-REV waits']);
+      expect(_entries(store), ['COST-1', 'COST-1-REV']);
       expect(_owed(store), 0);
+    });
+
+    // The rules take no change to an entry of a closed month, so the old
+    // bill cannot be approved: both halves of it wait, and count nowhere.
+    testWidgets('corrects one of a month that has been closed since',
+        (t) async {
+      final doc = await posted(t);
+      store.docs[doc] = {
+        ...store.docs[doc]!,
+        'date': '2026-11-20T07:00:00.000Z',
+      };
+      const closed = '2026-11-30T19:00:00.000Z';
+      store.docs['settings/books'] = {'closedUntilIso': closed};
+      store.refuse = (path, was, now, stored) => path.startsWith('finTxns/') &&
+              [?was, ?now].any((m) => '${m['date']}'.compareTo(closed) < 0)
+          ? 'permission-denied'
+          : null;
+      await _window(t, store);
+      await _press(t, 'cost-line-edit-0');
+      await _correct(t);
+      expect(_error(t), '');
+      expect(_entries(store), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
+      expect(_owed(store), 250000);
+      await _show(t, store, const VouchersScreen());
+      await _press(t, 'voucher-approve-${doc.split('/').last}-REV');
+      await _answer(t, 'Approve both');
+      expect(_owed(store), 250000);
     });
 
     // The list of the window may lag: what counts is the bill as it stands
@@ -280,7 +341,7 @@ void main() {
     testWidgets('changes it on the invoice form', (t) async {
       await posted(t);
       await t.runAsync(() => postServiceCostLinks(
-            writer: _writer,
+            writer: _desk2(store),
             invoice: _invoice,
             invoiceId: _invoice.id,
             costs: [
@@ -293,7 +354,7 @@ void main() {
             by: 'ceo@example.test',
             approved: true,
           ));
-      expect(_entries(store), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
+      expect(_entries(store), ['COST-1', 'COST-1-REV', 'COST-2']);
       expect(_owed(store), 250000);
     });
   });
@@ -334,7 +395,7 @@ void main() {
     store.refuses = (path, data) => path.endsWith('COST-2');
     Object? failed;
     await t.runAsync(() => postServiceCostLinks(
-          writer: _writer,
+          writer: _desk2(store),
           invoice: _invoice,
           invoiceId: _invoice.id,
           costs: [
@@ -396,21 +457,7 @@ void main() {
     await _answer(t, 'Post cost');
     expect(_error(t), contains('may have gone through already'));
     // The other desk makes it 250,000, and then the list catches up.
-    final sent = _txns(store).single;
-    await t.runAsync(() => _writer.post(
-        CorrectedCost(
-            buildCostBill(
-                invoice: _invoice,
-                n: 2,
-                vendorId: _desk.id,
-                vendorName: _desk.name,
-                service: 'hotels',
-                amountPkr: 250000,
-                by: 'other@example.test',
-                approved: true,
-                now: DateTime.now()),
-            replaces: sent),
-        logAs: 'corrected on another screen'));
+    await elsewhere(t, to: 250000, line: false);
     _behind = false;
     store.changes.add(null);
     await _settle(t);
@@ -470,11 +517,342 @@ void main() {
           (t) async {
         await pair(t, bill: approved, back: approved);
         await _press(t, key('void'));
-        expect(await _answer(t, 'Void both'),
-            contains('was taken back before by $_number-COST-1-REV'));
+        expect(
+            await _answer(t, 'Void both'),
+            allOf(contains('was taken back by $_number-COST-1-REV'),
+                contains('balance does not change')));
         expect(_entries(store), ['COST-1 void', 'COST-1-REV void']);
         expect(_owed(store), 0);
       });
     }
+  });
+
+  // One desk has the question on the screen while the other one acts.
+  group('while the question is open on one desk:', () {
+    String key(String act, {bool back = false}) =>
+        'voucher-$act-${costDocId('$_number-COST-1')}${back ? '-REV' : ''}';
+
+    for (final (what, to, owed) in [
+      ('removes', null, 0),
+      ('corrects', 250000, 250000),
+    ]) {
+      for (final lags in [false, true]) {
+        testWidgets(
+            'the CEO $what the waiting cost, and it is approved '
+            '${lags ? 'from an old list' : 'from the open question'}',
+            (t) async {
+          await posted(t);
+          await _show(t, store, const VouchersScreen());
+          if (lags) {
+            _behind = true;
+            await elsewhere(t, to: to);
+          }
+          await _press(t, key('approve'));
+          if (!lags) await elsewhere(t, to: to);
+          await _answer(t, 'Approve');
+          expect(find.textContaining('does not wait for approval any more'),
+              findsOneWidget);
+          expect(_entries(store).where((e) => e.contains('waits')), isEmpty);
+          expect(_owed(store), owed);
+        });
+      }
+
+      testWidgets('a clerk $what the waiting cost, and nothing is approved',
+          (t) async {
+        await posted(t);
+        await _show(t, store, const VouchersScreen());
+        await _press(t, key('approve'));
+        await elsewhere(t, to: to, approver: false);
+        await _answer(t, 'Approve');
+        expect(find.textContaining('changed on another desk'), findsOneWidget);
+        expect(_entries(store).every((e) => e.contains('waits')), isTrue);
+        expect(_owed(store), 0);
+        // Asked again, the question is about all of it.
+        await _press(t, key('approve'));
+        await _answer(t, to == null ? 'Approve both' : 'Approve all 3');
+        expect(_owed(store), owed);
+      });
+
+      testWidgets('the cost is voided after another desk $what it: nothing is '
+          'voided', (t) async {
+        await posted(t, approved: true);
+        await _show(t, store, const VouchersScreen());
+        await _press(t, key('void'));
+        await elsewhere(t, to: to);
+        await _answer(t, 'Void entry');
+        expect(find.textContaining('changed on another desk'), findsOneWidget);
+        expect(_entries(store).where((e) => e.contains('void')), isEmpty);
+        expect(_owed(store), owed);
+      });
+    }
+
+    testWidgets('a reversal whose bill was voided is not approved', (t) async {
+      final doc = await posted(t, approved: true);
+      await elsewhere(t, approver: false);
+      expect(_owed(store), 240000);
+      store.docs[doc] = {...store.docs[doc]!, 'voided': true};
+      await _show(t, store, const VouchersScreen());
+      await _press(t, key('approve', back: true));
+      expect(
+          find.textContaining('$_number-COST-1 was voided, so there is '
+              'nothing left'),
+          findsOneWidget);
+      expect(_owed(store), 0);
+      await _press(t, key('void', back: true));
+      await _answer(t, 'Void entry');
+      expect(_entries(store), ['COST-1 void', 'COST-1-REV void']);
+      expect(_owed(store), 0);
+    });
+  });
+
+  group('a cost and its reversal, voided together:', () {
+    Future<void> undo(WidgetTester t, {bool back = false}) async {
+      final id = '${costDocId('$_number-COST-1')}${back ? '-REV' : ''}';
+      final txn = _txns(store).firstWhere((x) => x.id == id);
+      await _show(
+          t,
+          store,
+          Builder(
+              builder: (context) => TextButton(
+                  onPressed: () => showVoucherDetail(context, txn),
+                  child: const Text('open the entry'))));
+      await t.tap(find.text('open the entry'));
+      await _settle(t);
+      await _press(t, 'voucher-detail-unvoid');
+    }
+
+    Future<void> voided(WidgetTester t) async {
+      await posted(t, approved: true);
+      await elsewhere(t);
+      for (final e in store.col('finTxns')) {
+        store.docs[e.key] = {...e.value, 'voided': true};
+      }
+      expect(_owed(store), 0);
+    }
+
+    testWidgets('the bill is brought back with its reversal', (t) async {
+      await voided(t);
+      await undo(t);
+      final words = await _answer(t, 'Bring back both');
+      expect(words, contains("The vendor's balance does not change."));
+      expect(words, contains('The vendor is owed Rs 240,000 more.'));
+      expect(_entries(store), ['COST-1', 'COST-1-REV']);
+      expect(_owed(store), 0);
+    });
+
+    // As the fault left them: the reversal had counted, the bill had not.
+    testWidgets('the bill comes back approved when its reversal was',
+        (t) async {
+      await voided(t);
+      final doc = 'finTxns/${costDocId('$_number-COST-1')}';
+      store.docs[doc] = {...store.docs[doc]!, 'approved': false};
+      await undo(t, back: true);
+      await _answer(t, 'Bring back both');
+      expect(_entries(store), ['COST-1', 'COST-1-REV']);
+      expect(_owed(store), 0);
+    });
+
+    testWidgets('the reversal is never brought back alone', (t) async {
+      await voided(t);
+      await undo(t, back: true);
+      await _answer(t, 'Bring back both');
+      expect(_entries(store), ['COST-1', 'COST-1-REV']);
+      expect(_owed(store), 0);
+    });
+
+    testWidgets('the cost alone is owed again, and can be taken out again',
+        (t) async {
+      await voided(t);
+      await undo(t);
+      await _answer(t, 'Only the cost');
+      expect(_entries(store), ['COST-1', 'COST-1-REV void']);
+      expect(_owed(store), 240000);
+      await _window(t, store);
+      await _remove(t, 'cost-line-remove-0');
+      expect(_error(t), contains('Un-void $_number-COST-1-REV in Vouchers'));
+      expect(_owed(store), 240000);
+      await undo(t, back: true);
+      expect(await _answer(t, 'Un-void entry'),
+          contains('The vendor is owed Rs 240,000 less.'));
+      expect(_entries(store), ['COST-1', 'COST-1-REV']);
+      expect(_owed(store), 0);
+    });
+  });
+
+  // Desk A has a cost on no line open with Edit; desk B corrects or removes
+  // it. "Add cost" on the hotel then posted what the form still held.
+  for (final to in [250000, null]) {
+    testWidgets(
+        'a cost ${to == null ? 'removed' : 'corrected'} on another desk is '
+        'not posted from the form that still held it', (t) async {
+      await posted(t, approved: true, line: false);
+      await _window(t, store);
+      await _press(t, 'cost-edit-$_number-COST-1');
+      await elsewhere(t, to: to, line: false);
+      await _settle(t);
+      await _press(t, 'cost-line-0');
+      expect(_error(t), contains('$_number-COST-1 was changed or taken back'));
+      await _press(t, 'cost-post');
+      expect(_error(t), 'Choose the vendor.');
+      expect(_entries(store).where((e) => !e.contains('REV')),
+          ['COST-1', if (to != null) 'COST-2']);
+      expect(_owed(store), to ?? 0);
+    });
+
+    testWidgets(
+        'a cost ${to == null ? 'removed' : 'corrected'} on another desk is '
+        'not changed again', (t) async {
+      await posted(t, approved: true);
+      await _window(t, store);
+      await _press(t, 'cost-line-edit-0');
+      _behind = true;
+      await elsewhere(t, to: to);
+      await _correct(t, to: '65000');
+      expect(_error(t), contains('$_number-COST-1 was changed or taken back'));
+      _behind = false;
+      store.changes.add(null);
+      await _settle(t);
+      await _press(t, 'cost-post');
+      expect(_error(t),
+          '$_number-COST-1 was changed or taken back meanwhile. Nothing was '
+          'changed.');
+      expect(_owed(store), to ?? 0);
+    });
+  }
+
+  // A clerk who may not approve corrects a cost that counts: the old one is
+  // owed until an approver has seen it, and then only the last one is.
+  group('a counted cost that a clerk has corrected:', () {
+    for (final line in [true, false]) {
+      final where = line ? 'on the line' : 'on no line';
+
+      Future<void> twice(WidgetTester t) async {
+        await posted(t, approved: true, line: line);
+        await elsewhere(t, to: 250000, approver: false, line: line);
+        expect(_entries(store), ['COST-1', 'COST-1-REV waits', 'COST-2 waits']);
+        expect(_owed(store), 240000);
+      }
+
+      testWidgets('$where, the CEO corrects it once more', (t) async {
+        await twice(t);
+        await _window(t, store);
+        await _press(
+            t, line ? 'cost-line-edit-0' : 'cost-edit-$_number-COST-2');
+        await t.enterText(
+            find.byKey(const ValueKey('cost-amount')), '260000');
+        await _settle(t);
+        await _press(t, 'cost-post');
+        expect(
+            await _answer(t, 'Save change'),
+            contains('$_number-COST-1-REV still waits for approval and is '
+                'approved with it.'));
+        expect(_entries(store),
+            ['COST-1', 'COST-1-REV', 'COST-2', 'COST-2-REV', 'COST-3']);
+        expect(_owed(store), 260000);
+      });
+
+      testWidgets('$where, the CEO removes it', (t) async {
+        await twice(t);
+        await _window(t, store);
+        await _remove(t,
+            line ? 'cost-line-remove-0' : 'cost-reverse-$_number-COST-2');
+        expect(_entries(store),
+            ['COST-1', 'COST-1-REV', 'COST-2', 'COST-2-REV']);
+        expect(_owed(store), 0);
+      });
+
+      for (final which in ['COST-1-REV', 'COST-2']) {
+        testWidgets('$where, the CEO approves $which in the register',
+            (t) async {
+          await twice(t);
+          await _show(t, store, const VouchersScreen());
+          await _press(
+              t, 'voucher-approve-${costDocId('$_number-$which')}');
+          expect(
+              await _answer(t, 'Approve both'),
+              allOf(
+                  contains('$_number-COST-1, Rs 240,000, was taken back by '
+                      '$_number-COST-1-REV.'),
+                  contains('$_number-COST-2, Rs 250,000, took the place of '
+                      '$_number-COST-1.'),
+                  contains('The vendor is owed Rs 10,000 more.')));
+          expect(_entries(store), ['COST-1', 'COST-1-REV', 'COST-2']);
+          expect(_owed(store), 250000);
+        });
+      }
+    }
+
+    // Removed by the clerk, and entered anew by the CEO on the same line.
+    testWidgets('a new cost on the line settles the removal that waits',
+        (t) async {
+      await posted(t, approved: true);
+      await elsewhere(t, approver: false);
+      expect(_owed(store), 240000);
+      await t.runAsync(() => postServiceCostLinks(
+            writer: _desk2(store),
+            invoice: _invoice,
+            invoiceId: _invoice.id,
+            costs: [(link: _changed, lineIndex: 0)],
+            existingTxns: _txns(store),
+            by: 'ceo@example.test',
+            approved: true,
+          ));
+      expect(_entries(store), ['COST-1', 'COST-1-REV', 'COST-2']);
+      expect(_owed(store), 250000);
+    });
+  });
+
+  group('a cost sent without an answer, and voided elsewhere,', () {
+    Future<String> sent(WidgetTester t) async {
+      await _window(t, store);
+      await _press(t, 'cost-other');
+      await t.tap(find.byWidgetPredicate(
+          (w) => w is SearchPickerField && '${w.key}'.contains('cost-vendor')));
+      await _settle(t);
+      await t.tap(find.text(_desk.name).last);
+      await _settle(t);
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '240000');
+      await _settle(t);
+      _behind = true;
+      store.wire.addAll(noAnswer);
+      await _press(t, 'cost-post');
+      await _answer(t, 'Post cost');
+      return store.col('finTxns').single.key;
+    }
+
+    void hears() {
+      _behind = false;
+      store.changes.add(null);
+    }
+
+    testWidgets('is not posted again', (t) async {
+      final doc = await sent(t);
+      store.docs[doc] = {...store.docs[doc]!, 'voided': true};
+      hears();
+      await _settle(t);
+      await _press(t, 'cost-post');
+      expect(_error(t), contains('went into the ledger and was taken back'));
+      expect(_entries(store), ['COST-1 void']);
+      expect(_owed(store), 0);
+    });
+
+    testWidgets('is not changed', (t) async {
+      final doc = await sent(t);
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '250000');
+      hears();
+      await _settle(t);
+      await _press(t, 'cost-post');
+      store.docs[doc] = {...store.docs[doc]!, 'voided': true};
+      await _answer(t, 'Save change');
+      expect(_error(t),
+          '$_number-COST-1 was voided meanwhile. Nothing was changed.');
+      expect(_entries(store), ['COST-1 void']);
+      expect(_owed(store), 0);
+    });
+  });
+
+  test('a refused cost is told in words wherever it is shown', () {
+    expect('${const CostPostRefused('Nothing was posted.')}',
+        'Nothing was posted.');
   });
 }

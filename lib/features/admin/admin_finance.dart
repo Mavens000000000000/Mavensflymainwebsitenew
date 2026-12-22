@@ -38,6 +38,7 @@ import '../../data/invoice_costs.dart'
         saysOurPrice,
         staffCostDetails,
         withoutOurRate;
+import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -70,6 +71,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
+import 'cost_register.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 
 /// Accounts department: full travel-agency accounting — chart of
@@ -2324,49 +2326,25 @@ Future<List<FinTxn>?> _entryRows(WidgetRef ref, FinTxn t) =>
 /// when a screen is watching it, else asked of the database by number (a
 /// stream nobody listens to never answers). Null when the database could
 /// not be asked.
-Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) =>
-    t.refNo.isEmpty
-        ? Future.value([t])
-        : _rowsNumbered(ref, t.refNo, t.voucher);
-
-Future<List<FinTxn>?> _rowsNumbered(
-    WidgetRef ref, String refNo, VoucherType voucher) async {
+Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
+  if (t.refNo.isEmpty) return [t];
   final known = ref.read(finTxnsProvider).value;
   if (known != null) {
     return [
       for (final x in known)
-        if (x.refNo == refNo && x.voucher == voucher) x,
+        if (x.refNo == t.refNo && x.voucher == t.voucher) x,
     ];
   }
   try {
     final got = await FirebaseFirestore.instance
         .collection('finTxns')
-        .where('refNo', isEqualTo: refNo)
-        .where('voucher', isEqualTo: voucher.name)
+        .where('refNo', isEqualTo: t.refNo)
+        .where('voucher', isEqualTo: t.voucher.name)
         .get();
     return [for (final d in got.docs) FinTxn.fromMap(d.id, d.data())];
   } catch (_) {
     return null;
   }
-}
-
-/// A vendor cost that was taken back stands in the ledger twice: the bill
-/// `…-COST-1` and its reversal `…-COST-1-REV`. This is the other half of
-/// [t], live or not; empty for every other entry, null when it could not
-/// be read.
-Future<List<FinTxn>?> _otherHalf(WidgetRef ref, FinTxn t) {
-  if (!t.refNo.contains('-COST-')) return Future.value(const []);
-  const rev = '-REV';
-  if (t.voucher == VoucherType.bill) {
-    return _rowsNumbered(ref, '${t.refNo}$rev', VoucherType.journal);
-  }
-  if (t.voucher == VoucherType.journal && t.refNo.endsWith(rev)) {
-    return _rowsNumbered(
-        ref,
-        t.refNo.substring(0, t.refNo.length - rev.length),
-        VoucherType.bill);
-  }
-  return Future.value(const []);
 }
 
 /// The one-row editor is refused for a journal of several lines (22 Dec):
@@ -2431,6 +2409,9 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
 /// write landed.
 Future<bool> _setVoucherVoided(
     BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+  if (costBillRef(t) != null) {
+    return setCostEntryVoided(context, ref, t, voided);
+  }
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return false;
   if (rows == null) {
@@ -2440,23 +2421,6 @@ Future<bool> _setVoucherVoided(
             'journal is ${voided ? 'voided' : 'un-voided'} as a whole, '
             'never one line. Try again in a moment.')));
     return false;
-  }
-  // A cost that was taken back is out already. Voided without the entry
-  // that took it back, the vendor stood at minus its sum: both go.
-  final half = voided && t.voucher == VoucherType.bill
-      ? await _otherHalf(ref, t)
-      : const <FinTxn>[];
-  if (!context.mounted) return false;
-  if (half == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read whether ${t.refNo} was taken back '
-            'before. Nothing was voided. Try again in a moment.')));
-    return false;
-  }
-  final back = [for (final x in half) if (!x.voided) x];
-  if (back.isNotEmpty) {
-    return _voidWithReversal(context, ref, t, back);
   }
   var targets = [
     for (final x in rows)
@@ -2503,27 +2467,6 @@ Future<bool> _setVoucherVoided(
           'again'} (${targets.length} lines).');
 }
 
-/// Voids the cost [bill] and [back], which took it back before, in one
-/// batch: the vendor's balance stays as it is.
-Future<bool> _voidWithReversal(BuildContext context, WidgetRef ref,
-    FinTxn bill, List<FinTxn> back) async {
-  final ok = await confirmDialog(context,
-      title: 'Void ${bill.refNo}?',
-      message: '${bill.refNo}, ${_rs(bill.amountPkr)}, was taken back before '
-          'by ${back.first.refNo}. The two are voided together, so the '
-          "vendor's balance does not change. Both stay visible for the audit "
-          'trail.',
-      confirmLabel: 'Void both',
-      destructive: true);
-  if (!ok || !context.mounted) return false;
-  return runGuarded(
-      context,
-      () => _writeLinesTogether(
-          ref, [if (!bill.voided) bill, ...back], {'voided': true},
-          said: 'Voucher ${bill.refNo} voided with ${back.first.refNo}'),
-      success: 'Vouchers ${bill.refNo} and ${back.first.refNo} voided.');
-}
-
 /// ONE batch over every line of an entry: all of them land together, or
 /// none does. The change note is best effort, as it is for every other
 /// save: the change is in the ledger either way.
@@ -2551,6 +2494,7 @@ Future<void> _writeLinesTogether(
 /// read is not approved by the one row.
 Future<void> _approveVoucherEntry(
     BuildContext context, WidgetRef ref, FinTxn t) async {
+  if (costBillRef(t) != null) return approveCostEntry(context, ref, t);
   final rows = await _entryRows(ref, t);
   if (!context.mounted) return;
   if (rows == null) {
@@ -2561,18 +2505,6 @@ Future<void> _approveVoucherEntry(
             'in a moment.')));
     return;
   }
-  final half = await _otherHalf(ref, t);
-  if (!context.mounted) return;
-  if (half == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text('Could not read the entry that belongs to ${t.refNo}. '
-            'A cost and the entry that takes it back are approved together. '
-            'Try again in a moment.')));
-    return;
-  }
-  final waiting = [for (final x in half) if (!x.approved && !x.voided) x];
-  if (waiting.isNotEmpty) return _approvePair(context, ref, t, waiting);
   // A voided line counts nowhere, approved or not: the live lines go.
   var targets = [
     for (final x in rows)
@@ -2608,28 +2540,6 @@ Future<void> _approveVoucherEntry(
       context,
       () => _writeLinesTogether(ref, targets, {'approved': true}, said: said),
       success: 'Voucher ${t.refNo} approved (${targets.length} lines).');
-}
-
-/// A cost that was taken back while it waited: the bill and its reversal
-/// both wait. One approved alone brought half of it back: the vendor was
-/// owed a cost that had been removed, or stood at minus its sum.
-Future<void> _approvePair(BuildContext context, WidgetRef ref, FinTxn t,
-    List<FinTxn> half) async {
-  final bill = t.voucher == VoucherType.bill ? t : half.first;
-  final back = t.voucher == VoucherType.bill ? half.first : t;
-  final sure = await confirmDialog(context,
-      title: 'Approve ${bill.refNo} and ${back.refNo}?',
-      message: '${bill.refNo}, ${_rs(bill.amountPkr)}, was taken back by '
-          '${back.refNo} before it was approved. The two are approved '
-          "together, so the vendor's balance does not change.",
-      confirmLabel: 'Approve both',
-      destructive: false);
-  if (!sure || !context.mounted) return;
-  await runGuarded(
-      context,
-      () => _writeLinesTogether(ref, [t, ...half], {'approved': true},
-          said: 'Vouchers ${bill.refNo} and ${back.refNo} approved'),
-      success: 'Vouchers ${bill.refNo} and ${back.refNo} approved.');
 }
 
 /// CEO / Finance Manager correction of a hand-posted entry: date,
