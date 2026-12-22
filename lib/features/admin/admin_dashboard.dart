@@ -1036,8 +1036,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           onSwitchWorkspace: allowedWorkspaces.length > 1
               ? () async {
                   if (drawer) await closeDrawer();
-                  if (!mounted || !await mayLeaveScreen(context)) return;
-                  if (mounted) setPortalWorkspace(null);
+                  if (!context.mounted) return;
+                  if (await mayLeaveScreen(context)) setPortalWorkspace(null);
                 }
               : null,
           // Raising a quotation is Sales & Operations work; the CEO
