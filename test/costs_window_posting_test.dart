@@ -252,6 +252,18 @@ void main() {
       });
     }
 
+    testWidgets('the new cost can go on all lines alike instead, before the '
+        'list has caught up', (t) async {
+      final d = _invoice(10, [_hotel('Makkah'), _hotel('Madinah')]);
+      await correct(t, d, _Line(lost: {2}), frozen: true);
+      await _say(t);
+      expect(_text(t, 'cost-error'), contains('COST-1 was taken back'));
+      expect(find.text('Post same cost on all 2 uncosted'), findsOneWidget);
+      await _say(t, key: 'cost-post-all');
+      expect(_standing(store), ['COST-2 250000', 'COST-3 250000']);
+      expect(_text(t, 'cost-error'), '');
+    });
+
     testWidgets('the reversal arrived and only its answer was lost: the next '
         'press posts the new cost', (t) async {
       final d = _invoice(2, [_hotel('Makkah')]);
@@ -394,6 +406,28 @@ void main() {
     expect(_box(t), '5844.160');
     expect(_text(t, 'cost-preview'),
         contains('Posts PKR 450,000.32 to the vendor.'));
+  });
+
+  // "Post the rest again; nothing is entered twice", says the window when
+  // the connection is lost half-way. The open line was posted again.
+  testWidgets('the same cost on all, lost at the second line and pressed '
+      'again: one bill for each line', (t) async {
+    final d = _invoice(9, [_visa(1), _visa(1), _visa(1)], dept: 'visas');
+    await _open(t, store, d, writer: _Line(lost: {2}));
+    await _press(t, 'cost-line-0');
+    await _vendor(t);
+    await _type(t, '30000');
+    await _say(t, key: 'cost-post-all');
+    expect(_standing(store), ['COST-1 30000']);
+    expect(_text(t, 'cost-error'), startsWith('1 of 3 were posted, then:'));
+
+    expect(find.text('Post same cost on all 2 uncosted'), findsOneWidget);
+    expect(await _say(t, key: 'cost-post-all'),
+        startsWith('Post this cost on 2 services?'));
+    expect([
+      for (final b in _txns(store)..sort((a, b) => a.refNo.compareTo(b.refNo)))
+        '${b.refNo.split('-').last} line ${costLineIndexOf(b.description)! + 1}',
+    ], ['1 line 1', '2 line 2', '3 line 3']);
   });
 
   // One figure on several lines fits only lines worked out the same way.

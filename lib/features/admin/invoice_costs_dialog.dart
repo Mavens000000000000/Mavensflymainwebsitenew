@@ -740,6 +740,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     return closed;
   }
 
+  /// The costing standing on line [i] for the service of the form. The
+  /// bill this form has just taken back is none, whatever the list still
+  /// shows.
+  LineCosting? _costingOn(int i, List<FinTxn> txns, List<Party> vendors) =>
+      costingForLine(widget.invoice, i,
+          [for (final t in txns) if (t.refNo != _takenBack) t],
+          service: _service,
+          vendorNameOf: (id) =>
+              vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+          personsOf: costUnitsOnInvoiceLine);
+
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
     final inv = widget.invoice;
     final problem = costLineProblem(
@@ -764,12 +775,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     // Duplicate guard: this service already has a costing (entered
     // here, on the invoice, or in Booking CRM) — edit that one.
     if (old == null && _line != null) {
-      final standing = costingForLine(
-          inv, _line!, [for (final t in txns) if (t.refNo != _takenBack) t],
-          service: _service,
-          vendorNameOf: (id) =>
-              vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
-          personsOf: costUnitsOnInvoiceLine);
+      final standing = _costingOn(_line!, txns, vendors);
       if (standing != null) {
         return setState(() => _error =
             'Costing already added for this service: ${standing.summary}. '
@@ -892,6 +898,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     ];
   }
 
+  /// Those lines and the open one, unless it has got its cost already:
+  /// pressed again after a lost connection it was posted a second time.
+  List<int> _allUncosted(List<FinTxn> txns, List<InvoiceCostLine> lines) => [
+        if (_costingOn(_line!, txns, const []) == null) _line!,
+        ..._sameUncosted(lines),
+      ]..sort();
+
   /// The cost in the form, posted once against this line and every
   /// other line of the same service still without a cost: eight visas
   /// from one vendor at one price are entered once, not eight times.
@@ -911,7 +924,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final closed = await _closedMonth();
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
-    final targets = [_line!, ..._sameUncosted(lines)]..sort();
+    final targets = _allUncosted(txns, lines);
     final vendor = vendors.firstWhere((v) => v.id == _vendorId);
     final perms = ref.read(finPermsProvider);
     // Entered per unit: each line's bill is unit cost × its units
@@ -977,6 +990,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       setState(() {
         _line = null;
         _other = false;
+        _takenBack = '';
         _carried = null;
         if (_onBooking) _bookingSource = '';
       });
@@ -1798,7 +1812,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             key: const ValueKey('cost-post-all'),
             onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
             child: Text('Post same cost on all '
-                '${_sameUncosted(lines).length + 1} uncosted'),
+                '${_allUncosted(txns, lines).length} uncosted'),
           ),
       ],
     );
