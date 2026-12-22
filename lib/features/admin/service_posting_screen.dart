@@ -633,18 +633,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            correct: _board!.canImport ? _corrected : null,
             showProfit: ref.read(profitVisibleProvider)));
     if (ask == null || !mounted) return;
-    final r = await _run(() => _api.post(ask.ids,
-        agentId: ask.agentId,
-        rates: ask.rates,
-        costs: ask.costs,
-        rateFx: ask.rateFx,
-        costFx: ask.costFx,
-        departure: ask.departure,
-        returnDate: ask.returnDate,
-        datesOver: ask.datesOver,
-        description: ask.description));
+    final r = await _run(() => ask.postTo(_api));
     if (r == null || !mounted) return;
     final held = rows.length - ask.ids.length + r.blocked.length;
     _say([
@@ -832,6 +824,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
         builder: (_) => _EditDialog(
             row: row, board: _board!, api: _api));
     if (saved == true) await _load(quiet: true);
+  }
+
+  /// The pencil out of the posting window: the row as it is afterwards.
+  Future<PostingRow?> _corrected(PostingRow row) async {
+    await _edit(row);
+    return _board?.rows.where((r) => r.id == row.id).firstOrNull;
   }
 
   /// [rows] as a save left them, shown until the list is read again.

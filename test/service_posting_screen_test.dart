@@ -712,7 +712,7 @@ void main() {
   });
 
   testWidgets('details still to fill in are a reminder and hold nothing back; '
-      'a typed ROE fills the rupees and goes with the posting; no profit '
+      'a typed ROE makes the rupees and goes with the posting; no profit '
       'is shown beside the entry', (t) async {
     final api = await _pump(t, [
       _row('1', 'Kiran Fatima', agent: 'Al Noor Travels', sale: 0,
@@ -729,22 +729,26 @@ void main() {
     expect(find.textContaining('Details missing'), findsNothing);
     expect(find.text('Profit'.toUpperCase()), findsNothing);
     // SAR with no Daily ROE for today: the ROE is typed for this entry.
-    await t.tap(find.byKey(const ValueKey('fx-convert-Rate-0')));
+    await t.tap(find.byKey(const ValueKey('post-rate-currency')));
     await t.pumpAndSettle();
     await t.tap(find.text('SAR').last);
     await t.pumpAndSettle();
-    await t.enterText(
-        find.byKey(const ValueKey('fx-convert-Rate-amount')), '470');
-    await t.enterText(find.byKey(const ValueKey('fx-convert-Rate-roe')), '77');
+    await t.enterText(find.byKey(const ValueKey('post-rate-all')), '470');
+    await t.enterText(find.byKey(const ValueKey('post-rate-roe')), '77');
     await t.pump();
+    // The amount stays in riyals, and the rupees stand under it.
     expect(
-        t.widget<TextField>(find.byKey(const ValueKey('post-rate-all')))
-            .controller!
-            .text,
-        '36,190');
-    expect(find.textContaining('typed for this entry'), findsOneWidget);
+        t.widget<Text>(find.byKey(const ValueKey('post-rate-unit'))).data,
+        '= PKR 36,190 per row');
+    expect(find.text('1 SAR = PKR 77, typed here.'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('post-apply-all')));
     await t.pump();
+    expect(
+        t.widget<TextField>(find.byKey(const ValueKey('post-rate-1')))
+            .controller!
+            .text,
+        '470');
+    expect(find.text('= PKR 36,190'), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
