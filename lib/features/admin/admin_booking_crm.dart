@@ -734,8 +734,8 @@ class _AdminBookingCrmSectionState
                     label: 'Actions',
                     text: (_) => '',
                     // 56 cut the header to "Acti…".
-                    width: canDelete ? 96 : 72,
-                    minWidth: 72,
+                    width: canDelete ? 96 : 64,
+                    minWidth: 64,
                     searchable: false,
                     cell: (context, b) => FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1425,7 +1425,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'days',
       label: 'Travels',
-      width: 86,
+      width: 78,
       text: days,
       // Sorts by the NUMBER of days, not by the string — "gone",
       // "—" and "9" do not order themselves. No date sorts last,
@@ -1444,7 +1444,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'travel',
       label: 'Travel date',
-      width: 104,
+      width: 96,
       // The actual departure day (2026-12-06 sweep: this board had
       // only a days-count, no date — staff could not read WHEN a
       // booking travels without opening it).
@@ -1467,26 +1467,21 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     ),
     // MF-BKG-261213-123001 is 20 characters and always the same
     // length: as a flex column it got its share of what was left and
-    // the laptop table showed "MF-BKG-261…". A fixed width, like the
-    // dates beside it, and tabular digits so every number is the same
-    // width (Inter's 1 is narrower than its 0: at 150 px five of six
-    // numbers still ended in dots).
+    // the laptop table showed "MF-BKG-261…". It takes two lines, in the
+    // table as on a phone card: the rows are two lines high for "Needs
+    // doing" anyway, and on one line it took 168 px, which on a laptop
+    // pushed the selling price over the table's edge. Tabular digits,
+    // so that every number breaks in the same place.
     AppColumn(
         id: 'number',
         label: 'Booking',
-        width: 168,
+        width: 128,
         text: (b) => b.number,
-        cell: (context, b) {
-          // One line in the table; a phone card's half-width cell
-          // takes it in two.
-          final table = MediaQuery.sizeOf(context).width >= 600;
-          return Text(b.number,
-              softWrap: !table,
-              maxLines: table ? 1 : 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppType.bodyDense(color: cc.textPrimary).copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()]));
-        }),
+        cell: (context, b) => Text(b.number,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()]))),
     AppColumn(
       id: 'stage',
       label: 'Status',
