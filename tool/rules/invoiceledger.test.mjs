@@ -113,6 +113,50 @@ check('under the Travel Agents sub-head of the chart',
 check('an id that is not an agent account is not trusted',
   (await txns()).find((x) => x.refNo === 'MF-INV-20261214-0010').partyId !== 'vendorV');
 
+console.log('\nAn invoice that goes to another agent with money received on it');
+await db.doc('parties/agentN').set({ name: 'Sample Agency One', type: 'agent', phone: '', enabled: true });
+await db.doc('parties/agentS').set({ name: 'Sample Agency Two', type: 'agent', phone: '', enabled: true });
+const onOne = { ...invoice, number: 'MF-INV-20261214-0020', partyType: 'b2b',
+  customerName: 'Sample Agency One', phone: '', agentId: 'agentN' };
+const onTwo = { ...onOne, customerName: 'Sample Agency Two', agentId: 'agentS', paidPkr: 20000 };
+const receipt = { voucher: 'receipt', refNo: 'MF-RCP-20261214-0020-P20000', amountPkr: 20000,
+  date: '2026-12-15T06:00:00.000Z', debitAccountId: 'bank', creditAccountId: 'ar_agents',
+  partyId: 'agentN', invoiceId: 'inv20', voided: false, approved: true };
+const of20 = async () => (await txns()).filter((x) => /-0020/.test(x.refNo))
+  .map((x) => `${x.refNo.slice(3)} ${x.partyId} ${x.amountPkr}`).sort();
+// Raised on the first agent, 20,000 received, then saved for the second.
+const given = async (rcp) => {
+  await db.doc('invoices/inv20').set(onOne);
+  await post(ACC, 'inv20');
+  await db.doc('finTxns/r20').set({ ...receipt, ...rcp });
+  await db.doc('invoices/inv20').set(onTwo);
+};
+await given({});
+r = await post(SALES, 'inv20');
+check('the sale does not leave without the money', r.status === 409 && r.body.moneyStays === true);
+check('and nothing in the ledger moved', JSON.stringify(await of20()) === JSON.stringify([
+  'INV-20261214-0020 agentN 490000', 'INV-20261214-0020-TAX agentN 5000',
+  'RCP-20261214-0020-P20000 agentN 20000']), JSON.stringify(await of20()));
+check('the answer names the amount, the account and what to do', r.body.error ===
+  'PKR 20,000 received on MF-INV-20261214-0020 stands on the account of Sample Agency One, '
+  + 'so the ledger entries stay there. Ask Accounts to open the invoice and save it: they '
+  + 'are asked whether the money goes to the new account too.', r.body.error);
+await given({ partyId: 'agentS' });
+r = await post(SALES, 'inv20');
+check('the money moved with it: the sale follows', r.status === 200 && JSON.stringify(await of20())
+  === JSON.stringify(['INV-20261214-0020 agentS 490000', 'INV-20261214-0020-TAX agentS 5000',
+    'RCP-20261214-0020-P20000 agentS 20000']), JSON.stringify(await of20()));
+await given({ invoiceId: '', offInvoice: 'MF-INV-20261214-0020' });
+r = await post(SALES, 'inv20');
+check('the money left on account: the sale goes, the money stays', r.status === 200
+  && JSON.stringify(await of20()) === JSON.stringify(['INV-20261214-0020 agentS 490000',
+    'INV-20261214-0020-TAX agentS 5000', 'RCP-20261214-0020-P20000 agentN 20000']),
+JSON.stringify(await of20()));
+await given({ voided: true });
+r = await post(SALES, 'inv20');
+check('a voided receipt holds nothing back', r.status === 200
+  && (await of20())[0] === 'INV-20261214-0020 agentS 490000', JSON.stringify(await of20()));
+
 srv.close();
 console.log(`\ninvoiceledger: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
