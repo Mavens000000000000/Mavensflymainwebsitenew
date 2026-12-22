@@ -25,6 +25,7 @@ Future<void> showBookingCostLink(
   BookingComponent c,
 ) => showDialog<void>(
   context: context,
+  barrierDismissible: false,
   builder: (_) => BookingCostLinkDialog(b: b, c: c),
 );
 
@@ -59,10 +60,17 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
   // Costing is entered per person everywhere (owner rule), transport
   // per vehicle: the total below is worked out, never typed alone.
   final _perUnit = TextEditingController();
-  late final _units = TextEditingController(
-      text: '${widget.c.pax > 0 ? widget.c.pax : 1}');
+  late final _units = TextEditingController(text: '${_startUnits()}');
 
+  /// A transfer is paid by the vehicle, everything else by the person.
   bool get _perVehicle => widget.c.kind == 'transport';
+  int _startUnits() {
+    final n = _perVehicle
+        ? int.tryParse('${widget.c.fields['vehicles'] ?? ''}') ?? 0
+        : widget.c.pax;
+    return n > 0 ? n : 1;
+  }
+
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
   void _workTotal() {

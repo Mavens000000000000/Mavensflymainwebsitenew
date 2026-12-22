@@ -208,6 +208,32 @@ void main() {
       expect(store.load('Alice'), isNull);
     });
 
+    // Audit 29, SALES-E3: a second quotation begun wrote over the first.
+    test('two unfinished quotations stand side by side, the newest first', () {
+      final mem = <String, String>{};
+      final store = _memStore(mem);
+      final at = DateTime(2026, 12, 22, 10);
+      store.save('Test User', _sampleDraft(), step: 0, now: at, id: 'one');
+      store.save('Test User', _sampleDraft(),
+          step: 3, now: at.add(const Duration(minutes: 5)), id: 'two');
+      expect([for (final d in store.loadAll('Test User')) d.id],
+          ['two', 'one']);
+      expect(store.load('Test User')!.step, 3);
+      expect(store.loadAll('Another User'), isEmpty);
+      store.clear('Test User', id: 'two');
+      expect([for (final d in store.loadAll('Test User')) d.id], ['one']);
+    });
+
+    test('the one kept before that is still offered', () {
+      final mem = <String, String>{};
+      final store = _memStore(mem);
+      final at = DateTime(2026, 12, 21, 18);
+      store.save('Test User', _sampleDraft(), step: 1, now: at);
+      store.save('Test User', _sampleDraft(),
+          step: 2, now: at.add(const Duration(days: 1)), id: 'new');
+      expect([for (final d in store.loadAll('Test User')) d.id], ['new', '']);
+    });
+
     test('a corrupt slot reads as no slot, never a crash', () {
       final mem = <String, String>{};
       final store = _memStore(mem);

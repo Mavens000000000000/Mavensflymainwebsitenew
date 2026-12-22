@@ -30,7 +30,11 @@ Color travelStatusColor(String status) => switch (status) {
     };
 
 class VisaTravelReportScreen extends ConsumerStatefulWidget {
-  const VisaTravelReportScreen({super.key, this.onOpenSection});
+  const VisaTravelReportScreen(
+      {super.key, this.onOpenSection, this.canOpenSection});
+
+  /// Whether this login's menu has the screen of that name.
+  final bool Function(String label)? canOpenSection;
 
   /// Opens another section of the console (the visa entry, the agent's
   /// posting); null where the login cannot.
@@ -111,7 +115,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                     r.remainingDays! <= _maxRemaining!)) &&
             _inRange(r.departure, _departures) &&
             _inRange(r.returnDate, _returns) &&
-            _inRange(r.postedAt, _postings))
+            _inRange(r.postedYmd, _postings))
           r,
     ];
   }
@@ -191,7 +195,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
         firstDate: DateTime(2020),
         lastDate: DateTime(2100),
         initialDateRange: current);
-    if (mounted) setState(() => set(picked));
+    if (picked != null && mounted) setState(() => set(picked));
   }
 
   void _replace(VisaTraveller row) {
@@ -213,6 +217,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
         api: _api,
         onChanged: _replace,
         onOpenSection: widget.onOpenSection,
+        canOpenSection: widget.canOpenSection,
       ),
     );
   }
@@ -557,12 +562,14 @@ class _TravellerDialog extends StatefulWidget {
     required this.api,
     required this.onChanged,
     this.onOpenSection,
+    this.canOpenSection,
   });
   final VisaTraveller row;
   final VisaTravelReport report;
   final VisaTravelApi api;
   final void Function(VisaTraveller) onChanged;
   final void Function(String label)? onOpenSection;
+  final bool Function(String label)? canOpenSection;
 
   @override
   State<_TravellerDialog> createState() => _TravellerDialogState();
@@ -640,6 +647,14 @@ class _TravellerDialogState extends State<_TravellerDialog> {
         'Confirmation withdrawn.');
   }
 
+  bool _opens(String label) => widget.canOpenSection?.call(label) ?? true;
+
+  /// Accounts and the CEO post in the Posting Center, a desk in Import &
+  /// Posting: the first of the two that this menu has.
+  String? get _visaScreen => const ['Posting Center', 'Import & Posting']
+      .where(_opens)
+      .firstOrNull;
+
   void _go(String label) {
     Navigator.pop(context);
     widget.onOpenSection?.call(label);
@@ -650,6 +665,25 @@ class _TravellerDialogState extends State<_TravellerDialog> {
     final r = _row;
     final canEdit = widget.report.canEdit;
     final wrong = TravelDatesEditor.problem(_departure, _return);
+    final canReturn = canEdit && r.posted && !r.returned && !_editing;
+    // Nobody comes back before he has left.
+    final left = r.departure.isEmpty ||
+        r.departure.compareTo(widget.report.today) <= 0;
+    final links = widget.onOpenSection != null;
+    final visaScreen = _visaScreen;
+    final toPosting = links && widget.report.canSeePosting;
+    // What a grey button below is waiting for.
+    final why = [
+      if (canReturn && !left)
+        'The return can be confirmed from ${travelDate(r.departure)}, the '
+            'day of departure.',
+      if (links && visaScreen == null)
+        'The visa entry opens in the Posting Center, which is not in your '
+            'menu.',
+      if (toPosting && !_opens('Statements'))
+        'The agent\'s account opens in Statements, which is not in your '
+            'menu.',
+    ];
     String when(String iso) => iso.length < 16
         ? ''
         : '${travelDate(iso.substring(0, 10))} '
@@ -764,12 +798,12 @@ class _TravellerDialogState extends State<_TravellerDialog> {
                         : 'Edit Travel Dates'),
                     onPressed: _busy ? null : () => setState(() => _editing = true),
                   ),
-                if (canEdit && r.posted && !r.returned && !_editing)
+                if (canReturn)
                   FilledButton.icon(
                     key: const ValueKey('travel-returned'),
                     icon: const Icon(Icons.flight_land, size: 16),
                     label: const Text('Confirm Passenger Returned'),
-                    onPressed: _busy ? null : _confirmReturned,
+                    onPressed: _busy || !left ? null : _confirmReturned,
                   ),
                 if (canEdit && r.returned)
                   OutlinedButton.icon(
@@ -778,19 +812,29 @@ class _TravellerDialogState extends State<_TravellerDialog> {
                     label: const Text('Correct Confirmed Return'),
                     onPressed: _busy ? null : _undoReturned,
                   ),
-                if (widget.onOpenSection != null)
+                if (links)
                   OutlinedButton.icon(
+                    key: const ValueKey('travel-visa-entry'),
                     icon: const Icon(Icons.badge_outlined, size: 16),
                     label: const Text('View Visa Entry'),
-                    onPressed: () => _go('Import & Posting'),
+                    onPressed:
+                        visaScreen == null ? null : () => _go(visaScreen),
                   ),
-                if (widget.onOpenSection != null && widget.report.canSeePosting)
+                if (toPosting)
                   OutlinedButton.icon(
+                    key: const ValueKey('travel-agent-posting'),
                     icon: const Icon(Icons.receipt_long_outlined, size: 16),
                     label: const Text('View Agent Account Posting'),
-                    onPressed: () => _go('Statements'),
+                    onPressed:
+                        _opens('Statements') ? () => _go('Statements') : null,
                   ),
               ]),
+              for (final w in why)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(w,
+                      style: AppType.bodySmall(color: cc.textSecondary)),
+                ),
               const Divider(height: AppSpace.lg * 1.5),
               Text('ACTIVITY HISTORY',
                   style: AppType.eyebrow(color: cc.textTertiary)),

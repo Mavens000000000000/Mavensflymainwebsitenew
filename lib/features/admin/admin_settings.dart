@@ -259,7 +259,10 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(paymentSettingsProvider).value;
+    // The answer is there with a value and also when nothing was ever
+    // saved; until then a save would write blanks over the live details.
+    final saved = ref.watch(paymentSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _bank.text = settings['bankName'] as String? ?? '';
       _title.text = settings['accountTitle'] as String? ?? '';
@@ -274,9 +277,15 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
             _CardHeader(
               'Bank Transfer Details',
               FilledButton.icon(
-                onPressed: _saving ? null : _save,
+                onPressed: _saving || !saved.hasValue ? null : _save,
                 icon: const Icon(Icons.save_outlined),
-                label: Text(_saving ? 'Saving…' : 'Save payment details'),
+                label: Text(_saving
+                    ? 'Saving…'
+                    : saved.hasValue
+                        ? 'Save payment details'
+                        : saved.hasError
+                            ? 'The saved details could not be loaded'
+                            : 'Loading the saved details…'),
               ),
             ),
             const SizedBox(height: AppSpace.sm),
@@ -872,12 +881,13 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               children: [
                 Text(
                     all
-                        ? 'Every event type is muted. NOTHING is being '
-                            'delivered — not WhatsApp, not push, not the '
-                            'in-app centre.'
+                        ? 'Every event type is muted. Nothing goes out on '
+                            'WhatsApp, push or email. The in-app centre '
+                            'still records every event.'
                         : '$muted of ${kNotificationEvents.length} event '
-                            'types are muted. Those are not delivered on '
-                            'any channel.',
+                            'types are muted: no WhatsApp, push or email '
+                            'for them. The in-app centre still records '
+                            'them.',
                     style: AppType.bodySmall(color: colour)
                         .copyWith(fontWeight: FontWeight.w700)),
                 if (channelsOn) ...[

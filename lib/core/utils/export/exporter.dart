@@ -8,6 +8,7 @@ import 'csv_download_stub.dart'
     if (dart.library.js_interop) 'csv_download_web.dart';
 import 'file_ready_sheet.dart';
 import 'pdf_branding.dart';
+import 'pdf_columns.dart';
 import 'pdf_deliver.dart';
 import 'xlsx.dart';
 
@@ -123,7 +124,11 @@ Future<void> exportPdf(
     bool signature = false,
     Map<String, dynamic>? docSettings}) async {
   docSettings ??= await mfDocSettings();
-  final doc = pw.Document(theme: await mfDocTheme());
+  final theme = await mfDocTheme();
+  final doc = pw.Document(theme: theme);
+  final columns = pdfColumns(headers, rows,
+      page: PdfPageFormat.a4.landscape.width - 56,
+      wide: paperLetters(doc, theme));
   final logo = await mfLogoImage();
   final now = DateTime.now();
   final refNo = 'MF-RPT-${now.year % 100}'
@@ -160,18 +165,30 @@ Future<void> exportPdf(
         pw.TableHelper.fromTextArray(
           headers: headers,
           data: rows,
+          columnWidths: {
+            for (final (i, w) in columns.widths.indexed)
+              i: pw.FixedColumnWidth(w),
+          },
+          cellAlignments: {
+            for (final i in columns.figures) i: pw.Alignment.topRight,
+          },
+          headerAlignments: {
+            for (final i in columns.figures) i: pw.Alignment.centerRight,
+          },
           headerStyle: pw.TextStyle(
-              color: mfNavy, fontSize: 9, fontWeight: pw.FontWeight.bold),
+              color: mfNavy,
+              fontSize: 9 * columns.scale,
+              fontWeight: pw.FontWeight.bold),
           headerDecoration: const pw.BoxDecoration(
             color: PdfColor.fromInt(0xFFE8F2FC),
             border: pw.Border(
                 bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
           ),
-          cellStyle: const pw.TextStyle(fontSize: 8.5),
+          cellStyle: pw.TextStyle(fontSize: 8.5 * columns.scale),
           oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
           border: null,
-          cellPadding:
-              const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          cellPadding: pw.EdgeInsets.symmetric(
+              horizontal: 6 * columns.scale, vertical: 4),
         ),
         if (signature) ...[
           pw.SizedBox(height: 34),

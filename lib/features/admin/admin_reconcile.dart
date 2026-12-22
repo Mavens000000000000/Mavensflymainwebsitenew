@@ -10,6 +10,7 @@ import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/entry_shell.dart' show looksLikeCash;
 import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -48,10 +49,24 @@ class _BankReconcileScreenState
     // permission matrix (the journal screen locks outright). Ticks
     // need posting rights; the screen stays readable without them.
     final canTick = ref.watch(finPermsProvider).can('post');
-    final accounts = (ref.watch(finAccountsProvider).value ?? const [])
+    // No balance before the accounts and the entries are there: a book
+    // balance of the opening alone was read as the true one.
+    final accountsAsync = ref.watch(finAccountsProvider);
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!accountsAsync.hasValue || !txnsAsync.hasValue) {
+      return AsyncSection<Object>(
+          value: accountsAsync.hasValue ? txnsAsync : accountsAsync,
+          what: 'the ledger',
+          onRetry: () {
+            ref.invalidate(finAccountsProvider);
+            ref.invalidate(finTxnsProvider);
+          },
+          builder: (_) => const SizedBox.shrink());
+    }
+    final accounts = accountsAsync.value!
         .where((a) => a.enabled && a.isCash)
         .toList(growable: false);
-    final txns = (ref.watch(finTxnsProvider).value ?? const [])
+    final txns = txnsAsync.value!
         .where((t) => !t.voided && t.approved)
         .toList(growable: false);
 
@@ -147,7 +162,9 @@ class _BankReconcileScreenState
                 value: _accountId ?? '',
                 options: [
                   for (final a in accounts)
-                    PickOption(a.id, a.name, subtitle: a.id, tag: 'Bank'),
+                    PickOption(a.id, a.name,
+                        subtitle: a.group,
+                        tag: looksLikeCash(a) ? 'Cash' : 'Bank'),
                 ],
                 onChanged: (v) => setState(() => _accountId = v),
               ),

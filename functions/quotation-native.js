@@ -329,7 +329,12 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
     prevStatus !== "Draft"
     ? prevStatus
     : (incomingStatus || prevStatus || "Draft");
-  const storedQuotation = { ...quotation, status: effectiveStatus };
+  // The person who made it stays on it, whoever saves it next; updatedBy
+  // says who changed it. The payload says the same name, because the
+  // paper and the reopened quotation read it there.
+  const preparedBy = String(prev.preparedBy || trip.preparedBy || "");
+  const storedQuotation = { ...quotation, status: effectiveStatus,
+    ...(quotation.trip ? { trip: { ...trip, preparedBy } } : {}) };
   const doc = {
     // ── Mirror-compatible summary (Dart list mapper reads these) ──
     number,
@@ -341,7 +346,7 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
       Number(trip.infants || 0),
     netTotalPkr,
     status: effectiveStatus,
-    preparedBy: String(trip.preparedBy || prev.preparedBy || ""),
+    preparedBy,
     theme: theme || prev.theme || "premium",
     pdfUrl: prev.pdfUrl || "",
     driveFileId: prev.driveFileId || "",
@@ -389,7 +394,8 @@ async function writeQuotation(db, { number, quotation, theme = "premium",
         quotation: before });
     doc.revision = revision;
     // A shared quotation that is changed is a revised offer.
-    if (["Sent", "Follow-up", "Under Discussion"].includes(prevStatus)) {
+    if (["Sent", "Follow-up", "Under Discussion", "Revised"]
+      .includes(prevStatus)) {
       doc.status = "Revised";
       doc.quotation = { ...storedQuotation, status: "Revised" };
     }

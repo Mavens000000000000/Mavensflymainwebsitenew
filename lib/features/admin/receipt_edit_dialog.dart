@@ -16,8 +16,8 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
-import '../../data/payment_submissions.dart' show kPaymentMethods;
 import 'admin_providers.dart';
+import 'widgets/entry_shell.dart' show kPaymentMethods;
 
 /// What the form needs of the ledger: the amount the receipt stands
 /// at, and the invoice's total and paid figure.
@@ -35,6 +35,7 @@ Future<bool> showReceiptEditor(
   final repo = ref.read(adminRepoProvider);
   return await showDialog<bool>(
           context: context,
+          barrierDismissible: false,
           builder: (_) => ReceiptEditDialog(
                 receipt: receipt,
                 load: () async {
@@ -203,9 +204,10 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                     TextField(
                       key: const ValueKey('receipt-edit-amount'),
                       controller: _amount,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
                       inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))
                       ],
                       decoration: const InputDecoration(
                           labelText: 'Amount received (PKR)'),

@@ -54,7 +54,7 @@ import 'traveller_invoice.dart';
 import 'traveller_register.dart';
 import 'traveller_lists.dart';
 import 'booking_service_form.dart'
-    show pickedClockShown, serviceDatesToStore;
+    show fieldsWithoutBox, pickedClockShown, serviceDatesToStore;
 import 'umrah_voucher_action.dart';
 import 'voucher_action.dart';
 import 'widgets/admin_responsive.dart';
@@ -272,7 +272,9 @@ class BookingDetailDialog extends ConsumerWidget {
                   ? 'travelled'
                   : days == 0
                       ? 'TRAVELS TODAY'
-                      : '$days days',
+                      : days == 1
+                          ? 'TRAVELS TOMORROW'
+                          : '$days days',
               days <= 2 && days >= 0 ? cc.error : cc.ink500),
       ]),
     ]);
@@ -291,7 +293,7 @@ class BookingDetailDialog extends ConsumerWidget {
         if (tier != AlertTier.critical && tier != AlertTier.high) continue;
         lines.add((
           '${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"} '
-              '${_when(d.at)} ${d.tzLabel}',
+              '${_when(d.shown)} ${d.tzLabel}',
           tier == AlertTier.critical ? cc.error : cc.gold700,
         ));
       }
@@ -696,6 +698,11 @@ class BookingDetailDialog extends ConsumerWidget {
   Widget _tasks(BuildContext context, BookingRepo repo, ConfirmedBooking b,
       DateTime now, bool canManage) {
     final open = b.openTasks;
+    // Work of a cancelled service, or of a booking on hold, is asked of
+    // nobody, but it stays on the list.
+    final quiet = [
+      for (final t in b.tasks) if (t.isOpen && !b.stillAsked(t)) t,
+    ];
     final done = [for (final t in b.tasks) if (!t.isOpen) t];
     return AdminPanel(
       child: Padding(
@@ -719,10 +726,11 @@ class BookingDetailDialog extends ConsumerWidget {
           if (b.tasks.isEmpty)
             Text('Add a service and its checklist appears here.',
                 style: AppType.bodySmall(color: cc.textSecondary)),
-          for (final t in [...open, ...done])
+          for (final t in [...open, ...quiet, ...done])
             _TaskTile(
               task: t,
               now: now,
+              asked: !quiet.contains(t),
               // Awaited through runGuarded: the setTask future used
               // to be discarded by the tile, so a failed tick
               // vanished without a word (audit H-16).
@@ -807,6 +815,7 @@ class BookingDetailDialog extends ConsumerWidget {
             canCost(me, existing.costPkr > 0 ? 'edit' : 'add');
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => _ComponentEditor(
         existing: existing,
         initialKind: kind,
@@ -877,6 +886,7 @@ class BookingDetailDialog extends ConsumerWidget {
     String? error;
     final go = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: const Text('Cancel this booking?'),
@@ -1188,15 +1198,19 @@ class _ComponentTile extends StatelessWidget {
 }
 
 class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task, required this.now, this.onSet});
+  const _TaskTile(
+      {required this.task, required this.now, this.asked = true, this.onSet});
   final BookingTask task;
   final DateTime now;
+
+  /// False for the work of a cancelled service: listed, never red.
+  final bool asked;
   final void Function(TaskState state, String reason)? onSet;
 
   @override
   Widget build(BuildContext context) {
     final t = task;
-    final overdue = t.isOverdue(now);
+    final overdue = asked && t.isOverdue(now);
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -1219,7 +1233,8 @@ class _TaskTile extends StatelessWidget {
           )),
       subtitle: Text(
         [
-          if (t.blocking) 'blocks travel',
+          if (t.blocking && asked) 'blocks travel',
+          if (!asked) 'not needed now',
           if (t.dueAt != null)
             'due ${_when(t.dueAt!)}${t.dueOverridden ? " (set by hand)" : ""}',
           if (overdue) 'OVERDUE',
@@ -1520,8 +1535,9 @@ class _ComponentEditorState extends State<_ComponentEditor> {
         // spec has since dropped would sit outside the dropdown's
         // items and Flutter asserts on it (same guard as
         // BookingFieldInputs).
-        _choices[f.key] =
-            f.choices.contains(v) ? v : f.choices.first;
+        // Nothing stored stays nothing: the first choice was written as
+        // an answer nobody gave.
+        _choices[f.key] = f.choices.contains(v) ? v : '';
       } else {
         _fields.putIfAbsent(f.key, () => TextEditingController(text: v));
       }
@@ -1729,6 +1745,8 @@ class _ComponentEditorState extends State<_ComponentEditor> {
             helperMaxLines: 3,
             isDense: true),
         items: [
+          if ((_choices[f.key] ?? '').isEmpty)
+            const DropdownMenuItem(value: '', child: Text('Not chosen')),
           for (final c in f.choices)
             DropdownMenuItem(value: c, child: Text(c)),
         ],
@@ -1903,7 +1921,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
         ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text('${d.kind.label} — ${_when(d.at)} ${d.tzLabel}',
+          title: Text('${d.kind.label} — ${_when(d.shown)} ${d.tzLabel}',
               style: AppType.bodySmall()),
           trailing: IconButton(
             tooltip: 'Remove deadline',
@@ -1919,6 +1937,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     var tz = 'PKT';
     final picked = await showDialog<BookingDeadline>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: const Text('Add a deadline'),
@@ -1972,11 +1991,11 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 if (!context.mounted) return;
                 Navigator.pop(
                   context,
-                  BookingDeadline(
+                  // On the clock the supplier quoted, not this computer's.
+                  BookingDeadline.quotedAt(
+                    DateTime(d.year, d.month, d.day, t?.hour ?? 23,
+                        t?.minute ?? 59),
                     kind: kind,
-                    at: DateTime(d.year, d.month, d.day, t?.hour ?? 23,
-                            t?.minute ?? 59)
-                        .toUtc(),
                     tzLabel: tz,
                   ),
                 );
@@ -2053,7 +2072,8 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       typed: {
         for (final e in _fields.entries)
           if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
-        ..._choices,
+        for (final e in _choices.entries)
+          if (e.value.trim().isNotEmpty) e.key: e.value,
       },
       stored: existing == null
           ? null
@@ -2080,6 +2100,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       sellPkr: sellP.value ?? 0,
       deadlines: _deadlines,
       fields: {
+        ...fieldsWithoutBox(_kind, widget.existing?.fields ?? const {}),
         ...dates.fields,
         for (final e in _sellBasis.entries) 'sellBasis_${e.key}': e.value,
         for (final e in _costBasis.entries) 'costBasis_${e.key}': e.value,

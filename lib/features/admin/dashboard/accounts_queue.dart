@@ -24,6 +24,32 @@ import '../transaction_panel.dart' show showPaymentQueue;
 import '../uncosted_report.dart';
 import '../vendor_spend_report.dart';
 
+/// Raised by Refresh: the two waiting numbers are asked again.
+final accountsQueueAsk = ValueNotifier<int>(0);
+
+/// "… from the newest 250 papers", under figures that are counted from
+/// the invoices read so far. Nothing when every paper has been read.
+class NewestPapersNote extends ConsumerWidget {
+  const NewestPapersNote(this.counted, {super.key});
+
+  /// What is counted, as the start of the sentence.
+  final String counted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final window = ref.watch(invoicesWindowProvider);
+    final read = ref.watch(invoicesProvider).value?.length ?? 0;
+    if (read < window) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+          '$counted from the newest $window papers (invoices and receipts).',
+          key: const ValueKey('newest-papers-note'),
+          style: AppType.bodySmall(color: cc.textSecondary)),
+    );
+  }
+}
+
 class AccountsQueue extends ConsumerStatefulWidget {
   const AccountsQueue({super.key});
 
@@ -39,6 +65,13 @@ class _State extends ConsumerState<AccountsQueue> {
   void initState() {
     super.initState();
     _load();
+    accountsQueueAsk.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    accountsQueueAsk.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -177,6 +210,8 @@ class _State extends ConsumerState<AccountsQueue> {
           _tile('spend', Icons.payments_outlined, 'Vendor spend', null,
               () => showVendorSpend(context)),
         ]),
+        const NewestPapersNote('Invoices not in the ledger and invoices not '
+            'fully costed are counted'),
       ],
     );
   }

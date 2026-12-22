@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/app_messenger.dart' show showRootSnack;
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
@@ -29,7 +30,6 @@ import '../../data/invoice_costs.dart'
         costEntryWords,
         costLineIndexOf,
         costLineIndexesOf,
-        costStatementDetails,
         enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
@@ -61,6 +61,7 @@ import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart';
+import 'widgets/file_viewer.dart' show noPicture;
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
@@ -305,6 +306,7 @@ class BankCashScreen extends ConsumerWidget {
                     'Pay out',
                     () => showDialog<void>(
                         context: context,
+                        barrierDismissible: false,
                         builder: (_) =>
                             const _VoucherDialog(type: VoucherType.payment))),
                 heroButton(
@@ -313,6 +315,7 @@ class BankCashScreen extends ConsumerWidget {
                     'Transfer',
                     () => showDialog<void>(
                         context: context,
+                        barrierDismissible: false,
                         builder: (_) =>
                             const _VoucherDialog(type: VoucherType.transfer))),
               ]),
@@ -1008,7 +1011,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               t.description.toLowerCase().contains(q) ||
               (partyById[t.partyId]?.name.toLowerCase().contains(q) ??
                   false) ||
-              '${t.amountPkr}'.contains(q))
+              amountMatches(t.amountPkr, q))
           .toList();
     }
 
@@ -1154,8 +1157,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                     ? const EmptyState.noneExist(
                         icon: Icons.receipt_long_outlined,
                         title: 'No vouchers yet',
-                        message: 'Use "New Voucher" to record sales, '
-                            'receipts, bills, payments and expenses.',
+                        message: 'Use "New Voucher" to record receipts, '
+                            'bills, payments and expenses.',
                       )
                     : const EmptyState.noMatch())
                 : LayoutBuilder(builder: (context, box) {
@@ -1268,7 +1271,11 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
           _n.format(t.amountPkr),
           t.dept ?? '',
           t.description,
-          t.voided ? 'VOID' : '',
+          t.voided
+              ? 'VOID'
+              : t.approved
+                  ? ''
+                  : 'AWAITING APPROVAL',
         ]
     ];
     return csv
@@ -1357,7 +1364,10 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
         const Divider(height: 1),
         if (isImage && bytes != null)
           Flexible(
-              child: InteractiveViewer(child: Image.memory(bytes)))
+              child: InteractiveViewer(
+                  child: Image.memory(bytes,
+                      errorBuilder:
+                          noPicture(name: txn.attachmentName, bytes: bytes))))
         else
           Padding(
             padding: const EdgeInsets.all(AppSpace.md),
@@ -1799,12 +1809,11 @@ class _VoucherTile extends ConsumerWidget {
 /// Owner, 21 Dec: click / (i) on any voucher opens the whole entry —
 /// debit account, credit account, the proper double entry, every
 /// entered detail, Edit, and Un-void when the entry was voided.
-void showVoucherDetail(BuildContext context, FinTxn txn) {
-  showDialog<void>(
-    context: context,
-    builder: (_) => _VoucherDetailDialog(txn: txn),
-  );
-}
+Future<void> showVoucherDetail(BuildContext context, FinTxn txn) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _VoucherDetailDialog(txn: txn),
+    );
 
 /// The same entry actions from any list (Recent 10 entries, owner
 /// 22 Dec): edit on its own document where it has one, void with
@@ -2237,15 +2246,20 @@ class _VoucherDetailDialog extends ConsumerWidget {
           ),
         // Owner, 22 Dec: the same current costing layout from a
         // voucher as from the invoice itself.
+        // An invoice older than the loaded ones is fetched by the number
+        // in the bill's own reference.
         if (!t.voided &&
-            doc != null &&
-            doc.kind != 'receipt' &&
+            (doc == null
+                ? _costRef.hasMatch(t.refNo)
+                : doc.kind != 'receipt') &&
             canAllocateCosts(ref.watch(staffSelfProvider).value))
           FilledButton.icon(
             key: const ValueKey('voucher-detail-costs'),
             icon: const Icon(Icons.price_change_outlined, size: 16),
             label: const Text('Costs and vendors'),
-            onPressed: () => showInvoiceCosts(context, doc!),
+            onPressed: () => doc == null
+                ? _costsOfOlderInvoice(context, t.refNo)
+                : showInvoiceCosts(context, doc),
           ),
         if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(
@@ -2636,12 +2650,13 @@ Future<bool> _editVoucherEntry(
     return _refuseLegEdit(context, ref, t, rows);
   }
   final narration = TextEditingController(text: t.description);
-  final amount = TextEditingController(text: '${t.amountPkr.round()}');
+  final amount = TextEditingController(text: '${t.amountPkr}');
   var date = t.date;
   String? error;
   var saving = false;
   await showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: Text('Edit ${t.refNo}'),
@@ -2719,7 +2734,7 @@ Future<bool> _editVoucherEntry(
                           'finTxns', t.id, {
                         'date': date.toIso8601String(),
                         'description': narration.text.trim(),
-                        'amountPkr': value,
+                        if (value != t.amountPkr) 'amountPkr': value,
                       }, logAs: 'Voucher ${t.refNo} edited');
                       if (context.mounted) Navigator.pop(context);
                     } catch (e) {
@@ -2819,6 +2834,7 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   }
   showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (_) => _VoucherDialog(
         type: type, initialDept: dept, partyType: partyType, partyId: partyId),
   );
@@ -2865,6 +2881,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   /// A vendor payment only: the service it paid for, '' = not said.
   String _paidFor = '';
   String _cashAccountId = kCashId;
+  bool _accountPicked = false;
   String? _debitId;
   String? _creditId;
   String? _attachmentData;
@@ -2960,6 +2977,18 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       type == VoucherType.receipt ||
       type == VoucherType.payment ||
       type == VoucherType.expense;
+
+  /// The account the money goes through: the one the box shows, which is
+  /// the first open one when the chosen account is not among them.
+  FinAccount? get _cashAccount {
+    final open = [
+      for (final a in ref.read(finAccountsProvider).value ??
+          const <FinAccount>[])
+        if (a.isCash && a.enabled) a,
+    ];
+    return open.where((a) => a.id == _cashAccountId).firstOrNull ??
+        open.firstOrNull;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3484,6 +3513,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                         : 'Paid from *',
                     onChanged: (id) => setState(() {
                       _cashAccountId = id;
+                      _accountPicked = true;
                       // The till is cash; a bank is not.
                       _method = id == kCashId
                           ? 'Cash'
@@ -3504,8 +3534,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       for (final m in kPaymentMethods)
                         DropdownMenuItem(value: m, child: Text(m)),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _method = v ?? _method),
+                    onChanged: (v) => setState(() {
+                      _method = v ?? _method;
+                      // Until an account is chosen by hand, cash leaves
+                      // the till and everything else the bank.
+                      if (!_accountPicked) {
+                        _cashAccountId =
+                            _method == 'Cash' ? kCashId : kBankId;
+                      }
+                    }),
                   );
                   return box.maxWidth >= 440
                       ? Row(children: [
@@ -3883,15 +3920,25 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   t.amountPkr == amount)
                 t,
           ];
+    // By which way and through which account, too: a "Bank Transfer" that
+    // left Cash in Hand was read back without a word of it.
+    final said = [
+      'Voucher $refNo',
+      _rs(amount!),
+      ?partyName,
+      if (_needsCash)
+        '$_method, ${type == VoucherType.receipt ? 'into' : 'from'} '
+            '${_cashAccount?.name ?? 'the account shown'}',
+      _d(_date),
+    ].join(' · ');
     final sure = await confirmDialog(context,
         title: 'Post this ${type.label}?',
         message:
             '${dupBills.isEmpty ? '' : 'WARNING: ${partyName ?? 'This vendor'} already has ${dupBills.map((t) => t.refNo).join(', ')} for the same amount — if that is this service\'s costing (entered on the invoice or in Booking CRM), do not post it again here.\n\n'}'
-            'Voucher $refNo · ${_rs(amount!)}'
-            '${partyName == null ? '' : ' · $partyName'} '
-            'will be posted to the ledger. A posted voucher can '
-            'be voided for the audit trail, but never edited '
-            'or deleted.',
+            '$said '
+            'will be posted to the ledger. A posted voucher stays in the '
+            'books: a mistake is corrected or voided, and that stays on '
+            'record.',
         confirmLabel: 'Post voucher',
         destructive: false);
     if (!sure || !mounted) return;
@@ -3912,23 +3959,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // money landed in another (invisible in Bank & Cash, which
       // lists enabled accounts only). Resolve the same account the
       // dropdown shows, and refuse when there is none.
-      var cashId = _cashAccountId;
-      if (_needsCash) {
-        final cashAccounts =
-            (ref.read(finAccountsProvider).value ?? const <FinAccount>[])
-                .where((a) => a.isCash && a.enabled)
-                .toList();
-        if (cashAccounts.isEmpty) {
-          if (mounted) {
-            setState(() => _error =
-                'No enabled cash or bank account — enable one in '
-                'Chart of Accounts first.');
-          }
-          return;
+      final cashId = _cashAccount?.id ?? '';
+      if (_needsCash && cashId.isEmpty) {
+        if (mounted) {
+          setState(() => _error =
+              'No enabled cash or bank account — enable one in '
+              'Chart of Accounts first.');
         }
-        if (!cashAccounts.any((a) => a.id == cashId)) {
-          cashId = cashAccounts.first.id;
-        }
+        return;
       }
       final (debit, credit) = switch (type) {
         VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
@@ -4299,7 +4337,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     : CrossAxisAlignment.end,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                    Text(_rs(bal),
+                                    Text(_rs(bal.abs()),
                                         softWrap: false,
                                         style: AppType.h3().copyWith(
                                             fontSize: 15,
@@ -4314,9 +4352,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                                   .tabularFigures()
                                             ])),
                                     Text(
-                                        p.isReceivable
-                                            ? 'owes us'
-                                            : 'we owe',
+                                        partyBalanceWords(
+                                            p.isReceivable, bal),
                                         style: AppType.bodySmall()
                                             .copyWith(fontSize: 10)),
                                 ],
@@ -4829,12 +4866,15 @@ Future<String?> showPartyDialog(
   var saving = false;
   String? nameError;
   String? saveError;
+  // The account of the same name this window has already spoken of.
+  String? twinSaid;
   final services = <String>{...existing?.services ?? prefillServices};
   // N-12 (close-out): controllers are disposed once the dialog
   // closes — they used to leak on every open.
   try {
     return await showDialog<String>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) => PopScope(
         canPop: !saving,
@@ -5110,6 +5150,26 @@ Future<String?> showPartyDialog(
                     });
                     return;
                   }
+                  // A second account of the same name: said once, and
+                  // opened when Save is pressed again.
+                  final twin = existing != null
+                      ? null
+                      : (ref.read(partiesProvider).value ?? const <Party>[])
+                          .where((p) =>
+                              p.type == forceType &&
+                              _plainName(p.name) == _plainName(name.text))
+                          .firstOrNull;
+                  if (twin != null && twinSaid != twin.id) {
+                    setDialogState(() {
+                      saving = false;
+                      twinSaid = twin.id;
+                      saveError = '"${twin.name}" is already in the list'
+                          '${twin.enabled ? '' : ' (disabled)'}. Press '
+                          'Cancel and choose it, or press Save again to '
+                          'open a second account of the same name.';
+                    });
+                    return;
+                  }
                   final repo = ref.read(adminRepoProvider);
                   final map = Party(
                     name: name.text.trim(),
@@ -5197,24 +5257,16 @@ class _PartyStatementDialog extends ConsumerWidget {
     final balance = partyBalance(party, txns);
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
 
-    // Named by who is reading it (statementVoucherLabel): the PDF
-    // statement already called a customer refund "Refund" while this
-    // on-screen ledger called it "Vendor Payment". A cost bill in the
-    // words of the vendor's own statement: its raw note carries the
-    // traveller's passport and the rate we sell at, and Excel and PDF go
-    // to the vendor.
-    String said(FinTxn t) {
-      final clean = costStatementDetails(t, docs);
-      if (clean.isNotEmpty) return clean.join(' · ');
-      return '${statementVoucherLabel(party, t)}'
-          '${t.description.isEmpty ? '' : ' — ${t.description}'}';
-    }
-
     var running = party.openingPkr;
+    // The same rows twice. On the screen our staff reads whom a vendor's
+    // bill is for; the Excel and the PDF go to the vendor, and there it is
+    // told in the words of his statement: never our customer, a passport
+    // or the rate we sell at.
     final rows = <List<String>>[
       if (party.openingPkr != 0)
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
+    final paper = [...rows];
     for (final t in mine) {
       // The ONE signed-amount definition (finance_providers) — the
       // inline switch this replaced returned 0 for journal adjustments
@@ -5223,12 +5275,20 @@ class _PartyStatementDialog extends ConsumerWidget {
       // that needed looking at.
       final signed = partySignedAmount(party, t);
       running += signed;
-      rows.add([
-        _d(t.date),
-        said(t),
-        signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
-        _n.format(running),
-      ]);
+      // Named by who is reading it (statementVoucherLabel): the
+      // PDF statement already called a customer refund "Refund"
+      // while this on-screen ledger called it "Vendor Payment".
+      List<String> row(String said) => [
+            _d(t.date),
+            '${statementVoucherLabel(party, t)}'
+                '${said.isEmpty ? '' : ' — $said'}',
+            signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
+            _n.format(running),
+          ];
+      final cost = staffCostDetails(t, docs);
+      rows.add(row(cost.isEmpty ? t.description : cost.join(' · ')));
+      paper.add(
+          row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
     }
 
     return AlertDialog(
@@ -5291,7 +5351,7 @@ class _PartyStatementDialog extends ConsumerWidget {
           onPressed: () => exportSheet(
               'ledger-${party.name.toLowerCase().replaceAll(' ', '-')}.csv',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows),
+              paper),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
           label: const Text('Excel'),
         ),
@@ -5300,7 +5360,7 @@ class _PartyStatementDialog extends ConsumerWidget {
               'Statement of Account — ${party.name} '
               '(${Party.labelFor(party.type)})',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows,
+              paper,
               note: 'Closing balance: ${_rs(balance)}',
               signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
@@ -6525,11 +6585,12 @@ class _AccountsTab extends ConsumerWidget {
                       title: Text(a.name),
                       subtitle: Text(a.type.label),
                       trailing: TextButton.icon(
-                        onPressed: () async {
-                          await ref
-                              .read(adminRepoProvider)
-                              .setEnabled('finAccounts', a.id, true);
-                        },
+                        onPressed: () => runGuarded(
+                            context,
+                            () => ref
+                                .read(adminRepoProvider)
+                                .setEnabled('finAccounts', a.id, true),
+                            success: '${a.name} is enabled again.'),
                         icon: const Icon(Icons.check_circle_outline,
                             size: 16),
                         label: const Text('Enable again'),
@@ -7383,7 +7444,7 @@ class _ReportsTab extends ConsumerWidget {
         [
           _d(r.txn.date),
           r.account.name,
-          '${r.txn.voucher.label}'
+          '${r.txn.refNo} · ${r.txn.voucher.label}'
               '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
           r.signed > 0 ? _n.format(r.signed) : '',
           r.signed < 0 ? _n.format(-r.signed) : '',
@@ -8025,5 +8086,37 @@ extension on List<(String?, IconData, String, VoidCallback, bool)> {
         ],
       ),
     ];
+  }
+}
+
+/// A name by its letters and figures alone, in any script, so that
+/// "Sample-Agency  One" and "sample agency one" are the same.
+String _plainName(String name) => name
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+/// The bill of an invoice line: MF-INV-…-COST-2.
+final _costRef = RegExp(r'^(.+)-COST-\d+$');
+
+/// Opens Costs and vendors on an invoice that is not among the loaded
+/// ones, by the number that stands in the bill's reference.
+Future<void> _costsOfOlderInvoice(BuildContext context, String refNo) async {
+  final number = _costRef.firstMatch(refNo)!.group(1)!;
+  try {
+    final q = await FirebaseFirestore.instance
+        .collection('invoices')
+        .where('number', isEqualTo: number)
+        .limit(1)
+        .get();
+    if (!context.mounted) return;
+    if (q.docs.isEmpty) {
+      showRootSnack('Invoice $number was not found.', error: true);
+      return;
+    }
+    final d = q.docs.first;
+    await showInvoiceCosts(context, InvoiceDoc.fromMap(d.id, d.data()));
+  } catch (_) {
+    showRootSnack('Invoice $number could not be read. Try again.',
+        error: true);
   }
 }

@@ -185,7 +185,10 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
   ConsumerState<ServicePostingScreen> createState() => _State();
 }
 
-class _State extends ConsumerState<ServicePostingScreen> {
+class _State extends ConsumerState<ServicePostingScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
@@ -406,11 +409,41 @@ class _State extends ConsumerState<ServicePostingScreen> {
           : 'Tick the rows to allocate first.');
     }
     if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
+    // Rows that already stand with another account move only on a yes.
+    final others = [
+      for (final r in _pickedRows)
+        if (ids.contains(r.id) &&
+            r.agentId.isNotEmpty &&
+            r.agentId != _agentId)
+          r,
+    ];
+    if (others.isNotEmpty) {
+      final one = others.length == 1;
+      final go = await confirmDialog(context,
+          title: 'Move ${one ? 'it' : 'them'} to another account?',
+          message: '${others.length} of the ${ids.length} ticked '
+              'row${ids.length == 1 ? '' : 's'} already '
+              '${one ? 'stands' : 'stand'} with '
+              '${{for (final r in others) r.agentName}.join(', ')}. '
+              'Move ${one ? 'it' : 'them'} to ${_agent.text} too?',
+          confirmLabel: 'Move',
+          destructive: false);
+      if (!go || !mounted) return;
+    }
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
+    // A row that leaves the view with this keeps no tick: out of sight
+    // it went to the next agent as well.
+    setState(() => _picked.removeAll(ids));
     _say('${r.done} allocated to ${_agent.text}.'
         '${failed > 0 ? ' $failed failed or rejected ${failed == 1 ? 'row' : 'rows'} skipped: they cannot be allocated.' : ''}');
     await _load(quiet: true);
+    if (!mounted || _error != null) return;
+    // One that is still on show stays ticked for Post and Add costing.
+    setState(() => _picked.addAll([
+          for (final r in _shown)
+            if (ids.contains(r.id)) r.id,
+        ]));
   }
 
   Future<void> _reject() async {
@@ -570,25 +603,26 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (!r.posted) r,
     ];
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    // Agent, rates and vendor costs are entered and checked here.
-    final ask = await showDialog<PostingRequest>(
+    // Agent, rates and vendor costs are entered and checked here, and
+    // the window sends them itself: a refusal loses nothing typed.
+    final done = await showDialog<(PostingRequest, PostingOutcome?)>(
         context: context,
         barrierDismissible: false,
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            post: (ask) => _api.post(ask.ids,
+                agentId: ask.agentId,
+                rates: ask.rates,
+                costs: ask.costs,
+                rateFx: ask.rateFx,
+                costFx: ask.costFx,
+                departure: ask.departure,
+                returnDate: ask.returnDate,
+                description: ask.description),
             showProfit: ref.read(profitVisibleProvider)));
-    if (ask == null || !mounted) return;
-    final r = await _run(() => _api.post(ask.ids,
-        agentId: ask.agentId,
-        rates: ask.rates,
-        costs: ask.costs,
-        rateFx: ask.rateFx,
-        costFx: ask.costFx,
-        departure: ask.departure,
-        returnDate: ask.returnDate,
-        description: ask.description));
-    if (r == null || !mounted) return;
+    if (done == null || !mounted) return;
+    final (ask, r!) = done;
     final held = rows.length - ask.ids.length + r.blocked.length;
     // The server lists nothing for a row it no longer has: the CEO
     // deleted it while the posting window was open (22 Dec).
@@ -749,7 +783,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (_) => _EditDialog(
             row: row, fields: _board!.fields, api: _api));
-    if (saved == true) await _load(quiet: true);
+    // Refused too: the server keeps what was typed on the row.
+    if (saved != null && mounted) await _load(quiet: true);
   }
 
   /// View: the whole entry in one popup, with Edit inside it. A posted
@@ -1038,10 +1073,22 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (mounted) setState(() {});
   }
 
+  /// By its number first: an invoice made in Invoices & Receipts has a
+  /// document name of its own.
   Future<void> _payments(PostingRow row) async {
-    final snap = await FirebaseFirestore.instance
-        .doc('invoices/${row.invoice}')
-        .get();
+    final all = FirebaseFirestore.instance.collection('invoices');
+    final DocumentSnapshot<Map<String, dynamic>> snap;
+    try {
+      final byNumber =
+          await all.where('number', isEqualTo: row.invoice).limit(1).get();
+      snap = byNumber.docs.firstOrNull ?? await all.doc(row.invoice).get();
+    } catch (e) {
+      if (!mounted) return;
+      return _say('$e'.contains('permission-denied')
+          ? 'Your login may not open invoice ${row.invoice}. Ask Accounts.'
+          : 'Invoice ${row.invoice} could not be read. Check your '
+              'connection and try again.');
+    }
     if (!mounted) return;
     if (!snap.exists) return _say('Invoice ${row.invoice} was not found.');
     await showDialog<void>(
@@ -1053,6 +1100,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = _board;
     final services = b?.services ?? kPostingServices.keys.toList();
     return SizedBox(
@@ -1164,11 +1212,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
     for (final st in _steps) {
       if (st.view == _view) step = st;
     }
-    // Where the work is waiting: the first step with rows in it.
+    // Where the work is waiting: the first step with rows in it. A row
+    // set aside is finished work, not a fault to fix.
+    final toFix = b.rows.where((r) => r.state == 'failed').length;
     final (String nextView, String nextLabel) = b.rows.isEmpty
         ? ('all', 'Start: import a sheet')
-        : count('failed') > 0
-            ? ('failed', 'Next: fix ${count('failed')} failed')
+        : toFix > 0
+            ? ('failed', 'Next: fix $toFix failed')
             : count('unallocated') > 0
                 ? ('unallocated',
                     'Next: allocate ${count('unallocated')} rows')
@@ -1341,7 +1391,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 name: _steps[n].name,
                 label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
                 selected: _view == _steps[n].view,
-                attention: _steps[n].view == 'failed' && count('failed') > 0,
+                attention: _steps[n].view == 'failed' && toFix > 0,
                 onTap: () => setState(() => _view = _steps[n].view),
               ),
           ];

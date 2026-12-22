@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
+import 'fx_api.dart' show pkDayOf;
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov',
@@ -125,8 +126,14 @@ class VisaTraveller {
   String get stayLabel => plannedDays == null
       ? ''
       : '$plannedDays Day${plannedDays == 1 ? '' : 's'}';
-  String get postedDay =>
-      postedAt.length >= 10 ? travelDate(postedAt.substring(0, 10)) : '';
+  /// The posting day in Lahore, yyyy-mm-dd: after midnight there it is
+  /// already the next day, when the stored moment still says yesterday.
+  String get postedYmd {
+    final t = DateTime.tryParse(postedAt);
+    return t == null ? '' : pkDayOf(t);
+  }
+
+  String get postedDay => postedYmd.isEmpty ? '' : travelDate(postedYmd);
   bool get returned => status == 'returned';
 }
 

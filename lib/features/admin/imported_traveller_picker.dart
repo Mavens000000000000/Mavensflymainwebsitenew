@@ -93,7 +93,7 @@ class _State extends State<ImportedTravellerPicker> {
   Future<void> _typeNew() async {
     final typed = await typeNewTraveller(context,
         ProviderScope.containerOf(context).read(travellerListApiProvider),
-        name0: _q.trim(), account: widget.account);
+        name0: _q.trim(), account: widget.account, ticking: true);
     if (typed == null || !mounted) return;
     await _load();
     if (!mounted) return;

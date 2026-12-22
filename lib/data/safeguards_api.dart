@@ -232,11 +232,14 @@ Future<void> sendWhatsappFromCompany(
       'filename': filename,
     });
 
-/// 0300-1234567 as 923001234567; '' when it is no phone number.
+/// 0300-1234567, 300 1234567 or 0092 300 1234567 as 923001234567; ''
+/// when it is no phone number.
 String whatsappNumber(String phone) {
   var d = phone.replaceAll(RegExp(r'\D'), '');
   if (d.startsWith('00')) d = d.substring(2);
   if (d.startsWith('0')) d = '92${d.substring(1)}';
+  // A mobile number typed without its 0.
+  if (RegExp(r'^3\d{9}$').hasMatch(d)) d = '92$d';
   return RegExp(r'^[1-9]\d{7,14}$').hasMatch(d) ? d : '';
 }
 

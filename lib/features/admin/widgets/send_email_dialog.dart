@@ -29,6 +29,7 @@ Future<bool> showSendDocumentEmail(
 }) async {
   final sent = await showDialog<bool>(
     context: context,
+    barrierDismissible: false,
     builder: (_) => SendDocumentEmailDialog(
       kind: kind,
       number: number,
@@ -264,7 +265,9 @@ class _SendDocumentEmailDialogState
     final before = _sentBefore;
     InputDecoration field(String label, {String? hint}) =>
         InputDecoration(labelText: label, hintText: hint, isDense: true);
-    return AlertDialog(
+    // The window stays while the email is on its way: its answer is
+    // said here, and the caller must hear it.
+    return PopScope(canPop: !_sending, child: AlertDialog(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -401,6 +404,6 @@ class _SendDocumentEmailDialogState
                   : 'Send email'),
         ),
       ],
-    );
+    ));
   }
 }

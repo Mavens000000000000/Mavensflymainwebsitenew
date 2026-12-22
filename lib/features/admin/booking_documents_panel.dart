@@ -28,9 +28,11 @@ import '../../data/models/booking_crm.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
+import '../ramadan_offer/ramadan_image_compress.dart';
 import 'admin_providers.dart';
 import 'booking_documents.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/file_viewer.dart' show noPicture;
 
 BookingDocRepo _repo(WidgetRef ref) => BookingDocRepo(
     FirebaseFirestore.instance,
@@ -47,7 +49,7 @@ class BookingDocumentsPanel extends ConsumerWidget {
     final async = ref.watch(bookingDocumentsProvider(booking.number));
     final docs = async.value ?? const <BookingDocument>[];
     final slots = docSlots(booking, docs);
-    final loose = looseDocuments(docs);
+    final loose = looseDocuments(docs, booking);
     final missing = [for (final s in slots) if (s.missing) s];
     final passedCount = slots.where((s) => s.passed).length;
     // Passing a missing document is the CEO's and the Admin Manager's
@@ -274,7 +276,10 @@ class _FileLine extends ConsumerWidget {
               size: 15, color: cc.textTertiary),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(doc.fileName,
+            child: Text(
+                [doc.fileName, documentServiceNote(booking, doc)]
+                    .where((s) => s.isNotEmpty)
+                    .join(' · '),
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall().copyWith(fontSize: 12)),
           ),
@@ -419,7 +424,7 @@ Future<void> uploadBookingDocument(
       extensions: ['png', 'jpg', 'jpeg', 'webp', 'pdf']);
   final file = await openFile(acceptedTypeGroups: [typeGroup]);
   if (file == null) return;
-  List<int> bytes;
+  Uint8List bytes;
   try {
     bytes = await file.readAsBytes();
   } catch (e) {
@@ -431,23 +436,31 @@ Future<void> uploadBookingDocument(
     return;
   }
   if (!context.mounted) return;
-  if (bytes.length > kBookingDocMaxBytes) {
+  final name = file.name.toLowerCase();
+  // A photo of a passport from a phone is 2 to 4 MB: made smaller here,
+  // so the desk is not asked to do it. A PDF stays as it is.
+  final kept = compressForUpload(
+      bytes: bytes,
+      mime: name.endsWith('.pdf')
+          ? 'application/pdf'
+          : name.endsWith('.png')
+              ? 'image/png'
+              : name.endsWith('.webp')
+                  ? 'image/webp'
+                  : 'image/jpeg',
+      name: file.name,
+      limit: kBookingDocMaxBytes);
+  if (kept.bytes.length > kBookingDocMaxBytes) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: cc.error,
         content: Text(
-            '${file.name} is ${(bytes.length / 1024).round()} KB. The '
-            'limit is ${kBookingDocMaxBytes ~/ 1024} KB — photograph the '
-            'page rather than scanning it, or reduce the quality.')));
+            '${file.name} is ${(kept.bytes.length / 1024).round()} KB. The '
+            'limit is ${kBookingDocMaxBytes ~/ 1024} KB. '
+            '${name.endsWith('.pdf') ? 'Photograph the page instead, or '
+                'keep this PDF on the Documents screen.' : 'Photograph the '
+                'page once more, closer and straight.'}')));
     return;
   }
-  final name = file.name.toLowerCase();
-  final mime = name.endsWith('.pdf')
-      ? 'application/pdf'
-      : name.endsWith('.png')
-          ? 'image/png'
-          : name.endsWith('.webp')
-              ? 'image/webp'
-              : 'image/jpeg';
   final repo = _repo(ref);
   final ok = await runGuarded(
     context,
@@ -455,10 +468,10 @@ Future<void> uploadBookingDocument(
       booking.number,
       slot: slot,
       label: label.isEmpty ? file.name : label,
-      fileName: file.name,
-      mime: mime,
-      dataUri: 'data:$mime;base64,${base64Encode(bytes)}',
-      sizeBytes: bytes.length,
+      fileName: kept.name,
+      mime: kept.mime,
+      dataUri: 'data:${kept.mime};base64,${base64Encode(kept.bytes)}',
+      sizeBytes: kept.bytes.length,
       componentId: componentId,
       supersedes: supersedes,
     ),
@@ -544,7 +557,9 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
           if (isImage)
             Flexible(
               child: InteractiveViewer(
-                child: Image.memory(bytes),
+                child: Image.memory(bytes,
+                    errorBuilder:
+                        noPicture(name: doc.fileName, bytes: bytes)),
               ),
             )
           else

@@ -113,6 +113,19 @@ r = await call(SALES, '/admin/approvals', { type: 'discount', recordId: 'n1', nu
   amountPkr: 1500000, summary: 'Discount of Rs 1,500,000 on MF-INV-NEW-1', payload: { discountPkr: 1500000 } });
 const aid = r.body.id;
 check('one over the limit is', r.status === 200 && !!aid);
+const told = async (id) => (await db.doc(`notifications/${id}`).get()).data() || {};
+let bell = await told(`approval_${aid}`);
+check('the CEO and the managers are told at once, in no other bell', bell.event === 'approval.requested'
+  && bell.dept === 'super' && bell.toEmail === '' && /PKR 1,500,000/.test(bell.title) && /asked by Sana/.test(bell.body)
+  && bell.refPath === `approvals/${aid}`, JSON.stringify(bell));
+const noBell = { ...db, collection: (n) => {
+  if (n === 'notifications') throw new Error('the bell is down');
+  return db.collection(n);
+} };
+const quiet = await sg.requestApproval(noBell, { email: SALES, name: 'Sana', department: 'sales' },
+  { type: 'refund', recordId: 'n2', amountPkr: 1200000, summary: 'Refund of Rs 1,200,000' });
+check('a notice that cannot be written does not undo the request', quiet.status === 200
+  && (await db.doc(`approvals/${quiet.body.id}`).get()).data().status === 'pending', JSON.stringify(quiet));
 r = await call(ACC, '/admin/approvals/decide', { id: aid, approve: true });
 check('Accounts cannot approve', r.status === 403);
 await db.doc(`staff/${SALES}`).set({ name: 'Sana', department: 'sales', role: 'systemAdmin', enabled: true });
@@ -125,6 +138,9 @@ r = await call(MGR, '/admin/approvals');
 check('the manager sees it waiting', r.body.approvals.some((a) => a.id === aid && a.canDecide === true));
 r = await call(MGR, '/admin/approvals/decide', { id: aid, approve: true, note: 'agreed with the agent' });
 check('the manager approves', r.status === 200 && r.body.status === 'approved');
+bell = await told(`approval_${aid}_answer`);
+check('the one who asked hears the answer', bell.event === 'approval.decided' && bell.toEmail === SALES
+  && bell.title === 'Approved: MF-INV-NEW-1' && /agreed with the agent/.test(bell.body), JSON.stringify(bell));
 r = await call(CEO, '/admin/approvals/decide', { id: aid, approve: false });
 check('a decision is made once', r.status === 409);
 r = await call(ACC, '/admin/approvals/applied', { id: aid });

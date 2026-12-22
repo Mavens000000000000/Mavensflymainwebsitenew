@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/receive_payment_dialog.dart';
@@ -14,6 +15,13 @@ const _invoice = InvoiceDoc(
   dept: 'hotels',
   items: [InvoiceItem(title: 'Hotel', unitPkr: 50000)],
 );
+
+/// One dollar at PKR 278.55 every day.
+class _Dollar extends FxApi {
+  @override
+  Future<FxStamp> rate(String currency, {String date = ''}) async =>
+      FxStamp(currency: currency, rate: '278.55', source: 'daily');
+}
 
 Future<InvoicePayment?> Function() _pump(WidgetTester t, Size size) {
   t.view.physicalSize = size;
@@ -28,6 +36,7 @@ Future<void> _open(WidgetTester t, Size size,
   _pump(t, size);
   await t.pumpWidget(ProviderScope(
     overrides: [
+      fxApiProvider.overrideWithValue(_Dollar()),
       finAccountsProvider.overrideWith((ref) => Stream.value(const [
             FinAccount(
                 id: 'cash',
@@ -89,6 +98,47 @@ void main() {
     expect(got!.method, 'Bank Transfer');
     expect(got!.accountId, 'bank');
     expect(got!.accountName, 'Bank Account');
+  });
+
+  // Audit 29, invoices-E10: rupees typed beside a foreign amount were
+  // worked out again from the rounded dollars, so 40,001 was posted as
+  // 39,999.78 and 'Full' left a rest owing.
+  testWidgets('rupees typed for a dollar payment are posted as typed',
+      (t) async {
+    InvoicePayment? got;
+    await _open(t, const Size(1400, 900), (p) => got = p);
+    await t.tap(find.byKey(const ValueKey('receive-currency')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('USD').last);
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.byKey(const ValueKey('receive-amount-pkr')), '40001');
+    await t.pump();
+    expect(find.text('143.60'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('receive-reference')), 'X1');
+    await t.tap(find.byKey(const ValueKey('receive-save')));
+    await t.pumpAndSettle();
+    expect(got!.amountPkr, 40001);
+    expect(got!.currency, 'USD');
+    // The books take the two only when they agree within a rupee.
+    expect((got!.amountFx * got!.fxRate - 40001).abs(), lessThan(1));
+  });
+
+  testWidgets('Full in dollars takes exactly the rupees that are owed',
+      (t) async {
+    InvoicePayment? got;
+    await _open(t, const Size(1400, 900), (p) => got = p);
+    await t.tap(find.byKey(const ValueKey('receive-currency')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('USD').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('receive-full')));
+    await t.pump();
+    await t.enterText(find.byKey(const ValueKey('receive-reference')), 'X1');
+    await t.tap(find.byKey(const ValueKey('receive-save')));
+    await t.pumpAndSettle();
+    expect(got!.amountPkr, 50000);
+    expect((got!.amountFx * got!.fxRate - 50000).abs(), lessThan(1));
   });
 
   testWidgets('more than is owed is refused', (t) async {

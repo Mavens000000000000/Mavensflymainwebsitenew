@@ -988,10 +988,16 @@ void main() {
         await _shot(t, 'invoice-detail', width);
         _noFaults(t, 'invoice detail $width');
         _expectClose();
+        // The list opens with the newest invoice on top, and that is the
+        // one opened here (SALES-E8: it used to be the oldest).
+        final window = find.byType(AlertDialog);
+        expect(find.descendant(of: window, matching: find.text(_invoice.number)),
+            findsWidgets);
         // The status pill in the title reads like the list's.
         expect(find.text('partial'), findsNothing,
             reason: 'the title pill shows a lower-case raw status');
-        expect(find.text('PARTIAL'), findsOneWidget);
+        expect(find.descendant(of: window, matching: find.text('PARTIAL')),
+            findsOneWidget);
         // The icon tools share lines instead of stacking one per line.
         expect(find.byKey(const ValueKey('invoice-detail-tools')),
             findsOneWidget);
@@ -1010,10 +1016,13 @@ void main() {
             reason: 'the number broke in two beside a 150 px label');
         // A line item's price is never broken across lines; on a phone
         // it sits under the title.
-        final price = find.byKey(const ValueKey(
-            'invoice-line-price-Hotel · ZZ Madinah Palace · 4 nights'));
-        if (price.evaluate().isNotEmpty) {
-          expect(t.getSize(price).height, lessThan(24));
+        for (final line in _invoice.items) {
+          expect(
+              t
+                  .getSize(find
+                      .byKey(ValueKey('invoice-line-price-${line.title}')))
+                  .height,
+              lessThan(24));
         }
         // The Status filter's choices read in sentence case, never the
         // raw status key (checked last: the picture comes first).

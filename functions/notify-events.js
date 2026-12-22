@@ -218,11 +218,25 @@ const EVENTS = [
     group: "Money", audience: AUDIENCE.ACCOUNTS, priority: "high",
     channels: ["inApp", "push"],
   }),
+  ev("payment.submitted", "Payment waiting to be verified", {
+    group: "Money", audience: AUDIENCE.ACCOUNTS, priority: "high",
+    channels: ["inApp", "push"],
+  }),
   ev("payment.verified", "Payment verified", {
     group: "Money", audience: AUDIENCE.ACCOUNTS, priority: "normal",
   }),
   ev("refund.due", "Refund owed to a customer", {
     group: "Money", audience: AUDIENCE.ACCOUNTS, priority: "high",
+    channels: ["inApp", "push"],
+  }),
+  ev("approval.requested", "Approval wanted", {
+    group: "Money", audience: AUDIENCE.OWNER, priority: "high",
+    channels: ["inApp", "push"],
+    about: "A discount, refund or receipt change above the limit waits " +
+      "until the CEO or the company manager has answered.",
+  }),
+  ev("approval.decided", "Your request was answered", {
+    group: "Money", audience: AUDIENCE.ASSIGNEE, priority: "high",
     channels: ["inApp", "push"],
   }),
 

@@ -182,6 +182,9 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// What the supplier charges; only for a login that may see costs.
   late final _cost = TextEditingController();
   int _costEpoch = 0;
+
+  /// Bumped for another record: both price converters start afresh.
+  int _formEpoch = 0;
   FxPrice? _costFx;
   bool get _showCost => canCost(widget.me, 'add');
 
@@ -498,9 +501,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                             // price in silence — the refusal rendered at
                             // the bottom of the scroll, out of sight.
                             FxConvert(
+                                key: ValueKey('sell-fx-$_formEpoch'),
                                 what: 'Selling price',
                                 onProblem: (p) => _sellProblem = p,
                                 pkr: _sell,
+                                initial: _sellFx,
+                                initialBasis: _sellBasis,
                                 kind: _kind,
                                 rateB2b: _b2b,
                                 // A hotel rate names the hotel: the
@@ -557,6 +563,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                     if (_showCost) ...[
                       const SizedBox(height: AppSpace.sm2),
                       FxConvert(
+                          key: ValueKey('cost-fx-$_formEpoch'),
                           what: 'Purchase cost',
                           onProblem: (p) => _costProblem = p,
                           pkr: _cost,
@@ -1025,12 +1032,20 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   /// that are almost never different twice in a row (the department
   /// and the service) and the service's own answers except the driver.
   void _clearForNext() {
-    for (final c in [_name, _phone, _email, _sell, _cost, _supplier, _ref, _notes]) {
+    for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
       c.clear();
     }
-    _costFx = null;
-    _costEpoch++;
+    // What stands behind the boxes goes with them: the price's currency
+    // and basis, the vendor's account, the agent.
+    _sellFx = null;
+    _sellBasis = const {};
+    _sellProblem = '';
     _sellEpoch++;
+    _clearCost();
+    _supplierId = '';
+    _agentId = '';
+    _agentCode = '';
+    _formEpoch++;
     _start = null;
     _end = null;
     // Department and service stay. A visa officer entering forty visas
@@ -1041,8 +1056,23 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
     // goes on to the next customer (design 1.7, S8, lead decision L6):
     // a key left out of the map clears its box.
     _inputs.load({..._inputs.values()}
-      ..remove('driverName')
-      ..remove('driverContact'));
+      ..removeWhere((k, _) =>
+          _ofOnePerson.contains(k) || k == 'flightDate' || k == 'returnDate'));
+  }
+
+  /// Answers about one person or one paper: never the next customer's.
+  static const _ofOnePerson = {
+    'driverName', 'driverContact', 'travellers', 'passportNumber', //
+    'passportExpiry', 'visaNumber', 'visaExpiry', 'submittedAt',
+    'issuedAt', 'mustEnterBy', 'missingDocs', 'ticketNumbers',
+  };
+
+  void _clearCost() {
+    _cost.clear();
+    _costFx = null;
+    _costBasis = const {};
+    _costProblem = '';
+    _costEpoch++;
   }
 
   /// Refills the form from a booking already saved in this sitting.
@@ -1058,6 +1088,8 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       _name.clear();
       _phone.clear();
       _email.clear();
+      _agentId = '';
+      _agentCode = '';
       _notes.text = b.notes;
       _dept = b.dept.isEmpty ? _dept : b.dept;
       _savedNote = '';
@@ -1065,6 +1097,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       if (c != null) {
         _kind = c.kind;
         _supplier.text = c.supplierName;
+        _supplierId = c.supplierId;
         _ref.text = '';  // a reference belongs to ONE booking
         // Opened the way the service editor opens it, so the two can
         // never disagree. Today a copy is only offered for a booking
@@ -1078,14 +1111,33 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _end = at.end;
         _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
         _sellEpoch++;
+        // The price comes with its currency and the way it was worked
+        // out, so the invoice of the copy says what this form says.
+        String kept(String key) => '${c.fields[key] ?? ''}';
+        _sellFx = kept('sellCurrency').isEmpty
+            ? null
+            : (
+                currency: kept('sellCurrency'),
+                amount: kept('sellFx'),
+                rate: kept('sellRate'),
+              );
+        _sellBasis = {
+          for (final e in c.fields.entries)
+            if (e.key.startsWith('sellBasis_'))
+              e.key.substring('sellBasis_'.length): '${e.value}',
+        };
+        _sellProblem = '';
+        _clearCost();
+        _formEpoch++;
         _inputs.switchTo(bookingSpecFor(c.kind));
         // A driver belongs to ONE trip (design 1.7, S8): a copied one
         // would show the next customer's transfer as assigned, keep it
-        // out of the no-driver alert and print on its voucher. The
-        // flight details stay; a group usually shares the flight.
+        // out of the no-driver alert and print on its voucher. A
+        // passport or a ticket number belongs to one person the same
+        // way. The flight details stay; a group usually shares the
+        // flight.
         _inputs.load({...c.fields}
-          ..remove('driverName')
-          ..remove('driverContact'));
+          ..removeWhere((k, _) => _ofOnePerson.contains(k)));
       }
     });
   }

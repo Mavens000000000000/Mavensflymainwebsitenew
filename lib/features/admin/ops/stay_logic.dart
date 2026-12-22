@@ -255,6 +255,10 @@ StayFlags stayFlags(StayView s,
 /// The four lists of the Hotel board.
 enum StayTab { arrivals, inHouse, departures, all }
 
+/// The heading of the guests who left on an earlier day and stay on the
+/// board with their tag.
+const kReturnedGroup = 'Checked out — returned';
+
 /// A titled group of stays inside a list.
 @immutable
 class StayGroup {
@@ -410,7 +414,7 @@ List<StayGroup> stayGroups(List<StayView> stays, StayTab tab,
       // Returned on an earlier day: still on the board as cards with
       // their Checked out / Left early tag, never gone (owner, 22 Dec).
       if (day <= todayPk) {
-        add('Checked out — returned',
+        add(kReturnedGroup,
             sorted(
                 stays.where((s) => _returned(s) && _leftDay(s) < day),
                 _byLeftDay));
@@ -456,18 +460,20 @@ List<StayGroup> stayGroups(List<StayView> stays, StayTab tab,
       add('Arriving', sorted(arriving, _byArriving));
       add('In house', sorted(inHouse, _byPlace));
       add('Leaving', sorted(leaving, _byPlace));
-      add('Checked out — returned', sorted(returned, _byLeftDay));
+      add(kReturnedGroup, sorted(returned, _byLeftDay));
       add('Closed', sorted(closed, _byPlace));
   }
   return groups;
 }
 
-/// How many stays each list holds, all groups included.
+/// The day's work in each list. Guests returned on an earlier day stand
+/// under their own heading, which carries its own number.
 Map<StayTab, int> stayTabCounts(List<StayView> stays,
         {required OpsDay day, required OpsDay todayPk}) =>
     {
       for (final tab in StayTab.values)
         tab: stayGroups(stays, tab, day: day, todayPk: todayPk)
+            .where((g) => g.title != kReturnedGroup)
             .fold<int>(0, (n, g) => n + g.stays.length),
     };
 
@@ -523,7 +529,7 @@ List<OpsFigure> stayFigures(List<StayView> stays,
 
   final all = [
     for (final g in stayGroups(stays, StayTab.all, day: day, todayPk: todayPk))
-      if (g.title != 'Checked out — returned') ...g.stays,
+      if (g.title != kReturnedGroup) ...g.stays,
   ];
   var a = 0, b = 0, c = 0;
   for (final s in all) {

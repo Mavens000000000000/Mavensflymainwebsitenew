@@ -144,6 +144,7 @@ class _FileViewerState extends State<_FileViewer> {
                     child: Image.memory(png,
                         key: ValueKey('file-viewer-page-${i + 1}'),
                         fit: BoxFit.fitWidth,
+                        errorBuilder: noPicture(),
                         gaplessPlayback: true),
                   ),
                 ),
@@ -174,7 +175,9 @@ class _FileViewerState extends State<_FileViewer> {
               width: box.maxWidth * _zoom,
               child: Image.memory(widget.bytes,
                   key: const ValueKey('file-viewer-image'),
-                  fit: BoxFit.fitWidth),
+                  fit: BoxFit.fitWidth,
+                  // The ground is dark here, and Download stands above.
+                  errorBuilder: noPicture(color: Colors.white)),
             ),
           ),
         ),
@@ -336,3 +339,29 @@ class _FileViewerState extends State<_FileViewer> {
     );
   }
 }
+
+/// What stands where a picture cannot be drawn: a damaged file, or a kind
+/// this browser does not know. Without it the console behind the window was
+/// taken away with the picture. With [bytes] the file is handed over from
+/// here; without them the window has its own Download.
+ImageErrorWidgetBuilder noPicture(
+        {String name = '', Uint8List? bytes, Color? color}) =>
+    (context, error, stack) => Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('This picture cannot be shown here. Download it.',
+                    key: const ValueKey('no-picture'),
+                    textAlign: TextAlign.center,
+                    style: AppType.body(color: color)),
+                if (bytes != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  OutlinedButton.icon(
+                      onPressed: () => downloadBytesFile(name, bytes, ''),
+                      icon: const Icon(Icons.download_outlined, size: 16),
+                      label: const Text('Download')),
+                ],
+              ]),
+        );

@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../data/service_posting.dart';
 import '../../core/utils/format.dart';
 import 'travel_dates_editor.dart';
+import 'widgets/admin_ui.dart' show confirmDialog;
 import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/search_picker.dart';
@@ -54,11 +55,16 @@ class PostToAccountDialog extends StatefulWidget {
       {super.key,
       required this.board,
       required this.rows,
+      this.post,
       this.showProfit = false,
       this.addParty = createPostingParty});
 
   /// Profit under the rows: the CEO only.
   final bool showProfit;
+
+  /// Sends the posting. With it the window stays open, with everything
+  /// typed, until the server has answered yes.
+  final Future<PostingOutcome> Function(PostingRequest ask)? post;
 
   /// Adds a vendor or customer without leaving the posting.
   final PostingPartyCreator addParty;
@@ -104,6 +110,11 @@ class _State extends State<PostToAccountDialog> {
   final Map<String, (FxPrice, num)> _rateFx = {};
   final Map<String, (FxPrice, num)> _costFx = {};
   bool _tried = false;
+  bool _sending = false;
+  String _refused = '';
+
+  /// The server takes this many rows in one posting.
+  static const _most = 200;
 
   bool get _costs => widget.board.canPost;
 
@@ -226,7 +237,10 @@ class _State extends State<PostToAccountDialog> {
       for (final r in widget.rows)
         if (!r.failed) r.agentId,
     };
-    if (agents.length == 1) _agentId = agents.first;
+    if (agents.length == 1) {
+      _agentId = agents.first;
+      _b2c = widget.board.customers.any((c) => c.id == _agentId);
+    }
   }
 
   @override
@@ -235,6 +249,25 @@ class _State extends State<PostToAccountDialog> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// Whom this posting charges, said by name.
+  String _accountsHere(List<PostingRow> ok) {
+    final n = <String, int>{};
+    for (final r in ok) {
+      final id = _agentOf(r);
+      final name = [...widget.board.agents, ..._customers]
+          .where((a) => a.id == id)
+          .firstOrNull
+          ?.name;
+      if (name != null) n[name] = (n[name] ?? 0) + 1;
+    }
+    if (n.length < 2) {
+      return 'One invoice is raised for '
+          '${n.isEmpty ? (_b2c ? 'the customer' : 'the agent') : n.keys.first}';
+    }
+    return '${n.length} accounts, ${n.length} invoices: '
+        '${n.entries.map((e) => '${e.key} (${e.value})').join(', ')}; each';
   }
 
   String _agentOf(PostingRow r) =>
@@ -272,42 +305,74 @@ class _State extends State<PostToAccountDialog> {
         }
       });
 
-  void _submit(List<PostingRow> ok) {
+  Future<void> _submit(List<PostingRow> ok) async {
     setState(() => _tried = true);
-    if (ok.isEmpty) return;
+    if (ok.isEmpty || _sending) return;
     if (TravelDatesEditor.problem(_departure, _return) != null) return;
-    Navigator.pop(
-        context,
-        PostingRequest(
-          [for (final r in ok) r.id],
-          _agentId,
-          {for (final r in ok) r.id: _pkr(_rate[r.id]!.text)},
-          {
-            for (final r in ok)
-              if ((_vendor[r.id] ?? '').isNotEmpty)
-                r.id: (
-                  vendorId: _vendor[r.id]!,
-                  costPkr: _pkr(_cost[r.id]!.text)
-                ),
-          },
-          departure: _departure,
-          returnDate: _return,
-          description: _description.text.trim(),
-          // Kept only where the rupees were not changed afterwards.
-          rateFx: {
-            for (final r in ok)
-              if (_rateFx[r.id] case (final fx, final pkr)
-                  when pkr == _pkr(_rate[r.id]!.text))
-                r.id: fx,
-          },
-          costFx: {
-            for (final r in ok)
-              if (_costFx[r.id] case (final fx, final pkr)
-                  when pkr == _pkr(_cost[r.id]!.text) &&
-                      (_vendor[r.id] ?? '').isNotEmpty)
-                r.id: fx,
-          },
-        ));
+    final ask = PostingRequest(
+      [for (final r in ok) r.id],
+      _agentId,
+      {for (final r in ok) r.id: _pkr(_rate[r.id]!.text)},
+      {
+        for (final r in ok)
+          if ((_vendor[r.id] ?? '').isNotEmpty)
+            r.id: (vendorId: _vendor[r.id]!, costPkr: _pkr(_cost[r.id]!.text)),
+      },
+      departure: _departure,
+      returnDate: _return,
+      description: _description.text.trim(),
+      // Kept only where the rupees were not changed afterwards.
+      rateFx: {
+        for (final r in ok)
+          if (_rateFx[r.id] case (final fx, final pkr)
+              when pkr == _pkr(_rate[r.id]!.text))
+            r.id: fx,
+      },
+      costFx: {
+        for (final r in ok)
+          if (_costFx[r.id] case (final fx, final pkr)
+              when pkr == _pkr(_cost[r.id]!.text) &&
+                  (_vendor[r.id] ?? '').isNotEmpty)
+            r.id: fx,
+      },
+    );
+    final post = widget.post;
+    if (post == null) return Navigator.pop(context, (ask, null));
+    setState(() {
+      _sending = true;
+      _refused = '';
+    });
+    try {
+      final r = await post(ask);
+      if (mounted) Navigator.pop(context, (ask, r));
+    } catch (e) {
+      // Any failure gives the window back, never a button that says
+      // Posting for ever.
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _refused = '${e is PostingFailure ? e.message : 'That did not work. '
+            'Try again.'} Everything typed is still here.';
+      });
+    }
+  }
+
+  /// Something typed here that Cancel would lose.
+  bool get _typed =>
+      _description.text.trim().isNotEmpty ||
+      widget.rows.any((r) =>
+          _rate[r.id]!.text != (r.salePkr > 0 ? '${r.salePkr}' : '') ||
+          _cost[r.id]!.text != (r.costPkr > 0 ? '${r.costPkr}' : ''));
+
+  Future<void> _leave() async {
+    if (_typed) {
+      final yes = await confirmDialog(context,
+          title: 'Close without posting?',
+          message: 'What is typed in this window is lost.',
+          confirmLabel: 'Close without posting');
+      if (!yes || !mounted) return;
+    }
+    Navigator.pop(context);
   }
 
   @override
@@ -317,6 +382,7 @@ class _State extends State<PostToAccountDialog> {
       for (final r in rows)
         if (_why(r).isEmpty) r,
     ];
+    final postable = rows.where((r) => !r.failed).length;
     final total = ok.fold<num>(0, (a, r) => a + _pkr(_rate[r.id]!.text));
     final cost = ok.fold<num>(0, (a, r) => a + _pkr(_cost[r.id]!.text));
     final nameKey = widget.board.fields.first.key;
@@ -327,7 +393,7 @@ class _State extends State<PostToAccountDialog> {
         .where((f) => f.required && f.key != nameKey && f.key != second)
         .map((f) => f.key)
         .firstOrNull;
-    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
+    final money = [const RupeeInput()];
     Widget stat(String label, String value, {Color? color, String? k}) =>
         Padding(
           padding: const EdgeInsets.only(right: AppSpace.lg),
@@ -361,10 +427,22 @@ class _State extends State<PostToAccountDialog> {
               Text(
                   'Choose ${_b2c ? 'the customer' : 'the agent'} and enter the selling rate of each '
                   '${kPostingServices[widget.board.service]?.toLowerCase() ?? ''} '
-                  'entry. One invoice is raised for ${_b2c ? 'the customer' : 'the agent'} with a line '
+                  'entry. ${_accountsHere(ok)} with a line '
                   'per entry, and the sale is entered in the ledger.'
                   '${_costs ? ' A vendor and cost, where entered, post the vendor bill with it.' : ''}',
                   style: AppType.bodySmall(color: cc.textSecondary)),
+              if (_refused.isNotEmpty)
+                Text(_refused,
+                    key: const ValueKey('post-refused'),
+                    style: AppType.body(color: cc.error)),
+              // Said at the opening, before a rate is typed.
+              if (postable > _most)
+                Text(
+                    'At most $_most rows go in one posting and $postable '
+                    'are ticked here. Close this window and untick '
+                    '${postable - _most}, then post them after these.',
+                    key: const ValueKey('post-most'),
+                    style: AppType.body(color: cc.error)),
               const SizedBox(height: AppSpace.md),
               if (widget.board.canPost) ...[
                 SegmentedButton<bool>(
@@ -712,16 +790,20 @@ class _State extends State<PostToAccountDialog> {
                 ]),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                 TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _sending ? null : _leave,
                     child: const Text('Cancel')),
                 const SizedBox(width: 8),
                 FilledButton.icon(
                   key: const ValueKey('post-confirm'),
-                  onPressed: () => _submit(ok),
+                  onPressed: _sending || ok.length > _most
+                      ? null
+                      : () => _submit(ok),
                   icon: const Icon(Icons.point_of_sale_outlined, size: 18),
-                  label: Text(ok.length == rows.length
-                      ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
-                      : 'Post the ${ok.length} ready'),
+                  label: Text(_sending
+                      ? 'Posting ${ok.length}…'
+                      : ok.length == rows.length
+                          ? 'Post ${ok.length} to ${_b2c ? 'customer' : 'agent'} account'
+                          : 'Post the ${ok.length} ready'),
                 ),
                 ]),
               ]),
@@ -845,5 +927,20 @@ class UnpostedCounters extends StatelessWidget {
               ),
           ]),
         ]);
+  }
+}
+
+/// Money as it is pasted: "Rs. 45,000", "PKR 45,000/-". The words go
+/// with their own full stop, so the stop never becomes a decimal point.
+class RupeeInput extends TextInputFormatter {
+  const RupeeInput();
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue a, TextEditingValue b) {
+    final t = b.text
+        .replaceAll(RegExp(r'[A-Za-z]+\.?\s*'), '')
+        .replaceAll(RegExp(r'[^0-9,.]'), '');
+    if (t == b.text) return b;
+    return TextEditingValue(
+        text: t, selection: TextSelection.collapsed(offset: t.length));
   }
 }

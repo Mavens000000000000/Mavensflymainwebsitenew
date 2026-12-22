@@ -107,7 +107,12 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
       final bills = await ref
           .read(bookingCostsApiProvider)
           .billTrail(vendorId: widget.vendorId);
-      if (mounted) setState(() => _bills = bills);
+      if (mounted) {
+        setState(() {
+          _bills = bills;
+          _error = '';
+        });
+      }
     } on BookingCostsFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -184,16 +189,19 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     ];
   }
 
-  void _openBill(VendorBill v) {
+  /// The bill's window; what was corrected in it is asked again once it
+  /// closes, or the sheet went on showing the old figure.
+  Future<void> _openBill(VendorBill v) async {
     final profit = ref.read(profitVisibleProvider) && sellingSent(_bills);
     final txns = ref.read(finTxnsProvider).value ?? const [];
     for (final t in txns) {
       if (t.id == v.id) {
-        showVoucherDetail(context, t);
+        await showVoucherDetail(context, t);
+        if (mounted) await _load();
         return;
       }
     }
-    showDialog<void>(
+    await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
         key: const ValueKey('bill-trail-detail'),
@@ -408,7 +416,9 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
                         'PKR ${MoneyFormat().format(left)} with no booking.',
             key: const ValueKey('bill-trail-summary'),
             style: AppType.bodySmall(
-              color: _error.isEmpty ? cc.textSecondary : cc.error,
+              color: all != null || _error.isEmpty
+                  ? cc.textSecondary
+                  : cc.error,
             ),
           ),
         ],
@@ -493,7 +503,13 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
                 child: Center(
                   child: _error.isEmpty
                       ? const CircularProgressIndicator()
-                      : const SizedBox(),
+                      : OutlinedButton(
+                          key: const ValueKey('bill-trail-retry'),
+                          onPressed: () {
+                            setState(() => _error = '');
+                            _load();
+                          },
+                          child: const Text('Try again')),
                 ),
               )
             : rows.isEmpty

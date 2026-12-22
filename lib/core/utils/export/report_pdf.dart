@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'pdf_branding.dart';
+import 'pdf_columns.dart';
 
 enum ReportRowKind { normal, group, total }
 
@@ -53,10 +54,11 @@ Future<Uint8List> buildReportPdfBytes({
 }) async {
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
+  final theme = await mfDocTheme();
   final doc = pw.Document(
       title: title,
       author: 'MavensFly Travel And Tours Pvt Ltd',
-      theme: await mfDocTheme());
+      theme: theme);
   final now = DateTime.now();
   final printed = DateFormat('dd MMM yyyy').format(now);
 
@@ -75,6 +77,27 @@ Future<Uint8List> buildReportPdfBytes({
               _num.hasMatch(r.cells[c])),
   ];
 
+  // Amounts keep their place, a day and a code stay on one line, and the
+  // words share the rest by their length: nothing is cut. A total's own
+  // label does not count, it stands over the column of days too.
+  final page =
+      landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+  PdfColumns fit(double figure) => pdfColumns(
+      [for (final h in headers) h.toUpperCase()],
+      [
+        for (final r in rows)
+          if (r.kind != ReportRowKind.group && r.cells.isNotEmpty)
+            [
+              r.kind == ReportRowKind.total ? '' : r.cells.first,
+              ...r.cells.skip(1),
+            ],
+      ],
+      page: page.width - 60,
+      wide: paperLetters(doc, theme),
+      figure: figure);
+  var columns = fit(92);
+  if (columns.scale < 1) columns = fit(0);
+
   pw.Widget label(String s) => pw.Text(s.toUpperCase(),
       style: pw.TextStyle(
           fontSize: 6.5,
@@ -87,10 +110,9 @@ Future<Uint8List> buildReportPdfBytes({
       pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: pw.Text(s,
-            maxLines: 2,
             textAlign: numeric[c] ? pw.TextAlign.right : pw.TextAlign.left,
             style: pw.TextStyle(
-                fontSize: size,
+                fontSize: size * columns.scale,
                 color: color,
                 fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
       );
@@ -99,9 +121,9 @@ Future<Uint8List> buildReportPdfBytes({
   final table = pw.Table(
     columnWidths: {
       for (var c = 0; c < headers.length; c++)
-        c: numeric[c]
-            ? const pw.FixedColumnWidth(92)
-            : pw.FlexColumnWidth(c == 0 ? 4 : 2),
+        c: columns.words.contains(c)
+            ? pw.FlexColumnWidth(columns.widths[c])
+            : pw.FixedColumnWidth(columns.widths[c]),
     },
     border: const pw.TableBorder(
         horizontalInside: pw.BorderSide(color: mfLine, width: 0.4),
@@ -121,9 +143,9 @@ Future<Uint8List> buildReportPdfBytes({
                     textAlign:
                         numeric[c] ? pw.TextAlign.right : pw.TextAlign.left,
                     style: pw.TextStyle(
-                        fontSize: 7,
+                        fontSize: 7 * columns.scale,
                         color: PdfColors.white,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.8 * columns.scale,
                         fontWeight: pw.FontWeight.bold)),
               ),
           ]),
@@ -147,7 +169,7 @@ Future<Uint8List> buildReportPdfBytes({
 
   doc.addPage(pw.MultiPage(
     maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
-    pageFormat: landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4,
+    pageFormat: page,
     margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 32),
     header: (ctx) => pw.Column(children: [
       mfDocHeader(

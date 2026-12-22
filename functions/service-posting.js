@@ -40,8 +40,10 @@ function sheetDate(raw) {
       "oct", "nov", "dec"].indexOf(m[2].toLowerCase());
     return mo < 0 ? null : ymd(+m[3], mo + 1, +m[1]);
   }
+  // Excel's own day count, from 2000 on: a bare "10" is a day of the month
+  // and no date, not January 1900.
   const serial = Number(s);
-  if (Number.isFinite(serial) && serial >= 1 && serial < 110000) {
+  if (Number.isFinite(serial) && serial >= 36526 && serial < 110000) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
     return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
@@ -651,7 +653,9 @@ function lineForRow(id, r, invoice) {
  *
  * [rows] is [{ id, row }]; [invoice] the invoice document or null.
  * Returns [{ id, action, amountPkr, paidPkr }] with action one of
- * "keep", "amount" (sync the selling amount), "unpost", "manual".
+ * "keep", "amount" (sync the selling amount), "unpost", "manual"; and
+ * with `account` { id, name } when the invoice now belongs to another
+ * agent than the row.
  */
 /** Fingerprint of an invoice's lines, so a person-confirmed manual
  * row stays confirmed only while the invoice is exactly as checked;
@@ -776,6 +780,13 @@ function syncDecisions(rows, invoice, opts) {
   const mayBeOn = (x) => items.some((_, n) =>
     (fits(x, n) && roomOn(n)) || named(x, n));
   const fingerprint = invoiceFingerprint(inv);
+  // The invoice moved to another agent: the decision about a row that is
+  // certainly on it names the new account beside the action.
+  const follow = (x, d) => inv.agentId && x.row.agentId &&
+    inv.agentId !== x.row.agentId
+    ? { ...d, account: { id: inv.agentId,
+      name: String(inv.agencyName || inv.customerName || "").trim() } }
+    : d;
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
     const idx = lineOf.get(x.id);
@@ -804,14 +815,14 @@ function syncDecisions(rows, invoice, opts) {
     const onIt = list.filter((y) => named(y, idx)).length;
     if (Number(line.qty == null ? 1 : line.qty) !== 1 || onIt > 1 ||
         !(Number(line.unitPkr) > 0)) {
-      return out(x, "keep", Number(x.row.posting.amountPkr) ||
-        Number((x.row.fields || {}).salePkr) || 0);
+      return follow(x, out(x, "keep", Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0));
     }
     const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
     const was = Number(x.row.posting.amountPkr) ||
       Number((x.row.fields || {}).salePkr) || 0;
-    return Math.abs(amount - was) < 0.005
-      ? out(x, "keep", amount) : out(x, "amount", amount);
+    return follow(x, Math.abs(amount - was) < 0.005
+      ? out(x, "keep", amount) : out(x, "amount", amount));
   });
 }
 

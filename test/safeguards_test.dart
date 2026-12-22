@@ -61,6 +61,9 @@ void main() {
   test('WhatsApp numbers and links', () {
     expect(whatsappNumber('0300-1234567'), '923001234567');
     expect(whatsappNumber('+92 300 1234567'), '923001234567');
+    // Typed without its 0 (audit 29, SALES-E11).
+    expect(whatsappNumber('300 1234567'), '923001234567');
+    expect(whatsappNumber('0092 300 1234567'), '923001234567');
     expect(whatsappNumber('12'), '');
     expect(whatsappLink('0300-1234567', 'Hi & bye'),
         'https://wa.me/923001234567?text=Hi%20%26%20bye');

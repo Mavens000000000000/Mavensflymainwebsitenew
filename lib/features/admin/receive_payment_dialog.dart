@@ -45,7 +45,9 @@ typedef InvoicePayment = ({
 Future<InvoicePayment?> askInvoicePayment(
         BuildContext context, InvoiceDoc doc) =>
     showDialog<InvoicePayment>(
-        context: context, builder: (_) => ReceivePaymentForm(invoice: doc));
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ReceivePaymentForm(invoice: doc));
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -118,8 +120,27 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     return _stamp?.value ?? 0;
   }
 
-  /// What is posted, in rupees.
-  num get _typed => _foreign ? money2(_units * _rateNow) : _units;
+  /// The rupees were typed, or taken with Full: they are what came in.
+  bool get _rupeesLead => _foreign && _lastEdited == 'pkr';
+
+  /// What is posted, in rupees. Rupees typed are posted as typed, never
+  /// worked out again from the rounded riyals beside them.
+  num get _typed => !_foreign
+      ? _units
+      : _rupeesLead
+          ? money2(parseAmount(_pkr.text) ?? 0)
+          : money2(_units * _rateNow);
+
+  /// The foreign amount kept beside them. The books take the two only
+  /// when they agree within a rupee: at a high rate two decimals are
+  /// worth more than that, so more of them are kept.
+  num get _unitsKept {
+    if (!_foreign) return 0;
+    if (!_rupeesLead || (_units * _rateNow - _typed).abs() < 0.9) {
+      return _units;
+    }
+    return (_typed / _rateNow * 10000).round() / 10000;
+  }
   String get _day => _paidAt.toIso8601String().substring(0, 10);
 
   Future<void> _loadRate() async {
@@ -204,7 +225,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       remarks: _remarks.text.trim(),
       attachments: List.of(_attachments),
       currency: _currency,
-      amountFx: _foreign ? _units : 0,
+      amountFx: _unitsKept,
       fxRate: _foreign ? _rateNow : 0,
     ));
   }
@@ -265,8 +286,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 14),
-                      constraints:
-                          const BoxConstraints(minHeight: 48, maxHeight: 48),
+                      constraints: const BoxConstraints(minHeight: 48),
                     )),
         child: SingleChildScrollView(
           child: LayoutBuilder(builder: (context, box) {
@@ -318,11 +338,13 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                       suffixIcon: TextButton(
                         key: const ValueKey('receive-full'),
                         onPressed: () => setState(() {
-                          _amount.text = money(_foreign && _rateNow > 0
-                              ? (due / _rateNow * 100).floor() / 100
-                              : due);
-                          _lastEdited = 'fx';
-                          if (_foreign) _syncFromFx();
+                          if (_foreign) {
+                            _pkr.text = money(due);
+                            _lastEdited = 'pkr';
+                            _syncFromPkr();
+                          } else {
+                            _amount.text = money(due);
+                          }
                           _error = '';
                         }),
                         child: const Text('Full'),

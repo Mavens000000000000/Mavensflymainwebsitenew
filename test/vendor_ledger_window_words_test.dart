@@ -1,7 +1,9 @@
 // The Ledger window a tap on a vendor's row opens, with its Excel and PDF
-// (headed "Statement of Account" and signed): it goes to the vendor, so a
-// cost bill reads as on the vendor's own statement. Its raw note carried the
-// traveller's passport and the rate we sell at.
+// (headed "Statement of Account" and signed): these go to the vendor, so a
+// cost bill reads there as on the vendor's own statement. Its raw note
+// carried the traveller's passport and the rate we sell at. The window
+// itself is read by our staff: while the bill's invoice is not loaded it
+// shows the bill's own text, whole.
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -64,7 +66,7 @@ void main() {
     ('the invoice is loaded', true),
     ('the invoice is older than the newest 250', false),
   ]) {
-    testWidgets('no passport, customer or selling rate, on screen or in Excel, '
+    testWidgets('no passport, customer or selling rate on the vendor\'s paper, '
         'when $what', (t) async {
       final papers = _Papers();
       fileHandOver = papers;
@@ -125,13 +127,20 @@ void main() {
           row.join(' | '),
       ].join('\n');
       for (final (where, said) in [('screen', screen), ('Excel', sheet)]) {
+        final ownText = where == 'screen' && !loaded;
         for (final private in [
           'Passport',
           'ZZ1000001',
           'SAR 555',
           'ZZ Test Tours One',
         ]) {
-          expect(said, isNot(contains(private)), reason: where);
+          if (!ownText) {
+            expect(said, isNot(contains(private)), reason: where);
+          }
+        }
+        if (ownText) {
+          expect(said, contains('Line 1: Umrah visa'), reason: where);
+          continue;
         }
         // What the vendor needs is there: his bill, the invoice, the cost.
         expect(said, contains('Vendor bill MF-INV-20261222-0001-COST-1'),

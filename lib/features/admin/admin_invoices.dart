@@ -189,14 +189,8 @@ class _AdminInvoicesSectionState
       onRetry: () => ref.invalidate(invoicesProvider),
       builder: (all) {
         var docs = all;
-        // Department scoping (accounts/super see everything).
-        if (me != null &&
-            me.department != Department.superAdmin &&
-            !me.worksAccounts) {
-          docs = docs
-              .where((d) => d.dept == me.department.id)
-              .toList(growable: false);
-        }
+        // Whose papers these are is decided once, where they are read
+        // (invoicesProvider): the desk's own and the ones it raised.
         // One row per invoice: its receipts are inside it. A receipt
         // whose invoice is not in the list keeps its own row.
         final receiptsOf = receiptsByInvoice(docs);
@@ -390,7 +384,7 @@ class _AdminInvoicesSectionState
                     ),
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-approvals'),
-                    onPressed: () => showApprovals(context, ref),
+                    onPressed: () => showApprovals(context),
                     icon: const Icon(Icons.verified_outlined, size: 16),
                     label: const Text('Approvals'),
                   ),
@@ -436,12 +430,21 @@ class _AdminInvoicesSectionState
                         size: 16),
                     label: const Text('PDF'),
                   ),
-                  if (canEditInvoices(ref.watch(staffSelfProvider).value))
-                    OutlinedButton.icon(
-                      key: const ValueKey('invoices-combined-receipt'),
-                      onPressed: () => showCombinedReceipt(context),
-                      icon: const Icon(Icons.payments_outlined, size: 16),
-                      label: const Text('Receive for several invoices'),
+                  if (canEditInvoices(me) || mayPostReceipts(me))
+                    Tooltip(
+                      message: mayPostReceipts(me)
+                          ? ''
+                          : 'Only Accounts posts receipts. Hand the money in '
+                              'on the invoice, under Payments and status.',
+                      triggerMode: TooltipTriggerMode.tap,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('invoices-combined-receipt'),
+                        onPressed: mayPostReceipts(me)
+                            ? () => showCombinedReceipt(context)
+                            : null,
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Receive for several invoices'),
+                      ),
                     ),
                   FilledButton.icon(
                     onPressed: () => _newDocument(context),
@@ -725,10 +728,15 @@ class _AdminInvoicesSectionState
                       onPressed: () => _confirmDeleteDoc(context, d),
                     ),
                   ],
-                  emptyTitle: 'No documents yet',
-                  emptyHint: 'Create your first invoice — receipts '
-                      'are issued automatically when payments are '
-                      'recorded.',
+                  emptyTitle: canWiden
+                      ? 'Not among the newest $window papers'
+                      : 'No documents yet',
+                  emptyHint: canWiden
+                      ? 'Older papers are not in this list yet. Press '
+                          'Load older below, then search again.'
+                      : 'Create your first invoice — receipts '
+                          'are issued automatically when payments are '
+                          'recorded.',
                 ),
               ),
               if (canWiden)
@@ -1021,6 +1029,11 @@ Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
   }
   return out;
 }
+
+/// Who may write a receipt into the books: Accounts and the CEO. The
+/// ledger refuses everybody else.
+bool mayPostReceipts(StaffMember? me) =>
+    (me?.worksAccounts ?? false) || me?.department == Department.superAdmin;
 
 /// Who may change an invoice: the desk that sells, Accounts, the CEO.
 bool canEditInvoices(StaffMember? me) =>
@@ -1361,8 +1374,7 @@ class _InvoiceDetailDialogState
     // Posting a receipt is Accounts' work (and the CEO's): the ledger
     // refuses everybody else. A selling desk submits the payment for
     // verification under Payments and status.
-    final postsReceipts = (me?.worksAccounts ?? false) ||
-        me?.department == Department.superAdmin;
+    final postsReceipts = mayPostReceipts(me);
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
@@ -2783,8 +2795,8 @@ Future<void> showInvoiceEditor(
             parseMoneyInput(c.text).value ?? 0;
         // The same quantity the save uses: a quantity it would refuse
         // counts nothing here (INV-7).
+        // A price without words counts here too: Save asks what it is for.
         final liveSubtotal = items.fold<num>(0, (s, row) {
-          if (row.$1.text.trim().isEmpty) return s;
           final qty = invoiceQty(row.$2.text).qty ?? 0;
           return s + qty * liveMoney(row.$3);
         });
@@ -2794,9 +2806,10 @@ Future<void> showInvoiceEditor(
           var k = 0;
           num sum = 0;
           for (final row in items) {
-            if (row.$1.text.trim().isEmpty) continue;
+            final price = liveMoney(row.$3);
+            if (row.$1.text.trim().isEmpty && price <= 0) continue;
             final qty = invoiceQty(row.$2.text).qty ?? 0;
-            sum += pkrOfLine(k++, qty, liveMoney(row.$3), rate).line;
+            sum += pkrOfLine(k++, qty, price, rate).line;
           }
           return money2(sum - money2(liveMoney(discount) * rate));
         }
@@ -2875,6 +2888,7 @@ Future<void> showInvoiceEditor(
   VoidCallback? saveNow;
   return showDialog(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) {
         repaint = setLocal;
@@ -2975,8 +2989,17 @@ Future<void> showInvoiceEditor(
                               value: true, label: Text('B2B — Travel agent')),
                         ],
                         selected: {isB2b},
-                        onSelectionChanged: (v) =>
-                            setLocal(() => isB2b = v.first),
+                        onSelectionChanged: (v) => setLocal(() {
+                          isB2b = v.first;
+                          // The agent's own words never go to a direct
+                          // customer.
+                          if (!isB2b && agentId.isNotEmpty) {
+                            for (final c in [name, agency, phone, email]) {
+                              c.clear();
+                            }
+                            agentId = '';
+                          }
+                        }),
                       ),
                     ),
                   ),
@@ -2999,18 +3022,31 @@ Future<void> showInvoiceEditor(
                         );
                       }
                       // A new account opened from here is chosen at once.
+                      void choose(QuotationAgent a) {
+                        // The agency line follows the agent. Words the
+                        // clerk typed there himself stay.
+                        final before = agents
+                            .where((x) => x.id == agentId)
+                            .firstOrNull;
+                        if ({
+                          '',
+                          agentLinkedName,
+                          before?.name,
+                          before?.company,
+                        }.contains(agency.text.trim())) {
+                          agency.text = a.company.isEmpty ? a.name : a.company;
+                        }
+                        agentId = a.id;
+                        agentLinkedName = a.name;
+                        name.text = a.name;
+                        if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
+                        phone.text = a.phone;
+                        email.text = a.email;
+                      }
+
                       void made(QuotationAgent a) => setLocal(() {
                             agentsFuture = Future.value([...agents, a]);
-                            agentId = a.id;
-                            agentLinkedName = a.name;
-                            name.text = a.name;
-                            if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
-                            if (agency.text.trim().isEmpty) {
-                              agency.text =
-                                  a.company.isEmpty ? a.name : a.company;
-                            }
-                            phone.text = a.phone;
-                            email.text = a.email;
+                            choose(a);
                           });
                       if (snap.connectionState == ConnectionState.done &&
                           agents.isEmpty) {
@@ -3057,19 +3093,7 @@ Future<void> showInvoiceEditor(
                                 .where((x) => x.id == id)
                                 .firstOrNull;
                             if (a == null) return;
-                            setLocal(() {
-                              agentId = a.id;
-                              agentLinkedName = a.name;
-                              name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) {
-                                dealtBy = a.salesAgent;
-                              }
-                              if (agency.text.trim().isEmpty) {
-                                agency.text = a.name;
-                              }
-                              phone.text = a.phone;
-                              email.text = a.email;
-                            });
+                            setLocal(() => choose(a));
                           },
                         ),
                         if (agentId.isEmpty)
@@ -3784,7 +3808,15 @@ Future<void> showInvoiceEditor(
               final parsedRows = <(TextEditingController,
                   TextEditingController, TextEditingController)>[];
               for (final (i, row) in items.indexed) {
-                if (row.$1.text.trim().isEmpty) continue;
+                if (row.$1.text.trim().isEmpty) {
+                  final left = parseMoneyInput(row.$3.text).value ?? 0;
+                  if (left <= 0) continue;
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} has a price of ${money(left)} but no '
+                      'description. Write what it is for, or remove the '
+                      'line.'));
+                  return;
+                }
                 // The same whole number the live total counts (INV-7).
                 final qtyP = invoiceQty(row.$2.text);
                 if (qtyP.error != null) {
@@ -4062,7 +4094,7 @@ Future<void> showInvoiceEditor(
                 number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
-                agencyName: agency.text.trim(),
+                agencyName: isB2b ? agency.text.trim() : '',
                 agentId: isB2b ? agentId : '',
                 phone: phone.text.trim(),
                 email: email.text.trim(),
@@ -4119,28 +4151,25 @@ Future<void> showInvoiceEditor(
               try {
                 books = await fetchBooks();
               } catch (e) {
-                setLocal(() => saving = false);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text('Not saved: the month-end lock could '
-                          'not be checked. $e')));
-                }
+                setLocal(() {
+                  saving = false;
+                  showFormError('Not saved: the month-end lock could not '
+                      'be checked. Try again. ($e)');
+                });
                 return;
               }
               if (!context.mounted) return;
               if (existing != null &&
                   books.isClosed(existing.createdAt) &&
                   existing.totalPkr != doc.totalPkr) {
-                setLocal(() => saving = false);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    backgroundColor: cc.error,
-                    duration: const Duration(seconds: 8),
-                    content: Text(
-                        '${monthName(monthKey(existing.createdAt!))} is '
-                        'closed, so the amount of $docNumber cannot change. '
-                        'Ask the CEO to reopen the month, or raise a credit '
-                        'in the current month.')));
+                setLocal(() {
+                  saving = false;
+                  showFormError(
+                      '${monthName(monthKey(existing.createdAt!))} is '
+                      'closed, so the amount of $docNumber cannot change. '
+                      'Ask the CEO to reopen the month, or raise a credit '
+                      'in the current month.');
+                });
                 return;
               }
               final discountNow = doc.subtotalPkr +
@@ -4343,7 +4372,10 @@ Future<void> showInvoiceEditor(
                 // The document itself did not save. Re-arm the button —
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
-                setLocal(() => saving = false);
+                setLocal(() {
+                  saving = false;
+                  showFormError('Invoice not saved: $e');
+                });
                 if (existing == null && rowIds.isNotEmpty) {
                   // Nothing was saved: the travellers go back.
                   unawaited(linkInvoiceTravellers(
@@ -4352,11 +4384,6 @@ Future<void> showInvoiceEditor(
                           partyType: doc.partyType)
                       .catchError((_) {}));
                 }
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: cc.error,
-                  content: Text('Invoice not saved: $e'),
-                ));
               }
             },
             child: Tooltip(
@@ -4535,6 +4562,7 @@ Future<List<({String name, String passport})>?> askTypedTravellers(
   final box = TextEditingController();
   return showDialog<List<({String name, String passport})>>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) {
         final n = parseTypedTravellers(box.text).length;
