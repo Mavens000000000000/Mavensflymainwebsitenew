@@ -175,6 +175,15 @@ Future<void> _enterTotal(WidgetTester t, String amount, {int line = 0}) async {
   await _type(t, amount);
 }
 
+/// Bills in [currency] at [rate].
+Future<void> _currency(WidgetTester t, String currency, String rate) async {
+  await _press(t, 'cost-currency');
+  await t.tap(find.text(currency).last);
+  await _settle(t);
+  await t.enterText(find.byKey(const ValueKey('cost-rate')), rate);
+  await _settle(t);
+}
+
 bool _has(String key) => find.byKey(ValueKey(key)).evaluate().isNotEmpty;
 String _text(WidgetTester t, String key) =>
     _has(key) ? t.widget<Text>(find.byKey(ValueKey(key))).data ?? '' : '';
@@ -356,5 +365,34 @@ void main() {
       expect(asked, 2);
       expect(_standing(store), ['COST-1 240000', 'COST-3 95000']);
     });
+  });
+
+  // The box took digits and commas only: the point was dropped, so SAR
+  // 5,844.16 became 584,416 (PKR 45,000,032 at 77), and no amount with
+  // halalas could be entered here at all.
+  testWidgets('SAR 5,844.16 is typed and posted as SAR 5,844.16', (t) async {
+    final d = _invoice(11, [_hotel('Makkah')]);
+    await _open(t, store, d);
+    await _enterTotal(t, '5844.16');
+    await _currency(t, 'SAR', '77');
+    expect(_box(t), '5844.16');
+    expect(
+        t
+            .widget<TextField>(find.byKey(const ValueKey('cost-amount')))
+            .keyboardType,
+        const TextInputType.numberWithOptions(decimal: true));
+    expect(_text(t, 'cost-preview'),
+        contains('Posts PKR 450,000.32 to the vendor.'));
+    await _say(t);
+    final bill = _txns(store).single;
+    expect(bill.amountFx, 5844.16);
+    expect(bill.amountPkr, 450000.32);
+
+    // One key more on a figure that is already there keeps the point.
+    await _press(t, 'cost-line-edit-0');
+    await _type(t, '${_box(t)}0');
+    expect(_box(t), '5844.160');
+    expect(_text(t, 'cost-preview'),
+        contains('Posts PKR 450,000.32 to the vendor.'));
   });
 }
