@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart' show cc;
 import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
@@ -956,6 +957,60 @@ void main() {
       expect(p.said, 'Invoice MF-INV-2 was not found.');
       await p.tap('posting-pay-1');
       expect(find.byType(TransactionDialog), findsOneWidget);
+    });
+  });
+
+  group('rows that were set aside', () {
+    FakePostingServer day() => FakePostingServer({
+          for (final i in [1, 2, 3])
+            '$i': visaRow('$i', 'Test Traveller $i', back: true, aside: true,
+                dates: (_d, _r)),
+          for (final i in [4, 5])
+            '$i': visaRow('$i', 'Test Traveller $i', invoice: '',
+                dates: (_d, _r)),
+        });
+
+    testWidgets('are no fault to fix: the page goes on to what is ready, and '
+        'they have a view of their own', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      expect(p.words('posting-next-step'), ['Next: post 2 ready']);
+      // The step is not red for them; what it shows is as before.
+      expect(p.words('posting-view-failed'), ['2', 'Failed or rejected 3']);
+      Color? edge() => ((t.widget<Container>(find
+                  .descendant(
+                      of: p.key('posting-view-failed'),
+                      matching: find.byType(Container))
+                  .first)
+              .decoration! as BoxDecoration)
+          .border! as Border)
+          .top
+          .color;
+      expect(edge(), isNot(cc.error));
+      await p.tap('posting-more-views');
+      await p.tap('posting-view-aside');
+      expect(p.words('posting-more-views'), ['Set aside 3']);
+      expect(p.has('posting-row-1') && !p.has('posting-row-4'), isTrue);
+      // One that failed its checks is a fault.
+      p.server.rows['6'] = visaRow('6', 'Test Traveller 6', back: true,
+          errors: const ['Visa type is missing.']);
+      await p.tap('posting-tab-single');
+      await p.tap('posting-tab-bulk');
+      expect(p.words('posting-next-step'), ['Next: fix 1 failed']);
+      expect(edge(), cc.error);
+    });
+
+    testWidgets('the question says that saving brings one back', (t) async {
+      final p = await PostingFrame.open(t, server: day());
+      await p.tap('posting-delete-4');
+      expect(find.text('Nothing is deleted. The row stays in the view Set '
+          'aside. It is not posted while it is set aside. Saving it brings '
+          'it back.'), findsOneWidget);
+      await p.press('Cancel');
+      await p.tap('posting-tick-all');
+      await p.tap('posting-reject');
+      expect(find.text('Nothing is deleted. The rows stay in the view Set '
+          'aside. They are not posted while they are set aside. Saving a row '
+          'brings it back.'), findsOneWidget);
     });
   });
 

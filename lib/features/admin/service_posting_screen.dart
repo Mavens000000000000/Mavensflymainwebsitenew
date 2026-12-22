@@ -55,6 +55,7 @@ const _views = <String, String>{
   'pending': 'Payment pending',
   'paid': 'Fully paid',
   'failed': 'Failed or rejected',
+  'aside': 'Set aside',
 };
 
 class _Step {
@@ -183,6 +184,7 @@ bool _inView(String view, PostingRow r) => switch (view) {
       'pending' => r.posted && r.payment != 'Fully Paid',
       'paid' => r.payment == 'Fully Paid',
       'failed' => r.failed,
+      'aside' => r.setAside,
       _ => true,
     };
 
@@ -680,6 +682,10 @@ class _State extends ConsumerState<ServicePostingScreen>
         ]));
   }
 
+  static const _asideMeans = 'Nothing is deleted. The row stays in the '
+      'view Set aside. It is not posted while it is set aside. Saving it '
+      'brings it back.';
+
   Future<void> _reject() async {
     final ids = [
       for (final r in _pickedRows)
@@ -691,8 +697,11 @@ class _State extends ConsumerState<ServicePostingScreen>
         builder: (context) => AlertDialog(
               title: Text('Set ${ids.length} row${ids.length == 1 ? '' : 's'} '
                   'aside as Rejected?'),
-              content: const Text('Nothing is deleted. The rows stay in '
-                  'the Failed or rejected view and can never be posted.'),
+              content: Text(ids.length == 1
+                  ? _asideMeans
+                  : 'Nothing is deleted. The rows stay in the view Set '
+                      'aside. They are not posted while they are set aside. '
+                      'Saving a row brings it back.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
@@ -706,8 +715,8 @@ class _State extends ConsumerState<ServicePostingScreen>
     final r = await _run(() => _api.allocate(ids, '', reject: true));
     if (r == null || !mounted) return;
     setState(() => _picked.clear());
-    _say('${r.done} set aside as Rejected: kept in the Failed or '
-        'rejected view, nothing deleted.');
+    _say('${r.done} set aside as Rejected: kept in the view Set aside, '
+        'nothing deleted.');
     await _load(quiet: true);
   }
 
@@ -808,8 +817,7 @@ class _State extends ConsumerState<ServicePostingScreen>
         context: context,
         builder: (context) => AlertDialog(
               title: const Text('Set this row aside as Rejected?'),
-              content: const Text('Nothing is deleted. The row stays in '
-                  'the Failed or rejected view and can never be posted.'),
+              content: const Text(_asideMeans),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context, false),
@@ -824,8 +832,8 @@ class _State extends ConsumerState<ServicePostingScreen>
     if (r == null || !mounted) return;
     setState(() => _picked.remove(row.id));
     _say(r.done > 0
-        ? 'Set aside as Rejected: kept in the Failed or rejected view, '
-            'nothing deleted.'
+        ? 'Set aside as Rejected: kept in the view Set aside, nothing '
+            'deleted.'
         : 'Not set aside: the row is posted or already gone.');
     await _load(quiet: true);
   }
@@ -1574,11 +1582,13 @@ class _State extends ConsumerState<ServicePostingScreen>
     for (final st in _steps) {
       if (st.view == _view) step = st;
     }
-    // Where the work is waiting: the first step with rows in it.
+    // Where the work is waiting: the first step with rows in it. A row
+    // set aside is finished work, not a fault to fix.
+    final toFix = b.rows.where((r) => r.state == 'failed').length;
     final (String nextView, String nextLabel) = b.rows.isEmpty
         ? ('all', 'Start: import a sheet')
-        : count('failed') > 0
-            ? ('failed', 'Next: fix ${count('failed')} failed')
+        : toFix > 0
+            ? ('failed', 'Next: fix $toFix failed')
             : count('unallocated') > 0
                 ? ('unallocated',
                     'Next: allocate ${count('unallocated')} '
@@ -1632,7 +1642,8 @@ class _State extends ConsumerState<ServicePostingScreen>
       ..._notices(b, phone: phone, roomy: roomy, width: width),
       if (roomy) ?counters,
       _searchLine(b, phone: phone, roomy: roomy, width: width),
-      _stepLine(count, phone: phone, roomy: roomy, width: width),
+      _stepLine(count,
+          toFix: toFix, phone: phone, roomy: roomy, width: width),
       if (roomy) _otherViews(count),
       // On a phone the chosen view says what is on show; its title and
       // what to do there stand behind "More".
@@ -1925,7 +1936,10 @@ class _State extends ConsumerState<ServicePostingScreen>
   /// and the other views stand behind them in a menu; on a phone all of
   /// them are in one line that is swiped.
   Widget _stepLine(int Function(String) count,
-      {required bool phone, required bool roomy, required double width}) {
+      {required int toFix,
+      required bool phone,
+      required bool roomy,
+      required double width}) {
     void show(String view) => setState(() => _view = view);
     String label(String view) => '${_views[view]} ${count(view)}';
     final others = [
@@ -1941,7 +1955,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           label: label(_steps[n].view),
           height: roomy ? null : phone ? 44 : 34,
           selected: _view == _steps[n].view,
-          attention: _steps[n].view == 'failed' && count('failed') > 0,
+          attention: _steps[n].view == 'failed' && toFix > 0,
           onTap: () => show(_steps[n].view),
         ),
     ];
