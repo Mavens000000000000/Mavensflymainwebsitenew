@@ -27,9 +27,11 @@ import '../../data/invoice_service_lines.dart'
 import '../../data/invoice_costs.dart'
     show
         costLineIndexOf,
+        costStatementDetails,
         costWorkingWords,
         invoiceOfCost,
         kCostServices,
+        linkedInvoiceOf,
         perPersonCostWords,
         perVehicleCostWords;
 import '../../data/vendor_paper.dart'
@@ -71,6 +73,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
+import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -1819,6 +1822,50 @@ void showVoucherDetail(BuildContext context, FinTxn txn) {
   );
 }
 
+/// The same entry actions from any list (Recent 10 entries, owner
+/// 22 Dec): edit on its own document where it has one, void with
+/// confirm, print the voucher. Role checks stay with the caller
+/// showing the buttons, exactly as inside the popup.
+void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final doc = linkedInvoiceOf(txn, docs) ??
+      docs.where((x) => x.number == txn.refNo).firstOrNull;
+  if (doc != null && doc.kind == 'receipt') {
+    showReceiptEditor(context, ref, doc);
+  } else if (doc != null) {
+    showInvoiceEditor(context, ProviderScope.containerOf(context),
+        existing: doc, partyType: doc.partyType);
+  } else {
+    _editVoucherEntry(context, ref, txn);
+  }
+}
+
+void voidVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) =>
+    _setVoucherVoided(context, ref, txn, true);
+
+void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+  final accounts = {
+    for (final a
+        in ref.read(finAccountsProvider).value ?? const <FinAccount>[])
+      a.id: a.name,
+  };
+  final parties = {
+    for (final p in ref.read(partiesProvider).value ?? const <Party>[])
+      p.id: p.name,
+  };
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  final all = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+  runPdfGuarded(
+      () => printVoucherPdf(
+          txn: txn,
+          debitAccount: accounts[txn.debitAccountId] ?? txn.debitAccountId,
+          creditAccount:
+              accounts[txn.creditAccountId] ?? txn.creditAccountId,
+          partyName: parties[txn.partyId] ?? '',
+          details: voucherDetailLines(txn, docs, txns: all)),
+      label: 'voucher PDF');
+}
+
 class _VoucherDetailDialog extends ConsumerWidget {
   const _VoucherDetailDialog({required this.txn});
   final FinTxn txn;
@@ -1839,12 +1886,16 @@ class _VoucherDetailDialog extends ConsumerWidget {
     };
     final party = t.partyId == null ? null : parties[t.partyId];
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    InvoiceDoc? doc;
-    for (final x in docs) {
-      if ((t.invoiceId != null && x.id == t.invoiceId) ||
-          x.number == t.refNo) {
-        doc = x;
-        break;
+    // A vendor bill's reference is `<invoice>-COST-<n>`, never the
+    // invoice number: resolve the linked invoice so Costs and
+    // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
+    InvoiceDoc? doc = linkedInvoiceOf(t, docs);
+    if (doc == null) {
+      for (final x in docs) {
+        if (x.number == t.refNo) {
+          doc = x;
+          break;
+        }
       }
     }
     final perms = ref.watch(finPermsProvider);
@@ -2052,6 +2103,17 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
+                if (costStatementDetails(t, docs).isNotEmpty) ...[
+                  section('VENDOR COST — TO PAY'),
+                  for (final line in costStatementDetails(t, docs))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(line,
+                          style: AppType.bodySmall().copyWith(
+                              color: cc.textPrimary,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                ],
                 section('DETAILS'),
                 DetailRow('Voucher number', t.refNo),
                 DetailRow('Type', t.voucher.label),
@@ -2062,7 +2124,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.code.isEmpty ? '' : ' · ${party.code}'}'
                       ' · ${party.type}'
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
-                DetailRow('Narration', t.description),
+                DetailRow(
+                    'Narration',
+                    costStatementDetails(t, docs).isNotEmpty
+                        ? costStatementDetails(t, docs).join('\n')
+                        : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
                 if (t.dept != null && t.dept!.isNotEmpty)
@@ -2136,7 +2202,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
           FilledButton.icon(
             key: const ValueKey('voucher-detail-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Download voucher'),
+            label: const Text('Print voucher'),
             onPressed: () => runPdfGuarded(
                 () => printVoucherPdf(
                     txn: t,
@@ -2146,6 +2212,18 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     narration: costNarration(t, docs: docs),
                     details: voucherDetailLines(t, docs, txns: all)),
                 label: 'voucher PDF'),
+          ),
+        // Owner, 22 Dec: the same current costing layout from a
+        // voucher as from the invoice itself.
+        if (!t.voided &&
+            doc != null &&
+            doc.kind != 'receipt' &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          FilledButton.icon(
+            key: const ValueKey('voucher-detail-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc!),
           ),
         if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(

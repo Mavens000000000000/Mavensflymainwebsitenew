@@ -3665,6 +3665,17 @@ Future<void> showInvoiceEditor(
               onPressed:
                   saving ? null : () => Navigator.pop(context),
               child: const Text('Cancel')),
+          // Owner, 22 Dec: opened from a ledger or statement, the
+          // editor alone showed the old plain rows; the current
+          // per-traveller costing layout is one tap from here too.
+          if (existing != null && canAllocateCosts(me))
+            OutlinedButton.icon(
+              key: const ValueKey('invoice-editor-costs'),
+              icon: const Icon(Icons.price_change_outlined, size: 16),
+              label: const Text('Costs and vendors'),
+              onPressed:
+                  saving ? null : () => showInvoiceCosts(context, existing),
+            ),
           FilledButton(
             key: const ValueKey('invoice-save'),
             onPressed: saveNow = saving ? null : () async {

@@ -19,6 +19,12 @@ import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart'
+    show
+        costLineIndexesOf,
+        costStatementDetails,
+        linkedInvoiceOf,
+        passengerNamesOnLine;
 import '../../data/vendor_paper.dart' show VendorBook;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
@@ -32,6 +38,7 @@ import '../../data/models/cms_models.dart'
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_invoices.dart' show showInvoiceEditor;
+import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
 import 'invoice_posting_queue.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
@@ -566,24 +573,27 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           date: t.date,
           voucherLabel: statementVoucherLabel(party, t),
           ref: t.refNo,
-          details: [
-            t.description.isEmpty
-                ? statementVoucherLabel(party, t)
-                : book?.narration(t) ?? t.description,
+          details: statementEntryDetails(
+            t,
+            invoicesList,
+            fallback: statementVoucherLabel(party, t),
             // Every service of the invoice, on the invoice's own line
             // only: a payment against it does not repeat them.
-            if (t.voucher == VoucherType.sale)
-              ...detailsOf(invoiceByNumber[t.refNo]),
+            saleDetails: t.voucher == VoucherType.sale
+                ? detailsOf(invoiceByNumber[t.refNo])
+                : const [],
             // A vendor bill carries its own service whole in the
             // vendor's ledger/statement — hotel, airline, visa,
-            // travellers — and no other service of the invoice.
-            ...?book?.screenWords(t),
-          ].join('\n'),
+            // travellers — and no other service of the invoice: read
+            // with the other costs of the invoice, so that after a line
+            // was taken off nobody else's service is printed.
+            costWords: book?.screenWords(t),
+          ).join('\n'),
           paperOf: book == null ? null : () => book.paperWords(party, t),
           invoiceNo: statementInvoiceNo(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
-              : '',
+              : costPassengerNames(t, invoicesList),
           service: t.dept == null ? '' : serviceCategoryLabel(t.dept),
           payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
@@ -1336,9 +1346,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     child: Text(
                         l.passenger.isNotEmpty
                             ? l.passenger
-                            : l.debit > 0
-                                ? l.details.split('\n').first
-                                : '',
+                            : l.details.split('\n').first,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppType.bodyDense(color: cc.textPrimary)),
@@ -1981,13 +1989,13 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
       date: txn.date,
       voucherLabel: statementVoucherLabel(party, txn),
       ref: txn.refNo,
-      details: txn.description.isEmpty
-          ? statementVoucherLabel(party, txn)
-          : txn.description,
+      details: statementEntryDetails(txn, docs,
+              fallback: statementVoucherLabel(party, txn))
+          .join('\n'),
       invoiceNo: statementInvoiceNo(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
-          : '',
+          : costPassengerNames(txn, docs),
       service: txn.dept == null ? '' : serviceCategoryLabel(txn.dept),
       payRef:
           txn.voucher == VoucherType.sale ? '' : statementPayRef(txn),
@@ -2056,6 +2064,11 @@ class _StatementEntryDialog extends ConsumerWidget {
         ? VendorBook(docs, allTxns,
             parties: ref.watch(partiesProvider).value ?? const [])
         : null;
+    // What the vendor is to be paid, for the window's own words: read
+    // through the book of his account, with the other costs of the
+    // invoice, when the entry is his.
+    final costWords =
+        book?.screenWords(txn) ?? costStatementDetails(txn, docs);
     List<String> lined(Iterable<String> words) => [
           for (final s in words.join('\n').split('\n'))
             if (s.trim().isNotEmpty) s.trim(),
@@ -2152,6 +2165,22 @@ class _StatementEntryDialog extends ConsumerWidget {
                           .copyWith(fontWeight: FontWeight.w700)),
                 ),
               // Owner, 20 Dec: click par popup mein poori detail —
+              // Vendor side first (owner, 22 Dec): clicking a vendor
+              // bill shows what the vendor is to be paid — bill
+              // number, linked invoice, passengers, per-pax Riyal +
+              // PKR — not only the invoice's selling side below.
+              if (costWords.isNotEmpty) ...[
+                _entrySection('VENDOR COST — TO PAY'),
+                for (final line in costWords)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(line,
+                        style: AppType.bodySmall()
+                            .copyWith(
+                                color: cc.textPrimary,
+                                fontWeight: FontWeight.w700)),
+                  ),
+              ],
               // har entry type A-to-Z, jo kuch entered tha sab yahin.
               _entrySection('ENTRY'),
               DetailRow('Voucher', line.voucherLabel),
@@ -2166,7 +2195,14 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('Account phone', party.phone),
               if (party.email.isNotEmpty)
                 DetailRow('Account email', party.email),
-              DetailRow('Narration', book?.narration(txn) ?? txn.description),
+              // A vendor's cost bill: the clean costing (owner, 22 Dec);
+              // every other entry of his: its note less our own price
+              // (`costNarration`); anyone else's: as written.
+              DetailRow(
+                  'Narration',
+                  costWords.isNotEmpty
+                      ? costWords.join('\n')
+                      : book?.narration(txn) ?? txn.description),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
               if (txn.dept != null && txn.dept!.isNotEmpty)
@@ -2223,8 +2259,11 @@ class _StatementEntryDialog extends ConsumerWidget {
                       '${leg.description.isEmpty ? '' : '\n${leg.description}'}'),
               ],
               if (doc != null) ...[
-                _entrySection(
-                    doc.kind == 'receipt' ? 'RECEIPT' : 'INVOICE'),
+                _entrySection(doc.kind == 'receipt'
+                    ? 'RECEIPT'
+                    : costWords.isNotEmpty
+                        ? 'LINKED INVOICE (SELLING SIDE)'
+                        : 'INVOICE'),
                 DetailRow('Number', doc.number),
                 DetailRow('Customer / agent', doc.customerName),
                 if (doc.agencyName.isNotEmpty)
@@ -2416,6 +2455,18 @@ class _StatementEntryDialog extends ConsumerWidget {
                   label: 'PDF for ${doc.number}'),
             ),
         ],
+        // Owner, 22 Dec: from a vendor ledger the costing must open
+        // in the same current layout as everywhere else, not only
+        // through the invoice editor's plain rows.
+        if (doc != null &&
+            doc.kind != 'receipt' &&
+            canAllocateCosts(ref.watch(staffSelfProvider).value))
+          FilledButton.icon(
+            key: const ValueKey('statement-entry-costs'),
+            icon: const Icon(Icons.price_change_outlined, size: 16),
+            label: const Text('Costs and vendors'),
+            onPressed: () => showInvoiceCosts(context, doc),
+          ),
         if (canEdit && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-edit'),
@@ -2617,10 +2668,51 @@ String subHeadNameOf(WidgetRef ref, Party p) {
 }
 
 
+/// The narration a statement / ledger line carries. A vendor cost
+/// bill shows ONLY its clean costing narration — vendor bill number,
+/// linked invoice, service with passengers, per-pax Riyal + PKR —
+/// never the raw posted description ("Cost of invoice … Line 4: …")
+/// doubled with it (owner, 22 Dec). Every other entry keeps its
+/// written narration; a sale adds its services.
+List<String> statementEntryDetails(
+  FinTxn t,
+  Iterable<InvoiceDoc> invoices, {
+  required String fallback,
+  List<String> saleDetails = const [],
+  // The cost words as a vendor's book reads them (`VendorBook.screenWords`,
+  // with the other costs of the invoice); null to read them here.
+  List<String>? costWords,
+}) {
+  final cost = costWords ?? costStatementDetails(t, invoices);
+  if (cost.isNotEmpty) return cost;
+  return [
+    t.description.isEmpty ? fallback : t.description,
+    ...saleDetails,
+  ];
+}
+
+/// Passenger names on the service line(s) a vendor bill pays for.
+String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
+  final invoice = linkedInvoiceOf(t, invoices);
+  if (invoice == null) return '';
+  final names = <String>[];
+  for (final i in costLineIndexesOf(t.description)) {
+    if (i >= invoice.items.length) continue;
+    for (final n in passengerNamesOnLine(invoice.items[i])) {
+      if (!names.contains(n)) names.add(n);
+    }
+  }
+  return names.join(', ');
+}
+
 /// The invoice a ledger entry belongs to: its own number for a sale,
 /// the invoice it settles for a receipt.
 String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
+  final costAt = t.refNo.indexOf('-COST-');
+  if (costAt > 0 && invoiceByNumber.containsKey(t.refNo.substring(0, costAt))) {
+    return t.refNo.substring(0, costAt);
+  }
   final viaId = t.invoiceId ?? '';
   for (final d in invoiceByNumber.values) {
     if (viaId.isNotEmpty && d.id == viaId) return d.number;

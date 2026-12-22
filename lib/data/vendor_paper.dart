@@ -372,10 +372,22 @@ String vendorServiceLine(InvoiceItem item,
 }
 
 /// The same line on our own screen: everything the invoice says, less
-/// what we sell for.
-String vendorScreenLine(InvoiceItem item) {
+/// what we sell for. [names] are the passengers the line is for
+/// (`passengerNamesOnLine`, 22 Dec): the ones its heading does not say
+/// stand right after it, and a fact that only repeats one of them is
+/// not said twice.
+String vendorScreenLine(InvoiceItem item, {List<String> names = const []}) {
   final prices = _pricesOf(item);
   final name = _withoutPrice(item.cleanHeading, prices);
+  final said = name.toLowerCase();
+  final more = <String>[];
+  for (final n in names) {
+    final t = n.trim();
+    if (t.isNotEmpty && !said.contains(t.toLowerCase()) && !more.contains(t)) {
+      more.add(t);
+    }
+  }
+  final head = name.isEmpty ? 'Service' : name;
   final entered = [
     for (final s in item.details.isEmpty
         ? item.title.split(' · ').skip(1)
@@ -383,13 +395,13 @@ String vendorScreenLine(InvoiceItem item) {
       if (_screenPiece(s, prices) case final String p when p.isNotEmpty)
         withCityNames(p),
   ];
-  return _lay(item, name.isEmpty ? 'Service' : name, [
+  return _lay(item, more.isEmpty ? head : '$head — ${more.join(', ')}', [
     if (item.details.isEmpty)
       ...entered
     else if (entered.isNotEmpty)
       'Details: ${entered.join(' · ')}',
     for (final (l, v) in _screenFacts(item, item.cleanDetails))
-      '${_short[l] ?? l}: $v',
+      if (!more.contains(v.trim())) '${_short[l] ?? l}: $v',
   ]);
 }
 

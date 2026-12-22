@@ -21,7 +21,17 @@ import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
-    show costUnitsOnInvoiceLine, isTransportLine;
+    show
+        HotelRateMode,
+        costUnitsOnInvoiceLine,
+        hotelModeCalculation,
+        hotelModeTotal,
+        isHotelLine,
+        isTransportLine,
+        nightsOnInvoiceLine,
+        personsOnInvoiceLine,
+        roomsOnInvoiceLine,
+        travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
@@ -245,6 +255,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// True while entering a cost that belongs to no line of the invoice.
   bool _other = false;
 
+  /// How a hotel cost is entered (owner, 20 Dec): per person
+  /// sharing, per room per night, or one total for the stay.
+  HotelRateMode _hotelMode = HotelRateMode.perPerson;
+
   ({List<String> services, bool package}) _choices(int i) => costChoicesForLine(
     widget.invoice.items[i].title,
     fallback: widget.invoice.dept,
@@ -263,6 +277,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _service = service;
     _error = null;
     _editing = null;
+    _hotelMode = HotelRateMode.perPerson;
   });
 
   /// True when [l] is the one cost of a single-service line, which
@@ -299,7 +314,19 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           ? 0
           : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
-      _amount.text = '${units > 0 ? money2(total / units) : total}';
+      if (_isHotel) {
+        final entered = hotelEntryOf(l.bill);
+        final same = entered != null &&
+            hotelModeTotal(entered.mode, entered.rate,
+                    persons: _hotelPersons,
+                    rooms: _hotelRooms,
+                    nights: _hotelNights) ==
+                total;
+        _hotelMode = same ? entered.mode : HotelRateMode.total;
+        _amount.text = '${same ? entered.rate : total}';
+      } else {
+        _amount.text = '${units > 0 ? money2(total / units) : total}';
+      }
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
       _note.clear();
       _error = null;
@@ -317,27 +344,92 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   bool get _perVehicle =>
       _line != null && isTransportLine(widget.invoice.items[_line!]);
 
+  bool get _isHotel => _line != null && _hotelAt(_line!);
+
+  /// A transfer to a hotel, or a package with a hotel in its name, is
+  /// not a hotel cost: its own rule stays (per vehicle, per person).
+  bool _hotelAt(int i) {
+    final item = widget.invoice.items[i];
+    return _service == 'hotels' && isHotelLine(item);
+  }
+
+  int get _hotelPersons {
+    if (_line == null) return 1;
+    final n = personsOnInvoiceLine(widget.invoice.items[_line!]);
+    return n < 1 ? 1 : n;
+  }
+
+  int get _hotelRooms =>
+      _line == null ? 1 : roomsOnInvoiceLine(widget.invoice.items[_line!]);
+
+  int get _hotelNights =>
+      _line == null ? 1 : nightsOnInvoiceLine(widget.invoice.items[_line!]);
+
+  /// The bill total for one line in the form's own terms: a hotel
+  /// by its mode, transport per vehicle, else per person.
+  num _billFxFor(int i) {
+    final item = widget.invoice.items[i];
+    if (_hotelAt(i)) {
+      return hotelModeTotal(_hotelMode, _whole,
+          persons: personsOnInvoiceLine(item) < 1
+              ? 1
+              : personsOnInvoiceLine(item),
+          rooms: roomsOnInvoiceLine(item),
+          nights: nightsOnInvoiceLine(item));
+    }
+    final units = costUnitsOnInvoiceLine(item);
+    return money2(_whole * (units < 1 ? 1 : units));
+  }
+
+  String _costWordsFor(int i, num billFx, num amountPkr) {
+    final item = widget.invoice.items[i];
+    if (_hotelAt(i)) {
+      final working = hotelModeCalculation(_hotelMode, _currency, _whole,
+          persons: personsOnInvoiceLine(item) < 1
+              ? 1
+              : personsOnInvoiceLine(item),
+          rooms: roomsOnInvoiceLine(item),
+          nights: nightsOnInvoiceLine(item));
+      return _currency == 'PKR'
+          ? working
+          : '$working at ${MoneyFormat().format(_num(_rate))} '
+              '= PKR ${MoneyFormat().format(amountPkr)}';
+    }
+    final units = costUnitsOnInvoiceLine(item);
+    return isTransportLine(item)
+        ? perVehicleCostWords(
+            currency: _currency,
+            perVehicleFx: _whole,
+            vehicles: units < 1 ? 1 : units,
+            fxAmount: billFx,
+            fxRate: _num(_rate),
+            amountPkr: amountPkr)
+        : perPersonCostWords(
+            currency: _currency,
+            perPersonFx: _whole,
+            persons: units < 1 ? 1 : units,
+            fxAmount: billFx,
+            fxRate: _num(_rate),
+            amountPkr: amountPkr);
+  }
+
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
-  String get _costWords => _perVehicle
-      ? perVehicleCostWords(
-          currency: _currency,
-          perVehicleFx: _whole,
-          vehicles: _units < 1 ? 1 : _units,
-          fxAmount: _billFx,
-          fxRate: _num(_rate),
-          amountPkr: _pkr)
-      : perPersonCostWords(
-          currency: _currency,
-          perPersonFx: _whole,
-          persons: _units < 1 ? 1 : _units,
-          fxAmount: _billFx,
-          fxRate: _num(_rate),
-          amountPkr: _pkr);
+  /// How the figure in the box reads, in the question and the label.
+  String get _rateWord => !_isHotel
+      ? 'per $_unitWord'
+      : switch (_hotelMode) {
+          HotelRateMode.perPerson => 'per person per night',
+          HotelRateMode.perRoomNight => 'per room per night',
+          HotelRateMode.total => 'for the stay, on each line',
+        };
+
+  String get _costWords =>
+      _line == null ? '' : _costWordsFor(_line!, _billFx, _pkr);
 
   String get _fullNote => [
     if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
-    if (_units > 0 && _whole > 0) _costWords,
+    if ((_units > 0 || _isHotel) && _whole > 0) _costWords,
     if (_note.text.trim().isNotEmpty) _note.text.trim(),
   ].join(' — ');
 
@@ -441,9 +533,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _note.text = p.note;
     _line = _lineFor(_service, p.lineTitle);
     _other = _line == null;
-    // A prefill carries the bill total; the box is per unit.
-    _amount.text =
-        '${_units > 0 ? money2(p.amount / _units) : p.amount}';
+    // A prefill carries the bill total. A hotel opens as "Total" with
+    // that very sum; every other service is entered per unit.
+    if (_isHotel) {
+      _hotelMode = HotelRateMode.total;
+      _amount.text = '${p.amount}';
+    } else {
+      _amount.text =
+          '${_units > 0 ? money2(p.amount / _units) : p.amount}';
+    }
   }
 
   @override
@@ -464,7 +562,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// per service, per person, never a lump-sum total; transport is
   /// per vehicle for the route). The bill the ledger posts is
   /// unit cost × units.
-  num get _billFx => money2(_whole * (_units < 1 ? 1 : _units));
+  num get _billFx => _line == null
+      ? money2(_whole * (_units < 1 ? 1 : _units))
+      : _billFxFor(_line!);
 
   num get _pkr =>
       _currency == 'PKR' ? _billFx : pkrFor(_billFx, _num(_rate));
@@ -626,8 +726,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     // Entered per unit: each line's bill is unit cost × its units
     // (persons, or vehicles for a transport line).
     num billPkrOf(int i) {
-      final units = costUnitsOnInvoiceLine(inv.items[i]);
-      final fx = money2(_whole * (units < 1 ? 1 : units));
+      final fx = _billFxFor(i);
       return _currency == 'PKR' ? fx : pkrFor(fx, _num(_rate));
     }
 
@@ -637,7 +736,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       context,
       title: 'Post this cost on ${targets.length} services?',
       message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          'per $_unitWord, ${moneyPkr(allPkr)} '
+          '$_rateWord, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
           '${targets.length} ${kCostServices[_service]} lines on invoice '
           '${inv.number}. Each line gets its own entry in the vendor '
@@ -663,38 +762,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           now: _costDate,
           note: [
             costLineTag(i, inv.items[i].title),
-            isTransportLine(inv.items[i])
-                ? perVehicleCostWords(
-                    currency: _currency,
-                    perVehicleFx: _whole,
-                    vehicles: costUnitsOnInvoiceLine(inv.items[i]) < 1
-                        ? 1
-                        : costUnitsOnInvoiceLine(inv.items[i]),
-                    fxAmount: money2(_whole *
-                        (costUnitsOnInvoiceLine(inv.items[i]) < 1
-                            ? 1
-                            : costUnitsOnInvoiceLine(inv.items[i]))),
-                    fxRate: _num(_rate),
-                    amountPkr: billPkrOf(i))
-                : perPersonCostWords(
-                    currency: _currency,
-                    perPersonFx: _whole,
-                    persons: costUnitsOnInvoiceLine(inv.items[i]) < 1
-                        ? 1
-                        : costUnitsOnInvoiceLine(inv.items[i]),
-                    fxAmount: money2(_whole *
-                        (costUnitsOnInvoiceLine(inv.items[i]) < 1
-                            ? 1
-                            : costUnitsOnInvoiceLine(inv.items[i]))),
-                    fxRate: _num(_rate),
-                    amountPkr: billPkrOf(i)),
+            _costWordsFor(i, _billFxFor(i), billPkrOf(i)),
             if (extra.isNotEmpty) extra,
           ].join(' — '),
           currency: _currency,
-          fxAmount: money2(_whole *
-              (costUnitsOnInvoiceLine(inv.items[i]) < 1
-                  ? 1
-                  : costUnitsOnInvoiceLine(inv.items[i]))),
+          fxAmount: _billFxFor(i),
           fxRate: _num(_rate),
         );
         await ref.read(invoiceCostWriterProvider).post(bill,
@@ -821,6 +893,15 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         color: cc.textPrimary,
                       ).copyWith(fontWeight: FontWeight.w600),
                     ),
+                    if (travellerNamesOnInvoiceLine(item).isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Travellers: '
+                        '${travellerNamesOnInvoiceLine(item).join(', ')}',
+                        key: ValueKey('cost-line-travellers-$i'),
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       [
@@ -1196,6 +1277,54 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 ),
                 if (_entering) ...[
                   const SizedBox(height: AppSpace.sm),
+                  if (_line != null &&
+                      travellerNamesOnInvoiceLine(inv.items[_line!])
+                          .isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: Text(
+                        'Cost against: '
+                        '${travellerNamesOnInvoiceLine(inv.items[_line!]).join(', ')}'
+                        '${_perVehicle || _isHotel ? '' : ' — the rate below is for each traveller'}',
+                        key: const ValueKey('cost-travellers'),
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  if (_isHotel) ...[
+                    SegmentedButton<HotelRateMode>(
+                      key: const ValueKey('cost-hotel-mode'),
+                      segments: const [
+                        ButtonSegment(
+                            value: HotelRateMode.perPerson,
+                            label: Text('Per person / night')),
+                        ButtonSegment(
+                            value: HotelRateMode.perRoomNight,
+                            label: Text('Per room / night')),
+                        ButtonSegment(
+                            value: HotelRateMode.total,
+                            label: Text('Total')),
+                      ],
+                      selected: {_hotelMode},
+                      onSelectionChanged: _busy
+                          ? null
+                          : (v) =>
+                              setState(() => _hotelMode = v.single),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                          top: 4, bottom: AppSpace.sm),
+                      child: Text(
+                        '$_hotelPersons person${_hotelPersons == 1 ? '' : 's'}'
+                        ' · $_hotelRooms room${_hotelRooms == 1 ? '' : 's'}'
+                        ' · $_hotelNights night${_hotelNights == 1 ? '' : 's'}'
+                        ' on this line',
+                        key: const ValueKey('cost-hotel-facts'),
+                        style:
+                            AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    ),
+                  ],
                   Wrap(
                     spacing: AppSpace.sm,
                     runSpacing: AppSpace.sm,
@@ -1334,7 +1463,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                               style: AppType.bodySmall(color: cc.success)),
                         ),
                       SizedBox(
-                        width: 200,
+                        width: _isHotel ? 260 : 200,
                         child: TextField(
                           key: const ValueKey('cost-amount'),
                           controller: _amount,
@@ -1346,7 +1475,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             ),
                           ],
                           decoration: InputDecoration(
-                            labelText: 'Actual cost per $_unitWord ($_currency) *',
+                            labelText: _isHotel
+                                ? switch (_hotelMode) {
+                                    HotelRateMode.perPerson =>
+                                      'Per person per night ($_currency) *',
+                                    HotelRateMode.perRoomNight =>
+                                      'Per room per night ($_currency) *',
+                                    HotelRateMode.total =>
+                                      'Total for the stay ($_currency) *',
+                                  }
+                                : 'Actual cost per $_unitWord ($_currency) *',
                             isDense: true,
                           ),
                           onChanged: (_) => setState(() {}),
@@ -1405,7 +1543,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: Text(
-                        '${_units > 0 ? '$_costWords. ' : ''}'
+                        '${_units > 0 || _isHotel ? '$_costWords. ' : ''}'
                         'Posts ${moneyPkr(_pkr)} to the vendor.'
                         '${ref.watch(profitVisibleProvider) ? ' Profit on this invoice becomes ${moneyPkr(t.salePkr - t.costPkr - _pkr)}.' : ''}',
                         key: const ValueKey('cost-preview'),
