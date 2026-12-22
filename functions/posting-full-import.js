@@ -182,14 +182,15 @@ function readWorkbook(tabs) {
   if (!given.length) return { error: "The file has no tab to read." };
   const out = { tabs: [], read: [], skipped: [], unread: [], notes: [] };
   for (const { name: raw, table } of given.map((t) => t || {})) {
-    const name = clip(raw, 80);
+    // To the letter: it is by this name that a tab is asked for and answered.
+    const name = typeof raw === "string" ? raw.slice(0, 80) : clip(raw, 80);
     const service = serviceOfTab(name);
     const tab = readTab(service || "visa", table);
     if (tab.why || !service) {
       out.skipped.push({ tab: name, why: tab.why || "its name is no service" });
       continue;
     }
-    if (tab.error) return { error: `${name} tab: ${tab.error}` };
+    if (tab.error) return { error: `${name.trim()} tab: ${tab.error}` };
     out.tabs.push({ name, service, ...tab });
     out.read.push({ tab: name, service, rows: tab.rows.length });
     out.unread.push(...tab.unread.map((u) => ({ tab: name, ...u })));
@@ -327,6 +328,8 @@ const wordsOf = (service, p) => (service === "hotel" ? hp.hotelWorking(p)
 
 /** Rates below this look like riyals or dollars, not like rupees. */
 const SMALL = 5000;
+/** And nothing that is sold here costs less than this. */
+const VERY_SMALL = 1000;
 
 /**
  * The selling side or the cost side of a row, worked out from what stands in
@@ -355,8 +358,10 @@ function workOut(side, { service, fields, cells, basis, kept }, ctx) {
       `${sp.currencyIn(written) ? " Write the figure alone; its currency " +
         "has a column of its own." : ""}`);
   }
+  // "45.000" is 45 here, and may have been meant for 45,000.
   const exact = Number(clip(written, 40).replace(/,/g, ""));
-  if (rate != null && Math.abs(exact - rate) > 1e-9) {
+  if (rate != null && (Math.abs(exact - rate) > 1e-9 ||
+      /\.\d{3}$/.test(clip(written, 40)))) {
     out.notes.push(`${what} rate "${clip(written, 40)}" read as ${rate}.`);
   }
   const said = currencyOf(cell("Currency"));
@@ -439,10 +444,11 @@ function workOut(side, { service, fields, cells, basis, kept }, ctx) {
     out.notes.push(`No basis written: ${money(p.currency, p.rate)} is read ` +
       `as the ${say} of the whole stay.`);
   }
-  if (p.amountPkr < 1000 && Object.values(ctx.day).some((d) =>
-    d.rate && Number(d.rate) === rate)) {
-    out.notes.push(`${what} rate ${rate} is the rate of exchange. Is it ` +
-      `really the ${say}?`);
+  if (p.amountPkr > 0 && p.amountPkr < VERY_SMALL) {
+    out.notes.push(Object.values(ctx.day).some((d) => d.rate &&
+      Number(d.rate) === rate)
+      ? `${what} rate ${rate} is the rate of exchange. Is it really the ${say}?`
+      : `${money(BASE, p.amountPkr)} is a very small ${say}. Is it right?`);
   }
   if (currency === BASE && (said || ctx.currency) && rate < SMALL && typed &&
       Number(typed) !== 1) {
@@ -918,7 +924,9 @@ function withAccounts(rows, ctx) {
     const forTab = new Map();
     for (const tab of new Set(rows.map((r) => r.tab))) {
       const id = clip(own(tabs, tab), 80);
-      if (id && !byId.has(id)) return { error: `the ${tab} tab`, tab: true };
+      if (id && !byId.has(id)) {
+        return { error: `the ${tab.trim()} tab`, tab: true };
+      }
       if (id) forTab.set(tab, byId.get(id));
     }
     return { accounts, of: (r, theirs, stays) => (isBlank(r.own[key])

@@ -282,6 +282,8 @@ console.log('\n2. the sheet');
   check('two hotel tabs go on one invoice; a tab that is no service, an empty one and one with its example are named',
     several.totals.rows === 2 && several.totals.invoices === 1 && same(several.file.skipped, [{ tab: 'Rates 2027', why: 'its name is no service' }, { tab: 'Tour', why: 'no rows' }, { tab: 'Umrah and Hajj', why: 'example row only' }])
     && several.tabs[0].tab === 'Hotel' && several.tabs[1].tab === 'Hotel (2)', [several.totals, several.file]);
+  const spaced = await w.look([{ name: ' Hotels  2027 ', table: hotels(stay(1, { 'Selling currency': '', 'Agent account': '' })).table }], { settings: { ' Hotels  2027 ': { currency: 'SAR' } }, tabAgent: { ' Hotels  2027 ': 'AG9' } });
+  check('a tab is answered by the very name it was sent under, with what was chosen for it', spaced.tabs[0].tab === ' Hotels  2027 ' && spaced.file.read[0].tab === ' Hotels  2027 ' && spaced.tabs[0].rows[0].status === 'ready' && spaced.tabs[0].rows[0].agentId === 'AG9', spaced.tabs[0]);
   const wrong = await w.look([hotels(stay(1)), { name: 'Visa', table: [['Name of the traveller', 'Selling rate'], ['Test Visitor 1', '45000']] }]);
   check('a service tab nobody can read refuses the file and names what is missing: it is never left out in silence', wrong.status === 400 && /^Visa tab: The heading row has no column for: .*Passport number/.test(wrong.error), wrong);
   const strange = [];
@@ -418,6 +420,10 @@ console.log('\n5. vendor and cost, and a currency nobody wrote');
   const { row: inCell } = await asked({ 'Selling rate': 'SAR 470' });
   const { row: nothing } = await asked({ 'Selling rate': '0.01', 'Selling ROE': '0.4', 'ROE reason': 'Agreed for this group' });
   check('a price that comes to PKR 0 is not called ready: the gate of every posting has the last word', nothing.status === 'held' && same(nothing.why, ['Rate required']), nothing);
+  const { row: dots } = await asked({ 'Selling rate': '45.000', 'Selling currency': 'PKR', 'Selling basis': 'Total' });
+  check('"45.000" typed for 45,000 is shown as what it was read as, and asked about', dots.selling.amountPkr === 45 && same(dots.notes, ['Selling rate "45.000" read as 45.', 'PKR 45 is a very small price. Is it right?']), dots.notes);
+  const { row: digits } = await asked({ 'Selling rate': '۴۷۰' });
+  check('and a figure in Urdu digits is refused, never taken for nothing', digits.status === 'error' && same(digits.why, ['Selling rate "۴۷۰" is not an amount.']), digits.why);
   check('and "SAR 470" in the rate itself is refused: its currency has a column', inCell.status === 'error' && same(inCell.why, ['Selling rate "SAR 470" is not an amount. Write the figure alone; its currency has a column of its own.']), inCell.why);
   const { row: slip } = await asked({ 'Selling rate': '77', 'Selling currency': 'PKR', 'Selling basis': 'Total' });
   const { row: beside2 } = await asked({ 'Selling currency': 'PKR', 'Selling ROE': '77' });

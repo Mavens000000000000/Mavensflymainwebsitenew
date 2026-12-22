@@ -30,8 +30,8 @@
  * row and again at the end; for the import history of each service one small
  * entry beside it, without any money, since every login that opens the list
  * reads those; a changed rate of exchange in `fxOverrides`, by the posting;
- * and one line in the activity list. No Firestore rule opens those
- * collections: only this server reads and writes them.
+ * and one line in the activity list. No Firestore rule opens `postingRows` or
+ * `postingBatches`: only this server reads and writes them.
  */
 "use strict";
 
@@ -238,8 +238,7 @@ function fitting(rest, lists) {
  */
 async function keepRecord(db, { state, who, at, batch, body, seen, stored,
   result }) {
-  const { book, planned, day } = seen;
-  const { source, size } = seen;
+  const { book, planned, day, source, size } = seen;
   const { rows } = planned;
   const priced = stored.filter((r) => Object.keys(r.sums).length);
   const said = (accounts) => [...accounts.values()].map((a) => ({
@@ -260,6 +259,7 @@ async function keepRecord(db, { state, who, at, batch, body, seen, stored,
       posted: result.postings.reduce((n, p) => n + p.rows, 0),
       postedBefore: totals.left.posted,
       atSheetTotal: priced.length },
+    // Of the rows that were ready.
     totals: { sellingPkr: totals.sellingPkr, costPkr: totals.costPkr,
       sellingFx: totals.services.flatMap((s) => s.sellingFx.map((x) =>
         ({ service: s.service, ...x }))),
