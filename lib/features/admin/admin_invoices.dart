@@ -508,7 +508,14 @@ class _AdminInvoicesSectionState
                     items: const [
                       'all', 'unpaid', 'partial', 'paid', 'cancelled'
                     ],
-                    display: (v) => v == 'all' ? 'Any' : v,
+                    // Read by staff, so sentence case, never the raw key.
+                    display: (v) => switch (v) {
+                      'unpaid' => 'Unpaid',
+                      'partial' => 'Partial',
+                      'paid' => 'Paid',
+                      'cancelled' => 'Cancelled',
+                      _ => 'Any',
+                    },
                     onChanged: (v) => setState(() => _status = v),
                   ),
                   FilterDropdown<String>(
@@ -1338,7 +1345,8 @@ class _InvoiceDetailDialogState
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
                 style: AppType.h2Page())),
-        StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
+        StatusPill(isReceipt ? 'RECEIPT' : doc.status.toUpperCase(),
+            _docColor(doc)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
@@ -1383,26 +1391,29 @@ class _InvoiceDetailDialogState
               for (final item in doc.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(withCityNames(item.title),
-                            style: AppType.bodySmall().copyWith(
-                                color: cc.textPrimary))),
-                    Text(
-                        // A line priced in SAR says its SAR price: its
-                        // rupees are qty × SAR × rate, rounded once.
-                        doc.isForeign && item.unitFx > 0
-                            ? '${item.qty} × ${doc.currency} '
-                                '${MoneyFormat().format(item.unitFx)}'
-                                '  =  ${formatPkr(item.totalPkr)}'
-                            : '${item.qty} × ${formatPkr(item.unitPkr)}'
-                                '  =  ${formatPkr(item.totalPkr)}',
-                        softWrap: false,
-                        style: AppType.bodySmall().copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
-                  ]),
+                  // Title and price side by side; on a phone the price
+                  // (never broken across lines) sits under the title,
+                  // where at 320 it overflowed the row.
+                  child: _lineItem(
+                      Text(withCityNames(item.title),
+                          style: AppType.bodySmall()
+                              .copyWith(color: cc.textPrimary)),
+                      Text(
+                          // A line priced in SAR says its SAR price: its
+                          // rupees are qty × SAR × rate, rounded once.
+                          doc.isForeign && item.unitFx > 0
+                              ? '${item.qty} × ${doc.currency} '
+                                  '${MoneyFormat().format(item.unitFx)}'
+                                  '  =  ${formatPkr(item.totalPkr)}'
+                              : '${item.qty} × ${formatPkr(item.unitPkr)}'
+                                  '  =  ${formatPkr(item.totalPkr)}',
+                          key: ValueKey('invoice-line-price-${item.title}'),
+                          softWrap: false,
+                          style: AppType.bodySmall().copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                      compact: context.isCompact),
                 ),
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
@@ -1474,6 +1485,19 @@ class _InvoiceDetailDialogState
         ),
       ),
       actions: [
+        // The icon tools as ONE action: AlertDialog.actions is an
+        // OverflowBar, which on a phone stacks every child on its own
+        // line — fifteen lines of footer under a document. In a Wrap
+        // they share a line and give way only when they must. The Wrap
+        // is held to the document's width, or it would stretch the
+        // dialog to the screen's edge.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-tools'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
         IconButton(
           key: const ValueKey('invoice-preview-pdf'),
           tooltip: 'Preview the PDF',
@@ -1601,6 +1625,20 @@ class _InvoiceDetailDialogState
             ],
           ),
         ),
+          ],
+          ),
+        ),
+        // The named actions, Close last, as one more Wrap for the same
+        // reason: on a phone they stacked seven lines deep.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-actions'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          children: [
         if (!isReceipt)
           TextButton.icon(
             key: const ValueKey('invoice-transaction'),
@@ -1893,9 +1931,26 @@ class _InvoiceDetailDialogState
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
+          ],
+          ),
+        ),
       ],
     );
   }
+
+  /// One line item: [title] with [price] beside it, or under it on a
+  /// phone ([compact]).
+  Widget _lineItem(Widget title, Widget price, {required bool compact}) =>
+      compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                Align(alignment: Alignment.centerRight, child: price),
+              ],
+            )
+          : Row(children: [Expanded(child: title), price]);
 
   Widget _totalRow(String label, num amount,
       {bool bold = false, Color? color}) {

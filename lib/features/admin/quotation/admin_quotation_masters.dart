@@ -275,8 +275,8 @@ class _AdminQuotationMastersState extends State<AdminQuotationMasters> {
           Text(
             rows.isEmpty
                 ? 'No rows in this master yet.'
-                : '${rows.length} rows in this system — '
-                      'read-only here.',
+                : '${rows.length} row${rows.length == 1 ? '' : 's'} in '
+                      'this system — read-only here.',
             style: AppType.bodySmall(color: cc.textTertiary),
           ),
           const SizedBox(height: 8),
