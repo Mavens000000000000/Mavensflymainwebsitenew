@@ -745,9 +745,18 @@ String _groupSentence(_ServiceGroup g) {
             ? '${_countWord(int.parse(persons.split(' ').first))} guests'.replaceFirstMapped(RegExp(r'^.'), (m) => m.group(0)!.toUpperCase())
             : 'The group';
     final stay = name.isEmpty ? 'stayed at the hotel' : 'stayed at $name';
+    // The room count is said when the line carries it (owner, 22
+    // Dec): "in 15 quad rooms", "in 15 rooms" with no type; the type
+    // alone as before when there is no count.
+    final roomCount = RegExp(r'^\d+$').hasMatch(fact(['rooms']).trim())
+        ? int.parse(fact(['rooms']).trim())
+        : 0;
+    final countWord = roomCount > 0 ? '$roomCount ' : '';
     final roomText = room.isEmpty
-        ? ''
-        : ' in ${room.toLowerCase().replaceAll(' sharing', '-sharing')}${room.toLowerCase().contains('room') ? '' : ' rooms'}';
+        ? (roomCount > 0
+            ? ' in $roomCount room${roomCount == 1 ? '' : 's'}'
+            : '')
+        : ' in $countWord${room.toLowerCase().replaceAll(' sharing', '-sharing')}${room.toLowerCase().contains('room') ? '' : (roomCount == 1 ? ' room' : ' rooms')}';
     final dates = checkIn.isNotEmpty && checkOut.isNotEmpty
         ? ', checking in on ${_longDate(checkIn)} and checking out '
             'on ${_longDate(checkOut)}'
