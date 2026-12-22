@@ -1,0 +1,1030 @@
+/**
+ * The hotel stays of an invoice, kept on its booking (Hotel check-ins).
+ *
+ * A stay IS a hotel service of a booking: kind "hotel" with a check-in.
+ * The board reads nothing else. This module reads the stays out of an
+ * invoice (its hotel lines and the hotel rows of the Umrah travel box),
+ * finds the booking the sale is on, and brings the two together: once,
+ * with the same service id for ever.
+ *
+ * It writes booking documents and their timeline, nothing else. It never
+ * writes `ops` (the desk's marks), a stage, an invoice or the ledger, and
+ * it never deletes: a stay that is over has the status "cancelled".
+ *
+ * In this order: days, reading an invoice, a stay on a booking, the plan,
+ * the dates of the booking, the words of the history, the writer.
+ */
+"use strict";
+
+const HOUR = 3600000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+  "Sep", "Oct", "Nov", "Dec"];
+/** Services an invoice made. Any other id is a service the staff made. */
+const OWNED = /^(inv|trvH)\d+$/;
+/** How many guests: one fact, told by age or as a bare count. */
+const PEOPLE = ["adults", "children", "infants", "pax"];
+const FIELDS = ["hotelName", "city", "country", "roomType", "mealPlan",
+  "checkIn", "checkOut", "rooms", ...PEOPLE, "hcn", "travellers"];
+/** What was booked with the hotel: never changed under a stay in work. */
+const BOOKED = new Set(["hotelName", "city", "roomType", "mealPlan",
+  "checkIn", "checkOut", "rooms"]);
+
+const text = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
+const money = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const maps = (v) => (Array.isArray(v) ? v.filter(isMap) : []);
+const copy = (v) => JSON.parse(JSON.stringify(v));
+/**
+ * Whether two values are equal whatever the order of their keys: Firestore
+ * gives a map back in an order of its own, so two equal maps may read
+ * differently, and every save would look like a change.
+ */
+const stable = (v) => JSON.stringify(v, (_, x) => (isMap(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+const same = (a, b) => stable(a) === stable(b);
+
+// ── Days ───────────────────────────────────────────────────────────────
+
+/** "10 Jan 2027" or "2027-01-10" as "2027-01-10"; "" for anything else. */
+function dayOf(v) {
+  const s = text(v, 40);
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  let y; let month; let d;
+  if (m) [y, month, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])];
+  else {
+    m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})$/.exec(s);
+    if (!m) return "";
+    const name = m[2].toLowerCase();
+    [y, month, d] = [Number(m[3]),
+      MONTHS.findIndex((x) => x.toLowerCase() === name), Number(m[1])];
+  }
+  const t = new Date(Date.UTC(y, month, d));
+  // 30 February and an unknown month are no days.
+  return t.getUTCMonth() === month && t.getUTCDate() === d
+    ? t.toISOString().slice(0, 10) : "";
+}
+
+/** A day as Lahore's midnight, the way the booking form stores one. */
+const isoOfDay = (day) => new Date(`${day}T00:00:00+05:00`).toISOString();
+
+const time = (v) => {
+  const t = Date.parse(String(v || ""));
+  return Number.isFinite(t) ? t : null;
+};
+
+/** The Pakistan day of a stored moment. */
+const pkDay = (v) => {
+  const t = time(v);
+  return t === null ? "" : new Date(t + 5 * HOUR).toISOString().slice(0, 10);
+};
+
+/** The same day or one day either side: old papers print a day early. */
+const near = (a, b) => !!a && !!b &&
+  Math.abs(Date.parse(a) - Date.parse(b)) <= 24 * HOUR;
+
+// ── Reading a stay out of an invoice ───────────────────────────────────
+
+/** Every label a writer of invoice lines uses for a fact of a stay. */
+const LABELS = {
+  "hotel": "hotelName", "city": "city", "country": "country",
+  "room type": "roomType", "room category": "roomType",
+  "meal plan": "mealPlan", "check-in": "checkIn", "check-out": "checkOut",
+  "rooms": "rooms", "guests": "guests", "adults": "adults",
+  "children": "children", "infants": "infants",
+  "hotel confirmation no. (hcn)": "hcn", "hotel confirmation number": "hcn",
+  "confirmation number": "hcn", "booking reference": "hcn",
+};
+/** The four meal plans of the booking form; other words are kept. */
+const MEALS = { "ro": "Room only", "room only": "Room only",
+  "bb": "Breakfast", "breakfast": "Breakfast", "hb": "Half board",
+  "half board": "Half board", "fb": "Full board", "full board": "Full board" };
+/** "10 Jan 2027 › 15 Jan 2027", "… to …", "… - …", and an older arrow. */
+const RANGE = /(\d{1,2} [A-Z][a-z]{2} \d{4})\s*(?:›|\u2192|to|-)\s*(\d{1,2} [A-Z][a-z]{2} \d{4})/;
+/** " · 1 child (per child)": a price by age, one line for each group. */
+const BY_AGE = / · \d+ (adults?|child(ren)?|infants?) \(per [a-z]+\)$/;
+
+const titleOf = (item) => text((item || {}).title, 400);
+const isTransfer = (title) => /^hotel\s+(transfer|to)\b/i.test(title);
+/** "Hotel · …", "Hotel: …" or "Hotel — …", and not "Hotel Makkah …". */
+const isHotelHead = (title) =>
+  title.split(/[·:—]/)[0].trim().toLowerCase() === "hotel";
+
+/** A whole number above zero as text, "" for anything else. */
+const count = (v) => {
+  const m = /^\d{1,3}$/.exec(text(v));
+  return m && Number(m[0]) > 0 ? String(Number(m[0])) : "";
+};
+
+/** "2" and "2 rooms" are 2; other words ("2 + 1") are kept as typed. */
+const roomsOf = (v) => {
+  const m = /^(\d{1,3})( rooms?)?$/i.exec(text(v, 20));
+  return m ? count(m[1]) : text(v, 20);
+};
+
+/**
+ * A guest's name only. What follows " · ", a passport number, anything that
+ * looks like one, and a gender are cut before the name reaches a booking.
+ */
+const nameOnly = (v) => text(v, 120).split(" · ")[0]
+  .replace(/\bpassport\b.*$/i, "").replace(/\b(?=\w*\d)\w{6,}\b/g, "")
+  .split(",").map((p) => p.replace(/^[\s;:-]+|[\s;:-]+$/g, ""))
+  .filter((p) => p && !/^(m|f|male|female)$/i.test(p)).join(", ");
+const namesOf = (v) => [...new Set(text(v, 4000).split("\n").map(nameOnly)
+  .filter(Boolean))].join("\n").slice(0, 2000);
+
+/** The facts of a line: {s, names, person}. */
+function factsOf(details) {
+  const s = {}; const names = []; let person = false;
+  for (const d of details) {
+    const l = text(d.l, 60).toLowerCase(); const v = text(d.v, 400);
+    if (l === "traveller" || l === "passport no.") person = true;
+    if (l === "guest name" || /^traveller( \d+)?$/.test(l)) names.push(v);
+    else if (l === "names") names.push(...v.split(","));
+    else if (LABELS[l] && v && !s[LABELS[l]]) s[LABELS[l]] = v;
+  }
+  return { s, person, names: namesOf(names.join("\n")) };
+}
+
+/**
+ * Whether a line bills one person ("Hotel · ADEEL SAMPLE · Passport …"),
+ * which is no stay. An imported hotel row picked into an invoice names its
+ * guest the same way, and is one: it says which hotel and from which day.
+ */
+const isPerson = (title, f) => (f.person && !(f.s.hotelName && f.s.checkIn)) ||
+  (/ · Passport /i.test(title) && !f.s.hotelName && !f.s.checkIn);
+
+/** A price by age that continues the line before it. */
+const continues = (title, details, prev) => !details.length && !!prev &&
+  BY_AGE.test(title) && prev.stem === title.replace(BY_AGE, "");
+
+/** What only the title says, when a retyped line lost its facts. */
+function factsOfTitle(title) {
+  const s = {}; const parts = title.split(" · ").slice(1);
+  if (!RANGE.test(parts[0] || "")) {
+    const [hotel, city, room] = (parts[0] || "").split(", ");
+    s.hotelName = hotel; s.city = city; s.roomType = room;
+  }
+  for (const p of parts.slice(1)) {
+    if (RANGE.test(p)) break;
+    if (/^\d+ guests?$/.test(p)) s.guests = p.replace(/\D/g, "");
+    else if (MEALS[p.toLowerCase()]) s.mealPlan = p;
+    else if (!s.roomType) s.roomType = p;
+  }
+  const q = /\d+ nights? × (\d+) rooms?/.exec(title);
+  if (q) [, s.rooms] = q;
+  return s;
+}
+
+/**
+ * The stay an invoice line tells of, or null when it tells of none.
+ *
+ * `bare`: a hotel, but no facts and no dates. `weak`: a line that says
+ * nothing about a hotel and has no facts; it only holds its place.
+ * [prev] is the stay of the line before it (a price by age continues it).
+ */
+function stayOfItem(item, prev) {
+  const title = titleOf(item); const details = maps((item || {}).details);
+  const facts = factsOf(details);
+  if (isPerson(title, facts)) return null;
+  let { s } = facts;
+  const range = RANGE.exec(title);
+  if (!s.hotelName && !s.checkIn) {
+    if (isTransfer(title) || continues(title, details, prev)) return null;
+    if (!/^hotel\b/i.test(title)) {
+      return details.length ? null : { bare: true, weak: true, title };
+    }
+    if (!range || !isHotelHead(title)) return { bare: true, title };
+    // Only the title speaks here: "Guests" beside it may be the quantity.
+    s = { country: s.country, hcn: s.hcn, ...factsOfTitle(title) };
+  }
+  if (!s.checkIn && range) {
+    s = { ...s, checkIn: range[1], checkOut: s.checkOut || range[2] };
+  }
+  const meal = text(s.mealPlan, 60);
+  const out = { title, stem: title.replace(BY_AGE, ""),
+    hotelName: text(s.hotelName, 120), city: text(s.city, 60),
+    country: text(s.country, 60), roomType: text(s.roomType, 60),
+    mealPlan: MEALS[meal.toLowerCase()] || meal,
+    checkIn: dayOf(s.checkIn), checkOut: dayOf(s.checkOut),
+    rooms: roomsOf(s.rooms), adults: count(s.adults),
+    children: count(s.children), infants: count(s.infants), pax: "",
+    hcn: text(s.hcn, 60), travellers: facts.names };
+  // A check-out before the check-in is a typing slip: the board would hide
+  // the whole stay.
+  if (out.checkIn && out.checkOut < out.checkIn) out.checkOut = "";
+  const by = (re) => { const m = re.exec(s.guests || ""); return m ? String(Number(m[1])) : ""; };
+  if (/adult|child|infant/.test(s.guests || "")) {
+    out.adults = by(/(\d+) adult/); out.children = by(/(\d+) child/);
+    out.infants = by(/(\d+) infant/);
+  } else out.pax = count(s.guests);
+  // Who is counted by age is counted whole: a group not named is none.
+  if (out.adults || out.children || out.infants) {
+    for (const k of ["adults", "children", "infants"]) out[k] = out[k] || "0";
+  }
+  return out;
+}
+
+/**
+ * The kind of the service a line becomes. [byTitle] is the answer of
+ * kindOfItem (invoice-booking.js), which calls everything a hotel that a
+ * hotels invoice does not name: billed people, prices by age, transfers.
+ */
+function kindOfLine(item, prev, byTitle) {
+  const s = stayOfItem(item, prev);
+  if (s && !s.weak) return "hotel";
+  if (byTitle !== "hotel") return byTitle;
+  const title = titleOf(item); const details = maps((item || {}).details);
+  if (isTransfer(title)) return "transport";
+  return isPerson(title, factsOf(details)) || continues(title, details, prev)
+    ? "other" : "hotel";
+}
+
+/** A hotel's name for comparing: without "hotel", "the", "al" and the city. */
+const plain = (v) => text(v).toLowerCase()
+  .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+  .replace(/\b(hotel|the|al|makkah|madinah)\b/g, " ")
+  .replace(/\s+/g, " ").trim();
+const sameWords = (a, b) => text(a) !== "" &&
+  text(a).toLowerCase() === text(b).toLowerCase();
+const sameHotel = (a, b) => sameWords(a, b) ||
+  (plain(a) !== "" && plain(a) === plain(b));
+
+/** The hotel rows of the Umrah travel box, read as lines are. */
+const boxStays = (inv) => maps(((inv || {}).travel || {}).hotels).slice(0, 12)
+  .map((h, i) => {
+    const s = stayOfItem({ title: "Hotel", details: [["Hotel", h.hotel],
+      ["City", h.city], ["Room type", h.roomType], ["Meal plan", h.mealPlan],
+      ["Check-in", h.checkIn], ["Check-out", h.checkOut], ["Rooms", h.rooms],
+      ["Hotel confirmation number", h.confirmNo],
+    ].map(([l, v]) => ({ l, v: v || "" })) });
+    return s && !s.bare ? { from: "box", at: i, row: "", sell: 0, s } : null;
+  }).filter(Boolean);
+
+/**
+ * Every stay of an invoice: [{from, at, row, sell, s}], its lines first,
+ * then what only the travel box holds.
+ *
+ * A line and a box row that tell of one stay are one stay: the line's words
+ * win, the row fills what the line leaves out. They are one when they carry
+ * the same confirmation number, or the same hotel within a day.
+ */
+function staysOfInvoice(inv) {
+  const out = []; let prev = null;
+  (Array.isArray((inv || {}).items) ? inv.items : []).forEach((it, i) => {
+    const s = stayOfItem(it, prev);
+    if (!s) return;
+    if (!s.bare) prev = s;
+    const line = it || {};
+    out.push({ from: "line", at: i, s,
+      row: text(line.postingRowId || line.rowId, 60).replace(/^row:/, ""),
+      sell: money((Number(line.unitPkr) || 0) * Math.max(1, Number(line.qty) || 1)) });
+  });
+  const lines = out.filter((x) => !x.s.bare); const told = new Map();
+  const fill = (x, r) => {
+    for (const k of FIELDS) if (!x.s[k]) x.s[k] = r.s[k];
+    told.set(x, r);
+  };
+  const spare = [];
+  for (const r of boxStays(inv)) {
+    const hotel = (x) => sameHotel(x.s.hotelName, r.s.hotelName);
+    const exact = lines.filter((x) => (x.s.hcn && x.s.hcn === r.s.hcn) ||
+      (hotel(x) && x.s.checkIn === r.s.checkIn));
+    const fits = exact.length ? exact
+      : lines.filter((x) => hotel(x) && near(x.s.checkIn, r.s.checkIn));
+    const room = (x) => sameWords(x.s.roomType, r.s.roomType);
+    const free = fits.filter((x) => !told.has(x));
+    // Between two lines that fit, only the room type may decide.
+    const mine = free.filter(room).length === 1 ? free.find(room)
+      : fits.length === 1 ? free[0] : null;
+    if (mine) fill(mine, r);
+    // A second row of the same hotel and day with another room is a stay.
+    else if (!free.length && r.s.roomType && !fits.some(room)) spare.push(r);
+    else if (!fits.length) spare.push(r);
+  }
+  // One line and one row left over on exactly the same days: one stay, with
+  // the hotel's name typed in two ways.
+  const alone = lines.filter((x) => !told.has(x));
+  if (spare.length === 1 && alone.length === 1 && spare[0].s.checkIn &&
+      spare[0].s.checkIn === alone[0].s.checkIn &&
+      spare[0].s.checkOut === alone[0].s.checkOut) {
+    fill(alone[0], spare.pop());
+  }
+  return [...out, ...spare];
+}
+
+// ── The stay on the booking ────────────────────────────────────────────
+
+/** One fact of a service as text: a day as "2027-01-10", "" when not set. */
+const read = (c, k) => {
+  if (k === "checkIn") return pkDay(c.startAt);
+  if (k === "checkOut") return pkDay(c.endAt);
+  if (k === "hcn") return text(c.supplierRef);
+  if (k === "pax") return Number(c.pax) > 0 ? String(c.pax) : "";
+  // The desk may have typed a passport beside a name: only names compare.
+  if (k === "travellers") return namesOf((c.fields || {}).travellers);
+  return text((c.fields || {})[k], 2000);
+};
+
+const put = (c, k, v) => {
+  if (k === "checkIn") c.startAt = isoOfDay(v);
+  else if (k === "checkOut") c.endAt = isoOfDay(v);
+  else if (k === "hcn") c.supplierRef = v;
+  else if (k === "pax") c.pax = Number(v) || 0;
+  else if (k === "travellers") {
+    // Whoever stays keeps what the desk typed beside the name.
+    const typed = text((c.fields || {}).travellers, 4000).split("\n");
+    c.fields = { ...(c.fields || {}), travellers: v.split("\n")
+      .map((n) => typed.find((l) => nameOnly(l) === n) || n).join("\n") };
+  } else c.fields = { ...(c.fields || {}), [k]: v };
+};
+
+/** What the invoice says about a stay, empty words left out. */
+const said = (s) => Object.fromEntries(FIELDS.filter((k) => s[k])
+  .map((k) => [k, s[k]]));
+
+/**
+ * The last word the invoice said on each fact: what it says now, and what
+ * it said before where it is silent now. The booking keeps such a fact, so
+ * it must still be known whose word it was. The guests are one fact.
+ */
+const lastSaid = (before, s) => {
+  const now = said(s); const counted = PEOPLE.some((k) => now[k]);
+  return { ...Object.fromEntries(Object.entries(before)
+    .filter(([k]) => !(counted && PEOPLE.includes(k)))), ...now };
+};
+
+/** The number of guests as one value: "4/1/0/0", or "0/0/0/5" for a count. */
+const people = (get) => {
+  const n = PEOPLE.map((k) => Number(get(k)) || 0);
+  if (n[0] || n[1] || n[2]) n[3] = 0;
+  return n.join("/");
+};
+const NOBODY = "0/0/0/0";
+
+/**
+ * Whether somebody has worked on a stay: "desk", "bill" or "". A machine
+ * never cancels or moves such a stay.
+ */
+function workedOn(b, c, link, billed) {
+  const has = (m) => isMap(m) && isMap(m[c.id]) && Object.keys(m[c.id]).length > 0;
+  const supplier = text(c.supplierName);
+  if (has(b.ops) || has(b.vouchers) || maps(c.deadlines).length ||
+      !["", "draft", "requested"].includes(text(c.status)) ||
+      text(c.supplierId) || (supplier && supplier !== (link || {}).supplier) ||
+      maps(b.tasks).some((t) => t.componentId === c.id &&
+        ["done", "waived"].includes(t.state))) return "desk";
+  return billed && billed.has(c.id) ? "bill" : "";
+}
+
+/**
+ * How alike two lists of guests are: the same people, somebody in common,
+ * or strangers; 0 when one of them names nobody. "Adeel" and "Adeel Khan"
+ * are one guest. A shared family name is not: it is no evidence here.
+ */
+const guestsAlike = (a, b) => {
+  if (!a || !b) return 0;
+  const list = (v) => v.toLowerCase().split("\n").map((n) => n.split(/\s+/));
+  const within = (p, q) => p.every((w) => q.includes(w));
+  const one = (p, q) => within(p, q) || within(q, p);
+  const [x, y] = [list(a), list(b)];
+  if (x.length === y.length && x.every((p) => y.some((q) => one(p, q)))) return 40;
+  return x.some((p) => y.some((q) => one(p, q))) ? 30 : -40;
+};
+
+const headerOf = (inv) => ({
+  customerName: text(inv.agencyName, 120) || text(inv.customerName, 120),
+  partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
+  agentId: text(inv.agentId, 80), phone: text(inv.phone, 40),
+  email: text(inv.email, 120) });
+
+// ── The plan ───────────────────────────────────────────────────────────
+
+/**
+ * What a sync would change on one booking. Pure: it reads nothing and
+ * changes no argument.
+ *
+ * [mode]: "live", or why the invoice no longer stands: "cancelled",
+ * "deleted", or "moved" (the sale is on another booking).
+ * [billed]: the services a standing bill or a typed cost names.
+ * [vendors]: posting row › the supplier's name.
+ * [over]: an invoice this booking was billed on before and that no longer
+ * stands: its stays are free, also when its own sync was missed.
+ */
+function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
+  billed = null, vendors = null, over = "" }) {
+  const b = booking; const inv = invoice || {};
+  const comps = maps(b.components).map(copy);
+  const links = copy(isMap(b.invoiceStays) ? b.invoiceStays : {});
+  const own = b.fromInvoice === true && text(b.invoiceNumber) === number;
+  const byId = new Map(comps.map((c) => [c.id, c]));
+  const comp = (id) => byId.get(id);
+  const busy = new Map();
+  /** "desk", "bill" or "": looked at once, before anything is changed. */
+  const work = (id) => {
+    if (!busy.has(id)) busy.set(id, workedOn(b, comp(id), links[id], billed));
+    return busy.get(id);
+  };
+  const seen = (id) => (links[id] || {}).seen || {};
+  const events = []; const changes = [];
+  const event = (id, what, why) => events.push({ id, what, ...(why ? { why } : {}) });
+  const change = (c, k, v) => {
+    changes.push({ componentId: c.id, field: k, from: read(c, k), to: v });
+    put(c, k, v);
+  };
+
+  // 1. Meet: which line is which stay.
+  const sources = mode === "live" ? staysOfInvoice(inv) : [];
+  const pair = new Map(); const given = new Set();
+  const waiting = () => sources.filter((x) => !pair.has(x));
+  const full = (x) => !x.s.bare;
+
+  /**
+   * How much a line and a stay it may be have in common: the guests first,
+   * then the confirmation number. Between two equals the one somebody works
+   * on is never the odd one out; then its price and its place decide.
+   */
+  const likeness = (x, id) => {
+    const c = comp(id); const l = links[id];
+    const was = l ? seen(id) : { hcn: read(c, "hcn"), travellers: read(c, "travellers") };
+    const place = l ? (l.from || "line") === x.from && l.at === x.at
+      : id === `${x.from === "line" ? "inv" : "trvH"}${x.at + 1}`;
+    return guestsAlike(x.s.travellers, was.travellers) +
+      (x.s.hcn && was.hcn ? (x.s.hcn === was.hcn ? 20 : -20) : 0) +
+      (work(id) ? 10 : 0) +
+      (x.sell > 0 && x.sell === (l ? l.sell : money(c.sellPkr)) ? 4 : 0) +
+      (place ? 2 : 0);
+  };
+  /** Gives each waiting line the stay of [ids] that fits it best, once. */
+  const meet = (ids, fits, which = full) => {
+    const pairs = [];
+    for (const x of waiting().filter(which)) {
+      for (const id of ids()) {
+        if (fits(x, id)) pairs.push({ x, id, n: likeness(x, id) });
+      }
+    }
+    pairs.sort((p, q) => q.n - p.n);
+    for (const { x, id } of pairs) {
+      if (!pair.has(x) && !given.has(id)) { pair.set(x, id); given.add(id); }
+    }
+  };
+
+  // First the stays this invoice already has here, in the order of its lines.
+  const mine = Object.keys(links).filter((id) => id !== "header" &&
+    links[id].invoice === number && !links[id].gone && !links[id].twin && comp(id))
+    .sort((p, q) => (links[p].at || 0) - (links[q].at || 0));
+  const left = () => mine.filter((id) => !given.has(id));
+  /** Two different rows of the Posting Center are never one stay. */
+  const known = (fits, which) => meet(left, (x, id) =>
+    !(x.row && links[id].row && x.row !== links[id].row) && fits(x, id), which);
+  const kin = (x, id) => (links[id].from || "line") === x.from;
+  const hotel = (x, id) => sameHotel(x.s.hotelName, seen(id).hotelName);
+  const arrival = (x, id) => x.s.checkIn === (seen(id).checkIn || "");
+  const strangers = (x, id) => guestsAlike(x.s.travellers, seen(id).travellers) < 0;
+  const wordsNow = new Map(sources.map((x) => [x, stable(said(x.s))]));
+  const wordsThen = new Map(mine.map((id) => [id, stable(seen(id))]));
+  known((x, id) => x.row && links[id].row === x.row);
+  known((x, id) => kin(x, id) && wordsNow.get(x) === wordsThen.get(id));
+  known((x, id) => kin(x, id) && hotel(x, id) && FIELDS.every((k) =>
+    !x.s[k] || x.s[k] === (seen(id)[k] || "")));
+  known((x, id) => hotel(x, id) && arrival(x, id) &&
+    x.s.roomType === (seen(id).roomType || ""));
+  known((x, id) => hotel(x, id) && arrival(x, id));
+  known((x, id) => hotel(x, id) && !(work(id) && strangers(x, id)));
+  known((x, id) => kin(x, id) && links[id].at === x.at && links[id].sell === x.sell,
+    (x) => x.s.bare);
+  // What is left over is taken for an edited line. Not for a stay in work
+  // that has another day or other guests: that one stays with its mark, and
+  // the line is a new stay.
+  known((x, id) => !work(id) ||
+    (x.s.checkIn === read(comp(id), "checkIn") && !strangers(x, id)));
+  known(() => true, (x) => x.s.bare && !x.s.weak);
+
+  // Then hotel services of the booking that no live invoice holds.
+  const held = (id) => isMap(links[id]) && !links[id].gone &&
+    !(over && links[id].invoice === over);
+  const bySync = (id) => isMap(links[id]) && links[id].by === "sync" &&
+    !links[id].twin && links[id].invoice === number;
+  const kindFits = (c) => c.kind === "hotel" || (own && /^inv\d+$/.test(c.id));
+  const open = () => comps.filter((c) => !held(c.id) && !given.has(c.id) &&
+    kindFits(c) && (c.status !== "cancelled" || bySync(c.id))).map((c) => c.id);
+  const first = (fits, which) => meet(open, (x, id) => fits(x, comp(id)), which);
+  const day = (c) => read(c, "checkIn");
+  const here = (x, c) => c.kind === "hotel" &&
+    sameHotel(x.s.hotelName, read(c, "hotelName") || c.supplierName);
+  const marked = (c) => isMap(b.ops) && isMap(b.ops[c.id]) &&
+    Object.keys(b.ops[c.id]).length > 0;
+  const titled = (x, c) => x.from === "line" && text(x.s.title) !== "" &&
+    text((c.fields || {}).title) === text(x.s.title);
+  const numbered = (x, c) => !!x.s.hcn && x.s.hcn === read(c, "hcn");
+  const sameDay = (x, c) => here(x, c) && !!x.s.checkIn && x.s.checkIn === day(c);
+  first((x, c) => marked(c) && here(x, c) && near(x.s.checkIn, day(c)));
+  first((x, c) => titled(x, c) && (!x.s.weak || bySync(c.id)), () => true);
+  first(numbered);
+  first((x, c) => sameDay(x, c) && x.s.roomType === read(c, "roomType"));
+  first(sameDay);
+  first((x, c) => here(x, c) && near(x.s.checkIn, day(c)));
+  const one = waiting().filter(full);
+  const only = open().filter((id) => comp(id).kind === "hotel" && day(comp(id)));
+  if (one.length === 1 && only.length === 1) {
+    first((x, c) => near(x.s.checkIn, day(c)));
+  }
+  // Last, a service the desk itself cancelled: its cancel stands, and no
+  // new stay is made beside it.
+  meet(() => comps.filter((c) => c.status === "cancelled" && !isMap(links[c.id]) &&
+    !given.has(c.id) && kindFits(c)).map((c) => c.id),
+  (x, id) => titled(x, comp(id)) || numbered(x, comp(id)) || sameDay(x, comp(id)));
+
+  const placeOf = (x) => ({ invoice: number, ...(doc ? { doc } : {}), from: x.from,
+    at: x.at, sell: x.sell, ...(x.row ? { row: x.row } : {}) });
+  /** The supplier a posted row was bought from, when nobody chose one. */
+  const supply = (c, x) => {
+    const v = vendors && x.row && !text(c.supplierName)
+      ? text(vendors.get(x.row), 120) : "";
+    if (v) c.supplierName = v;
+    return v ? { supplier: v } : {};
+  };
+
+  /**
+   * What the invoice says now, against what it said last time and what the
+   * booking says. Answers what is only said: changed on both sides, or
+   * booked with the hotel on a stay in work.
+   */
+  const follow = (c, x, old) => {
+    const says = {}; const now = said(x.s); const base = seen(c.id);
+    const inWork = !!work(c.id); const before = (links[c.id] || {}).says || {};
+    for (const k of FIELDS) {
+      const v = now[k] || ""; const cur = read(c, k);
+      if (PEOPLE.includes(k) || !v || v === cur) continue; // empty never erases
+      if (!cur) change(c, k, v);
+      else if (!old) continue; // at the first meeting the booking's word stands
+      else if (v === (base[k] || "")) { if (before[k]) says[k] = v; }
+      else if (cur === (base[k] || "") && !(inWork && BOOKED.has(k))) change(c, k, v);
+      else says[k] = v;
+    }
+    // The guests are counted as one fact: "3" after "4 adults, 1 child"
+    // takes the child away as well.
+    const [want, have, was] = [people((k) => now[k]), people((k) => read(c, k)),
+      people((k) => base[k])];
+    if (want !== NOBODY && want !== have) {
+      const differ = PEOPLE.filter((k) => (Number(now[k]) || 0) !== (Number(read(c, k)) || 0));
+      if (have === NOBODY || (old && want !== was && have === was)) {
+        for (const k of differ) change(c, k, now[k] || "");
+      } else if (old && (want !== was || PEOPLE.some((k) => before[k]))) {
+        for (const k of differ) says[k] = now[k] || "0";
+      }
+    }
+    return says;
+  };
+
+  // 2. Write what the invoice says onto the stays it met.
+  for (const [x, id] of pair) {
+    const c = comp(id); const old = isMap(links[id]) ? links[id] : null;
+    const was = old || {}; const back = !!was.gone;
+    if (back && was.by === "sync" && c.status === "cancelled") {
+      c.status = was.prev || "draft"; event(id, "back");
+    }
+    const link = { ...placeOf(x), seen: x.s.bare ? seen(id) : lastSaid(seen(id), x.s),
+      ...(was.supplier ? { supplier: was.supplier } : {}) };
+    if (x.s.bare) { // no facts to compare: the stay keeps its own
+      if (was.says) link.says = was.says;
+      if (own) c.kind = "hotel";
+      links[id] = link;
+      continue;
+    }
+    if (c.status === "cancelled") { // the desk's own cancel stands
+      if (!old) event(id, "linked");
+      links[id] = link;
+      continue;
+    }
+    c.kind = "hotel";
+    if (own && !old && /^inv\d+$/.test(id) && x.from === "line" &&
+        Number(c.pax) === Math.max(1, money(((inv.items || [])[x.at] || {}).qty))) {
+      c.pax = 0; // the copy was given the quantity (nights × rooms) as guests
+    }
+    const says = follow(c, x, old);
+    if (Object.keys(says).length) {
+      link.says = says;
+      if (!same(says, was.says || {})) event(id, "says");
+    }
+    if (OWNED.test(id)) {
+      if (x.from === "line") c.fields = { ...(c.fields || {}), title: text(x.s.title) };
+      if (!old) Object.assign(link, supply(c, x));
+    }
+    links[id] = link;
+    if (!old) event(id, "linked");
+    else if (back && was.by !== "sync") event(id, was.invoice === number ? "back" : "linked");
+  }
+
+  // 3. New stays: inv<line number>, or the next free number. An id is never
+  // used twice, not even when its service is long gone.
+  for (const x of waiting()) {
+    if (x.s.weak || (x.s.bare && !own)) continue;
+    const p = x.from === "line" ? "inv" : "trvH";
+    const used = [...comps.map((c) => String(c.id)), ...Object.keys(links)]
+      .filter((i) => i.startsWith(p)).map((i) => Number(i.slice(p.length)) || 0);
+    const id = `${p}${used.includes(x.at + 1) ? Math.max(...used) + 1 : x.at + 1}`;
+    const c = { id, kind: "hotel", status: "draft", supplierId: "", supplierName: "",
+      supplierRef: "", tzLabel: "PKT", pax: 0, sellPkr: x.sell, deadlines: [],
+      fields: x.from === "line" ? { title: text(x.s.title) } : {} };
+    for (const k of FIELDS) if (x.s[k] && x.s[k] !== "0") put(c, k, x.s[k]);
+    comps.push(c); byId.set(id, c);
+    links[id] = { ...placeOf(x), seen: x.s.bare ? {} : said(x.s), ...supply(c, x) };
+    event(id, "added");
+  }
+
+  // 4. Stays the invoice no longer has.
+  const why = mode === "live" ? "removed" : mode;
+  const end = (id, link, reason, twin) => {
+    const c = comp(id); const kept = work(id);
+    if (c.status === "cancelled") links[id] = { ...link, gone: why };
+    else if (OWNED.test(id) && !kept) {
+      links[id] = { ...link, gone: why, by: "sync", prev: text(c.status) || "draft", ...twin };
+      c.status = "cancelled"; event(id, "cancelled", reason);
+    } else {
+      links[id] = { ...link, gone: why, kept: kept || "desk" }; event(id, "kept", why);
+    }
+  };
+  for (const id of left()) {
+    const { says, kept, ...link } = links[id]; // they belong to a standing line
+    end(id, link, why);
+  }
+
+  // 5. Older bookings: a hotel service an invoice once made that no line
+  // claims.
+  const titles = new Set(maps(inv.items).map((i) => text(i.title)));
+  for (const c of comps) {
+    if (isMap(links[c.id]) || c.kind !== "hotel" || c.status === "cancelled" ||
+        !OWNED.test(c.id)) continue;
+    const line = c.id.startsWith("inv");
+    if (line && !own) continue;
+    const title = text((c.fields || {}).title);
+    const twin = [...pair].find(([x, id]) => id !== c.id && (line
+      ? text(x.s.title) === title
+      : sameHotel(read(comp(id), "hotelName"), read(c, "hotelName")) &&
+        near(day(comp(id)), day(c))));
+    const link = { invoice: number, seen: {} };
+    if (line && mode === "live" && titles.has(title)) {
+      // Its line is there, its stay is the marked record beside it: it keeps
+      // the price and the posted costs, and is no second stay.
+      if (twin) links[c.id] = { ...link, twin: twin[1] };
+      continue;
+    }
+    end(c.id, link, twin ? "twin" : why, twin ? { twin: twin[1] } : {});
+  }
+
+  // 6. The customer of the invoice's own copy follows as every other fact
+  // does. When the sale moves to another account, the first one's phone,
+  // address and agent leave with it.
+  const header = {};
+  if (own && mode === "live") {
+    const now = headerOf(inv); const base = isMap(links.header) ? links.header : null;
+    const untouched = text(b.createdAt) !== "" && text(b.updatedAt) === text(b.createdAt);
+    const another = ["customerName", "agentId", "partyType"]
+      .some((k) => now[k] !== text((base || b)[k]));
+    for (const [k, v] of Object.entries(now)) {
+      const cur = text(b[k]);
+      if (v === cur || (!v && (k === "customerName" || !another))) continue;
+      if (!cur || (base ? cur === text(base[k]) : untouched)) {
+        header[k] = v; changes.push({ componentId: "", field: k, from: cur, to: v });
+      }
+    }
+    links.header = { ...(another ? {} : base || {}),
+      ...Object.fromEntries(Object.entries(now).filter(([, v]) => v)) };
+  }
+
+  return { components: comps, invoiceStays: links, header, changes, events,
+    cancelled: events.filter((e) => e.what === "cancelled").map((e) => e.id),
+    changed: !same(comps, maps(b.components)) ||
+      !same(links, isMap(b.invoiceStays) ? b.invoiceStays : {}) ||
+      Object.keys(header).length > 0 };
+}
+
+// ── The dates of the booking ───────────────────────────────────────────
+
+/** Tasks counted from a stay's check-in or check-out move with it. */
+function moveTasks(tasks, components, moved) {
+  const by = new Map(maps(components).map((c) => [c.id, c]));
+  return maps(tasks).map((t) => {
+    const c = by.get(t.componentId);
+    if (!c || t.dueOverridden === true || (moved && !moved.has(c.id))) return t;
+    const base = t.anchor === "serviceStart" ? time(c.startAt)
+      : t.anchor === "serviceEnd" ? time(c.endAt) : null;
+    return base === null ? t : { ...t,
+      dueAt: new Date(base + (Number(t.offsetHours) || 0) * HOUR).toISOString() };
+  });
+}
+
+/**
+ * The cached dates of a booking, as the console works them out on every
+ * save: the server's twin of ConfirmedBooking.rollUp(). Both answer
+ * tool/rules/rollup.fixtures.json. A date that is gone is left out, and
+ * the old one stays, as in the console.
+ */
+function rollUpDates(b, nowMs) {
+  const live = maps(b.components).filter((c) => c.status !== "cancelled");
+  const travel = live.filter((c) => c.kind !== "visa");
+  const real = (xs) => xs.filter((x) => x !== null);
+  const iso = (t) => new Date(t).toISOString();
+  const starts = real(travel.map((c) => time(c.startAt)));
+  const ends = real(travel.map((c) => time(c.endAt) ?? time(c.startAt)));
+  const coming = real(live.flatMap((c) => maps(c.deadlines).map((d) => time(d.at))))
+    .filter((t) => t >= nowMs);
+  const undone = real(maps(b.tasks)
+    .filter((t) => !["done", "waived"].includes(t.state)).map((t) => time(t.dueAt)));
+  const due = [...coming, ...undone];
+  return { ...(starts.length ? { travelStartAt: iso(Math.min(...starts)) } : {}),
+    ...(ends.length ? { travelEndAt: iso(Math.max(...ends)) } : {}),
+    ...(due.length ? { nextDeadlineAt: iso(Math.min(...due)) } : {}) };
+}
+
+// ── The words of the history ───────────────────────────────────────────
+
+const WORDS = { hotelName: "Hotel", city: "City", country: "Country",
+  roomType: "Room type", mealPlan: "Meal plan", checkIn: "Check-in",
+  checkOut: "Check-out", rooms: "Rooms", adults: "Adults",
+  children: "Children", infants: "Infants", pax: "Guests",
+  hcn: "Confirmation no.", travellers: "Guest names", customerName: "Customer" };
+/** Never copied into a history: a phone, an address, an account's id. */
+const PRIVATE = ["email", "phone", "agentId", "partyType"];
+const GONE = {
+  removed: (n) => `taken off invoice ${n}`,
+  cancelled: (n) => `invoice ${n} was cancelled`,
+  deleted: (n) => `invoice ${n} was deleted`,
+  moved: () => "this sale is on another booking",
+  twin: () => "a second record of the same stay" };
+
+const paperDay = (d) => {
+  const [y, m, n] = d.split("-").map(Number);
+  return `${n} ${MONTHS[m - 1]} ${y}`;
+};
+const wordOf = (k, v) => {
+  if (k === "checkIn" || k === "checkOut") return v ? paperDay(v) : "not set";
+  if (k === "travellers") return v.split("\n").filter(Boolean).join(", ") || "none";
+  return v || "none";
+};
+
+/** "Check-out 17 Jan 2027 · Rooms 3": what an invoice says of a stay. */
+const inWords = (facts) => Object.entries(facts)
+  .map(([k, v]) => `${WORDS[k]} ${wordOf(k, v)}`).join(" · ");
+
+/** One timeline entry for one sync, or null when there is nothing to tell. */
+function timelineEntry({ number, plan, by, at, created }) {
+  const { events, components, invoiceStays } = plan;
+  const changes = plan.changes.filter((c) => !PRIVATE.includes(c.field));
+  const say = (e) => ({
+    added: `Hotel stay added from invoice ${number}`,
+    linked: `Hotel stay linked to invoice ${number}`,
+    back: `Hotel stay is back on invoice ${number}`,
+    cancelled: `Hotel stay cancelled: ${(GONE[e.why] || GONE.removed)(number)}`,
+    kept: `Hotel stay kept, although ${(GONE[e.why] || GONE.removed)(number)}`,
+    says: `Invoice ${number} says something else` })[e.what];
+  const told = (id) => changes.filter((c) => c.componentId === id)
+    .map((c) => `${WORDS[c.field]} ${wordOf(c.field, c.from)} › ${wordOf(c.field, c.to)}`)
+    .join(" · ");
+  const extra = (e) => (e.what === "says" ? inWords(invoiceStays[e.id].says) : told(e.id));
+  const about = new Set([...events.map((e) => e.id), ...changes.map((c) => c.componentId)]);
+  const ids = components.map((c) => c.id).filter((id) => about.has(id));
+  const base = { by, at, invoice: number, componentIds: ids };
+  // A new booking's facts are on the booking: nothing changed yet.
+  if (created) {
+    return { what: "Booking created", detail: `From invoice ${number}`, ...base, changes: [] };
+  }
+  if (!ids.length && !told("")) return null;
+  const hotel = (id) => read(components.find((c) => c.id === id) || {}, "hotelName") || "Hotel";
+  const parts = ids.map((id) => {
+    const e = events.find((x) => x.id === id);
+    return { id, what: e ? say(e) : `Hotel stay changed from invoice ${number}`,
+      detail: e ? extra(e) : told(id) };
+  });
+  const one = parts.length === 1 && !told("");
+  const what = one ? parts[0].what
+    : ids.length ? `Hotel stays updated from invoice ${number}`
+      : `Booking updated from invoice ${number}`;
+  const detail = one ? parts[0].detail : [told(""), ...parts.map((p) =>
+    `${hotel(p.id)}: ${p.what.replace(/^Hotel stay (is )?/, "")}` +
+    `${p.detail ? ` (${p.detail})` : ""}`)].filter(Boolean).join("; ");
+  return { what, detail: text(detail, 500), ...base, changes };
+}
+
+// ── The writer ─────────────────────────────────────────────────────────
+
+const isInvoice = (d) => ((d.data() || {}).kind || "invoice") === "invoice";
+const stands = (d) => isInvoice(d) && (d.data() || {}).status !== "cancelled";
+
+/**
+ * The services of a booking that a standing supplier's bill or a typed
+ * cost names: they may still be owed, so a machine does not cancel them.
+ */
+function billedStays(cost, bills, components, number) {
+  const out = new Set(); const c = isMap(cost) ? cost : {};
+  for (const [id, v] of Object.entries(isMap(c.components) ? c.components : {})) {
+    if (Number(v) > 0) out.add(id);
+  }
+  for (const [id, v] of Object.entries(isMap(c.links) ? c.links : {})) if (v) out.add(id);
+  const reversed = new Set(bills.filter((t) => t.voided !== true)
+    .map((t) => text(t.refNo)).filter((r) => r.endsWith("-REV")));
+  for (const t of bills) {
+    if (t.voucher !== "bill" || t.voided === true ||
+        reversed.has(`${text(t.refNo)}-REV`)) continue;
+    // A posted entry that moved to another account took its bill along.
+    if (/^MF-INV-/.test(text(t.invoiceId)) && text(t.invoiceId) !== number) continue;
+    // "Cost of invoice X — Line 2: <the line> — <supplier> — …". The line's
+    // words find its stay; the number only when they are said of several
+    // services, or of none.
+    const said2 = String(t.description || "").replace(/^Cost of invoice \S+ — /, "");
+    const m = /^Line (\d+): /.exec(said2); const words = m ? said2.slice(m[0].length) : said2;
+    const fits = components.filter((x) => text((x.fields || {}).title) &&
+      words.startsWith(text((x.fields || {}).title)));
+    const byNumber = m ? `inv${m[1]}` : "";
+    if (fits.some((x) => x.id === byNumber)) out.add(byNumber);
+    else if (fits.length) for (const x of fits) out.add(x.id);
+    else if (byNumber) out.add(byNumber);
+    else for (const x of components) out.add(x.id);
+  }
+  return out;
+}
+
+/**
+ * What the writer asks the database. The one-time repair passes its own
+ * (stay-repair.js), made from the two lists it has read, so that its plan
+ * and a save decide with the same code.
+ */
+const lookups = (tx, db) => {
+  const all = async (query) => (await tx.get(query)).docs;
+  return {
+    invoice: (id) => tx.get(db.collection("invoices").doc(id)),
+    invoicesOf: (n) => all(db.collection("invoices").where("number", "==", n).limit(5)),
+    booking: (n) => tx.get(db.collection("confirmedBookings").doc(n)),
+    bookingsOf: (n) => all(db.collection("confirmedBookings")
+      .where("invoiceNumber", "==", n).limit(5)),
+    bookingsOfQuotation: (q) => all(db.collection("confirmedBookings")
+      .where("quotationNumber", "==", q).limit(5)),
+    cost: (n) => tx.get(db.collection("bookingCosts").doc(n)),
+    bills: (n) => all(db.collection("finTxns").where("refNo", ">=", `${n}-COST-`)
+      .where("refNo", "<", `${n}-COST-\uf8ff`)),
+    rows: (n) => all(db.collection("postingRows").where("posting.invoice", "==", n)),
+  };
+};
+
+/**
+ * Finds the booking the sale is on and works out what would change there.
+ * Reads only, through [look]. Answers {number, note} when nothing is to be
+ * done, else {invoice, target, booking, created, adopt, plan, others}.
+ */
+async function decide(look, { id = "", number = "", deleted = false,
+  now = new Date(), repair = null }) {
+  // eslint-disable-next-line global-require
+  const { bookingOf, bookingNumberOf } = require("./invoice-booking.js");
+  let inv = {}; let mode = "deleted";
+  const nothing = (note, n = "") => ({ number: n, note, invoice: inv, mode });
+
+  // The invoice as it is now, and any other one with its number.
+  let N = text(number, 60);
+  if (id) {
+    const s = await look.invoice(id);
+    if (!s.exists || !isInvoice(s)) return nothing("no such invoice");
+    N = text((s.data() || {}).number, 60);
+  }
+  if (!N) return nothing("no number");
+  const found = (await look.invoicesOf(N)).filter(isInvoice);
+  const doc = found.find(stands) || found[0];
+  if (doc) { inv = doc.data() || {}; mode = stands(doc) ? "live" : "cancelled"; }
+  if (found.filter(stands).length > 1) return nothing("two live invoices share this number");
+  if (!doc && !deleted) return nothing("no such invoice");
+
+  // The booking the sale is on: the first that fits.
+  const linked = (s) => Object.values(isMap(s.data().invoiceStays) ? s.data().invoiceStays : {})
+    .some((l) => l.invoice === N);
+  let target = null; let copies = []; let adopt = false; let over = "";
+  const from = text(inv.bookingNumber, 60);
+  if (from && !from.includes("/")) {
+    const s = await look.booking(from);
+    const other = s.exists ? text(s.data().invoiceNumber) : "";
+    if (other && other !== N) {
+      // One booking is billed on one invoice: one of the two will be cancelled.
+      if ((await look.invoicesOf(other)).some(stands)) {
+        return nothing("its booking is billed on another live invoice", from);
+      }
+      over = other;
+    }
+    if (s.exists) target = s;
+  }
+  if (!target || !linked(target)) {
+    const q = await look.bookingsOf(N);
+    target = target || q.find((d) => d.data().fromInvoice !== true) || q[0] || null;
+    copies = q.filter((d) => target && d.id !== target.id && d.data().fromInvoice === true);
+  }
+  const Q = text(inv.quotationNumber, 60);
+  if (!target && Q && mode === "live") {
+    const q = (await look.bookingsOfQuotation(Q)).filter((d) =>
+      d.data().fromInvoice !== true && !text(d.data().invoiceNumber) &&
+      !["cancelled", "completed"].includes(d.data().stage));
+    if (q.length === 1) { [target] = q; adopt = true; }
+  }
+  let booking = target ? target.data() : null; let created = false;
+  if (!target) {
+    booking = mode === "live" ? bookingOf(inv, now.toISOString()) : null;
+    if (!booking) return nothing("no booking");
+    if (repair) {
+      // A booking is made of an older invoice only when the board can show it.
+      const days = staysOfInvoice(inv).filter((x) => x.s.checkIn)
+        .map((x) => x.s.checkOut || x.s.checkIn);
+      if (!days.length) return nothing("no check-in date on the invoice");
+      if (days.every((d) => d < repair.oldest)) return nothing("its stays are over");
+    }
+    target = await look.booking(bookingNumberOf(N));
+    if (target.exists) return nothing("the number is taken", target.id);
+    created = true;
+    if (repair) booking = { ...booking, createdAt: booking.confirmedAt, updatedAt: booking.confirmedAt };
+  }
+  if (["cancelled", "completed"].includes(booking.stage)) return nothing("closed by the desk", target.id);
+  const skip = repair && repair.skip ? repair.skip(target.id, booking, inv) : "";
+  if (skip) return nothing(skip, target.id);
+
+  // The plan. Costs and bills are read only when it would cancel a stay,
+  // the supplier of a posted row once, when its stay is made.
+  let args = { booking, invoice: inv, number: N, doc: doc ? doc.id : "", mode, over };
+  let plan = planInvoiceStays(args);
+  if (plan.cancelled.length) {
+    const cost = await look.cost(target.id);
+    const bills = (await look.bills(N)).map((d) => d.data() || {});
+    const billed = billedStays(cost.exists ? cost.data() : null, bills, plan.components, N);
+    if (billed.size) { args = { ...args, billed }; plan = planInvoiceStays(args); }
+  }
+  if (plan.events.some((e) => ["added", "linked"].includes(e.what) &&
+      OWNED.test(e.id) && plan.invoiceStays[e.id].row)) {
+    const rows = await look.rows(N);
+    if (rows.length) {
+      plan = planInvoiceStays({ ...args, vendors: new Map(rows.map((d) =>
+        [d.id, ((d.data() || {}).cost || {}).vendorName])) });
+    }
+  }
+  // The invoice's old copy beside a staff booking: its stays end there.
+  const others = copies.filter((c) => !["cancelled", "completed"].includes(c.data().stage))
+    .map((c) => ({ copy: c, plan: planInvoiceStays({ booking: c.data(), number: N, mode: "moved" }) }))
+    .filter((x) => x.plan.changed);
+  return { number: N, invoice: inv, mode, target, booking, created, adopt, plan, others };
+}
+
+/**
+ * Brings the booking of one invoice in step with it, in ONE transaction on
+ * fresh data: two saves at the same moment end with the later one.
+ *
+ * Give the invoice's document [id] or its [number]. [deleted] is what the
+ * caller says; it only counts when no such invoice is left. [repair] is set
+ * by the one-time repair of older bookings (stay-repair.js).
+ *
+ * -> {ok, number, created, changed, stays, note?}
+ */
+async function syncInvoiceStays(db, { id = "", number = "", by = "", deleted = false,
+  now = new Date(), repair = null } = {}) {
+  return db.runTransaction(async (tx) => {
+    const d = await decide(lookups(tx, db), { id, number, deleted, now, repair });
+    if (d.note) return { ok: true, number: d.number, created: false, changed: false, note: d.note };
+    const { number: N, target, booking, created, adopt, plan } = d;
+    const changed = created || adopt || plan.changed;
+
+    // Every read is done: write.
+    const at = now.toISOString(); const who = by || text(d.invoice.createdBy, 120);
+    const save = (ref, b, p, entry, { make = false, more = {}, still = false } = {}) => {
+      const moved = new Set(p.changes.filter((c) => /^check/.test(c.field)).map((c) => c.componentId));
+      const tasks = moveTasks(b.tasks, p.components, moved);
+      const next = { ...p.header, components: p.components, invoiceStays: p.invoiceStays,
+        ...(moved.size && tasks.length ? { tasks } : {}),
+        ...rollUpDates({ ...b, components: p.components, tasks }, now.getTime()), ...more };
+      if (make) tx.create(ref, { ...b, ...next });
+      else tx.update(ref, { ...next, ...(still ? {} : { updatedAt: at }) });
+      if (!entry) return;
+      if (!repair) { tx.set(ref.collection("timeline").doc(), entry); return; }
+      // The repair keeps the booking as it was beside what it did, so that
+      // one booking can be put back by hand.
+      const before = Object.fromEntries(["components", "travelStartAt", "travelEndAt",
+        "nextDeadlineAt", ...Object.keys(p.header).filter((k) => !["email", "phone"].includes(k))]
+        .filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+      tx.set(ref.collection("timeline").doc(), { ...entry, what: "Older booking put right",
+        ...(make ? {} : { before }),
+        detail: text([entry.what, entry.detail].filter(Boolean).join(": "), 500) });
+    };
+    if (changed) {
+      const entry = timelineEntry({ number: N, plan, by: who, at, created });
+      const ref = db.collection("confirmedBookings").doc(target.id);
+      save(ref, booking, plan, !adopt ? entry : {
+        ...(entry || { by: who, at, invoice: N, componentIds: [], changes: [] }),
+        what: "Invoice raised", detail: `Invoice ${N}` },
+      { make: created, still: !!repair, more: adopt ? { invoiceNumber: N } : {} });
+    }
+    for (const x of d.others) {
+      const b = x.copy.data();
+      // A copy nobody touched stays recognisable as one (updatedAt equal to
+      // createdAt), so the daily clean-up can still take it away.
+      save(x.copy.ref, b, x.plan, timelineEntry({ number: N, plan: x.plan, by: who, at }),
+        { still: !!repair || text(b.updatedAt) === text(b.createdAt) });
+    }
+    return { ok: true, number: target.id, created, changed: changed || d.others.length > 0,
+      stays: plan.events };
+  });
+}
+
+module.exports = { dayOf, stayOfItem, kindOfLine, staysOfInvoice, read, workedOn,
+  planInvoiceStays, moveTasks, rollUpDates, inWords, timelineEntry, billedStays,
+  decide, syncInvoiceStays, OWNED, FIELDS };
