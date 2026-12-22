@@ -430,6 +430,11 @@ void main() {
     await s.shot('16-not-a-date');
   });
 
+  _each('the red banner of travel tracking', () => const [], (s) async {
+    await s.shot('41-tracking-missing-dates');
+  }, screen: const VisaTravelReportScreen(),
+      before: (s) => s.trackUndated = true);
+
   _each('travel tracking for Accounts', () => const [], (s) async {
     await s.row('travel-row-r1');
     await s.shot('17-tracking-accounts');

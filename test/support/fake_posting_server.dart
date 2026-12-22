@@ -510,10 +510,22 @@ class FakePostingServer implements ServicePostingApi, VisaTravelApi {
     });
   }
 
+  /// Travel tracking has a visa without dates too.
+  bool trackUndated = false;
+
   /// Travel tracking for a login that may post: dates, no return.
   @override
   Future<VisaTravelReport> report() async => VisaTravelReport(
         rows: [
+          if (trackUndated)
+            VisaTraveller.fromMap(const {
+              'id': 'r2', 'posted': true, 'ref': 'MF-PST-1',
+              'invoice': 'MF-INV-1', 'postedAt': '2026-12-20T09:00:00Z',
+              'postedBy': 'Test Accounts', 'agentId': 'AG1',
+              'agentName': 'Test Agent One', 'name': 'Test Traveller Two',
+              'passportNumber': 'ZZ0000002', 'visaType': 'Umrah',
+              'status': 'none', 'statusLabel': 'No Travel Dates',
+            }),
           VisaTraveller.fromMap(const {
             'id': 'r1', 'posted': true, 'ref': 'MF-PST-1',
             'invoice': 'MF-INV-1', 'postedAt': '2026-12-20T09:00:00Z',
