@@ -12,7 +12,8 @@
  */
 const crypto = require("crypto");
 const { isClosed, monthOf, monthLabel } = require("./safeguards.js");
-const { datesOf } = require("./visa-travel.js");
+const { datesOf, showDate } = require("./visa-travel.js");
+const hp = require("./hotel-pricing.js");
 
 const MAX_ROWS = 2000;
 const MAX_POST = 200;
@@ -315,7 +316,10 @@ function genderOf(raw) {
   return GENDER[t] || GENDER[t.replace(/[^a-z]/g, "")] || "";
 }
 
-/** One field cleaned; `error` in plain words when it cannot be. */
+/**
+ * One field cleaned; `error` in plain words when it cannot be, `note` when
+ * it was left out and the row is good without it.
+ */
 function cleanField(field, raw) {
   const v = clip(raw, 200);
   if (!v) {
@@ -335,9 +339,11 @@ function cleanField(field, raw) {
       : { value: n };
   }
   if (field.type === "int") {
+    // Never an error: the count is filled in later, and a price that
+    // needs it holds the row back until then.
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n < 1000 ? { value: n }
-      : { value: 0, error: `${field.label} "${v}" is not a whole number.` };
+      : { value: 0, note: `${field.label} "${v}" not read; fill in later.` };
   }
   if (field.type === "gender") {
     // Never an error: a detail does not hold a row back (owner, 17 Dec).
@@ -353,15 +359,47 @@ function cleanField(field, raw) {
   return { value: v };
 }
 
-/** Cleans one row of named values. Returns { fields, errors }. */
+/**
+ * The nights a sheet says for a stay ([raw]), held against its two dates:
+ * { error } when they contradict each other, { note } when there is nothing
+ * to compare. The dates decide; the figure itself is never kept.
+ */
+function nightsCheck({ checkIn, checkOut }, raw) {
+  const said = clip(raw, 40);
+  if (!said || Number(said) === 0) return {};
+  const n = hp.nightsSaid(said);
+  if (n == null) {
+    return { note: `Nights "${said}" not read; they follow from the dates.` };
+  }
+  if (!checkIn || !checkOut) {
+    return { note: `Nights ${n} in the sheet, but check-in or check-out is ` +
+      "missing; fill in the dates." };
+  }
+  const { nights, dated } = hp.stayOf({ checkIn, checkOut });
+  if (!dated || checkOut < checkIn || n === nights) return {};
+  return { error: `Nights ${n} in the sheet, but ${showDate(checkIn)} to ` +
+    `${showDate(checkOut)} is ${nights} night${nights === 1 ? "" : "s"}. ` +
+    "Correct the dates or the nights." };
+}
+
+/**
+ * Cleans one row of named values. Returns { fields, errors, notes }: an
+ * error fails the row, a note is worth a look and holds nothing back.
+ *
+ * A hotel row always gets `fields.nights`, worked out from its dates. What
+ * a sheet says for them (`values.nights`) is only compared; a window sends
+ * its values through [typedOver], which takes them out.
+ */
 function cleanRow(service, values) {
   const s = serviceOf(service);
   const fields = {};
   const errors = [];
+  const notes = [];
   for (const f of s.fields) {
     const c = cleanField(f, (values || {})[f.key]);
     fields[f.key] = c.value;
     if (c.error) errors.push(c.error);
+    if (c.note) notes.push(c.note);
   }
   for (const [a, b, what] of [["checkIn", "checkOut", "Check-out"],
     ["travelDate", "returnDate", "Return date"]]) {
@@ -370,7 +408,39 @@ function cleanRow(service, values) {
       errors.push(`${what} is before ${a === "checkIn" ? "check-in" : "the travel date"}.`);
     }
   }
-  return { fields, errors };
+  if (service === "hotel") {
+    const { error, note } = nightsCheck(fields, (values || {}).nights);
+    if (error) errors.push(error);
+    if (note) notes.push(note);
+  }
+  return { fields: withNights(service, fields), errors, notes };
+}
+
+/** The [fields] of a row as they are read: a stay with its nights. */
+const withNights = (service, fields) => (service === "hotel"
+  ? { ...(fields || {}), nights: hp.stayOf(fields).nights } : fields || {});
+
+/**
+ * The values of a stored [row] with what a window typed over them, for
+ * [cleanRow]. The nights of a stay are never among them.
+ */
+function typedOver(row, ...typed) {
+  const values = Object.assign({}, row.fields, ...typed);
+  if (row.service === "hotel") delete values.nights;
+  return values;
+}
+
+/**
+ * The notes of a [row] after a correction: the [fresh] ones, and of the
+ * older those about a field that is still empty.
+ */
+function notesLeft(row, fields, fresh) {
+  const said = (f) => (f.key === "salePkr" ? "Sale " : `${f.label} `);
+  const open = [...serviceOf(row.service).fields.filter((f) => !fields[f.key])
+    .map(said), ...(row.service === "hotel" && !fields.nights
+    ? ["Nights "] : [])].filter((w) => !fresh.some((n) => n.startsWith(w)));
+  return [...fresh, ...(Array.isArray(row.notes) ? row.notes : [])
+    .filter((n) => open.some((w) => String(n).startsWith(w)))];
 }
 
 /**
@@ -491,9 +561,15 @@ function postReasons(row) {
   // in later. Owner decision 2026-12-17.
   const out = [];
   if (!row.agentId) out.push("Agent not selected");
-  if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
+  // A stay priced per room, night or person waits for that count, on the
+  // selling side and on the cost side.
+  const waits = hp.waitingFor(hp.pricingFor(row), row.fields);
+  if (waits.length) out.push(...waits);
+  else if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
   const c = row.cost || {};
-  if ((Number(c.costPkr) > 0) !== !!c.vendorId) {
+  const costWaits = hp.waitingFor(hp.costPricingFor(row), row.fields);
+  out.push(...costWaits.filter((w) => !waits.includes(w)));
+  if ((Number(c.costPkr) > 0 || costWaits.length > 0) !== !!c.vendorId) {
     out.push(c.vendorId ? "Cost missing" : "Vendor missing");
   }
   return out;
@@ -544,15 +620,28 @@ function lineFx(item) {
 }
 
 /**
- * The price in another currency behind the selling rate of [row]: the
- * one kept on it (`pricedAt`), else (posted before it was kept there)
- * the one its own invoice [line] says. Null when it does not come to
- * the rate: the rupees were changed since.
+ * The price in another currency behind the selling rate of [row]: that of
+ * its price per room, night or person, when it has one; else the one kept
+ * on it (`pricedAt`), else (posted before it was kept there) the one its
+ * own invoice [line] says. Null when it does not come to the rate: the
+ * rupees were changed since.
+ *
+ * On a big stay the rounding of each night can come to more than the rupee
+ * [fxForPkr] allows, so a price that holds is asked first.
  */
 function pricedAt(row, line) {
+  const priced = hp.pricingFor(row);
+  if (priced) return hp.priceNote(priced);
   const pkr = ((row || {}).fields || {}).salePkr;
-  return fxForPkr((row || {}).pricedAt, pkr) || fxForPkr(lineFx(line), pkr);
+  const kept = (row || {}).pricedAt;
+  const own = fxForPkr(kept, pkr);
+  return own ? { ...own, ...marksOn(kept) } : fxForPkr(lineFx(line), pkr);
 }
+
+/** Where a price's rate of exchange came from, as it stands on [note]. */
+const marksOn = (note) => (note && note.roeSource ? {
+  roeSource: String(note.roeSource), roeDate: String(note.roeDate || ""),
+  roeReason: String(note.roeReason || "") } : {});
 
 /**
  * What a posted row takes along when it goes back to Unposted, to be
@@ -567,34 +656,51 @@ function keptOnReturn(row, line) {
     ...(price ? { pricedAt: price } : {}) };
 }
 
+/** True for one price in another currency said twice. */
+const sameNote = (a, b) => !!a && !!b && a.currency === b.currency &&
+  Number(a.amount) === Number(b.amount) && Number(a.rate) === Number(b.rate);
+
 /**
- * True when a window sent back the cost [was] as the entry has it: the
- * same vendor and the same rupees, and the same price in another
+ * True when a window sent back the vendor cost of [row] as the entry has
+ * it: the same vendor and the same rupees, and the same price in another
  * currency when the window says one ([fx] undefined: it shows rupees
  * alone). Such a cost keeps the currency it was entered in.
+ *
+ * [pricing] is how a stay's cost is charged, when the window says that too:
+ * another way to the same rupees is a change. A cost from before there were
+ * ways to charge is a total.
  */
-function sameCost(was, vendorId, costPkr, fx) {
-  const key = (f) => (f ? `${f.currency}|${f.amount}|${f.rate}` : "");
-  return !!was && was.vendorId === vendorId &&
-    (Number(was.costPkr) || 0) === costPkr &&
-    (fx === undefined || key(fx) === key(was.fx));
+function sameCost(row, vendorId, costPkr, fx, pricing) {
+  const was = (row || {}).cost;
+  if (!was || was.vendorId !== vendorId ||
+      (Number(was.costPkr) || 0) !== costPkr) return false;
+  if (pricing) return hp.samePrice(costPricing(row), pricing);
+  return fx === undefined || (was.fx ? sameNote(fx, was.fx) : !fx);
 }
 
-/** One row as it would be posted with what the posting screen entered. */
-function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
-  const out = { ...row, fields: { ...(row.fields || {}) } };
-  if (agent) {
-    out.agentId = agent.id;
-    out.agentName = agent.name;
-  }
-  if (ratePkr !== undefined) out.fields.salePkr = ratePkr;
-  if (saleFx) out.pricedAt = saleFx;
-  if (cost !== undefined) {
-    out.cost = cost && sameCost(row.cost, cost.vendorId, cost.costPkr,
-      cost.fx || undefined) ? row.cost : cost;
-  }
-  return out;
+/**
+ * [pkr] for the whole stay of [row], with its price in another currency
+ * [note], as the price it is: a total.
+ */
+function asTotal(row, pkr, note) {
+  const fx = cleanFx(note);
+  return { ...hp.workOut({ basis: "total", rate: fx ? fx.amount : pkr,
+    currency: fx ? fx.currency : "PKR", roe: fx ? fx.rate : 1,
+    ...marksOn(note) }, hp.stayOf(row.fields)), amountPkr: pkr };
 }
+
+/**
+ * The price behind the vendor cost of a hotel [row]: as it was entered, or
+ * the whole amount as a total. Null for every other service.
+ */
+const costPricing = (row) => (row && row.cost && row.service === "hotel"
+  ? hp.costPricingFor(row) ||
+    asTotal(row, Number(row.cost.costPkr) || 0, row.cost.fx) : null);
+
+/** The same behind its selling amount. */
+const sellingPricing = (row) => (row && row.service === "hotel"
+  ? hp.pricingFor(row) || asTotal(row,
+    Number((row.fields || {}).salePkr) || 0, pricedAt(row)) : null);
 
 /**
  * Counts for the Unposted Entries Center, from the stored rows.
@@ -644,24 +750,36 @@ function statusForInvoice(total, paid) {
 /**
  * Which invoice line is this posting row's: the line stamped with the
  * row id when it was posted, else (postings from before the stamp) the
- * line with the row's title and posted amount. -1 when none matches.
+ * line with the row's title that charges its posted amount in all. -1 when
+ * none matches.
  */
 function lineIndexForRow(items, rowId, title, amountPkr) {
   const list = Array.isArray(items) ? items : [];
   const stamped = list.findIndex((i) => i && i.postingRowId === rowId);
   if (stamped >= 0) return stamped;
   return list.findIndex((i) => i && i.title === title &&
-    Math.abs((Number(i.unitPkr) || 0) - (Number(amountPkr) || 0)) < 0.005);
+    Math.abs(lineTotal(i) - (Number(amountPkr) || 0)) < 0.005);
 }
 
-/** The invoice line of one row: title, amount and every fact as a detail. */
+/**
+ * The invoice line of one row: title, amount and every fact as a detail.
+ *
+ * A stay with a price per room, night or person is written as the invoice
+ * editor writes a hotel line: the rate in rupees, times what it is charged
+ * for, with its Rate basis and Calculation. The amount of the row is the
+ * line's total, never its unit price. Any other row is one line of one.
+ */
 function invoiceItem(service, row, rowId, description) {
   const s = serviceOf(service);
-  const f = row.fields || {};
+  const f = withNights(service, row.fields);
   const details = s.fields
     .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
-    .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
+    .flatMap((x) => [{ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) },
+      ...(service === "hotel" && x.key === "checkOut"
+        ? [{ l: "Nights", v: String(f.nights) }] : [])])
     .filter((d) => d.v && d.v !== "0");
+  const price = hp.pricingFor(row);
+  if (price && price.qty) details.push(...hp.priceFacts(price));
   const priced = fxNote(pricedAt(row));
   if (priced) details.push({ l: "Priced at", v: priced });
   // Extra information written at posting (owner, 21 Dec): on the
@@ -669,8 +787,9 @@ function invoiceItem(service, row, rowId, description) {
   // not only the traveller's name.
   const desc = clip(description, 500);
   if (desc) details.push({ l: "Description", v: desc });
-  return { title: s.title(f).slice(0, 200), qty: 1,
-    unitPkr: Math.round((Number(f.salePkr) || 0) * 100) / 100,
+  return { title: s.title(f).slice(0, 200),
+    ...(price && price.qty ? { qty: price.qty, unitPkr: price.unitPkr }
+      : { qty: 1, unitPkr: cents(f.salePkr) }),
     details, ...(rowId ? { postingRowId: rowId } : {}) };
 }
 
@@ -679,13 +798,16 @@ function invoiceItem(service, row, rowId, description) {
  * place of [was] on the invoice. The Description written at posting
  * stays on it. A visa's travel date is on it when it was [changed] just
  * now (field keys) or stood there already; one that was only typed in
- * tracking is not put on this one line of the invoice. A quantity on it
- * ("3 nights x 10,000") stays while the entry's rate does.
+ * tracking is not put on this one line of the invoice. A quantity typed on
+ * the invoice ("3 nights x 10,000") stays while the entry's amount does,
+ * unless the entry has a price per night, room or person of its own, or had
+ * one ([before], the row until now): then the quantity is that price's.
  */
-function correctedLine(service, row, rowId, was, changed) {
+function correctedLine(service, row, rowId, was, changed, before) {
   const line = invoiceItem(service, row, rowId,
     ((row || {}).posting || {}).description || "");
-  if (qtyOf(was) !== 1 && Math.abs(lineTotal(was) - line.unitPkr) < 0.005) {
+  if (qtyOf(was) !== 1 && !hp.pricingFor(row) && !hp.pricingFor(before) &&
+      Math.abs(lineTotal(was) - lineTotal(line)) < 0.005) {
     Object.assign(line, { qty: was.qty, unitPkr: was.unitPkr });
   }
   if (service !== "visa") return line;
@@ -722,17 +844,43 @@ const flat = (v) => String(v == null ? "" : v).toLowerCase()
   .replace(/\s+/g, " ").trim();
 
 /**
+ * The line [item] of a posted row after somebody changed its price on the
+ * invoice, where it now charges [amountPkr]: without the words of the old
+ * price. `Priced at` goes when it does not come to the amount any more. The
+ * sum of a stay is worked again at the line's own price, as the invoice
+ * editor does for a line it prices again (factsAtPrice), for as long as the
+ * quantity is what the stay is charged for; else it goes, with its basis.
+ */
+function atNewPrice(item, amountPkr) {
+  const details = detailsOn(item);
+  if (!details.length) return item;
+  const said = (label) => (details.find((d) => d.l === label) || {}).v;
+  const basis = Object.keys(hp.BASES)
+    .find((b) => hp.BASES[b] === said("Rate basis"));
+  const [rooms, nights, persons] = ["Rooms", "Nights", "Guests"]
+    .map((label) => Number(said(label)) || 0);
+  const sum = basis && hp.workOut({ basis, rate: cents(item.unitPkr),
+    currency: "PKR", roe: 1 }, { rooms, nights, persons });
+  const holds = !!sum && sum.qty === qtyOf(item);
+  return { ...item, details: details.filter((d) => (d.l === "Priced at"
+    ? !!fxForPkr(lineFx(item), amountPkr)
+    : holds || !["Rate basis", "Calculation"].includes(d.l)))
+    .map((d) => (d.l === "Calculation" && holds
+      ? { ...d, v: hp.hotelWorking(sum) } : d)) };
+}
+
+/**
  * The texts of an invoice line that say whose line it is: its title, its
  * notes, the values of its details and the names listed on it. Never a
  * label ("Nationality" is not a traveller called Ali) and never the
  * Description: that is written once for a whole posting and stands on
  * every line of it, so a name in it ("Ali and family") says nothing about
- * this line's traveller.
+ * this line's traveller. Nor the words of its price.
  */
 const lineTexts = (item) => [
   ...["title", "description", "detail", "note"].map((k) => (item || {})[k]),
-  ...detailsOn(item).filter((d) => flat(d.l) !== "description")
-    .map((d) => d.v),
+  ...detailsOn(item).filter((d) => !["description", "rate basis",
+    "calculation", "priced at"].includes(flat(d.l))).map((d) => d.v),
   ...namesOn(item)].filter((v) => String(v || "").trim());
 
 /** How many travellers a line lists by itself: "Traveller 3". */
@@ -864,7 +1012,9 @@ function stillAsChecked(confirmed, invoice) {
  * one of several travellers the unit price. Nothing is written when the
  * amounts agree already, nor from a line without a price for each: a
  * quantity that is not a whole number, a price of 0 or less, one price
- * for a group.
+ * for a group. For a stay whose quantity was kept when it was posted
+ * (posting.qty) only the whole line agrees: its total typed as the price of
+ * one night is a change, and not a small one.
  *
  * [rows] is [{ id, row }]; [invoice] the invoice document or null.
  * Returns [{ id, action, amountPkr, paidPkr, reason, line, open, named }]
@@ -1057,7 +1207,9 @@ function syncDecisions(rows, invoice, opts) {
     const amount = (value) => mine(near(value, was)
       ? out(x, "keep", was) : out(x, "amount", value));
     if (on[n].length === 1) {
-      if (near(total, was) || near(unit, was)) return amount(was);
+      if (near(total, was) || (x.row.posting.qty == null && near(unit, was))) {
+        return amount(was);
+      }
       // One price for everybody the line names is not this one's.
       if (!whole(x) && qty < Math.max(namedOn(n), listedOn(items[n]))) {
         return mine(manual("group-price"));
@@ -1245,19 +1397,33 @@ function nextCostNo(entries, invoice) {
 }
 
 /**
+ * The rate of exchange a bill is kept at: the one the cost was priced at.
+ * The rupees of a stay are rounded per night, so a big one can differ from
+ * amount x rate by more than a rupee; the database then refuses every later
+ * change of that bill, its voiding too. Such a bill has the rate its own
+ * two amounts give; its words still say the one that was typed.
+ */
+const billRate = (fx, costPkr) =>
+  (Math.abs(fx.amount * fx.rate - costPkr) > 1
+    ? Math.round(costPkr / fx.amount * 1e6) / 1e6 : fx.rate);
+
+/**
  * The vendor bill of line [line] of [invoice]: cost of sales up, payable
  * to the vendor up. Named and worded as the console names a cost line,
  * so Costs and vendors, profit and the vendor's statement read it. Post
  * raises it, and so does a correction of a posted entry; [n] is its cost
  * number there ([nextCostNo]).
+ *
+ * [pricing] is how the cost of a stay is charged ([costPricing]): the bill
+ * then says its sum, in the words Costs and vendors reads back. For the
+ * other services one posting row is one traveller.
  */
-function costBill({ invoice, n, line, title, dept, cost, by, at }) {
+function costBill({ invoice, n, line, title, dept, cost, pricing, by, at }) {
   const { costPkr, fx } = cost;
-  // Per-pax working on the bill, as everywhere: one posting row is one
-  // traveller.
   const each = fx ? `${fx.currency} ${fx.amount}` : `PKR ${costPkr}`;
-  const working = `${each} per person × 1 person = ${each}` +
-    `${fx ? ` at ${fx.rate} = PKR ${costPkr}` : ""}`;
+  const working = pricing ? hp.hotelWorking(pricing)
+    : `${each} per person × 1 person = ${each}` +
+      `${fx ? ` at ${fx.rate} = PKR ${costPkr}` : ""}`;
   return { voucher: "bill", date: at,
     debitAccountId: `cos_${dept}`, creditAccountId: "ap",
     amountPkr: costPkr, partyId: cost.vendorId, dept, invoiceId: invoice,
@@ -1265,7 +1431,7 @@ function costBill({ invoice, n, line, title, dept, cost, by, at }) {
       `${cost.vendorName} — ${working}` +
       `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
     refNo: `${invoice}-COST-${n}`, currency: fx ? fx.currency : "PKR",
-    fxRate: fx ? fx.rate : 1, amountFx: fx ? fx.amount : 0,
+    fxRate: fx ? billRate(fx, costPkr) : 1, amountFx: fx ? fx.amount : 0,
     createdBy: by, createdAt: at, voided: false, approved: true,
     reconciled: false, attachmentData: "", attachmentName: "" };
 }
@@ -1327,11 +1493,21 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
   // here so a posted entry never shows blank account/rate/reference
   // while its invoice carries them. Fields truly empty stay empty.
   const line = r.posting && r.posting.invoice ? lineForRow(id, r, inv) : null;
+  // A booking, and a line stamped as this row's, charge for it in all; on a
+  // line that only names a visa among others the unit price is one visa's.
+  const whole = ["hotel", "transport"].includes(r.service) ||
+    stampedFor(line, id);
   const rate = Number((r.fields || {}).salePkr) ||
     Number((r.posting || {}).amountPkr) ||
-    (line ? Number(line.unitPkr) || 0 : 0);
-  const fields = rate > 0 && !(Number((r.fields || {}).salePkr) > 0)
-    ? { ...(r.fields || {}), salePkr: rate } : (r.fields || {});
+    (line ? whole ? lineTotal(line) : Number(line.unitPkr) || 0 : 0);
+  const kept = withNights(r.service, r.fields);
+  const fields = rate > 0 && !(Number(kept.salePkr) > 0)
+    ? { ...kept, salePkr: rate } : kept;
+  // The sum behind the rate, never beside another amount: a traveller
+  // picked into an invoice may have been priced anew there.
+  const charged = Number((r.posting || {}).amountPkr) || 0;
+  const pricing = charged && Math.abs(charged - (Number(kept.salePkr) || 0)) >=
+    0.005 ? null : hp.shown(hp.pricingFor(r));
   const account = accountOf(r, inv);
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
@@ -1340,9 +1516,12 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     travel: { ...datesOf(r),
       returned: ((r.travel || {}).returned || {}).actual || "" },
     fields, errors: Array.isArray(r.errors) ? r.errors : [],
+    // Worth a look since the import; never a reason to hold it back.
+    notes: Array.isArray(r.notes) ? r.notes : [],
     // For the next posting of an entry that is not posted: the price in
     // another currency behind its rate, and its Description.
-    pricedAt: pricedAt(r), description: r.posting ? "" : r.description || "",
+    pricedAt: pricedAt(r), pricing,
+    description: r.posting ? "" : r.description || "",
     state: r.state || "imported", duplicateOf: r.duplicateOf || "",
     agentId: account.id, agentName: account.name,
     allocatedBy: r.allocatedBy || "", allocatedAt: r.allocatedAt || "",
@@ -1376,7 +1555,8 @@ function publicRow(id, d, invoice, submittedPkr, marked) {
     cost: r.cost && r.cost.vendorId ? {
       vendorId: r.cost.vendorId, vendorName: r.cost.vendorName || "",
       costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "",
-      fx: r.cost.fx || null } : null,
+      fx: r.cost.fx || null,
+      pricing: hp.shown(hp.costPricingFor(r)) } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
     status: statuses(r, invoice, submittedPkr),
@@ -1413,7 +1593,9 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
-  withOverrides, summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
+  withNights, typedOver, notesLeft, marksOn, sameNote, costPricing, atNewPrice,
+  sellingPricing,
+  summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
   stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,

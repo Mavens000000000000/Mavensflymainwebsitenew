@@ -3589,7 +3589,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
           `This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.` });
         return;
       }
-      const typed = body.fields || {};
+      // eslint-disable-next-line global-require
+      const pp = require("../functions/posting-price.js");
+      // Rupees sent beside the price of a stay are not read: the server
+      // works them out.
+      const typed = { ...(body.fields || {}),
+        ...(body.pricing ? { salePkr: "" } : {}) };
       const at = new Date().toISOString();
       // A visa's dates change only when somebody changed them here, in
       // both places that keep them: one that came back Unposted still has
@@ -3599,8 +3604,22 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return: sp.typedDate(typed.returnDate) },
         vt.seenOf(body, sp.typedDate), who,
         { at, today: vt.companyToday() }) : null;
-      const { fields, errors } = sp.cleanRow(row.service,
-        { ...(row.fields || {}), ...typed, ...(dates ? dates.fields : {}) });
+      const cleaned = sp.cleanRow(row.service,
+        sp.typedOver(row, typed, dates ? dates.fields : {}));
+      const { errors } = cleaned;
+      // The price: a stay's per room, night or person ([body.pricing]), or
+      // rupees with their price in another currency. Basis, rate, currency
+      // and rate of exchange stay together on the row; what is not said
+      // here stays while it still comes to the rupees.
+      const price = pp.savedPrice(row, cleaned.fields, body,
+        await pp.contextOf(db, body));
+      if (price.error) {
+        res.status(400).json({ error: price.error });
+        return;
+      }
+      const { fields } = price;
+      const cost = pp.savedCost(row, fields);
+      const notes = sp.notesLeft(row, fields, cleaned.notes);
       const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
       if (key && key !== row.key) {
         const twin = await db.collection("postingRows")
@@ -3611,20 +3630,21 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return;
         }
       }
-      // The price in another currency goes with the rupees it comes to;
-      // it and the Description stay for the next posting when nothing is
-      // said about them here.
-      const pricedAt = sp.pricedAt({ fields,
-        pricedAt: body.pricedAt === undefined ? row.pricedAt : body.pricedAt });
       await ref.update({ fields, errors, key: key || row.key || "",
         state: errors.length ? "failed" : "imported",
         ...(errors.length ? { agentId: "", agentName: "" } : {}),
         ...(dates && dates.travel ? { travel: dates.travel } : {}),
-        ...(body.pricedAt !== undefined || row.pricedAt ? { pricedAt } : {}),
+        ...(price.pricedAt || body.pricedAt !== undefined || row.pricedAt
+          ? { pricedAt: price.pricedAt } : {}),
+        ...(price.pricing || row.pricing ? { pricing: price.pricing } : {}),
+        ...(cost ? { cost } : {}),
+        ...(notes.length || row.notes ? { notes } : {}),
+        // The Description stays for the next posting when nothing is said
+        // about it here.
         ...(body.description === undefined ? {}
           : { description: sp.clip(body.description, 500) }),
         editedBy: who.email, editedAt: at });
-      res.status(200).json({ ok: true, errors });
+      res.status(200).json({ ok: true, errors, notes });
     } catch (e) {
       next(e);
     }
@@ -3856,258 +3876,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
           "Only Accounts can post to an agent's account." });
         return;
       }
+      // What posts, and what every row says when it cannot, is in
+      // posting-post.js: the CEO's import raises its invoices with it too.
       // eslint-disable-next-line global-require
-      const sp = require("../functions/service-posting.js");
-      // eslint-disable-next-line global-require
-      const { nextDocNumber, nextInvoiceNumber } = require("../functions/doc-number.js");
-      const body = req.body || {};
-      const ids = Array.isArray(body.ids)
-        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
-      if (!ids.length) {
-        res.status(400).json({ error: "Tick at least one row." });
+      const { status, ...out } = await require("./posting-post.js")
+        .postFromWindow(db, who, req.body || {}, {
+          accounts: async () => [...await postingAgents(),
+            ...await postingCustomers()],
+          vendors: postingVendors });
+      if (out.error) {
+        res.status(status).json(out);
         return;
       }
-      if (ids.length > sp.MAX_POST) {
-        res.status(400).json({ error:
-          `At most ${sp.MAX_POST} rows in one posting. Post them in parts.` });
-        return;
-      }
-      // What the posting screen entered: one agent for the ticked rows,
-      // a rate per row and, where there is one, a vendor and cost per
-      // row. They are saved on the row in the same transaction that
-      // posts it, so a row never carries a rate it was not posted at.
-      // A posting is raised for a travel agent (B2B) or for a direct
-      // customer (B2C / cash sale); both are accounts of the same book.
-      const allAgents = [...await postingAgents(),
-        ...await postingCustomers()];
-      const agents = new Map(allAgents.map((a) => [a.id, a]));
-      const pickAgent = body.agentId ? agents.get(sp.clip(body.agentId, 80)) : null;
-      if (body.agentId && !pickAgent) {
-        res.status(400).json({ error: "Choose a travel agent or customer from the list." });
-        return;
-      }
-      // Optional going and coming-back dates for the ticked visas
-      // (functions/visa-travel.js). Posting never waits on them. They
-      // fill what is empty; `over` names those that go on every visa.
-      // eslint-disable-next-line global-require
-      const vt = require("../functions/visa-travel.js");
-      const travel = body.travel && typeof body.travel === "object"
-        ? body.travel : {};
-      const over = Array.isArray(travel.over) ? travel.over.map(String) : null;
-      const picked = vt.checkDates(travel);
-      if (!picked.ok) {
-        res.status(400).json({ error: picked.error });
-        return;
-      }
-      // Optional description for the whole posting (owner, 21 Dec):
-      // extra information about the invoice, shown on the invoice,
-      // its lines and the statement. Empty changes nothing.
-      const description = sp.clip(body.description, 500);
-      const vendors = new Map((await postingVendors()).map((v) => [v.id, v]));
-      const rates = body.rates && typeof body.rates === "object" ? body.rates : {};
-      const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
-      // Prices typed in another currency with the ROE used, kept on the
-      // invoice line and the vendor bill.
-      const fxIn = body.fx && typeof body.fx === "object" ? body.fx : {};
-      const fxRates = fxIn.rates && typeof fxIn.rates === "object" ? fxIn.rates : {};
-      const fxCosts = fxIn.costs && typeof fxIn.costs === "object" ? fxIn.costs : {};
-      const overridesOf = (id) => {
-        const o = { agent: pickAgent || undefined };
-        if (rates[id] !== undefined) {
-          const n = sp.money(rates[id]);
-          o.ratePkr = n == null ? 0 : n;
-          o.saleFx = sp.fxForPkr(fxRates[id], n);
-        }
-        if (costs[id] !== undefined) {
-          const c = costs[id] || {};
-          const v = vendors.get(sp.clip(c.vendorId, 80));
-          const n = sp.money(c.costPkr);
-          o.cost = v || n ? { vendorId: v ? v.id : "",
-            vendorName: v ? v.name : "", costPkr: n == null ? 0 : n,
-            billRef: sp.clip(c.billRef, 60),
-            fx: sp.fxForPkr(fxCosts[id], n) } : null;
-        }
-        return o;
-      };
-      const col = db.collection("postingRows");
-      const snaps = await Promise.all(ids.map((id) => col.doc(id).get()));
-      let already = 0;
-      const blocked = [];
-      const failed = [];
-      const groups = new Map();
-      for (const s of snaps) {
-        const stored = s.exists ? s.data() || {} : null;
-        if (!stored || !who.services.includes(stored.service)) continue;
-        if (stored.posting && stored.posting.invoice) {
-          already++;
-          continue;
-        }
-        const row = sp.withOverrides(stored, overridesOf(s.id));
-        const block = sp.postBlock(row);
-        if (block) {
-          // Named, never skipped in silence; the rest still post.
-          blocked.push({ id: s.id, line: row.line,
-            name: String((row.fields || {}).name || ""), reason: block });
-          continue;
-        }
-        const k = `${row.service}|${row.agentId}`;
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(s.id);
-      }
-      // A console from before it named them had a date in its box only
-      // when the sheet gave every ticked visa that one. When it sends
-      // another, or none, that is for all of them; the same one sent back
-      // is no change.
-      const changedOnAll = (k, field) => {
-        const own = new Set(snaps.map((s) =>
-          ((s.exists && s.data().fields) || {})[field] || ""));
-        return own.size === 1 && !own.has("") && !own.has(picked[k] || "");
-      };
-      const onEvery = over || (picked.departure || picked.return
-        ? [["departure", "travelDate"], ["return", "returnDate"]]
-          .filter((x) => changedOnAll(...x)).map(([k]) => k) : []);
-      const postings = [];
-      for (const [k, groupIds] of groups) {
-        const [service, agentId] = k.split("|");
-        const agent = agents.get(agentId);
-        if (!agent) {
-          for (const id of groupIds) {
-            blocked.push({ id, line: 0, name: "", reason:
-              "The allocated agent no longer exists. Choose the agent again." });
-          }
-          continue;
-        }
-        const s = sp.serviceOf(service);
-        const at = new Date().toISOString();
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const [number, ref] = await Promise.all([
-            nextInvoiceNumber(db),
-            nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
-          // eslint-disable-next-line no-await-in-loop
-          const result = await db.runTransaction(async (tx) => {
-            const fresh = [];
-            for (const id of groupIds) {
-              // eslint-disable-next-line no-await-in-loop
-              const snap = await tx.get(col.doc(id));
-              const stored = snap.exists ? snap.data() || {} : null;
-              if (!stored || (stored.posting && stored.posting.invoice)) continue;
-              const row = sp.withOverrides(stored, overridesOf(id));
-              if (row.agentId === agentId && !sp.postBlock(row)) {
-                fresh.push({ id, row });
-              }
-            }
-            if (!fresh.length) return null;
-            // The number must be free: no invoice and no sale entry
-            // may carry it. Nothing is ever written over.
-            const invRef = db.collection("invoices").doc(number);
-            const saleRef = db.collection("finTxns").doc(`sale_${number}`);
-            const [i1, s1, i2, s2] = [await tx.get(invRef),
-              await tx.get(saleRef),
-              await tx.get(db.collection("invoices")
-                .where("number", "==", number).limit(1)),
-              await tx.get(db.collection("finTxns")
-                .where("refNo", "==", number).limit(1))];
-            if (i1.exists || s1.exists || !i2.empty || !s2.empty) {
-              throw new Error(`invoice number ${number} is already used `
-                + "by another invoice. Nothing was posted. Press Post "
-                + "again to take the next number.");
-            }
-            const items = fresh.map(({ id, row }) =>
-              sp.invoiceItem(service, row, id, description));
-            const total = items.reduce((a, i) => a + i.unitPkr, 0);
-            tx.create(invRef, {
-              number, kind: "invoice", partyType: agent.b2c ? "b2c" : "b2b",
-              customerName: agent.name, agencyName: agent.company,
-              agentId: agent.b2c ? "" : agentId,
-              phone: agent.phone, email: agent.email, dept: s.dept,
-              serviceCategory: s.category, items, discountPkr: 0,
-              discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
-              status: "unpaid",
-              notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.${description ? ` ${description}` : ""}`,
-              // Counts for the sales agent the CEO linked to this agent.
-              terms: "", createdBy: String((agent || {}).salesAgent || "")
-                || who.email, createdAt: at, paidAt: null,
-              paymentMethod: null, relatedNumber: null, postingRef: ref,
-              // Whoever posted it sees it in their own invoice list.
-              postedBy: who.email });
-            // Keyed on the invoice's id (a posting's invoice id is its
-            // number), create-only.
-            tx.create(saleRef, {
-              voucher: "sale", date: at, debitAccountId: "ar",
-              creditAccountId: `sales_${s.dept}`, amountPkr: total,
-              partyId: agentId, dept: s.dept, invoiceId: number,
-              description: `Invoice ${number} — ${agent.name} (${ref})${description ? ` — ${description}` : ""}`,
-              refNo: number, createdBy: who.email, createdAt: at,
-              voided: false, approved: true, reconciled: false,
-              attachmentData: "", attachmentName: "" });
-            let costPkr = 0;
-            let costRows = 0;
-            const datesRefused = [];
-            for (const [n, { id, row }] of fresh.entries()) {
-              const dated = service === "visa" ? vt.sharedDates(row, picked,
-                onEvery, who, { at, today: vt.companyToday() }) : null;
-              if (dated && dated.error) {
-                datesRefused.push({ name: String(row.fields.name || ""),
-                  reason: dated.error });
-              }
-              const c = row.cost && row.cost.vendorId ? row.cost : null;
-              const bill = c ? `${number}-COST-${n + 1}` : "";
-              if (c) {
-                // The vendor's bill for this line.
-                tx.create(db.collection("finTxns").doc(bill), sp.costBill({
-                  invoice: number, n: n + 1, line: n + 1,
-                  title: items[n].title, dept: s.dept, cost: c,
-                  by: who.email, at }));
-                costPkr += c.costPkr;
-                costRows++;
-              }
-              tx.update(col.doc(id), {
-                agentId: row.agentId, agentName: row.agentName,
-                ...(row.allocatedAt ? {} : { allocatedBy: who.email,
-                  allocatedAt: at }),
-                fields: row.fields,
-                // In the travel record, as at every posting; a date the
-                // sheet gave follows, or it would come back from there.
-                ...(dated && !dated.error && dated.travel ? { travel: dated.travel,
-                  fields: { ...row.fields, ...Object.fromEntries(
-                    Object.entries(dated.fields)
-                      .filter(([field]) => row.fields[field])) } } : {}),
-                // Kept with the entry, not on this invoice alone; the
-                // Description is the posting's from here on.
-                pricedAt: sp.pricedAt(row),
-                ...(row.description ? { description: "" } : {}),
-                // Posted: a person has said that it is somebody else.
-                ...(row.linkCheck ? { linkCheck: null } : {}),
-                cost: c ? { ...c, bill } : null, postError: null,
-                posting: { ref, invoice: number, txn: `sale_${number}`,
-                  ...(description ? { description } : {}),
-                  amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
-                  by: who.email, byName: who.name, at } });
-            }
-            tx.set(db.collection("activity").doc(), { user: who.email,
-              action: `${s.label} rows posted to agent account`,
-              detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})${costRows ? `; ${costRows} vendor cost(s), PKR ${costPkr}` : ""}`,
-              at, module: "posting" });
-            return { ref, invoice: number, agent: agent.name, service,
-              rows: fresh.length, totalPkr: total, costPkr, costRows,
-              datesRefused };
-          });
-          if (result) postings.push(result);
-          else already += groupIds.length;
-        } catch (e) {
-          // Nothing of this group was written (one transaction). The
-          // rows stay unposted and say why.
-          const reason = `Posting failed: ${String((e && e.message) || e).slice(0, 160)}`;
-          for (const id of groupIds) {
-            failed.push({ id, reason });
-            // eslint-disable-next-line no-await-in-loop
-            await col.doc(id).update({ postError: { reason, at,
-              by: who.email } }).catch(() => {});
-          }
-        }
-      }
-      res.status(200).json({ ok: true, postings, already, blocked, failed });
+      res.status(200).json({ ok: true, ...out });
     } catch (e) {
       next(e);
     }
@@ -4397,7 +4178,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
    *    it was entered in. One that is paid, or dated in a closed month,
    *    is never voided here, and a line never gets a second cost.
    * What nobody changed stays as it is now: the Description written at
-   * posting, the currency of the cost, a travel date.
+   * posting, the currency of the cost, a travel date. A stay's price and
+   * cost may be charged per room, night or person (`pricing`,
+   * `cost.pricing`): the server works them out with the rooms, nights and
+   * guests as they are after this save. A rate of exchange that is not the
+   * day's needs a reason (`roeReason`) and leaves its record.
    * Moving accounts is refused once money has been received on the
    * invoice: that money came from the old account. A sale entry that
    * was voided is not brought back from here. Every correction is kept
@@ -4421,6 +4206,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const vt = require("../functions/visa-travel.js");
       // eslint-disable-next-line global-require
       const { totals } = require("../functions/invoice-ledger.js");
+      // eslint-disable-next-line global-require
+      const hp = require("../functions/hotel-pricing.js");
+      // eslint-disable-next-line global-require
+      const pp = require("../functions/posting-price.js");
       const body = req.body || {};
       const id = sp.clip(body.id, 40);
       const reason = sp.clip(body.reason, 300);
@@ -4432,6 +4221,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         ...await postingCustomers()].map((a) => [a.id, a]));
       const vendors = new Map((body.cost ? await postingVendors() : [])
         .map((v) => [v.id, v]));
+      const prices = await pp.contextOf(db, body, vendors);
       // eslint-disable-next-line global-require
       const books = await require("../functions/safeguards.js").readBooks(db);
       const no = (error, status = 400) => ({ error, status });
@@ -4465,17 +4255,37 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return no("Choose the agent or customer account from the list.");
         }
         const s = sp.serviceOf(row.service);
-        const typed = body.fields || {};
+        // Rupees sent beside the price of a stay are not read: the server
+        // works them out.
+        const typed = { ...(body.fields || {}),
+          ...(body.pricing ? { salePkr: "" } : {}) };
         const dates = row.service === "visa" ? vt.saveDates(row,
           { departure: sp.typedDate(typed.travelDate),
             return: sp.typedDate(typed.returnDate) },
           vt.seenOf(body, sp.typedDate), who,
           { at, today: vt.companyToday() }) : null;
-        const { fields, errors } = sp.cleanRow(row.service,
-          { ...(row.fields || {}), ...typed, ...(dates ? dates.fields : {}) });
-        if (errors.length) return no(errors.join(" "));
+        const cleaned = sp.cleanRow(row.service,
+          sp.typedOver(row, typed, dates ? dates.fields : {}));
+        if (cleaned.errors.length) return no(cleaned.errors.join(" "));
+        // A sheet's count that cannot be read is filled in later. This one
+        // stands on an invoice: it is not taken off it by a slip.
+        if (cleaned.notes.length) {
+          return no(cleaned.notes.map((n) => n.replace(
+            "not read; fill in later", "is not a whole number")).join(" "));
+        }
         if (dates && dates.error) return no(dates.error);
+        const price = pp.savedPrice(row, cleaned.fields, body, prices);
+        if (price.error) return no(price.error);
+        const { fields } = price;
+        const [waits] = hp.waitingFor(price.pricing, fields);
+        if (waits) return no(`${waits}. Nothing was saved.`);
         if (!(Number(fields.salePkr) > 0)) return no("Write the selling rate.");
+        // Another way to charge the same rupees is a change too. The price
+        // sent back as the entry has it is none.
+        const repriced = price.pricing
+          ? !hp.samePrice(sp.sellingPricing(row), price.pricing)
+          : !!hp.pricingFor(row);
+        const pricing = repriced || hp.pricingFor(row) ? price.pricing : null;
         const key = s.key(fields);
         if (key && key !== row.key) {
           const twin = sp.rowId(row.service, key);
@@ -4483,31 +4293,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
             return no("Another imported entry already has these details.");
           }
         }
-        // Vendor cost: absent keeps it, null takes it off. `costFx` is
-        // its price in another currency, null for a cost in rupees; an
-        // older console does not say. A cost sent back as it was is no
-        // change: it keeps the currency it was entered in, and its bill.
+        // Vendor cost: absent keeps it, null takes it off; one sent back as
+        // it was keeps the currency it was entered in, and its bill.
         const oldCost = row.cost && row.cost.vendorId ? row.cost : null;
-        let cost = oldCost;
-        if (body.cost === null) cost = null;
-        else if (body.cost !== undefined) {
-          const c = body.cost || {};
-          const vendorId = sp.clip(c.vendorId, 80);
-          const n = sp.money(c.costPkr) || 0;
-          const fx = body.costFx === undefined ? undefined
-            : sp.fxForPkr(body.costFx, n);
-          if (!sp.sameCost(oldCost, vendorId, n, fx)) {
-            const v = vendors.get(vendorId);
-            if ((n > 0) !== !!v) {
-              return no(v
-                ? "Write the vendor cost, or take the vendor off."
-                : "Choose the vendor for this cost, or clear the cost.");
-            }
-            cost = v ? { vendorId: v.id, vendorName: v.name, costPkr: n,
-              billRef: sp.clip(c.billRef, 60), fx: fx || null } : null;
-          }
-        }
-        const costChanged = cost !== oldCost;
+        const sent = pp.editedCost(row, fields, body.cost, body.costFx, prices);
+        if (sent.error) return no(sent.error);
+        let { cost } = sent;
+        const costChanged = sent.changed;
 
         // 2. The invoice it stands on, and the invoice's own sale entry.
         const inv = await read(invoices.doc(invoice));
@@ -4559,10 +4351,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // The correction writes the line anew for this one entry, so the
         // line must charge for this entry alone, and what it charges now
         // is never changed without a word.
+        // A stay posted by the night has a line of many units to itself.
         const [many, charged] = [sp.qtyOf(items[idx]), sp.lineTotal(items[idx])];
         const amountWas = Number(posted.amountPkr) || 0;
         const other = Math.abs(charged - amountWas) >= 0.005;
-        if (shared || (other && many !== 1)) {
+        if (shared || (other && many !== 1 && posted.qty == null)) {
           return no(`This entry's line on ${invoice} ("${items[idx].title}", ` +
             `${many !== 1 ? `${many} at ${sp.pkr(items[idx].unitPkr)}`
               : sp.pkr(charged)}) charges for more than this entry. Change ` +
@@ -4601,10 +4394,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         if (leaves && !costChanged && bill.standing) {
           // It goes along as it stands in the books: its amount may have
-          // been corrected on the voucher.
-          cost = { ...oldCost, costPkr: bill.amountPkr,
-            fx: sp.cleanFx({ currency: bill.entry.currency,
-              amount: bill.entry.amountFx, rate: bill.entry.fxRate }) };
+          // been corrected on the voucher. While that agrees with the entry,
+          // the entry knows best how it was priced.
+          const booked = sp.cleanFx({ currency: bill.entry.currency,
+            amount: bill.entry.amountFx, rate: bill.entry.fxRate });
+          const { fx: own } = oldCost;
+          if (bill.amountPkr !== Number(oldCost.costPkr) ||
+              (booked || {}).currency !== (own || {}).currency ||
+              (booked || {}).amount !== (own || {}).amount) {
+            cost = { ...oldCost, costPkr: bill.amountPkr, fx: booked,
+              ...(oldCost.pricing ? { pricing: null } : {}) };
+          }
         }
         // A bill Accounts took out does not come back with the line. A
         // cost that never had one gets it with this save.
@@ -4667,14 +4467,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
             ? dates.changed.includes(f.key)
             : String((row.fields || {})[f.key] ?? "") !==
               String(fields[f.key] ?? "")));
-        // Its price in another currency stays while it comes to the rate.
-        const pricedAt = sp.pricedAt({ ...row, fields }, items[idx]);
+        // Its price in another currency stays while it comes to the rate;
+        // posted before it was kept on the entry, the line still says it.
+        const pricedAt = price.pricedAt || (repriced || pricing ? null
+          : sp.pricedAt({ fields }, items[idx]));
         // A line nothing on it was changed of stays as it is written.
-        const line = !changed.length
+        const line = !changed.length && !repriced
           ? { ...items[idx], postingRowId: id }
           : sp.correctedLine(row.service,
-            { ...row, fields, pricedAt }, id, items[idx],
-            changed.map((f) => f.key));
+            { ...row, fields, pricedAt, pricing }, id, items[idx],
+            changed.map((f) => f.key), row);
         const amount = sp.lineTotal(line);
         const account = { partyType: agent.b2c ? "b2c" : "b2b",
           customerName: agent.name, agencyName: agent.company,
@@ -4733,11 +4535,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (raise) {
           tx.create(fin.doc(billRef), sp.costBill({ invoice: target,
             n: billNo, line: lineNo, title: line.title, dept: s.dept, cost,
+            pricing: sp.costPricing({ ...row, fields, cost }),
             by: who.email, at }));
         }
         // And the entry itself, with the correction in its history.
         const edit = { by: who.email, byName: who.name, at, reason,
           changed: [...changed.map((f) => f.label),
+            ...(repriced && !changed.some((f) => f.key === "salePkr")
+              ? ["Rate basis"] : []),
             ...(move ? ["Account"] : []),
             ...(costChanged ? ["Vendor cost"] : [])],
           from: { agentId: row.agentId || "", agentName: row.agentName || "",
@@ -4746,14 +4551,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
             amountPkr: amount } };
         tx.update(rows.doc(id), { fields, key: key || row.key || "",
           ...(dates && dates.travel ? { travel: dates.travel } : {}),
-          pricedAt, agentId: agent.id, agentName: agent.name,
+          pricedAt, ...(pricing || row.pricing ? { pricing } : {}),
+          ...(row.notes ? { notes: sp.notesLeft(row, fields, []) } : {}),
+          agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,
           cost: cost ? { ...cost, bill: raise ? billRef : billWas } : null,
           edits: [...(Array.isArray(row.edits) ? row.edits : []), edit],
           posting: { ...posted, invoice: target,
             ...(leaves ? { txn: `sale_${target}` } : {}),
             // Written anew, the line has the entry's own title again.
-            ...(changed.length && posted.lineTitle ? { lineTitle: "" } : {}),
+            ...((changed.length || repriced) && posted.lineTitle
+              ? { lineTitle: "" } : {}),
+            ...(row.service === "hotel" ? { qty: sp.qtyOf(line) } : {}),
             amountPkr: amount } });
         tx.set(db.collection("activity").doc(), { user: who.email,
           action: "Posted entry edited",
@@ -4772,7 +4581,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
           // The vendor bill this save raised, and the one it voided.
           bill: billRef, billPkr: raise ? cost.costPkr : 0,
           vendorName: raise ? cost.vendorName : "",
-          voidedBill: bill.standing ? bill.ref : "" };
+          voidedBill: bill.standing ? bill.ref : "",
+          rates: [...(price.changed ? [[target, pricedAt]] : []),
+            ...(sent.rateChanged && raise
+              ? [[`${target} vendor cost`, cost.fx]] : [])] };
       });
       // An invoice number is taken only for a line that leaves, and only
       // when nothing stands in its way: the number of a refused save
@@ -4783,7 +4595,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(out.status).json({ error: out.error });
         return;
       }
-      res.status(200).json({ ok: true, ...out });
+      // The entry is saved; what is left is the record of a rate of exchange
+      // that is not the day's, in the name of the invoice it now stands on.
+      const { rates, ...done } = out;
+      // eslint-disable-next-line global-require
+      const roe = require("../functions/posting-roe.js");
+      for (const [document, note] of rates.filter(([, note]) => note)) {
+        // eslint-disable-next-line no-await-in-loop
+        await roe.record(db, { currency: note.currency, roe: note.rate,
+          marks: [roe.marksOf(note)], day: prices.day, today: prices.today,
+          who, document }).catch((e) => log.error(
+          "record of a changed rate not written", { document,
+            error: String((e && e.message) || e).slice(0, 160) }));
+      }
+      res.status(200).json({ ok: true, ...done });
     } catch (e) {
       next(e);
     }
@@ -4848,7 +4673,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * off an invoice in Invoices & Receipts comes back Unposted here —
    * agent cleared, selling amount retained, vendor bill voided,
    * history written — ready to repost to the right account. A line
-   * whose amount changed syncs the row amount. Identity is never
+   * whose amount changed syncs the row amount, and the words of its
+   * old price are taken off it. Identity is never
    * guessed (functions/service-posting.js syncDecisions): an
    * uncertain row is left exactly as it is. The invoice and its sale
    * were already corrected by the edit; the one entry voided here is
@@ -4902,6 +4728,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const out = { unposted: [], amountSynced: [], manual: [], accounts: [],
         kept: 0 };
+      const items = inv && Array.isArray(inv.items) ? [...inv.items] : [];
+      let reworded = false;
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
         if (d.action === "manual") { out.manual.push(d.id); continue; }
@@ -4931,7 +4759,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
             `by ${who.name}.${paidNote}`;
           tx.update(db.collection("postingRows").doc(d.id), {
             fields: { ...(row.fields || {}), salePkr: d.amountPkr },
-            pricedAt: null,
+            // The old sum goes with the old amount.
+            pricedAt: null, ...(row.pricing ? { pricing: null } : {}),
             posting: { ...row.posting, amountPkr: d.amountPkr },
             edits: [...(Array.isArray(row.edits) ? row.edits : []),
               { by: who.email, byName: who.name, at, reason,
@@ -4940,6 +4769,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   invoice: number, amountPkr: wasAmount },
                 to: { agentId: row.agentId || "", agentName: wasAgent,
                   invoice: number, amountPkr: d.amountPkr } }] });
+          // The words of the old price, which Post wrote on its line, go
+          // too. Not on a line made in the invoice editor, nor on one that
+          // several entries share.
+          if (row.posting.via !== "invoice" &&
+              decisions.filter((x) => x.line === d.line).length === 1) {
+            const line = sp.atNewPrice(items[d.line], d.amountPkr);
+            reworded = reworded || JSON.stringify(line) !==
+              JSON.stringify(items[d.line]);
+            items[d.line] = line;
+          }
           out.amountSynced.push(d.id);
           continue;
         }
@@ -4956,6 +4795,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           action: "Posting row unposted by invoice sync" });
         out.unposted.push(d.id);
       }
+      if (reworded) tx.update(invRef, { items });
       return out;
     });
   };
@@ -5300,6 +5140,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           tx.update(ref, {
             posting: { ...row.posting, amountPkr, lineTitle: his.title },
             ...(follows ? { pricedAt: null,
+              ...(row.pricing ? { pricing: null } : {}),
               fields: { ...(row.fields || {}), salePkr: amountPkr } } : {}),
             edits: [...(Array.isArray(row.edits) ? row.edits : []),
               { by: who.email, byName: who.name, at, reason,
