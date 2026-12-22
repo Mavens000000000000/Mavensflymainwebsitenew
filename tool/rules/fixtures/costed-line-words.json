@@ -579,6 +579,111 @@
    "details": [],
    "clean": "Visa · Umrah visa, Saudi Arabia · 10 Jan 2027 · 1 child (per child)",
    "names": []
+  },
+  {
+   "about": "Bill travellers, the box filled from the Traveller Register",
+   "title": "Visa · Test Traveller Eight · Passport ZZ1000008 · Male · DOB 1990-02-03 · Pakistani · Passport expiry 2031-01-01",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Eight · Passport ZZ1000008 · Male · DOB 1990-02-03 · Pakistani · Passport expiry 2031-01-01"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Visa · Test Traveller Eight",
+   "names": [
+    "Test Traveller Eight"
+   ]
+  },
+  {
+   "about": "The same, and the register holds no gender",
+   "title": "Visa · Test Traveller Nine · Passport ZZ1000009 · Pakistani",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Nine · Passport ZZ1000009 · Pakistani"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "The same, the nationality written as a country",
+   "title": "Umrah visa · Test Traveller Nine · Passport ZZ1000009 · Female · United Kingdom",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Nine · Passport ZZ1000009 · Female · United Kingdom"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "The gender left in a title typed over, its facts gone",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001 · Male",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "The visa of the line said again behind a name stays in the title",
+   "title": "Visa · Umrah Visa · Saudi Arabia",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah Visa"
+    },
+    {
+     "l": "Country",
+     "v": "Saudi Arabia"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One · Passport ZZ1000001 · Umrah Visa · Male"
+    }
+   ],
+   "clean": "Visa · Umrah Visa · Saudi Arabia",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "A traveller whose name begins with Male",
+   "title": "Umrah visa · Male Khan · Passport ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Male Khan"
+    },
+    {
+     "l": "Passport no.",
+     "v": "ZZ1000001"
+    },
+    {
+     "l": "Gender",
+     "v": "Male"
+    }
+   ],
+   "clean": "Umrah visa · Male Khan",
+   "names": [
+    "Male Khan"
+   ]
   }
  ]
 }

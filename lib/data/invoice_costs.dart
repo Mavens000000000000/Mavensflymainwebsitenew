@@ -189,9 +189,10 @@ final _privateLabel = RegExp(
     r'passport|national|birth|expiry|gender|dob|cnic',
     caseSensitive: false);
 
-/// A part of a title that says what it is: "Passport ZZ1000001".
+/// A part of a title that says what it is: "Passport ZZ1000001", "Male".
 final _privatePart = RegExp(
-    r'^(passport|gender|dob|date of birth|nationality|cnic)\b',
+    r'^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b'
+    r'|(?:fe)?male$)',
     caseSensitive: false);
 
 /// A part that is nothing but a passport number.
@@ -219,10 +220,21 @@ final _ourRate = RegExp(r'\s*@\s*[A-Z]{3}\s*[\d,.]+(?:/night)?');
 /// [item]'s title without what a vendor must not read: no passport,
 /// birth date, nationality, gender or CNIC, and never our selling rate.
 String costedLineWords(InvoiceItem item) {
-  final private = {
-    for (final d in item.details)
-      if (_privateLabel.hasMatch(d.label)) d.value.trim().toLowerCase(),
-  };
+  Set<String> values(bool Function(String label) wanted) => {
+        for (final d in item.details)
+          if (wanted(d.label) && d.value.trim().isNotEmpty)
+            d.value.trim().toLowerCase(),
+      };
+  final private = values(_privateLabel.hasMatch);
+  final public = values(
+      (l) => !_privateLabel.hasMatch(l) && !_personLabel.hasMatch(l));
+  // "<name> · Passport X · Male · DOB ... · Pakistani", a row picked from the
+  // register, is the whole title of a billed traveller: what follows the
+  // name is private too, unless another fact of the line says the same.
+  final behind = {
+    for (final row in _personRows(item))
+      for (final part in row.split(' · ').skip(1)) part.trim().toLowerCase(),
+  }.difference(public);
   bool hidden(String part) {
     final p = part.trim().toLowerCase();
     return p.isEmpty ||
@@ -253,8 +265,10 @@ String costedLineWords(InvoiceItem item) {
     }
   }
   return [
-    for (final part in title.split(' · '))
-      if (!hidden(part))
+    // The first part is the service itself.
+    for (final (i, part) in title.split(' · ').indexed)
+      if (!hidden(part) &&
+          (i == 0 || !behind.contains(part.trim().toLowerCase())))
         closed(
             part,
             [
@@ -318,12 +332,16 @@ final _dateTail = RegExp(
     r'[a-z]*[\s,\-]*\d{2,4})\b.*$',
     caseSensitive: false);
 
-/// What was typed for each traveller of [item]: one row each (a transport
-/// line keeps all its passengers in one fact), up to the first dot.
-List<String> _typedNames(InvoiceItem item) => [
+/// What was typed or picked for each traveller of [item], a row for each (a
+/// transport line keeps all its passengers in one fact).
+List<String> _personRows(InvoiceItem item) => [
       for (final d in item.details)
-        if (_personLabel.hasMatch(d.label))
-          for (final row in d.value.split('\n')) row.split(' · ').first.trim(),
+        if (_personLabel.hasMatch(d.label)) ...d.value.split('\n'),
+    ];
+
+/// The part of each row that holds the name: up to the first dot.
+List<String> _typedNames(InvoiceItem item) => [
+      for (final row in _personRows(item)) row.split(' · ').first.trim(),
     ];
 
 /// The name in what was typed for a traveller; '' for a passport alone and

@@ -333,7 +333,7 @@ const billStatus = (t, allocated, reversed = false) =>
  * tool/rules/fixtures/costed-line-words.json: change the two together.
  */
 const PRIVATE_LABEL = /passport|national|birth|expiry|gender|dob|cnic/i;
-const PRIVATE_PART = /^(passport|gender|dob|date of birth|nationality|cnic)\b/i;
+const PRIVATE_PART = /^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b|(?:fe)?male$)/i;
 const PASSPORT_LIKE = /^[a-z]{1,3}\d{5,}$/i;
 // A passport typed inside a part: "Name - X", "Name (Passport no. X)". One
 // letter and five digits is a PNR.
@@ -342,7 +342,7 @@ const PASSPORT_INSIDE = /[\s,\-–—(]*(?:\bpassport\b(?:\s*(?:no|number))?[\s.
 // passport, nationality, expiry".
 const VISA_ENTRY = /^(Visa: [^,·]+), [a-z]{0,3}\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b/i;
 const OUR_RATE = /\s*@\s*[A-Z]{3}\s*[\d,.]+(?:\/night)?/g;
-const PERSON_LABEL = /traveller|passenger|pilgrim|guest/i;
+const PERSON_LABEL = /traveller|passenger|pilgrim|guest|^\s*name\s*$/i;
 // The number of a row in a pasted list: "1. Name", "2) Name".
 const ROW_NUMBER = /^\d{1,2}[.)]\s*/;
 // A passport typed after a name in any form: "Name - X", "Name (X)",
@@ -369,10 +369,13 @@ const factsBehind = (items, i) => {
   return [];
 };
 
-/** What was typed for each traveller: one row each, up to the first dot. */
-const typedNames = (item) => factsOf(item)
-  .filter(([l]) => PERSON_LABEL.test(l) || /^name$/i.test(l.trim()))
-  .flatMap(([, v]) => v.split("\n")).map((row) => row.split(" · ")[0].trim());
+/** What was typed or picked for each traveller, a row for each. */
+const personRows = (item) => factsOf(item)
+  .filter(([l]) => PERSON_LABEL.test(l)).flatMap(([, v]) => v.split("\n"));
+
+/** The part of each row that holds the name: up to the first dot. */
+const typedNames = (item) =>
+  personRows(item).map((row) => row.split(" · ")[0].trim());
 
 /** The name in what was typed for a traveller; "" for a passport alone and
  * for a count ("2", "4 adults"). */
@@ -385,13 +388,21 @@ const nameIn = (typed) => {
 
 /** The title of a sold line, without its private parts and our rate. */
 function costedWords(item) {
-  const known = new Set(factsOf(item).filter(([l]) => PRIVATE_LABEL.test(l))
+  const values = (wanted) => new Set(factsOf(item).filter(([l]) => wanted(l))
     .map(([, v]) => v.trim().toLowerCase()).filter(Boolean));
+  const known = values((l) => PRIVATE_LABEL.test(l));
+  const open = values((l) => !PRIVATE_LABEL.test(l) && !PERSON_LABEL.test(l));
+  // "Name · Passport X · Male · DOB ... · Pakistani", a row picked from the
+  // register, is the whole title of a billed traveller: what follows the
+  // name is private too, unless another fact of the line says the same.
+  const behind = new Set(personRows(item)
+    .flatMap((row) => row.split(" · ").slice(1))
+    .map((p) => p.trim().toLowerCase()).filter((p) => !open.has(p)));
   const secret = (part) => {
     const t = part.trim().toLowerCase();
     return !t || known.has(t) || PRIVATE_PART.test(t) || PASSPORT_LIKE.test(t);
   };
-  const open = (part) => {
+  const cutOut = (part) => {
     const cut = part.replace(PASSPORT_INSIDE, "");
     return cut === part ? part : cut.replace(/[\s:]+$/, "");
   };
@@ -409,9 +420,11 @@ function costedWords(item) {
       title = title.replaceAll(typed, () => name);
     }
   }
-  return title.split(" · ").filter((p) => !secret(p))
+  // The first part is the service itself.
+  return title.split(" · ")
+    .filter((p, i) => !secret(p) && !(i && behind.has(p.trim().toLowerCase())))
     .map((p) => closed(p, p.split(", ").filter((c) => !secret(c))
-      .map(open).filter(Boolean).join(", ")))
+      .map(cutOut).filter(Boolean).join(", ")))
     .filter(Boolean).join(" · ").trim();
 }
 

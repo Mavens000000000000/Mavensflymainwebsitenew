@@ -29,6 +29,7 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/pilgrims.dart';
 import 'package:mavensfly/data/pricing_basis.dart';
 import 'package:mavensfly/data/service_entry_types.dart';
+import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show showVoucherDetail, voucherDetailLines;
 import 'package:mavensfly/features/admin/admin_invoices.dart' as invoices;
@@ -448,6 +449,74 @@ void main() {
       ]) {
         expect(paper, isNot(contains(leak)), reason: leak);
       }
+    }
+  });
+
+  testWidgets('Bill travellers, its box filled from the Traveller Register: '
+      'the vendor reads the name alone', (t) async {
+    // "Pick from Traveller Register" writes each person's whole record on
+    // one row, and Bill travellers makes the row the title of his line.
+    const picked = [
+      TravellerDraft(
+          name: 'Test Traveller Eight',
+          passportNumber: 'ZZ1000008',
+          passportExpiry: '2031-01-01',
+          dateOfBirth: '1990-02-03',
+          nationality: 'Pakistani',
+          gender: 'Male'),
+      TravellerDraft(
+          name: 'Test Traveller Nine',
+          passportNumber: 'ZZ1000009',
+          nationality: 'Pakistani'),
+    ];
+    final booking = ConfirmedBooking(number: 'MF-BKG-1', components: [
+      BookingComponent(id: 'c1', kind: 'visa', fields: {
+        'visaType': 'Umrah',
+        'country': 'Saudi Arabia',
+        'travellers': [for (final p in picked) p.detailLine].join('\n'),
+      }),
+    ]);
+    t.view.physicalSize = const Size(1500, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    bookings.BillPick? billed;
+    await t.pumpWidget(ProviderScope(
+      child: MaterialApp(
+          home: Scaffold(
+              body: Builder(
+                  builder: (context) => TextButton(
+                      onPressed: () async => billed =
+                          await showDialog<bookings.BillPick>(
+                              context: context,
+                              builder: (_) => bookings.BillTravellersDialog(
+                                  booking: booking, invoice: null)),
+                      child: const Text('Bill'))))),
+    ));
+    await t.tap(find.text('Bill'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('bill-price')), '50050');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('bill-continue')));
+    await t.pumpAndSettle();
+    expect(billed!.lines.first.title, 'Visa · ${picked.first.detailLine}');
+    // The next screen is another page: nothing of this one stays.
+    await t.pumpWidget(const SizedBox());
+
+    final doc = _invoice('REG', billed!.lines);
+    final txns = await _costs(doc, persons: 1);
+    final papers = await _statement(t, [doc], txns);
+    final excel = _excel(papers);
+    expect(_service(excel['MF-INV-REG-COST-1']!),
+        'Visa — Test Traveller Eight');
+    expect(
+        _service(excel['MF-INV-REG-COST-2']!), 'Visa — Test Traveller Nine');
+    expect([for (final x in txns) costPassengerNames(x, [doc])],
+        ['Test Traveller Eight', 'Test Traveller Nine']);
+    for (final paper in [excel.values.join('\n'), ?_pdf(papers)]) {
+      for (final leak in ['ZZ100', 'Passport', 'Male', 'Pakistani', '1990']) {
+        expect(paper, isNot(contains(leak)), reason: leak);
+      }
+      expect(paper, contains('Test Traveller Nine'));
     }
   });
 

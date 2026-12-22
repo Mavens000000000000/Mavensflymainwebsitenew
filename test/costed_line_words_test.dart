@@ -50,7 +50,7 @@ String _statementLine(InvoiceItem item, [List<InvoiceItem> above = const []]) {
 
 void main() {
   test('the table has the lines of every writer', () {
-    expect(_cases.length, greaterThanOrEqualTo(29));
+    expect(_cases.length, greaterThanOrEqualTo(35));
   });
 
   for (final c in _cases) {
