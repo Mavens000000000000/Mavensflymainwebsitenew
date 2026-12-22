@@ -29,6 +29,8 @@ import 'package:mavensfly/features/admin/admin_finance.dart'
     show VouchersScreen, showVoucherDetail;
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
+import 'package:mavensfly/features/admin/widgets/fx_convert.dart'
+    show EntryDateButton;
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
 import 'support/mem_firestore_costs.dart';
@@ -306,6 +308,9 @@ void main() {
           : null;
       await _window(t, store);
       await _press(t, 'cost-line-edit-0');
+      t
+          .widget<EntryDateButton>(find.byKey(const ValueKey('cost-date')))
+          .onPicked(DateTime(2026, 12, 22));
       await _correct(t);
       expect(_error(t), '');
       expect(_entries(store), ['COST-1 waits', 'COST-1-REV waits', 'COST-2']);
