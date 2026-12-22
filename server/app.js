@@ -4512,6 +4512,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           agentId: agent.b2c ? "" : agent.id,
           phone: agent.phone, email: agent.email };
         const ref = posted.ref || "";
+        // The statement prints what stands after the second dash.
         const saleWords = (number) => `Invoice ${number} — ${agent.name} ` +
           `(${ref})${posted.description ? ` — ${posted.description}` : ""}`;
         const after = { ...inv, items: leaves

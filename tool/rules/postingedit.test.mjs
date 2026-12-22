@@ -8,6 +8,7 @@
  *
  * Every name, passport and address here is made up.
  */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { ACCOUNTS, SALES, VISA_DESK, postingWorld } from './posting-world.mjs';
 
@@ -425,6 +426,32 @@ console.log('\n6. another account');
   check('and the paid vendor bill stays where it is, untouched', !w.updates.some((u) => u.path.endsWith(bill))
     && w.fin(bill).invoiceId === w.invoice && w.row('one').cost.bill === bill);
   done(w, 'alone');
+}
+{
+  // The statement a customer or an agent receives prints what stands
+  // after the second " — " of a sale entry, and its own sentence when
+  // nothing does (_manualNarration).
+  const pdf = readFileSync(new URL('../../lib/core/utils/export/statement_pdf.dart', import.meta.url), 'utf8');
+  check('the statement reads the written words of a sale as this test does',
+    /startsWith\('Invoice '\)\) \{\s+final parts = first\.split\(' — '\);\s+return parts\.length >= 3 \? parts\.skip\(2\)\.join\(' — '\)\.trim\(\) : '';/.test(pdf));
+  const printed = (sale) => {
+    const parts = sale.description.split('\n')[0].trim().split(' — ');
+    return parts[0].startsWith('Invoice ') && parts.length >= 3 ? parts.slice(2).join(' — ').trim() : '';
+  };
+  for (const words of ['Hotel near Haram — 5 nights', '']) {
+    const w = await posting({ one: [45000, 0], two: [45000, 0] }, { description: words });
+    const said = [printed(w.sale())];
+    const answers = [await w.edit('one', { fields: { salePkr: '46000' } })];
+    said.push(printed(w.sale()));
+    answers.push(await w.edit('two', { agentId: 'AG2' }));
+    said.push(printed(w.sale()), printed(w.sale(w.row('two').posting.invoice)));
+    answers.push(await w.edit('one', { agentId: 'AG2' }));
+    said.push(printed(w.sale()));
+    check(words ? 'the statement prints the written words after a new rate, a line that left and an invoice that moved'
+      : 'where nothing was written it prints its own sentence, as before', answers.every((r) => r.status === 200)
+      && said.length === 5 && said.every((x) => x === words), JSON.stringify([answers.map((r) => r.status), said]));
+    done(w, `the statement's words${words ? '' : ', none'}`);
+  }
 }
 {
   const w = await posting({ one: [45000, 0], two: [45000, 0] });
