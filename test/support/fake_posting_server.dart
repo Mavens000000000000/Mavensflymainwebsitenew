@@ -382,6 +382,9 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
   /// The posting is done, and its answer never comes.
   bool loseAnswer = false;
 
+  /// The next posting is refused as a whole with this.
+  PostingFailure? breakPost;
+
   /// What the next save of an entry's details waits for, or breaks with.
   Completer<void>? holdSave;
   Object? breakSave;
@@ -924,6 +927,7 @@ class FakePostingServer implements PricedPostingApi, VisaTravelApi {
             ? '' : ' dates=$departure/$returnDate'}'
         '${datesOver.isEmpty ? '' : ' on every one: ${datesOver.join(' and ')}'}'
         '${description.isEmpty ? '' : ' description="$description"'}');
+    if (breakPost case final broken?) throw broken;
     // A row it no longer has (deleted meanwhile) is in none of its lists.
     ids = [for (final id in ids) if (rows.containsKey(id)) id];
     if (ids.isEmpty) return const PostingOutcome(postings: [], already: 0);

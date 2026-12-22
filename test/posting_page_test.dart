@@ -1014,6 +1014,69 @@ void main() {
     });
   });
 
+  group('the Post window', () {
+    FakePostingServer day() => FakePostingServer({
+          for (final i in [1, 2, 3])
+            '$i': visaRow('$i', 'Test Traveller $i', invoice: '',
+                dates: (_d, _r)),
+        });
+    Future<PostingFrame> open(WidgetTester t, FakePostingServer s) async {
+      final p = await PostingFrame.open(t, server: s);
+      await p.post();
+      return p;
+    }
+
+    testWidgets('stays open when the server refuses, with the ticks behind it, '
+        'and the page says what the next press posted', (t) async {
+      final s = day()..breakPost = const PostingFailure(
+          'The month December 2026 is closed.');
+      final p = await open(t, s);
+      await p.text('post-rate-1', '51000');
+      await p.tap('post-confirm');
+      expect(p.has('post-confirm'), isTrue);
+      expect(p.say('post-refused'),
+          startsWith('The month December 2026 is closed.'));
+      expect(p.box('post-rate-1'), '51000');
+      expect(p.say('posting-picked'), startsWith('3 ticked'));
+      s.breakPost = null;
+      final read = s.boards;
+      await p.tap('post-confirm');
+      expect(p.has('post-confirm'), isFalse);
+      expect(p.said, startsWith('Posted: 3 to Test Agent One on MF-INV-'));
+      expect(p.say('posting-picked'), startsWith('0 ticked'));
+      expect(p.say('posting-step-title'), 'Step 5 · Posted');
+      expect(s.boards, greaterThan(read));
+    });
+
+    testWidgets('closed without posting: the ticks stay and nothing is read '
+        'again', (t) async {
+      final p = await open(t, day());
+      final read = p.server.boards;
+      await p.tap('post-cancel');
+      expect(p.has('post-confirm'), isFalse);
+      expect(p.say('posting-picked'), startsWith('3 ticked'));
+      expect((p.server.boards, p.said), (read, ''));
+    });
+
+    testWidgets('rows that somebody deleted meanwhile are not called posted',
+        (t) async {
+      final p = await open(t, day());
+      p.server.rows.remove('3');
+      await p.tap('post-confirm');
+      expect(p.said, allOf(
+          startsWith('Posted: 2 to Test Agent One on '),
+          endsWith('1 row is no longer in the Posting Center: nothing was '
+              'posted for it.')));
+      await t.pumpWidget(const SizedBox());
+      final q = await open(t, day());
+      q.server.rows.clear();
+      await q.tap('post-confirm');
+      expect(q.said, 'Nothing was posted: these rows are no longer in the '
+          'Posting Center.');
+      expect(q.say('posting-step-title'), 'Unposted entries');
+    });
+  });
+
   test('what an answer that is no yes means', () {
     PostingFailure of(int status, Map<String, dynamic> answer,
             {bool wrote = false}) =>

@@ -839,49 +839,69 @@ class _State extends ConsumerState<ServicePostingScreen>
   }
 
   Future<void> _post() async {
-    if (_board?.canPost != true || _waits()) return;
-    final rows = [
-      for (final r in _pickedRows)
-        if (!r.posted) r,
-    ];
+    final board = _board;
+    if (board?.canPost != true || _waits()) return;
+    final rows = _pickedRows;
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    // Agent, rates and vendor costs are entered and checked here.
-    final ask = await showDialog<PostingRequest>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => PostToAccountDialog(
-            board: _board!,
-            rows: rows,
-            line: _board!.columns.line,
-            correct: _board!.canImport ? _corrected : null,
-            showProfit: ref.read(profitVisibleProvider)));
-    if (ask == null || !mounted) return;
-    final r = await _run(() => ask.postTo(_api));
-    if (r == null || !mounted) return;
-    final held = rows.length - ask.ids.length + r.blocked.length;
-    _say([
-      if (r.postings.isNotEmpty)
+    // Agent, rates and vendor costs are entered and checked in the window.
+    // It sends them itself and stays open until they are answered, so a
+    // refusal loses nothing that was typed.
+    final r = await showPostWindow(context,
+        board: board!,
+        rows: rows,
+        send: (ask) => ask.postTo(_api),
+        refresh: _refresh,
+        line: board.columns.line,
+        correct: board.canImport ? _corrected : null,
+        showProfit: ref.read(profitVisibleProvider));
+    if (!mounted) return;
+    if (r.done case final done?) {
+      final posted = done.postings.fold<int>(0, (n, p) => n + p.rows);
+      _say(_postedWords(done, posted: posted, held: r.held, gone: r.gone));
+      setState(() {
+        _picked.clear();
+        // Stay on what is still unposted; show the posted when none is.
+        if (r.held == 0 && posted + done.already > 0) _view = 'posted';
+      });
+    }
+    if (r.tried) await _load(quiet: true);
+  }
+
+  /// What a posting did: [posted] rows are on an account now, [held] are
+  /// still unposted, those that failed among them, and [gone] are not in
+  /// the Posting Center any more: somebody deleted them meanwhile.
+  static String _postedWords(PostingOutcome done,
+      {required int posted, required int held, required int gone}) {
+    String rows(int n) => '$n row${n == 1 ? '' : 's'}';
+    final back = held - done.failed.length;
+    final nothing = done.postings.isEmpty && held == 0;
+    return [
+      if (done.postings.isNotEmpty)
         'Posted: ${[
-          for (final p in r.postings)
+          for (final p in done.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
-      for (final p in r.postings)
+      for (final p in done.postings)
         for (final x in p.datesRefused)
           'Travel dates not saved for ${x.name}: ${x.reason}',
-      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
-        'Nothing new was posted: these rows were already posted.',
-      if (held > 0)
-        '$held held back and still unposted'
-            '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
-      if (r.failed.isNotEmpty)
-        '${r.failed.length} failed and stay unposted: ${r.failed.first}',
-    ].join(' '));
-    setState(() {
-      _picked.clear();
-      // Stay on what is still unposted; show the posted when none is.
-      if (held == 0 && r.failed.isEmpty) _view = 'posted';
-    });
-    await _load(quiet: true);
+      if (nothing && done.already == 0)
+        'Nothing was posted: these rows are no longer in the Posting Center.'
+      else ...[
+        if (nothing && gone > 0)
+          'Nothing new was posted: ${done.already} of these rows '
+              '${done.already == 1 ? 'was' : 'were'} already posted.'
+        else if (nothing)
+          'Nothing new was posted: these rows were already posted.',
+        if (gone > 0)
+          '${rows(gone)} ${gone == 1 ? 'is' : 'are'} no longer in the Posting '
+              'Center: nothing was posted for ${gone == 1 ? 'it' : 'them'}.',
+      ],
+      if (back > 0)
+        '$back held back and still unposted${done.blocked.isEmpty ? '' : ' ('
+            '${done.blocked.first.name}: ${done.blocked.first.reason})'}.',
+      if (done.failed.isNotEmpty)
+        '${done.failed.length} failed and stay unposted: ${done.failed.first}',
+    ].join(' ');
   }
 
   Future<void> _reverse(PostingRow row) async {
