@@ -129,11 +129,12 @@ class _AccountSearchState extends State<_AccountSearch> with PickerCard {
       a.name: widget.accounts.where((x) => x.name == a.name).length,
   };
 
-  String get _typed => query.text.trim().toLowerCase();
+  List<String> get _words =>
+      [for (final w in typed.split(RegExp(r'\s+'))) if (w.isNotEmpty) w];
 
   /// What matches, in ledger order; a null entry is the "all" choice.
   List<FinAccount?> get _shown {
-    final words = _typed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final words = _words;
     final hits = [
       for (final n in _tree)
         if ((_type == null || _type == n.account.type) &&
@@ -153,26 +154,45 @@ class _AccountSearchState extends State<_AccountSearch> with PickerCard {
   @override
   double fullRow(TextScaler scale) => 12 + scale.scale(36);
 
-  /// The account whose name was typed in full, else the first match, or
-  /// with nothing typed the account already chosen. No account chosen, no
-  /// row: Enter never takes one nobody asked for.
+  /// The account whose name or code was typed in full; two of one name
+  /// are for a person to tell apart. Else the first with these words in
+  /// its name: "bank" is the Bank Account, not the first account under
+  /// Cash & Bank. Else the first match, or with nothing typed the account
+  /// already chosen. No account chosen, no row: Enter never takes one
+  /// nobody asked for.
   @override
-  int first() {
+  PickerMark first() {
     final shown = _shown;
-    if (_typed.isEmpty) {
-      return shown.indexWhere((a) => (a?.id ?? '') == widget.selected);
+    if (typed.isEmpty) {
+      return (
+        row: shown.indexWhere((a) => (a?.id ?? '') == widget.selected),
+        sure: false
+      );
     }
-    final named =
-        shown.indexWhere((a) => a?.name.trim().toLowerCase() == _typed);
-    return named < 0 ? 0 : named;
+    for (final said in <String Function(FinAccount)>[(a) => a.name, (a) => a.id]) {
+      final same = [
+        for (final (n, a) in shown.indexed)
+          if (a != null && said(a).trim().toLowerCase() == typed) n,
+      ];
+      if (same.length > 1) return (row: -1, sure: false);
+      if (same.length == 1) return (row: same.single, sure: true);
+    }
+    final named = shown.indexWhere((a) =>
+        a != null && _words.every(a.name.toLowerCase().contains));
+    return (
+      row: named < 0 && shown.isNotEmpty ? 0 : named,
+      sure: shown.length == 1
+    );
   }
+
+  @override
+  int get rows => _shown.length;
 
   @override
   void take(int n) {
     final id = _shown[n]?.id ?? '';
     // Nothing typed, nothing moved: nothing was chosen anew.
-    Navigator.pop(
-        context, _typed.isEmpty && id == widget.selected ? null : id);
+    Navigator.pop(context, typed.isEmpty && id == widget.selected ? null : id);
   }
 
   void _only(AccountType? t) {
@@ -341,7 +361,6 @@ class _AccountSearchState extends State<_AccountSearch> with PickerCard {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    if (at >= shown.length) at = shown.length - 1;
     _heading = 16 + MediaQuery.textScalerOf(context).scale(16);
     return card(
       title: 'Choose an account',
@@ -350,12 +369,11 @@ class _AccountSearchState extends State<_AccountSearch> with PickerCard {
       searchHint: 'Type an account name or code',
       accounts: widget.accounts.length,
       found: shown.where((a) => a != null).length,
-      rows: shown.length,
       builder: (_, n) => _account(shown, n),
       kinds: _chips,
       kindsButton: _menu,
       none: Text(
-          _typed.isEmpty
+          typed.isEmpty
               ? 'There is no account of this kind.'
               : 'No account matches "${query.text.trim()}"'
                   '${_type == null ? '' : ' under ${_plural[_type]}'}.',

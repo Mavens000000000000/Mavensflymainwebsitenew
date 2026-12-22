@@ -43,6 +43,20 @@ class PickOption {
       .join(' ');
 }
 
+final _codeIn = RegExp(r'(^|\W)[A-Z]{2}-\d');
+final _phoneIn = RegExp(r'\d([ ()+.-]*\d){6}');
+
+/// What to type to find one of [options]. A code or a phone is promised
+/// only in a list that has them: typed anywhere else it finds nothing,
+/// and the next thing on offer is to open the account a second time.
+String pickerSearchHint(List<PickOption> options) {
+  final code = options.any((o) =>
+      o.code.isNotEmpty || _codeIn.hasMatch('${o.subtitle} ${o.tag}'));
+  final phone =
+      options.any((o) => _phoneIn.hasMatch('${o.subtitle} · ${o.search}'));
+  return 'Type a name${code ? phone ? ', code or phone' : ' or code' : phone ? ' or phone' : ''}';
+}
+
 /// The field: shows the chosen account, opens the big popup on a tap.
 class SearchPickerField extends StatelessWidget {
   const SearchPickerField(
@@ -52,7 +66,7 @@ class SearchPickerField extends StatelessWidget {
       required this.onChanged,
       required this.label,
       this.hint = 'Search and choose',
-      this.searchHint = 'Type a name, code or phone',
+      this.searchHint = '',
       this.noneLabel,
       this.addLabel,
       this.errorText,
@@ -64,6 +78,9 @@ class SearchPickerField extends StatelessWidget {
 
   /// Null disables the field.
   final ValueChanged<String>? onChanged;
+
+  /// [searchHint] is what the search asks for; '' for what the list can
+  /// be searched by.
   final String label, hint, searchHint;
 
   /// When set, the list offers this first; choosing it gives ''.
@@ -133,13 +150,15 @@ class SearchPickerField extends StatelessWidget {
 /// none choice, [kPickerAddNew] for add-new, or null when closed
 /// without choosing.
 ///
-/// [initialQuery] is searched for at once, [onTyped] hears every change
-/// of the search, and [missing] is said when nothing matches.
+/// [initialQuery] is searched for at once — nobody typed it here, so it
+/// marks an account only by its whole name or code — [onTyped] hears
+/// every change of the search, and [missing] is said when nothing
+/// matches.
 Future<String?> showSearchPicker(BuildContext context,
         {required List<PickOption> options,
         String selected = '',
         String title = 'Choose an account',
-        String searchHint = 'Type a name, code or phone',
+        String searchHint = '',
         String? noneLabel,
         String? addLabel,
         String initialQuery = '',
@@ -154,7 +173,8 @@ Future<String?> showSearchPicker(BuildContext context,
             title: title,
             noneLabel: noneLabel,
             addLabel: addLabel,
-            searchHint: searchHint,
+            searchHint:
+                searchHint.isEmpty ? pickerSearchHint(options) : searchHint,
             initialQuery: initialQuery,
             onTyped: onTyped,
             missing: missing,
@@ -189,32 +209,46 @@ class _SearchState extends State<_Search> with PickerCard {
   @override
   double fullRow(TextScaler scale) => 16 + scale.scale(44);
 
-  /// The first match, or with nothing typed the account already chosen.
-  /// No account chosen, no row: Enter never takes one nobody asked for.
+  /// Something was typed here: what the search came with is a name out of
+  /// the form, and asks for no account by itself.
+  bool _searched = false;
+
+  /// The account whose name, code or telephone was typed in full; two
+  /// that share it are for a person to tell apart. Else the first match,
+  /// or with nothing typed the account already chosen. No account chosen,
+  /// no row: Enter never takes one nobody asked for.
   @override
-  int first() {
-    if (_typed.isNotEmpty) return 0;
-    if (widget.selected.isEmpty) return -1;
-    final n = widget.options.indexWhere((o) => o.id == widget.selected);
-    if (n < 0) return -1;
-    return n +
-        (widget.addLabel != null ? 1 : 0) +
-        (widget.noneLabel != null ? 1 : 0);
+  PickerMark first() {
+    final n = rows - _found.accounts;
+    if (typed.isEmpty) {
+      return (row: _found.chosen ? n : -1, sure: false);
+    }
+    if (_found.exact > 0) {
+      final one = _found.exact == 1;
+      return (row: one ? n : -1, sure: one);
+    }
+    // "Add new…" is all there is: nobody asked for that either.
+    if (!_searched || _found.accounts == 0) return (row: -1, sure: false);
+    return (row: n, sure: _found.accounts == 1);
   }
 
   @override
+  int get rows => _found.rows.length;
+
+  @override
   void searched() {
+    _searched = true;
+    _found = _find();
     widget.onTyped?.call(query.text);
     super.searched();
   }
 
   @override
   void take(int n) {
-    final id = _shown[n].id;
+    final id = _found.rows[n].id;
     // Nothing typed, nothing moved: nothing was chosen anew, and a form
     // that fills itself from its account must not do so again.
-    Navigator.pop(
-        context, _typed.isEmpty && id == widget.selected ? null : id);
+    Navigator.pop(context, typed.isEmpty && id == widget.selected ? null : id);
   }
 
   /// Search text of every option, worked out once: a list of
@@ -230,29 +264,22 @@ class _SearchState extends State<_Search> with PickerCard {
   static String _bare(String code) =>
       code.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-  /// What is typed, as an English keyboard would have written it: the
-  /// digits and dashes of others too, and without the unseen marks that
-  /// come along with a number copied out of a chat.
-  String get _typed => query.text
-      .toLowerCase()
-      .replaceAll(
-          RegExp('[\u200b-\u200f\u202a-\u202e\u2060-\u2069]'), '')
-      .replaceAll(RegExp('[\u2010-\u2015\u2212]'), '-')
-      .replaceAllMapped(RegExp('[\u0660-\u0669\u06f0-\u06f9]'),
-          (m) => '${m[0]!.codeUnitAt(0) & 15}')
-      .trim();
+  /// What the list shows: first what is no account ("Add new…", the
+  /// "none" choice), then the accounts, [exact] of them by the very name,
+  /// code or telephone typed, or the [chosen] one before the others.
+  late var _found = _find();
 
-  List<PickOption> get _shown {
-    final typed = _typed;
+  ({List<PickOption> rows, int accounts, int exact, bool chosen}) _find() {
+    final t = typed;
     // A code and a name copied together have a dot between them.
     final words =
-        typed.split(RegExp(r'[\s·]+')).where((w) => w.isNotEmpty).toList();
+        t.split(RegExp(r'[\s·]+')).where((w) => w.isNotEmpty).toList();
     // Only a number is looked for among the telephones: a code (CU-0001)
     // names one account, not every account with 0001 in it.
     String number(String t) =>
         _number.hasMatch(t) ? t.replaceAll(RegExp(r'[^0-9]'), '') : '';
     // A whole telephone is found with 0300 or with +92 300.
-    var phone = number(typed);
+    var phone = number(t);
     if (phone.length > 10) phone = phone.substring(phone.length - 10);
     bool hit(int i) =>
         phone.length >= 7 && _digits[i].contains(phone) ||
@@ -262,32 +289,40 @@ class _SearchState extends State<_Search> with PickerCard {
           return d.length >= 4 && _digits[i].contains(d);
         });
     // The account whose code or name was typed in full stands first,
-    // however the code was written (cu-0001, CU 0001), then those whose
-    // code has the number.
-    final code = _bare(typed);
+    // however the code was written (cu-0001, CU 0001), then those with
+    // that number in their code or as their telephone. With nothing typed
+    // it is the chosen one.
+    final code = _bare(t);
+    bool numbered(int i) =>
+        code.isNotEmpty &&
+            _codes[i].replaceFirst(RegExp('^[a-z]+'), '') == code ||
+        phone.length == 10 &&
+            _digits[i].split(' ').any((d) => d.endsWith(phone));
     final hits = <PickOption>[], named = <PickOption>[], same = <PickOption>[];
     for (var i = 0; i < widget.options.length; i++) {
-      final c = _codes[i];
-      if (c.isNotEmpty && c == code || _names[i] == typed) {
-        named.add(widget.options[i]);
+      final o = widget.options[i];
+      if (t.isEmpty) {
+        (o.id == widget.selected ? named : hits).add(o);
+      } else if (code.isNotEmpty && _codes[i] == code || _names[i] == t) {
+        named.add(o);
       } else if (hit(i)) {
-        (c.isNotEmpty && c.replaceFirst(RegExp('^[a-z]+'), '') == code
-                ? same
-                : hits)
-            .add(widget.options[i]);
+        (numbered(i) ? same : hits).add(o);
       }
     }
-    hits
-      ..insertAll(0, same)
-      ..insertAll(0, named);
-    return [
-      // Also when nothing matches: that is when a new one is needed.
-      if (widget.addLabel != null && (words.isEmpty || hits.isEmpty))
-        PickOption(kPickerAddNew, widget.addLabel!),
-      if (widget.noneLabel != null && words.isEmpty)
-        PickOption('', widget.noneLabel!),
-      ...hits,
-    ];
+    final accounts = [...named, ...same, ...hits];
+    return (
+      rows: [
+        // Also when nothing matches: that is when a new one is needed.
+        if (widget.addLabel != null && (t.isEmpty || accounts.isEmpty))
+          PickOption(kPickerAddNew, widget.addLabel!),
+        if (widget.noneLabel != null && t.isEmpty)
+          PickOption('', widget.noneLabel!),
+        ...accounts,
+      ],
+      accounts: accounts.length,
+      exact: t.isEmpty ? 0 : named.length + same.length,
+      chosen: t.isEmpty && named.isNotEmpty,
+    );
   }
 
   String _initials(String title) {
@@ -374,22 +409,19 @@ class _SearchState extends State<_Search> with PickerCard {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _shown;
-    if (at >= shown.length) at = shown.length - 1;
+    final shown = _found.rows;
     return card(
       title: widget.title,
       icon: widget.icon,
       searchKey: const ValueKey('picker-search'),
       searchHint: widget.searchHint,
       accounts: widget.options.length,
-      found: shown
-          .where((o) => o.id.isNotEmpty && o.id != kPickerAddNew)
-          .length,
-      rows: shown.length,
+      found: _found.accounts,
       builder: (_, n) => _account(n, shown[n]),
       none: Text(
-          _typed.isEmpty
-              ? 'No accounts to show yet.'
+          typed.isEmpty
+              ? 'No accounts here yet. If they are still loading, close '
+                  'this and open it again.'
               : 'Nothing matches "${query.text.trim()}".'
                   '${widget.missing.isEmpty ? '' : ' ${widget.missing}'}',
           key: const ValueKey('picker-none'),

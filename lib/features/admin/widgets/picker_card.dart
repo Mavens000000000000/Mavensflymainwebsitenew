@@ -66,6 +66,10 @@ enum PickerRoom {
           : tall;
 }
 
+/// The row a popup marks by itself, -1 for none, and whether it is
+/// [sure]: no other account can be meant by what is in the search.
+typedef PickerMark = ({int row, bool sure});
+
 /// What the two popups share: the search, the marked row, the card.
 mixin PickerCard<T extends StatefulWidget> on State<T> {
   TextEditingController get query;
@@ -78,7 +82,11 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
   final _box = GlobalKey(), _list = GlobalKey();
 
   /// The marked row, which Enter takes; -1 for none.
-  late int at = first();
+  late int at = _mark.row;
+  late PickerMark _mark = first();
+
+  /// The mark was moved with Up and Down.
+  bool _moved = false;
 
   PickerRoom room = PickerRoom.tall;
 
@@ -94,7 +102,10 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
   double fullRow(TextScaler scale);
 
   /// The row to mark when the card opens and after every letter.
-  int first();
+  PickerMark first();
+
+  /// How many rows are in the list for what is in the search now.
+  int get rows;
 
   /// Enter, or Done on a phone, on row [n].
   void take(int n);
@@ -117,9 +128,33 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 
+  static final _unseen =
+      RegExp('[\u200b-\u200f\u202a-\u202e\u2060-\u2069]');
+  static final _dash = RegExp('[\u2010-\u2015\u2212]');
+  static final _digit = RegExp('[\u0660-\u0669\u06f0-\u06f9]');
+  static final _says = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+  /// What is in the search, as an English keyboard would have written it:
+  /// the digits and dashes of others too, and without the unseen marks
+  /// that come along with a number copied out of a chat. '' while it
+  /// holds no letter and no digit: a dash alone asks for nothing.
+  String get typed {
+    final text = query.text
+        .toLowerCase()
+        .replaceAll(_unseen, '')
+        .replaceAll(_dash, '-')
+        .replaceAllMapped(_digit, (m) => '${m[0]!.codeUnitAt(0) & 15}')
+        .trim();
+    return _says.hasMatch(text) ? text : '';
+  }
+
   /// The list changed: another row is marked, and it is in sight.
   void searched() {
-    setState(() => at = first());
+    setState(() {
+      _mark = first();
+      at = _mark.row;
+      _moved = false;
+    });
     _showSoon();
   }
 
@@ -137,11 +172,16 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
     return y;
   }
 
-  /// Brings the marked row to the middle of the list.
+  /// Brings the marked row to the middle of the list. One of the first
+  /// three moves the list no further than it must: what stands over it,
+  /// "All accounts" or "Add new…", stays in sight.
   void _show({bool glide = false}) {
     if (!mounted || !scroll.hasClients) return;
     _follow = true;
-    final to = (_middle - scroll.position.viewportDimension / 2)
+    final high = scroll.position.viewportDimension;
+    final to = (at < 3 && !glide
+            ? _middle + rowHeight / 2 - high
+            : _middle - high / 2)
         .clamp(0.0, scroll.position.maxScrollExtent);
     if (glide) {
       scroll.animateTo(to,
@@ -165,14 +205,20 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
     return false;
   }
 
-  void _move(int by, int rows) {
+  void _move(int by) {
     if (rows == 0) return;
-    setState(() => at = (at + by).clamp(0, rows - 1));
+    setState(() {
+      at = (at + by).clamp(0, rows - 1);
+      _moved = true;
+    });
     _show(glide: true);
   }
 
-  void _enter(int rows) {
-    if (at >= 0 && at < rows) {
+  void _enter() {
+    // On a phone Done is the way to put the keyboard away. It takes an
+    // account only when no other can be meant.
+    final phone = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (at >= 0 && at < rows && (!phone || _mark.sure || _moved)) {
       final y = _middle - scroll.offset;
       if (y >= 0 && y <= scroll.position.viewportDimension) return take(at);
       // The list was moved on by hand, and Done was meant for the
@@ -181,7 +227,7 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
     }
     // No row, no choice. On a computer the cursor stays in the search;
     // on a phone Done has put the keyboard away.
-    if (MediaQuery.viewInsetsOf(context).bottom == 0) focus.requestFocus();
+    if (!phone) focus.requestFocus();
   }
 
   /// One row of the list. It is marked by the keys, or by a mouse that
@@ -196,14 +242,17 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
           onHover: (e) {
             if (e.delta != Offset.zero && at != n) setState(() => at = n);
           },
-          child: InkWell(key: key, onTap: onTap, child: child),
+          // The Tab key does not go through the rows: Enter would take
+          // the one it lit up, and another one is marked.
+          child: InkWell(
+              key: key, onTap: onTap, canRequestFocus: false, child: child),
         ),
       );
 
-  /// The card. [rows] are in the list now, [found] of them accounts, of
-  /// [accounts] in all. [kinds] narrows the list: chips under the search,
-  /// or [kindsButton] beside it where the screen is low. [none] is said
-  /// in the place of an empty list.
+  /// The card. [found] of its rows are accounts, of [accounts] in all.
+  /// [kinds] narrows the list: chips under the search, or [kindsButton]
+  /// beside it where the screen is low. [none] is said when no account is
+  /// in the list, over whatever else there is ("Add new…").
   Widget card({
     required String title,
     required IconData icon,
@@ -211,7 +260,6 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
     required String searchHint,
     required int accounts,
     required int found,
-    required int rows,
     required IndexedWidgetBuilder builder,
     required Widget none,
     Widget? kinds,
@@ -219,7 +267,7 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
   }) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final scale = MediaQuery.textScalerOf(context);
-    final typed = query.text.trim().isNotEmpty;
+    final searching = query.text.trim().isNotEmpty;
     // "Type a name, code or phone": the head says the same.
     final by = searchHint.replaceFirst(RegExp('^Type an? '), '');
     final all = '$accounts account${accounts == 1 ? '' : 's'}';
@@ -242,9 +290,12 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
           controller: query,
           focusNode: focus,
           autofocus: true,
+          // A phone must not turn a name or a code into a word it knows.
+          autocorrect: false,
+          enableSuggestions: false,
           textInputAction: TextInputAction.done,
           onChanged: (_) => searched(),
-          onSubmitted: (_) => _enter(rows),
+          onSubmitted: (_) => _enter(),
           decoration: InputDecoration(
             hintText: searchHint,
             hintMaxLines: 1,
@@ -328,7 +379,7 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
                   TextSpan(style: name, children: [
                     TextSpan(text: title),
                     TextSpan(
-                        text: typed ? '  $found found' : '  $all',
+                        text: searching ? '  $found found' : '  $all',
                         style: TextStyle(
                             color: cc.ink200,
                             fontSize: 12,
@@ -367,9 +418,9 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
           child: CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                  _move(1, rows),
+                  _move(1),
               const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                  _move(-1, rows),
+                  _move(-1),
             },
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               head,
@@ -391,25 +442,39 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
               Divider(height: 1, color: cc.line),
               Flexible(
                 key: _list,
-                child: rows == 0
-                    ? Padding(
-                        padding: const EdgeInsets.all(AppSpace.md), child: none)
-                    : NotificationListener<ScrollMetricsNotification>(
-                        onNotification: _resized,
-                        child: NotificationListener<UserScrollNotification>(
-                          onNotification: _scrolled,
-                          child: ListView.builder(
-                              controller: scroll,
-                              shrinkWrap: true,
-                              padding: EdgeInsets.zero,
-                              itemExtent: heading == null ? rowHeight : null,
-                              itemExtentBuilder: heading == null
-                                  ? null
-                                  : (n, _) => rowHeight + heading(n),
-                              itemCount: rows,
-                              itemBuilder: builder),
+                child: _NotAtOnce(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (found == 0)
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: rows == 0
+                              ? const EdgeInsets.all(AppSpace.md)
+                              : EdgeInsets.fromLTRB(
+                                  16, flat ? 8 : 14, 16, flat ? 6 : 10),
+                          child: SizedBox(width: double.infinity, child: none),
                         ),
                       ),
+                    if (rows > 0)
+                      Flexible(
+                        child: NotificationListener<ScrollMetricsNotification>(
+                          onNotification: _resized,
+                          child: NotificationListener<UserScrollNotification>(
+                            onNotification: _scrolled,
+                            child: ListView.builder(
+                                controller: scroll,
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                itemExtent: heading == null ? rowHeight : null,
+                                itemExtentBuilder: heading == null
+                                    ? null
+                                    : (n, _) => rowHeight + heading(n),
+                                itemCount: rows,
+                                itemBuilder: builder),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
               ),
               if (tall) ...[
                 Divider(height: 1, color: cc.line),
@@ -437,4 +502,44 @@ mixin PickerCard<T extends StatefulWidget> on State<T> {
       );
     });
   }
+}
+
+/// Lets no tap through for a moment after the popup has opened: the
+/// second click of a double click on the box lies on a row by then, and
+/// nobody has chosen that one.
+class _NotAtOnce extends StatefulWidget {
+  const _NotAtOnce({required this.child});
+  final Widget child;
+
+  @override
+  State<_NotAtOnce> createState() => _NotAtOnceState();
+}
+
+class _NotAtOnceState extends State<_NotAtOnce>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _moment;
+
+  @override
+  void initState() {
+    super.initState();
+    _moment = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 350),
+        // As long where the device asks for less motion.
+        animationBehavior: AnimationBehavior.preserve)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) setState(() {});
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _moment.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      AbsorbPointer(absorbing: !_moment.isCompleted, child: widget.child);
 }

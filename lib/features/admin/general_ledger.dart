@@ -494,7 +494,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           subtitle: p.phone,
                           tag: switch (p.type) {
                             'vendor' => 'Vendor',
-                            'agent' => 'B2B Travel Agent',
+                            'agent' => 'Agent',
                             _ => 'Customer',
                           }),
                   ],

@@ -214,7 +214,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
       final v = await ref.read(vendorAdderProvider)(
           name.text.trim(), widget.service,
           city: city.text.trim(), phone: phone.text.trim());
-      widget.controller.text = v.name;
+      _fill(v.name);
       _hand(v.id);
       ref.invalidate(vendorNamesProvider);
     } catch (e) {
@@ -247,12 +247,35 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     return (all, mayAdd);
   }
 
+  /// Writes the vendor in the box, with the cursor at the start: a long
+  /// name is read from its beginning. On a phone the cursor leaves the
+  /// box, or the keyboard would come back over the form.
+  void _fill(String name) {
+    widget.controller.value = TextEditingValue(
+        text: name, selection: const TextSelection.collapsed(offset: 0));
+    if (mounted && MediaQuery.sizeOf(context).shortestSide < 500) {
+      _focus.unfocus();
+    }
+  }
+
+  /// The person went on while the vendors were on their way: to another
+  /// box, or into another window. [from] had the cursor before. A popup
+  /// would come up over it and take what is being typed there.
+  bool _wentOn(FocusNode? from) {
+    if (ModalRoute.of(context)?.isCurrent == false) return true;
+    final now = FocusManager.instance.primaryFocus;
+    return now != from &&
+        now != _focus &&
+        now?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
   /// The big popup card (owner, 22 Dec): every vendor in clean rows
   /// under a search bar — code or name typed brings the vendor up.
   /// This service's vendors come first.
-  Future<void> _browse() async {
+  Future<void> _browse(FocusNode? from) async {
     // One popup, however often the box is tapped.
     if (_adding || _waiting) return;
+    final late = !ref.read(vendorNamesProvider).hasValue;
     setState(() {
       _waiting = true;
       _error = null;
@@ -273,6 +296,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     }
     if (!mounted) return;
     setState(() => _waiting = false);
+    if (late && _wentOn(from)) return;
     // The vendor in the box is marked. A name with no vendor account
     // behind it yet goes on in the search.
     final chosen = _chosen(all);
@@ -306,9 +330,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
     if (picked == kPickerAddNew) return _add(typed);
     final v = all.where((x) => x.id == picked).firstOrNull;
     if (v == null) return;
-    // On a phone the keyboard must not come back over the form.
-    if (View.of(context).viewInsets.bottom > 0) _focus.unfocus();
-    widget.controller.text = v.name;
+    _fill(v.name);
     _hand(v.id);
     setState(() {});
   }
@@ -329,7 +351,7 @@ class _VendorFieldState extends ConsumerState<VendorField> {
           key: const ValueKey('vendor-field'),
           controller: widget.controller,
           focusNode: _focus,
-          onTap: _browse,
+          onTap: () => _browse(_focus),
           onChanged: (t) {
             // A name typed out in full is that vendor, tapped or not:
             // left unlinked, the booking saved with a name and no
@@ -357,7 +379,9 @@ class _VendorFieldState extends ConsumerState<VendorField> {
                       key: const ValueKey('vendor-browse'),
                       tooltip: 'Choose a vendor',
                       icon: const Icon(Icons.search, size: 18),
-                      onPressed: _adding ? null : _browse,
+                      onPressed: _adding
+                          ? null
+                          : () => _browse(FocusManager.instance.primaryFocus),
                     )),
         ),
         if (_error != null)

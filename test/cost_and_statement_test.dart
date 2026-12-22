@@ -939,7 +939,7 @@ void main() {
           expect(t.takeException(), isNull);
           await t.tap(find.byKey(const ValueKey('statement-account')));
           await _settle(t);
-          await t.tap(find.text('Al Noor Travels · Travel agent').last);
+          await t.tap(find.text('Al Noor Travels').last);
           await _settle(t);
           expect(t.takeException(), isNull);
           expect(api.asked.single, startsWith('AG1/'));
@@ -977,7 +977,7 @@ void main() {
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('statement-account')));
       await _settle(t);
-      await t.tap(find.text('Al Noor Travels · Travel agent').last);
+      await t.tap(find.text('Al Noor Travels').last);
       await _settle(t);
       expect(find.byKey(const ValueKey('statement-preview')), findsOneWidget);
       expect(find.byKey(const ValueKey('statement-service-note')), findsNothing);
@@ -1005,7 +1005,7 @@ void main() {
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('statement-account')));
       await _settle(t);
-      await t.tap(find.text('Bilal Hussain · Customer').last);
+      await t.tap(find.text('Bilal Hussain').last);
       await _settle(t);
       expect(find.textContaining('This account is not available to you'),
           findsOneWidget);

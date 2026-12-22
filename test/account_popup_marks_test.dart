@@ -3,7 +3,8 @@
 // code, the account already chosen is marked, and a box reached with the
 // Tab key looks like a box in use. The chart of accounts had the faults
 // of the account popup: Enter with nothing typed took its first account,
-// and a mouse lying still moved the choice. Every name is made up.
+// a mouse lying still moved the choice, and "bank" was Cash in Hand,
+// the first account under Cash & Bank. Every name is made up.
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -160,8 +161,10 @@ void main() {
     const said = {
       kCashId: 'CI | Cash in Hand | CASH',
       kBankId: 'BA | Bank Account | BANK',
-      _bankId: 'TB | Test Bank · 4321 | BANK',
-      'cb_m1x2y3': 'TP | Test Pay | WALLET',
+      // The end of its number is under the name: on a phone a long name
+      // is cut before the digits it ends in.
+      _bankId: 'TB | Test Bank · 4321 | Ends in 4321 | BANK',
+      'cb_m1x2y3': 'TP | Test Pay | Ends in 0009 | WALLET',
       'cb_m1x2y4': 'FD | Front desk | CASH',
     };
 
@@ -383,6 +386,46 @@ void main() {
       expect(_marked(t), 'rent');
       await _enter(t);
       expect(chosen, ['rent']);
+    });
+
+    testWidgets('a word is looked for in the names before the headings',
+        (t) async {
+      for (final (typed, id) in const [
+        // The till stands first and is under "Cash & Bank" too.
+        ('bank', kBankId),
+        ('test bank', _bankId),
+        // "Assets" is the kind of every account above it.
+        ('adv', 'advances'),
+        // In no name: the first under that heading, as before.
+        ('expense', 'rent'),
+        // A whole code.
+        ('rent_advance', 'rent_advance'),
+      ]) {
+        await open(t);
+        await t.enterText(search, typed);
+        await t.pumpAndSettle();
+        expect(_marked(t), id, reason: typed);
+        await _enter(t);
+        expect(chosen, [id], reason: typed);
+      }
+    });
+
+    testWidgets('of two accounts of one name none is taken', (t) async {
+      await open(t, accounts: const [
+        FinAccount(id: 'ar', name: 'Test Loans', type: AccountType.asset),
+        FinAccount(id: 'ar2', name: 'Test Loans', type: AccountType.asset),
+      ]);
+      await t.enterText(search, 'test loans');
+      await t.pumpAndSettle();
+      expect(_marked(t), '-');
+      await _enter(t);
+      expect(chosen, isEmpty);
+      expect(search, findsOneWidget);
+      // Their codes tell them apart.
+      await t.enterText(search, 'ar2');
+      await t.pumpAndSettle();
+      await _enter(t);
+      expect(chosen, ['ar2']);
     });
 
     testWidgets('a mouse at rest does not move the mark, a moving one does',

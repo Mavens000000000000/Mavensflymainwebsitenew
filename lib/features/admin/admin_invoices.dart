@@ -13,6 +13,7 @@ import 'fx_payment_dialog.dart';
 import '../../data/traveller_lists.dart'
     show ListedTraveller, travellerListApiProvider;
 import 'traveller_register.dart';
+import 'widgets/sale_account.dart';
 import 'widgets/search_picker.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
@@ -40,7 +41,7 @@ import '../../data/invoice_costs.dart';
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/models/finance_models.dart' show FinTxn, Party;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
@@ -3862,6 +3863,36 @@ Future<void> showInvoiceEditor(
                 saving = true;
                 formError = null;
               });
+              // A saved customer was chosen, and his name is still in the
+              // form: the sale goes to his account, or a person says that
+              // it may go to the other one.
+              if (!isB2b && savedCustomer.isNotEmpty) {
+                final saved = [
+                  for (final a in await customersFuture ??
+                      const <QuotationAgent>[])
+                    Party(
+                        id: a.id, name: a.name, phone: a.phone, code: a.code),
+                ];
+                final all = await accountsForSale(container, saved);
+                if (!context.mounted) return;
+                // Opened from this form a moment ago, he may not be among
+                // all the accounts yet.
+                final who = [...all, ...saved]
+                    .where((p) =>
+                        p.id == savedCustomer &&
+                        p.name.trim() == name.text.trim())
+                    .firstOrNull;
+                if (who != null &&
+                    !await saleAccountIsRight(context,
+                        parties: all,
+                        chosen: who,
+                        name: name.text,
+                        phone: phone.text)) {
+                  setLocal(() => saving = false);
+                  return;
+                }
+                if (!context.mounted) return;
+              }
               if (allocating != null) {
                 final allocated = await allocating;
                 if (allocated != null) docNumber = allocated;

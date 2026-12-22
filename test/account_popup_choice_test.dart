@@ -4,7 +4,9 @@
 // or Done on a phone, with nothing typed took the first row; a mouse
 // lying still moved the choice. The vendor box of the costing and booking
 // forms showed no vendors at all, and "New traveller" never showed the
-// account that was chosen. Every name, code and number here is made up.
+// account that was chosen. Its repair took a vendor by a part of the name
+// in the form, and the second click of a double click chose the account
+// that came up under it. Every name, code and number here is made up.
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
@@ -16,11 +18,13 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/features/admin/booking_cost_link.dart';
 import 'package:mavensfly/features/admin/posting_dialog.dart';
 import 'package:mavensfly/features/admin/traveller_register.dart';
+import 'package:mavensfly/features/admin/widgets/account_picker.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 import 'package:mavensfly/features/admin/widgets/vendor_field.dart';
 
@@ -37,6 +41,16 @@ const _mixed = [
       subtitle: 'CU-0002 · 0300 1114442', tag: 'Customer'),
   PickOption('V1', 'Test Hotels One', subtitle: 'VN-0001', tag: 'Vendor'),
   PickOption('V2', 'Test Hotels Two', subtitle: 'VN-0002', tag: 'Vendor'),
+];
+
+/// The same with the code by itself, as the forms hand them over, and two
+/// people of one name.
+const _coded = [
+  PickOption('A1', 'Test Tours One', code: 'AG-0001', subtitle: '0300 1110001'),
+  PickOption('A2', 'Test Tours Two', code: 'AG-0002', subtitle: '0300 0001222'),
+  PickOption('C2', 'Test Person Two', code: 'CU-0002', subtitle: '0300 1114442'),
+  PickOption('C3', 'Test Twin Person', code: 'CU-0003', subtitle: '0300 1115553'),
+  PickOption('C4', 'Test Twin Person', code: 'CU-0004', subtitle: '0300 1116664'),
 ];
 
 final _search = find.byKey(const ValueKey('picker-search'));
@@ -187,6 +201,85 @@ void main() {
       }
     });
 
+    testWidgets('what several accounts have in full chooses none of them',
+        (t) async {
+      for (final typed in const [
+        // The number of an agent and of a customer; two people of one name.
+        '0002',
+        ' 0002 ',
+        'Test Twin Person',
+        'test twin person',
+        // No letter and no digit: nothing was asked for.
+        '-',
+        '·',
+        '–',
+      ]) {
+        await _box(t, options: _coded);
+        await _open(t);
+        await _type(t, typed);
+        expect(_marked(t), '-', reason: '"$typed" marks one of them');
+        await _enter(t);
+        expect(_handed, isEmpty, reason: '"$typed" and Enter');
+        expect(_search, findsOneWidget);
+        // With one more letter, or the keys, it is a choice.
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await t.pumpAndSettle();
+        await _enter(t);
+        expect(_handed, hasLength(1), reason: '"$typed", Down and Enter');
+      }
+    });
+
+    testWidgets('Enter in the same moment as letters that match nothing',
+        (t) async {
+      await _box(t);
+      await _open(t);
+      t.testTextInput.enterText('xyzzy');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(_handed, isEmpty);
+      expect(find.text('Nothing matches "xyzzy".'), findsOneWidget);
+    });
+
+    testWidgets('letters that match nothing do not open a new account',
+        (t) async {
+      await _box(t, add: 'Add new customer…');
+      await _open(t);
+      await _type(t, 'xyzzy');
+      // Both are said: that nothing was found, and what can be done.
+      expect(find.text('Nothing matches "xyzzy".'), findsOneWidget);
+      expect(find.text('Add new customer…'), findsOneWidget);
+      expect(_marked(t), '-');
+      await _enter(t);
+      expect(_handed, isEmpty);
+      await t.tap(find.text('Add new customer…'));
+      await t.pumpAndSettle();
+      expect(_handed, [kPickerAddNew]);
+    });
+
+    testWidgets('the search asks only for what the accounts here have',
+        (t) async {
+      for (final (options, asks) in const [
+        (_mixed, 'Type a name, code or phone'),
+        (_coded, 'Type a name, code or phone'),
+        (
+          [PickOption('A1', 'Test Tours One', code: 'AG-0001', tag: 'Agent')],
+          'Type a name or code'
+        ),
+        (
+          [PickOption('C1', 'Test Person One', search: '+92 300 1113331')],
+          'Type a name or phone'
+        ),
+        ([PickOption('V1', 'Test Hotels 24', tag: 'Vendor')], 'Type a name'),
+      ]) {
+        await _box(t, options: options);
+        await _open(t);
+        expect(t.widget<TextField>(_search).decoration!.hintText, asks);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+      }
+    });
+
     testWidgets('the marked row is in sight after the list was scrolled',
         (t) async {
       await _box(t, options: [
@@ -272,15 +365,103 @@ void main() {
       });
     }
 
-    testWidgets('Down goes on from the account already chosen', (t) async {
+    testWidgets('Down goes on from the account already chosen, which '
+        'stands first', (t) async {
       await _box(t, value: 'C1');
       await _open(t);
+      expect(_marked(t), 'C1');
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await t.pumpAndSettle();
-      expect(_marked(t), 'C2');
+      expect(_marked(t), 'A1');
       await _enter(t);
-      expect(_value, 'C2');
+      expect(_value, 'A1');
     });
+
+    testWidgets('neither does the Tab key and then Enter', (t) async {
+      for (final tabs in [1, 2, 3, 4]) {
+        await _box(t,
+            value: 'C2', none: 'Choose account', add: 'Add new customer…');
+        await _open(t);
+        for (var i = 0; i < tabs; i++) {
+          await t.sendKeyEvent(LogicalKeyboardKey.tab);
+          await t.pumpAndSettle();
+        }
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(_handed, isEmpty, reason: '$tabs times Tab, then Enter');
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+      }
+    });
+  });
+
+  group('the second click of a double click chooses nothing:', () {
+    final handed = <String>[];
+    for (final (what, search, box) in <(String, String, Widget)>[
+      (
+        'an account box',
+        'picker-search',
+        SearchPickerField(
+            label: 'Vendor',
+            value: 'N2',
+            noneLabel: 'No vendor cost',
+            options: [
+              for (var i = 1; i <= 60; i++)
+                PickOption('N$i', 'Test Hotels $i',
+                    code: 'VN-${'$i'.padLeft(4, '0')}'),
+            ],
+            onChanged: handed.add),
+      ),
+      (
+        'a box of the chart of accounts',
+        'account-search',
+        AccountPickerField(
+            accounts: [
+              for (var i = 1; i <= 60; i++)
+                FinAccount(
+                    id: 'N$i',
+                    name: 'Test account $i',
+                    type: AccountType.expense),
+            ],
+            value: 'N2',
+            onChanged: handed.add),
+      ),
+    ]) {
+      testWidgets(what, (t) async {
+        for (final size in const [
+          Size(1366, 768),
+          Size(1440, 900),
+          Size(1920, 1080),
+          Size(390, 844),
+          Size(360, 640),
+        ]) {
+          for (final ms in const [80, 160, 250]) {
+            final why = '$size, the second click after $ms ms';
+            handed.clear();
+            _size(t, size);
+            await t.pumpWidget(_app(
+                Center(child: SizedBox(width: 300, child: box))));
+            await t.pumpAndSettle();
+            final at = t.getCenter(find.byType(box.runtimeType));
+            await t.tapAt(at);
+            await t.pump();
+            await t.pump(Duration(milliseconds: ms));
+            await t.tapAt(at);
+            await t.pumpAndSettle();
+            expect(handed, isEmpty, reason: why);
+            expect(find.byKey(ValueKey(search)), findsOneWidget, reason: why);
+            // A moment later a click chooses.
+            final row = find
+                .byWidgetPredicate((w) =>
+                    w is InkWell && '${w.key}'.contains('-option-N1'))
+                .first;
+            await t.tap(row);
+            await t.pumpAndSettle();
+            expect(handed, hasLength(1), reason: why);
+          }
+        }
+      });
+    }
   });
 
   testWidgets('Esc, the cross and a tap outside keep the account',
@@ -341,20 +522,25 @@ void main() {
       PostingAgent('AG1', 'Test Tours One', code: 'AG-0001'),
       PostingAgent('AG2', 'Test Tours Two', code: 'AG-0002'),
     ];
-    final row = PostingRow.fromJson(const {
-      'id': '1',
-      'line': 1,
-      'fields': {
-        'name': 'Test Traveller One',
-        'passportNumber': 'ZZ1000001',
-        'salePkr': 45000,
-      },
-      'agentId': 'AG2',
-      'agentName': 'Test Tours Two',
-      'status': {'import': 'Imported', 'allocation': 'Allocated'},
-    });
+    const customers = [
+      PostingAgent('CU1', 'Test Person One', code: 'CU-0001'),
+    ];
 
-    Future<PostingRequest? Function()> open(WidgetTester t) async {
+    /// The window on one entry, which is allocated to [account].
+    Future<PostingRequest? Function()> open(WidgetTester t,
+        {PostingAgent account = const PostingAgent('AG2', 'Test Tours Two')}) async {
+      final row = PostingRow.fromJson({
+        'id': '1',
+        'line': 1,
+        'fields': const {
+          'name': 'Test Traveller One',
+          'passportNumber': 'ZZ1000001',
+          'salePkr': 45000,
+        },
+        'agentId': account.id,
+        'agentName': account.name,
+        'status': const {'import': 'Imported', 'allocation': 'Allocated'},
+      });
       _size(t, const Size(1500, 1050));
       PostingRequest? sent;
       await t.pumpWidget(_app(Builder(
@@ -372,6 +558,7 @@ void main() {
                         template: const [],
                         rows: [row],
                         agents: agents,
+                        customers: customers,
                         batches: const [],
                         services: const ['hotel'],
                         canImport: true,
@@ -415,6 +602,36 @@ void main() {
       await t.pumpAndSettle();
       expect(sent()!.agentId, 'AG1');
     });
+
+    for (final (account, b2c, other, asks) in [
+      (customers.single, true, 'B2B · Travel agent', 'Choose an agent'),
+      (agents.last, false, 'B2C · Cash sale / customer', 'Choose a customer'),
+    ]) {
+      testWidgets(
+          'an entry of ${account.label} is not posted there under '
+          '"$asks"', (t) async {
+        final sent = await open(t, account: account);
+        final confirm = find.byKey(const ValueKey('post-confirm'));
+        await t.tap(find.text(other));
+        await t.pumpAndSettle();
+        expect(_texts(t, find.byKey(ValueKey('post-agent-${!b2c}'))),
+            contains(asks));
+        await t.tap(confirm, warnIfMissed: false);
+        await t.pumpAndSettle();
+        expect(sent(), isNull);
+        expect(confirm, findsOneWidget);
+        // Back on its own side the box shows the account again.
+        await t.tap(find.text(b2c
+            ? 'B2C · Cash sale / customer'
+            : 'B2B · Travel agent'));
+        await t.pumpAndSettle();
+        expect(_texts(t, find.byKey(ValueKey('post-agent-$b2c'))),
+            contains(account.label));
+        await t.tap(confirm);
+        await t.pumpAndSettle();
+        expect(sent()!.agentId, account.id);
+      });
+    }
   });
 
   group('the vendor box', () {
@@ -428,8 +645,9 @@ void main() {
     Future<({TextEditingController name, List<String> ids})> pump(
         WidgetTester t,
         {Future<List<VendorName>> Function()? list,
-        bool mayAdd = true}) async {
-      _size(t, const Size(900, 900));
+        bool mayAdd = true,
+        Size size = const Size(900, 900)}) async {
+      _size(t, size);
       final name = TextEditingController();
       final ids = <String>[];
       await t.pumpWidget(ProviderScope(
@@ -567,33 +785,158 @@ void main() {
           'Ask Accounts or your manager to add this vendor.');
     });
 
-    testWidgets('a cost is saved with the vendor whose code was typed',
-        (t) async {
-      _size(t, const Size(1200, 1100));
+    testWidgets('a long name is read from its beginning, and on a phone '
+        'the cursor leaves the box', (t) async {
+      const long = 'Test Hotel With A Rather Long Name Near The Gate Madinah';
+      for (final (size, stays) in const [
+        (Size(1440, 900), true),
+        (Size(390, 844), false),
+      ]) {
+        final got = await pump(t, size: size, list: () async => const [
+              (id: 'v7', name: long, code: 'VN-0007', city: '', services: ['hotels']),
+            ]);
+        await t.tap(box);
+        await t.pumpAndSettle();
+        await t.tap(_row('v7'));
+        await t.pumpAndSettle();
+        expect(got.name.text, long);
+        expect(got.name.selection, const TextSelection.collapsed(offset: 0),
+            reason: '$size');
+        final typed = t.widget<EditableText>(
+            find.descendant(of: box, matching: find.byType(EditableText)));
+        expect(typed.focusNode.hasFocus, stays, reason: '$size');
+      }
+    });
+
+    /// "Vendor and cost" of a booking whose hotel is called [name], with
+    /// no vendor account behind the name.
+    final pkr = find.byKey(const ValueKey('cost-link-new-pkr'));
+    Future<_Costs> window(WidgetTester t,
+        {String name = '',
+        Future<List<VendorName>>? list,
+        bool mayAdd = false,
+        Size size = const Size(1200, 1100),
+        double keyboard = 0}) async {
+      _size(t, size);
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
       final api = _Costs();
-      const c = BookingComponent(id: 'c1', kind: 'hotel');
-      const b = ConfirmedBooking(
+      final c = BookingComponent(id: 'c1', kind: 'hotel', supplierName: name);
+      final b = ConfirmedBooking(
           number: 'BK-1', customerName: 'Test Person', components: [c]);
       await t.pumpWidget(ProviderScope(
+          key: UniqueKey(),
           overrides: [
             bookingCostsApiProvider.overrideWithValue(api),
-            vendorNamesProvider.overrideWith((ref) async => vendors),
-            vendorCanAddProvider.overrideWith((ref) async => false),
+            vendorNamesProvider
+                .overrideWith((ref) => list ?? Future.value(vendors)),
+            vendorCanAddProvider.overrideWith((ref) async => mayAdd),
           ],
-          child: _app(const BookingCostLinkDialog(b: b, c: c))));
+          child: _app(BookingCostLinkDialog(b: b, c: c))));
       await t.pumpAndSettle();
+      return api;
+    }
+
+    Future<void> save(WidgetTester t) async {
+      await t.enterText(pkr, '40000');
+      final button = find.byKey(const ValueKey('cost-link-new-save'));
+      await t.ensureVisible(button);
+      await t.pumpAndSettle();
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('a cost is saved with the vendor whose code was typed',
+        (t) async {
+      final api = await window(t);
       await t.tap(box);
       await t.pumpAndSettle();
       await _type(t, 'VN-0002');
       await _enter(t);
-      await t.enterText(
-          find.byKey(const ValueKey('cost-link-new-pkr')), '40000');
-      final save = find.byKey(const ValueKey('cost-link-new-save'));
-      await t.ensureVisible(save);
-      await t.pumpAndSettle();
-      await t.tap(save);
-      await t.pumpAndSettle();
+      await save(t);
       expect(api.saved, ['BK-1 c1 40000 v2 Test Hotel Towers']);
+    });
+
+    // An older booking holds the name of its hotel and no vendor account.
+    // The popup searches for the name; nobody has typed it there.
+    for (final (name, vendor) in const [
+      ('Test Hotel', ''),
+      ('Hotel', ''),
+      ('Makkah', ''),
+      ('Test', ''),
+      // Two vendors have this name.
+      ('Test Twin Hotels', ''),
+      // One vendor has it, letter by letter.
+      ('Test Hotel House', 'v1'),
+    ]) {
+      testWidgets(
+          vendor.isEmpty
+              ? 'the name "$name" in the form chooses no vendor, and no cost '
+                  'is put on one'
+              : 'the name "$name" in the form is that vendor', (t) async {
+        for (final (size, keyboard) in const [
+          (Size(1200, 1100), 0.0),
+          (Size(390, 844), 336.0),
+        ]) {
+          final api = await window(t,
+              name: name,
+              size: size,
+              keyboard: keyboard,
+              list: Future.value(const [
+                ...vendors,
+                (id: 'v5', name: 'Test Twin Hotels', code: 'VN-0005', city: 'Makkah', services: ['hotels']),
+                (id: 'v6', name: 'Test Twin Hotels', code: 'VN-0006', city: 'Makkah', services: ['hotels']),
+              ]));
+          await t.tap(box);
+          await t.pumpAndSettle();
+          expect(searched(t), name);
+          // Enter; or Done, to put the keyboard of the phone away.
+          await _enter(t);
+          expect(_search, vendor.isEmpty ? findsOneWidget : findsNothing);
+          if (vendor.isEmpty) {
+            expect(_marked(t), '-');
+            await t.tap(find.byTooltip('Close'));
+          }
+          t.view.viewInsets = FakeViewPadding.zero;
+          await t.pumpAndSettle();
+          await save(t);
+          expect(api.saved,
+              [if (vendor.isNotEmpty) 'BK-1 c1 40000 $vendor $name']);
+        }
+      });
+    }
+
+    testWidgets('the popup that waited does not come up over the box typed '
+        'in by now', (t) async {
+      final gate = Completer<List<VendorName>>();
+      await window(t, list: gate.future, mayAdd: true);
+      await t.tap(box);
+      await t.pump();
+      // The hand goes on to the amount.
+      await t.tap(pkr);
+      await t.enterText(pkr, '4');
+      gate.complete(vendors);
+      await t.pumpAndSettle();
+      expect(_search, findsNothing);
+      t.testTextInput.enterText('40000');
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(pkr).controller!.text, '40000');
+      // The vendors are a tap away.
+      await t.tap(box);
+      await t.pumpAndSettle();
+      expect(_row('v2'), findsOneWidget);
+    });
+
+    testWidgets('its search button opens the vendors from another box too',
+        (t) async {
+      final gate = Completer<List<VendorName>>();
+      await window(t, list: gate.future);
+      await t.enterText(pkr, '4');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('vendor-browse')));
+      await t.pump();
+      gate.complete(vendors);
+      await t.pumpAndSettle();
+      expect(_row('v2'), findsOneWidget);
     });
   });
 

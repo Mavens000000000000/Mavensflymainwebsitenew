@@ -446,7 +446,7 @@ void main() {
         expect(find.text('Choose the account whose travellers you want.'),
             findsOneWidget);
         expect(find.byKey(const ValueKey('traveller-import-file')), findsNothing);
-        await _choose(t, 'Al Noor Travels · Travel agent');
+        await _choose(t, 'Al Noor Travels');
         expect(t.takeException(), isNull);
         expect(find.text('Ali Raza'), findsOneWidget);
         expect(
@@ -526,7 +526,7 @@ void main() {
 
   testWidgets('a view-only login has no upload and no remove', (t) async {
     await _pump(t, (_, _) => const TravellerListDialog(canManage: false));
-    await _choose(t, 'Al Noor Travels · Travel agent');
+    await _choose(t, 'Al Noor Travels');
     expect(find.byKey(const ValueKey('traveller-import-file')), findsNothing);
     expect(find.byKey(const ValueKey('traveller-remove-t2')), findsNothing);
   });

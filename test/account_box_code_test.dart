@@ -1,7 +1,9 @@
 // The closed box of an account chooser names the account by its code too
 // ("AG-0002 · Name"). Two accounts of one name look the same without it,
-// and what is posted goes to one of them. Every name, code and number
-// here is made up.
+// and what is posted goes to one of them. A sale to a customer goes to
+// the account with his telephone or his name, which is not always the one
+// in the box: then a person is asked. Every name, code and number here is
+// made up.
 //
 // The two platform packages below come with firebase_core and
 // firebase_auth; they are used only to sign a made-up member in, so that
@@ -14,6 +16,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -23,6 +26,7 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/agent_statement.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
+import 'package:mavensfly/data/invoice_allocation.dart' show partyOfSale;
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
@@ -259,29 +263,44 @@ class _User extends UserPlatform {
   Future<String?> getIdToken(bool forceRefresh) async => 'tok';
 }
 
-http.Client _server() => MockClient((r) async {
-      final type = switch (r.url.path.split('/').last) {
-        'quotation-agents' => 'agent',
-        'quick-customers' => 'customer',
-        _ => '',
-      };
-      if (type.isEmpty) return http.Response('{}', 404);
-      return http.Response(
-          json.encode({
-            'ok': true,
-            'agents': [
-              for (final p in _parties)
-                if (p.type == type)
-                  {
-                    'id': p.id,
-                    'name': p.name,
-                    'code': p.code,
-                    'phone': p.phone,
-                  },
-            ],
-          }),
-          200);
-    });
+/// What the real server answers: the agents with their codes, the saved
+/// customers without, and no phone for the vendors of the Posting Center.
+http.Client Function() _serverOf(List<Party> parties) =>
+    () => MockClient((r) async {
+          List<Map<String, String>> of(String type,
+                  {bool code = true, bool phone = true}) =>
+              [
+                for (final p in parties)
+                  if (p.type == type && p.enabled)
+                    {
+                      'id': p.id,
+                      'name': p.name,
+                      if (code) 'code': p.code,
+                      if (phone) 'phone': p.phone,
+                    },
+              ];
+          final answer = switch (r.url.path.split('/').last) {
+            'quotation-agents' => {'agents': of('agent')},
+            'quick-customers' => {'agents': of('customer', code: false)},
+            'next-invoice-number' => const {'number': 'MF-INV-20261222-0042'},
+            'books' => const <String, Object>{},
+            'rows' => {
+                'fields': const [
+                  {'key': 'name', 'label': 'Passenger name', 'type': 'text'},
+                ],
+                'agents': of('agent'),
+                'customers': of('customer'),
+                'vendors': of('vendor', phone: false),
+                'canPost': true,
+              },
+            _ => null,
+          };
+          return answer == null
+              ? http.Response('{}', 404)
+              : http.Response(json.encode({'ok': true, ...answer}), 200);
+        });
+
+final _server = _serverOf(_parties);
 
 // ── Opening a screen and choosing on it ────────────────────────────────
 final _posting =
@@ -293,7 +312,8 @@ final _bills = _Bills();
 
 Future<ProviderContainer> _open(WidgetTester t,
     Widget Function(BuildContext context, ProviderContainer c) child,
-    {Size size = const Size(1440, 1200)}) async {
+    {Size size = const Size(1440, 1200),
+    Stream<List<Party>>? parties}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -304,7 +324,7 @@ Future<ProviderContainer> _open(WidgetTester t,
         email: 'desk@example.test',
         name: 'Test Owner',
         department: Department.superAdmin))),
-    partiesProvider.overrideWith((ref) => Stream.value(_parties)),
+    partiesProvider.overrideWith((ref) => parties ?? Stream.value(_parties)),
     finAccountsProvider
         .overrideWith((ref) => Stream.value(const <FinAccount>[])),
     finTxnsProvider.overrideWith((ref) => Stream.value(const <FinTxn>[])),
@@ -416,6 +436,32 @@ void main() {
       expect(_said(t, box), contains('CU-0002 · $_person'));
     });
 
+    testWidgets('the posting window finds a customer by his telephone',
+        (t) async {
+      late PostingBoard board;
+      final rows = [_row('1')];
+      await http.runWithClient(
+          () async => board = await const HttpServicePostingApi().board('hotel'),
+          _server);
+      await _open(t, (_, _) => PostToAccountDialog(board: board, rows: rows));
+      await _tap(t, find.text('B2C · Cash sale / customer'));
+      final box = _key('post-agent-true');
+      await _tap(t, box);
+      final search = _key('picker-search');
+      expect(t.widget<TextField>(search).decoration!.hintText,
+          'Type a name, code or phone');
+      await t.enterText(search, '0300 1110004');
+      await t.pumpAndSettle();
+      // Not found, he was opened a second time.
+      expect(_key('picker-option-__add__'), findsNothing);
+      await _tap(t, _key('picker-option-C2'));
+      expect(_said(t, box), contains('CU-0002 · $_person'));
+      // The vendors come without one, and none is asked for.
+      await _tap(t, _key('post-vendor-all'));
+      expect(t.widget<TextField>(search).decoration!.hintText,
+          'Type a name or code');
+    });
+
     testWidgets('the posting window opens on the customer its entries are '
         'allocated to', (t) async {
       final rows = [_row('1', account: 'C2', name: _person)];
@@ -493,8 +539,15 @@ void main() {
             size: const Size(1280, 2400));
         await _tap(t, find.text('open'));
         final box = _key('invoice-customer-search');
-        await _choose(t, box, 'C2');
-        expect(_said(t, box), contains('CU-0002 · $_person'));
+        await _tap(t, box);
+        // The server sends their telephones and no codes.
+        expect(
+            t.widget<TextField>(_key('picker-search')).decoration!.hintText,
+            'Type a name or phone');
+        await t.enterText(_key('picker-search'), '1110004');
+        await t.pumpAndSettle();
+        await _tap(t, _key('picker-option-C2'));
+        expect(_said(t, box), contains(_person));
         final name = find.widgetWithText(TextField, 'Customer name *');
         expect(t.widget<TextField>(name).controller!.text, _person);
         // Another person typed over it: the box says so.
@@ -514,8 +567,11 @@ void main() {
     testWidgets('an agent statement', (t) async {
       await _open(t, (_, _) => const AgentStatementView());
       final box = _key('statement-account');
-      await _choose(t, box, 'A2');
-      expect(_said(t, box), contains('AG-0002 · $_agent · Travel agent'));
+      await _tap(t, box);
+      expect(_said(t, _key('picker-option-A2')),
+          containsAllInOrder([_agent, 'TRAVEL AGENT']));
+      await _tap(t, _key('picker-option-A2'));
+      expect(_said(t, box), contains('AG-0002 · $_agent'));
       expect(_statements.asked.last, 'A2');
     });
 
@@ -532,6 +588,17 @@ void main() {
     testWidgets('the general ledger', (t) async {
       await _open(t, (_, _) => const GeneralLedgerScreen());
       final box = _key('gl-party');
+      await _tap(t, box);
+      // Short words: on a phone the name needs the room.
+      for (final (id, kind) in const [
+        ('A1', 'AGENT'),
+        ('C1', 'CUSTOMER'),
+        ('V1', 'VENDOR'),
+      ]) {
+        expect(_said(t, _key('picker-option-$id')).last, kind);
+      }
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
       await _choose(t, box, 'V2');
       expect(_said(t, box), contains('VN-0002 · $_hotel'));
     });
@@ -539,8 +606,11 @@ void main() {
     testWidgets('the traveller lists', (t) async {
       await _open(t, (_, _) => const TravellerListDialog(canManage: true));
       final box = _key('traveller-account');
-      await _choose(t, box, 'A2');
-      expect(_said(t, box), contains('AG-0002 · $_agent · Travel agent'));
+      await _tap(t, box);
+      expect(_said(t, _key('picker-option-A2')),
+          containsAllInOrder([_agent, 'TRAVEL AGENT']));
+      await _tap(t, _key('picker-option-A2'));
+      expect(_said(t, box), contains('AG-0002 · $_agent'));
       expect(_lists.asked, ['A2']);
     });
 
@@ -570,6 +640,245 @@ void main() {
       await _choose(t, _key('voucher-party-browse'), 'C2');
       expect(find.widgetWithText(TextField, _person), findsOneWidget);
       expect(find.text('CU-0002'), findsOneWidget);
+    });
+  });
+
+  group('a sale that goes to another account than the box names:', () {
+    const twins = [
+      Party(id: 'C1', name: _person, type: 'customer', code: 'CU-0001'),
+      Party(id: 'C2', name: _person, type: 'customer', code: 'CU-0002'),
+    ];
+    final question = _key('sale-account');
+    String asked(WidgetTester t) => question.evaluate().isEmpty
+        ? ''
+        : t.widget<Text>(_key('sale-account-why')).data!;
+
+    /// The service entry with a sale of 45,000 to [id]; or to a new
+    /// customer called [name].
+    Future<void> entry(WidgetTester t, List<Party> parties,
+        {String id = '', String name = ''}) async {
+      await _open(
+          t,
+          (b, _) => _button(() => showDialog<void>(
+              context: b,
+              builder: (_) => const ServiceEntryDialog(
+                  initialService: 'umrah', airports: []))),
+          size: const Size(1440, 2400),
+          parties: Stream.value(parties));
+      await _tap(t, find.text('open'));
+      if (id.isNotEmpty) {
+        await _choose(t, _keyed('entry-customer-'), id);
+      } else {
+        await _tap(t, _keyed('entry-customer-'));
+        await _tap(t, _key('picker-option-__add__'));
+        await t.enterText(_key('entry-ask'), name);
+        await _tap(t, _key('entry-ask-ok'));
+      }
+      for (final (k, v) in const [
+        ('entry-name', 'Test Traveller One'),
+        ('entry-package', 'Test package'),
+        ('entry-amount', '45000'),
+      ]) {
+        await t.enterText(_key(k), v);
+      }
+      await t.pumpAndSettle();
+      await _tap(t, _key('entry-save'));
+    }
+
+    for (final (what, parties, id, said) in const [
+      (
+        'another customer has his name',
+        twins,
+        'C2',
+        'You chose CU-0002 · $_person. The sale will be posted to CU-0001 · '
+            '$_person, because it has the same name.'
+      ),
+      (
+        'a disabled customer has his name',
+        [
+          Party(id: 'C1', name: _person, type: 'customer', code: 'CU-0001', enabled: false),
+          Party(id: 'C2', name: _person, type: 'customer', code: 'CU-0002'),
+        ],
+        'C2',
+        'You chose CU-0002 · $_person. The sale will be posted to CU-0001 · '
+            '$_person (disabled), because it has the same name.'
+      ),
+      (
+        'an agent has his telephone',
+        [
+          Party(id: 'A1', name: _agent, type: 'agent', code: 'AG-0001', phone: '0300 1110001'),
+          Party(id: 'C9', name: _person, type: 'customer', code: 'CU-0009', phone: '+92 300 1110001'),
+        ],
+        'C9',
+        'You chose CU-0009 · $_person. The sale will be posted to AG-0001 · '
+            '$_agent, because it has the same phone number.'
+      ),
+    ]) {
+      testWidgets('the service entry asks when $what', (t) async {
+        await entry(t, parties, id: id);
+        expect(asked(t), startsWith(said));
+        // Enter is the safe answer, and nothing typed is lost.
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(question, findsNothing);
+        expect(_repo.saved, isEmpty);
+        expect(t.widget<TextField>(_key('entry-amount')).controller!.text,
+            '45,000');
+        // It may go there: whoever saves has read it.
+        await _tap(t, _key('entry-save'));
+        await _tap(t, _key('sale-account-save'));
+        final sale = _repo.saved.single;
+        expect((sale.partyType, sale.customerName, sale.agentId),
+            ('b2c', _person, ''));
+        expect(_key('entry-save'), findsNothing);
+      });
+    }
+
+    testWidgets('the service entry does not ask when the sale goes to the '
+        'account in the box', (t) async {
+      for (final (parties, id, agentId) in const [
+        // Each has a telephone of his own.
+        (_parties, 'C2', ''),
+        (twins, 'C1', ''),
+        // An agent stands on the invoice by his account, whoever else has
+        // his name or his telephone.
+        (_parties, 'A2', 'A2'),
+        ([
+          Party(id: 'C1', name: _person, type: 'customer', code: 'CU-0001', phone: '0300 1110001'),
+          Party(id: 'V1', name: _hotel, type: 'vendor', code: 'VN-0001', phone: '0300 1110001'),
+          Party(id: 'Z1', name: _agent, type: 'agent', code: 'AG-0001', phone: '0300 1110001'),
+        ], 'Z1', 'Z1'),
+      ]) {
+        _repo.saved.clear();
+        await entry(t, parties, id: id);
+        expect(asked(t), '', reason: id);
+        expect(_repo.saved.single.agentId, agentId, reason: id);
+      }
+    });
+
+    testWidgets('a new customer with the name of an account there is',
+        (t) async {
+      await entry(t, _parties, name: _hotel);
+      expect(asked(t),
+          startsWith('The sale will be posted to VN-0001 · $_hotel (a vendor).'));
+      expect(find.text('This name has an account already'), findsOneWidget);
+      await _tap(t, _key('sale-account-back'));
+      expect(_repo.saved, isEmpty);
+      // A name nobody has opens an account, without a word.
+      await _tap(t, _keyed('entry-customer-'));
+      await t.enterText(_key('picker-search'), 'xyzzy');
+      await t.pumpAndSettle();
+      await _tap(t, _key('picker-option-__add__'));
+      await t.enterText(_key('entry-ask'), 'Test Person Eleven');
+      await _tap(t, _key('entry-ask-ok'));
+      await _tap(t, _key('entry-save'));
+      expect(asked(t), '');
+      expect(_repo.saved.single.customerName, 'Test Person Eleven');
+    });
+
+    /// The invoice editor with one line, to the saved customer C2.
+    Future<void> invoice(WidgetTester t, {Stream<List<Party>>? all}) async {
+      await _open(t, (b, c) => _button(() => showInvoiceEditor(b, c)),
+          size: const Size(1280, 3200), parties: all ?? Stream.value(twins));
+      await _tap(t, find.text('open'));
+      await _choose(t, _key('invoice-customer-search'), 'C2');
+      await _tap(t, _key('invoice-add-visa'));
+      for (final (k, v) in const [
+        ('svc-visaType', 'Umrah Visa'),
+        ('svc-duration', '15 Days'),
+        ('svc-travellers', '1'),
+        ('svc-fee', '45000'),
+      ]) {
+        if (_key(k).evaluate().isEmpty) continue;
+        await t.ensureVisible(_key(k));
+        await t.enterText(_key(k), v);
+      }
+      await t.pumpAndSettle();
+      await _tap(t, _key('svc-add'));
+      expect(_key('svc-add'), findsNothing);
+    }
+
+    Future<void> save(WidgetTester t) async {
+      await t.ensureVisible(_key('invoice-save'));
+      await t.tap(_key('invoice-save'));
+      // The accounts, and the number of the invoice.
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await t.pumpAndSettle();
+    }
+
+    /// What the editor asks before every save.
+    final sure = find.text('Save this invoice?');
+
+    for (final (who, all) in [
+      ('a login that sees all accounts', null),
+      // The sales desks may not read them: their own list has him too.
+      (
+        'a login that sees only the saved customers',
+        () => Stream<List<Party>>.error(StateError('permission-denied'))
+      ),
+    ]) {
+      testWidgets('an invoice to a saved customer asks, for $who', (t) async {
+        await http.runWithClient(() async {
+          await invoice(t, all: all?.call());
+          await save(t);
+          final chosen = all == null ? 'CU-0002 · $_person' : _person;
+          final goes = all == null ? 'CU-0001 · $_person' : _person;
+          expect(asked(t),
+              startsWith('You chose $chosen. The sale will be posted to $goes, '
+                  'because it has the same name.'));
+          await _tap(t, _key('sale-account-back'));
+          expect(sure, findsNothing);
+          expect(_repo.saved, isEmpty);
+          // The editor is not stuck.
+          await save(t);
+          await _tap(t, _key('sale-account-save'));
+          expect(sure, findsOneWidget);
+          await _tap(
+              t, find.widgetWithText(FilledButton, 'Save invoice').last);
+          for (var i = 0; i < 12; i++) {
+            await t.pump(const Duration(milliseconds: 100));
+          }
+          await t.pumpAndSettle();
+          expect(_repo.saved.single.customerName, _person);
+        }, _serverOf(twins));
+      });
+    }
+
+    testWidgets('an invoice does not ask when his telephone is his own, or '
+        'another name was typed', (t) async {
+      await http.runWithClient(() async {
+        await invoice(t, all: Stream.value(_parties));
+        await save(t);
+        expect(asked(t), '');
+        expect(sure, findsOneWidget);
+        await _tap(t, find.text('Cancel').last);
+        await t.enterText(find.widgetWithText(TextField, 'Customer name *'),
+            'Test Person Seven');
+        await t.pumpAndSettle();
+        await save(t);
+        expect(asked(t), '');
+        expect(sure, findsOneWidget);
+      }, _server);
+    });
+
+    test('the account is looked for as the save does it', () {
+      const parties = [
+        Party(id: 'b', name: _person, type: 'customer', phone: '0300 1110003'),
+        Party(id: 'a', name: 'TEST  twin person', type: 'vendor', enabled: false),
+        Party(id: 'd', name: _agent, type: 'agent', phone: '0300 1110001'),
+        Party(id: 'c', name: _hotel, type: 'vendor', phone: '+92 300 1110001'),
+      ];
+      String at(String name, [String phone = '']) =>
+          partyOfSale(parties, name: name, phone: phone)?.id ?? '-';
+      // The telephone before the name; of several the first by its id.
+      expect(at(_person, '03001110001'), 'c');
+      expect(at(_person, '0300 1110003'), 'b');
+      expect(at(_person), 'a');
+      expect(at(_person, '0300 9990009'), 'a');
+      expect(at('Test Person Eleven', '0300 9990009'), '-');
+      expect(at(''), '-');
     });
   });
 

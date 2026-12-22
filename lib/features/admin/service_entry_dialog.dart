@@ -8,6 +8,7 @@ import '../../data/pricing_basis.dart';
 import 'widgets/profit_gate.dart';
 import '../../data/fx_api.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/sale_account.dart';
 import 'widgets/search_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -555,23 +556,30 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     }
     final parties = ref.read(partiesProvider).value ?? const <Party>[];
     final total = lines.fold<num>(0, (s, l) => s + l.item.totalPkr);
+    final chosen = parties.where((p) => p.id == _partyId).firstOrNull;
+    final known = chosen ??
+        parties
+            .where((p) => p.name.trim().toLowerCase() == name.toLowerCase())
+            .firstOrNull;
+    // An agent is on the invoice by his account. For a customer it has no
+    // such place: the sale finds him by his phone and name.
+    final agentId = _agent && chosen?.type == 'agent' ? chosen!.id : '';
+    if (agentId.isEmpty &&
+        !await saleAccountIsRight(context,
+            parties: parties,
+            chosen: chosen,
+            name: name,
+            phone: known?.phone ?? '')) {
+      return;
+    }
+    if (!mounted) return;
     InvoiceDoc invoice(String number, {String id = ''}) {
-      final named = [
-        for (final p in parties)
-          if (p.name.trim().toLowerCase() == name.toLowerCase()) p,
-      ];
-      final known = parties.where((p) => p.id == _partyId).firstOrNull ??
-          named.firstOrNull;
       return InvoiceDoc(
         id: id,
         number: number,
         partyType: _agent ? 'b2b' : 'b2c',
         customerName: name,
-        // A sale finds its account by phone and name. Where two accounts
-        // have this name, the invoice says which agent was chosen.
-        agentId: named.length > 1 && _agent && known?.type == 'agent'
-            ? known!.id
-            : '',
+        agentId: agentId,
         phone: known?.phone ?? '',
         email: known?.email ?? '',
         // One invoice is counted under one department: the first
@@ -1453,7 +1461,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                           for (final v in vendors)
                                             PickOption(v.id, v.name,
                                                 code: v.code,
-                                                tag: 'Vendor'),
+                                                tag: 'Vendor',
+                                                search: v.phone),
                                         ],
                                         onChanged: (v) {
                                           if (v == kPickerAddNew) {

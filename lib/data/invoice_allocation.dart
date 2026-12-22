@@ -52,6 +52,31 @@ Party? partyForInvoice(InvoiceDoc invoice, List<Party> parties) {
   return null;
 }
 
+/// The account a sale to [name] with [phone] is posted to while it names
+/// no agent account: the first with that telephone, else the first with
+/// that name, whatever its kind and also when it is disabled. The save
+/// (AdminRepo.partyIdFor) and the server look for it the same way. Null
+/// when there is none yet and a new one will be opened.
+Party? partyOfSale(List<Party> parties,
+    {required String name, String phone = ''}) {
+  final phoneKey = Party.normalisePhone(phone);
+  final nameKey = Party.normaliseName(name);
+  Party? byPhone, byName;
+  for (final p in parties) {
+    if (phoneKey.isNotEmpty &&
+        p.phoneKey == phoneKey &&
+        (byPhone == null || p.id.compareTo(byPhone.id) < 0)) {
+      byPhone = p;
+    }
+    if (nameKey.isNotEmpty &&
+        p.nameKey == nameKey &&
+        (byName == null || p.id.compareTo(byName.id) < 0)) {
+      byName = p;
+    }
+  }
+  return byPhone ?? byName;
+}
+
 /// True when this voucher already IS an invoice payment (a numbered
 /// receipt, an advance, a combined share) — its money is allocated by
 /// construction and must never appear as excess.

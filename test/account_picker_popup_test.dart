@@ -1,7 +1,7 @@
 // Owner, 22 Dec: wherever an account is chosen — customer, agent,
 // vendor, anywhere — one big premium popup card with a search bar on
 // top; code or name typed brings that account up, a click chooses
-// it. No scrolling a dropdown menu.
+// it. No scrolling a dropdown menu. Every name and number is made up.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -48,10 +48,10 @@ void main() {
       for (var i = 1; i <= 3000; i++)
         PickOption('AG$i', 'Travels Number $i',
             subtitle: 'AG-${i.toString().padLeft(4, '0')} · '
-                '0321 ${1000000 + i}',
+                '0300 ${1000000 + i}',
             tag: 'Travel agent'),
-      const PickOption('AGX', 'Al Noor Travels',
-          subtitle: 'AG-0001 · 0324 5550005', tag: 'Travel agent'),
+      const PickOption('AGX', 'Test Tours One',
+          subtitle: 'AG-0001 · 0300 0000001', tag: 'Travel agent'),
     ];
     await t.pumpWidget(RepaintBoundary(
       key: const ValueKey('shot'),
@@ -98,16 +98,17 @@ void main() {
     expect(find.text('1 found'), findsOneWidget);
     // By phone digits.
     await t.enterText(
-        find.byKey(const ValueKey('picker-search')), '5550005');
+        find.byKey(const ValueKey('picker-search')), '0000001');
     await t.pumpAndSettle();
-    expect(find.text('Al Noor Travels'), findsOneWidget);
+    expect(find.text('1 found'), findsOneWidget);
+    expect(find.text('Test Tours One'), findsOneWidget);
     // By name, then a click chooses it.
-    await t.enterText(find.byKey(const ValueKey('picker-search')), 'noor');
+    await t.enterText(find.byKey(const ValueKey('picker-search')), 'tours');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('picker-option-AGX')));
     await t.pumpAndSettle();
     expect(chosen, 'AGX');
-    expect(find.text('Al Noor Travels'), findsOneWidget);
+    expect(find.text('Test Tours One'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -121,8 +122,8 @@ void main() {
         id: '1',
         line: 1,
         fields: const {
-          'name': 'Ali Raza',
-          'passportNumber': 'AB1234567',
+          'name': 'Test Traveller One',
+          'passportNumber': 'ZZ1000001',
           'visaType': 'Umrah',
           'gender': 'Male',
           'salePkr': 45000
@@ -157,11 +158,13 @@ void main() {
       ],
       rows: rows,
       agents: const [
-        PostingAgent('AG1', 'Al Noor Travels', code: 'AG-0001'),
-        PostingAgent('AG2', 'Gill Travel', code: 'AG-0002'),
+        PostingAgent('AG1', 'Test Tours One', code: 'AG-0001'),
+        PostingAgent('AG2', 'Test Tours Two', code: 'AG-0002'),
       ],
       customers: const [],
-      vendors: const [PostingAgent('VN1', 'kashif MTTL', code: 'VN-0007')],
+      vendors: const [
+        PostingAgent('VN1', 'Test Hotel Towers', code: 'VN-0007'),
+      ],
       batches: const [],
       services: const ['visa'],
       canImport: true,
@@ -179,10 +182,10 @@ void main() {
     expect(find.byKey(const ValueKey('picker-search')), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('picker-search')), 'AG-0002');
     await t.pumpAndSettle();
-    await t.tap(find.text('Gill Travel'));
+    await t.tap(find.text('Test Tours Two'));
     await t.pumpAndSettle();
     // The closed box names the account by its code too.
-    expect(find.text('AG-0002 · Gill Travel'), findsOneWidget);
+    expect(find.text('AG-0002 · Test Tours Two'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

@@ -302,7 +302,7 @@ class _State extends ConsumerState<TravellerListDialog> {
                       value: _account?.id ?? '',
                       options: [
                         for (final a in accounts)
-                          PickOption(a.id, a.label,
+                          PickOption(a.id, a.name,
                               code: a.code, tag: a.kindLabel),
                       ],
                       onChanged: (id) {

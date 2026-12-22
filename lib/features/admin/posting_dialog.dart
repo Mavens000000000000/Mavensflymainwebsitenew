@@ -109,6 +109,11 @@ class _State extends State<PostToAccountDialog> {
 
   /// B2B posts to a travel agent; B2C to a direct customer.
   bool _b2c = false;
+
+  /// The side the window opened on, the one its entries are allocated
+  /// to, and what was chosen on the side that is not shown.
+  bool _openedB2c = false;
+  String _otherSide = '';
   late final List<PostingAgent> _vendors = [...widget.board.vendors];
   late final List<PostingAgent> _customers = [...widget.board.customers];
 
@@ -222,7 +227,7 @@ class _State extends State<PostToAccountDialog> {
     if (agents.length == 1) _agentId = agents.first;
     // A direct customer: on that side of the switch, so the box shows
     // the account the entries go to.
-    _b2c = _customers.any((c) => c.id == _agentId);
+    _b2c = _openedB2c = _customers.any((c) => c.id == _agentId);
   }
 
   @override
@@ -233,8 +238,12 @@ class _State extends State<PostToAccountDialog> {
     super.dispose();
   }
 
-  String _agentOf(PostingRow r) =>
-      _agentId.isNotEmpty ? _agentId : (_b2c ? '' : r.agentId);
+  /// Where [r] goes: to the account in the box, or with none there to
+  /// the one it is allocated to. Not on the other side of the switch: an
+  /// entry does not go to an agent under "Choose a customer".
+  String _agentOf(PostingRow r) => _agentId.isNotEmpty
+      ? _agentId
+      : (_b2c == _openedB2c ? r.agentId : '');
 
   /// Why this row would be held back; '' when it can post.
   String _why(PostingRow r) {
@@ -379,7 +388,9 @@ class _State extends State<PostToAccountDialog> {
                   selected: {_b2c},
                   onSelectionChanged: (v) => setState(() {
                     _b2c = v.first;
-                    _agentId = '';
+                    final here = _agentId;
+                    _agentId = _otherSide;
+                    _otherSide = here;
                   }),
                 ),
                 const SizedBox(height: AppSpace.sm),
@@ -408,7 +419,8 @@ class _State extends State<PostToAccountDialog> {
                         for (final a in _b2c ? _customers : widget.board.agents)
                           PickOption(a.id, a.name,
                               code: a.code,
-                              tag: _b2c ? 'Customer' : 'Travel agent'),
+                              tag: _b2c ? 'Customer' : 'Travel agent',
+                              search: a.phone),
                       ],
                       onChanged: (v) async {
                         if (v == kPickerAddNew) {

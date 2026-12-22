@@ -2,7 +2,10 @@
 // search and the hints of the card took the whole screen once the
 // keyboard was open: on a 360 px phone no account of the chart was to be
 // seen while typing, and Done took one nobody had looked at. On a low
-// screen the head is one thin line now. Every name is made up.
+// screen the head is one thin line now. Done is how a phone puts its
+// keyboard away: it takes an account only when no other can be meant.
+// "All accounts" and "Add new…" stay in sight when an account further
+// down is chosen. Every name is made up.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -29,21 +32,28 @@ final _accounts = [
         type: AccountType.values[(i - 1) ~/ 8]),
 ];
 
-/// The two popups: what opens each, and its search.
-final _popups = <(String, String, Widget)>[
+/// What the popup handed back.
+final _handed = <String>[];
+
+/// The two popups: its search, what its accounts are called, and the box
+/// that opens it.
+final _popups = <(String, String, String, Widget)>[
   (
     'the account popup',
     'picker-search',
+    'test company',
     SearchPickerField(
         label: 'Agent *',
         value: 'N30',
         options: _options,
-        onChanged: (_) {}),
+        onChanged: _handed.add),
   ),
   (
     'the chart of accounts',
     'account-search',
-    AccountPickerField(accounts: _accounts, value: 'N30', onChanged: (_) {}),
+    'test account',
+    AccountPickerField(
+        accounts: _accounts, value: 'N30', onChanged: _handed.add),
   ),
 ];
 
@@ -56,6 +66,7 @@ const _phones = <(String, Size, double)>[
 ];
 
 Future<void> _open(WidgetTester t, Widget box, Size size) async {
+  _handed.clear();
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -70,6 +81,11 @@ Future<void> _open(WidgetTester t, Widget box, Size size) async {
 
 Future<void> _keyboard(WidgetTester t, double height) async {
   t.view.viewInsets = FakeViewPadding(bottom: height);
+  await t.pumpAndSettle();
+}
+
+Future<void> _done(WidgetTester t) async {
+  await t.testTextInput.receiveAction(TextInputAction.done);
   await t.pumpAndSettle();
 }
 
@@ -100,7 +116,7 @@ String _marked(WidgetTester t) {
 }
 
 void main() {
-  for (final (what, search, box) in _popups) {
+  for (final (what, search, names, box) in _popups) {
     final field = find.byKey(ValueKey(search));
     for (final (phone, size, keyboard) in _phones) {
       testWidgets('$what on $phone: accounts are seen while typing',
@@ -118,6 +134,9 @@ void main() {
         expect(seen.first, _marked(t));
         // Hints for keys a phone does not have take no room.
         expect(find.textContaining('Enter to choose'), findsNothing);
+        // A phone must not turn a name or a code into a word it knows.
+        final input = t.widget<TextField>(field);
+        expect((input.autocorrect, input.enableSuggestions), (false, false));
         // The box typed in is the same one, and still has the cursor.
         final typed = t.widget<EditableText>(
             find.descendant(of: field, matching: find.byType(EditableText)));
@@ -150,7 +169,9 @@ void main() {
     testWidgets('$what stays where a finger left it', (t) async {
       await _open(t, box, const Size(360, 640));
       await _keyboard(t, 270);
-      await t.drag(find.byType(ListView), const Offset(0, 600));
+      // The chart opens in its middle, the other list at its top.
+      final chart = search == 'account-search';
+      await t.drag(find.byType(ListView), Offset(0, chart ? 600 : -600));
       await t.pumpAndSettle();
       final first = _seen(t, 270).first;
       expect(first, isNot('N30'));
@@ -158,29 +179,57 @@ void main() {
       expect(_seen(t, 0).first, first);
     });
 
+    testWidgets('$what: Done puts the keyboard away and takes none of '
+        'several accounts', (t) async {
+      for (final (_, size, keyboard) in _phones) {
+        await _open(t, box, size);
+        await _keyboard(t, keyboard);
+        // Forty have this word, eleven this number.
+        for (final typed in ['test', '3']) {
+          await t.tap(field);
+          await t.enterText(field, typed);
+          await t.pumpAndSettle();
+          await _done(t);
+          await _keyboard(t, 0);
+          expect(field, findsOneWidget, reason: '"$typed" and Done, $size');
+          expect(_handed, isEmpty, reason: '"$typed" and Done, $size');
+          await _keyboard(t, keyboard);
+        }
+        // Only one has this one.
+        await t.tap(field);
+        await t.enterText(field, '37');
+        await t.pumpAndSettle();
+        await _done(t);
+        expect(field, findsNothing);
+        expect(_handed, ['N37']);
+        await _keyboard(t, 0);
+      }
+    });
+
     testWidgets('$what: Done does not take an account out of sight',
         (t) async {
       final (_, size, keyboard) = _phones[0];
       await _open(t, box, size);
       await _keyboard(t, keyboard);
-      await t.enterText(field, 'test');
+      // The whole name of one; ten more begin with it.
+      await t.enterText(field, '$names 3');
       await t.pumpAndSettle();
-      final marked = _marked(t);
+      expect(_marked(t), 'N3');
       // The list is looked through, then the keyboard is put away.
       await t.drag(find.byType(ListView), const Offset(0, -900));
       await t.pumpAndSettle();
-      expect(_seen(t, keyboard), isNot(contains(marked)));
-      await t.testTextInput.receiveAction(TextInputAction.done);
+      expect(_seen(t, keyboard), isNot(contains('N3')));
+      await _done(t);
       await _keyboard(t, 0);
       expect(field, findsOneWidget);
       // What it would have taken is shown now, and can be taken.
-      expect(_marked(t), marked);
-      expect(_seen(t, 0), contains(marked));
+      expect(_marked(t), 'N3');
+      expect(_seen(t, 0), contains('N3'));
       await t.tap(field);
       await _keyboard(t, keyboard);
-      await t.testTextInput.receiveAction(TextInputAction.done);
-      await t.pumpAndSettle();
+      await _done(t);
       expect(field, findsNothing);
+      expect(_handed, ['N3']);
     });
 
     testWidgets('$what goes on when the phone is turned', (t) async {
@@ -221,9 +270,90 @@ void main() {
     });
   }
 
+  testWidgets('"All accounts" and "Add new…" are in sight although an '
+      'account far down is chosen', (t) async {
+    final many = [
+      for (var i = 1; i <= 60; i++)
+        PickOption('N$i', 'Test Company $i',
+            code: 'AG-${'$i'.padLeft(4, '0')}', tag: 'Travel agent'),
+    ];
+    for (final (size, keyboard) in const [
+      (Size(390, 844), 0.0),
+      (Size(390, 844), 336.0),
+      (Size(360, 640), 0.0),
+      (Size(360, 640), 270.0),
+      (Size(844, 390), 0.0),
+      (Size(844, 390), 200.0),
+      (Size(1440, 900), 0.0),
+    ]) {
+      final why = '$size, keyboard $keyboard';
+      Future<void> open() async {
+        await _open(
+            t,
+            SearchPickerField(
+                label: 'Show account',
+                value: 'N40',
+                noneLabel: 'All accounts',
+                addLabel: 'Add new customer…',
+                options: many,
+                onChanged: _handed.add),
+            size);
+        await _keyboard(t, keyboard);
+      }
+
+      await open();
+      expect(_seen(t, keyboard), containsAllInOrder([kPickerAddNew, '', 'N40']),
+          reason: why);
+      // The account chosen is the marked one still.
+      expect(_marked(t), 'N40', reason: why);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      await t.tap(find.text('All accounts'));
+      await t.pumpAndSettle();
+      expect(_handed, [''], reason: why);
+      await _keyboard(t, 0);
+      // Every account is there, once, the others in their order.
+      await open();
+      await t.enterText(find.byKey(const ValueKey('picker-search')), 'company');
+      await t.pumpAndSettle();
+      expect(_seen(t, keyboard).take(2), ['N1', 'N2'], reason: why);
+      expect(t.takeException(), isNull);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _keyboard(t, 0);
+    }
+  });
+
+  testWidgets('nothing found: it is said, and a new account is offered',
+      (t) async {
+    for (final (_, size, keyboard) in _phones) {
+      await _open(
+          t,
+          SearchPickerField(
+              label: 'Customer *',
+              value: '',
+              addLabel: 'Add new customer…',
+              options: _options,
+              onChanged: _handed.add),
+          size);
+      await _keyboard(t, keyboard);
+      await t.enterText(
+          find.byKey(const ValueKey('picker-search')), 'xyzzy');
+      await t.pumpAndSettle();
+      final said = find.byKey(const ValueKey('picker-none')).hitTestable();
+      expect(t.widget<Text>(said).data, 'Nothing matches "xyzzy".',
+          reason: '$size');
+      expect(_seen(t, keyboard), [kPickerAddNew], reason: '$size');
+      // Done does not open the form of a new customer.
+      await _done(t);
+      expect(_handed, isEmpty, reason: '$size');
+      expect(t.takeException(), isNull);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _keyboard(t, 0);
+    }
+  });
+
   testWidgets('with the keyboard away every kind has a button for a finger',
       (t) async {
-    await _open(t, _popups[1].$3, const Size(360, 640));
+    await _open(t, _popups[1].$4, const Size(360, 640));
     for (final kind in ['All', 'Assets', 'Liabilities', 'Income']) {
       final chip = find.ancestor(
           of: find.text(kind), matching: find.byType(ChoiceChip));
@@ -254,8 +384,13 @@ void main() {
           expect(find.textContaining(said, findRichText: true),
               findsOneWidget);
         }
-        expect(find.byKey(const ValueKey('picker-none')),
-            n == 0 ? findsOneWidget : findsNothing);
+        final none = find.byKey(const ValueKey('picker-none'));
+        expect(none, n == 0 ? findsOneWidget : findsNothing);
+        // The accounts may still be on their way, and an open popup does
+        // not fill itself.
+        if (n == 0) {
+          expect(t.widget<Text>(none).data, contains('open it again'));
+        }
         expect(_rows, findsNWidgets(n));
         expect(t.takeException(), isNull);
         await t.sendKeyEvent(LogicalKeyboardKey.escape);

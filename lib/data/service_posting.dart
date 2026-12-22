@@ -36,12 +36,15 @@ class PostingField {
 }
 
 class PostingAgent {
-  const PostingAgent(this.id, this.name, {this.code = ''});
+  const PostingAgent(this.id, this.name, {this.code = '', this.phone = ''});
   final String id;
   final String name;
 
   /// The account's code (AG-0001, VN-0001, CU-0001); '' when not given.
   final String code;
+
+  /// Finds the account in a picker; '' when not given.
+  final String phone;
 
   /// What a picker shows and searches: the code, then the name.
   String get label => code.isEmpty ? name : '$code · $name';
@@ -63,7 +66,8 @@ Future<PostingAgent> createPostingParty(
     String city = ''}) async {
   final m = await const HttpServicePostingApi()._call('/admin/posting/party',
       body: {'type': type, 'name': name, 'phone': phone, 'city': city});
-  return PostingAgent('${m['id']}', '${m['name']}', code: '${m['code'] ?? ''}');
+  return PostingAgent('${m['id']}', '${m['name']}',
+      code: '${m['code'] ?? ''}', phone: phone);
 }
 
 /// An imported traveller no invoice holds yet, as the invoice editor
@@ -681,12 +685,12 @@ class HttpServicePostingApi implements ServicePostingApi {
       agents: [
         for (final a in (m['agents'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
-              code: '${a['code'] ?? ''}'),
+              code: '${a['code'] ?? ''}', phone: '${a['phone'] ?? ''}'),
       ],
       customers: [
         for (final a in (m['customers'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
-              code: '${a['code'] ?? ''}'),
+              code: '${a['code'] ?? ''}', phone: '${a['phone'] ?? ''}'),
       ],
       batches: [
         for (final b in (m['batches'] as List? ?? const []))

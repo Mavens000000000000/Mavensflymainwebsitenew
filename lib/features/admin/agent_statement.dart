@@ -243,11 +243,11 @@ class _State extends ConsumerState<AgentStatementView> {
                   value: _account?.id ?? '',
                   options: [
                     for (final a in accounts)
-                      PickOption(a.id, a.label,
+                      PickOption(a.id, a.name,
                           code: a.code,
                           subtitle: a.phone,
                           tag: a.type == 'agent' ? 'Travel agent' : 'Customer',
-                          search: '${a.name} ${a.email}'),
+                          search: a.email),
                   ],
                   onChanged: (id) {
                     final a = accounts.where((x) => x.id == id).firstOrNull;

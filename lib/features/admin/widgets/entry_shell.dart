@@ -203,11 +203,18 @@ const kCashSearchHint = 'Type a name or account number';
 
 /// The popup row of a cash or bank account. It has no code: its id is
 /// the database's own and says nothing to a person. The account number
-/// kept in its notes finds it too.
-PickOption cashOption(FinAccount a) => PickOption(a.id, a.name,
-    subtitle: a.currency == 'PKR' ? '' : a.currency,
-    tag: cashKind(a),
-    search: a.notes);
+/// kept in its notes finds it too, and the end of it stands under the
+/// name: on a phone a long name is cut before the digits it ends in.
+PickOption cashOption(FinAccount a) {
+  final number = a.notes.replaceAll(RegExp(r'[^0-9]'), '');
+  return PickOption(a.id, a.name,
+      subtitle: [
+        if (number.length >= 4) 'Ends in ${number.substring(number.length - 4)}',
+        if (a.currency != 'PKR') a.currency,
+      ].join(' · '),
+      tag: cashKind(a),
+      search: a.notes);
+}
 
 /// Which till or bank the money is in: every cash and bank account of
 /// the chart, and a door to add another (Meezan, UBL, JS, a wallet).
