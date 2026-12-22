@@ -47,7 +47,8 @@ class _RenderHeadOverList extends RenderSliverSingleBoxAdapter {
       return;
     }
     child.layout(constraints.asBoxConstraints(), parentUsesSize: true);
-    final height = child.size.height;
+    // The list starts on a whole pixel: its thin lines stay sharp.
+    final height = child.size.height.ceilToDouble();
     final stays = constraints.viewportMainAxisExtent - height >= _room;
     final paint = calculatePaintOffset(constraints, from: 0, to: height);
     geometry = SliverGeometry(

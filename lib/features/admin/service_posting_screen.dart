@@ -2397,9 +2397,9 @@ List<String> noteBadges(List<String> notes) {
   ];
 }
 
-typedef _Width = ({double room, double whole, double least});
+typedef _Width = ({double room, double whole});
 
-class _Table extends StatelessWidget {
+class _Table extends StatefulWidget {
   const _Table({
     required this.board,
     required this.columns,
@@ -2444,6 +2444,20 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow)? onReverse;
   final void Function(PostingRow)? onDelete;
 
+  @override
+  State<_Table> createState() => _TableState();
+}
+
+class _TableState extends State<_Table> {
+  /// How far the table is swiped to the side.
+  final _across = ScrollController();
+
+  @override
+  void dispose() {
+    _across.dispose();
+    super.dispose();
+  }
+
   /// What stays free on each side of a cell.
   static const _side = 6.0;
 
@@ -2481,15 +2495,15 @@ class _Table extends StatelessWidget {
     return best;
   }
 
-  /// How a column of names is drawn: its width when there is room, the
-  /// width every name is read whole at on two lines, and the least it
-  /// gives way to. [of] says the name of a row.
+  /// How a column of names is drawn: its width when there is room, and the
+  /// width every name is read whole at on two lines. [of] says the name of
+  /// a row.
   _Width _names(String label, bool phone, String Function(PostingRow) of) {
     // The few that need the most room by their letters, then measured. Of
     // every row, shown or not: the columns stand still while somebody
     // searches.
     final longest = <(int, String)>[];
-    for (final r in board.rows) {
+    for (final r in widget.board.rows) {
       final v = of(r), n = _halves(v);
       if (longest.length == 6 && n <= longest.last.$1 ||
           longest.contains((n, v))) {
@@ -2500,35 +2514,39 @@ class _Table extends StatelessWidget {
         ..add((n, v))
         ..sort((a, b) => b.$1.compareTo(a.$1));
     }
-    final least =
-        math.max(phone ? 132.0 : 88.0, _fits(label, head: true, lines: 2));
-    var whole = least;
+    var whole =
+        math.max(phone ? 132.0 : 60.0, _fits(label, head: true, lines: 2));
     for (final (_, v) in longest) {
       // A little over: another name of as many letters can be wider.
       whole = math.max(whole, math.min(220, _fits(v, lines: 2) + 4));
     }
-    return (room: math.max(150, whole), whole: whole, least: least);
+    return (room: math.max(150, whole), whole: whole);
   }
 
   /// The same for a fact: a date and a count stand on one line.
   _Width _widthOf(PostingField f, bool phone) {
-    if (f.type == 'date') return (room: 120, whole: 95, least: 95);
+    if (f.type == 'date') return (room: 120, whole: 95);
     if (f.type != 'int') return _names(f.label, phone, (r) => r.shown(f.key));
     final w = math.max(
         phone ? 92.0 : 60.0, _fits(f.label, head: true, lines: 2));
-    return (room: math.max(92, w), whole: w, least: w);
+    return (room: math.max(92, w), whole: w);
   }
 
   @override
   Widget build(BuildContext context) {
-    final cols = columns;
+    final _Table(
+      :board, :fullPage, :rows, :picked, :locked, :deleteIsReal, //
+      :onTick, :onTickAll, :onEdit, :onView, :onPayments, :onReverse, :onDelete,
+    ) = widget;
+    final cols = widget.columns;
     final ownNights = cols.any((f) => f.key == 'nights');
     // The table fits the screen it is on (owner, 22 Dec: View More
     // was stuck, spaces everywhere, not the whole screen). Columns
-    // keep their full widths on a wide screen, share out extra room
-    // to Status/Reason, and shrink together on a narrow one down to
-    // readable minimums — only below those does it scroll sideways,
-    // and then a mouse drag swipes it too, not just the wheel.
+    // keep their full widths on a wide screen and share out extra room
+    // to Status/Reason. On a narrow one they are as wide as it takes to
+    // read a name and a passport number whole; what has no room then is
+    // swiped, with the mouse too, under the buttons of the rows, which
+    // stay at the right edge.
     return LayoutBuilder(builder: (context, box) {
       final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
       // A phone shows a few columns at a time, whatever their widths: a
@@ -2551,22 +2569,21 @@ class _Table extends StatelessWidget {
       double sum(Iterable<double> all) => all.fold(0.0, (a, b) => a + b);
       // The least of the columns after the names: a reason is read whole
       // there, and of the status "Not allocated".
+      // Three buttons, and the line that sets them off.
+      final edge = phone ? 36.0 : 32.0, buttons = 3 * edge + 1;
       List<double> least({required double status}) => [
-            sale, done ? 86 : 168, status, 100, 108,
+            sale, done ? 86 : 168, status, 100, buttons,
           ];
-      // Long names give way before the table runs off a laptop's screen.
-      final spare = sum([for (final n in names) n.whole - n.least]);
       final off = 44 + line + sum([for (final n in names) n.whole]) +
           sum(least(status: done ? 203 : 133)) + 5 - avail;
-      final give = !phone && off > 0 && off <= spare ? off / spare : 0.0;
       // A page of its own that has to be swiped all the same shows every
-      // status whole. Beside the menu each step to the pencil counts.
+      // status whole. Beside the menu each step counts.
       const everyStatus = 229.0;
-      final swiped = fullPage && off > spare;
+      final swiped = fullPage && off > 0;
       // tick, row, fields…, agent, sale, reason, status, ref, actions
       final w = <double>[
         44, line,
-        for (final n in names) n.whole - (n.whole - n.least) * give,
+        for (final n in names) n.whole,
         ...least(
             status: phone
                 ? 170
@@ -2583,7 +2600,7 @@ class _Table extends StatelessWidget {
         // Then what each column likes to have, and the rest to the badges.
         final likes = <double>[
           44, 48, for (final n in names) n.room, 100, done ? 120 : 260,
-          done ? 360 : 240, 180, 144,
+          done ? 360 : 240, 180, buttons,
         ];
         final wish = [
           for (final (i, l) in likes.indexed) math.max(0.0, l - w[i]),
@@ -2604,6 +2621,45 @@ class _Table extends StatelessWidget {
       final wRef = w[6 + cols.length];
       final wActions = w[7 + cols.length];
       final width = sum(w) + 5;
+    // The buttons of a row, at the right edge of a laptop's list wherever
+    // it is swiped to. A phone has no room for them beside a name.
+    Widget fixed(Color ground, [Widget? child]) => phone
+        ? SizedBox(width: wActions, child: child)
+        : ListenableBuilder(
+            listenable: _across,
+            builder: (_, child) => Transform.translate(
+                offset: Offset(
+                    math.min(
+                        0,
+                        avail - width +
+                            (_across.hasClients ? _across.offset : 0)),
+                    0),
+                child: child),
+            child: Material(
+              color: width > avail ? ground : Colors.transparent,
+              child: Container(
+                  width: wActions,
+                  height: double.infinity,
+                  decoration: width > avail
+                      ? BoxDecoration(
+                          border: Border(left: BorderSide(color: cc.line)))
+                      : null,
+                  child: child),
+            ),
+          );
+    final paper = Theme.of(context).scaffoldBackgroundColor;
+    Widget button(String key, String tip, IconData icon,
+            VoidCallback? onPressed, {Color? color}) =>
+        IconButton(
+            key: ValueKey(key),
+            style: IconButton.styleFrom(
+                minimumSize: Size(edge, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(width: edge, height: 36),
+            tooltip: tip,
+            icon: Icon(icon, size: 18, color: color),
+            onPressed: onPressed);
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -2658,7 +2714,9 @@ class _Table extends StatelessWidget {
         PointerDeviceKind.stylus,
       }),
       child: Scrollbar(
+      controller: _across,
       child: SingleChildScrollView(
+        controller: _across,
         scrollDirection: Axis.horizontal,
         child: SizedBox(
           width: width,
@@ -2689,7 +2747,7 @@ class _Table extends StatelessWidget {
                 cell(wReason, txt('Reason for not posting', head: true)),
                 cell(wStatus, txt('Status', head: true)),
                 cell(wRef, txt('Posting reference', head: true)),
-                SizedBox(width: wActions),
+                fixed(cc.mist),
               ]),
             ),
             Expanded(
@@ -2822,70 +2880,43 @@ class _Table extends StatelessWidget {
                                         'Paid ${moneyPkr(r.paidPkr)}.',
                                     child: txt(r.invoice, lines: 2))
                                 : txt('—')),
-                        SizedBox(
-                          width: wActions,
-                          child: Row(children: [
-                            IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                key: ValueKey('posting-view-${r.id}'),
-                                tooltip: 'View entry',
-                                icon: const Icon(Icons.visibility_outlined,
-                                    size: 18),
-                                onPressed: press(onView, r)),
-                            if (r.posted) ...[
-                              IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                  key: ValueKey('posting-pay-${r.id}'),
-                                  tooltip: 'Payments on ${r.invoice}',
-                                  icon: const Icon(Icons.payments_outlined,
-                                      size: 18),
-                                  onPressed: press(onPayments, r)),
-                              if (onReverse != null && r.paidPkr == 0)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey(
-                                        'posting-reverse-${r.id}'),
-                                    tooltip:
-                                        'Reverse posting ${r.invoice}',
-                                    icon:
-                                        const Icon(Icons.undo, size: 18),
-                                    onPressed: press(onReverse!, r)),
-                            ] else ...[
-                              if (onEdit != null)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey('posting-edit-${r.id}'),
-                                    tooltip: 'Edit this row',
-                                    icon: const Icon(Icons.edit_outlined,
-                                        size: 18),
-                                    onPressed: press(onEdit!, r)),
-                              if (onDelete != null)
-                                IconButton(
-                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                padding: EdgeInsets.zero,
-                                    key: ValueKey('posting-delete-${r.id}'),
-                                    tooltip: deleteIsReal
-                                        ? 'Delete this row'
-                                        : 'Set aside as Rejected '
-                                            '(nothing is deleted)',
-                                    icon: Icon(
-                                        deleteIsReal
-                                            ? Icons.delete_outline
-                                            : Icons.block,
-                                        size: 18,
-                                        color: deleteIsReal
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .error
-                                            : null),
-                                    onPressed: press(onDelete!, r)),
-                            ],
-                          ]),
-                        ),
+                        fixed(
+                            on ? cc.ink50 : paper,
+                            Row(children: [
+                              button('posting-view-${r.id}', 'View entry',
+                                  Icons.visibility_outlined, press(onView, r)),
+                              if (r.posted) ...[
+                                button(
+                                    'posting-pay-${r.id}',
+                                    'Payments on ${r.invoice}',
+                                    Icons.payments_outlined,
+                                    press(onPayments, r)),
+                                if (onReverse != null && r.paidPkr == 0)
+                                  button(
+                                      'posting-reverse-${r.id}',
+                                      'Reverse posting ${r.invoice}',
+                                      Icons.undo,
+                                      press(onReverse, r)),
+                              ] else ...[
+                                if (onEdit != null)
+                                  button('posting-edit-${r.id}', 'Edit this row',
+                                      Icons.edit_outlined, press(onEdit, r)),
+                                if (onDelete != null)
+                                  button(
+                                      'posting-delete-${r.id}',
+                                      deleteIsReal
+                                          ? 'Delete this row'
+                                          : 'Set aside as Rejected '
+                                              '(nothing is deleted)',
+                                      deleteIsReal
+                                          ? Icons.delete_outline
+                                          : Icons.block,
+                                      press(onDelete, r),
+                                      color: deleteIsReal
+                                          ? Theme.of(context).colorScheme.error
+                                          : null),
+                              ],
+                            ])),
                       ]),
                     ),
                   );

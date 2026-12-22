@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/service_posting.dart';
@@ -703,6 +704,72 @@ void main() {
       final p = await PostingFrame.open(t, server: _ordinary());
       await p.tap('posting-view-6');
       expect(p.has('posting-entry-failed'), isFalse);
+    });
+  });
+
+  group('on a laptop', () {
+    /// [words] in the row [k] are drawn to their end.
+    bool whole(PostingFrame p, String k, String words) {
+      final f = find.descendant(of: p.key(k), matching: find.text(words));
+      return !p.t
+          .renderObject<RenderParagraph>(
+              find.descendant(of: f, matching: find.byType(RichText)))
+          .didExceedMaxLines;
+    }
+
+    for (final width in const [1280.0, 1366.0, 1536.0]) {
+      final at = '${width.toInt()} wide';
+      testWidgets('$at a name and a passport number are read whole, and the '
+          'buttons of a row stand at the right edge, wherever the list is '
+          'swiped to', (t) async {
+        final p = await PostingFrame.open(t,
+            size: Size(width, 720), server: _ordinary()..canDelete = true);
+        void reached(String when) {
+          for (final k in [
+            'posting-view-7', 'posting-edit-7', 'posting-delete-7',
+          ]) {
+            expect(p.sees(k), isTrue, reason: '$k $when');
+          }
+          final right = t.getRect(p.key('posting-delete-7')).right;
+          expect(right, closeTo(width - 16, 1), reason: when);
+        }
+
+        expect(whole(p, 'posting-row-7', 'Muhammad Abdullah Test Traveller Six'),
+            isTrue);
+        expect(whole(p, 'posting-row-10', 'ZZ00000010'), isTrue);
+        for (final head in ['Passenger name', 'Passport number']) {
+          expect(t.renderObject<RenderParagraph>(find.descendant(
+              of: find.text(head), matching: find.byType(RichText)))
+              .didExceedMaxLines, isFalse);
+        }
+        reached('at rest');
+        final row = t.getRect(p.key('posting-row-7'));
+        await t.dragFrom(Offset(700, row.center.dy), const Offset(-600, 0));
+        await t.pumpAndSettle();
+        reached('swiped to the end');
+        // Nothing of the row is lost under them.
+        expect(find.text('Posting reference').hitTestable(), findsOneWidget);
+        await p.tap('posting-edit-7');
+        expect(find.byType(Dialog).evaluate().isNotEmpty ||
+            find.byType(AlertDialog).evaluate().isNotEmpty, isTrue);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a posted row has its three there too, on the page and in the '
+        'full-screen list', (t) async {
+      final p = await PostingFrame.open(t, server: _ordinary());
+      await p.tap('posting-view-posted');
+      const all = ['posting-view-2', 'posting-pay-2', 'posting-reverse-2'];
+      for (final k in all) {
+        expect(p.sees(k), isTrue, reason: k);
+      }
+      await p.tap('posting-view-more');
+      for (final k in all) {
+        expect(p.sees(k), isTrue, reason: '$k, full screen');
+      }
+      await p.tap('posting-reverse-2');
+      expect(find.byType(AlertDialog), findsOneWidget);
     });
   });
 

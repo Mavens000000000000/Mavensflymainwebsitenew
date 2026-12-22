@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/service_posting.dart';
 
+import 'support/fake_import_server.dart';
 import 'support/fake_posting_server.dart';
 import 'support/posting_frame.dart';
 
@@ -71,7 +72,13 @@ void main() {
   }
   shot('bar', _phone, press: ['posting-row-6', 'posting-bar-more']);
   shot('views', _low, press: ['posting-more-views']);
-  shot('posted', _low, press: ['posting-view-posted']);
+  // The hotel list as its server sends it, and what is posted.
+  for (final size in const [_low, Size(1280, 720), Size(1920, 969), _phone]) {
+    shot('hotel', size,
+        server: FakeImportServer.new, press: ['posting-service-hotel']);
+    shot('posted', size, press: ['posting-view-posted']);
+  }
+  shot('steps', const Size(1280, 960));
   // Two ticked, and one of them not in this view.
   for (final size in [_low, const Size(1280, 720), _phone]) {
     shot('ticks', size, server: size == _phone ? _server : _ceo, press: [
