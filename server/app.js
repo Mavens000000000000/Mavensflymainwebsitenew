@@ -58,6 +58,8 @@ const costAccessOf = (staff, owner) => {
   return Object.fromEntries(
     COST_ACTIONS.map((a) => [a, full || g[a] === true]));
 };
+const { once } = require("node:events");
+const zlib = require("node:zlib");
 const express = require("express");
 const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
@@ -5616,14 +5618,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
   });
 
   /**
-   * A full copy of the database for the CEO to keep before a change:
-   * every top-level collection, document by document, as one JSON
-   * file, with the count of each collection so the copy can be checked
-   * against `?counts=1` afterwards. Read-only; nothing is written but
-   * the activity line. Voucher attachments (finTxns/{id}/blob) are
-   * included under "finTxns.blob".
+   * A full copy of the database for the CEO to keep before a change,
+   * as one JSON file (functions/backup-file.js), with the count of each
+   * collection so the copy can be checked against `?counts=1`
+   * afterwards. Read-only; nothing is written but the activity line and,
+   * for the automatic copies, how many records were read for it today.
    */
   app.get("/admin/backup", async (req, res, next) => {
+    let read = 0;
     try {
       const gate = await requireStaff(req, "users.manage");
       if (!gate.ok || !SUPER_ADMINS.includes(gate.email)) {
@@ -5631,60 +5633,59 @@ function createApp(db, { log, auth = null, FieldValue = null,
           error: gate.ok ? "not authorised" : gate.error });
         return;
       }
-      const KNOWN = ["staff", "parties", "invoices", "finTxns", "finAccounts",
-        "quotations", "quotationCosts", "confirmedBookings", "bookingCosts",
-        "inquiries", "bookings", "postingRows", "postingBatches",
-        "postingReversals", "paymentSubmissions", "accountTravellers",
-        "vouchers", "packages", "services", "settings", "notifications",
-        "activity", "documentEmails", "counters", "brochures", "financeUsers"];
-      const names = typeof db.listCollections === "function"
-        ? (await db.listCollections()).map((c) => c.id).sort() : KNOWN;
       const at = new Date().toISOString();
-      const countsOnly = req.query.counts === "1";
-      const counts = {};
-      if (countsOnly) {
-        for (const n of names) {
-          // eslint-disable-next-line no-await-in-loop
-          counts[n] = (await db.collection(n).get()).docs.length;
-        }
-        res.status(200).json({ ok: true, at, counts,
-          total: Object.values(counts).reduce((a, b) => a + b, 0) });
+      if (req.query.counts === "1") {
+        // eslint-disable-next-line global-require
+        const { countCollections } = require("../functions/live-facts.js");
+        // eslint-disable-next-line global-require
+        const { NESTED } = require("../functions/backup-file.js");
+        const { counts, total } = await countCollections(db, { nested: NESTED });
+        res.status(200).json({ ok: true, at, counts, total });
         return;
       }
       res.status(200);
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Content-Disposition",
         `attachment; filename="mavensfly-backup-${at.slice(0, 10)}.json"`);
-      res.write(`{"meta":${JSON.stringify({ at, by: gate.email,
-        format: "mavensfly-backup-1" })},"data":{`);
-      let first = true;
-      const put = (name, docs) => {
-        counts[name] = docs.length;
-        res.write(`${first ? "" : ","}${JSON.stringify(name)}:{`);
-        first = false;
-        docs.forEach((d, i) => res.write(
-          `${i ? "," : ""}${JSON.stringify(d.path || d.id)}:${JSON.stringify(d.data)}`));
-        res.write("}");
-      };
-      for (const n of names) {
-        // eslint-disable-next-line no-await-in-loop
-        const snap = await db.collection(n).get();
-        put(n, snap.docs.map((d) => ({ id: d.id, data: d.data() || {} })));
+      // Packed on the way when the browser can unpack it: the file holds
+      // every attachment, and it may be on its way to a phone.
+      const out = /\bgzip\b/.test(req.headers["accept-encoding"] || "")
+        ? zlib.createGzip() : res;
+      if (out !== res) {
+        res.setHeader("Content-Encoding", "gzip");
+        out.pipe(res);
       }
-      if (typeof db.collectionGroup === "function") {
-        const blobs = await db.collectionGroup("blob").get();
-        put("finTxns.blob", blobs.docs.map((d) => ({ id: d.id,
-          path: d.ref.path, data: d.data() || {} })));
-      }
-      res.write(`},"counts":${JSON.stringify(counts)}}`);
-      res.end();
+      // Nobody listening any more: stop reading the database.
+      const closed = new AbortController();
+      res.on("close", () => closed.abort());
+      // eslint-disable-next-line global-require
+      const { writeBackup } = require("../functions/backup-file.js");
+      const { records, counts, oneMoment } = await writeBackup(db, async (text) => {
+        closed.signal.throwIfAborted();
+        if (!out.write(text)) {
+          await once(out, "drain", { signal: closed.signal });
+        }
+      }, { at, by: gate.email, onPage: (n) => { read += n; } });
+      out.end();
+      log.info("full backup downloaded", { records, oneMoment });
       await db.collection("activity").doc().set({ user: gate.email,
         action: "Full backup downloaded",
-        detail: `${Object.values(counts).reduce((a, b) => a + b, 0)} documents in ${Object.keys(counts).length} collections`,
+        detail: `${records} documents in ${Object.keys(counts).filter((n) =>
+          counts[n] && !n.startsWith("nested.")).length} collections`,
         at, module: "settings" });
     } catch (e) {
-      if (res.headersSent) res.end();
+      // A file cut short does not parse, so the console refuses it.
+      if (res.headersSent) res.destroy();
       else next(e);
+    } finally {
+      // The CEO's own copy is never refused, but it is paid from the same
+      // day as the next night's (functions/offsite-backup.js).
+      if (read) {
+        // eslint-disable-next-line global-require
+        const { spend } = require("../functions/offsite-backup.js");
+        await spend(db, read).catch((e) =>
+          log.error("backup reads not noted", { error: String(e) }));
+      }
     }
   });
 
@@ -8675,8 +8676,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // Closed months, approvals, record history, overdue list, nightly
   // backups and the WhatsApp sender.
   // eslint-disable-next-line global-require
+  const { runDriveBackup } = require("../functions/offsite-backup.js");
+  const { drive, driveState } = documents;
+  app.locals.driveBackup = (o) => runDriveBackup(db,
+    { drive, driveState, ...o });
+  // eslint-disable-next-line global-require
   require("./safeguards-routes.js")(app,
-    { db, express, requireStaffAny, SUPER_ADMINS, log });
+    { db, express, requireStaffAny, SUPER_ADMINS, log, driveState,
+      driveBackup: app.locals.driveBackup });
 
   app.use((req, res) => res.status(404).json({ error: "not found" }));
 
