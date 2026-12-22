@@ -139,6 +139,46 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                     itemCount: filtered.length,
                     itemBuilder: (context, i) {
                       final v = filtered[i];
+                      // Three buttons at the end of the row left the
+                      // country name no room on a phone ("Unit…");
+                      // under 600 px they go beneath the words.
+                      final narrow =
+                          MediaQuery.sizeOf(context).width < 600;
+                      final actions = <Widget>[
+                        // Embassy forms, requirement sheets,
+                        // sample approvals for this visa.
+                        DocumentsIconButton(
+                            link: DocLink('visaService', v.slug,
+                                '${v.country} · ${v.visaType}'),
+                            category: 'visa',
+                            title: 'Files · ${v.country} visa'),
+                        IconButton(
+                          tooltip: 'Edit',
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          onPressed: () => _edit(v, visas),
+                        ),
+                        IconButton(
+                          key: ValueKey('visa-toggle-${v.slug}'),
+                          tooltip: v.enabled
+                              ? 'Hide from website'
+                              : 'Show on website',
+                          icon: Icon(
+                              v.enabled
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 19),
+                          onPressed: () => runGuarded(
+                              context,
+                              () => ref
+                                  .read(adminRepoProvider)
+                                  .setEnabled('visas', v.slug, !v.enabled),
+                              success: v.enabled
+                                  ? '${v.country} visa hidden '
+                                      'from the website.'
+                                  : '${v.country} visa is live '
+                                      'on the website.'),
+                        ),
+                      ];
                       return Padding(
                         padding:
                             const EdgeInsets.only(bottom: AppSpace.sm),
@@ -174,21 +214,20 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                       ? cc.ink600
                                       : cc.textTertiary),
                             ),
-                            title: Row(
+                            // A country and two pills in a Row ran 43 px
+                            // past a phone; a Wrap takes a second line.
+                            title: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Flexible(
-                                  child: Text(v.country,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppType.h3()
-                                          .copyWith(fontSize: 15)),
-                                ),
-                                if (v.popular) ...[
-                                  const SizedBox(width: 8),
+                                Text(v.country,
+                                    style: AppType.h3()
+                                        .copyWith(fontSize: 15)),
+                                if (v.popular)
                                   StatusChip.custom('POPULAR',
                                       foreground: cc.gold700,
                                       background: cc.gold100),
-                                ],
-                                const SizedBox(width: 8),
                                 v.enabled
                                     ? const StatusChip.confirmed('Visible')
                                     : const StatusChip.draft('Hidden'),
@@ -202,7 +241,7 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                 children: [
                                   Text(
                                     v.visaType,
-                                    maxLines: 1,
+                                    maxLines: narrow ? 2 : 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppType.bodySmall(),
                                   ),
@@ -221,7 +260,7 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                         if (v.stayLength.isNotEmpty)
                                           'Stay: ${v.stayLength}',
                                       ].join(' · '),
-                                      maxLines: 1,
+                                      maxLines: narrow ? 2 : 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppType.bodySmall(
                                           color: cc.textTertiary),
@@ -267,48 +306,23 @@ class _AdminVisasScreenState extends ConsumerState<AdminVisasScreen> {
                                           ),
                                       ],
                                     ),
+                                  if (narrow)
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Wrap(
+                                          spacing: 2,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: actions),
+                                    ),
                                 ],
                               ),
                             ),
-                            trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Embassy forms, requirement sheets,
-                                  // sample approvals for this visa.
-                                  DocumentsIconButton(
-                                      link: DocLink('visaService', v.slug,
-                                          '${v.country} · ${v.visaType}'),
-                                      category: 'visa',
-                                      title: 'Files · ${v.country} visa'),
-                                  IconButton(
-                                    tooltip: 'Edit',
-                                    icon: const Icon(Icons.edit_outlined,
-                                        size: 19),
-                                    onPressed: () => _edit(v, visas),
-                                  ),
-                                  IconButton(
-                                    key: ValueKey('visa-toggle-${v.slug}'),
-                                    tooltip: v.enabled
-                                        ? 'Hide from website'
-                                        : 'Show on website',
-                                    icon: Icon(
-                                        v.enabled
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
-                                        size: 19),
-                                    onPressed: () => runGuarded(
-                                        context,
-                                        () => ref
-                                            .read(adminRepoProvider)
-                                            .setEnabled('visas', v.slug,
-                                                !v.enabled),
-                                        success: v.enabled
-                                            ? '${v.country} visa hidden '
-                                                'from the website.'
-                                            : '${v.country} visa is live '
-                                                'on the website.'),
-                                  ),
-                                ]),
+                            trailing: narrow
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: actions),
                             onTap: () => _edit(v, visas),
                           ),
                         ),
@@ -635,7 +649,11 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
         border: Border.all(color: cc.line),
         boxShadow: AppShadows.e1,
       ),
-      child: Column(
+      // The switch rows paint their press on the nearest Material,
+      // which was under this coloured box (the same fix as AdminPanel).
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -656,6 +674,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
           const SizedBox(height: AppSpace.smd),
           ...children,
         ],
+      ),
       ),
     );
   }

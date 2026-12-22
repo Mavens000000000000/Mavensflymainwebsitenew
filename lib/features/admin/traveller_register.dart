@@ -289,7 +289,15 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                     subtitle: where.isEmpty
                                         ? null
                                         : Text(where,
-                                            maxLines: 1,
+                                            // Two lines on a phone:
+                                            // "Male · ZZ …" was all a
+                                            // 390 row showed.
+                                            maxLines:
+                                                MediaQuery.sizeOf(context)
+                                                            .width <
+                                                        600
+                                                    ? 2
+                                                    : 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: AppType.bodySmall(
                                                 color: cc.textSecondary)),
