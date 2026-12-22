@@ -173,6 +173,12 @@ console.log('\n2. the seven places that took a line for one unit');
   check('2. another name: 8 x 36,190 stays, with its nights and its sum', r.status === 200 && line.qty === 8 && line.unitPkr === 36190
     && line.title.endsWith('Test Guest Nine') && facts(line).Nights === '4' && / = PKR 289,520$/.test(facts(line).Calculation || '')
     && w.sale(invoice).amountPkr === 289520 && w.row('h1').posting.amountPkr === 289520, [r.body, line]);
+  // What eight nights came to, typed as the price of one: the new line for
+  // one unit is then the old one in all, and it is another line all the same.
+  const typo = await w.edit('h1', { fields: {}, pricing: P('perRoomNight', '289520', 'PKR') });
+  const now = [w.sale(invoice).amountPkr, w.row('h1').fields.salePkr, w.row('h1').posting.amountPkr, sp.invoiceTotal(w.inv(invoice))];
+  check('   the amount of the stay typed as the price of a night is 8 x 289,520 everywhere', typo.status === 200
+    && w.inv(invoice).items[0].qty === 8 && now.every((n) => n === 2316160), [typo.body, now, w.inv(invoice).items[0]]);
   w.close();
 }
 {
@@ -581,6 +587,20 @@ console.log('\n7. a posted stay: corrected, moved, reversed, posted again, chang
   check('a paid bill does not stop another correction, when its cost is sent back as it is', r.status === 200 && same(r.body.changed, ['Guest name']) && !bill(4).voided && w.changedRates().length === 2, r.body);
   r = await w.edit('h1', { fields: {}, cost: { vendorId: 'V1', pricing: P('perRoomNight', '500', 'SAR', '78') }, roeReason: '' });
   check('but its cost cannot be changed, not even to the same rupees another way', r.status === 400 && /is paid/.test(r.body.error) && !differs(w), r.body);
+  w.close();
+}
+{
+  // Two guests in two rooms: the same rate for each of them, or for each room,
+  // is the same money and yet another price, on the line and on the bill.
+  const { w, invoice } = await posted(P('perRoomNight', '470'), P('perRoomNight', '400'), { guests: 2 });
+  const EACH = { vendorId: 'V1', costPkr: 246400, pricing: P('perPerson', '400') };
+  let r = await w.edit('h1', { fields: {}, pricing: P('perPerson', '470'), cost: EACH, roeReason: '' });
+  const line = w.inv(invoice).items[0];
+  check('the same rate for a person instead of a room is another price, though it comes to the same', r.status === 200 && same(r.body.changed, ['Rate basis', 'Vendor cost'])
+    && facts(line)['Rate basis'] === 'Per person per night' && facts(line).Calculation === 'SAR 470 per person × 2 persons × 4 nights = SAR 3,760 at 77 = PKR 289,520 (2 rooms)'
+    && w.fin(`${invoice}-COST-1`).voided && words(w.fin(`${invoice}-COST-2`)) === 'SAR 400 per person × 2 persons × 4 nights = SAR 3,200 at 77 = PKR 246,400 (2 rooms)' && !differs(w), [r.body, line, differs(w)]);
+  r = await w.edit('h1', { fields: {}, pricing: P('perPerson', '470'), cost: EACH, roeReason: '' });
+  check('and sent back so, nothing changes any more', same(r.body.changed, []) && w.fin(`${invoice}-COST-2`)?.voided === false && !w.fin(`${invoice}-COST-3`), r.body);
   w.close();
 }
 {
