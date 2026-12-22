@@ -4,6 +4,8 @@
 /// `/` search, Ctrl+A tick all shown, Ctrl+Enter post, Esc clear.
 library;
 
+import 'dart:ui' show PointerDeviceKind;
+
 import 'widgets/admin_responsive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -424,6 +426,31 @@ class _State extends ConsumerState<ServicePostingScreen> {
     await _load(quiet: true);
   }
 
+  /// One row's delete: set it aside as Rejected, same as ticking it
+  /// and pressing Set aside. Nothing is deleted from the books.
+  Future<void> _rejectRow(PostingRow row) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Set this row aside as Rejected?'),
+              content: const Text('Nothing is deleted. The row stays in '
+                  'the Failed or rejected view and can never be posted.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Set aside')),
+              ],
+            ));
+    if (ok != true) return;
+    final r = await _run(() => _api.allocate([row.id], '', reject: true));
+    if (r == null || !mounted) return;
+    setState(() => _picked.remove(row.id));
+    await _load(quiet: true);
+  }
+
   Future<void> _post() async {
     if (_board?.canPost != true) return;
     final rows = [
@@ -683,7 +710,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
               ),
             ),
             body: Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: EdgeInsets.all(
+                  MediaQuery.sizeOf(context).width < 600 ? 10 : AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -693,7 +721,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       SizedBox(
-                        width: 420,
+                        width: MediaQuery.sizeOf(context).width < 520
+                            ? MediaQuery.sizeOf(context).width - 20
+                            : 420,
                         child: TextFormField(
                           key: const ValueKey('posting-full-search'),
                           initialValue: _query,
@@ -729,11 +759,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       ),
                       if (b.canImport) ...[
                         SizedBox(
-                          width: 280,
+                          width: MediaQuery.sizeOf(context).width < 380
+                              ? MediaQuery.sizeOf(context).width - 20
+                              : 280,
                           child: SearchPickerField(
                             key: const ValueKey('posting-full-agent'),
-                            label: 'Choose an agent account',
-                            hint: 'Choose an account',
+                            label: 'Travel agent — show only theirs',
+                            hint: 'All accounts',
+                            noneLabel: 'All accounts — show everyone',
                             icon: Icons.business_outlined,
                             value: _agentId,
                             options: [
@@ -745,7 +778,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
                                     subtitle: a.code, tag: 'Customer'),
                             ],
                             onChanged: (v) {
+                              // Choosing the agent filters the page
+                              // to that agent's travellers only
+                              // (owner, 22 Dec) and is also the
+                              // account Allocate/Post act on.
                               _agentId = v;
+                              _agentFilter = v;
                               _agent.text = [
                                 for (final a in [...b.agents, ...b.customers])
                                   if (a.id == v) a.name,
@@ -828,6 +866,12 @@ class _State extends ConsumerState<ServicePostingScreen> {
                             onReverse: b.canPost
                                 ? (r) async {
                                     await _reverse(r);
+                                    refresh();
+                                  }
+                                : null,
+                            onDelete: b.canImport
+                                ? (r) async {
+                                    await _rejectRow(r);
                                     refresh();
                                   }
                                 : null,
@@ -940,11 +984,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ? FilledButton.icon(
               key: key,
               onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44)),
               icon: Icon(icon, size: 18),
               label: Text(label))
           : OutlinedButton.icon(
               key: key,
               onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44)),
               icon: Icon(icon, size: 18),
               label: Text(label));
 
@@ -996,11 +1044,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (missingDates > 0) ...[
           MissingTravelDatesBanner(
             key: const ValueKey('posting-missing-dates-alert'),
+            compact: true,
             count: missingDates,
             message: 'posted visa${missingDates == 1 ? '' : 's'} '
                 '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'open the list, click a traveller and add the '
-                'travelling dates in Edit.',
+                'click a traveller and add the dates in Edit.',
             actionLabel: 'See Posted',
             onAction: _missingDates,
           ),
@@ -1081,7 +1129,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
-              width: 560,
+              width: 520,
               child: TextField(
                 key: const ValueKey('posting-search'),
                 focusNode: _search,
@@ -1178,7 +1226,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ],
         ),
         const SizedBox(height: AppSpace.sm),
-        const SizedBox(height: AppSpace.sm),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(AppSpace.smd),
@@ -1229,8 +1276,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 11),
                     decoration: BoxDecoration(
                         color: cc.mist,
                         borderRadius: BorderRadius.circular(AppRadius.sm)),
@@ -1244,6 +1292,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     OutlinedButton.icon(
                       key: const ValueKey('posting-template'),
                       onPressed: _template,
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44)),
                       icon: const Icon(Icons.download_outlined, size: 18),
                       label: const Text('Template'),
                     ),
@@ -1289,6 +1339,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     TextButton(
                       key: const ValueKey('posting-reject'),
                       onPressed: _busy ? null : _reject,
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 44)),
                       child: const Text('Set aside'),
                     ),
                   ],
@@ -1329,6 +1381,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onView: _viewRow,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
+                  onDelete: b.canImport ? _rejectRow : null,
                 );
     final foot = <Widget>[
         // View More (owner, 22 Dec): the travellers also open on a
@@ -1383,7 +1436,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
     // get a fixed window; on wider screens the header stays pinned
     // and the rows take what is left, as before.
     return LayoutBuilder(builder: (context, box) {
-      if (box.maxWidth < 600) {
+      if (box.maxWidth < 900 || box.maxHeight < 640) {
         return SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1438,6 +1491,7 @@ class _Table extends StatelessWidget {
     required this.onView,
     required this.onPayments,
     required this.onReverse,
+    required this.onDelete,
   });
 
   final PostingBoard board;
@@ -1449,14 +1503,64 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow) onView;
   final void Function(PostingRow) onPayments;
   final void Function(PostingRow)? onReverse;
+  final void Function(PostingRow)? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final cols = keyFields(board).take(5).toList();
-    // Wide enough for "Passenger name" and "Passport number" in full.
-    const wField = 150.0;
-    final width =
-        44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 144 + 5;
+    // The table fits the screen it is on (owner, 22 Dec: View More
+    // was stuck, spaces everywhere, not the whole screen). Columns
+    // keep their full widths on a wide screen, share out extra room
+    // to Status/Reason, and shrink together on a narrow one down to
+    // readable minimums — only below those does it scroll sideways,
+    // and then a mouse drag swipes it too, not just the wheel.
+    return LayoutBuilder(builder: (context, box) {
+      final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
+      // tick, row, fields…, agent, sale, reason, status, ref, actions
+      final base = <double>[
+        44, 48, for (final _ in cols) 150, 160, 100, 260, 400, 180, 144,
+      ];
+      final mins = <double>[
+        44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
+      ];
+      final total = base.fold(0.0, (a, b) => a + b) + 5;
+      final w = [...base];
+      if (avail >= total) {
+        final extra = avail - total;
+        w[w.length - 3] += extra * 0.6; // Status
+        w[w.length - 4] += extra * 0.4; // Reason
+      } else {
+        final scale = avail / total;
+        for (var i = 0; i < w.length; i++) {
+          w[i] = (base[i] * scale).clamp(mins[i], base[i]);
+        }
+        // Still wider than the screen: take the rest off the widest
+        // flexible columns, never below their minimums.
+        var over = w.fold(0.0, (a, b) => a + b) + 5 - avail;
+        while (over > 0.5) {
+          var widest = -1;
+          var room = 0.0;
+          for (var i = 2; i < w.length; i++) {
+            if (w[i] - mins[i] > room) {
+              room = w[i] - mins[i];
+              widest = i;
+            }
+          }
+          if (widest < 0) break;
+          final cut = over < room ? over : room;
+          w[widest] -= cut;
+          over -= cut;
+        }
+      }
+      final wTick = w[0], wRow = w[1];
+      final wField = cols.isEmpty ? 150.0 : w[2];
+      final wAgent = w[2 + cols.length];
+      final wSale = w[3 + cols.length];
+      final wReason = w[4 + cols.length];
+      final wStatus = w[5 + cols.length];
+      final wRef = w[6 + cols.length];
+      final wActions = w[7 + cols.length];
+      final width = w.fold(0.0, (a, b) => a + b) + 5;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -1474,7 +1578,16 @@ class _Table extends StatelessWidget {
                 .copyWith(fontWeight: FontWeight.w700)
             : AppType.bodySmall(color: cc.textPrimary));
     final open = rows.where((r) => !r.posted && !r.failed).toList();
-    return Scrollbar(
+    return ScrollConfiguration(
+      // A mouse drag swipes the table too (owner, 22 Dec: swipe
+      // did not work); the wheel and touch already did.
+      behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      }),
+      child: Scrollbar(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
@@ -1487,7 +1600,7 @@ class _Table extends StatelessWidget {
                   border: Border(bottom: BorderSide(color: cc.lineStrong))),
               child: Row(children: [
                 SizedBox(
-                  width: 44,
+                  width: wTick,
                   child: Checkbox(
                     key: const ValueKey('posting-tick-all'),
                     value: open.isNotEmpty &&
@@ -1495,14 +1608,14 @@ class _Table extends StatelessWidget {
                     onChanged: open.isEmpty ? null : (_) => onTickAll(),
                   ),
                 ),
-                cell(48, txt('Row', head: true)),
+                cell(wRow, txt('Row', head: true)),
                 for (final f in cols) cell(wField, txt(f.label, head: true)),
-                cell(160, txt('Agent', head: true)),
-                cell(100, txt('Sale (PKR)', head: true), right: true),
-                cell(260, txt('Reason for not posting', head: true)),
-                cell(400, txt('Status', head: true)),
-                cell(180, txt('Posting reference', head: true)),
-                const SizedBox(width: 144),
+                cell(wAgent, txt('Agent', head: true)),
+                cell(wSale, txt('Sale (PKR)', head: true), right: true),
+                cell(wReason, txt('Reason for not posting', head: true)),
+                cell(wStatus, txt('Status', head: true)),
+                cell(wRef, txt('Posting reference', head: true)),
+                SizedBox(width: wActions),
               ]),
             ),
             Expanded(
@@ -1527,22 +1640,22 @@ class _Table extends StatelessWidget {
                               bottom: BorderSide(color: cc.line))),
                       child: Row(children: [
                         SizedBox(
-                          width: 44,
+                          width: wTick,
                           child: r.posted
                               ? Icon(Icons.check_circle,
                                   size: 18, color: cc.success)
                               : Checkbox(
                                   value: on, onChanged: (_) => onTick(r)),
                         ),
-                        cell(48, txt('${r.line}')),
+                        cell(wRow, txt('${r.line}')),
                         for (final f in cols)
                           cell(wField, txt(r.text(f.key))),
-                        cell(160, txt(r.agentName.isEmpty ? '—' : r.agentName)),
-                        cell(100,
+                        cell(wAgent, txt(r.agentName.isEmpty ? '—' : r.agentName)),
+                        cell(wSale,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
                             right: true),
                         cell(
-                            260,
+                            wReason,
                             r.posted
                                 ? const SizedBox.shrink()
                                 : Tooltip(
@@ -1576,7 +1689,7 @@ class _Table extends StatelessWidget {
                                       ]),
                                     ))),
                         cell(
-                            400,
+                            wStatus,
                             r.failed
                                 ? Row(children: [
                                     postingBadge(r.importStatus),
@@ -1622,7 +1735,7 @@ class _Table extends StatelessWidget {
                                     ]),
                                   )),
                         cell(
-                            180,
+                            wRef,
                             r.posted
                                 ? Tooltip(
                                     message: 'Posted ${r.postedAt.length >= 10 ? r.postedAt.substring(0, 10) : ''} '
@@ -1631,9 +1744,11 @@ class _Table extends StatelessWidget {
                                     child: txt(r.invoice))
                                 : txt('—')),
                         SizedBox(
-                          width: 144,
+                          width: wActions,
                           child: Row(children: [
                             IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                 key: ValueKey('posting-view-${r.id}'),
                                 tooltip: 'View entry',
                                 icon: const Icon(Icons.visibility_outlined,
@@ -1641,6 +1756,8 @@ class _Table extends StatelessWidget {
                                 onPressed: () => onView(r)),
                             if (r.posted) ...[
                               IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                   key: ValueKey('posting-pay-${r.id}'),
                                   tooltip: 'Payments on ${r.invoice}',
                                   icon: const Icon(Icons.payments_outlined,
@@ -1648,6 +1765,8 @@ class _Table extends StatelessWidget {
                                   onPressed: () => onPayments(r)),
                               if (onReverse != null && r.paidPkr == 0)
                                 IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                     key: ValueKey(
                                         'posting-reverse-${r.id}'),
                                     tooltip:
@@ -1655,13 +1774,27 @@ class _Table extends StatelessWidget {
                                     icon:
                                         const Icon(Icons.undo, size: 18),
                                     onPressed: () => onReverse!(r)),
-                            ] else if (onEdit != null)
-                              IconButton(
-                                  key: ValueKey('posting-edit-${r.id}'),
-                                  tooltip: 'Correct this row',
-                                  icon: const Icon(Icons.edit_outlined,
-                                      size: 18),
-                                  onPressed: () => onEdit!(r)),
+                            ] else ...[
+                              if (onEdit != null)
+                                IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
+                                    key: ValueKey('posting-edit-${r.id}'),
+                                    tooltip: 'Edit this row',
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 18),
+                                    onPressed: () => onEdit!(r)),
+                              if (onDelete != null)
+                                IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
+                                    key: ValueKey('posting-delete-${r.id}'),
+                                    tooltip: 'Delete (set aside)',
+                                    icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 18),
+                                    onPressed: () => onDelete!(r)),
+                            ],
                           ]),
                         ),
                       ]),
@@ -1673,7 +1806,9 @@ class _Table extends StatelessWidget {
           ]),
         ),
       ),
+      ),
     );
+    });
   }
 }
 

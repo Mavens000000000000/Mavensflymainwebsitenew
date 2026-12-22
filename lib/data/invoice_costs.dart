@@ -7,7 +7,6 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
-import 'invoice_service_lines.dart' show HotelRateMode;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -95,12 +94,42 @@ String costServiceForCategory(String category, String title) =>
       _ => _namedService(title) ?? '',
     };
 
-/// The service a posted cost was entered as, from its cost account.
+/// The service a posted cost was entered as, from its cost account
+/// (the credit side on its reversal). Never the invoice department:
+/// a Dubai-visa cost on a ticketing-department invoice is a visa
+/// cost, and every statement must say Visa, not Air ticket
+/// (owner, 22 Dec — Shah Sheraz DXB Visas).
 String costServiceOf(FinTxn bill) {
   for (final s in kCostServices.keys) {
-    if (cosAccountFor(s) == bill.debitAccountId) return s;
+    if (cosAccountFor(s) == bill.debitAccountId ||
+        cosAccountFor(s) == bill.creditAccountId) {
+      return s;
+    }
   }
   return '';
+}
+
+/// The service label a statement row carries: a cost bill or its
+/// reversal names its own service; anything else its department.
+String statementServiceOf(FinTxn t, String deptLabel) {
+  if (t.refNo.contains('-COST-')) {
+    final service = costServiceOf(t);
+    if (service.isNotEmpty) return kCostServices[service]!;
+  }
+  return deptLabel;
+}
+
+/// True for a cost bill that was reversed and for the reversal
+/// itself: the pair nets to nothing, so a vendor statement shows
+/// only the standing entries (the pair stays in the voucher
+/// register for audit). Balance is unchanged either way.
+bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
+  if (t.voucher == VoucherType.journal && t.refNo.endsWith('-REV') &&
+      t.refNo.contains('-COST-')) {
+    return true;
+  }
+  return t.voucher == VoucherType.bill &&
+      reversalRefs.contains(costReversalRef(t.refNo));
 }
 
 /// What a cost's note starts with when it is for line [index] (from 0)
@@ -142,20 +171,12 @@ InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
 }
 
 /// Passenger names written on one invoice line, in entered order.
-/// A traveller fact is written "Name · Passport X · Gender" (the
-/// service form and the import both do), so only its first part is
-/// the name: a passport number or a gender is never a passenger, and
-/// neither belongs on a vendor's statement.
 List<String> passengerNamesOnLine(InvoiceItem item) {
   final names = <String>[];
   for (final d in item.details) {
     final l = d.label.toLowerCase();
-    final v = d.value.split(' · ').first.trim();
-    if (v.isEmpty ||
-        int.tryParse(v) != null ||
-        v.toLowerCase().startsWith('passport')) {
-      continue;
-    }
+    final v = d.value.trim();
+    if (v.isEmpty || int.tryParse(v) != null) continue;
     if ((l.contains('traveller') ||
             l.contains('passenger') ||
             l.contains('pilgrim') ||
@@ -225,23 +246,11 @@ List<String> costStatementDetails(
             for (final item in invoice.items) ...passengerNamesOnLine(item),
           ])}'
     else
-      for (final i in indexes) _costedServiceLine(invoice.items[i]),
+      for (final i in indexes)
+        '${invoice.items[i].cleanHeading}'
+            '${_namesSuffix(passengerNamesOnLine(invoice.items[i]))}',
     costLine(),
   ];
-}
-
-/// One costed service as the vendor reads it: the line's name with
-/// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
-/// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
-/// The bare heading alone ("Visa") told a visa vendor nothing about
-/// which visa it was paid for.
-String _costedServiceLine(InvoiceItem item) {
-  final label = item.calculationLabel;
-  final said = label.toLowerCase();
-  return '$label${_namesSuffix([
-    for (final n in passengerNamesOnLine(item))
-      if (!said.contains(n.toLowerCase())) n,
-  ])}';
 }
 
 String _namesSuffix(List<String> names) {
@@ -262,38 +271,11 @@ String costWorkingWords(FinTxn bill) {
     if (p.contains(' per person × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
-        _roomNights.hasMatch(p) ||
-        p.startsWith('Total for the stay') ||
         p.startsWith('Total cost')) {
       return p;
     }
   }
   return '';
-}
-
-/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
-/// cost entered per room per night.
-final _roomNights = RegExp(
-    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
-
-final _personNights = RegExp(
-    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
-
-/// How a hotel cost was entered, read back from its bill; null for a
-/// total and for a bill from before the hotel ways.
-({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
-  for (final part in bill.description.split(' — ')) {
-    final p = part.trim();
-    for (final (mode, words) in [
-      (HotelRateMode.perRoomNight, _roomNights),
-      (HotelRateMode.perPerson, _personNights),
-    ]) {
-      final rate = num.tryParse(
-          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
-      if (rate != null) return (mode: mode, rate: rate);
-    }
-  }
-  return null;
 }
 
 /// The one costing of one service line, wherever it was entered:
@@ -374,8 +356,11 @@ LineCosting? costingForLine(
 }
 
 /// The vendors offered for a cost of [service]: those marked as
-/// supplying it. When none is marked yet, or [all] is asked for, every
-/// vendor. [keep] (the vendor already chosen) is never dropped.
+/// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
+/// must not show under Air Ticket, nor a ticket vendor under Visa).
+/// Every vendor is offered only while NO vendor is marked for any
+/// service yet (the master is still unmarked), or when [all] is
+/// asked for. [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -385,7 +370,7 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
     for (final v in vendors)
       if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
   ];
-  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
+  return vendors.any((v) => servicesOf(v).isNotEmpty) ? marked : vendors;
 }
 
 /// How many lines of [invoice] have a cost still standing, of how many.
@@ -724,6 +709,8 @@ FinTxn buildCostBill({
       // The rules require a voucher tied to an invoice to carry that
       // invoice's department.
       dept: invoice.dept,
+      service: service,
+      serviceLabel: kCostServices[service] ?? '',
       invoiceId: invoiceId.isEmpty ? invoice.id : invoiceId,
       description: [
         'Cost of invoice ${invoice.number}',

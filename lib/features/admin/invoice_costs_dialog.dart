@@ -236,9 +236,22 @@ class InvoiceCostsDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<InvoiceCostsDialog> {
   String _vendorId = '';
-  late String _service = kCostServices.containsKey(widget.invoice.dept)
-      ? widget.invoice.dept
-      : '';
+  // The line's own service first (owner, 22 Dec): a Dubai-visa line
+  // on a ticketing-department invoice is a visa cost, never Air
+  // Ticket. The department is only the fallback for a line that
+  // names no service.
+  late String _service = _initialService();
+
+  String _initialService() {
+    for (var i = 0; i < widget.invoice.items.length; i++) {
+      final choices = costChoicesForLine(widget.invoice.items[i].title,
+          fallback: widget.invoice.dept);
+      if (choices.services.length == 1) return choices.services.single;
+    }
+    return kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
+  }
   String _currency = 'PKR';
   final _amount = TextEditingController();
   final _rate = TextEditingController();
@@ -305,7 +318,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     setState(() {
       _line = i != null && i < widget.invoice.items.length ? i : null;
       _other = _line == null;
-      if (kCostServices.containsKey(service)) _service = service;
+      if (_line != null && _choices(_line!).services.length == 1) {
+        _service = _choices(_line!).services.single;
+      } else if (kCostServices.containsKey(service)) {
+        _service = service;
+      }
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
       // The bill stores its total; the box is per unit (per person,
@@ -314,19 +331,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           ? 0
           : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
-      if (_isHotel) {
-        final entered = hotelEntryOf(l.bill);
-        final same = entered != null &&
-            hotelModeTotal(entered.mode, entered.rate,
-                    persons: _hotelPersons,
-                    rooms: _hotelRooms,
-                    nights: _hotelNights) ==
-                total;
-        _hotelMode = same ? entered.mode : HotelRateMode.total;
-        _amount.text = '${same ? entered.rate : total}';
-      } else {
-        _amount.text = '${units > 0 ? money2(total / units) : total}';
-      }
+      _hotelMode = HotelRateMode.perPerson;
+      final divisor = _isHotel && _line != null
+          ? units * nightsOnInvoiceLine(widget.invoice.items[_line!])
+          : units;
+      _amount.text = '${divisor > 0 ? money2(total / divisor) : total}';
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
       _note.clear();
       _error = null;
@@ -344,14 +353,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   bool get _perVehicle =>
       _line != null && isTransportLine(widget.invoice.items[_line!]);
 
-  bool get _isHotel => _line != null && _hotelAt(_line!);
-
-  /// A transfer to a hotel, or a package with a hotel in its name, is
-  /// not a hotel cost: its own rule stays (per vehicle, per person).
-  bool _hotelAt(int i) {
-    final item = widget.invoice.items[i];
-    return _service == 'hotels' && isHotelLine(item);
-  }
+  bool get _isHotel =>
+      _line != null && isHotelLine(widget.invoice.items[_line!]);
 
   int get _hotelPersons {
     if (_line == null) return 1;
@@ -369,7 +372,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
     final item = widget.invoice.items[i];
-    if (_hotelAt(i)) {
+    if (isHotelLine(item)) {
       return hotelModeTotal(_hotelMode, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
@@ -383,7 +386,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String _costWordsFor(int i, num billFx, num amountPkr) {
     final item = widget.invoice.items[i];
-    if (_hotelAt(i)) {
+    if (isHotelLine(item)) {
       final working = hotelModeCalculation(_hotelMode, _currency, _whole,
           persons: personsOnInvoiceLine(item) < 1
               ? 1
@@ -415,21 +418,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
-  /// How the figure in the box reads, in the question and the label.
-  String get _rateWord => !_isHotel
-      ? 'per $_unitWord'
-      : switch (_hotelMode) {
-          HotelRateMode.perPerson => 'per person per night',
-          HotelRateMode.perRoomNight => 'per room per night',
-          HotelRateMode.total => 'for the stay, on each line',
-        };
-
   String get _costWords =>
       _line == null ? '' : _costWordsFor(_line!, _billFx, _pkr);
 
   String get _fullNote => [
     if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
-    if ((_units > 0 || _isHotel) && _whole > 0) _costWords,
+    if (_units > 0 && _whole > 0) _costWords,
     if (_note.text.trim().isNotEmpty) _note.text.trim(),
   ].join(' — ');
 
@@ -533,15 +527,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _note.text = p.note;
     _line = _lineFor(_service, p.lineTitle);
     _other = _line == null;
-    // A prefill carries the bill total. A hotel opens as "Total" with
-    // that very sum; every other service is entered per unit.
-    if (_isHotel) {
-      _hotelMode = HotelRateMode.total;
-      _amount.text = '${p.amount}';
-    } else {
-      _amount.text =
-          '${_units > 0 ? money2(p.amount / _units) : p.amount}';
-    }
+    // A prefill carries the bill total; the box is per unit.
+    _amount.text =
+        '${_units > 0 ? money2(p.amount / _units) : p.amount}';
   }
 
   @override
@@ -736,7 +724,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       context,
       title: 'Post this cost on ${targets.length} services?',
       message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          '$_rateWord, ${moneyPkr(allPkr)} '
+          'per $_unitWord, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
           '${targets.length} ${kCostServices[_service]} lines on invoice '
           '${inv.number}. Each line gets its own entry in the vendor '
@@ -1285,7 +1273,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       child: Text(
                         'Cost against: '
                         '${travellerNamesOnInvoiceLine(inv.items[_line!]).join(', ')}'
-                        '${_perVehicle || _isHotel ? '' : ' — the rate below is for each traveller'}',
+                        '${_perVehicle ? '' : ' — the rate below is for each traveller'}',
                         key: const ValueKey('cost-travellers'),
                         style: AppType.bodySmall(color: cc.textPrimary)
                             .copyWith(fontWeight: FontWeight.w600),
@@ -1297,7 +1285,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       segments: const [
                         ButtonSegment(
                             value: HotelRateMode.perPerson,
-                            label: Text('Per person / night')),
+                            label: Text('Per person')),
                         ButtonSegment(
                             value: HotelRateMode.perRoomNight,
                             label: Text('Per room / night')),
@@ -1463,7 +1451,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                               style: AppType.bodySmall(color: cc.success)),
                         ),
                       SizedBox(
-                        width: _isHotel ? 260 : 200,
+                        width: 200,
                         child: TextField(
                           key: const ValueKey('cost-amount'),
                           controller: _amount,
@@ -1478,11 +1466,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                             labelText: _isHotel
                                 ? switch (_hotelMode) {
                                     HotelRateMode.perPerson =>
-                                      'Per person per night ($_currency) *',
+                                      'Actual cost per person per night ($_currency) *',
                                     HotelRateMode.perRoomNight =>
-                                      'Per room per night ($_currency) *',
+                                      'Actual cost per room per night ($_currency) *',
                                     HotelRateMode.total =>
-                                      'Total for the stay ($_currency) *',
+                                      'Actual total cost for the stay ($_currency) *',
                                   }
                                 : 'Actual cost per $_unitWord ($_currency) *',
                             isDense: true,
@@ -1543,7 +1531,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.sm),
                       child: Text(
-                        '${_units > 0 || _isHotel ? '$_costWords. ' : ''}'
+                        '${_units > 0 ? '$_costWords. ' : ''}'
                         'Posts ${moneyPkr(_pkr)} to the vendor.'
                         '${ref.watch(profitVisibleProvider) ? ' Profit on this invoice becomes ${moneyPkr(t.salePkr - t.costPkr - _pkr)}.' : ''}',
                         key: const ValueKey('cost-preview'),
