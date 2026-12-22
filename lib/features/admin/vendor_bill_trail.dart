@@ -64,6 +64,12 @@ num sellingOnce(Iterable<VendorBill> bills) {
 /// for each of its bills, so the column does not add up to its total.
 const kSellingTotalNote = 'Selling: each sale once, before discount';
 
+/// Whether the server sent the selling figures with [bills]. It decides
+/// for itself who sees profit; where it said no and the console says yes,
+/// there is no figure to show, and "selling PKR 0" would be a wrong one.
+bool sellingSent(Iterable<VendorBill>? bills) =>
+    (bills ?? const <VendorBill>[]).any((v) => v.m.containsKey('sellingPkr'));
+
 class VendorBillTrailDialog extends ConsumerStatefulWidget {
   const VendorBillTrailDialog({
     super.key,
@@ -177,7 +183,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
   }
 
   void _openBill(VendorBill v) {
-    final profit = ref.read(profitVisibleProvider);
+    final profit = ref.read(profitVisibleProvider) && sellingSent(_bills);
     final txns = ref.read(finTxnsProvider).value ?? const [];
     for (final t in txns) {
       if (t.id == v.id) {
@@ -374,7 +380,7 @@ class _State extends ConsumerState<VendorBillTrailDialog> {
     }.toList()
       ..sort();
     final phone = MediaQuery.sizeOf(context).width < 600;
-    final profit = ref.watch(profitVisibleProvider);
+    final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
     return AlertDialog(
       insetPadding: phone ? const EdgeInsets.all(AppSpace.sm) : null,
       title: Column(

@@ -323,4 +323,23 @@ void main() {
     expect(find.byKey(const ValueKey('bill-trail-INV-P-COST-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('bill-trail-INV-P-COST-2')), findsNothing);
   });
+
+  // The console and the server decide apart who sees profit. When the
+  // server sent no selling figure there is none to show: "selling PKR 0"
+  // is a wrong figure, not a hidden one.
+  testWidgets('no selling figure sent: no Selling on the screen or in the file',
+      (t) async {
+    final rows = [for (final r in _standing) _withoutSale(r)];
+    await report(t, _ceo, rows);
+    expect(summary(t), contains('costing PKR 720,000'));
+    expect(summary(t), isNot(contains('selling')));
+    var x = await excel(t, 'costing-report-excel');
+    expect(x.total.keys, isNot(contains('Selling (PKR)')));
+    expect(x.total['Cost (PKR)'], 720000);
+    expect(x.total['Service'], '');
+    await show(t, const VendorBillTrailDialog(), _ceo, rows);
+    x = await excel(t, 'bill-trail-excel');
+    expect(x.total.keys, isNot(contains('Selling (PKR)')));
+    expect(x.total['Service'], '');
+  });
 }

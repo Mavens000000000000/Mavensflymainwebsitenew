@@ -906,7 +906,7 @@ class _CostingReportState extends ConsumerState<_CostingReport> {
     }
     final names = byVendor.keys.toList()..sort();
     final f = MoneyFormat();
-    final profit = ref.watch(profitVisibleProvider);
+    final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
     num sum(List<VendorBill> xs, num Function(VendorBill) pick) =>
         xs.fold<num>(0, (s, v) => s + pick(v));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
