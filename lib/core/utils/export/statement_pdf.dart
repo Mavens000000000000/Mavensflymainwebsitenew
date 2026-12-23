@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/models/finance_models.dart';
+import '../../../data/payment_rows.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
@@ -29,7 +30,39 @@ class StatementLine {
     this.passenger = '',
     this.service = '',
     this.payRef = '',
+    this.payment = false,
+    this.tags = const [],
+    this.tagsFx = const [],
+    this.wholePkr = 0,
+    this.wholeFx = 0,
   });
+
+  /// A payment, whose paper says it in one plain sentence ([paymentNarrative])
+  /// and not in the words of its entry: one line, however many invoices it was
+  /// shared over (lib/data/payment_rows.dart).
+  final bool payment;
+
+  /// The invoices a payment went on, and how much of it each took; [tagsFx]
+  /// the same in the currency it came in, empty for rupees.
+  final List<PaymentTag> tags;
+  final List<num> tagsFx;
+
+  /// The whole payment, where the statement of one service shows only the part
+  /// of it that is of that service; 0 when the line is all of it.
+  final num wholePkr;
+  final num wholeFx;
+
+  /// What a line says of a payment it is only a part of, or ''.
+  String partOfWords([String currency = 'Rs']) =>
+      wholePkr == 0 ? '' : 'Part of a payment of $currency ${_rs(wholePkr)}';
+
+  /// [details] and, for a payment, the invoices it went on: what the one cell
+  /// of a sheet says.
+  String get detailsWithTags => [
+        details,
+        for (final t in tags) paymentTagText(t),
+        if (wholePkr != 0) partOfWords(),
+      ].join('\n');
 
   /// The invoice the entry belongs to, or "On account" for money that is on
   /// none; '' when it has none.
@@ -652,6 +685,31 @@ final _costBillHead = RegExp(
   return (_entryTitle(rawTitle, groups), sentences.join(' '));
 }
 
+/// A payment as one plain sentence: all of its money, how it came, its
+/// reference and who paid; then what somebody wrote besides. The invoices it
+/// went on stand under it as tags.
+(String, String) paymentNarrative(
+  StatementLine l, {
+  required String currency,
+  required bool received,
+}) {
+  final said = paymentFacts(l.details);
+  final amount = l.credit != 0 ? l.credit : l.debit;
+  final part = l.partOfWords(currency);
+  return (
+    received ? 'Payment received' : 'Payment made',
+    '$currency ${_rs(amount)}'
+        // A paper in rupees also says the riyals that came.
+        '${said.inCurrency.isEmpty || said.inCurrency.startsWith(currency) ? '' : ' (${said.inCurrency})'}'
+        ' was ${received ? 'received' : 'paid'}'
+        '${said.method.isEmpty ? '' : ' by ${said.method}'}'
+        '${said.reference.isEmpty ? '' : ', reference ${said.reference}'}'
+        '${said.payer.isEmpty ? '' : ', paid by ${said.payer}'}.'
+        '${part.isEmpty ? '' : ' $part.'}'
+        '${said.more.isEmpty ? '' : ' ${_asSentence(said.more)}'}',
+  );
+}
+
 String _countWord(int n) => switch (n) {
       1 => 'one',
       2 => 'two',
@@ -994,6 +1052,26 @@ final _rateAlone =
 /// "cleared at the invoice rate 75".
 final _invoiceRate = RegExp('(\\binvoice rate)\\s+$_figure');
 
+/// How many invoices of a payment stand in one row of the paper, and how one
+/// of them is drawn: a small box, as on the screen.
+const _tagsInRow = 2;
+pw.Widget _tagBox(String text) => pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: pw.BoxDecoration(
+        color: _panel,
+        borderRadius: pw.BorderRadius.circular(3),
+        border: pw.Border.all(color: mfAccentSoft, width: 0.5),
+      ),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 7.6,
+          color: mfNavy,
+          fontWeight: pw.FontWeight.bold,
+        ),
+      ),
+    );
+
 Future<Uint8List> buildPartyStatementPdfBytes({
   required Party party,
   required DateTime from,
@@ -1041,6 +1119,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           passenger: l.passenger,
           service: l.service,
           payRef: l.payRef,
+          payment: l.payment,
+          tags: [
+            for (final t in l.tags)
+              (number: t.number, amountPkr: c(t.amountPkr)),
+          ],
+          wholePkr: c(l.wholePkr),
         ),
     ];
     fx = null;
@@ -1062,6 +1146,13 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             passenger: l.passenger,
             service: l.service,
             payRef: l.payRef,
+            payment: l.payment,
+            tags: [
+              for (final (i, t) in l.tags.indexed)
+                if (i < l.tagsFx.length)
+                  (number: t.number, amountPkr: l.tagsFx[i]),
+            ],
+            wholePkr: l.wholeFx,
           ),
     ];
     fx = null;
@@ -1132,13 +1223,15 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   // tables keep layout linear (20 Dec speed fix).
   pw.Widget entryTable(StatementLine l) {
     final amount = l.credit != 0 ? -l.credit : l.debit;
-    final (title, body) = statementEntryNarrative(
-      l.details,
-      voucherLabel: l.voucherLabel,
-      amount: amount,
-      currency: cur,
-      partyName: party.name,
-    );
+    final (title, body) = l.payment
+        ? paymentNarrative(l, currency: cur, received: party.isReceivable)
+        : statementEntryNarrative(
+            l.details,
+            voucherLabel: l.voucherLabel,
+            amount: amount,
+            currency: cur,
+            partyName: party.name,
+          );
     final sentences = [
       if (body.isNotEmpty)
         for (final s in body.split(_sentenceEnd)) ..._rowsOf(s),
@@ -1293,6 +1386,26 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
                 bottom: 1.5,
+                right: 4,
+              ),
+              pw.SizedBox(),
+            ]),
+          // The invoices a payment went on, a few to a row: the end of a page
+          // never cuts a row, and a payment may be on a hundred of them.
+          for (var i = 0; i < l.tags.length; i += _tagsInRow)
+            pw.TableRow(children: [
+              pw.SizedBox(),
+              cell(
+                pw.Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [
+                    for (final t in l.tags.skip(i).take(_tagsInRow))
+                      _tagBox(paymentTagText(t)),
+                  ],
+                ),
+                top: 3,
+                bottom: 1,
                 right: 4,
               ),
               pw.SizedBox(),
