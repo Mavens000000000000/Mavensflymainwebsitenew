@@ -498,7 +498,9 @@ void main() {
 
   testWidgets('05 Enter costs at once with the hotel row, 390', (t) async {
     await _openSteps(t, 390, 844);
-    await t.ensureVisible(find.byKey(const ValueKey('steps-amount-0')));
+    // The hotel row from its title (three lines on a phone), not from
+    // its amount box, so the dates and rooms are in the frame.
+    await t.ensureVisible(find.byKey(const ValueKey('steps-row-0')));
     await t.pumpAndSettle();
     await _shot(t, 'steps-390');
     expect(t.takeException(), isNull);
