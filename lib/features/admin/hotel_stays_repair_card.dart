@@ -1,8 +1,9 @@
-/// Settings, CEO only: invoices saved before Hotel check-ins followed them
-/// may have hotel stays the board does not show, or shows with old dates.
-/// This lists what would change, and puts it right only when asked, fifty
-/// invoices at a time (functions/stay-repair.js). Only bookings are ever
-/// written.
+/// Settings, the owner's login only (the same test as the CEO door and the
+/// Board, [isOwnerLogin]; the server accepts the same addresses): invoices
+/// saved before Hotel check-ins followed them may have hotel stays the
+/// board does not show, or shows with old dates. This lists what would
+/// change, and puts it right only when asked, fifty invoices at a time
+/// (functions/stay-repair.js). Only bookings are ever written.
 library;
 
 import 'dart:convert';
@@ -16,9 +17,9 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/api_base.dart';
-import '../../data/models/cms_models.dart' show Department;
 import 'admin_providers.dart';
 import 'booking_line_changes.dart' show stayDayWords;
+import 'ops/ops_sources.dart' show isOwnerLogin;
 import 'widgets/admin_ui.dart';
 
 /// One stay of a list, and what happens to it; a sale that is left alone
@@ -126,6 +127,15 @@ typedef StayRepairApi = ({
   Future<StayRepairDone> Function(List<String> numbers) apply,
 });
 
+/// The server's answer was not a plain yes: [status] 403 is a login the
+/// server does not take as the owner's.
+class StayRepairRefused implements Exception {
+  const StayRepairRefused(this.status);
+  final int status;
+  @override
+  String toString() => 'StayRepairRefused($status)';
+}
+
 final stayRepairApiProvider = Provider<StayRepairApi>((ref) {
   Future<Map<String, dynamic>> post(Map<String, dynamic> body) async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken() ?? '';
@@ -139,7 +149,7 @@ final stayRepairApiProvider = Provider<StayRepairApi>((ref) {
         .timeout(const Duration(minutes: 3));
     final m = json.decode(r.body);
     if (r.statusCode != 200 || m is! Map || m['ok'] != true) {
-      throw Exception('refused');
+      throw StayRepairRefused(r.statusCode);
     }
     return Map<String, dynamic>.from(m);
   }
@@ -175,6 +185,11 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
   int? _done;
   String? _said, _warning, _error;
 
+  /// The server takes the owner's addresses only; a Super Admin record
+  /// with another address is refused there, and told so here, not sent
+  /// to check its connection.
+  static bool _notOwner(Object e) => e is StayRepairRefused && e.status == 403;
+
   Future<void> _check() async {
     setState(() {
       _busy = true;
@@ -187,12 +202,14 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
         _busy = false;
         _plan = plan;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = 'Could not read the bookings. Check your connection and try '
-            'again.';
+        _error = _notOwner(e)
+            ? 'Only the owner\'s login can run this check.'
+            : 'Could not read the bookings. Check your connection and try '
+                'again.';
       });
     }
   }
@@ -208,6 +225,7 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
       _said = _warning = _error = null;
     });
     var changed = 0, failed = 0, stopped = false, broke = false;
+    var refused = false;
     try {
       for (var i = 0; i < todo.length && !stopped; i += _group) {
         final end = i + _group < todo.length ? i + _group : todo.length;
@@ -217,8 +235,9 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
         stopped = r.stopped;
         if (mounted && !stopped) setState(() => _done = end);
       }
-    } catch (_) {
+    } catch (e) {
       broke = true;
+      refused = _notOwner(e);
     }
     if (!mounted) return;
     final put = '$changed booking${changed == 1 ? '' : 's'} put right.';
@@ -230,6 +249,9 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
       if (stopped) {
         _warning = '$put The database\'s allowance for today is used up, so '
             'the rest was not tried. Press Check again tomorrow.';
+      } else if (refused) {
+        if (changed > 0) _said = put;
+        _error = 'Only the owner\'s login can put bookings right.';
       } else if (broke || failed > 0) {
         if (changed > 0) _said = put;
         _error = 'Some bookings may not have been written. Press Check again '
@@ -243,9 +265,7 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(staffSelfProvider).value;
-    if (me?.department != Department.superAdmin) {
-      return const SizedBox.shrink();
-    }
+    if (!isOwnerLogin(me)) return const SizedBox.shrink();
     final plan = _plan;
     final n = plan?.bookings ?? 0;
     final done = _done;

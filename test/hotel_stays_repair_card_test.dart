@@ -1,6 +1,9 @@
-// Settings, CEO only: the one-time repair of older hotel bookings (D17).
-// A check lists what would change and writes nothing; the button sends
-// the invoices in groups of fifty and says how far it is.
+// Settings, the owner's login only: the one-time repair of older hotel
+// bookings (D17). A check lists what would change and writes nothing; the
+// button sends the invoices in groups of fifty and says how far it is.
+//
+// The owner address is read from kSuperAdminEmails at run time and is
+// never written out here.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -62,6 +65,7 @@ typedef _Calls = ({List<List<String>> applied, List<int> checks});
 Future<_Calls> _pump(
   WidgetTester t, {
   Department dept = Department.superAdmin,
+  String? email,
   Map<String, dynamic>? answer,
   Object? checkError,
   Future<StayRepairDone> Function(int call, List<String> numbers)? apply,
@@ -75,7 +79,9 @@ Future<_Calls> _pump(
     retry: (_, _) => null,
     overrides: [
       staffSelfProvider.overrideWith((ref) => Stream.value(StaffMember(
-          email: 'ceo@example.test', name: 'Owner', department: dept))),
+          email: email ?? kSuperAdminEmails.first,
+          name: 'Owner',
+          department: dept))),
       stayRepairApiProvider.overrideWithValue((
         check: () async {
           calls.checks.add(1);
@@ -101,10 +107,58 @@ Future<_Calls> _pump(
 }
 
 void main() {
-  testWidgets('only the CEO has the card', (t) async {
-    await _pump(t, dept: Department.accounts);
-    expect(_check, findsNothing);
-    expect(find.text('Older hotel bookings for Hotel check-ins'), findsNothing);
+  // The same test as the CEO door and the Board (isOwnerLogin): the server
+  // takes the owner's addresses only, so nobody else is shown a card whose
+  // every press it would refuse. Every other test here is the owner's.
+  for (final (name, dept, email) in [
+    ('another department', Department.accounts, null),
+    (
+      'a Super Admin record with another address',
+      Department.superAdmin,
+      'ali.raza@example.test'
+    ),
+  ]) {
+    testWidgets('only the owner has the card: not $name', (t) async {
+      await _pump(t, dept: dept, email: email);
+      expect(_check, findsNothing);
+      expect(
+          find.text('Older hotel bookings for Hotel check-ins'), findsNothing);
+    });
+  }
+
+  testWidgets('refused by the server as not the owner\'s login: it says '
+      'whose login can, not to check the connection', (t) async {
+    await _pump(t, checkError: const StayRepairRefused(403));
+    await t.tap(_check);
+    await t.pumpAndSettle();
+    expect(find.text('Only the owner\'s login can run this check.'),
+        findsOneWidget);
+    expect(find.textContaining('Check your connection'), findsNothing);
+    expect(_apply, findsNothing);
+  });
+
+  testWidgets('the same when putting right is refused', (t) async {
+    await _pump(t,
+        apply: (call, numbers) async => throw const StayRepairRefused(403));
+    await t.tap(_check);
+    await t.pumpAndSettle();
+    await t.tap(_apply);
+    await t.pumpAndSettle();
+    expect(find.text('Only the owner\'s login can put bookings right.'),
+        findsOneWidget);
+    expect(find.textContaining('Some bookings may not have been written'),
+        findsNothing);
+    expect(_apply, findsNothing);
+  });
+
+  testWidgets('any other refusal keeps the general words', (t) async {
+    await _pump(t, checkError: const StayRepairRefused(500));
+    await t.tap(_check);
+    await t.pumpAndSettle();
+    expect(
+        find.text('Could not read the bookings. Check your connection and '
+            'try again.'),
+        findsOneWidget);
   });
 
   testWidgets('Check lists what would change and writes nothing', (t) async {
