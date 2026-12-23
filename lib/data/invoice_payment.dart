@@ -46,6 +46,9 @@ import 'models/cms_models.dart' show InvoiceDoc;
 String instalmentReceiptNumber(String invoiceNumber, num paidAfterPkr) =>
     '${invoiceNumber.replaceFirst('INV', 'RCP')}-P$paidAfterPkr';
 
+/// The one line a receipt for money on account prints.
+const kOnAccountLine = 'Payment on account (advance)';
+
 /// The reference prefix every instalment voucher of one invoice
 /// shares — what a save ranges over (`ownMoneyOf`, and the same by query
 /// in the repository) so an invoice re-save counts instalment cash as
@@ -124,7 +127,7 @@ String receiptDeleteWords(InvoiceDoc receipt, {InvoiceDoc? invoice}) {
   }
   return 'This is permanent. The receipt and its entry in the ledger are '
       'removed together'
-      '${receipt.offInvoice.isNotEmpty ? ', and the money is off the account.' : ', and its amount comes off what ${on.isEmpty ? 'its invoice' : on} '
+      '${receipt.moneyOnAccount ? ', and the money is off the account.' : ', and its amount comes off what ${on.isEmpty ? 'its invoice' : on} '
           'shows as paid.'}';
 }
 
@@ -251,6 +254,25 @@ HeldReceipt? lastReceiptOf(String base, Iterable<HeldReceipt> held) {
     place = at;
   }
   return last;
+}
+
+/// Whether [number] is the number of the payment [payment], or the `-2`,
+/// `-3` … that another desk's payment of the same second took after it.
+bool isNumberOfPayment(String number, String payment) =>
+    _placeIn(payment, number) != null;
+
+/// The number the part of a payment that stays on the account takes: the
+/// payment's own, or the next free `-2`, `-3` … when somebody else's payment
+/// holds that one (a payment is numbered by the second it was made in).
+/// [taken] is every number the books hold, by an entry, live or voided, or by
+/// a receipt.
+String onAccountReceiptNumber(String payment, Iterable<String> taken) {
+  final places = {for (final n in taken) ?_placeIn(payment, n)};
+  var at = 1;
+  while (places.contains(at)) {
+    at++;
+  }
+  return at == 1 ? payment : '$payment-$at';
 }
 
 /// How a payment stands to the number it is given ([receiptNumberFor]).
@@ -404,9 +426,49 @@ String shareAlreadyPostedText(
     'now differs from it. Nothing was posted this time. Close this window, '
     'open it again and post only what is still missing.';
 
+/// Why the part of a payment that stays on the account is not posted once
+/// more: the same login has posted it under this number, and what is typed
+/// now is not the same.
+String onAccountPostedText(String name, String number, num postedPkr) =>
+    'Rs ${money(postedPkr)} is already posted on account of $name (receipt '
+    '$number) from the last time Post was pressed, and what is typed now '
+    'differs from it. Nothing was posted this time. Close this window, open '
+    'it again and post only what is still missing.';
+
+/// Why a payment on account stopped when its receipt was voided since the
+/// last press.
+String voidedOnAccountText(String number) =>
+    '$number is a voided receipt. Nothing was posted. Close this window, '
+    'open it again and record the payment once more.';
+
+/// Why nothing is posted on an account that is not there any more.
+String accountGoneText(String name) =>
+    'The account of $name was deleted. Nothing was posted. Close this '
+    'window, open it again and choose the account.';
+
+/// Where a payment went, for the bell and the log: `over 2 invoices`, `on
+/// account`, or `over 1 invoice and on account`.
+String paymentWentText(int invoices, {bool onAccount = false}) => [
+      if (invoices > 0) 'over $invoices invoice${invoices == 1 ? '' : 's'}',
+      if (onAccount) 'on account',
+    ].join(' and ');
+
+/// `Rs 60,000`, `Rs 30,000 on account`, or `Rs 90,000 (Rs 30,000 of it on
+/// account)`: [leftPkr] of a payment, of which [onAccountPkr] is on no
+/// invoice.
+String partOnAccount(num leftPkr, num onAccountPkr) {
+  final left = 'Rs ${money(leftPkr)}';
+  return onAccountPkr <= 0
+      ? left
+      : onAccountPkr == leftPkr
+          ? '$left on account'
+          : '$left (Rs ${money(onAccountPkr)} of it on account)';
+}
+
 /// Why a combined payment stopped, in amounts: what of it is in the ledger,
 /// what is not, and that the same press carries on. [why] is what went
-/// wrong at [atInvoice].
+/// wrong at [atInvoice], or, with none, at the part that stays on the
+/// account.
 String combinedStoppedText(
     {required List<({String invoiceNumber, num amountPkr})> posted,
     required num leftPkr,
@@ -416,26 +478,31 @@ String combinedStoppedText(
   final done = posted.fold<num>(0, (s, p) => s + p.amountPkr);
   return '${posted.isEmpty ? '' : 'Rs ${money(done)} is posted on '
       '${on.length == 1 ? on.single : '${on.sublist(0, on.length - 1).join(', ')} and ${on.last}'}. '}'
-      'Rs ${money(leftPkr)} is not posted yet: $why at $atInvoice. Press '
+      '${partOnAccount(leftPkr, atInvoice.isEmpty ? leftPkr : 0)} is not '
+      'posted yet: $why${atInvoice.isEmpty ? '' : ' at $atInvoice'}. Press '
       'Post payment again; what is posted is not posted twice.';
 }
 
 /// Asked before the window of a payment that stopped half-way is closed:
-/// what stays in the ledger, and what is left to record.
+/// what stays in the ledger, and what is left to record, [onAccountPkr] of it
+/// on no invoice.
 String leaveHalfPostedText(
     {required String group,
     required List<InvoiceDoc> posted,
-    required num receivedPkr}) {
+    required num receivedPkr,
+    num onAccountPkr = 0}) {
   if (posted.isEmpty) {
     return 'The Rs ${money(receivedPkr)} is not posted yet. Record it again '
         'later.';
   }
   final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
-  final left = 'Rs ${money(money2(receivedPkr - done))}';
+  final leftPkr = money2(receivedPkr - done);
   return 'Rs ${money(done)} is posted on '
       '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')} '
-      '(receipt $group) and stays there. $left is not posted yet: record '
-      'only that $left later, not the whole Rs ${money(receivedPkr)}.';
+      '(receipt $group) and stays there. '
+      '${partOnAccount(leftPkr, onAccountPkr)} is not posted yet: record '
+      'only that Rs ${money(leftPkr)} later, not the whole '
+      'Rs ${money(receivedPkr)}.';
 }
 
 /// The receipts among [receipts] that look like the payment about to be
@@ -476,7 +543,7 @@ String alreadyPostedText(List<InvoiceDoc> like,
   // invoice went to another account is on no invoice: it is named by the
   // account it is on, and the way to put it on an invoice.
   bool onAccount(InvoiceDoc r) =>
-      r.offInvoice.isNotEmpty || (r.relatedNumber ?? '').isEmpty;
+      r.moneyOnAccount || (r.relatedNumber ?? '').isEmpty;
   final onInvoices = [
     for (final r in like)
       if (!onAccount(r)) r,
@@ -501,16 +568,20 @@ String alreadyPostedText(List<InvoiceDoc> like,
 }
 
 /// Why nothing more is posted under a combined receipt: what the books hold
-/// under its number already and what is sent now come to more than was
-/// received.
+/// under its number already, on the invoices [heldOn] and [onAccount], and
+/// what is sent now come to more than was received.
 String combinedTooMuchText(
         {required String group,
         required num heldPkr,
         required List<String> heldOn,
+        bool onAccount = false,
         required num sentPkr,
         required num receivedPkr}) =>
-    'Rs ${money(heldPkr)} of receipt $group is already posted on '
-    '${heldOn.join(', ')}. With the Rs ${money(sentPkr)} sent now it would '
+    'Rs ${money(heldPkr)} of receipt $group is already posted '
+    '${[
+      if (heldOn.isNotEmpty) 'on ${heldOn.join(', ')}',
+      if (onAccount) 'on account',
+    ].join(' and ')}. With the Rs ${money(sentPkr)} sent now it would '
     'be more than the Rs ${money(receivedPkr)} received, so nothing was '
     'posted this time. Close this window, open it again and post only what '
     'is not posted yet.';

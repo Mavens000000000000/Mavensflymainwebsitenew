@@ -43,7 +43,8 @@ class _Slow extends AdminRepo {
       String remarks = '',
       String currency = 'PKR',
       double fxRate = 0,
-      num? receivedPkr}) async {
+      num? receivedPkr,
+      OnAccountPart? onAccount}) async {
     received = receivedPkr;
     await open.future;
     return super.recordCombinedPayment(shares,
@@ -56,7 +57,8 @@ class _Slow extends AdminRepo {
         remarks: remarks,
         currency: currency,
         fxRate: fxRate,
-        receivedPkr: receivedPkr);
+        receivedPkr: receivedPkr,
+        onAccount: onAccount);
   }
 }
 

@@ -121,8 +121,9 @@ FinTxn? saleEntryOf(InvoiceDoc invoice, Iterable<FinTxn> txns) {
 /// construction and must never appear as excess.
 bool _alreadyInvoicePayment(FinTxn t) {
   if ((t.invoiceId ?? '').isNotEmpty) return true;
-  // Its invoice went to another account and it stayed: on account now.
-  if (t.offInvoice.isNotEmpty) return false;
+  // Received on the account, or its invoice went to another account and it
+  // stayed: whatever its number looks like, it is on no invoice.
+  if (t.moneyOnAccount) return false;
   final ref = t.refNo.trim().toUpperCase();
   if (ref.startsWith('RCP-') || ref.startsWith('MF-CRV-')) return true;
   if (ref.endsWith('-ADV')) return true;
@@ -267,7 +268,7 @@ OwnMoney ownMoneyOf(String invoiceNumber, Iterable<FinTxn> txns) {
     if (t.voided || t.voucher != VoucherType.receipt) continue;
     // Money that stayed with another account when the invoice went from
     // there keeps its number, but is not the invoice's any more.
-    if (t.offInvoice.isNotEmpty) continue;
+    if (t.moneyOnAccount) continue;
     if (t.refNo == receipt ||
         t.refNo.startsWith(instalment) ||
         t.refNo.startsWith('$receipt-F')) {

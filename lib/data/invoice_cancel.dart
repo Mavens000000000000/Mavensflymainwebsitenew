@@ -108,7 +108,7 @@ List<FinTxn> receiptsOwnEntries(String number, Iterable<FinTxn> txns) {
           t.voucher == VoucherType.receipt &&
           (t.description.startsWith('AUTO ·') ||
               (t.invoiceId ?? '').isNotEmpty ||
-              t.offInvoice.isNotEmpty))
+              t.moneyOnAccount))
       .firstOrNull;
   if (own == null) return const [];
   return [
@@ -132,7 +132,7 @@ List<FinTxn> receiptsOwnEntries(String number, Iterable<FinTxn> txns) {
 /// invoice's, and holds nothing.
 bool isInvoicesReceiptEntry(FinTxn t,
     {required String invoiceNumber, required String invoiceId}) {
-  if (t.voucher != VoucherType.receipt || t.offInvoice.isNotEmpty) {
+  if (t.voucher != VoucherType.receipt || t.moneyOnAccount) {
     return false;
   }
   final of = t.invoiceId ?? '';

@@ -414,6 +414,9 @@ class FakeRepo implements AdminRepo {
   final groups = <String>[];
 
   @override
+  bool get canApprovePostings => true;
+
+  @override
   Future<InvoiceDoc> recordInvoicePayment(InvoiceDoc invoice,
       {required num amountPkr,
       required String method,
@@ -441,13 +444,19 @@ class FakeRepo implements AdminRepo {
       String remarks = '',
       String currency = 'PKR',
       double fxRate = 0,
-      num? receivedPkr}) async {
+      num? receivedPkr,
+      OnAccountPart? onAccount}) async {
     groups.add(group);
     _ask([
       'share',
       for (final s in shares) '${s.amountPkr} on ${s.invoice.number}',
+      if (onAccount != null)
+        '${onAccount.amountPkr} on account of ${onAccount.account.name}',
     ].join(' '));
-    return [for (final _ in shares) receiptDoc];
+    return [
+      for (final _ in shares) receiptDoc,
+      if (onAccount != null) receiptDoc,
+    ];
   }
 
   @override
