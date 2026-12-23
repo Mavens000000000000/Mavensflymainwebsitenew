@@ -1527,3 +1527,29 @@ test('what the invoice says of a guest in the house is said until one of the two
   d.save([hotelLine({ ...full, meal: 'Breakfast', adults: 6 }), visaLine()]);
   assert.deepEqual(d.link('inv1').says, { mealPlan: 'Breakfast' });
 });
+
+test('a comma in the name of the hotel or of the room, a hotel without a city: a word typed onto the description changes nothing', () => {
+  const form = (o) => hotelLine({ guests: ['Adeel Sample'], ...o });
+  // As the console raises a line from a booking: hotel, city and room with commas between them.
+  const raised = (o) => { const line = form(o); const { hotel, city = 'Makkah', room = 'Quad' } = o;
+    return { ...line, title: `Hotel · ${[hotel, city, room].filter(Boolean).join(', ')} · 10 Jan 2027 to 15 Jan 2027 · 1 room × 5 nights` }; };
+  const suites = 'Sample Suites, Tower 2';
+  for (const line of [form({ hotel: suites }), form({ hotel: suites, city: '' }), form({ hotel: suites, room: 'Quad, Haram view', meal: 'Breakfast' }),
+    raised({ hotel: suites }), raised({ hotel: suites, city: '' }), raised({ hotel: suites, room: '' }), raised({ hotel: 'Sample Suites', city: '' }),
+    raised({ hotel: 'Sample Suites', room: 'Quad, Haram view' }), raised({ hotel: suites, room: 'Quad, Haram view' })]) {
+    const facts = Object.fromEntries(line.details.map((d) => [d.l, d.v]));
+    for (const start of [desk, staffOf]) {
+      for (const title of [line.title, `${line.title} · Haram view`]) {
+        sameStay([line, visaLine()], [retyped(line, title), visaLine()], title, start);
+      }
+      // Another day in the retyped description is followed, and nothing else moves.
+      const d = start([line, visaLine()]);
+      const p = d.save([retyped(line, line.title.replace('15 Jan', '17 Jan')), visaLine()]);
+      assert.deepEqual(p.changes.map((c) => [c.field, c.to]), [['checkOut', '2027-01-17']], line.title);
+      const { hotel, city, room } = told(d.stays[0]);
+      assert.deepEqual([hotel, city, room], [facts.Hotel, facts.City || '', facts['Room type'] || ''], line.title);
+    }
+  }
+  // A new line without facts: the form writes the city last, and the room apart.
+  assert.deepEqual(readOf(retyped(form({ hotel: suites }))).map((x) => [x.hotelName, x.city, x.roomType]), [[suites, 'Makkah', 'Quad']]);
+});

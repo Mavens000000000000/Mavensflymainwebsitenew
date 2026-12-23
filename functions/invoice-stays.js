@@ -201,8 +201,16 @@ function factsOfTitle(title) {
   const s = {}; const parts = title.split(" · ").slice(1);
   const at = parts.findIndex((p) => RANGE.test(p));
   if (at !== 0) {
-    const [hotel, city, room] = (parts[0] || "").split(", ");
-    s.hotelName = hotel; s.city = city; s.roomType = room;
+    // Which comma is a name's own, only a stay that is known already tells
+    // (planInvoiceStays, [named]). The form writes the room apart, so there
+    // the last comma stands before the city.
+    s.named = parts[0] || ""; s.roomToo = !/›|\u2192/.test(parts[at] || "");
+    const names = s.named.split(", ");
+    if (s.roomToo) [s.hotelName, s.city, s.roomType] = names;
+    else {
+      s.city = names.length > 1 ? names.pop() : "";
+      s.hotelName = names.join(", ");
+    }
   }
   for (const p of parts.slice(1, Math.max(at, 1))) {
     if (/^\d+ guests?$/.test(p)) { s.guests = p.replace(/\D/g, ""); s.counts = "adults"; }
@@ -229,7 +237,8 @@ function factsOfTitle(title) {
  * `bare`: a hotel, but no facts and no dates. `weak`: a line that says
  * nothing about a hotel or another service and has no facts; it only holds
  * its place. `lost`: its facts are gone, only its title speaks; `counts`:
- * whom its number of guests counts (factsOfTitle).
+ * whom its number of guests counts; `named`: the words that say the hotel and
+ * the city, `roomToo` when the room is among them (factsOfTitle).
  * [prev] is the stay of the line before it (a price by age continues it).
  */
 function stayOfItem(item, prev) {
@@ -259,7 +268,8 @@ function stayOfItem(item, prev) {
     checkIn: dayOf(s.checkIn), checkOut: dayOf(s.checkOut),
     rooms: roomsOf(s.rooms), adults: count(s.adults),
     children: count(s.children), infants: count(s.infants), pax: "",
-    hcn: text(s.hcn, 60), travellers: facts.names, lost, counts: s.counts || "" };
+    hcn: text(s.hcn, 60), travellers: facts.names, lost, counts: s.counts || "",
+    named: s.named || "", roomToo: !!s.roomToo };
   // A check-out before the check-in is a typing slip: the board would hide
   // the whole stay.
   if (out.checkIn && out.checkOut < out.checkIn) out.checkOut = "";
@@ -537,6 +547,14 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
 
   // 1. Meet: which line is which stay.
   const sources = mode === "live" ? staysOfInvoice(inv) : [];
+  // A title says hotel, city and room with commas between them, and a name may
+  // have one of its own: a stay that reads the same tells which is which.
+  for (const { s } of sources.filter((x) => x.s.named)) {
+    const names = ["hotelName", "city", ...(s.roomToo ? ["roomType"] : [])];
+    const k = comps.flatMap((c) => [seen(c.id), factsOn(c)]).find((f) => f.hotelName &&
+      sameWords(s.named, names.map((n) => f[n]).filter(Boolean).join(", ")));
+    if (k) for (const n of names) s[n] = k[n] || "";
+  }
   const pair = new Map(); const given = new Set();
   const waiting = () => sources.filter((x) => !pair.has(x));
   const full = (x) => !x.s.bare;
