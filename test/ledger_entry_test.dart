@@ -876,6 +876,62 @@ void main() {
     test('the entry amount of a journal is its debit total', () {
       expect(entryAmountPkr(jv([a, b])), 50000);
     });
+    test('the entry amount of a riyal payment or receipt is the money, '
+        'without its exchange line', () {
+      for (final (kind, voucher, ref) in [
+        (EntryKind.vendorPayment, VoucherType.payment, 'MF-VCH-1-1-FX'),
+        (EntryKind.vendorPayment, VoucherType.payment, 'FXD-MF-VCH-1-1'),
+        (EntryKind.receiptWithExchange, VoucherType.receipt, 'FXD-MF-RCP-1'),
+      ]) {
+        final money = txn(
+          id: 'm',
+          voucher: voucher,
+          refNo: 'MF-VCH-1',
+          dr: 'ap',
+          cr: 'bank',
+          amountPkr: 581250,
+        );
+        final fx = txn(
+          id: 'fx',
+          voucher: VoucherType.journal,
+          refNo: ref,
+          dr: 'fx_loss',
+          cr: 'ap',
+          amountPkr: 18750,
+        );
+        LedgerEntry e(List<FinTxn> lines) => LedgerEntry(
+            kind: kind, ref: 'MF-VCH-1', pressed: lines.first, lines: lines);
+        expect(entryAmountPkr(e([money, fx])), 581250, reason: ref);
+        expect(isExchangeLine(e([money, fx]), fx), isTrue);
+        expect(isExchangeLine(e([money, fx]), money), isFalse);
+        // Alone it is all there is to say.
+        expect(entryAmountPkr(e([fx])), 18750);
+      }
+      final tax = txn(
+        id: 't',
+        voucher: VoucherType.journal,
+        refNo: 'MF-INV-1-TAX',
+        dr: 'ar',
+        cr: 'tax',
+        amountPkr: 13000,
+      );
+      final sale = txn(
+        id: 's',
+        voucher: VoucherType.sale,
+        refNo: 'MF-INV-1',
+        dr: 'ar',
+        cr: 'sales',
+        amountPkr: 100000,
+      );
+      expect(
+          entryAmountPkr(LedgerEntry(
+              kind: EntryKind.saleWithTax,
+              ref: 'MF-INV-1',
+              pressed: sale,
+              lines: [sale, tax])),
+          113000,
+          reason: 'the tax is owed as the sale is');
+    });
   });
 
   group('withInvoice (C-2 step 2)', () {

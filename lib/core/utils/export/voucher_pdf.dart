@@ -7,7 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/invoice_costs.dart' show costEntryWords;
 import '../../../data/ledger_entry.dart'
-    show EntryKind, EntryWords, LedgerEntry, takenOff;
+    show EntryKind, EntryWords, LedgerEntry, isExchangeLine, takenOff;
 import '../../../data/models/cms_models.dart' show Department;
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
@@ -168,7 +168,9 @@ String _accountName(String name) {
 /// journal's row carries one side only (the account away from the
 /// clearing account, as a journal voucher reads); any other entry's row
 /// carries both sides of its line. A voided row prints struck through,
-/// marked VOID, and counts in no total.
+/// marked VOID, and counts in no total. An [exchange] row of a foreign
+/// payment or receipt prints, says that it is one, and counts in no total
+/// either: the amount of the voucher is what the bank paid or received.
 class VoucherPdfLine {
   const VoucherPdfLine({
     this.debitAccount = '',
@@ -176,6 +178,7 @@ class VoucherPdfLine {
     this.debitPkr = 0,
     this.creditPkr = 0,
     this.voided = false,
+    this.exchange = false,
   });
 
   final String debitAccount;
@@ -183,6 +186,7 @@ class VoucherPdfLine {
   final num debitPkr;
   final num creditPkr;
   final bool voided;
+  final bool exchange;
 }
 
 /// The rows [printVoucherPdf] prints for [e]: every line of the number,
@@ -221,6 +225,7 @@ List<VoucherPdfLine> voucherPdfLines(
           debitPkr: t.amountPkr,
           creditPkr: t.amountPkr,
           voided: t.voided,
+          exchange: isExchangeLine(e, t),
         ),
     ];
   }
@@ -256,13 +261,19 @@ String? _sharedAccountOf(List<FinTxn> lines) {
 }
 
 /// The totals of the printed rows: the live rows, or every row when no
-/// row is live (a wholly void entry still prints its figures).
+/// row is live (a wholly void entry still prints its figures). An exchange
+/// row is no money and is left out.
 ({num debit, num credit}) _rowTotals(List<VoucherPdfLine> rows) {
-  final live = [
+  final money = [
     for (final r in rows)
+      if (!r.exchange) r,
+  ];
+  final all = money.isEmpty ? rows : money;
+  final live = [
+    for (final r in all)
       if (!r.voided) r,
   ];
-  final counted = live.isNotEmpty ? live : rows;
+  final counted = live.isNotEmpty ? live : all;
   num debit = 0;
   num credit = 0;
   for (final r in counted) {
@@ -276,7 +287,12 @@ const _voidRed = PdfColor.fromInt(0xFFB3261E);
 
 /// One cell of the several-lines table: the account over its amount, or
 /// nothing for the side a journal row does not touch.
-pw.Widget _lineCell(String account, num pkr, {required bool voided}) =>
+pw.Widget _lineCell(
+  String account,
+  num pkr, {
+  required bool voided,
+  required bool exchange,
+}) =>
     pw.Expanded(
       child: pw.Container(
         padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -294,7 +310,8 @@ pw.Widget _lineCell(String account, num pkr, {required bool voided}) =>
                     ),
                   ),
                   pw.Text(
-                    'Rs ${_money.format(pkr)}',
+                    'Rs ${_money.format(pkr)}'
+                    '${exchange ? ', exchange difference, not in the total' : ''}',
                     style: pw.TextStyle(
                       fontSize: 10,
                       color: _grey,
@@ -635,8 +652,18 @@ Future<Uint8List> buildVoucherPdfBytes({
               child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  _lineCell(r.debitAccount, r.debitPkr, voided: r.voided),
-                  _lineCell(r.creditAccount, r.creditPkr, voided: r.voided),
+                  _lineCell(
+                    r.debitAccount,
+                    r.debitPkr,
+                    voided: r.voided,
+                    exchange: r.exchange,
+                  ),
+                  _lineCell(
+                    r.creditAccount,
+                    r.creditPkr,
+                    voided: r.voided,
+                    exchange: r.exchange,
+                  ),
                 ],
               ),
             ),

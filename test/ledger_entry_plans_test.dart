@@ -329,7 +329,8 @@ void main() {
       expect(plan.lines.map((t) => t.id), ['s1', 's2', 's2fx']);
       expect(plan.title, 'Void MF-VPV-1?');
       expect(plan.confirmLabel, 'Void all 3 lines');
-      expect(plan.activity, 'Voucher MF-VPV-1 voided (3 lines, Rs 233,000)');
+      // 76,000 and 152,000 were paid; the exchange line is not money.
+      expect(plan.activity, 'Voucher MF-VPV-1 voided (3 lines, Rs 228,000)');
     });
     test('every line already void: refused, nothing to do', () {
       final lines = [
@@ -1373,7 +1374,7 @@ void main() {
       expect(plan.lines.map((t) => t.id), ['s1', 'fx']);
       expect(
         plan.message,
-        'All 2 lines of this payment (Rs 162,000) will count in balances and reports.',
+        'All 2 lines of this payment (Rs 157,000) will count in balances and reports.',
       );
       final done = jv();
       final r = refused(
