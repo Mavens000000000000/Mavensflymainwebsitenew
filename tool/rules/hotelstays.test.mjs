@@ -53,6 +53,20 @@ for (const f of json('hotelstays.fixtures.json')) {
   });
 }
 
+/** Four adults, a child and an infant in two rooms: the editor's line of the fixtures. */
+const FAMILY = { rooms: 2, meal: 'Breakfast', adults: 4, children: 1, infants: 1, hcn: 'HCN-7781',
+  guests: ['Adeel Sample · Passport ZZ0000001 · Male', 'Sana Sample'] };
+const OLD = ' (saved before this release)';
+const lineOf = (name) => clone(json('hotelstays.fixtures.json').find((f) => f.name === name).items[0]);
+
+test('the hotel line of these rigs is the line the editor writes: four ways to price, and the old words', () => {
+  for (const [name, o] of [['per room and night', {}], ['per person sharing', { basis: 'person' }],
+    [`per person sharing${OLD}`, { basis: 'person', old: true }],
+    ['per person for the stay', { basis: 'stay' }], ['total for the stay', { basis: 'total' }]]) {
+    assert.deepEqual(hotelLine({ ...FAMILY, ...o }), lineOf(`invoice editor, ${name}`), name);
+  }
+});
+
 test('a day is a real calendar day, or none', () => {
   for (const [v, want] of [['10 Jan 2027', '2027-01-10'], ['2027-01-10', '2027-01-10'],
     ['1 September 2027', '2027-09-01'], ['29 Feb 2028', '2028-02-29'], ['29 Feb 2027', ''],

@@ -13,6 +13,7 @@ import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/pilgrims.dart';
+import 'package:mavensfly/data/pricing_basis.dart';
 import 'package:mavensfly/data/service_entry_types.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
@@ -79,6 +80,58 @@ ConfirmedBooking _booking(Map<String, dynamic> fields,
       ],
     });
 
+/// What the booking form keeps of a price per unit ([basis] of
+/// pricing_basis.dart): the rate, what it is multiplied by, and the sum in
+/// words. Every one comes to the same PKR 500,000.
+Map<String, String> _priced(String basis, num rate) {
+  final how = pricingBasis(basis);
+  const counts = {'rooms': 2, 'nights': 5, 'persons': 5};
+  return {
+    'sellBasis_basis': basis,
+    'sellBasis_rate': '$rate',
+    for (final f in how.factors) 'sellBasis_$f': '${counts[f]}',
+    'sellBasis_qty': '${priceQuantity(how, counts)}',
+    'sellBasis_calc': priceBreakdown(rate, how, counts, 'PKR'),
+  };
+}
+
+List<InvoiceItem> _staffHotel(String basis, num rate) => bookingInvoiceLines(
+    _booking({..._staffNames, ..._priced(basis, rate)}, sell: 500000));
+
+List<InvoiceItem> _quotation(RateBasis basis, double rateSar) =>
+    quotationToInvoicePrefill(
+      QuotationDraft(
+        type: QuotationType.hotel,
+        clientType: QuotationClientType.b2c,
+        header: const QuotationHeader(customer: 'Adeel Sample'),
+        hotels: [
+          HotelLine(
+            hotel: 'Sample Towers',
+            city: 'Makkah',
+            roomType: 'Quad',
+            rooms: 2,
+            pax: 5,
+            checkIn: DateTime(2027, 1, 10),
+            checkOut: DateTime(2027, 1, 15),
+            rateSar: rateSar,
+            basis: basis,
+            confirmationNo: 'HCN-1',
+          ),
+        ],
+        visas: const [],
+        transport: const [],
+        services: const [],
+        payments: const [],
+        roe: 77,
+        discountType: DiscountType.none,
+        discountValue: null,
+        theme: DocumentTheme.premium,
+        language: DocumentLanguage.english,
+        preparedBy: 'Sample Clerk',
+      ),
+      quotationNo: 'MFLY-HTL-2026-0001',
+    ).items;
+
 const _staffNames = {'travellers': 'ADEEL SAMPLE\nSANA SAMPLE'};
 const _invoiceNames = {'infants': '1', 'travellers': 'Adeel Sample\nSana Sample'};
 
@@ -90,38 +143,11 @@ final Map<String, List<InvoiceItem> Function()> _writers = {
       [_editorHotel(HotelRateMode.perRoomNight)],
   'invoice editor, total for the stay': () =>
       [_editorHotel(HotelRateMode.total)],
-  'a confirmed quotation': () => quotationToInvoicePrefill(
-        QuotationDraft(
-          type: QuotationType.hotel,
-          clientType: QuotationClientType.b2c,
-          header: const QuotationHeader(customer: 'Adeel Sample'),
-          hotels: [
-            HotelLine(
-              hotel: 'Sample Towers',
-              city: 'Makkah',
-              roomType: 'Quad',
-              rooms: 2,
-              pax: 5,
-              checkIn: DateTime(2027, 1, 10),
-              checkOut: DateTime(2027, 1, 15),
-              rateSar: 400,
-              basis: RateBasis.perRoom,
-              confirmationNo: 'HCN-1',
-            ),
-          ],
-          visas: const [],
-          transport: const [],
-          services: const [],
-          payments: const [],
-          roe: 77,
-          discountType: DiscountType.none,
-          discountValue: null,
-          theme: DocumentTheme.premium,
-          language: DocumentLanguage.english,
-          preparedBy: 'Sample Clerk',
-        ),
-        quotationNo: 'MFLY-HTL-2026-0001',
-      ).items,
+  'invoice editor, per person for the stay': () =>
+      [_editorHotel(HotelRateMode.perPersonStay)],
+  'a confirmed quotation': () => _quotation(RateBasis.perRoom, 400),
+  'a confirmed quotation, priced per person': () =>
+      _quotation(RateBasis.perPerson, 90),
   'Posting Center, Add entry': () {
     final hotel = kBuiltInEntryTypes.firstWhere((t) => t.id == 'hotel');
     const values = {
@@ -149,6 +175,16 @@ final Map<String, List<InvoiceItem> Function()> _writers = {
   },
   'raised from a staff booking': () =>
       bookingInvoiceLines(_booking(_staffNames, sell: 500000)),
+  'raised from a staff booking, priced per room and night': () =>
+      _staffHotel('roomNight', 50000),
+  'raised from a staff booking, priced per person and night': () =>
+      _staffHotel('personNight', 20000),
+  'raised from a staff booking, priced per room': () =>
+      _staffHotel('room', 250000),
+  'raised from a staff booking, priced per person': () =>
+      _staffHotel('person', 100000),
+  'raised from a staff booking, priced per night': () =>
+      _staffHotel('night', 100000),
   'raised from a staff booking, priced by age: one stay': () =>
       bookingInvoiceLines(_booking({
         ..._staffNames,
@@ -188,8 +224,19 @@ final Map<String, List<InvoiceItem> Function()> _writers = {
 };
 
 /// Lines no builder of today's console makes: typed by hand, made by the
-/// server, or old paper.
+/// server, or old paper. The words of a hotel line changed with the rooms
+/// (22 December 2026): an invoice saved before keeps the old ones, and a
+/// console tab that was not refreshed still writes them. The server finds
+/// the same stay in both.
 const _notBuiltHere = {
+  'invoice editor, per person sharing (saved before this release)',
+  'a confirmed quotation (saved before this release)',
+  'a confirmed quotation, priced per person (saved before this release)',
+  'raised from a staff booking (saved before this release)',
+  'an invoice-made stay after "Refresh details from booking" '
+      '(saved before this release)',
+  'a posted stay after "Refresh details from booking" '
+      '(saved before this release)',
   'Posting Center, an imported sheet',
   'raised from a staff booking before this build: printed one day early',
   'an invoice-made stay refreshed before this build: only the title is left',
@@ -216,6 +263,21 @@ void main() {
       test(c['name'] as String, () {
         expect([for (final i in make()) _asFixture(i)], c['items']);
       });
+    }
+  });
+
+  test('an old line tells of the same stay as the line written now', () {
+    const old = ' (saved before this release)';
+    final stays = {for (final c in cases) c['name'] as String: c['stays']};
+    final before = [
+      for (final name in stays.keys)
+        if (name.endsWith(old)) name
+    ];
+    expect(before, hasLength(6));
+    for (final name in before) {
+      final now = name.substring(0, name.length - old.length);
+      expect(_writers, contains(now));
+      expect(stays[name], stays[now], reason: name);
     }
   });
 

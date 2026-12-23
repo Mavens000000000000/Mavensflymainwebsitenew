@@ -177,34 +177,48 @@ const s = (n) => (n === 1 ? '' : 's');
 
 /**
  * A hotel line of the invoice editor (hotelLine, lib/data/
- * invoice_service_lines.dart), priced per room and night. The rig proves
- * that it equals the line the real editor writes (hotelstays.fixtures.json).
+ * invoice_service_lines.dart), in each of its four ways to price: [basis]
+ * is 'room' (per room per night), 'person' (per person per night), 'stay'
+ * (per person for the stay) or 'total'. [old]: in the words from before the
+ * rooms (22 December). The rig proves that it equals the line the real
+ * editor writes (hotelstays.fixtures.json).
  */
 export function hotelLine(o = {}) {
   const x = { hotel: 'Sample Towers', city: 'Makkah', room: 'Quad', meal: '',
     from: '2027-01-10', to: '2027-01-15', rooms: 1, adults: 0, children: 0,
-    infants: 0, guests: [], hcn: '', unit: 30000, ...o };
+    infants: 0, guests: [], hcn: '', unit: 30000, basis: 'room', old: false, ...o };
   const nights = nightsOf(x.from, x.to);
+  const persons = x.adults + x.children + x.infants;
   const by = [[x.adults, 'adult', 'adults'], [x.children, 'child', 'children'],
     [x.infants, 'infant', 'infants']].filter(([n]) => n > 0)
     .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   const who = x.children + x.infants > 0 ? by.join(', ')
     : x.adults > 0 ? String(x.adults) : '';
-  const stay = `${nights} night${s(nights)} × ${x.rooms} room${s(x.rooms)}`;
+  const [n, r, p] = [`${nights} night${s(nights)}`, `${x.rooms} room${s(x.rooms)}`,
+    `${persons} person${s(persons)}`];
+  const pkr = (v) => `PKR ${v.toLocaleString('en-US')}`;
+  // The quantity: nights × rooms, persons × nights, persons, or 1.
+  const [qty, tag, words, sum] = {
+    room: [nights * x.rooms, '', 'Per room per night', (t) => `${pkr(x.unit)} × ${r} × ${n} = ${t}`],
+    person: [Math.max(1, persons) * nights, '(per person sharing)',
+      x.old ? 'Per person' : 'Per person per night',
+      (t) => `${pkr(x.unit)} per person × ${p} × ${n} = ${t}${x.old ? '' : ` (${r})`}`],
+    stay: [Math.max(1, persons), '(per person for the stay)', 'Per person for the stay',
+      (t) => `${pkr(x.unit)} per person for the stay × ${p} = ${t} (${r}, ${n})`],
+    total: [1, '(total for the stay)', 'Total',
+      (t) => `Total for the stay: ${t} (${n} × ${r}${persons > 0 ? `, ${p}` : ''})`],
+  }[x.basis];
   return {
     title: ['Hotel', [x.hotel, x.city].filter(Boolean).join(', '), x.room,
       x.meal, x.adults > 0 ? `${x.adults} guest${s(x.adults)}` : '',
-      `${paper(x.from)} › ${paper(x.to)}`, stay].filter(Boolean).join(' · '),
-    qty: nights * x.rooms, unitPkr: x.unit,
+      `${paper(x.from)} › ${paper(x.to)}`, `${n} × ${r}`, tag].filter(Boolean).join(' · '),
+    qty, unitPkr: x.unit,
     details: [['Hotel', x.hotel], ['City', x.city], ['Room type', x.room],
       ['Meal plan', x.meal], ['Guests', who], ['Check-in', paper(x.from)],
       ['Check-out', paper(x.to)], ['Nights', String(nights)],
       ['Rooms', String(x.rooms)], ['Hotel confirmation no. (HCN)', x.hcn],
       ...x.guests.map((g, i) => [`Traveller ${i + 1}`, g]),
-      ['Rate basis', 'Per room per night'],
-      ['Calculation', `PKR ${x.unit.toLocaleString('en-US')} × ${x.rooms} ` +
-        `room${s(x.rooms)} × ${nights} night${s(nights)} = PKR ` +
-        `${(x.unit * nights * x.rooms).toLocaleString('en-US')}`],
+      ['Rate basis', words], ['Calculation', sum(pkr(x.unit * qty))],
     ].filter(([, v]) => v).map(([l, v]) => ({ l, v })),
   };
 }
