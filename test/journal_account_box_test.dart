@@ -375,4 +375,39 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'the customer of a voucher too: the whole list, also with nothing '
+    'typed',
+    (t) async {
+      await openDesk(
+        t,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showVoucherDialog(context, VoucherType.receipt),
+            child: const Text('open'),
+          ),
+        ),
+      );
+      await press(t, find.text('open'));
+      final who = find.widgetWithText(TextField, 'Customer *');
+      await t.tap(who);
+      await settle(t);
+      // Eighteen are switched on; the first twelve were shown.
+      final last = find.widgetWithText(ListTile, 'Zara Test');
+      await t.scrollUntilVisible(
+        last,
+        120,
+        scrollable: find
+            .ancestor(
+              of: find.byType(ListTile).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.tap(last);
+      await settle(t);
+      expect(t.widget<TextField>(who).controller!.text, 'Zara Test');
+    },
+  );
 }

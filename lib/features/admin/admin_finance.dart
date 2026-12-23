@@ -3159,7 +3159,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       displayStringForOption: (p) => p.name,
                       optionsBuilder: (v) {
                         final q = Party.normaliseName(v.text);
-                        if (q.isEmpty) return partyList.take(12);
+                        // Everybody, also with nothing typed: the first
+                        // twelve looked like all there are.
+                        if (q.isEmpty) return partyList;
                         // Match the name the operator can see AND the
                         // phone they may be reading off a message.
                         final digits =
@@ -3171,7 +3173,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           }
                           return digits.length >= 4 &&
                               p.phoneKey.contains(digits);
-                        }).take(30);
+                        }).toList();
                       },
                       onSelected: (p) => setState(() => _partyId = p.id),
                       fieldViewBuilder:
@@ -3218,23 +3220,24 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(
                                 maxHeight: 280, maxWidth: 420),
-                            child: ListView(
+                            child: ListView.builder(
                               shrinkWrap: true,
                               padding: EdgeInsets.zero,
-                              children: [
-                                for (final p in options)
-                                  ListTile(
-                                    dense: true,
-                                    title: Text(p.name,
-                                        style: AppType.bodySmall().copyWith(
-                                            color: cc.textPrimary)),
-                                    subtitle: p.phone.isEmpty
-                                        ? null
-                                        : Text(p.phone,
-                                            style: AppType.bodySmall()),
-                                    onTap: () => onSelected(p),
-                                  ),
-                              ],
+                              itemCount: options.length,
+                              itemBuilder: (context, i) {
+                                final p = options.elementAt(i);
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(p.name,
+                                      style: AppType.bodySmall().copyWith(
+                                          color: cc.textPrimary)),
+                                  subtitle: p.phone.isEmpty
+                                      ? null
+                                      : Text(p.phone,
+                                          style: AppType.bodySmall()),
+                                  onTap: () => onSelected(p),
+                                );
+                              },
                             ),
                           ),
                         ),
