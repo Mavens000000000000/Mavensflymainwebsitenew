@@ -518,6 +518,97 @@ const CHANGED_THERE = 'The cost of this entry was changed or removed in Costs an
   done(w, 'a bill voided by hand');
 }
 
+console.log('\n5b. the lines have moved since the bills were written (money finding 2)');
+/** The invoice form saves other lines: it keeps their titles, drops the stamps, and asks for the sync. */
+const saveLines = async (w, items) => {
+  w.put(`invoices/${w.invoice}`, { ...w.inv(), items: items.map(({ postingRowId, ...i }) => i) });
+  w.put(`finTxns/sale_${w.invoice}`, { ...w.sale(), amountPkr: total(w.inv()) });
+  return (await w.call(SALES, '/admin/posting/sync-invoice', { number: w.invoice })).body;
+};
+/** What the books owe each vendor, after the entries that took a bill back. */
+const owed = (w) => [...w.db.store.entries()].filter(([k, v]) => k.startsWith('finTxns/') && !v.voided)
+  .reduce((sum, [, v]) => {
+    if (v.voucher === 'bill') sum[v.partyId] = (sum[v.partyId] || 0) + v.amountPkr;
+    if (v.voucher === 'journal') sum[v.partyId] = (sum[v.partyId] || 0) - v.amountPkr;
+    return sum;
+  }, {});
+const THREE = { one: [45000, 30000], two: [45000, 30000], three: [38000, 25000] };
+/** Three visas with a cost each; the first line was taken off in the invoice form. */
+const firstTakenOff = async () => {
+  const w = await posting(THREE);
+  const out = await saveLines(w, w.inv().items.slice(1));
+  return { ...w, out };
+};
+{
+  const w = await firstTakenOff();
+  const N = w.invoice;
+  const text = [2, 3].map((n) => w.fin(`${N}-COST-${n}`).description);
+  check('(a line taken off brings its entry back; the later bills keep their own text, "Line 2" and "Line 3")',
+    same(w.out.unposted, ['one']) && text.every((t, n) => t.includes(` — Line ${n + 2}: `)), JSON.stringify([w.out, text]));
+  let r = await w.edit('three', { cost: { vendorId: 'V1', costPkr: '28000' }, costFx: null });
+  check('the cost of the last one is corrected: the bill of the one before him is not taken for his', r.status === 200
+    && same(owed(w), { V1: 58000 }) && w.fin(`${N}-COST-3`).voided === true && w.row('three').cost.bill === `${N}-COST-4`
+    && w.fin(`${N}-COST-4`).description.includes(' — Line 2: Umrah visa — Test Traveller three — '), JSON.stringify([r.body, owed(w)]));
+  check('no other bill was written on', w.fin(`${N}-COST-2`).description === text[0] && w.fin(`${N}-COST-2`).voided === false);
+  r = await w.edit('three', { agentId: 'AG2' });
+  check('and he can move to another account, with his bill: the other one stands before him', r.status === 200
+    && same(owed(w), { V1: 58000 }) && w.row('three').posting.invoice !== N, JSON.stringify(r.body));
+  done(w, 'a line taken off');
+}
+{
+  const w = await firstTakenOff();
+  const now = () => JSON.stringify([w.inv(), w.bills(), w.numbers()]);
+  const before = now();
+  const r = await w.edit('two', { agentId: 'AG2' });
+  check('a line with another\'s bill after it is still refused, and it is that bill which is named', r.status === 400
+    && r.body.error.startsWith(`Line 1 of ${w.invoice} cannot move on its own: the vendor bill ${w.invoice}-COST-3 is tagged`)
+    && now() === before, JSON.stringify(r.body));
+  done(w, 'a line before another');
+}
+{
+  // The lines were turned round: every bill points at somebody else's line.
+  const w = await posting(THREE);
+  const out = await saveLines(w, [...w.inv().items].reverse());
+  const r = [await w.edit('three', { cost: { vendorId: 'V1', costPkr: '26000' }, costFx: null }),
+    await w.edit('one', { cost: { vendorId: 'V1', costPkr: '31000' }, costFx: null })];
+  check('lines turned round: the first and the last do not block each other', same(out.unposted, [])
+    && r.every((x) => x.status === 200) && same(owed(w), { V1: 87000 }), JSON.stringify([out, r.map((x) => x.body), owed(w)]));
+  const two = await w.edit('two', { agentId: 'AG2' });
+  check('the one in the middle has the first one\'s bill after him now', two.status === 400
+    && two.body.error.startsWith(`Line 2 of ${w.invoice} cannot move on its own: the vendor bill ${w.row('one').cost.bill} is tagged`),
+    JSON.stringify(two.body));
+  const one = await w.edit('one', { agentId: 'AG2' });
+  check('and the first one, who is last now, can go', one.status === 200 && same(owed(w), { V1: 87000 }), JSON.stringify(one.body));
+  done(w, 'turned round');
+}
+{
+  // Bilal's cost was corrected in Costs and vendors before Ali was taken off:
+  // the new bill is not on his entry, but it says which one it replaces.
+  const w = await posting(THREE);
+  const N = w.invoice;
+  w.reversal(`${N}-COST-2`);
+  consoleBill(w, 4, 2, { amountPkr: 29000, partyId: 'V1', replacesRef: `${N}-COST-2` });
+  await saveLines(w, w.inv().items.slice(1));
+  const r = await w.edit('three', { cost: { vendorId: 'V1', costPkr: '28000' }, costFx: null });
+  check('a bill Costs and vendors put in the place of another entry\'s does not stop the correction either', r.status === 200
+    && same(owed(w), { V1: 57000 }), JSON.stringify([r.body, owed(w)]));
+  done(w, 'replaced elsewhere, then moved');
+}
+for (const [what, bill] of [
+  ['one that no entry says is his', (N) => ({ description: `Cost of invoice ${N} — Visa — Test Vendor Two — Line 2: Umrah visa — PKR 1` })],
+  ['one for several lines at once', (N) => ({ replacesRef: `${N}-COST-2`,
+    description: `Cost of invoice ${N} — Visa — Test Vendor Two — Line 1: Umrah visa — Line 2: Umrah visa — PKR 1` })],
+]) {
+  // Whatever nobody can say for certain counts where its note puts it.
+  const w = await firstTakenOff();
+  consoleBill(w, 9, 2, bill(w.invoice));
+  const r = await w.edit('three', { cost: { vendorId: 'V1', costPkr: '28000' }, costFx: null });
+  check(`a bill from Costs and vendors, ${what}, still counts on the line it names`, r.status === 400
+    && r.body.error.startsWith(`This service already has a vendor cost on invoice ${w.invoice}: ${w.invoice}-COST-9, PKR 28,000.`),
+    JSON.stringify(r.body));
+  done(w, what);
+}
+
 console.log('\n6. another account');
 {
   const w = await posting({ one: [45000, 0], two: [45000, 0], three: [38000, 0] },

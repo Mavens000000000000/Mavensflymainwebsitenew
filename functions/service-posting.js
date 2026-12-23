@@ -1741,26 +1741,72 @@ function standingCosts(entries, invoice) {
 const linesOf = (bill) => [...String(bill.description || "")
   .matchAll(/ — Line (\d+): /g)].map((m) => Number(m[1]));
 
+/** The cost entries of [invoice], reversals included. [get] as above. */
+const costsOf = async (db, get, invoice) => (await get(db.collection("finTxns")
+  .where("refNo", ">=", `${invoice}-COST-`)
+  .where("refNo", "<", `${invoice}-COST-\uf8ff`))).docs
+  .map((d) => ({ id: d.id, ...(d.data() || {}) }));
+
+/**
+ * On which line (from 1) of [invoice] the bills of its posted entries [rows]
+ * are now: bill id -> line. The number in a bill's note is of the day it was
+ * written and stays as it was written; a line taken off the invoice since
+ * moves the later ones up. An entry knows its own bill, and the invoice sync
+ * its line. A bill that Costs and vendors entered in the place of another
+ * names it (`replacesRef`), and is the same entry's. [entries] as [costsOf]
+ * reads them.
+ */
+function billPlaces(entries, rows, invoice) {
+  const at = new Map();
+  const byId = new Map(rows.map((x) => [x.id, x.row]));
+  for (const { id, line } of syncDecisions(rows, invoice)) {
+    const { bill } = (byId.get(id) || {}).cost || {};
+    if (bill && line !== undefined) at.set(bill, line + 1);
+  }
+  const bills = entries.filter((t) => t.voucher === "bill");
+  const byRef = new Map(bills.map((t) => [String(t.refNo || ""), t]));
+  for (const t of bills) {
+    let from = t;
+    for (let n = 0; from && !at.has(from.id) && n < bills.length; n++) {
+      from = from.replacesRef ? byRef.get(String(from.replacesRef)) : null;
+    }
+    if (from && at.has(from.id)) at.set(t.id, at.get(from.id));
+  }
+  return at;
+}
+
+/**
+ * The lines [bill] is for as the invoice stands now: where its entry is
+ * ([places], see [billPlaces]), else what its note says. A bill entered for
+ * several lines at once goes by its note.
+ */
+const linesNow = (bill, places) => {
+  const said = linesOf(bill);
+  return places && places.has(bill.id) && said.length < 2
+    ? [places.get(bill.id)] : said;
+};
+
 /**
  * The vendor bills that hold line [fromLine] of [invoice], and the lines
  * after it, in their places. A bill finds its line by the number in its
  * note alone, so when a line leaves the invoice the bills after it would
  * point at the wrong travellers. [exceptId] is a bill that goes with the
- * line.
+ * line; [places] as in [linesNow].
  */
-const laterLineBills = (entries, invoice, fromLine, exceptId) =>
+const laterLineBills = (entries, invoice, fromLine, exceptId, places) =>
   standingCosts(entries, invoice).filter((t) => t.id !== exceptId &&
-    linesOf(t).some((k) => k >= fromLine));
+    linesNow(t, places).some((k) => k >= fromLine));
 
 /**
  * The cost line [line] of [invoice] has already on cost account
  * [account], or null. A service has one cost, wherever it was entered:
  * Costs and vendors refuses a second one by the same rule. [exceptId] is
- * the bill that is being replaced.
+ * the bill that is being replaced; [places] as in [linesNow].
  */
-const standingCostOnLine = (entries, invoice, line, account, exceptId) =>
-  standingCosts(entries, invoice).find((t) => t.id !== exceptId &&
-    t.debitAccountId === account && linesOf(t).includes(line)) || null;
+const standingCostOnLine = (entries, invoice, line, account, exceptId,
+  places) => standingCosts(entries, invoice).find((t) => t.id !== exceptId &&
+    t.debitAccountId === account && linesNow(t, places).includes(line)) ||
+  null;
 
 /** The next free cost number of [invoice]: voided ones are used too. */
 function nextCostNo(entries, invoice) {
@@ -2025,7 +2071,8 @@ module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
-  stampedFor, billHold, vendorBillOf, laterLineBills, standingCostOnLine,
+  stampedFor, billHold, vendorBillOf, costsOf, billPlaces, laterLineBills,
+  standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
   sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,
   deleteDecisions };

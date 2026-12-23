@@ -4489,14 +4489,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // A bill Accounts took out does not come back with the line. A
         // cost that never had one gets it with this save.
         let raise = !!cost && (costChanged || !billWas || bill.standing);
-        const costsOn = async (number) => (await tx.get(fin
-          .where("refNo", ">=", `${number}-COST-`)
-          .where("refNo", "<", `${number}-COST-\uf8ff`))).docs
-          .map((d) => ({ id: d.id, ...(d.data() || {}) }));
+        const costsOn = (number) => sp.costsOf(db, (r) => tx.get(r), number);
         let costs = leaves || raise ? await costsOn(invoice) : [];
+        // On which line the bills of the entries are now: lines may have
+        // been taken off since their notes were written.
+        const places = async () => sp.billPlaces(costs, (await tx.get(rows
+          .where("posting.invoice", "==", invoice))).docs
+          .map((d) => ({ id: d.id, row: d.data() || {} })), inv);
         if (leaves) {
-          const stay = sp.laterLineBills(costs, invoice, idx + 1, bill.id)
-            .map((b) => String(b.refNo));
+          const stay = sp.laterLineBills(costs, invoice, idx + 1, bill.id,
+            await places()).map((b) => String(b.refNo));
           if (stay.length) {
             const many = stay.length > 1;
             const names = stay.slice(0, 3);
@@ -4524,8 +4526,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // The invoice and the line it stands on after this save.
         const target = leaves ? newNumber : invoice;
         const lineNo = leaves ? 1 : idx + 1;
-        const twice = raise && sp.standingCostOnLine(costs, target, lineNo,
-          `cos_${s.dept}`, bill.id);
+        const costThere = (now) => sp.standingCostOnLine(costs, target,
+          lineNo, `cos_${s.dept}`, bill.id, now);
+        const twice = raise && costThere() &&
+          costThere(leaves ? null : await places());
         if (twice && (costChanged || billWas)) {
           return no("This service already has a vendor cost on invoice " +
             `${target}: ${twice.refNo}, ${sp.pkr(twice.amountPkr)}. Change ` +
