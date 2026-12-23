@@ -200,6 +200,42 @@ for (const d of data.invoices) await db.doc(`invoices/${d.number}`).set(d);
   out = await sched.runScheduled();
   check('a switched-off owner\'s report is not sent, and the reason is kept', out.failed === 1 && sent.length === 1 && /switched off/.test(((await db.collection('reportViews').doc(id).get()).data() || {}).lastError));
   email = 'sana@mf.dev';
+
+  // Who a report goes to: a login that is on, and for the books one that may open them.
+  const acc = { 'accounts.view': true, 'invoices.view': true };
+  await staff('nida@mf.dev', 'Nida', 'accounts', acc);
+  await staff('omar@mf.dev', 'Omar', 'accounts', acc);
+  await staff('left@mf.dev', 'Left', 'accounts', acc);
+  await staff('bilal@mf.dev', 'Bilal', 'sales', { 'quotations.view': true });
+  await db.doc('staff/left@mf.dev').set({ enabled: false }, { merge: true });
+  email = 'nida@mf.dev';
+  const plan = (report, emails, more = {}) => post('views', { name: `Bills ${emails}`, report, frequency: 'daily', emails, ...more });
+  r = await plan('vendorPayments', 'left@mf.dev');
+  check('a schedule to somebody switched off is refused in words', r.status === 400 && /left@mf\.dev is switched off\./.test(r.body.error), JSON.stringify(r));
+  r = await plan('vendorPayments', 'omar@mf.dev, bilal@mf.dev');
+  check('the books to somebody who may not open them too', r.status === 400 && /bilal@mf\.dev may not open this report/.test(r.body.error), JSON.stringify(r));
+  check('a sales report still goes to any colleague who is on', (await plan('quotations', 'bilal@mf.dev')).status === 200);
+  check('and the books to a colleague in Accounts', (await plan('vendorPayments', 'omar@mf.dev')).status === 200);
+  // Saved before this rule, or before somebody left.
+  const stored = (key, owner, report, emails) => db.doc(`reportViews/${key}`).set({ name: key, report, filters: {}, frequency: 'daily', emails, owner, ownerName: owner, lastSentDay: '' });
+  for (const d of (await db.collection('reportViews').get()).docs) await d.ref.delete();
+  await stored('mixed', 'nida@mf.dev', 'vendorPayments', ['left@mf.dev', 'bilal@mf.dev', 'omar@mf.dev']);
+  await stored('nobody', 'nida@mf.dev', 'vendorPayments', ['left@mf.dev', 'bilal@mf.dev']);
+  await stored('sales', 'nida@mf.dev', 'quotations', ['left@mf.dev', 'bilal@mf.dev']);
+  await staff('odd@mf.dev', 'Odd', 'accounts', acc); await staff('odd2@mf.dev', 'Odd', 'accounts', acc);
+  await db.doc('staff/odd@mf.dev').set({ enabled: 'false' }, { merge: true });
+  const noField = { ...db.store.get('staff/odd2@mf.dev') }; delete noField.enabled; db.store.set('staff/odd2@mf.dev', noField);
+  await stored('word', 'odd@mf.dev', 'vendorPayments', ['omar@mf.dev']); await stored('missing', 'odd2@mf.dev', 'vendorPayments', ['omar@mf.dev']);
+  sent.length = 0;
+  out = await sched.runScheduled();
+  const to = (key) => sent.filter((m) => m.subject.includes(` ${key} `)).map((m) => m.to).join();
+  const why = (key) => (db.store.get(`reportViews/${key}`) || {}).lastError || '';
+  check('the books go only to who may open them and is still here', to('mixed') === 'omar@mf.dev', to('mixed'));
+  check('and the view says who was left out', /left@mf\.dev, bilal@mf\.dev/.test(why('mixed')), why('mixed'));
+  check('with nobody left nothing is sent, and the reason is kept', to('nobody') === '' && /^Nobody/.test(why('nobody')), why('nobody'));
+  check('a sales report leaves out only who is switched off', to('sales') === 'bilal@mf.dev', to('sales'));
+  check('an owner whose record does not say he is on gets nothing out', to('word') === '' && to('missing') === '' && /switched off/.test(why('word')) && /switched off/.test(why('missing')), JSON.stringify([why('word'), why('missing')]));
+  check('three failed, two went', out.sent === 2 && out.failed === 3, JSON.stringify(out));
 }
 srv.close();
 
