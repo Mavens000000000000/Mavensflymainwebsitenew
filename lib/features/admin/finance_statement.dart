@@ -865,6 +865,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           party: party, txn: row.first, line: l, canEdit: canEditEntries);
     }
 
+    // The invoices the money of a line went on, each a door to it.
+    Widget tagsOf(StatementLine l) => PaymentTags(l.tags,
+        most: 3, onOpen: (number) => openPaidNumber(context, ref, number));
+
     return TablePageColumn(
       children: [
         // SectionToolbar (§2.19): the old Row (title + four export
@@ -1515,6 +1519,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               onOpen: (l) => openLine(context, l),
               actionsWidth: 96,
               rowActions: (ctx, l) => [
+                // On a phone's card a column has half of the line, too short
+                // for a number with its amount; here is the whole of it.
+                if (l.tags.isNotEmpty && appTableOnPhone(ctx))
+                  SizedBox(width: double.infinity, child: tagsOf(l)),
                 IconButton(
                   key: ValueKey('statement-open-${l.ref}'),
                   iconSize: 17,
@@ -1580,12 +1588,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   // Room for a tag: an invoice's number with its amount. With
                   // it the table still fits a laptop's whole window.
                   minWidth: 244,
-                  phoneWide: true,
                   // The search finds a payment by each of its invoices.
                   text: (l) => l.passenger.isEmpty
                       ? l.detailsWithTags
                       : l.passenger,
                   cell: (ctx, l) {
+                    final phone = appTableOnPhone(ctx);
                     final words = Tooltip(
                       message: l.details,
                       waitDuration: const Duration(milliseconds: 400),
@@ -1594,24 +1602,26 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                               ? l.passenger
                               : l.details.split('\n').first,
                           // How it came, its reference and who paid.
-                          maxLines: l.tags.isEmpty ? 2 : 3,
+                          maxLines: l.tags.isEmpty
+                              ? 2
+                              : phone
+                                  ? 5
+                                  : 3,
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodyDense(color: cc.textPrimary)),
                     );
                     if (l.tags.isEmpty) return words;
-                    // The invoices this money went on, each a door to it.
                     return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: EdgeInsets.symmetric(vertical: phone ? 0 : 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           words,
-                          const SizedBox(height: AppSpace.xs),
-                          PaymentTags(l.tags,
-                              most: 3,
-                              onOpen: (number) =>
-                                  openPaidNumber(ctx, ref, number)),
+                          if (!phone) ...[
+                            const SizedBox(height: AppSpace.xs),
+                            tagsOf(l),
+                          ],
                           if (l.wholePkr != 0)
                             Padding(
                               padding: const EdgeInsets.only(top: AppSpace.xs),
