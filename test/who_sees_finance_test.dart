@@ -453,6 +453,73 @@ void main() {
     );
   });
 
+  // No rate stands for the day: only a login that may add one is sent to
+  // that window, the others are told whom to ask.
+  for (final (who, mayAdd, words) in [
+    (
+      'a seller',
+      false,
+      'Ask the accounts manager or the CEO to add it in Daily ROE '
+          'Management first.',
+    ),
+    ('one who may add it', true, 'Add it in Daily ROE Management first.'),
+  ]) {
+    testWidgets('a service rate in dollars without a daily rate: $who', (
+      t,
+    ) async {
+      await console(
+        t,
+        salesLogin,
+        answers: {
+          '/admin/service-rates': const {
+            'ok': true,
+            'rows': [
+              {
+                'id': 'R1',
+                'name': 'Imaginary Shuttle Baku',
+                'currency': 'USD',
+                'b2cAdult': 100,
+                'b2bAdult': 90,
+                'standing': 'Current',
+              },
+            ],
+          },
+          '/admin/fx/rate': {
+            'ok': true,
+            'missing': true,
+            'can': {'manage': mayAdd},
+          },
+        },
+        (_) async {
+          await openSection(t, _page);
+          await t.tap(find.text('New Invoice'));
+          await settle(t);
+          await t.ensureVisible(k('invoice-add-from-rates'));
+          await t.tap(k('invoice-add-from-rates'));
+          await settle(t);
+          await t.tap(k('rate-pick-R1').first);
+          await settle(t);
+          for (final box
+              in find
+                  .byWidgetPredicate(
+                    (w) => w is TextField && '${w.key}'.contains("'rate-qty-"),
+                  )
+                  .evaluate()
+                  .toList()) {
+            await t.enterText(find.byKey(box.widget.key!), '1');
+          }
+          await settle(t);
+          await t.tap(k('rate-qty-add'));
+          await settle(t);
+          expect(
+            find.text('There is no USD rate for today. $words'),
+            findsOneWidget,
+          );
+        },
+      );
+    });
+  }
+
   group('Import & Posting', () {
     const sheet = 'Import & Posting';
 

@@ -1461,8 +1461,10 @@ class _CostEntryState extends State<CostEntryDialog> {
       setState(() {
         if (r.missing) {
           _rate.clear();
-          _rateNote = 'No daily $cur rate. Add it in Daily ROE Management, '
-              'or type the rate agreed with the vendor.';
+          _rateNote = r.canManage
+              ? 'No daily $cur rate. Add it in Daily ROE Management, '
+                  'or type the rate agreed with the vendor.'
+              : 'No daily $cur rate. Type the rate agreed with the vendor.';
         } else {
           _rate.text = r.rate;
           _rateNote = 'Daily rate ${r.rate}'

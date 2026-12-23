@@ -2911,15 +2911,18 @@ Future<void> showInvoiceEditor(
       source = (pkr: r.rate, fx: 0);
       unit = priceFromRupees(source, inv);
     } else if (r.currency != currency) {
+      var mayAdd = false;
       try {
         final day = await container.read(fxApiProvider).rate(r.currency);
         roe = day.missing ? '' : day.rate;
+        mayAdd = day.canManage;
       } catch (_) {}
       final rate = num.tryParse(roe) ?? 0;
       if (rate <= 0) {
         messenger.showSnackBar(failureBar(
-            'There is no ${r.currency} rate for today. Add it in Daily ROE '
-            'Management first.'));
+            'There is no ${r.currency} rate for today. '
+            '${mayAdd ? 'Add it' : 'Ask the accounts manager or the CEO to '
+                'add it'} in Daily ROE Management first.'));
         return;
       }
       unit = money2(r.rate * rate);
