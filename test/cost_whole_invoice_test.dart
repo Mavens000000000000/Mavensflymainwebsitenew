@@ -31,7 +31,7 @@ import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 import 'support/cost_desks.dart';
 
 const _n = 'MF-INV-261222-0001';
-const _changed = 'COST-Emxynmpj2';
+const _changed = 'COST-Emxy0njle3';
 
 const _visa = InvoiceItem(title: 'Umrah Visa — ZZ Test One', unitPkr: 37345);
 const _second = InvoiceItem(title: 'Umrah Visa — ZZ Test Two', unitPkr: 37345);
@@ -145,7 +145,14 @@ void main() {
       expect(said(t, 'cost-progress'), '1 of 1');
       expect(said(t, 'cost-total'), 'PKR 36,100');
       expect(said(t, 'cost-profit'), 'PKR 1,245');
-      expect(words('Costing added · ${vendorA.name}'), findsOneWidget);
+      // The Posting Center wrote "PKR 36100": the screen has the comma.
+      expect(
+        words(
+          'Costing added · ${vendorA.name} · PKR 36,100 per person × 1 '
+          'person = PKR 36,100',
+        ),
+        findsOneWidget,
+      );
       expect(words('Add cost'), findsNothing);
       expect(words('no cost'), findsNothing);
       expect(words('whole invoice'), findsNothing);

@@ -174,9 +174,18 @@ void main() {
     final bill = txns.last;
     expect(bill.description, isNot(contains('Line ')));
     expect(costLinesOf(bill, invoice), [0]);
-    expect(
-      costStatementDetails(bill, [invoice])[1],
+    // Its figures stand there with their commas, which the Posting Center
+    // does not write.
+    const working = 'PKR 36,100 per person × 1 person = PKR 36,100';
+    expect(bill.description, endsWith(working.replaceAll(',', '')));
+    expect(costStatementDetails(bill, [invoice]).skip(1), [
       'Umrah Visa — Test Traveller One',
+      'Cost: $working',
+    ]);
+    expect(
+      costEntryWords(bill),
+      'Cost of invoice $_n — Umrah Visa — Test Traveller One — Sample Visa '
+      'Vendor — $working',
     );
   });
 }

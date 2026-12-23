@@ -439,14 +439,18 @@ final _ourPriceRow = RegExp(
 /// The working of his own cost and what staff wrote after it stay.
 String costEntryWords(FinTxn txn) {
   final words = txn.description;
+  if (!txn.refNo.contains('-COST-')) return words;
   final tags = RegExp(r' — Line \d+: ').allMatches(words);
-  if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
   // The title ends where the working starts.
   final working = costWorkingWords(txn);
   if (working.isNotEmpty) {
     final end = words.indexOf(working);
-    return withoutOurRate(words.substring(0, end)) + words.substring(end);
+    final title = words.substring(0, end);
+    return (tags.isEmpty ? title : withoutOurRate(title)) +
+        shownCostWorking(txn) +
+        words.substring(end + working.length);
   }
+  if (tags.isEmpty) return words;
   // In a bill from before the working was written it ends at the next long
   // dash, unless a route or a hotel was typed with one ("Jeddah — Makkah"):
   // there our price is known by the words a quotation puts it in.
@@ -558,7 +562,7 @@ List<String> costStatementDetails(
   final money = MoneyFormat();
   final indexes =
       invoice == null ? const <int>[] : costLinesOf(txn, invoice);
-  final working = costWorkingWords(txn);
+  final working = shownCostWorking(txn);
   String costLine() {
     if (working.isNotEmpty) return 'Cost: $working';
     // An old total-only bill: derive the per-pax figure from the
@@ -669,15 +673,20 @@ String costWorkingWords(FinTxn bill) {
   return '';
 }
 
+/// That working as it is shown, `PKR 36,100 per person × 1 person = PKR
+/// 36,100`: the Posting Center writes its figures without commas.
+String shownCostWorking(FinTxn bill) {
+  final money = MoneyFormat();
+  return costWorkingWords(bill).replaceAllMapped(
+      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
+      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+}
+
 /// The working [bill] was entered with, for its voucher. '' when it has
 /// none, and when the words no longer come to the rupees posted: the
 /// voucher editor changes the amount and leaves the words.
 String enteredCostWorking(FinTxn bill) {
-  final money = MoneyFormat();
-  // The Posting Center writes its figures without commas.
-  final words = costWorkingWords(bill).replaceAllMapped(
-      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
-      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+  final words = shownCostWorking(bill);
   final rupees = RegExp(r'PKR (\d[\d,]*(?:\.\d+)?)').allMatches(words);
   if (rupees.isEmpty) return '';
   final posts = num.parse(rupees.last[1]!.replaceAll(',', ''));
@@ -745,7 +754,7 @@ class LineCosting {
   /// = PKR 108,570` — vendor, per-pax working and total in one line,
   /// the same words on every surface.
   String get summary {
-    final working = costWorkingWords(bill);
+    final working = shownCostWorking(bill);
     final money = MoneyFormat();
     final body = working.isNotEmpty
         ? working

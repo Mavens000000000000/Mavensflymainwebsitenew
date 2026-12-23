@@ -65,8 +65,8 @@ InvoiceDoc _invoice(
   ],
 );
 
-const _visaNo = 'MF-INV-20261221-0025';
-const _twoNo = 'MF-INV-20261222-0014';
+const _visaNo = 'MF-INV-20261215-0007';
+const _twoNo = 'MF-INV-20261216-0008';
 const _moment = '2026-12-22T12:02:47.120Z';
 
 /// The invoice of the owner: one visa, sold for 37,345.
@@ -76,14 +76,14 @@ final _visa = _invoice(_visaNo, 'Al Noor Travels', [
 
 /// Three hotels nobody has entered a cost for.
 final _hotels = [
-  _invoice('MF-INV-20261222-0012', 'Sample Agency One', [
-    ('Hotel · Sample Plaza Hotel, Madinah, Quad · 10 nights', 344000),
+  _invoice('MF-INV-20261216-0004', 'Sample Agency One', [
+    ('Hotel · Sample Plaza Hotel, Madinah, Quad · 10 nights', 360000),
   ]),
-  _invoice('MF-INV-20261222-0013', 'Sample Agency One', [
-    ('Hotel · Sample Tower Hotel, Makkah, Triple · 5 nights', 178600),
+  _invoice('MF-INV-20261216-0005', 'Sample Agency One', [
+    ('Hotel · Sample Tower Hotel, Makkah, Triple · 5 nights', 180000),
   ]),
-  _invoice('MF-INV-20261222-0015', 'Sample Agency Two', [
-    ('Hotel · Sample Tower Hotel, Makkah, Quad · 2 nights', 44600),
+  _invoice('MF-INV-20261216-0006', 'Sample Agency Two', [
+    ('Hotel · Sample Tower Hotel, Makkah, Quad · 2 nights', 45000),
   ]),
 ];
 
@@ -147,7 +147,7 @@ final _changed = [
     voided: true,
   ),
   _bill(
-    '$_visaNo-COST-Emxynmpj2',
+    '$_visaNo-COST-Emxy0njle3',
     'Umrah Visa — Test Traveller One — Sample Visa Vendor — '
         'PKR 36100 per person × 1 person = PKR 36100',
     36100,

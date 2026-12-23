@@ -2552,8 +2552,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           nameOf[l.bill.partyId] ?? 'Vendor removed',
                           moneyPkr(l.bill.amountPkr),
                           if (l.bill.currency != 'PKR')
-                            '${l.bill.currency} ${l.bill.amountFx} at '
-                                '${l.bill.fxRate}',
+                            '${l.bill.currency} '
+                                '${MoneyFormat().format(l.bill.amountFx)} at '
+                                '${costRateWords(l.bill.fxRate)}',
                         ].join(' · '),
                         style: AppType.bodySmall(color: cc.textPrimary)
                             .copyWith(
