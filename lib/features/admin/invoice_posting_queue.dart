@@ -96,7 +96,7 @@ String waitingEntriesText(Party party, Iterable<FinTxn> txns) {
   ];
   return switch (waits.length) {
     0 => '',
-    1 => '1 entry of ${moneyPkr(waits.single)} waits for approval and is not '
+    1 => '1 entry of ${rs(waits.single)} waits for approval and is not '
         'counted yet. Approve it under Vouchers.',
     final n => '$n entries wait for approval and are not counted yet. Approve '
         'them under Vouchers.',
