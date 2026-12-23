@@ -148,7 +148,7 @@ void main() {
         expect(
           wordsOf(t, row),
           contains(
-            'No unpaid invoice · the payment stays on the account · '
+            'No unpaid invoice in the recent list · the payment stays on the account · '
             '0300-7777777 | Advance',
           ),
         );
@@ -516,7 +516,7 @@ void main() {
         expect(
           wordsOf(t, key('combined-account-p:AG1')),
           contains(
-            'No unpaid invoice in rupees · the payment stays on the account',
+            'No unpaid rupee invoice in the recent list · the payment stays on the account',
           ),
         );
         await press(t, key('combined-account-p:AG1'));
@@ -549,8 +549,8 @@ void main() {
         expect(
           bar(t),
           endsWith(
-            'Receipt ${group()}. It counts in the balance once it is '
-            'approved. | Print receipt',
+            'Receipt ${group()}. It waits for approval. It counts in the '
+            'balance once it is approved. | Print receipt',
           ),
         );
         expect((bank(), statement()), (0, 0));

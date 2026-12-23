@@ -38,6 +38,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart';
 import 'models/cms_models.dart' show InvoiceDoc, StaffMember;
+import 'models/finance_models.dart' show FinTxn;
 import 'models/permissions.dart' show kPermCatalog, staffCan;
 
 /// The receipt number (and voucher reference) for one instalment:
@@ -554,6 +555,39 @@ List<InvoiceDoc> receiptsLike(Iterable<InvoiceDoc> receipts,
       if (same(r)) r,
   ];
 }
+
+/// The money received in [entries] that has no receipt among the ones numbered
+/// [papers], as [receiptsLike] reads a receipt: a voucher typed in Vouchers
+/// has none, and its words say how it came and its reference.
+List<InvoiceDoc> receiptsWithoutPaper(
+        Iterable<FinTxn> entries, Set<String> papers,
+        {String customerName = ''}) =>
+    [
+      for (final t in entries)
+        if (!t.voided && !papers.contains(t.refNo))
+          InvoiceDoc(
+            number: t.refNo,
+            kind: 'receipt',
+            customerName: customerName,
+            phone: '',
+            dept: '',
+            items: const [],
+            paidPkr: t.amountPkr,
+            paidAt: t.date,
+            onAccount: (t.invoiceId ?? '').isEmpty,
+            relatedNumber: (t.invoiceId ?? '').isEmpty
+                ? null
+                : invoiceNumberFromReceipt(t.refNo),
+            notes: [
+              for (final said in t.description.split(' · '))
+                if (said.startsWith('Ref: ')) said,
+            ].join(' · '),
+            paymentMethod: [
+              for (final said in t.description.split(' · '))
+                if (said.startsWith('via ')) said.substring(4),
+            ].firstOrNull,
+          ),
+    ];
 
 /// Said in the question before a payment is posted, when [like] of the same
 /// account are posted already: part of it may be in the ledger from a

@@ -410,6 +410,22 @@ class FakeRepo implements AdminRepo {
     return AutoPostResult.posted;
   }
 
+  /// The unpaid invoices of an account, as the database would answer.
+  @override
+  Future<List<InvoiceDoc>> unpaidInvoicesOf(
+          {String agentId = '',
+          Set<String> names = const {},
+          Set<String> phones = const {}}) async =>
+      [
+        for (final d in [..._books.invoices.value, ..._books.older])
+          if (d.kind == 'invoice' &&
+              const ['unpaid', 'partial'].contains(d.status) &&
+              (agentId.isNotEmpty && d.agentId == agentId ||
+                  names.contains(d.customerName) ||
+                  phones.contains(d.phone)))
+            d,
+      ];
+
   /// The combined receipt number of every press of Post, in order.
   final groups = <String>[];
 

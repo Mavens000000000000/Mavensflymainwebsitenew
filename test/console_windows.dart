@@ -79,12 +79,15 @@ class _NoEmails implements DocumentEmailApi {
 
 /// [child] on the books, in the console's own look: its lists follow the
 /// database, and what it writes goes through [writer], the real repository.
+/// [recent] says which papers the screens hold, as the console holds the
+/// newest only; without it they hold all.
 Widget consoleWindows(
   Widget child, {
   AdminRepo? writer,
   StaffMember me = manager,
   List<Party>? parties,
   Books books = const Books(),
+  bool Function(InvoiceDoc d)? recent,
   List overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -93,7 +96,9 @@ Widget consoleWindows(
     invoicesProvider.overrideWith(
       (ref) => store.live(
         () => [
-          for (final e in store.col('invoices')) inv(e.key.split('/').last),
+          for (final e in store.col('invoices'))
+            if (recent?.call(inv(e.key.split('/').last)) ?? true)
+              inv(e.key.split('/').last),
         ],
       ),
     ),

@@ -5606,6 +5606,40 @@ class AdminRepo {
     return plan.receipt;
   }
 
+  /// The unpaid invoices of an account, asked for by the account: a screen
+  /// holds the newest papers only, and an older invoice is owed as much.
+  ///
+  /// An agent's go by his id; a customer's, and those of an agent whose name
+  /// was typed, by the [names] and the [phones] the invoices carry. Questions
+  /// of equality only, so no index is needed for them. An invoice of another
+  /// account of the same name may be among the answers: whose it is, the
+  /// caller says as the books do. The server is asked, never what this
+  /// browser remembers: a lost connection is no answer.
+  Future<List<InvoiceDoc>> unpaidInvoicesOf({
+    String agentId = '',
+    Set<String> names = const {},
+    Set<String> phones = const {},
+  }) async {
+    final found = await Future.wait([
+      for (final (field, value) in [
+        ('agentId', agentId),
+        for (final name in names) ('customerName', name),
+        for (final phone in phones) ('phone', phone),
+      ])
+        if (value.trim().isNotEmpty)
+          for (final status in const ['unpaid', 'partial'])
+            _db
+                .collection('invoices')
+                .where(field, isEqualTo: value)
+                .where('status', isEqualTo: status)
+                .get(const GetOptions(source: Source.server)),
+    ]);
+    return {
+      for (final answer in found)
+        for (final d in answer.docs) d.id: InvoiceDoc.fromMap(d.id, d.data()),
+    }.values.toList();
+  }
+
   /// ONE payment shared over several invoices of the same account.
   ///
   /// Each invoice takes its share through the one receipt path (its own
