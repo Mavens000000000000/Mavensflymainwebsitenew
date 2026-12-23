@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { memDb } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const ur = require('../../functions/uncosted-reminder.js');
+const { costPlaces } = require('../../functions/cost-places.js');
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log(`  ok    ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${extra}`); } };
 
 const inv = (number, items, extra = {}) => ({ number, kind: 'invoice', customerName: `Cust ${number}`, status: 'unpaid', createdAt: '2026-12-01T05:00:00.000Z', items, ...extra });
-const bill = (number, line, extra = {}) => ({ voucher: 'bill', refNo: `${number}-COST-${line}`, description: `${number} — Line ${line}: Hotel`, amountPkr: 100, ...extra });
+// A bill says the number and the title its line had that day.
+const bill = (number, line, extra = {}) => ({ voucher: 'bill', refNo: `${number}-COST-${line}`,
+  description: `${number} — Line ${line}: ${number === 'A' && line === 2 ? 'Visa' : 'Hotel'}`, amountPkr: 100, ...extra });
 const invoices = [
   inv('A', [{ title: 'Hotel', qty: 2, unitPkr: 50000 }, { title: 'Visa', unitPkr: 30000 }]),
   inv('B', [{ title: 'Ticket', qty: 1, unitPkr: 90000 }], { createdAt: '2026-11-20T05:00:00.000Z' }),
@@ -32,7 +35,9 @@ check('a voided cost bill costs nothing', of('B').missingSalePkr === 90000);
 check('a fully costed invoice is not listed', !of('C'));
 check('cancelled invoices, receipts and empty invoices are not sales to cost', !of('D') && !of('E') && !of('F'));
 check('a reversed cost bill no longer stands', of('G').missingSalePkr === 10000);
-check('the line number is read as the console reads it', ur.lineIndexOf('X — Line 3: Hotel') === 2 && ur.lineIndexOf('no line') === null && ur.lineIndexOf('X — Line 0: y') === null);
+// Which line a cost is for is one rule (cost-places.js, its table in costplaces.test.mjs).
+const on = (description) => costPlaces(['Visa', 'Tour', 'Hotel'], '', [{ t: { refNo: 'X-COST-1', description }, stands: true }]).get('X-COST-1').join();
+check('the line number is read as the console reads it', on('X — Line 3: a title of that day') === '2' && on('no line') === '' && on('X — Line 0: y') === '');
 
 const text = ur.reminderText(rows, '2026-12-12');
 check('the words: how many, how much, the oldest first', text.title === '3 sales with no vendor cost entered'
