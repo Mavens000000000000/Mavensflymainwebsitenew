@@ -37,7 +37,8 @@ import 'dart:math' show min;
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart';
-import 'models/cms_models.dart' show InvoiceDoc;
+import 'models/cms_models.dart' show InvoiceDoc, StaffMember;
+import 'models/permissions.dart' show kPermCatalog, staffCan;
 
 /// The receipt number (and voucher reference) for one instalment:
 /// the invoice's RCP number, suffixed with the cumulative paid
@@ -261,12 +262,11 @@ HeldReceipt? lastReceiptOf(String base, Iterable<HeldReceipt> held) {
 bool isNumberOfPayment(String number, String payment) =>
     _placeIn(payment, number) != null;
 
-/// The number the part of a payment that stays on the account takes: the
-/// payment's own, or the next free `-2`, `-3` … when somebody else's payment
-/// holds that one (a payment is numbered by the second it was made in).
-/// [taken] is every number the books hold, by an entry, live or voided, or by
-/// a receipt.
-String onAccountReceiptNumber(String payment, Iterable<String> taken) {
+/// The number a payment goes under, all of its parts: [payment], made from the
+/// second it was asked in, or the next free `-2`, `-3` … when somebody else's
+/// payment has that one. [taken] is every number the books hold, of an entry,
+/// live or voided, or of a receipt.
+String freePaymentNumber(String payment, Iterable<String> taken) {
   final places = {for (final n in taken) ?_placeIn(payment, n)};
   var at = 1;
   while (places.contains(at)) {
@@ -452,6 +452,34 @@ String paymentWentText(int invoices, {bool onAccount = false}) => [
       if (invoices > 0) 'over $invoices invoice${invoices == 1 ? '' : 's'}',
       if (onAccount) 'on account',
     ].join(' and ');
+
+/// What the bell says of a payment: `Gill Travel · PKR 80000 via Cash on
+/// account`, and of one that counts only once somebody approves it, that it
+/// waits for that.
+String paymentBellText(String who, num pkr, String method,
+        {String went = '', bool waits = false}) =>
+    '$who · PKR $pkr via $method${went.isEmpty ? '' : ' $went'}'
+    '${waits ? ' · waits for approval' : ''}';
+
+/// Why [me] cannot take a payment here, or null: posting to the ledger is one
+/// right, making and seeing receipts another, and the database refuses the
+/// step that needs both as a whole. Said before anything is written, with the
+/// way that needs no receipt.
+String? noReceiptRightText(StaffMember me) {
+  for (final perm in const ['invoices.create', 'invoices.view']) {
+    if (staffCan(me, perm)) continue;
+    final [module, action] = perm.split('.');
+    final tick = kPermCatalog
+        .firstWhere((m) => m.id == module)
+        .actions
+        .firstWhere((a) => a.$1 == action)
+        .$2;
+    return 'A payment here makes a receipt, and your login has no tick for '
+        '"$tick". Post the money under Vouchers › New Voucher › Customer '
+        'Receipt, or ask the CEO for the tick.';
+  }
+  return null;
+}
 
 /// `Rs 60,000`, `Rs 30,000 on account`, or `Rs 90,000 (Rs 30,000 of it on
 /// account)`: [leftPkr] of a payment, of which [onAccountPkr] is on no

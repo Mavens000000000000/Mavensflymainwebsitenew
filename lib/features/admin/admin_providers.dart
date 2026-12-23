@@ -5649,16 +5649,20 @@ class AdminRepo {
         ? (account: onAccount.account, amountPkr: money2(onAccount.amountPkr))
         : null;
     if (live.isEmpty && rest == null) throw StateError('Nothing to post.');
+    final me = _me;
+    final noRight = me == null ? null : noReceiptRightText(me);
+    if (noRight != null) throw StateError(noRight);
     await _refuseClosedPaymentDay(paidAt);
+    final number = await _numberOfPayment(group);
     final total = money2(live.fold<num>(
         rest?.amountPkr ?? 0, (a, s) => a + s.amountPkr));
     if (receivedPkr != null) {
       final held = await _heldUnder(
-          group, {for (final s in live) s.invoice.number},
+          number, {for (final s in live) s.invoice.number},
           onAccountSent: rest != null);
       if (held.pkr > 0 && money2(held.pkr + total) > money2(receivedPkr)) {
         throw StateError(combinedTooMuchText(
-            group: group,
+            group: number,
             heldPkr: held.pkr,
             heldOn: held.on,
             onAccount: held.onAccount,
@@ -5675,7 +5679,7 @@ class AdminRepo {
         remarks: remarks,
         currency: fx ? currency : 'PKR',
         fxRate: fx ? fxRate : 0,
-        group: group);
+        group: number);
     num fxOf(num amountPkr) => fx ? amountInCurrency(amountPkr, fxRate) : 0;
     // Every part is worked out before the first is posted: one that is
     // refused stops them all with nothing in the ledger.
@@ -5737,7 +5741,7 @@ class AdminRepo {
     }
     // The same press twice: all of it was recorded, and told, before.
     if (posted == 0) return receipts;
-    final number = live.isEmpty ? receipts.single.number : group;
+    final under = receipts.last.receiptGroup;
     final who = live.isEmpty
         ? rest!.account.name.trim()
         : live.first.invoice.customerName;
@@ -5745,16 +5749,17 @@ class AdminRepo {
     await _logBestEffort(
         'payment',
         live.isEmpty
-            ? 'Payment on account $number: PKR $total ($method) — $who'
-            : 'Combined receipt $number: PKR $total ($method) $went — '
+            ? 'Payment on account $under: PKR $total ($method) — $who'
+            : 'Combined receipt $under: PKR $total ($method) $went — '
                 '${[
                 for (final s in live) '${s.invoice.number} PKR ${s.amountPkr}',
                 if (rest != null) 'on account PKR ${rest.amountPkr}',
               ].join(', ')}');
     try {
       await pushNotification(
-        title: 'Payment received — $number',
-        body: '$who · PKR $total via $method $went',
+        title: 'Payment received — $under',
+        body: paymentBellText(who, total, method,
+            went: went, waits: !canApprovePostings),
         type: 'payment',
         event: 'payment.received',
         dept: 'accounts',
@@ -5764,6 +5769,37 @@ class AdminRepo {
       // The payment stands; only its notification is missing.
     }
     return receipts;
+  }
+
+  /// The number the whole payment goes under: [group], made from the time of
+  /// day, or the next free one when somebody else's payment has it (two desks
+  /// in one second). The ledger gathers the parts of a payment by its number,
+  /// so it is settled before the first of them is posted.
+  ///
+  /// A payment of this login that is there already, from an earlier press,
+  /// keeps the number it was given.
+  Future<String> _numberOfPayment(String group) async {
+    final [papers, entries] = await Future.wait([
+      for (final (col, field) in [
+        ('invoices', 'receiptGroup'),
+        ('finTxns', 'refNo'),
+      ])
+        _db
+            .collection(col)
+            .where(field, isGreaterThanOrEqualTo: group)
+            .where(field, isLessThan: '$group\uf8ff')
+            .get(),
+    ]);
+    final numbers = [
+      for (final d in papers.docs) '${d.data()['receiptGroup']}',
+      for (final d in entries.docs) '${d.data()['refNo']}',
+    ];
+    final mine = {
+      for (final d in papers.docs)
+        if (d.data()['createdBy'] == (_me?.email ?? ''))
+          '${d.data()['receiptGroup']}',
+    }.where((n) => isNumberOfPayment(n, group));
+    return mine.firstOrNull ?? freePaymentNumber(group, numbers);
   }
 
   /// What the books hold under the combined receipt [group] on invoices
@@ -5820,8 +5856,9 @@ class AdminRepo {
   /// What this login holds on account under the number of the payment is this
   /// part, from an earlier press: the same again is done, and answered with
   /// the receipt that is there; anything else is refused, or the money would
-  /// be posted twice. A number that somebody else's payment holds (two desks
-  /// in one second) stays theirs, and the next free one is taken.
+  /// be posted twice. The number is the payment's own ([_numberOfPayment]);
+  /// one that somebody else's payment has taken since stays theirs, and the
+  /// next free one is taken.
   Future<_OnAccountPlan> _planOnAccount(OnAccountPart part, _Payment p,
       {num amountFx = 0, bool beside = false}) async {
     final name = part.account.name.trim();
@@ -5884,7 +5921,7 @@ class AdminRepo {
       return _OnAccountPlan(receipt: paper, partyId: partyId, done: true);
     }
     return _OnAccountPlan(
-      receipt: receipt(onAccountReceiptNumber(p.group, [
+      receipt: receipt(freePaymentNumber(p.group, [
         for (final d in entries.docs) '${d.data()['refNo']}',
         ...receipts.keys,
       ])),
@@ -5894,7 +5931,9 @@ class AdminRepo {
   }
 
   /// The receipt for the part of a payment that stays on the account: one
-  /// line, on no invoice.
+  /// line, on no invoice. It is of the payment its shares are of; one that
+  /// has none ([beside]) goes under the receipt's own [number], whichever
+  /// that came to be.
   InvoiceDoc _onAccountReceipt(OnAccountPart part, _Payment p, String number,
       {required String partyId, num amountFx = 0, bool beside = false}) {
     final who = part.account;
@@ -5924,7 +5963,7 @@ class AdminRepo {
       status: 'paid',
       notes: _receiptNotes(p, combined: beside),
       payerName: p.payer,
-      receiptGroup: p.group,
+      receiptGroup: beside ? p.group : number,
       createdBy: _me?.email ?? '',
       paidAt: p.paidAt,
       paymentMethod: p.method,
@@ -5958,8 +5997,9 @@ class AdminRepo {
           amountPkr: part.amountPkr,
           debitAccountId: _debitAccountOf(p),
           creditAccountId: kAccountsReceivableId,
+          // The words carry the number of the payment, as its shares' do.
           description: 'Payment on account — ${receipt.customerName}'
-              '${_cameBy(p, amountFx: amountFx, receipt: receipt.number)}',
+              '${_cameBy(p, amountFx: amountFx, receipt: receipt.receiptGroup)}',
           partyId: plan.partyId,
           onAccount: true,
           // The day the money arrived.
@@ -6412,7 +6452,8 @@ class AdminRepo {
     try {
       await pushNotification(
         title: 'Payment received — ${invoice.number}',
-        body: '${invoice.customerName} · PKR $amountPkr via $method',
+        body: paymentBellText(invoice.customerName, amountPkr, method,
+            waits: !canApprovePostings),
         type: 'payment',
         event: 'payment.received',
         dept: 'accounts',

@@ -410,6 +410,14 @@ void main() {
         'over 1 invoice and on account',
       );
       expect(paymentWentText(0, onAccount: true), 'on account');
+      expect(
+        paymentBellText('Gill Travel', 80000, 'Cash', went: 'on account'),
+        'Gill Travel · PKR 80000 via Cash on account',
+      );
+      expect(
+        paymentBellText('Gill Travel', 80000, 'Cash', waits: true),
+        'Gill Travel · PKR 80000 via Cash · waits for approval',
+      );
     });
 
     test('told when all of it is on account', () async {
@@ -777,6 +785,22 @@ void main() {
   });
 
   group('two desks in one second', () {
+    /// The number of each payment, and the parts under it: what an entry's
+    /// words, its paper and the number of money on account say, all the same.
+    Map<String, List<num>> payments() {
+      final out = <String, List<num>>{};
+      for (final paper in _papers().values) {
+        final entry = live(paper.number).single;
+        expect(
+          entry.description,
+          contains(' · Receipt ${paper.receiptGroup} '),
+        );
+        if (paper.onAccount) expect(paper.number, paper.receiptGroup);
+        (out[paper.receiptGroup] ??= []).add(entry.amountPkr);
+      }
+      return {for (final e in out.entries) e.key: e.value..sort()};
+    }
+
     test('somebody else holds the number: the next free one, and each desk '
         'pressed again posts nothing more', () async {
       final was = _books();
@@ -786,9 +810,11 @@ void main() {
       _moved(was, bank: 120000);
       expect(_onAccount(), ['$_crv 30000', '$_crv-2 40000', '$_crv-3 50000']);
       expect((mine.single.number, third.single.number), ('$_crv-2', '$_crv-3'));
-      expect(live('$_crv-2').single.description, contains('Receipt $_crv-2'));
-      // The payment's own number stays with it, whatever its part is called.
-      expect(_papers()['$_crv-2']!.receiptGroup, _crv);
+      expect(payments(), {
+        _crv: [30000],
+        '$_crv-2': [40000],
+        '$_crv-3': [50000],
+      });
       expect(store.docs.containsKey('invoices/$_crv-2'), isTrue);
 
       await _pay(onAccount: 30000, by: _nida);
@@ -796,6 +822,53 @@ void main() {
       await _pay(onAccount: 50000, by: _bilal);
       _moved(was, bank: 120000);
     });
+
+    test('the whole payment has one number of its own, its shares too: what '
+        'the ledger gathers by it is never two payments', () async {
+      final one = await _raise(50000);
+      final two = await _raise(300000, number: _two);
+      final copies = {two: inv(two)};
+      final was = _books();
+      await _pay(on: {one: 50000}, onAccount: 10000, by: _nida);
+      // Shares alone, and shares with money on account.
+      await _pay(on: {two: 60000});
+      await _pay(on: {two: 70000}, onAccount: 20000, by: _bilal);
+      _moved(was, bank: 210000);
+      expect(payments(), {
+        _crv: [10000, 50000],
+        '$_crv-2': [60000],
+        '$_crv-3': [20000, 70000],
+      });
+      expect(
+        _papers()['$_crv-3']!.notes,
+        startsWith('Combined receipt $_crv-3'),
+      );
+      // The same press again is found under the number it was given.
+      await _pay(on: {two: 60000}, copies: copies);
+      _moved(was, bank: 210000);
+    });
+
+    test(
+      'a payment that stopped half-way goes on under its own number',
+      () async {
+        final one = await _raise(50000);
+        final copies = {one: inv(one)};
+        final was = _books();
+        await _pay(onAccount: 30000, by: _nida);
+        store.writeFails = (p) => p == 'invoices/$_crv-2';
+        await expectLater(
+          _pay(on: {one: 50000}, onAccount: 20000),
+          throwsA(isA<CombinedPaymentStopped>()),
+        );
+        store.writeFails = null;
+        await _pay(on: {one: 50000}, copies: copies, onAccount: 20000);
+        _moved(was, bank: 100000);
+        expect(payments(), {
+          _crv: [30000],
+          '$_crv-2': [20000, 50000],
+        });
+      },
+    );
 
     test('the same words and the same amount, at the same moment: two '
         'payments', () async {
@@ -807,7 +880,7 @@ void main() {
       ]);
       _moved(was, bank: 90000);
       expect(_onAccount(), ['$_crv 30000', '$_crv-2 30000', '$_crv-3 30000']);
-      expect(_papers(), hasLength(3));
+      expect(payments().keys, unorderedEquals([_crv, '$_crv-2', '$_crv-3']));
       expect(
         {for (final t in txns()) t.createdBy},
         {accountsMember.email, 'nida@example.test', 'bilal@example.test'},
@@ -843,6 +916,7 @@ void main() {
         reason: 'the other desk took Rs 1,000 of its own',
       );
       expect(_onAccount(), ['$_crv 1000', '$_crv-2 40000']);
+      expect(_papers()['$_crv-2']!.receiptGroup, '$_crv-2');
     });
 
     test('a number somebody voided is not used again', () async {
@@ -856,24 +930,76 @@ void main() {
   });
 
   group('refused in words before anything is written', () {
-    test('a day of a closed month', () async {
+    test('a day of a closed month, for the CEO too', () async {
       final id = await _raise(50000);
       store.docs['settings/books'] = {
         'closedUntilIso': DateTime(2026, 12).toUtc().toIso8601String(),
       };
       final before = Map.of(store.docs);
-      expect(
-        await _said(
-          () => _pay(
-            on: {id: 50000},
-            onAccount: 30000,
-            paidAt: DateTime(2026, 11, 20),
+      for (final by in [repo, _ceo]) {
+        expect(
+          await _said(
+            () => _pay(
+              on: {id: 50000},
+              onAccount: 30000,
+              paidAt: DateTime(2026, 11, 20),
+              by: by,
+            ),
           ),
-        ),
-        'Not recorded: November 2026 is closed. Ask the CEO to reopen the '
-        'month.',
-      );
+          'Not recorded: November 2026 is closed. Ask the CEO to reopen the '
+          'month.',
+        );
+      }
       expect(store.docs, before);
+    });
+
+    test('a login that posts to the ledger but may not make receipts, or not '
+        'see them', () async {
+      final before = Map.of(store.docs);
+      for (final (ticks, lacks) in [
+        (
+          {'accounts.desk': true, 'transport.view': true},
+          'Create invoices & receipts',
+        ),
+        (
+          {'accounts.view': true, 'invoices.view': true},
+          'Create invoices & receipts',
+        ),
+        ({'accounts.view': true, 'invoices.create': true}, 'View documents'),
+      ]) {
+        final desk = AdminRepo(
+          StaffMember(
+            email: 'desk@example.test',
+            name: 'Omar Farooq',
+            department: ticks.containsKey('accounts.desk')
+                ? Department.transport
+                : Department.accounts,
+            perms: ticks,
+          ),
+        );
+        expect(
+          await _said(() => _pay(onAccount: 30000, by: desk)),
+          'A payment here makes a receipt, and your login has no tick for '
+          '"$lacks". Post the money under Vouchers › New Voucher › Customer '
+          'Receipt, or ask the CEO for the tick.',
+        );
+      }
+      expect(store.docs, before);
+      // The ticks of the desk are enough.
+      final desk = AdminRepo(
+        const StaffMember(
+          email: 'desk@example.test',
+          name: 'Omar Farooq',
+          department: Department.transport,
+          perms: {
+            'accounts.desk': true,
+            'invoices.view': true,
+            'invoices.create': true,
+          },
+        ),
+      );
+      await _pay(onAccount: 30000, by: desk);
+      expect(_onAccount(), ['$_crv 30000']);
     });
 
     test('its own entry under the number was voided', () async {
