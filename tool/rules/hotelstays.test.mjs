@@ -939,6 +939,27 @@ test('an older copy whose hotel ends at once: its quantity does not stay behind 
   assert.deepEqual(ended(inv, 'cancelled'), ['cancelled', 0], 'the invoice was cancelled');
 });
 
+test('two stays the desk made in one hotel, one of them in the house: each line finds its own, also when it is billed alone', () => {
+  const stay = (id, { from, adults, room }) => ({ id, kind: 'hotel', status: 'draft', supplierRef: '', startAt: new Date(`${from}T00:00:00+05:00`).toISOString(),
+    endAt: new Date('2027-01-18T00:00:00+05:00').toISOString(), fields: { hotelName: 'Sample Towers', roomType: room, adults: String(adults) } });
+  const line = (o, hcn) => hotelLine({ ...o, to: '2027-01-18', hcn });
+  const quad = { from: '2027-01-12', adults: 10, room: 'Quad' };
+  for (const [why, other] of [['a day later', { ...quad, from: '2027-01-13', adults: 5 }], ['fewer guests', { ...quad, adults: 5 }],
+    ['another room', { ...quad, room: 'Double' }]]) {
+    // The ten are in the house when the invoice meets the booking.
+    const b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: [stay('c1', other), stay('c2', quad)], ops: { c2: { status: 'checkedIn' } } };
+    const numbers = (...items) => { const p = meet(invoice(N, items), b);
+      return [p.events.map((e) => [e.id, e.what]), p.components.map((c) => c.supplierRef)]; };
+    const both = [[['c1', 'linked'], ['c2', 'linked']], ['H-O', 'H-Q']];
+    for (const items of [[line(other, 'H-O'), line(quad, 'H-Q')], [line(quad, 'H-Q'), line(other, 'H-O')]]) {
+      const [events, refs] = numbers(...items);
+      assert.deepEqual([events.sort(), refs], both, why);
+    }
+    assert.deepEqual(numbers(line(other, 'H-O')), [[['c1', 'linked']], ['H-O', '']], `${why}: billed alone`);
+    assert.deepEqual(numbers(line(quad, 'H-Q')), [[['c2', 'linked']], ['', 'H-Q']], `${why}: the one in the house alone`);
+  }
+});
+
 test('lines an older copy no longer has are cancelled; one somebody worked on is flagged', () => {
   const was = invoice(N, [hotelLine(), hotelLine({ hotel: 'Sample Garden' }), hotelLine({ hotel: 'Sample Inn' })]);
   const b = older(was); b.components[1].status = 'confirmed';
@@ -1291,4 +1312,251 @@ test('a confirmation number written on a booking never undoes a sync that landed
   assert.equal(w.at('invoices/i1').items[0].details.find((d) => /HCN/.test(d.l)).v, 'H-7');
   assert.equal(w.at('invoices/i1').items[0].details.find((d) => d.l === 'Check-out').v, '19 Jan 2027',
     'the invoice’s new line is not put back either');
+});
+
+// ── 9. What the reviews of 23 December found ───────────────────────────
+
+/** The desk's own booking with every hotel of these lines; the invoice is raised from it. */
+const staffOf = (items) => {
+  const d = desk(items);
+  d.b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: d.stays.map((c, i) => ({ ...c, id: `c${i + 1}`,
+    status: 'draft', fields: { ...c.fields, title: undefined } })) };
+  d.sync();
+  return d;
+};
+
+test('an agent’s group in one hotel on the same days: a mark never moves to another guest', () => {
+  const g = (name, hcn = '', o = {}) => hotelLine({ guests: [name], hcn, room: 'Quad', ...o });
+  const [a, b, c, d] = [g('Adeel Sample', 'H-A'), g('Sana Tester', 'H-B'), g('Omar Fiction', 'H-C'), g('Bilal Example', 'H-D')];
+  const who = (e) => e.stays.map((x) => [x.id, told(x).guests, told(x).hcn]);
+  const others = [['inv2', 'Sana Tester', 'H-B'], ['inv3', 'Omar Fiction', 'H-C'], ['inv4', 'Bilal Example', 'H-D']];
+  for (const saves of [[[b, c], [b, c, d]], [[b, c, d]], [[d, b, c]]]) { // in two saves, in one, in his place
+    const e = desk([a, b, c]);
+    e.checkIn('inv1');
+    for (const s of saves) e.save(s);
+    assert.deepEqual(who(e), [['inv1', 'Adeel Sample', 'H-A'], ...others]);
+    assert.deepEqual([e.link('inv1').gone, e.link('inv1').kept], ['removed', 'desk'], 'flagged');
+  }
+  // Another hotel from the next day, in a later save: the only line, and the only stay left over.
+  let e = desk([a, visaLine()]);
+  e.checkIn('inv1');
+  e.save([visaLine()]);
+  e.save([visaLine(), g('Omar Fiction', '', { hotel: 'Sample Plaza', city: 'Madinah', from: '2027-01-11', to: '2027-01-14' })]);
+  assert.deepEqual(e.stays.map((x) => [told(x).hotel, told(x).guests, told(x).hcn]),
+    [['Sample Towers', 'Adeel Sample', 'H-A'], ['Sample Plaza', 'Omar Fiction', '']]);
+  // The invoice was cancelled and stands again for another guest: the desk's cancel was the first one's.
+  e = desk([a]);
+  e.stay('inv1').status = 'cancelled';
+  e.sync('cancelled');
+  e.save([d]);
+  assert.deepEqual(who(e), [['inv2', 'Bilal Example', 'H-D']]);
+});
+
+test('the same guest typed anew, a guest the desk changed itself, or the same confirmation number: one stay', () => {
+  const g = (name, o = {}) => hotelLine({ guests: [name], hcn: 'H-A', ...o });
+  const kept = (e) => [e.stays.map((x) => x.id), e.link('inv1').gone, e.b.ops.inv1.status];
+  for (const [why, name, o] of [['a longer name', 'Adeel Sample Khan', { hcn: '' }], ['as an airline writes it', 'SAMPLE/ADEEL MR', { hcn: '' }],
+    ['the number is the same', 'Bilal Example', {}], ['the number is the same, on another day', 'Bilal Example', { from: '2027-01-11' }]]) {
+    const e = desk([g('Adeel Sample')]);
+    e.checkIn('inv1');
+    e.save([g(name, o)]);
+    assert.deepEqual(kept(e), [['inv1'], undefined, 'checkedIn'], why);
+  }
+  // The desk changed the guest on the booking, and the invoice was refreshed from it, later with other days.
+  for (const saves of [[{}], [{ to: '2027-01-17' }], [{ from: '2027-01-11' }], [{}, { from: '2027-01-11' }]]) {
+    const e = desk([g('Adeel Sample', { hcn: '' })]);
+    e.checkIn('inv1');
+    e.stay('inv1').fields.travellers = 'Bilal Example';
+    for (const o of saves) e.save([g('Bilal Example', { hcn: '', ...o })]);
+    assert.deepEqual(kept(e), [['inv1'], undefined, 'checkedIn'], JSON.stringify(saves));
+  }
+});
+
+test('two equal rooms priced by age, the second family’s adults corrected in the description: both stays stand', () => {
+  const at = 'Hotel · Sample Towers, Makkah, Quad · 10 Jan 2027 to 15 Jan 2027';
+  const room = (name, hcn) => [{ title: `${at} · 2 adults (per adult)`, qty: 2, unitPkr: 137,
+    details: hotelLine({ room: 'Quad', guests: [name], adults: 2, children: 1, hcn }).details },
+  { title: `${at} · 1 child (per child)`, qty: 1, unitPkr: 100 }];
+  const [one, two] = [room('Adeel Sample', 'H-1'), room('Omar Fiction', 'H-2')];
+  // The console drops the facts of a line whose description is typed anew.
+  const typedAnew = (n) => ({ title: `${at} · ${n} adults (per adult)`, qty: n, unitPkr: 137 });
+  for (const start of [desk, staffOf]) {
+    for (const n of [3, 2]) { // corrected, or typed again as it was
+      const d = start([...one, ...two]);
+      const ids = d.stays.map((c) => c.id);
+      assert.equal(ids.length, 2);
+      const p = d.save([...one, typedAnew(n), two[1]]);
+      assert.deepEqual(p.events, [], `${n} adults: nothing is added, ended or flagged`);
+      assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests, told(c).hcn, c.fields.adults, c.fields.children]),
+        [[ids[0], 'Adeel Sample', 'H-1', '2', '1'], [ids[1], 'Omar Fiction', 'H-2', String(n), '1']]);
+      // The first family's line typed anew as well: still two.
+      d.save([typedAnew(2), one[1], typedAnew(n), two[1]]);
+      assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests]), [[ids[0], 'Adeel Sample'], [ids[1], 'Omar Fiction']]);
+    }
+  }
+});
+
+test('a confirmation number is its hotel’s and its guests’: it does not stay behind for others', () => {
+  const [towers, garden] = [hotelLine({ hcn: 'HCN-7' }), hotelLine({ hotel: 'Sample Garden' })];
+  for (const start of [desk, staffOf]) {
+    for (const saves of [[[garden]], ...(start === desk ? [[[], [garden]]] : [])]) { // in one save, in two
+      const d = start([towers]);
+      for (const s of saves) d.save(s);
+      assert.deepEqual(d.stays.map((c) => [told(c).hotel, told(c).hcn]), [['Sample Garden', '']]);
+      assert.deepEqual(d.last.plan.changes.filter((c) => c.field === 'hcn').map((c) => [c.from, c.to]), [['HCN-7', '']]);
+      assert.match(hs.timelineEntry({ number: N, plan: d.last.plan, by: 'x', at: 'y' }).detail, /Confirmation no\. HCN-7 › none/);
+      assert.equal(d.sync().changed, false, 'once');
+      d.save([hotelLine({ hotel: 'Sample Garden', hcn: 'G-1' })]);
+      assert.equal(told(d.stays[0]).hcn, 'G-1', 'its own number, when it comes');
+    }
+  }
+  // The guest left and another one is sold his room: the hotel has not confirmed him.
+  for (const saves of [[[], ['Bilal Example']], [['Bilal Example']]]) {
+    const d = desk([hotelLine({ guests: ['Adeel Sample'], hcn: 'H-A' })]);
+    for (const guests of saves) d.save(guests.length ? [hotelLine({ guests })] : []);
+    assert.deepEqual(d.stays.map((c) => [told(c).guests, told(c).hcn]), [['Bilal Example', '']]);
+  }
+});
+
+test('a confirmation number stays while the hotel does: the number left out, the name written longer, a guest in the house', () => {
+  const at = (name) => `Hotel · ${name}, Makkah · Quad · 10 Jan 2027 › 15 Jan 2027 · 5 nights × 1 room`;
+  const old = hotelLine({ hotel: 'Swiss Sample', hcn: 'HCN-7' });
+  for (const [why, now, want] of [
+    ['the number is left out', hotelLine({ hotel: 'Swiss Sample' }), 'HCN-7'],
+    ['the name typed with other small words', hotelLine({ hotel: 'The Swiss Sample Hotel Makkah' }), 'HCN-7'],
+    ['the new hotel with that number, as somebody typed it', hotelLine({ hotel: 'Sample Garden', hcn: 'HCN-7' }), 'HCN-7'],
+    // A description typed anew has lost its facts: a title never says a number.
+    ['a longer name in a retyped description', { title: at('Swiss Sample Al Maqam'), qty: 5, unitPkr: 30000 }, 'HCN-7'],
+    ['another hotel in a retyped description', { title: at('Sample Garden'), qty: 5, unitPkr: 30000 }, '']]) {
+    const d = desk([old]);
+    d.save([now]);
+    assert.deepEqual(d.stays.map((c) => told(c).hcn), [want], why);
+  }
+  // Somebody of the party stays, the desk had changed the guest itself, or the name on a posted row was wrong: one party.
+  const party = (names, now, change = () => {}, row = '') => { const line = (guests, hcn) => ({ ...hotelLine({ guests, hcn }), ...(row ? { postingRowId: row } : {}) });
+    const d = desk([line(names, 'HCN-7')]); change(d.stay('inv1')); d.save([line(now, '')]); return d.stays.map((c) => [told(c).guests, told(c).hcn]); };
+  assert.deepEqual(party(['Adeel Sample', 'Sana Tester'], ['Sana Tester', 'Omar Fiction']), [['Sana Tester\nOmar Fiction', 'HCN-7']]);
+  assert.deepEqual(party(['Adeel Sample'], ['Bilal Example'], (c) => { c.fields.travellers = 'Bilal Example'; }), [['Bilal Example', 'HCN-7']]);
+  assert.deepEqual(party(['Adil Smaple'], ['Adeel Sample'], () => {}, 'r1'), [['Adeel Sample', 'HCN-7']]);
+  // The guest is in the first hotel: the invoice's new hotel is only said, and the number is still his.
+  const d = desk([old]);
+  d.checkIn('inv1');
+  d.save([hotelLine({ hotel: 'Sample Garden' })]);
+  assert.deepEqual([told(d.stay('inv1')).hotel, told(d.stay('inv1')).hcn, d.link('inv1').says], ['Swiss Sample', 'HCN-7', { hotelName: 'Sample Garden' }]);
+});
+
+test('a supplier’s bill in the console’s own words is the bill of its line, corrected or not', () => {
+  const titles = [hotelLine({ hotel: 'Sample One' }).title, hotelLine({ hotel: 'Sample Two' }).title, visaLine().title];
+  const comps = titles.map((title, i) => ({ id: `inv${i + 1}`, fields: { title } }));
+  const ids = (description, ref = `${N}-COST-1`) => [...hs.billedStays(null, [{ voucher: 'bill', refNo: ref, voided: false, description }], comps, N)].sort();
+  const tag = (n) => `Line ${n}: ${titles[n - 1]}`;
+  // invoice_costs.dart buildCostBill: the service, the supplier, the line, the working.
+  const words = (service, ...lines) => `Cost of invoice ${N} — ${service} — Sample Supplier — ${lines.map(tag).join(' — ')} — PKR 500 × 2 rooms × 5 nights = PKR 5,000`;
+  assert.deepEqual(ids(words('Hotel', 2)), ['inv2']);
+  assert.deepEqual(ids(words('Hotel', 1)), ['inv1']);
+  assert.deepEqual(ids(words('Visa', 3)), ['inv3'], 'no hotel is owed for');
+  assert.deepEqual(ids(words('Hotel', 1, 2)), ['inv1', 'inv2'], 'one bill for two lines');
+  assert.deepEqual(ids(`Correction of ${N}-COST-1: ${words('Hotel', 2)}`, `${N}-COST-1-C1`), ['inv2']);
+  assert.deepEqual(ids(`Cost of invoice ${N} — Hotel — Sample Supplier — Vendor invoice 4411`), ['inv1', 'inv2', 'inv3'],
+    'a bill for the whole invoice: nobody knows, none is cancelled');
+});
+
+test('a stay kept only for a supplier’s bill ends when the bill does: with the next save, or with the daily check', async () => {
+  const [makkah, madinah] = [hotelLine(), hotelLine({ hotel: 'Sample Garden', city: 'Madinah', from: '2027-01-15', to: '2027-01-18' })];
+  for (const [how, removed] of [['taken off', true], ['the invoice cancelled', false]]) {
+    for (const act of ['voided', 'reversed', 'none', 'desk']) {
+      const w = world({ i1: invoice(N, [makkah, madinah]) });
+      await count(w, { number: N });
+      w.put('finTxns/b', { voucher: 'bill', refNo: `${N}-COST-1`, voided: false, amountPkr: 1000,
+        description: `Cost of invoice ${N} — Hotel — Sample Supplier — Line 2: ${madinah.title} — PKR 1,000` });
+      Object.assign(w.at('invoices/i1'), removed ? { items: [makkah] } : { status: 'cancelled' });
+      await count(w, { number: N });
+      const stay = () => { const b = w.at(`confirmedBookings/${B}`); const l = b.invoiceStays.inv2;
+        return [b.components.find((c) => c.id === 'inv2').status, l.gone, l.kept]; };
+      const gone = removed ? 'removed' : 'cancelled';
+      assert.deepEqual(stay(), ['draft', gone, 'bill'], how);
+      const before = w.text(); const kept = w.timeline(B).length;
+      assert.equal((await count(w, { number: N })).changed, false, 'the bill stands: nothing changes');
+      assert.equal(w.text(), before);
+      if (act === 'voided') w.at('finTxns/b').voided = true;
+      if (act === 'reversed') w.put('finTxns/r', { voucher: 'journal', refNo: `${N}-COST-1-REV`, voided: false });
+      if (act === 'desk') w.at(`confirmedBookings/${B}`).ops = { inv2: { status: 'checkedIn', day: '2027-01-15' } };
+      if (removed) await count(w, { number: N }); // its next save; a cancelled invoice has none
+      else await ib.runInvoiceBookingSweep(w.db, { now: new Date('2026-12-22T05:00:00.000Z') });
+      const want = { voided: ['cancelled', gone, undefined], reversed: ['cancelled', gone, undefined],
+        none: ['draft', gone, 'bill'], desk: ['draft', gone, 'desk'] }[act];
+      assert.deepEqual(stay(), want, `${how}, ${act}`);
+      assert.deepEqual(w.timeline(B).slice(kept).map((e) => e.what), want[0] === 'cancelled'
+        ? [`Hotel stay cancelled: ${removed ? `taken off invoice ${N}` : `invoice ${N} was cancelled`}`] : [], `${how}, ${act}`);
+      const after = w.text();
+      await count(w, { number: N });
+      assert.equal(w.text(), after, `${how}, ${act}: once`);
+    }
+  }
+});
+
+test('what the invoice says of a guest in the house is said until one of the two changes, also when its line is gone for a while', () => {
+  const full = { rooms: 1, meal: 'Half board', adults: 4, guests: ['Adeel Sample'] };
+  const line = hotelLine({ ...full, to: '2027-01-17', adults: 6 });
+  const start = () => { const d = desk([hotelLine({ ...full, meal: 'Breakfast' }), visaLine()]); d.checkIn('inv1');
+    d.stay('inv1').pax = 5; // the desk's own count
+    d.save([line, visaLine()]); return d; };
+  const want = (d, why, o = { mealPlan: 'Half board', checkOut: '2027-01-17', pax: '6' }) => assert.deepEqual(d.link('inv1').says, o, why);
+  let d = start();
+  want(d, 'said');
+  // Taken off and put back; cancelled and standing again.
+  for (const away of [() => d.save([visaLine()]), () => d.sync('cancelled')]) {
+    away();
+    assert.equal(d.link('inv1').kept, 'desk');
+    const p = d.save([line, visaLine()]);
+    want(d, 'its line is back');
+    assert.deepEqual(p.events, [{ id: 'inv1', what: 'back' }]);
+    assert.equal(d.sync().changed, false);
+  }
+  // In the words of a quotation, which name no meal, and then without the guests.
+  const quotation = { title: 'Hotel: Sample Towers (Makkah, Quad) - 7 nights x 1 rooms @ SAR 400', qty: 1, unitPkr: 5, details: line.details
+    .filter((x) => !/^(Meal plan|Guests|Rate basis|Calculation)$/.test(x.l)) };
+  const p = d.save([quotation, visaLine()]);
+  want(d, 'the line does not mention the meal');
+  assert.deepEqual([p.events, p.changes], [[], []]);
+  d.save([line, visaLine()]);
+  want(d, 'and mentions it again');
+  // The desk types it, while the line is gone or silent: the word goes by itself.
+  for (const items of [[visaLine()], [quotation, visaLine()]]) {
+    d = start();
+    d.save(items);
+    d.stay('inv1').fields.mealPlan = 'Half board';
+    d.stay('inv1').pax = 6;
+    d.save([line, visaLine()]);
+    want(d, 'typed on the booking', { checkOut: '2027-01-17' });
+  }
+  // The invoice takes its word back.
+  d.save([hotelLine({ ...full, meal: 'Breakfast', adults: 6 }), visaLine()]);
+  assert.deepEqual(d.link('inv1').says, { mealPlan: 'Breakfast' });
+});
+
+test('a comma in the name of the hotel or of the room, a hotel without a city: a word typed onto the description changes nothing', () => {
+  const form = (o) => hotelLine({ guests: ['Adeel Sample'], ...o });
+  // As the console raises a line from a booking: hotel, city and room with commas between them.
+  const raised = (o) => { const line = form(o); const { hotel, city = 'Makkah', room = 'Quad' } = o;
+    return { ...line, title: `Hotel · ${[hotel, city, room].filter(Boolean).join(', ')} · 10 Jan 2027 to 15 Jan 2027 · 1 room × 5 nights` }; };
+  const suites = 'Sample Suites, Tower 2';
+  for (const line of [form({ hotel: suites }), form({ hotel: suites, city: '' }), form({ hotel: suites, room: 'Quad, Haram view', meal: 'Breakfast' }),
+    raised({ hotel: suites }), raised({ hotel: suites, city: '' }), raised({ hotel: suites, room: '' }), raised({ hotel: 'Sample Suites', city: '' }),
+    raised({ hotel: 'Sample Suites', room: 'Quad, Haram view' }), raised({ hotel: suites, room: 'Quad, Haram view' })]) {
+    const facts = Object.fromEntries(line.details.map((d) => [d.l, d.v]));
+    for (const start of [desk, staffOf]) {
+      for (const title of [line.title, `${line.title} · Haram view`]) {
+        sameStay([line, visaLine()], [retyped(line, title), visaLine()], title, start);
+      }
+      // Another day in the retyped description is followed, and nothing else moves.
+      const d = start([line, visaLine()]);
+      const p = d.save([retyped(line, line.title.replace('15 Jan', '17 Jan')), visaLine()]);
+      assert.deepEqual(p.changes.map((c) => [c.field, c.to]), [['checkOut', '2027-01-17']], line.title);
+      const { hotel, city, room } = told(d.stays[0]);
+      assert.deepEqual([hotel, city, room], [facts.Hotel, facts.City || '', facts['Room type'] || ''], line.title);
+    }
+  }
+  // A new line without facts: the form writes the city last, and the room apart.
+  assert.deepEqual(readOf(retyped(form({ hotel: suites }))).map((x) => [x.hotelName, x.city, x.roomType]), [[suites, 'Makkah', 'Quad']]);
 });

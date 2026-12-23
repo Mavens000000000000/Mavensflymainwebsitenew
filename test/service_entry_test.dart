@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -11,6 +12,7 @@ import 'package:mavensfly/data/rate_table_repo.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
 
+import 'support/contrast.dart';
 import 'support/excess_books.dart';
 
 const _airports = [
@@ -123,6 +125,19 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+  }
+
+  for (final night in [false, true]) {
+    testWidgets('the chosen service is read on its chip'
+        '${night ? ' at night' : ''}', (t) async {
+      consoleBrightness.value = night;
+      addTearDown(() => consoleBrightness.value = false);
+      await _pump(t, 'visa', const Size(1400, 900));
+      final chosen = find.descendant(
+          of: find.byKey(const ValueKey('entry-service-visa')),
+          matching: find.byType(Text));
+      expect(contrastOf(t, chosen), greaterThanOrEqualTo(4.5));
+    });
   }
 
   testWidgets('a staff-made service shows its own fields', (t) async {

@@ -1645,7 +1645,7 @@ void main() {
         words,
         contains('Dr Journal Clearing · Cr Bank Account · Rs 50,000'),
       );
-      expect(find.text('Total — entry balances · Rs 50,000'), findsOneWidget);
+      expect(find.text('Total of all lines — entry balances · Rs 50,000'), findsOneWidget);
     });
 
     testWidgets('a sale with its tax voided by a person: the line says VOID '
@@ -1754,7 +1754,7 @@ void main() {
         wordsOf(t),
         contains('Dr Bank Account · Cr Exchange Gain · Rs 1,000'),
       );
-      expect(find.text('Total — entry balances · Rs 76,000'), findsOneWidget);
+      expect(find.text('Total of all lines — entry balances · Rs 76,000'), findsOneWidget);
 
       const mark = '${kCombinedReceiptMark}261201-0001';
       FinTxn s(String id, String ref, num pkr) => row(
@@ -1776,7 +1776,7 @@ void main() {
       expect(ce.kind, EntryKind.combinedReceipt);
       await pumpSection(t, ce);
       expect(find.text('Line'), findsNWidgets(2));
-      expect(find.text('Total — entry balances · Rs 90,000'), findsOneWidget);
+      expect(find.text('Total of all lines — entry balances · Rs 90,000'), findsOneWidget);
 
       final twinA = row(
         't1',

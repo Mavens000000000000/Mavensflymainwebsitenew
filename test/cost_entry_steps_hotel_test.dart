@@ -13,6 +13,7 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -24,6 +25,7 @@ import 'package:mavensfly/features/admin/cost_entry_steps.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
+import 'support/shots.dart' show loadConsoleFonts;
 import 'support/test_output.dart';
 
 const _desk = Party(
@@ -73,6 +75,14 @@ InvoiceDoc _invoice(List<InvoiceItem> items, {String booking = ''}) =>
         bookingNumber: booking,
         items: items);
 
+/// No daily rate is known: the operator types the vendor's.
+class _NoRate extends FxApi {
+  const _NoRate();
+  @override
+  Future<FxStamp> rate(String currency, {String date = ''}) async =>
+      throw const FxFailure('no rate');
+}
+
 class _Writer implements InvoiceCostWriter {
   final posted = <FinTxn>[];
   @override
@@ -106,6 +116,7 @@ Future<_Writer> _pump(WidgetTester t, InvoiceDoc d,
       partiesProvider
           .overrideWith((ref) => Stream.value(const [_desk, _visaDesk])),
       invoiceCostWriterProvider.overrideWithValue(writer),
+      fxApiProvider.overrideWithValue(const _NoRate()),
       bookingCostsProvider.overrideWith((ref) async => costs),
       confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
     ],
@@ -245,6 +256,71 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('a description typed anew on the invoice: the hotel row is the '
+      'line it was, in every basis', (t) async {
+    // The invoice editor drops the facts of a line whose wording changed.
+    // Its quantity (persons × nights) was then read as persons, and the
+    // vendor's bill came out ten times too high.
+    for (final (mode, bill) in const [
+      (HotelRateMode.perPerson, 'PKR 800 per person × 60 persons × 10 nights = PKR 480,000 (15 rooms)'),
+      (HotelRateMode.perPersonStay, 'PKR 800 per person for the stay × 60 persons = PKR 48,000 (15 rooms, 10 nights)'),
+      (HotelRateMode.perRoomNight, 'PKR 800 × 15 rooms × 10 nights = PKR 120,000'),
+      (HotelRateMode.total, 'Total for the stay: PKR 800 (10 nights × 15 rooms, 60 persons)'),
+    ]) {
+      final line = hotelLine(
+          hotel: 'ZZ Test Hotel',
+          city: 'Makkah',
+          roomType: 'Quad',
+          checkIn: DateTime(2027, 1, 10),
+          checkOut: DateTime(2027, 1, 20),
+          rooms: 15,
+          guests: 60,
+          ratePerNightPkr: 12000,
+          mode: mode);
+      for (final item in [
+        line,
+        InvoiceItem(
+            title: '${line.title} · Haram view',
+            qty: line.qty,
+            unitPkr: line.unitPkr),
+      ]) {
+        final why = '${mode.label}${item.details.isEmpty ? ', typed anew' : ''}';
+        await _pump(t, _invoice([item]));
+        expect(_words(t, 0), contains('Rooms 15 · Nights 10 · Persons 60'), reason: why);
+        expect(_basisOf(t, 0), mode, reason: why);
+        await _type(t, 'steps-amount-0', '800');
+        expect(_words(t, 0), contains(bill), reason: why);
+        await t.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('a rate of exchange with four decimals: the working on the '
+      'vendor\'s bill multiplies out', (t) async {
+    for (final (rate, end) in const [
+      ('76.3549', 'at 76.3549 = PKR 575,525.06'),
+      ('75.5', 'at 75.50 = PKR 569,081.25'),
+      ('75', 'at 75 = PKR 565,312.50'),
+    ]) {
+      final w = await _pump(t, _invoice([_hotel]));
+      await t.tap(find.byKey(const ValueKey('steps-currency')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('SAR').last);
+      await _settle(t);
+      await _type(t, 'steps-rate', rate);
+      await _type(t, 'steps-amount-0', '50.25');
+      final words =
+          'SAR 50.25 × 15 rooms × 10 nights = SAR 7,537.50 $end';
+      expect(_words(t, 0), contains(words));
+      await _vendor(t, 0, _desk.name);
+      await _press(t, 'steps-next');
+      await _press(t, 'steps-post');
+      expect(w.posted.single.description, contains(words));
+      expect(w.posted.single.fxRate, double.parse(rate));
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('the vendor\'s own basis: per person for the stay', (t) async {
     await _pump(t, _invoice([_hotel, _visa]));
     await _pickBasis(t, 0, 'Per person / stay');
@@ -340,5 +416,43 @@ void main() {
     expect(find.byKey(const ValueKey('steps-hotel-mode-0')), findsOneWidget);
     await _type(t, 'steps-amount-0', '9000');
     expect(t.takeException(), isNull);
+  });
+
+  // Last: the fonts stay loaded for whatever follows.
+  group('in the console\'s own letters', () {
+    setUpAll(loadConsoleFonts);
+    for (final (size, letters) in const [
+      (Size(1366, 900), 1.3),
+      (Size(390, 844), 1.3),
+      (Size(360, 640), 1.3),
+      (Size(360, 640), 1.0),
+    ]) {
+      testWidgets(
+          'the rate basis is read whole and easily pressed at '
+          '${size.width.toInt()}, letters $letters', (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(t, _invoice([_hotel]), size: size);
+        final box = find.byKey(const ValueKey('steps-hotel-mode-0'));
+        await t.ensureVisible(box);
+        for (final (mode, words) in const [
+          (HotelRateMode.perPerson, 'Per person / night'),
+          (HotelRateMode.perPersonStay, 'Per person / stay'),
+        ]) {
+          await _pickBasis(t, 0, words);
+          expect(_basisOf(t, 0), mode);
+          final word = find.descendant(of: box, matching: find.text(words));
+          final p = t.renderObject<RenderParagraph>(
+              find.descendant(of: word, matching: find.byType(RichText)));
+          expect(p.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(p.size.width + 0.5),
+              reason: '"$words" is not on one line');
+        }
+        if (size.width < 600) {
+          expect(t.getSize(box).height, greaterThanOrEqualTo(44));
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 }

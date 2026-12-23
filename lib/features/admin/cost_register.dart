@@ -24,6 +24,10 @@ import 'widgets/admin_ui.dart';
 /// more from the database when it is written.
 typedef _Rule = CostStep Function(List<FinTxn> txns);
 
+/// How wide the words of a question are at most: on a laptop the question
+/// of a bill was one line of 177 letters across the whole screen.
+const double _questionWidth = 460;
+
 /// Approves [t] with all that waits and belongs to it.
 Future<void> approveCostEntry(
     BuildContext context, WidgetRef ref, FinTxn t) async {
@@ -59,7 +63,8 @@ Future<void> approveCostEntry(
         2 => 'Approve both',
         _ => 'Approve all $n',
       },
-      destructive: false);
+      destructive: false,
+      maxWidth: _questionWidth);
   if (!sure || !context.mounted) return;
   await _write(context, ref, seen, step, rule, 'approved',
       invoiceRead: invoiceRead);
@@ -243,7 +248,8 @@ Future<bool> _void(BuildContext context, WidgetRef ref, FinTxn t) async {
               : '${rs(t.amountPkr)} will be excluded from every balance, '
                   'statement and report, but stays visible for the audit '
                   'trail. Entries are voided, never deleted. $effect',
-      confirmLabel: both ? 'Void both' : 'Void entry');
+      confirmLabel: both ? 'Void both' : 'Void entry',
+      maxWidth: _questionWidth);
   if (!sure || !context.mounted) return false;
   return _write(context, ref, seen, step, rule, 'voided');
 }
@@ -288,7 +294,8 @@ Future<bool> _unvoid(BuildContext context, WidgetRef ref, FinTxn t) async {
         title: 'Un-void ${t.refNo}?',
         message: _comesBackWords(t, bill, step, names),
         confirmLabel: both ? 'Bring back both' : 'Un-void entry',
-        destructive: false);
+        destructive: false,
+        maxWidth: _questionWidth);
     if (!sure) return false;
   }
   if (just == null || !context.mounted) return false;
@@ -373,15 +380,19 @@ Future<bool?> _twoWays(BuildContext context, FinTxn t, CostStep both,
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Un-void ${t.refNo}?'),
-        content: SingleChildScrollView(
-          child: Text(
-              '${t.refNo}, ${rs(t.amountPkr)}, was cancelled by '
-              '${costReversalRef(t.refNo)}, and both are voided.\n\n'
-              'Bring back both: ${_bothBackWords(both)} '
-              '${_effectOf(both, names)}\n\n'
-              'Only the cost: it stands again.${_thenWords(t, t.refNo, alone)} '
-              '${_effectOf(alone, names)}${_besides(alone, t.refNo)}',
-              style: AppType.body()),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _questionWidth),
+          child: SingleChildScrollView(
+            child: Text(
+                '${t.refNo}, ${rs(t.amountPkr)}, was cancelled by '
+                '${costReversalRef(t.refNo)}, and both are voided.\n\n'
+                'Bring back both: ${_bothBackWords(both)} '
+                '${_effectOf(both, names)}\n\n'
+                'Only the cost: it stands again.'
+                '${_thenWords(t, t.refNo, alone)} '
+                '${_effectOf(alone, names)}${_besides(alone, t.refNo)}',
+                style: AppType.body()),
+          ),
         ),
         actions: [
           TextButton(
@@ -494,7 +505,8 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
   var refused = '';
   final answered = await runGuarded(context, () async {
     try {
-      refused = await commitCostStep(seen, asked, rule);
+      refused = await commitCostStep(seen, asked, rule,
+          by: ref.read(finPermsProvider).email);
     } catch (e) {
       if (e is FirebaseException && e.code == 'permission-denied') rethrow;
       // The line went down, or the answer did not come in time: the write
@@ -533,9 +545,13 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
 /// transaction. When the answer to a run is lost, the Firestore client runs
 /// the body again by itself; the second run finds the entries as asked and
 /// says '' too, for this very press did it.
+///
+/// [by] is written on what is voided, with the time, as every other void
+/// says it: the VOID box of an entry tells who voided it and when. What
+/// comes back carries neither.
 @visibleForTesting
 Future<String> commitCostStep(List<FinTxn> seen, CostStep asked,
-    CostStep Function(List<FinTxn> txns) rule) {
+    CostStep Function(List<FinTxn> txns) rule, {String by = ''}) {
   final db = FirebaseFirestore.instance;
   final txns = db.collection('finTxns');
   final ids = {
@@ -568,9 +584,14 @@ Future<String> commitCostStep(List<FinTxn> seen, CostStep asked,
           'was open. Nothing was changed. Look at the cost again.';
     }
     sent = true;
+    final at = DateTime.now().toUtc().toIso8601String();
     for (final (:entry, :approved, :voided) in step.changes) {
-      tx.update(txns.doc(entry.id),
-          {'approved': ?approved, 'voided': ?voided});
+      tx.update(txns.doc(entry.id), {
+        'approved': ?approved,
+        'voided': ?voided,
+        if (voided != null) 'voidedBy': voided ? by : null,
+        if (voided != null) 'voidedAt': voided ? at : null,
+      });
     }
     return '';
   });

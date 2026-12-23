@@ -2087,7 +2087,12 @@ class _VoucherDetailDialog extends ConsumerWidget {
             child: Row(children: [
               const SizedBox(width: 44),
               Expanded(
-                  child: Text('Total — entry balances',
+                  // Two totals under one name stood over two sums: this
+                  // one, and that of all lines further down.
+                  child: Text(
+                      entry.lines.length > 1
+                          ? EntryWords.totalOfThisLine
+                          : 'Total — entry balances',
                       style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontWeight: FontWeight.w700))),
               if (phone)
@@ -2301,9 +2306,15 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   if (doc.bookingNumber.isNotEmpty)
                     DetailRow('Booking', doc.bookingNumber),
                   for (final item in doc.items)
-                    DetailRow(item.title,
-                        '${item.qty} × ${_rs(item.unitPkr)} = '
-                        '${_rs(item.totalPkr)}'),
+                    if (phone)
+                      LineItemHeading(
+                          item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}')
+                    else
+                      DetailRow(item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}'),
                   DetailRow('Grand total', _rs(doc.totalPkr)),
                   DetailRow('Paid', _rs(doc.paidPkr)),
                   DetailRow('Balance', _rs(doc.balancePkr)),

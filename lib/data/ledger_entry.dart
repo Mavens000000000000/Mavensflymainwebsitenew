@@ -1153,8 +1153,26 @@ EntryRefused? _disagreeing(Iterable<FinTxn> lines) {
   return null;
 }
 
-num _sumPkr(Iterable<FinTxn> lines) =>
-    money2(lines.fold<num>(0, (s, t) => s + t.amountPkr));
+/// Whether [t] is the exchange line of [e]: what the rupees of a foreign
+/// payment or receipt differ by from the rate the bill or invoice was booked
+/// at. It counts in the books and is no money: the bank paid, or received,
+/// the other lines.
+bool isExchangeLine(LedgerEntry e, FinTxn t) =>
+    t.voucher == VoucherType.journal &&
+    (e.kind == EntryKind.vendorPayment ||
+        e.kind == EntryKind.receiptWithExchange);
+
+/// What [lines] of [e] come to, for words: an exchange line is left out
+/// ([isExchangeLine]) unless there is nothing else.
+num _sumPkr(LedgerEntry e, Iterable<FinTxn> lines) {
+  final money = [
+    for (final t in lines)
+      if (!isExchangeLine(e, t)) t,
+  ];
+  return money2(
+    (money.isEmpty ? lines : money).fold<num>(0, (s, t) => s + t.amountPkr),
+  );
+}
 
 /// R-3 and L-1: what Void does to [e], or why not. Checks in this order:
 /// D6 ([invoices] is the reader's result, Release 2's `openAllocations` on
@@ -1553,7 +1571,7 @@ EntryPlan planVoid(
   }
   final amount = e.kind == EntryKind.journalVoucher
       ? entryBalance(e).debit
-      : _sumPkr(targets);
+      : _sumPkr(e, targets);
   return EntryGo(
     action: EntryAction.voidEntry,
     lines: targets,
@@ -1634,7 +1652,7 @@ EntryPlan planApprove(
             lines: targets,
           ),
         ).debit
-      : _sumPkr(targets);
+      : _sumPkr(e, targets);
   final one = targets.length == 1;
   return EntryGo(
     action: EntryAction.approveEntry,
@@ -2138,7 +2156,8 @@ typedef EntryBalance = ({bool balances, num debit, num credit, String why});
 /// is it, credit the live lines whose debit account is it. Any other kind
 /// (and an old journal whose lines share no account, J3) balances when it is
 /// wholly live or wholly void. Lines the system took off never count: a sale
-/// whose tax was reduced to zero balances.
+/// whose tax was reduced to zero balances. A wholly void entry shows what it
+/// came to, each of its lines marked VOID.
 EntryBalance entryBalance(LedgerEntry e) {
   final counted = [
     for (final t in e.lines)
@@ -2149,13 +2168,14 @@ EntryBalance entryBalance(LedgerEntry e) {
       if (!t.voided) t,
   ];
   final gone = counted.length - live.length;
+  final shown = live.isEmpty ? counted : live;
   final clearing = e.kind == EntryKind.journalVoucher && counted.length > 1
       ? _sharedAccount(counted)
       : null;
   if (clearing != null) {
     num debit = 0;
     num credit = 0;
-    for (final t in live) {
+    for (final t in shown) {
       if (t.creditAccountId == clearing) {
         debit += t.amountPkr;
       } else if (t.debitAccountId == clearing) {
@@ -2164,7 +2184,7 @@ EntryBalance entryBalance(LedgerEntry e) {
     }
     debit = money2(debit);
     credit = money2(credit);
-    if (debit == credit) {
+    if (debit == credit || live.isEmpty) {
       return (balances: true, debit: debit, credit: credit, why: '');
     }
     return (
@@ -2176,7 +2196,7 @@ EntryBalance entryBalance(LedgerEntry e) {
           : EntryWords.outOfBalance(debit, credit),
     );
   }
-  final total = money2(live.fold<num>(0, (s, t) => s + t.amountPkr));
+  final total = money2(shown.fold<num>(0, (s, t) => s + t.amountPkr));
   if (gone == 0 || live.isEmpty) {
     return (balances: true, debit: total, credit: total, why: '');
   }
@@ -2198,14 +2218,13 @@ String? _sharedAccount(List<FinTxn> lines) {
 }
 
 /// The entry's money for words and the activity log: a journal's debit
-/// total, otherwise the sum of its live lines; when nothing is live (an
-/// un-void), the lines a person voided.
+/// total, otherwise the sum of its live lines without an exchange line; when
+/// nothing is live (an un-void), the lines a person voided.
 num entryAmountPkr(LedgerEntry e) {
   if (e.kind == EntryKind.journalVoucher && e.live.isNotEmpty) {
     return entryBalance(e).debit;
   }
-  final lines = e.live.isNotEmpty ? e.live : e.personVoided;
-  return money2(lines.fold<num>(0, (s, t) => s + t.amountPkr));
+  return _sumPkr(e, e.live.isNotEmpty ? e.live : e.personVoided);
 }
 
 typedef PaidAfterVoid = ({num paidPkr, num loweredPkr});
@@ -2683,7 +2702,11 @@ abstract final class EntryWords {
   // The voucher window (C-3, P10).
   static const String correctionOfRow = 'Correction of';
   static const String correctedByRow = 'Corrected by';
-  static const String totalBalances = 'Total — entry balances';
+  static const String totalBalances = 'Total of all lines — entry balances';
+
+  /// Over it the window has a total of the line that was pressed, when the
+  /// entry has several.
+  static const String totalOfThisLine = 'Total of this line';
 
   static String outOfBalanceVoid(int k, int n) =>
       'Out of balance: $k of $n ${_lines(n)} ${k == 1 ? 'is' : 'are'} void';

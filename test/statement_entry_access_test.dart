@@ -417,7 +417,7 @@ void main() {
     expect(find.text('This line'), findsOneWidget);
     expect(find.text('Line'), findsOneWidget);
     expect(find.textContaining('cash side'), findsWidgets);
-    expect(find.textContaining('Total — entry balances · Rs 5,000'),
+    expect(find.textContaining('Total of all lines — entry balances · Rs 5,000'),
         findsOneWidget);
     expect(find.text('SAR 470 per person × 3 = SAR 1,410 at 77'),
         findsWidgets);

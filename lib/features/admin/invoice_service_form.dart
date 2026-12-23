@@ -11,7 +11,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
-import '../../data/invoice_costs.dart' show ServiceCostLink;
+import '../../data/invoice_costs.dart' show ServiceCostLink, costRateWords;
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
@@ -895,7 +895,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                     nights: _hotelNights,
                     then: _costCurrency == 'PKR'
                         ? ''
-                        : ' at ${MoneyFormat().format(rate)} = PKR '
+                        : ' at ${costRateWords(rate)} = PKR '
                             '${MoneyFormat().format(money2(cost * _units * rate))}')
                 .replaceFirst('Total for the stay:', 'Total cost for the stay:')
             : '',
