@@ -494,6 +494,32 @@ const guestsAlike = (a, b) => {
   return x.some((p) => y.some((q) => one(p, q))) ? 30 : -40;
 };
 
+/** How many letters must be changed, added or left out to make [a] of [b]. */
+const lettersApart = (a, b) => {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length];
+};
+/**
+ * Whether two lists name the same guests, spelled in two ways: "Adil Khan"
+ * and "Adeel Khan", "Kahn" and "Khan", "Khan." and "Khan". At most two
+ * letters differ and the consonants are the same: "Sana Khan" and "Hina
+ * Khan", "Ali Khan" and "Adil Khan" are two people.
+ */
+const respelt = (a, b) => {
+  const [x, y] = [a, b].map((v) => text(v, 2000).toLowerCase().split("\n")
+    .map((n) => n.replace(/[^a-z0-9\u0600-\u06ff]+/g, "")).filter(Boolean));
+  const bones = (n) => n.replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1");
+  const near = (p, q) => bones(p) === bones(q) && lettersApart(p, q) <= 2;
+  return x.length > 0 && x.length === y.length && x.every((p, i) => near(p, y[i]));
+};
+
 const headerOf = (inv) => ({
   customerName: text(inv.agencyName, 120) || text(inv.customerName, 120),
   partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
@@ -602,12 +628,18 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const hotel = (x, id) => sameHotel(x.s.hotelName, seen(id).hotelName);
   const arrival = (x, id) => x.s.checkIn === (seen(id).checkIn || "");
   /**
+   * The line still stands in its place, and only the spelling of its guests'
+   * names was corrected. Not for a stay whose line was taken off before.
+   */
+  const corrected = (x, id) => isMap(links[id]) && !links[id].gone && kin(x, id) &&
+    links[id].at === x.at && respelt(x.s.travellers, seen(id).travellers);
+  /**
    * The line of another guest than the one somebody works for: his mark, his
    * voucher and his bill never go to it. It is the same guest when the
    * booking names him too (the desk changed the guest there), and the same
    * stay when the confirmation number is.
    */
-  const another = (x, id) => !!work(id) &&
+  const another = (x, id) => !!work(id) && !corrected(x, id) &&
     guestsAlike(x.s.travellers, seen(id).travellers) < 0 &&
     guestsAlike(x.s.travellers, read(comp(id), "travellers")) < 0 &&
     !(x.s.hcn && [seen(id).hcn, read(comp(id), "hcn")].includes(x.s.hcn));
@@ -715,7 +747,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     const moved = hotelWas !== "" &&
       (x.s.lost ? otherHotel(hotelWas, hotelIs) : !sameHotel(hotelWas, hotelIs));
     const others = guestsAlike(x.s.travellers, base.travellers) < 0 &&
-      guestsAlike(x.s.travellers, guestsWas) < 0 && !(x.row && x.row === old.row);
+      guestsAlike(x.s.travellers, guestsWas) < 0 && !(x.row && x.row === old.row) &&
+      !respelt(x.s.travellers, base.travellers);
     if (!now.hcn && read(c, "hcn") && (moved || others)) change(c, "hcn", "");
     // The guests are counted as one fact: "3" after "4 adults, 1 child"
     // takes the child away as well.

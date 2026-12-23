@@ -1560,3 +1560,37 @@ test('a comma in the name of the hotel or of the room, a hotel without a city: a
   // A new line without facts: the form writes the city last, and the room apart.
   assert.deepEqual(readOf(retyped(form({ hotel: suites }))).map((x) => [x.hotelName, x.city, x.roomType]), [[suites, 'Makkah', 'Quad']]);
 });
+
+test('the spelling of a guest’s name corrected on the invoice: one stay, with the desk’s work and its number', () => {
+  const g = (name, o = {}) => hotelLine({ guests: [].concat(name), ...o });
+  const works = { in: (d) => d.checkIn('inv1'), supplier: (d) => Object.assign(d.stay('inv1'), { supplierId: 'V1', supplierName: 'Sample Supplier' }),
+    confirmed: (d) => { d.stay('inv1').status = 'confirmed'; }, nobody: () => {} };
+  for (const [was, now] of [['Adeel Khan', 'Adil Khan'], ['Mohammad Tester', 'Muhammad Tester'], ['AdeelKhan', 'Adeel Khan'], ['Adeel Kahn', 'Adeel Khan'], ['Adeel Khan.', 'Adeel Khan'],
+    [['Adeel Khan', 'Sana Kahn'], ['Adil Khan', 'Sana Khan']]]) {
+    for (const [how, work] of Object.entries(works)) {
+      for (const o of [{}, { to: '2027-01-17' }]) { // alone, or with two nights more
+        const d = desk([g(was), hotelLine({ hotel: 'Sample Garden', guests: ['Omar Fiction'] })]);
+        d.stay('inv1').supplierRef = 'H-1'; // typed on the booking only
+        work(d);
+        d.save([g(now, o), hotelLine({ hotel: 'Sample Garden', guests: ['Omar Fiction'] })]);
+        const why = `${was} › ${now}, ${how}`;
+        assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests, told(c).hcn]), [['inv1', [].concat(now).join('\n'), 'H-1'], ['inv2', 'Omar Fiction', '']], why);
+        assert.equal(d.link('inv1').gone, undefined, why);
+      }
+    }
+  }
+  // Not another guest with nearly his name, in his place or in another one, in one save or in two.
+  for (const saves of [[[g('Sana Tester')], [g('Sana Tester'), g('Asif Khan')]], [[g('Sana Tester'), g('Asif Khan')]]]) {
+    const d = desk([g('Arif Khan'), g('Sana Tester')]);
+    d.checkIn('inv1');
+    for (const s of saves) d.save(s);
+    assert.deepEqual([told(d.stay('inv1')).guests, d.link('inv1').gone], ['Arif Khan', 'removed']);
+    assert.equal(d.stays.length, 3);
+  }
+  for (const [first, second] of [['Ali Khan', 'Adil Khan'], ['Sana Sample', 'Hina Sample'], ['Arif Khan', 'Asif Khan']]) {
+    const d = desk([g(first)]);
+    d.checkIn('inv1');
+    d.save([g(second)]);
+    assert.deepEqual(d.stays.map((c) => told(c).guests), [first, second]);
+  }
+});
