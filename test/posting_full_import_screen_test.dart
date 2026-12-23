@@ -398,10 +398,11 @@ void main() {
         'Two, Sample Tower Makkah, 10 Jan 2027). Fill it in, or a new one?';
     const three = ['Guest One', 'Guest Two', 'Guest Three'];
 
-    Future<FullImportPage> asked(WidgetTester t, List<FakeTwin> two) async {
+    Future<FullImportPage> asked(WidgetTester t, List<FakeTwin> two,
+        {Size size = const Size(1280, 2000)}) async {
       final p = FullImportPage(t);
       p.server.twins['Guest Two'] = two;
-      await p.open(size: const Size(1280, 2000));
+      await p.open(size: size);
       await p.choose(_guests(three));
       return p;
     }
@@ -426,6 +427,19 @@ void main() {
       expect(p.words, contains('1 invoice · 2 bills · 2 rows posted'));
       expect(p.words, contains('Left out: 1 row'));
       expect(p.words, contains(asks));
+      expect(p.words, contains('It waits for your answer. Choose the same '
+          'file again and say what it is; nothing is posted twice.'));
+
+      // So it is: the others are posted, and it asks again.
+      await p.choose(_guests(three));
+      expect(p.words, contains('Nothing is ready to post'));
+      expect(p.words, contains('Left out: 3 rows (1 to be answered, 2 already '
+          'posted)'));
+      await p.tap('full-import-new-Hotel-3');
+      await p.tap('full-import-post');
+      await p.tap('full-import-yes');
+      expect(p.words, contains('1 invoice · 1 bill · 1 row posted'));
+      expect(p.words, isNot(contains('your answer')));
     });
 
     testWidgets('"Fill it in" completes that booking; one press takes it back',
@@ -522,6 +536,88 @@ void main() {
           'Row 9 of hotel-old.xlsx');
       expect(p.words,
           contains('Row 9 of hotel-old.xlsx would get: Room type Double.'));
+    });
+
+    testWidgets('one booking said of two rows: the second is in the file '
+        'twice, and what was said can still be changed', (t) async {
+      final p = FullImportPage(t);
+      for (final n in ['Guest Two', 'Guest Three']) {
+        p.server.twins[n] = [
+          _twin('st4', 4, 'Guest Two'), _twin('st9', 9, 'Guest Two'), //
+        ];
+      }
+      await p.open(size: const Size(1280, 2000));
+      await p.choose(_guests(three));
+      await p.tap('full-import-same-Hotel-3');
+      await p.tap('full-import-same-Hotel-4');
+      // The server asks nothing about that one any more.
+      expect(p.words, contains('This row is in the file twice.'));
+      expect(p.words, contains('The same as row 4 of hotel-dec.xlsx.'));
+      expect(p.words, contains('Import and post 2 ready'));
+      expect(_rowsOf(t, 'Hotel'), [3, 4, 2], reason: 'they stay where they are');
+      expect(_label(t, p.key('full-import-unsay-Hotel-4')), 'Change');
+      await p.tap('full-import-unsay-Hotel-4');
+      expect(p.words, contains('1 row may be a booking that is there already'));
+      await p.tap('full-import-same-Hotel-4-st9');
+      expect(p.server.body['answers'], {
+        'Hotel': {'3': 'st4', '4': 'st9'},
+      });
+      expect(p.words, contains('Import and post 3 ready'));
+    });
+
+    for (final late in ['at the press', 'before the press']) {
+      testWidgets('"It is a new one" is not said of a booking that came in '
+          'since, $late: it is asked again, and both are named', (t) async {
+        const again = 'You said it is a new one. Another booking came in '
+            'since. Look again.';
+        final p = await asked(t, [_twin('st2', 4, 'Guest Two')],
+            size: const Size(1366, 650));
+        await p.tap('full-import-new-Hotel-3');
+        expect(p.words, contains('Import and post 3 ready'));
+        p.server.twins['Guest Two'] = [
+          _twin('st2', 4, 'Guest Two'), _twin('st5', 5, 'Guest Two'), //
+        ];
+        if (late == 'at the press') {
+          await p.tap('full-import-post');
+          await p.tap('full-import-yes');
+          final said = t.getRect(p.key('full-import-problem'));
+          expect([said.top > 0, said.bottom < 650], [true, true],
+              reason: 'he sees it without a hand on the page: $said');
+          expect(p.words, contains('Something changed since the check.'));
+          expect(p.words, contains('Nothing was posted.'));
+          expect(p.words, contains('You saw 3 rows'));
+          expect(p.words, contains('Now it is 2 rows'));
+        } else {
+          await p.tap('full-import-strict-Hotel');
+        }
+        expect(p.has('full-import-result'), isFalse);
+        expect(p.words, contains(again));
+        expect(p.words, contains('row 5 of hotel-dec.xlsx'));
+        expect(p.words, contains('Import and post 2 ready'));
+        expect(p.server.body, isNot(contains('answers')));
+
+        // Said of both of them it holds.
+        await p.tap('full-import-new-Hotel-3');
+        expect(p.words, isNot(contains(again)));
+        await p.tap('full-import-post');
+        await p.tap('full-import-yes');
+        expect(p.words, contains('3 rows posted'));
+      });
+    }
+
+    testWidgets('"that one" still means that one when another came in since',
+        (t) async {
+      final p = await asked(t, [_twin('st2', 4, 'Guest Two')]);
+      await p.tap('full-import-same-Hotel-3');
+      p.server.twins['Guest Two'] = [
+        _twin('st5', 5, 'Guest Two'), _twin('st2', 4, 'Guest Two'), //
+      ];
+      await p.tap('full-import-strict-Hotel');
+      expect(p.server.body['answers'], {
+        'Hotel': {'3': 'st2'},
+      });
+      expect(p.has('full-import-asked-Hotel'), isFalse);
+      expect(p.words, contains('Import and post 3 ready'));
     });
 
     testWidgets('one the server is sure of is asked about nowhere, and can '

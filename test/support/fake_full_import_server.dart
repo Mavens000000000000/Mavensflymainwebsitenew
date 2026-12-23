@@ -487,9 +487,12 @@ class FakeFullImportServer implements FullImportApi {
           [r['id'], r['agentId'], r['vendorId'],
             (r['selling'] as Map)['amountPkr'], (r['selling'] as Map)['roe'],
             (r['cost'] as Map?)?['amountPkr']],
-        // What was answered is in it.
+        // What was answered is in it, and of which bookings a new one was said.
         for (final r in all)
-          if (r['like'] case final Map like) [r['line'], like['answer']],
+          if (r['like'] case final Map like)
+            [r['line'], like['answer'], if (like['answer'] == 'new')
+              for (final t in [like, ...?like['others'] as List?])
+                (t as Map)['id']],
       ]).hashCode.toRadixString(16),
       'file': {
         'source': m['source'], 'size': m['size'], 'read': read,
@@ -743,12 +746,18 @@ class FakeFullImportServer implements FullImportApi {
     final like = may.isEmpty ? null : _like(may, said == 'new' ? said
         : it == null ? '' : it == may.first ? 'fill' : it.id);
     final unsaid = like?['answer'] == '';
+    // One booking is one row of the file, whoever says it of two; nothing is
+    // asked about the second one then.
+    final again = it != null && twins.containsKey(name) &&
+        !seen.add('booking ${it.id}');
     if (said == 'new') had = null;
     if (it != null && twins.containsKey(name)) {
       had = (state: it.invoice.isEmpty ? 'imported' : 'posted',
           invoice: it.invoice, by: 'Hotel Desk', account: '', day: '22 Dec');
     }
-    final done = had?.state == 'posted'
+    final done = again
+        ? 'twice'
+        : had?.state == 'posted'
         ? 'posted'
         : had?.state == 'rejected' && how['includeSetAside'] != true
             ? 'setAside'
@@ -807,7 +816,7 @@ class FakeFullImportServer implements FullImportApi {
               '${had.account.isEmpty || had.account == agent?['name']
                   ? '' : '; allocated there to ${had.account}'}.',
       'invoice': had?.state == 'posted' ? had!.invoice : '',
-      'like': ?like, //
+      'like': ?(again ? null : like), //
     };
   }
 

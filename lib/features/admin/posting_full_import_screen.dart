@@ -98,6 +98,15 @@ class _State extends ConsumerState<PostingFullImportScreen> {
   /// they are answered.
   final _questions = <(String, int)>{};
 
+  /// What was asked about each row last. The server does not repeat it when
+  /// the answer makes the row one that is in the file twice.
+  final _twins = <(String, int), SheetTwin>{};
+
+  /// Of which bookings a row was said to be none, and the rows for which one
+  /// more came in after that: nobody has said it of that one.
+  final _noneOf = <(String, int), Set<String>>{};
+  final _oneMore = <(String, int)>{};
+
   /// The tab of the last answer, until something else is chosen, and what
   /// stands above the rows of each tab ('' is the top of the page).
   String? _kept;
@@ -180,14 +189,17 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       _tuning.clear();
       _said.clear();
       _questions.clear();
+      _twins.clear();
+      _noneOf.clear();
+      _oneMore.clear();
       _kept = null;
     });
     await _recheck();
   }
 
   /// Asks the server how the file stands with what is chosen now; true
-  /// when this answer is the one on the page.
-  Future<bool> _recheck() async {
+  /// when this answer is the one on the page. [problem] stays there with it.
+  Future<bool> _recheck({String problem = ''}) async {
     final file = _file;
     if (file == null) return false;
     _typing?.cancel();
@@ -196,12 +208,13 @@ class _State extends ConsumerState<PostingFullImportScreen> {
     setState(() {
       _busy = _Busy.checking;
       _stale = true;
-      _problem = '';
+      _problem = problem;
       _unanswered = false;
     });
     try {
       final c = await _api.check(file, _choices);
       if (late()) return false;
+      if (_takeBack(c)) return await _recheck(problem: problem);
       _keeping(_kept, () {
         _busy = _Busy.no;
         _show(c);
@@ -227,11 +240,33 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       if (box.text.isEmpty && r.reason.isNotEmpty) box.text = r.reason;
     }
     _said.clear();
-    _questions.addAll([
-      for (final s in c.sheets)
-        for (final r in s.rows)
-          if (r.asks) (s.tab, r.line),
-    ]);
+    for (final s in c.sheets) {
+      for (final r in s.rows) {
+        final at = (s.tab, r.line);
+        if (r.like case final like?) _twins[at] = like;
+        if (r.asks) _questions.add(at);
+      }
+    }
+  }
+
+  /// Takes back every "It is a new one" that was said before one more booking
+  /// came in which the row may be, for the row to be asked about again. True
+  /// when there was one: [c] still has the answer in it.
+  bool _takeBack(FullImportCheck c) {
+    var next = _choices;
+    for (final s in c.sheets) {
+      for (final r in s.rows) {
+        final at = (s.tab, r.line), named = _noneOf[at];
+        if (named == null || r.like == null) continue;
+        if (r.like!.all.every((t) => named.contains(t.id))) continue;
+        next = next.answered(s.tab, r.line, '');
+        _noneOf.remove(at);
+        _oneMore.add(at);
+      }
+    }
+    if (identical(next, _choices)) return false;
+    _choices = next;
+    return true;
   }
 
   void _choose(FullImportChoices next, {String? keep}) {
@@ -244,7 +279,14 @@ class _State extends ConsumerState<PostingFullImportScreen> {
   /// What row [line] of [tab] is ([SheetTwin.answer]); '' takes back what was
   /// said.
   void _answer(String tab, int line, String answer) {
-    _keeping(tab, () => _said[(tab, line)] = answer);
+    final at = (tab, line);
+    _oneMore.remove(at);
+    if (_twins[at] case final like? when answer == SheetTwin.isNew) {
+      _noneOf[at] = {for (final t in like.all) t.id};
+    } else {
+      _noneOf.remove(at);
+    }
+    _keeping(tab, () => _said[at] = answer);
     _choose(_choices.answered(tab, line, answer), keep: tab);
   }
 
@@ -314,6 +356,7 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       _busy = post ? _Busy.posting : _Busy.storing;
       _problem = '';
       _before = null;
+      _kept = null;
     });
     try {
       final done =
@@ -342,6 +385,7 @@ class _State extends ConsumerState<PostingFullImportScreen> {
         _show(e.check);
       });
       _toTop();
+      if (_takeBack(e.check)) await _recheck(problem: e.message);
     } on PostingFailure catch (e) {
       // What is on the page may be stored or posted by now.
       final later = e.unanswered || e is FullImportStopped;
@@ -661,10 +705,12 @@ class _State extends ConsumerState<PostingFullImportScreen> {
         ],
       ],
       actions: [
-        if (_file != null && (_stale || _check == null))
+        if (_file != null &&
+            _busy == _Busy.no &&
+            (_stale || _check == null))
           FilledButton.icon(
               key: const ValueKey('full-import-again'),
-              onPressed: _busy == _Busy.no ? _recheck : null,
+              onPressed: _recheck,
               style: _main,
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text('Check again')),
@@ -953,8 +999,9 @@ class _State extends ConsumerState<PostingFullImportScreen> {
         return by != 0 ? by : a.line.compareTo(b.line);
       });
     final questions = rows.where(asked).length;
+    String mine(FullImportRow r) => _choices.answers[s.tab]?[r.line] ?? '';
     String said(FullImportRow r) =>
-        _said[(s.tab, r.line)] ?? r.like?.answer ?? '';
+        _said[(s.tab, r.line)] ?? r.like?.answer ?? mine(r);
     final waiting =
         rows.where((r) => r.like != null && said(r).isEmpty).length;
     final reasons = _reasonsOf(s).toList();
@@ -1003,8 +1050,9 @@ class _State extends ConsumerState<PostingFullImportScreen> {
         if (n.tab == s.tab) n.text,
     ];
     Widget row(BuildContext context, int i) {
-      final r = rows[i], id = '${s.tab}-${r.line}';
-      final mine = _choices.answers[s.tab]?.containsKey(r.line) ?? false;
+      final r = rows[i], at = (s.tab, r.line), id = '${s.tab}-${r.line}';
+      final given = mine(r).isNotEmpty;
+      final like = r.like ?? (given ? _twins[at] : null);
       return _RowView(
           key: ValueKey('full-import-row-$id'),
           phone: phone,
@@ -1012,15 +1060,21 @@ class _State extends ConsumerState<PostingFullImportScreen> {
           number: number(r),
           unseen: unseen(r),
           about: fullImportAbout(s, r),
-          twin: r.like == null
+          twin: like == null
               ? null
               : _Twin(
                   id: id,
                   phone: phone,
-                  row: r,
+                  like: like,
+                  completes: r.completes,
                   said: said(r),
-                  mine: mine,
-                  lost: mine && !_stale && r.asks,
+                  mine: given,
+                  again: _oneMore.contains(at)
+                      ? 'You said it is a new one. Another booking came in '
+                          'since. Look again.'
+                      : given && !_stale && r.asks
+                          ? 'Your answer was not taken.'
+                          : '',
                   onSay: (answer) => _answer(s.tab, r.line, answer)));
     }
 
@@ -1340,6 +1394,13 @@ class _State extends ConsumerState<PostingFullImportScreen> {
     final left = _leftWhole || done.left.length <= few + 2
         ? done.left
         : done.left.take(few).toList();
+    final asked = {
+      for (final s in check?.sheets ?? const <FullImportSheet>[])
+        for (final r in s.rows)
+          if (r.asks) (s.tab, r.line),
+    };
+    final waiting =
+        done.left.where((l) => asked.contains((l.tab, l.line))).length;
     return ListView(
       key: const ValueKey('full-import-result'),
       controller: _scroll,
@@ -1433,6 +1494,17 @@ class _State extends ConsumerState<PostingFullImportScreen> {
                               style: _t(14, c: cc.textSecondary)),
                         ])),
                   ),
+                  if (waiting > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+                      child: _Notes([
+                        '${done.left.length == 1 ? 'It' : '$waiting of them'} '
+                            '${waiting == 1 ? 'waits' : 'wait'} for your '
+                            'answer. Choose the same file again and say what '
+                            '${waiting == 1 ? 'it is' : 'they are'}; nothing '
+                            'is posted twice.',
+                      ], loud: true),
+                    ),
                   for (final l in left)
                     _LeftRow(
                         phone: phone,
@@ -2769,25 +2841,31 @@ class _Twin extends StatelessWidget {
   const _Twin(
       {required this.id,
       required this.phone,
-      required this.row,
+      required this.like,
+      required this.completes,
       required this.said,
       required this.mine,
-      required this.lost,
+      required this.again,
       required this.onSay});
   final String id;
   final bool phone;
-  final FullImportRow row;
+  final SheetTwin like;
+
+  /// The booking the row completes as it is taken now, in the server's words.
+  final String completes;
 
   /// The answer as it stands ([SheetTwin.answer]), '' for none. [mine]: it was
-  /// given on this page, and not by the server itself; [lost]: it was given
-  /// and not taken.
+  /// given on this page, and not by the server itself.
   final String said;
-  final bool mine, lost;
+  final bool mine;
+
+  /// Why it is asked once more, '' the first time.
+  final String again;
   final ValueChanged<String> onSay;
 
   @override
   Widget build(BuildContext context) {
-    final like = row.like!, it = like.of(said), asks = said.isEmpty;
+    final it = like.of(said), asks = said.isEmpty;
     // Beside what is said a button is as quiet as it is seldom needed.
     final size = ButtonStyle(
         minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
@@ -2814,7 +2892,7 @@ class _Twin extends StatelessWidget {
     final other = button('new-$id', 'It is a new one', SheetTwin.isNew);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (asks) ...[
-        if (lost) words('Your answer was not taken.', cc.error),
+        if (again.isNotEmpty) words(again, cc.error),
         words(like.words, cc.warning),
         for (final t in like.all)
           if (like.gainOf(t) case final gain when gain.isNotEmpty)
@@ -2830,9 +2908,9 @@ class _Twin extends StatelessWidget {
               if (asks) ...[...same, other] else ...[
                 it == null
                     ? words('A new one.', cc.textSecondary)
-                    : row.completes.isNotEmpty
-                        ? words(row.completes, cc.warning)
-                        : words('The same as row ${it.line} of ${it.source}.',
+                    : completes.isNotEmpty
+                        ? words(completes, cc.warning)
+                        : words('The same as ${like.placeOf(it)}.',
                             cc.textSecondary),
                 if (mine)
                   button('unsay-$id', 'Change', '')

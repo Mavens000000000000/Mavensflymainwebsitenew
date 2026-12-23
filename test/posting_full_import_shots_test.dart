@@ -248,16 +248,19 @@ void main() {
     _each('a booking that is there already$night', (s) async {
       FakeTwin twin(String id, int line, String guest,
               {String invoice = '',
+              String confirmation = '',
               List<(String, String)> adds = const []}) =>
           (id: id, line: line, source: 'hotel-dec.xlsx', invoice: invoice,
-              adds: adds, what: '$guest, Sample Tower Makkah, 10 Jan 2027');
+              adds: adds, what: '$guest, Sample Tower Makkah, 10 Jan 2027'
+                  '${confirmation.isEmpty ? '' : ', confirmation '
+                      '$confirmation'}');
       const double = [('Room type', 'Double')];
       s.server.saysWhich = true;
       s.server.twins.addAll({
         'Traveller Two': [twin('st4', 4, 'Traveller Two', adds: double)],
         'Traveller Three': [
           twin('st7', 7, 'Traveller Three', adds: double),
-          twin('st9', 9, 'Traveller Three'), //
+          twin('st9', 9, 'Traveller Three', confirmation: 'A1'), //
         ],
         'Traveller Five': [
           twin('st5', 5, 'Traveller Five', invoice: 'MF-INV-20261222-0007'),
@@ -277,6 +280,18 @@ void main() {
       await s.tap('full-import-same-Hotel-6');
       await s.tap('full-import-same-Hotel-9');
       await s.full('62-answered$night');
+      // One more came in since, from a sheet with the name of the others.
+      s.server.twins['Traveller Three']!
+          .add(twin('st9b', 9, 'Traveller Three', confirmation: 'A2'));
+      await s.tap('full-import-post');
+      await s.tap('full-import-yes');
+      await s.shot('63-one-more$night');
+      await s.reveal('full-import-row-Hotel-4');
+      await s.shot('64-one-more-row$night');
+      // Posted without the answer: the row waits, and it says how to go on.
+      await s.tap('full-import-post');
+      await s.tap('full-import-yes');
+      await s.full('65-result-waits$night');
     }, dark: dark, sizes: const [Size(1366, 768), kFullPhone]);
   }
 
