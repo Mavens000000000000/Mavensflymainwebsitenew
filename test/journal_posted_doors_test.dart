@@ -278,9 +278,9 @@ void main() {
   setUp(() => led.clear());
 
   testWidgets(
-      'the posted card opens the entry window; Edit entry refuses a journal '
-      'of two lines, and Void takes both legs together in one batch',
-      (t) async {
+      'the posted card opens the entry window; Edit entry opens the narration '
+      'of the pressed line under the whole-voucher box (no amount), and Void '
+      'takes both legs together in one write', (t) async {
     await _openWindow(t);
     await _fill(t, '45000');
     await _post(t);
@@ -293,45 +293,46 @@ void main() {
     expect(_window, findsOneWidget);
     expect(find.textContaining('Still loading'), findsNothing);
 
-    // The window's own Edit entry: the door stays, and says why not.
+    // The window's own Edit entry (Release 3): the narration of this line
+    // only, under the "Edit the whole voucher" box; no amount, no date.
     await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
     await _settle(t);
-    expect(_refused, findsOneWidget);
-    expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
-    expect(
-        find.textContaining('A posted journal is voided or reversed as a '
-            'whole, never edited line by line'),
+    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
+    expect(find.textContaining('is one entry of 2 lines'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-narration')),
         findsOneWidget);
-    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-date')), findsNothing);
+    await t.tap(find.text('Cancel').last);
+    await _settle(t);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
     expect(_rows.map((r) => r.voided), everyElement(isFalse));
 
-    // The right way, offered there: every line together, in ONE batch.
+    // Void: the confirm lists every line, and every line goes in ONE write.
     final before = led.commits;
-    await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
+    await t.tap(find.byKey(const ValueKey('voucher-detail-void')));
     await _settle(t);
-    expect(_refused, findsNothing);
-    expect(
-        find.textContaining(
-            'This voucher has 2 lines; they are voided together, never one '
-            'leg'),
+    expect(find.textContaining('This voids the whole entry: all 2 lines.'),
         findsOneWidget);
-    expect(find.textContaining('45,000 will be excluded'), findsOneWidget,
+    expect(find.textContaining('Rs 45,000 (Sample Agent)'), findsOneWidget);
+    expect(find.textContaining('Cr Sample Bank Rs 45,000'), findsOneWidget,
         reason: 'one side of the entry, not both legs added up');
     expect(find.textContaining('90,000'), findsNothing);
-    await t.tap(find.text('Void entry').last);
+    await t.tap(find.text('Void all 2 lines').last);
     await _settle(t);
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
-    expect(led.commits - before, 1, reason: 'both legs in one batch');
-    expect(find.textContaining('voided (2 lines)'), findsOneWidget);
+    expect(led.commits - before, 1, reason: 'both legs in one write');
+    expect(find.textContaining('voided (2 lines'), findsOneWidget);
   });
 
   testWidgets(
-      'the Recent 10 row: Edit refuses a journal of two lines, Void voids '
-      'both legs in one batch and the entry leaves the list whole', (t) async {
+      'the Recent 10 row: Edit opens the narration of the line under the '
+      'whole-voucher box (no amount), Void voids both legs in one write and '
+      'the entry leaves the list whole', (t) async {
     _seedJournal('JV-77', 45000);
     t.view.physicalSize = const Size(1400, 1000);
     t.view.devicePixelRatio = 1;
@@ -344,22 +345,21 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('posting-recent-edit-0')));
     await _settle(t);
-    expect(_refused, findsOneWidget);
-    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
-    await t.tap(find.text('Close').last);
-    await _settle(t);
     expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    await t.tap(find.text('Cancel').last);
+    await _settle(t);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
     expect(_rows.map((r) => r.voided), everyElement(isFalse));
 
     final before = led.commits;
     await t.tap(find.byKey(const ValueKey('posting-recent-void-0')));
     await _settle(t);
-    expect(
-        find.textContaining(
-            'This voucher has 2 lines; they are voided together'),
+    expect(find.textContaining('This voids the whole entry: all 2 lines.'),
         findsOneWidget);
-    await t.tap(find.text('Void entry').last);
+    await t.tap(find.text('Void all 2 lines').last);
     await _settle(t);
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
@@ -385,8 +385,8 @@ void main() {
     await _settle(t);
     expect(_window, findsOneWidget, reason: 'the first press, no retry');
     expect(find.textContaining('Still loading'), findsNothing);
-    // The window then watches the ledger and shows every leg.
-    expect(find.text('ALL LEGS OF THIS VOUCHER'), findsOneWidget);
+    // The window then watches the ledger and shows every line.
+    expect(find.text('ALL LINES OF THIS ENTRY'), findsOneWidget);
   });
 
   testWidgets(
@@ -462,9 +462,9 @@ void main() {
   });
 
   testWidgets(
-      'the Statements screen: Edit entry on the agent leg refuses a journal '
-      'of two lines; Void entry voids both legs in one batch and closes the '
-      'entry', (t) async {
+      'the Statements screen: Edit entry on the agent leg opens the narration '
+      'under the whole-voucher box (no amount); Void entry voids both legs '
+      'in one write and closes the entry', (t) async {
     _seedJournal('JV-77', 45000);
     t.view.physicalSize = const Size(1400, 1000);
     t.view.devicePixelRatio = 1;
@@ -479,42 +479,39 @@ void main() {
     await _settle(t);
     expect(find.byKey(const ValueKey('statement-entry-dialog')),
         findsOneWidget);
-    // The door stays (house rule), and says why not.
+    // The door stays (house rule): the narration of this line only.
     expect(find.text('Edit entry'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('statement-entry-edit')));
     await _settle(t);
-    expect(_refused, findsOneWidget);
-    expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
+    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
+    expect(find.textContaining('is one entry of 2 lines'), findsOneWidget);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
     expect(find.byKey(const ValueKey('statement-entry-amount')), findsNothing);
-    await t.tap(find.text('Close').last);
+    await t.tap(find.text('Cancel').last);
     await _settle(t);
-    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
     expect(_rows.map((r) => r.voided), everyElement(isFalse));
 
     final before = led.commits;
     await t.tap(find.byKey(const ValueKey('statement-entry-void')));
     await _settle(t);
-    expect(
-        find.textContaining(
-            'This voucher has 2 lines; they are voided together, never one '
-            'leg'),
+    expect(find.textContaining('This voids the whole entry: all 2 lines.'),
         findsOneWidget);
-    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
-    await t.tap(find.text('Void entry').last);
+    expect(find.textContaining('Cr Sample Bank Rs 45,000'), findsOneWidget);
+    await t.tap(find.text('Void all 2 lines').last);
     await _settle(t);
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
-    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(led.commits - before, 1, reason: 'both legs in one write');
     expect(find.byKey(const ValueKey('statement-entry-dialog')), findsNothing,
         reason: 'the entry closes once the void landed, as it always did');
   });
 
   testWidgets(
-      'the Statements screen: a journal voided from the box that refuses to '
-      'edit it closes the entry too; a no, or a refused write, keeps it open',
-      (t) async {
+      'the Statements screen: Void entry closes the entry once the void '
+      'landed; a no, or a refused write, keeps it open', (t) async {
     _seedJournal('JV-78', 45000);
     t.view.physicalSize = const Size(1400, 1000);
     t.view.devicePixelRatio = 1;
@@ -530,22 +527,20 @@ void main() {
     final entry = find.byKey(const ValueKey('statement-entry-dialog'));
     expect(entry, findsOneWidget);
 
-    // Edit entry, then "Void all 2 lines" in the box, then [answer].
-    Future<void> voidFromTheBox(String answer) async {
-      await t.tap(find.byKey(const ValueKey('statement-entry-edit')));
+    // Void entry, then [answer] to the question that lists both lines.
+    Future<void> voidTheEntry(String answer) async {
+      await t.tap(find.byKey(const ValueKey('statement-entry-void')));
       await _settle(t);
-      await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
-      await _settle(t);
-      expect(_refused, findsNothing);
-      expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+      expect(find.textContaining('This voids the whole entry: all 2 lines.'),
+          findsOneWidget);
       await t.tap(find.text(answer).last);
       await _settle(t);
     }
 
-    await voidFromTheBox('Cancel');
+    await voidTheEntry('Cancel');
     expect(entry, findsOneWidget);
     led.refuse = HeldLedger.denied;
-    await voidFromTheBox('Void entry');
+    await voidTheEntry('Void all 2 lines');
     // The refusal comes in a small window on top of the entry, with OK:
     // a bar at the bottom of the page lay behind the open window.
     expect(find.byKey(const ValueKey('refusal')), findsOneWidget);
@@ -556,10 +551,10 @@ void main() {
     expect(_rows.map((r) => r.voided), everyElement(isFalse));
     led.refuse = null;
 
-    await voidFromTheBox('Void entry');
+    await voidTheEntry('Void all 2 lines');
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
-    expect(led.commits, 1, reason: 'both legs in one batch');
+    expect(led.commits, 1, reason: 'both legs in one write');
     // It showed the entry as it was opened: "Approved", with live Edit and
     // Void buttons, on a journal that is voided.
     expect(entry, findsNothing);
@@ -568,7 +563,7 @@ void main() {
 
   testWidgets(
       'the Vouchers register row: Void voids both legs of a journal in one '
-      'batch', (t) async {
+      'write', (t) async {
     _seedJournal('JV-79', 45000);
     t.view.physicalSize = const Size(1400, 1000);
     t.view.devicePixelRatio = 1;
@@ -580,23 +575,20 @@ void main() {
     final before = led.commits;
     await t.tap(voidL1);
     await _settle(t);
-    expect(
-        find.textContaining(
-            'This voucher has 2 lines; they are voided together, never one '
-            'leg'),
+    expect(find.textContaining('This voids the whole entry: all 2 lines.'),
         findsOneWidget);
-    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
+    expect(find.textContaining('Cr Sample Bank Rs 45,000'), findsOneWidget);
     expect(find.textContaining('90,000'), findsNothing);
-    await t.tap(find.text('Void entry').last);
+    await t.tap(find.text('Void all 2 lines').last);
     await _settle(t);
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
-    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(led.commits - before, 1, reason: 'both legs in one write');
   });
 
   testWidgets(
       'the Vouchers register row: Approve approves both legs of a pending '
-      'journal in one batch', (t) async {
+      'journal in one write', (t) async {
     _seedJournal('JV-81', 45000, approved: false);
     t.view.physicalSize = const Size(1400, 1000);
     t.view.devicePixelRatio = 1;
@@ -612,17 +604,15 @@ void main() {
     await t.tap(approveL1);
     await _settle(t);
     expect(
-        find.textContaining(
-            'This voucher has 2 lines; they are approved together, never '
-            'one leg'),
-        findsOneWidget);
-    expect(find.textContaining('45,000 will count'), findsOneWidget,
+        find.textContaining('All 2 lines of this journal (Rs 45,000) will '
+            'count in balances and reports.'),
+        findsOneWidget,
         reason: 'one side of the entry, not both legs added up');
-    await t.tap(find.text('Approve').last);
+    await t.tap(find.text('Approve all 2 lines').last);
     await _settle(t);
     expect(_rows, hasLength(2));
     expect(_rows.map((r) => r.approved), everyElement(isTrue));
-    expect(led.commits - before, 1, reason: 'both legs in one batch');
+    expect(led.commits - before, 1, reason: 'both legs in one write');
     expect(find.byKey(const ValueKey('voucher-approve-JV-81-L1-seed')),
         findsNothing);
     expect(find.byKey(const ValueKey('voucher-approve-JV-81-L2-seed')),
@@ -631,8 +621,9 @@ void main() {
 
   testWidgets(
       'a journal with one leg already voided: the entry window\'s Edit '
-      'entry still refuses (the live leg is not changed in place) and offers '
-      'to void the remaining line', (t) async {
+      'entry opens the narration only (the live leg is not changed in place) '
+      'and Void takes out the remaining line, so the entry is whole again',
+      (t) async {
     _seedJournal('JV-80', 45000);
     led.docs['finTxns/JV-80-L2-seed']!['voided'] = true;
     led.changes.add(null);
@@ -640,51 +631,55 @@ void main() {
     expect(_window, findsOneWidget);
     await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
     await _settle(t);
-    expect(_refused, findsOneWidget);
-    expect(find.textContaining('This voucher has 2 lines (1 already voided)'),
-        findsOneWidget);
+    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
-    expect(find.byKey(const ValueKey('voucher-edit-save')), findsNothing);
-    expect(find.text('Void the remaining line'), findsOneWidget);
-    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
-    // The way offered: the one live line goes, and the journal is whole
-    // again (whole-voided).
-    await t.tap(find.byKey(const ValueKey('voucher-edit-refused-void')));
+    await t.tap(find.text('Cancel').last);
     await _settle(t);
-    expect(find.textContaining('voided together'), findsNothing,
-        reason: 'one live line: no "together" promise');
-    expect(find.textContaining('45,000 will be excluded'), findsOneWidget);
-    await t.tap(find.text('Void entry').last);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    // Void: the one live line goes, and the journal is whole again
+    // (whole-voided); the question says so.
+    await t.tap(find.byKey(const ValueKey('voucher-detail-void')));
+    await _settle(t);
+    expect(find.textContaining('1 of 2 lines of JV-80 are already void'),
+        findsOneWidget);
+    expect(find.textContaining('This voids the whole entry'), findsNothing,
+        reason: 'one live line: no "all 2 lines" promise');
+    await t.tap(find.text('Void the remaining 1 line').last);
     await _settle(t);
     expect(_rows.map((r) => r.voided), everyElement(isTrue));
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
   });
 
   testWidgets(
-      'a vendor payment of two shares under one number is not a journal: '
-      'Edit entry opens the one-row editor and Void entry voids the one '
-      'share, as before', (t) async {
+      'a vendor payment of two shares under one number is ONE entry (LINK-03 '
+      'e): Edit entry opens the narration of the pressed share under the '
+      'whole-voucher box, Void entry voids both shares in one write',
+      (t) async {
     _seedPayment('PAY-ZZ9', [30000, 20000]);
     await _openEntry(t, _rows.first);
     expect(_window, findsOneWidget);
+    expect(find.text('ALL LINES OF THIS ENTRY'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('voucher-detail-edit')));
     await _settle(t);
     expect(_refused, findsNothing);
-    expect(find.byKey(const ValueKey('voucher-edit-amount')), findsOneWidget);
-    await t.tap(find.text('Cancel'));
-    await _settle(t);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    await t.tap(find.text('Cancel').last);
+    await _settle(t);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
 
     final before = led.commits;
     await t.tap(find.byKey(const ValueKey('voucher-detail-void')));
     await _settle(t);
-    expect(find.textContaining('voided together'), findsNothing);
-    expect(find.textContaining('30,000 will be excluded'), findsOneWidget);
-    expect(find.textContaining('50,000'), findsNothing);
-    await t.tap(find.text('Void entry').last);
+    expect(find.textContaining('This voids the whole entry: all 2 lines.'),
+        findsOneWidget);
+    expect(find.textContaining('Rs 30,000 (ZZ Test Vendor)'), findsOneWidget);
+    expect(find.textContaining('Rs 20,000 (ZZ Test Vendor)'), findsOneWidget);
+    await t.tap(find.text('Void all 2 lines').last);
     await _settle(t);
-    expect([for (final r in _rows) r.voided], [true, false]);
-    expect(led.commits, before, reason: 'one row: a single write, no batch');
+    expect([for (final r in _rows) r.voided], [true, true]);
+    expect(led.commits - before, 1, reason: 'both shares in one write');
   });
 
   testWidgets(
@@ -708,11 +703,16 @@ void main() {
     await t.tap(find.text('edit'));
     await _settle(t);
     expect(_refused, findsOneWidget);
-    expect(find.textContaining('This voucher has more than one line'),
+    expect(find.text('JV-82 cannot be changed here'), findsOneWidget);
+    expect(
+        find.textContaining('Could not read the other lines of JV-82, so '
+            'nothing can be changed here. Try again in a moment.'),
         findsOneWidget);
     expect(find.text('Void all its lines'), findsOneWidget);
     expect(find.textContaining('several'), findsNothing);
+    expect(find.textContaining('Release 3'), findsNothing);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
   });
 }

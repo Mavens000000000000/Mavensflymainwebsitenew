@@ -201,7 +201,7 @@ void main() {
       expect(find.text('Cr'), findsOneWidget);
       expect(find.text('Debit PKR 45,000'), findsOneWidget);
       expect(find.text('Credit PKR 45,000'), findsOneWidget);
-      expect(find.text('ALL LEGS OF THIS VOUCHER'), findsOneWidget);
+      expect(find.text('ALL LINES OF THIS ENTRY'), findsOneWidget);
       expect(find.text('Edit entry'), findsOneWidget);
       expect(find.text('Void entry'), findsOneWidget);
       expect(t.takeException(), isNull, reason: 'no overflow at this width');
@@ -217,12 +217,13 @@ void main() {
       }
       expect(t.getTopLeft(find.text('POSTED')).dy,
           greaterThanOrEqualTo(t.getBottomLeft(number).dy));
-      // The doors still work here: Edit entry refuses in words.
+      // The doors still work here: Edit entry opens the narration of this
+      // line under the "Edit the whole voucher" box (Release 3).
       await t.tap(find.text('Edit entry'));
       await _settle(t);
-      expect(find.byKey(const ValueKey('voucher-edit-refused')),
-          findsOneWidget);
-      expect(find.textContaining('This voucher has 2 lines'), findsOneWidget);
+      expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
+      expect(find.textContaining('is one entry of 2 lines'), findsOneWidget);
+      expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
       expect(t.takeException(), isNull);
       _insideScreen(t, size);
     });
