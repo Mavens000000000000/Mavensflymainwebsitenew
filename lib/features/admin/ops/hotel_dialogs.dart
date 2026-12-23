@@ -800,11 +800,14 @@ class _StayDialogState extends ConsumerState<StayDialog> {
   /// when that read fails.
   List<Widget> _history(StayView s, DateTime now) {
     final read = ref.watch(stayTimelineProvider(_timeline(s)));
+    // The booking's entries carry a login's address; the staff list the
+    // boards already watch gives the name the presses show (`Sana K.`).
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
     final small = AppType.bodySmall(color: cc.textTertiary)
         .copyWith(fontSize: 12);
     final entries = _newestFirst<_HistoryLine>([
       for (final e in read.value ?? const <StayTimelineEntry>[])
-        (at: e.at, what: e.what, who: e.who, lines: e.lines),
+        (at: e.at, what: e.what, who: stayWho(e, staff), lines: e.lines),
       for (final e in s.ops.history)
         (
           at: e.at,

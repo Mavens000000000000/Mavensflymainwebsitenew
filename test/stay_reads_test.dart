@@ -91,6 +91,23 @@ void main() {
       ], 'inv1').single.who, 'someone');
     });
 
+    test('who, with the staff list: the record\'s name as the board writes '
+        'it; an address no record has keeps its first part', () {
+      StayTimelineEntry one(String by) =>
+          stayTimelineFrom([{'what': 'x', 'by': by}], 'inv1').single;
+      // The sample editor's record is Sana Khalid.
+      expect(stayWho(one(opsEditor.email), sampleStaff()), 'Sana K.');
+      // The case of the letters never decides who it was.
+      expect(stayWho(one(opsEditor.email.toUpperCase()), sampleStaff()),
+          'Sana K.');
+      // No staff list to hand, or nobody with that address: the first part.
+      expect(stayWho(one(opsEditor.email), const []), 'ops.editor');
+      expect(stayWho(one('Former.Staff@example.test'), sampleStaff()),
+          'Former.Staff');
+      expect(stayWho(one('automatic check'), sampleStaff()), 'automatic check');
+      expect(stayWho(one(''), sampleStaff()), 'someone');
+    });
+
     test('odd entries never throw, and an entry that says nothing is left '
         'out', () {
       final got = stayTimelineFrom(const [

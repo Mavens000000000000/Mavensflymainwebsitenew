@@ -1635,7 +1635,7 @@ void main() {
         {
           'what': 'Hotel stay changed from invoice MF-INV-270104-100033',
           'detail': 'Two stays changed',
-          'by': 'sana.khalid@example.test',
+          'by': opsEditor.email,
           'at': '2027-01-07T06:05:00.000Z',
           'componentIds': ['inv1', 'inv2'],
           'changes': [
@@ -1669,8 +1669,16 @@ void main() {
         {
           'what': 'Booking created',
           'detail': '',
-          'by': 'sana.khalid@example.test',
+          'by': opsEditor.email,
           'at': '2027-01-04T07:12:00.000Z',
+          'componentIds': ['inv1'],
+        },
+        // A login no staff record has any more: its address's first part.
+        {
+          'what': 'Updated Hotel',
+          'detail': 'HCN-1',
+          'by': 'former.staff@example.test',
+          'at': '2027-01-05T07:00:00.000Z',
           'componentIds': ['inv1'],
         },
       ];
@@ -1696,16 +1704,20 @@ void main() {
           'first, each once, and only what changed on this stay', (t) async {
         final asked =
             await window(t, stay, timeline: () async => entries);
+        // Who: the staff record's name, as the board's own presses say it;
+        // an address no record has keeps its first part.
         expect(lines(t), [
           '13:55 · Invoice MF-INV-270104-100033 says something else · '
               'automatic check',
           'Rooms 3',
           '13:40 · Marked checked in · Sana K.',
           '7 Jan, 11:05 · Hotel stay changed from invoice '
-              'MF-INV-270104-100033 · sana.khalid',
+              'MF-INV-270104-100033 · Sana K.',
           'Check-out 15 Jan 2027 › 17 Jan 2027',
           'Guest names Adeel Sample › Adeel Sample, Sana Sample',
-          '4 Jan, 12:12 · Booking created · sana.khalid',
+          '5 Jan, 12:00 · Updated Hotel · former.staff',
+          'HCN-1',
+          '4 Jan, 12:12 · Booking created · Sana K.',
         ]);
         expect(asked.timeline, ['MF-BKG-270104-100033#inv1']);
         // One read each, however long the window stays open.

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/firebase/firebase_bootstrap.dart';
+import '../../../data/models/cms_models.dart' show StaffMember;
 import '../../../data/models/permissions.dart';
 import '../admin_providers.dart';
 import '../booking_line_changes.dart';
@@ -21,18 +22,42 @@ import 'ops_time.dart';
 @immutable
 class StayTimelineEntry {
   const StayTimelineEntry(
-      {required this.what, this.at, this.who = '', this.lines = const []});
+      {required this.what,
+      this.at,
+      this.who = '',
+      this.by = '',
+      this.lines = const []});
 
   /// `Hotel stay changed from invoice MF-INV-…`.
   final String what;
   final DateTime? at;
 
-  /// `sana.khalid`, or `automatic check`.
+  /// `sana.khalid`, or `automatic check`: what the entry says of itself,
+  /// with no staff list to hand. [stayWho] names the person.
   final String who;
+
+  /// The stored `by` as it is: a login's address, or the words of the
+  /// automatic check.
+  final String by;
 
   /// What changed on THIS stay, one change a line; the entry's own
   /// detail when it lists no change of it.
   final List<String> lines;
+}
+
+/// Who made [e], as the board names people (`Sana K.`): the staff record
+/// whose address wrote it, else [StayTimelineEntry.who] (the part before
+/// the at sign of an address no record has, or the words of the
+/// automatic check as they stand).
+String stayWho(StayTimelineEntry e, List<StaffMember> staff) {
+  final by = e.by.trim().toLowerCase();
+  if (by.isEmpty) return e.who;
+  for (final s in staff) {
+    if (s.email.trim().toLowerCase() == by && s.name.trim().isNotEmpty) {
+      return shortName(s.name, s.email);
+    }
+  }
+  return e.who;
 }
 
 /// The stored entries [raw] as the stay [lineId] tells them, newest
@@ -60,6 +85,7 @@ List<StayTimelineEntry> stayTimelineFrom(
       // Words (`automatic check`) stand as they are; an address is cut to
       // the name before it.
       who: by.contains(' ') ? by : shortName('', by),
+      by: by,
       lines: told.isNotEmpty ? told : [if (detail.isNotEmpty) detail],
     );
   }
