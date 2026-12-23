@@ -31,6 +31,7 @@ import '../admin_quotation_models.dart';
 import 'document_models.dart';
 import 'document_pdf_fonts.dart';
 import 'document_pdf_theme.dart' as th;
+import 'quotation_summary.dart';
 
 /// Urdu shaping (M5 fix, 2026-12-07): reshape logical-order Urdu into
 /// presentation forms in visual order so the pdf package — which draws
@@ -557,6 +558,37 @@ class DocStrings {
       urdu ? u(size, color) : th.sI(size, color);
 
   // ------------------------------------------------------------------
+  // The Summary: what the quotation comes to, a bar to every figure
+  // ------------------------------------------------------------------
+  String get summary => pick('Summary', 'خلاصہ');
+
+  /// The name of a bar as typed (not shaped), for [para]: a long one
+  /// goes over two lines.
+  String summaryLabelText(QuotationSummary s, SummaryFigure f) => !urdu
+      ? s.label(f)
+      : switch (f) {
+          SummaryFigure.total => 'کل رقم',
+          SummaryFigure.perPerson => 'فی شخص رقم (${s.travellers} مسافر'
+              '${s.infantsNotCounted ? '، شیر خوار شامل نہیں' : ''})',
+          SummaryFigure.totalSar => 'کل رقم ریال میں',
+          SummaryFigure.perPersonSar => 'فی شخص رقم ریال میں',
+        };
+
+  /// The figure of a bar with its currency.
+  String summaryAmount(QuotationSummary s, SummaryFigure f) => switch (f) {
+        SummaryFigure.total ||
+        SummaryFigure.perPerson =>
+          moneyPkr(s.figures[f]!),
+        SummaryFigure.totalSar ||
+        SummaryFigure.perPersonSar =>
+          moneySar0(s.figures[f]!),
+      };
+
+  /// The rate the riyals were turned at, for the line under the bars.
+  String summaryRate(double roe) => pick('Exchange rate: ${sarRateText(roe)}',
+      'ایکسچینج ریٹ: 1 ریال = ${roeText(roe)} روپے');
+
+  // ------------------------------------------------------------------
   // Shared chrome
   // ------------------------------------------------------------------
   String get sampleWatermark =>
@@ -648,7 +680,6 @@ class DocStrings {
       'اس قیمت میں کوئی پوشیدہ چارجز نہیں ہیں۔');
   String get perTraveller =>
       pick('PER TRAVELLER', 'فی مسافر');
-  String get perPerson => pick('/ person', 'فی شخص');
 
   /// Plain-language "what you pay" summary (client-understanding fix).
   /// The three amounts arrive render-ready (from [moneyPkr]), so in Urdu
@@ -722,7 +753,6 @@ class DocStrings {
 
   String get priceSummary => pick('PRICE SUMMARY', 'قیمت کی تفصیل');
   String get grossTotalSar => pick('GROSS TOTAL (SAR)', 'مجموعی رقم (ریال)');
-  String get roe => pick('Exchange rate', 'ایکسچینج ریٹ');
   String get grossTotalPkr => pick('GROSS TOTAL (PKR)', 'مجموعی رقم (روپے)');
   String get discount => pick('Discount', 'رعایت');
   String get adultPackageRate =>
@@ -735,24 +765,6 @@ class DocStrings {
   String get amountPkr => pick('Amount (PKR)', 'رقم (روپے)');
   String get totalReceived => pick('Total Received', 'موصول شدہ رقم');
   String get remainingBalance => pick('Remaining Balance', 'باقی رقم');
-  String get netTotalPkr => pick('NET TOTAL (PKR)', 'کل واجب الادا رقم (روپے)');
-  String sarEquivalent(String sar) =>
-      pick('(SAR $sar equivalent)', '($sar ریال کے برابر)');
-
-  /// Plain-language one-liner for the dense simple theme. Amounts as in
-  /// [whatYouPay]: render-ready, set in place with [seq].
-  String simplePaySummary(String net, String received, String balance) => urdu
-      ? seq([
-          rs('آپ کو کل'),
-          net,
-          rs('دینے ہیں —'),
-          received,
-          rs('موصول،'),
-          balance,
-          rs('باقی۔'),
-        ])
-      : 'Total you pay: $net — received $received, balance $balance.';
-
   String get importantNotes =>
       pick('IMPORTANT NOTES & TERMS', 'اہم ہدایات اور شرائط');
   String get computerGenerated => pick(

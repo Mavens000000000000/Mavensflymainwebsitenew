@@ -1,7 +1,7 @@
 /// PREMIUM theme quotation renderer: one plain, flowing document.
 ///
-/// Who it is for, what they get line by line, the total in large type,
-/// how to book, what is and is not included, the terms. One readable
+/// Who it is for, what they get line by line, the Summary (every figure in
+/// a bar of its own), how to book, what is and is not included, the terms. One readable
 /// sans face throughout (Inter, the website's face; Noto Naskh for Urdu), no payment status:
 /// a quotation is a proposal. Pages break by themselves, so nothing is
 /// ever cut off or left on a near-empty page.
@@ -16,6 +16,8 @@ import '../admin_quotation_models.dart' show QuotationClientType;
 import 'document_models.dart';
 import 'document_pdf_theme.dart';
 import 'document_strings.dart';
+import 'quotation_summary.dart';
+import 'quotation_summary_pdf.dart';
 
 const double _side = 30;
 
@@ -75,7 +77,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
               top: 3,
             ),
         ],
-        pw.Inseparable(child: pad(_totalCard(doc, L), top: 12)),
+        pw.Inseparable(child: pad(_summary(doc, L), top: 12)),
         pw.Inseparable(child: pad(_steps(L), top: 10)),
         if (doc.included.isNotEmpty || doc.excluded.isNotEmpty)
           pad(
@@ -458,140 +460,83 @@ pw.Widget _subtotal(DocumentSection s, DocStrings l, double roe) =>
       ),
     );
 
-/// The total in large type, and the three figures it comes from.
-pw.Widget _totalCard(QuotationDocument doc, DocStrings l) {
+/// The Summary: how the total came about, where there is more to say than
+/// the bars do; then every figure in a bar of its own; then the money
+/// received, if any.
+pw.Widget _summary(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
-  final cross = l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
-  // QA-08: shared only over the travellers who are charged; infants
-  // nobody charges are not counted.
-  final sharedBy = doc.perPersonCount ?? doc.totalPax;
-  final pax = sharedBy <= 0 ? 1 : sharedBy;
-  final perPkr = p.netTotalPkr.roundToDouble() / pax;
-  final infantsLeftOut =
-      doc.perPersonCount != null &&
-      doc.infants > 0 &&
-      doc.perPersonCount! < doc.totalPax;
   // QA-07: the by-age prices are before any discount, so what is left
   // for the other services is the price BEFORE discount less them.
-  // The discount and the total follow in the right-hand column.
   final byAgeSum = doc.byAge.fold<double>(0, (s, a) => s + a.subtotalPkr);
   final otherPkr = p.grossTotalPkr - byAgeSum;
   final faceSar = pkrPricedSar(doc);
   final riyals = p.grossTotalSar - faceSar;
   final rupees = faceSar * p.roe + p.pkrItems;
+  final mixed = riyals > 0.005 && rupees > 0.5;
 
+  pw.Widget words(String text) => pw.Text(
+    text,
+    textAlign: blockAlign(l),
+    style: l.b(9.5, DocPdfColors.ink, height: 1.35),
+  );
   pw.Widget line(String label, String value) => pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+    padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
     child: pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: rtl([
-        pw.Text(label, style: l.b(9.5, DocPdfColors.onNavyMuted)),
-        pw.Text(value, style: l.b(9.5, PdfColors.white, bold: true)),
+        pw.Text(label, style: l.b(10, DocPdfColors.ink)),
+        pw.Text(value, style: l.b(10, DocPdfColors.navy, bold: true)),
       ], l),
     ),
   );
 
-  return pw.Container(
-    decoration: pw.BoxDecoration(
-      gradient: DocPdfColors.navyGradientPremium(),
-      borderRadius: pw.BorderRadius.circular(8),
-    ),
-    padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    child: pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: rtl([
-        pw.Expanded(
-          flex: 10,
-          child: pw.Column(
-            crossAxisAlignment: cross,
-            children: [
-              pw.Text(
-                l.pick('Total price', 'کل قیمت'),
-                style: l.b(10.5, PdfColors.white, bold: true),
-              ),
-              pw.SizedBox(height: 4),
-              pw.Text(
-                l.moneyPkr(p.netTotalPkr),
-                style: l.b(25, DocPdfColors.gold, bold: true),
-              ),
-              // Charged by age: each group at its own rate. The total
-              // is never divided equally among the travellers.
-              if (doc.byAge.isNotEmpty) ...[
-                pw.SizedBox(height: 5),
-                // QA-11: each group at its own rate; a group whose
-                // lines cover different numbers of people prints each
-                // part, never an average.
-                for (final a in doc.byAge)
-                  pw.Text(
-                    a.describe(pdfMoney0, cents: pdfMoney),
-                    style: l.b(9, PdfColors.white),
-                  ),
-                // QA-07: never negative, never the discount.
-                if (otherPkr >= 0.5)
-                  pw.Text(
-                    'Other services and charges: PKR '
-                    '${pdfMoney0(otherPkr)}',
-                    style: l.b(9, PdfColors.white),
-                  ),
-              ] else if (pax > 1) ...[
-                pw.SizedBox(height: 4),
-                pw.Text(
-                  l.urdu
-                      ? l.seq([l.moneyPkr(perPkr), l.perPerson])
-                      : 'PKR ${pdfMoney0(perPkr)} per person · $pax travellers'
-                            '${infantsLeftOut ? ' (infants not counted)' : ''}',
-                  style: l.b(9.5, PdfColors.white),
-                ),
-              ],
-            ],
-          ),
+  return pw.Column(
+    crossAxisAlignment: l.rtl
+        ? pw.CrossAxisAlignment.end
+        : pw.CrossAxisAlignment.start,
+    children: [
+      _heading(l.summary, l),
+      // Charged by age: each group at its own rate (QA-11: a group whose
+      // lines cover different numbers of people prints each part). The
+      // total is never divided equally among the travellers then.
+      if (doc.byAge.isNotEmpty) ...[
+        for (final a in doc.byAge)
+          words(a.describe(pdfMoney0, cents: pdfMoney)),
+        // QA-07: never negative, never the discount.
+        if (otherPkr >= 0.5)
+          words('Other services and charges: PKR ${pdfMoney0(otherPkr)}'),
+        pw.SizedBox(height: 3),
+      ],
+      if (mixed) ...[
+        line(
+          l.pick('Price in Saudi Riyal', 'قیمت ریال میں'),
+          l.moneySar(riyals),
         ),
-        pw.SizedBox(width: 18),
-        pw.Expanded(
-          flex: 11,
-          child: pw.Column(
-            crossAxisAlignment: cross,
-            children: [
-              if (riyals > 0.005) ...[
-                line(
-                  l.pick('Price in Saudi Riyal', 'قیمت ریال میں'),
-                  l.moneySar(riyals),
-                ),
-                line(
-                  l.pick('Exchange rate', 'ایکسچینج ریٹ'),
-                  l.pick(
-                    '1 SAR = PKR ${pdfMoney(p.roe)}',
-                    '1 ریال = ${pdfMoney(p.roe)} روپے',
-                  ),
-                ),
-              ],
-              if (riyals > 0.005 && rupees > 0.5)
-                line(
-                  l.pick('Priced in rupees', 'روپے والی سروسز'),
-                  l.moneyPkr(rupees),
-                ),
-              if (p.discountPkr > 0) ...[
-                line(
-                  l.pick('Price before discount', 'رعایت سے پہلے'),
-                  l.moneyPkr(p.grossTotalPkr),
-                ),
-                line(l.discount, l.seq(['-', l.moneyPkr(p.discountPkr)])),
-              ],
-              if (p.totalReceivedPkr > 0) ...[
-                line(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
-                line(l.remainingBalance, l.moneyPkr(p.remainingPkr)),
-              ],
-              pw.SizedBox(height: 4),
-              pw.Text(
-                l.noHiddenCharges,
-                textAlign: blockAlign(l),
-                style: l.b(8, DocPdfColors.onNavyMuted),
-              ),
-            ],
-          ),
+        line(l.pick('Priced in rupees', 'روپے والی سروسز'), l.moneyPkr(rupees)),
+      ],
+      if (p.discountPkr > 0) ...[
+        line(
+          l.pick('Price before discount', 'رعایت سے پہلے'),
+          riyals > 0.005 && !mixed
+              ? l.seq([l.moneySar(riyals), '=', l.moneyPkr(p.grossTotalPkr)])
+              : l.moneyPkr(p.grossTotalPkr),
         ),
-      ], l),
-    ),
+        line(l.discount, l.seq(['-', l.moneyPkr(p.discountPkr)])),
+      ],
+      if (mixed || p.discountPkr > 0) pw.SizedBox(height: 4),
+      summaryBars(QuotationSummary.ofDocument(doc), l),
+      pw.SizedBox(height: 2),
+      pw.Text(
+        l.noHiddenCharges,
+        textAlign: blockAlign(l),
+        style: l.b(9, DocPdfColors.muted),
+      ),
+      if (p.totalReceivedPkr > 0) ...[
+        pw.SizedBox(height: 3),
+        line(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
+        line(l.remainingBalance, l.moneyPkr(p.remainingPkr)),
+      ],
+    ],
   );
 }
 

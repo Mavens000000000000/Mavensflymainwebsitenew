@@ -627,7 +627,10 @@ void main() {
       expect(_sharedBy(d), 2);
       final words = await _pdfWords(_savedDoc(d), 'qa08b');
       if (words == null) return markTestSkipped('pdftotext is not installed');
-      expect(words, contains('PKR 38,500 per person · 2 travellers'));
+      // The summary's bar: its name, its figure and nobody else's.
+      expect(words,
+          contains('Total per person (2 travellers, infants not counted)'));
+      expect(words, contains('PKR 38,500'));
     });
 
     // QR-1: a line priced per traveller that covers more travellers
@@ -648,7 +651,8 @@ void main() {
       expect(_sharedBy(d), 3);
       final words = await _pdfWords(_savedDoc(d), 'qr1');
       if (words == null) return markTestSkipped('pdftotext is not installed');
-      expect(words, contains('PKR 100,000 per person · 3 travellers'));
+      expect(words, contains('Total per person (3 travellers)'));
+      expect(words, contains('PKR 100,000'));
       expect(words, isNot(contains('150,000')));
       expect(words, isNot(contains('infants not')));
     });

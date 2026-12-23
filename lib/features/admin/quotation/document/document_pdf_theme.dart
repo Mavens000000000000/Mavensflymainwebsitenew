@@ -632,8 +632,11 @@ pw.Widget serviceTable(
       cells.add(
         pw.Padding(
           padding: pw.EdgeInsets.all(pad),
+          // The figures end where their heading ends.
           child: pw.Column(
-            crossAxisAlignment: crossLead,
+            crossAxisAlignment: l.rtl
+                ? pw.CrossAxisAlignment.start
+                : pw.CrossAxisAlignment.end,
             children: amountParts,
           ),
         ),
@@ -901,32 +904,4 @@ List<String> splitDocTitle(String documentTitle, DocStrings l) {
     return [t.substring(0, t.length - ' QUOTATION'.length), 'Quotation'];
   }
   return [t, ''];
-}
-
-/// Display NET in SAR, derived from the ROUNDED net PKR (the figure
-/// actually printed as "PKR 918,000"), so the "SAR x × roe" line
-/// multiplies back to the printed net instead of the model's full
-/// precision value.
-double netSarDisplay(DocumentPriceSummary p) =>
-    p.roe == 0 ? 0 : p.netTotalPkr.roundToDouble() / p.roe;
-
-/// SAR value of the document's lines that are priced in PKR at face
-/// (rateLabel starting with "PKR", e.g. "PKR 115,000 @ 76.00").
-///
-/// The real sample splits the investment summary into "SAR-priced
-/// services in PKR" vs "PKR-priced items" - this reproduces that split
-/// from the document's own lines. Invariant: the split always sums to the
-/// model's gross, i.e.
-/// `(grossSar - pkrPricedSar) * roe + (pkrPricedSar * roe + pkrItems)`
-/// == `grossTotalPkr`. Display-only; pricing itself stays in the model.
-double pkrPricedSar(QuotationDocument doc) {
-  var total = 0.0;
-  for (final s in doc.sections) {
-    for (final l in s.lines) {
-      if (l.rateLabel.trim().toUpperCase().startsWith('PKR')) {
-        total += l.amountSar ?? 0;
-      }
-    }
-  }
-  return total;
 }

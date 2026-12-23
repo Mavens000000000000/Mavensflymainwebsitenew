@@ -2,13 +2,12 @@
 /// sample (MFLY-UMR-2026-0287): top meta row (logo text, navy title bar,
 /// 2×2 meta grid, contact strip), CUSTOMER & TRIP DETAILS grid, dense
 /// HOTEL/VISA/TRANSPORT/FLIGHTS tables with subtotal rows + basis
-/// footnotes, PRICE SUMMARY + PAYMENTS side-by-side, NET TOTAL navy band,
-/// IMPORTANT NOTES & TERMS navy bar + bullets, footer.
+/// footnotes, PRICE SUMMARY + PAYMENTS side-by-side, the Summary's navy
+/// bars (one to every figure, the rate once), IMPORTANT NOTES & TERMS navy bar + bullets, footer.
 ///
 /// Bilingual: every string goes through [DocStrings]; Urdu renders with
 /// Noto Naskh Arabic (shaped) and mirrored RTL layout. Client-understanding
-/// fixes: jargon relabelled (ROE -> Exchange rate, PAX -> travellers),
-/// plain-language pay summary under the NET band.
+/// fixes: jargon relabelled (ROE -> Exchange rate, PAX -> travellers).
 ///
 /// Readable type throughout (owner 20 Dec) - flows over pages
 /// rather than squeezing important information tiny.
@@ -23,6 +22,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'document_models.dart';
 import 'document_pdf_theme.dart';
 import 'document_strings.dart';
+import 'quotation_summary.dart';
+import 'quotation_summary_pdf.dart';
 
 /// Builds the simple [pw.Document] (sync - lets tests count pages).
 ///
@@ -88,20 +89,7 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
     children: [
       sampleBanner(L, show: doc.isSample),
       pw.SizedBox(height: 4),
-      pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: rtl([
-          pw.Expanded(child: _priceSummary(doc, L)),
-          // A proposal has no payments: the panel is for a
-          // quotation that already carries some.
-          if (doc.pricing.payments.isNotEmpty) ...[
-            pw.SizedBox(width: 8),
-            pw.Expanded(child: _payments(doc, L)),
-          ],
-        ], L),
-      ),
-      pw.SizedBox(height: 5),
-      _netTotalBand(doc, L),
+      _calculation(doc, L),
       pw.SizedBox(height: 5),
       navyBar(L.importantNotes, L),
       _termsBullets(doc.terms, L),
@@ -122,20 +110,8 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
         footer: (_) => _footer(doc, L),
         build: (_) => [
           page1Body(),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(child: _priceSummary(doc, L)),
-              // A proposal has no payments: the panel is for a
-              // quotation that already carries some.
-              if (doc.pricing.payments.isNotEmpty) ...[
-                pw.SizedBox(width: 8),
-                pw.Expanded(child: _payments(doc, L)),
-              ],
-            ],
-          ),
-          pw.SizedBox(height: 5),
-          _netTotalBand(doc, L),
+          // The whole calculation on one page, never cut in two.
+          pw.Inseparable(child: _calculation(doc, L)),
           pw.SizedBox(height: 5),
           navyBar(L.importantNotes, L),
           _termsBullets(doc.terms, L),
@@ -333,10 +309,36 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
   );
 }
 
-/// PRICE SUMMARY column: section subtotals -> gross SAR -> ROE -> PKR.
+/// The whole calculation, once: what every service comes to (and the
+/// payments beside it), then a bar to every figure and the rate.
+pw.Widget _calculation(QuotationDocument doc, DocStrings l) => pw.Column(
+  crossAxisAlignment: l.rtl
+      ? pw.CrossAxisAlignment.end
+      : pw.CrossAxisAlignment.start,
+  children: [
+    pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: rtl([
+        pw.Expanded(child: _priceSummary(doc, l)),
+        // A proposal has no payments: the panel is for a
+        // quotation that already carries some.
+        if (doc.pricing.payments.isNotEmpty) ...[
+          pw.SizedBox(width: 8),
+          pw.Expanded(child: _payments(doc, l)),
+        ],
+      ], l),
+    ),
+    pw.SizedBox(height: 5),
+    summaryBars(QuotationSummary.ofDocument(doc), l),
+  ],
+);
+
+/// PRICE SUMMARY column: what every service comes to in riyals, then only
+/// what the bars below do not say: the riyal and the rupee part of a
+/// quotation that has both, and the price before a discount.
 pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
-  // Same sample-faithful SAR/PKR split as the premium investment card.
+  // Same sample-faithful SAR/PKR split as the premium Summary.
   final pkrFaceSar = pkrPricedSar(doc);
   final sarInPkr = (p.grossTotalSar - pkrFaceSar) * p.roe;
   final pkrPriced = pkrFaceSar * p.roe + p.pkrItems;
@@ -369,21 +371,18 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
     }
   }
   rows.addAll([
-    line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
-    line(
-      l.roe,
-      l.pick(
-        '1 SAR = PKR ${pdfMoney(p.roe)}',
-        '1 ریال = ${pdfMoney(p.roe)} روپے',
+    if (sarInPkr > 0.5 && pkrPriced > 0.5) ...[
+      line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+      line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
+    ],
+    if (p.discountPkr > 0) ...[
+      line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
+      line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
+      line(
+        l.discountLine(l.discountTypeLabel(p.discountType)),
+        l.seq(['-', l.moneyPkr(p.discountPkr)]),
       ),
-    ),
-    line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
-    line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
-    line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
-    line(
-      l.discountLine(l.discountTypeLabel(p.discountType)),
-      l.seq(['-', l.moneyPkr(p.discountPkr)]),
-    ),
+    ],
     if (p.adultRatePkr != null)
       line(
         l.adultPackageRate,
@@ -512,57 +511,6 @@ pw.Widget _payCell(
     style: l.s(fs, DocPdfColors.ink),
   ),
 );
-
-/// Full-width navy NET TOTAL band + plain-language pay summary.
-pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
-  final p = doc.pricing;
-  return pw.Column(
-    crossAxisAlignment: l.rtl
-        ? pw.CrossAxisAlignment.end
-        : pw.CrossAxisAlignment.start,
-    children: [
-      pw.Container(
-        width: double.infinity,
-        decoration: pw.BoxDecoration(
-          gradient: DocPdfColors.navyGradientSimple(),
-        ),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: rtl([
-            pw.Text(
-              l.netTotalPkr,
-              textAlign: blockAlign(l),
-              style: l.barT(9, PdfColors.white),
-            ),
-            pw.Text(
-              l.moneyPkr(p.netTotalPkr),
-              style: l.s(11, DocPdfColors.gold, bold: true),
-            ),
-            pw.Text(
-              l.sarEquivalent(pdfMoney(netSarDisplay(p))),
-              style: l.s(8.5, PdfColors.white),
-            ),
-          ], l),
-        ),
-      ),
-      // Plain-language one-liner, once money has been received.
-      if (p.payments.isNotEmpty)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 3),
-          child: pw.Text(
-            l.simplePaySummary(
-              l.moneyPkr(p.netTotalPkr),
-              l.moneyPkr(p.totalReceivedPkr),
-              l.moneyPkr(p.remainingPkr),
-            ),
-            textAlign: blockAlign(l),
-            style: l.s(8.5, DocPdfColors.navy, bold: true, height: 1.35),
-          ),
-        ),
-    ],
-  );
-}
 
 /// Two-column bullet terms.
 pw.Widget _termsBullets(List<String> terms, DocStrings l) {
