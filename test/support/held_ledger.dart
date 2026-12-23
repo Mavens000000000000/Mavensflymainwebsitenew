@@ -90,6 +90,44 @@ class _Fs extends FirebaseFirestorePlatform {
   DocumentReferencePlatform doc(String p) => _Doc(this, p);
   @override
   WriteBatchPlatform batch() => _Batch(this);
+
+  /// One transaction, as Release 3's entry writer runs it: the reads as
+  /// the documents stand, the writes landing as ONE batch, so a test counts
+  /// it as one commit and may refuse it as one ([HeldLedger.refuse]). What
+  /// the body throws comes back as it was.
+  @override
+  Future<T?> runTransaction<T>(TransactionHandler<T> transactionHandler,
+      {Duration timeout = const Duration(seconds: 30),
+      int maxAttempts = 5}) async {
+    final tx = _Txn(this);
+    final out = await transactionHandler(tx);
+    await tx.batch.commit();
+    return out;
+  }
+}
+
+class _Txn extends TransactionPlatform {
+  _Txn(this.fs) : batch = _Batch(fs);
+  final _Fs fs;
+  final _Batch batch;
+
+  @override
+  Future<DocumentSnapshotPlatform> get(String documentPath) =>
+      _Doc(fs, documentPath).get();
+
+  @override
+  TransactionPlatform update(
+      String documentPath, Map<FieldPath, dynamic> data) {
+    batch.update(documentPath, data);
+    return this;
+  }
+
+  @override
+  TransactionPlatform set(String documentPath, Map<String, dynamic> data,
+      [SetOptions? options]) {
+    batch.set(documentPath, data, options);
+    return this;
+  }
 }
 
 class _Doc extends DocumentReferencePlatform {
