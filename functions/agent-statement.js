@@ -204,6 +204,9 @@ function buildStatement(party, txns, { from = "", to = "", today,
     lines.push({ date: first.date, type: first.type,
       ref: whole.length > 1 ? paymentNumberOf(row[0]) : first.ref,
       service: ofServices.size === 1 ? first.service : "",
+      // A payment for several services names each of them.
+      ...(ofServices.size > 1
+        ? { services: [...ofServices].filter(Boolean).sort() } : {}),
       details: detailsOf(first.ref),
       debit: amount > 0 ? amount : 0,
       credit: amount < 0 ? -amount : 0, balance,

@@ -61,6 +61,12 @@ String balanceWords(num balance) => balance > 0
         ? 'We owe ${moneyPkr(-balance)}'
         : 'Nothing outstanding';
 
+/// The service of a line, in words; of a payment for several, each of them.
+List<String> _servicesOf(AgentStatementLine l) => [
+      for (final v in l.services.isEmpty ? [l.service] : l.services)
+        statementServiceLabel(v),
+    ];
+
 class AgentStatementView extends ConsumerStatefulWidget {
   const AgentStatementView({super.key});
 
@@ -377,7 +383,7 @@ class _State extends ConsumerState<AgentStatementView> {
                       for (final l in s.lines)
                         [
                           l.date, l.type, l.ref,
-                          statementServiceLabel(l.service),
+                          _servicesOf(l).join(' · '),
                           l.details.join(' | '), '${l.debit}',
                           '${l.credit}', '${l.balance}', //
                         ],
@@ -459,7 +465,7 @@ class _State extends ConsumerState<AgentStatementView> {
                                 l.date,
                                 l.type,
                                 l.ref,
-                                statementServiceLabel(l.service),
+                                _servicesOf(l).join('\n'),
                               ])
                                 DataCell(Text(c,
                                     style: AppType.bodySmall(

@@ -144,6 +144,10 @@ console.log('\n1. the statement arithmetic');
         (t) => (/MF-INV-[\d-]*\d/.exec(t.description) || [''])[0]) } : {}) }));
     check(`shared case: ${c.name}`, JSON.stringify(said) === JSON.stringify(c.rows), JSON.stringify(said));
   }
+  // The day of a payment is the day in Lahore, five hours before the server's.
+  const atHours = (...hours) => pay.paymentRows(hours.map((date) => ({ ...shared.usual, ...shared.cases[0].entries[0], date }))).length;
+  check('one day in Lahore is one payment, two days are two', atHours('2026-12-22T19:30:00.000Z', '2026-12-23T05:00:00.000Z') === 1
+    && atHours('2026-12-23T18:30:00.000Z', '2026-12-23T19:30:00.000Z') === 2);
   const s2 = shared.statement;
   const answer = (extra) => st.buildStatement({}, s2.entries.map((e) => ({ ...shared.usual, ...e })),
     { today: s2.today, docs: new Map(s2.papers.map((d) => [d.number, d])), ...extra });

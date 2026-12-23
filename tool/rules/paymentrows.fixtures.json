@@ -236,6 +236,10 @@
           "type": "Receipt",
           "ref": "MF-CRV-261223-201546",
           "service": "",
+          "services": [
+            "ticketing",
+            "umrah"
+          ],
           "details": [
             "Against invoice MF-INV-261220-0001: Rs 15,250",
             "Against invoice MF-INV-261220-0002: Rs 110,880",

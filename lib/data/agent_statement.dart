@@ -51,6 +51,7 @@ class AgentStatementLine {
       required this.type,
       required this.ref,
       this.service = '',
+      this.services = const [],
       this.details = const [],
       this.parts = const [],
       this.partOf = 0,
@@ -66,6 +67,9 @@ class AgentStatementLine {
           type: '${m['type'] ?? ''}',
           ref: '${m['ref'] ?? ''}',
           service: '${m['service'] ?? ''}',
+          services: [
+            for (final v in (m['services'] as List? ?? const [])) '$v',
+          ],
           details: [
             for (final d in (m['details'] as List? ?? const [])) '$d',
           ],
@@ -91,6 +95,10 @@ class AgentStatementLine {
 
   /// The department the entry was posted under, or empty.
   final String service;
+
+  /// The services of a payment that was for more than one of them; [service]
+  /// is then ''.
+  final List<String> services;
 
   /// What the entry is for: each service with its traveller, passport,
   /// sector and dates; a receipt's invoice and method.
