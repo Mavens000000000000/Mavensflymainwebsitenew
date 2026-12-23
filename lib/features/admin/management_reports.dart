@@ -32,7 +32,8 @@ Future<void> showManagementReport(BuildContext context, ReportInfo info,
         {required List<ReportInfo> all,
         Map<String, String> filters = const {},
         DatePreset preset = DatePreset.thisMonth,
-        void Function(String section)? onOpenSection}) =>
+        void Function(String section)? onOpenSection,
+        bool Function(String section)? canOpenSection}) =>
     showDialog<void>(
         context: context,
         builder: (_) => Dialog(
@@ -45,7 +46,8 @@ Future<void> showManagementReport(BuildContext context, ReportInfo info,
                     all: all,
                     initialFilters: filters,
                     initialPreset: preset,
-                    onOpenSection: onOpenSection),
+                    onOpenSection: onOpenSection,
+                    canOpenSection: canOpenSection),
               ),
             ));
 
@@ -56,12 +58,17 @@ class ManagementReportPanel extends ConsumerStatefulWidget {
       required this.all,
       this.initialFilters = const {},
       this.initialPreset = DatePreset.thisMonth,
-      this.onOpenSection});
+      this.onOpenSection,
+      this.canOpenSection});
   final ReportInfo info;
   final List<ReportInfo> all;
   final Map<String, String> initialFilters;
   final DatePreset initialPreset;
   final void Function(String section)? onOpenSection;
+
+  /// Whether this login has the page: a Manager reads Collections and has
+  /// no Vouchers. No page, no button that closes the report for nothing.
+  final bool Function(String section)? canOpenSection;
 
   @override
   ConsumerState<ManagementReportPanel> createState() => _PanelState();
@@ -232,6 +239,7 @@ class _PanelState extends ConsumerState<ManagementReportPanel> {
       showManagementReport(context, target,
           all: widget.all,
           onOpenSection: widget.onOpenSection,
+          canOpenSection: widget.canOpenSection,
           filters: {
             ..._filters(),
             'search': '',
@@ -254,7 +262,9 @@ class _PanelState extends ConsumerState<ManagementReportPanel> {
                 TextButton(
                     onPressed: () => Navigator.pop(dlg),
                     child: const Text('Close')),
-                if (_info.section.isNotEmpty && widget.onOpenSection != null)
+                if (_info.section.isNotEmpty &&
+                    widget.onOpenSection != null &&
+                    (widget.canOpenSection?.call(_info.section) ?? true))
                   FilledButton(
                       key: const ValueKey('report-open-section'),
                       onPressed: () {

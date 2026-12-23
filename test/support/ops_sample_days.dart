@@ -994,3 +994,268 @@ List<ConfirmedBooking> sampleHotelDay(DateTime now) {
         }),
   ];
 }
+
+// ── Stays an invoice put on the board (D17) ─────────────────────────────
+
+/// 14:10 in Lahore on Sunday 10 January 2027.
+final kInvoiceNow = DateTime.utc(2027, 1, 10, 9, 10);
+
+String _lahoreMidnight(String day) =>
+    OpsDay.tryParse(day)!.startUtc(5).toIso8601String();
+
+/// A booking made from an invoice, as the server stores it
+/// (functions/invoice-stays.js): one hotel service, still a draft because
+/// nobody was asked yet, and beside it what the invoice said last.
+///
+/// [kept] is what else the server keeps beside the stay: `says`, `gone`,
+/// `by`, `kept`, `twin`. The invoice's number is the booking's own, with
+/// MF-INV for MF-BKG.
+ConfirmedBooking invoiceBooking(
+  String number, {
+  String customer = 'Sample Agency',
+  bool agent = true,
+  String phone = '+92 300 0000000',
+  String email = 'desk.sample@example.test',
+  String id = 'inv1',
+  required String checkIn,
+  String checkOut = '',
+  String hotel = 'Sample Towers',
+  String city = 'Makkah',
+  String country = '',
+  String names = 'Adeel Sample\nSana Sample',
+  String roomType = 'Quad',
+  String rooms = '2',
+  String adults = '4',
+  String children = '1',
+  String infants = '0',
+  String meal = 'Breakfast',
+  String ref = 'HCN-7781',
+  String supplier = '',
+  int pax = 0,
+  String notes = '',
+  ComponentStatus status = ComponentStatus.draft,
+  BookingStage stage = BookingStage.confirmed,
+  Map<String, dynamic> fields = const {},
+  Map<String, dynamic> kept = const {},
+  Map<String, dynamic>? ops,
+}) {
+  final invoice = number.replaceFirst('MF-BKG', 'MF-INV');
+  final party = {
+    'customerName': customer,
+    'partyType': agent ? 'b2b' : 'b2c',
+    'agentId': agent ? 'agent-sample' : '',
+    'phone': phone,
+    'email': email,
+  };
+  return ConfirmedBooking.fromMap(number, {
+    ...party,
+    'number': number,
+    'stage': stage.id,
+    'dept': 'sales',
+    'assignedTo': opsEditor.email,
+    'createdBy': opsEditor.email,
+    'createdAt': '2026-12-22T06:00:00.000Z',
+    'updatedAt': '2026-12-22T06:00:00.000Z',
+    'confirmedAt': '2026-12-22T06:00:00.000Z',
+    'fromInvoice': true,
+    'invoiceNumber': invoice,
+    'notes': notes.isEmpty ? 'Created from invoice $invoice.' : notes,
+    'travelStartAt': _lahoreMidnight(checkIn),
+    'travelEndAt': _lahoreMidnight(checkOut.isEmpty ? checkIn : checkOut),
+    'components': [
+      {
+        'id': id,
+        'kind': 'hotel',
+        'status': status.id,
+        'supplierId': '',
+        'supplierName': supplier,
+        'supplierRef': ref,
+        'tzLabel': 'PKT',
+        'pax': pax,
+        'sellPkr': 300000,
+        'deadlines': const <Object>[],
+        'startAt': _lahoreMidnight(checkIn),
+        if (checkOut.isNotEmpty) 'endAt': _lahoreMidnight(checkOut),
+        'fields': {
+          'title': 'Hotel · $hotel, $city · $roomType',
+          'hotelName': hotel,
+          'city': city,
+          if (country.isNotEmpty) 'country': country,
+          'roomType': roomType,
+          'rooms': rooms,
+          'adults': adults,
+          'children': children,
+          'infants': infants,
+          'mealPlan': meal,
+          'travellers': names,
+          ...fields,
+        },
+      },
+    ],
+    'invoiceStays': {
+      'header': party,
+      id: {
+        'invoice': invoice,
+        'doc': 'doc-$invoice',
+        'from': 'line',
+        'at': 0,
+        'sell': 300000,
+        'seen': {'hotelName': hotel, 'checkIn': checkIn, 'checkOut': checkOut},
+        ...kept,
+      },
+    },
+    'ops': ?(ops == null ? null : {id: ops}),
+  });
+}
+
+/// Board marks of a stay the desk checked in at [at], for [day].
+Map<String, dynamic> checkedInOps(String day, DateTime at) => _ops(
+        day, status: 'checkedIn', more: {'checkedInAt': _iso(at)}, [
+      _entry('checkIn', 'reserved', 'checkedIn', at),
+    ]);
+
+/// Board marks of a stay in step [status], for [day], made at [at].
+Map<String, dynamic> stayOps(String status, String day, DateTime at,
+        {String reason = '', Map<String, dynamic> more = const {}}) =>
+    _ops(day, status: status, reason: reason, more: more, [
+      _entry(
+          switch (status) {
+            'checkedIn' => 'checkIn',
+            'checkedOut' => 'checkOut',
+            _ => status,
+          },
+          status == 'checkedOut' || status == 'leftEarly'
+              ? 'checkedIn'
+              : 'reserved',
+          status,
+          at,
+          extra: {if (reason.isNotEmpty) 'reason': reason}),
+    ]);
+
+/// Sunday 10 January 2027 with stays from invoices and one the desk made
+/// itself: one or more of every group of the List, an agent's and a
+/// customer's, long names, and every way a stay and its invoice can
+/// disagree.
+List<ConfirmedBooking> sampleInvoiceDay() => [
+      invoiceBooking('MF-BKG-270102-100011',
+          checkIn: '2027-01-10', checkOut: '2027-01-15'),
+      invoiceBooking('MF-BKG-270103-100022',
+          customer: 'Bilal Sample',
+          agent: false,
+          names: 'Bilal Sample',
+          checkIn: '2027-01-10',
+          checkOut: '2027-01-13',
+          hotel: 'Sample Garden',
+          city: 'Madinah',
+          roomType: 'Double',
+          rooms: '1',
+          adults: '2',
+          children: '0',
+          ref: ''),
+      invoiceBooking('MF-BKG-270104-100033',
+          customer: 'Second Sample Travel and Tours International (Private) '
+              'Limited',
+          names: 'Muhammad Abdullah Khan Sample\nZainab Fatima Sample\n'
+              'Hamza Sample\nAyesha Sample\nIbrahim Sample',
+          checkIn: '2027-01-10',
+          checkOut: '2027-01-18',
+          hotel: 'Sample Clock Tower Residences and Conference Centre',
+          roomType: 'Quadruple',
+          rooms: '2',
+          adults: '3',
+          children: '2',
+          ref: 'HCN-90210',
+          kept: {
+            'says': {'checkOut': '2027-01-20', 'rooms': '3'},
+          },
+          ops: checkedInOps('2027-01-10', DateTime.utc(2027, 1, 10, 8, 40))),
+      invoiceBooking('MF-BKG-270104-100044',
+          names: 'Hina Sample\nOmar Sample',
+          checkIn: '2027-01-06',
+          checkOut: '2027-01-12',
+          hotel: 'Sample Garden',
+          city: 'Madinah',
+          ref: 'HCN-4410',
+          kept: {'gone': 'removed', 'kept': 'desk'},
+          ops: checkedInOps('2027-01-06', DateTime.utc(2027, 1, 6, 11))),
+      invoiceBooking('MF-BKG-270104-100055',
+          customer: 'Kamran Sample',
+          agent: false,
+          names: 'Kamran Sample\nLaiba Sample',
+          checkIn: '2027-01-05',
+          checkOut: '2027-01-10',
+          ref: 'HCN-5511',
+          ops: checkedInOps('2027-01-05', DateTime.utc(2027, 1, 5, 12))),
+      invoiceBooking('MF-BKG-270104-100066',
+          names: 'Nadia Sample',
+          checkIn: '2027-01-04',
+          checkOut: '2027-01-09',
+          roomType: 'Triple',
+          rooms: '1',
+          adults: '3',
+          children: '0',
+          ref: 'HCN-6612',
+          ops: stayOps('checkedOut', '2027-01-04',
+              DateTime.utc(2027, 1, 9, 7), more: {
+            'checkedInAt': '2027-01-04T10:00:00.000Z',
+            'checkedOutAt': '2027-01-09T07:00:00.000Z',
+          })),
+      invoiceBooking('MF-BKG-270105-100077',
+          customer: 'Omar Sample',
+          agent: false,
+          names: 'Rida Sample\nSaad Sample\nTahir Sample',
+          checkIn: '2027-01-14',
+          checkOut: '2027-01-19',
+          ref: 'HCN-7713'),
+      invoiceBooking('MF-BKG-270105-100088',
+          names: 'Usman Sample',
+          checkIn: '2027-01-20',
+          checkOut: '2027-01-27',
+          status: ComponentStatus.confirmed,
+          supplier: 'Sample Supplier',
+          ref: 'HCN-8814',
+          kept: {'gone': 'cancelled', 'kept': 'bill'}),
+      invoiceBooking('MF-BKG-270106-100099',
+          customer: 'Third Sample Agency',
+          names: 'Waqas Sample\nYasmin Sample',
+          checkIn: '2027-01-28',
+          checkOut: '2027-02-02',
+          hotel: 'Sample Garden',
+          city: 'Madinah',
+          supplier: 'Sample Supplier',
+          ref: 'HCN-9915'),
+      invoiceBooking('MF-BKG-270106-100110',
+          names: 'Zubair Sample',
+          checkIn: '2027-01-12',
+          checkOut: '2027-01-16',
+          status: ComponentStatus.cancelled,
+          ref: 'HCN-1110',
+          kept: {'gone': 'removed', 'by': 'sync', 'prev': 'draft'}),
+      invoiceBooking('MF-BKG-270106-100121',
+          customer: 'Asma Sample',
+          agent: false,
+          names: 'Asma Sample',
+          checkIn: '2027-01-15',
+          checkOut: '2027-01-20',
+          status: ComponentStatus.cancelled,
+          ref: 'HCN-1221',
+          kept: {'gone': 'moved', 'by': 'sync', 'prev': 'draft'}),
+      invoiceBooking('MF-BKG-270106-100132',
+          names: 'Danish Sample',
+          checkIn: '2027-01-07',
+          checkOut: '2027-01-09',
+          ref: 'HCN-1332',
+          ops: stayOps('noShow', '2027-01-07', DateTime.utc(2027, 1, 7, 18),
+              reason: 'Guest did not arrive.')),
+      _booking('MF-BKG-270107-100143',
+          customer: 'Fahad Sample',
+          dept: 'hotels',
+          lines: [
+            _stay('c1',
+                checkIn: '2027-01-16',
+                checkOut: '2027-01-18',
+                hotel: 'Sample Towers',
+                city: 'Makkah',
+                ref: 'HCN-1443'),
+          ]),
+    ];

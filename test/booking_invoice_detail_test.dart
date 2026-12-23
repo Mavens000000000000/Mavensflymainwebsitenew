@@ -84,6 +84,36 @@ void main() {
     expect(l.title, contains('2 rooms × 5 nights'));
   });
 
+  // The older copy of an invoice has the QUANTITY of its line where the
+  // guests stand (600 = 120 persons × 5 nights), until a sync or the
+  // booking form takes it off. The customer never reads it as guests.
+  test('the quantity of an older invoice copy is not printed as guests', () {
+    InvoiceItem line(String id, Map<String, Object?> fields,
+            {String kind = 'hotel'}) =>
+        bookingInvoiceLines(_b(BookingComponent(
+            id: id,
+            kind: kind,
+            pax: 600,
+            sellPkr: 600000,
+            fields: fields))).single;
+    Map<String, String> facts(String id, Map<String, Object?> fields,
+            {String kind = 'hotel'}) =>
+        {for (final x in line(id, fields, kind: kind).details) x.label: x.value};
+
+    const title = {'title': 'Umrah group hotel, Makkah, five nights'};
+    expect(facts('inv1', title), isNot(contains('Guests')));
+    expect(line('inv1', title).title, title['title']);
+    expect(line('inv1', title).totalPkr, 600000);
+    expect(line('inv1', const {}).title, isNot(contains('600')));
+    // A number the desk gave stays: in the form, on its own service, and
+    // on a service that is not a hotel.
+    expect(facts('inv1', {...title, 'hotelName': 'ZZ Test Hotel'})['Guests'],
+        '600');
+    expect(facts('inv1', {...title, 'pax': '40'})['Guests'], '40');
+    expect(facts('c1', title)['Guests'], '600');
+    expect(facts('inv1', title, kind: 'visa')['Travellers'], '600');
+  });
+
   // Owner, 22 Dec: the rooms are said in every hotel title, and the
   // line says which basis its unit price is the rate of.
   group('a hotel line says its rooms and its basis', () {

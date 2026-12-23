@@ -89,6 +89,7 @@ Widget consoleWindows(
   Widget child, {
   AdminRepo? writer,
   StaffMember me = manager,
+  FinanceUser perms = managerPerms,
   List<Party>? parties,
   Books books = const Books(),
   bool Function(InvoiceDoc d)? recent,
@@ -97,7 +98,7 @@ Widget consoleWindows(
 }) => ProviderScope(
   overrides: [
     staffSelfProvider.overrideWith((ref) => Stream.value(me)),
-    finPermsProvider.overrideWithValue(managerPerms),
+    finPermsProvider.overrideWithValue(perms),
     invoicesProvider.overrideWith(
       (ref) => store.live(
         () => [

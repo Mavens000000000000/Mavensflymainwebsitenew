@@ -35,6 +35,7 @@ class TypedWindow extends StatelessWidget {
     this.busy = false,
     this.what = 'entry',
     this.saves = false,
+    this.unanswered = false,
   });
 
   /// Whether something would be lost. Asked when the window is to close: not
@@ -50,7 +51,26 @@ class TypedWindow extends StatelessWidget {
 
   /// It saves a paper, where the others post an entry.
   final bool saves;
+
+  /// Its last press never got an answer: the entry may be in the books, and
+  /// nobody is told that it is not.
+  final bool unanswered;
   final Widget child;
+
+  Future<bool> _sure(BuildContext context) => unanswered
+      ? confirmDialog(context,
+          title: 'Close this window?',
+          message: 'The connection failed, so it is not known whether this '
+              '$what was posted. Look on the account before you enter it '
+              'again.',
+          cancelLabel: 'Stay here',
+          confirmLabel: 'Close window')
+      : confirmDialog(context,
+          title: 'Close without ${saves ? 'saving' : 'posting'}?',
+          message: 'This $what is not ${saves ? 'saved' : 'posted'}. '
+              'What you typed will be lost.',
+          cancelLabel: 'Stay here',
+          confirmLabel: 'Close without ${saves ? 'saving' : 'posting'}');
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
@@ -58,16 +78,7 @@ class TypedWindow extends StatelessWidget {
         onPopInvokedWithResult: (closed, _) async {
           if (closed || busy) return;
           final navigator = Navigator.of(context);
-          if (typed() &&
-              !await confirmDialog(context,
-                  title: 'Close without ${saves ? 'saving' : 'posting'}?',
-                  message: 'This $what is not ${saves ? 'saved' : 'posted'}. '
-                      'What you typed will be lost.',
-                  cancelLabel: 'Stay here',
-                  confirmLabel:
-                      'Close without ${saves ? 'saving' : 'posting'}')) {
-            return;
-          }
+          if ((unanswered || typed()) && !await _sure(context)) return;
           if (context.mounted) navigator.pop();
         },
         child: child,

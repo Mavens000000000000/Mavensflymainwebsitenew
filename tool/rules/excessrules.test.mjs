@@ -10,8 +10,9 @@
  * gives it, or the other way round. The writes here are the ones
  * lib/features/admin/admin_providers.dart makes (allocateExcessAmount,
  * _takeOff, _planPayment, _heldUnder, _postPayment, _numberOfPayment,
- * unpaidInvoicesOf, _postOnAccount, editReceipt, _cancelInvoiceDoc,
- * _deleteReceipt, _writeOver, _postAdvance).
+ * unpaidInvoicesOf, unpaidInvoicesStandingOn, _standsOn, _postOnAccount,
+ * _voidWithItsPaper, editReceipt, _cancelInvoiceDoc, _deleteReceipt,
+ * _writeOver, _postAdvance).
  *
  *   firebase emulators:exec --only firestore --project mavensfly-rules-test \
  *     "node tool/rules/excessrules.test.mjs"
@@ -24,7 +25,7 @@ import {
 import { readFileSync } from 'node:fs';
 import {
   collection, doc, getDoc, getDocs, query, runTransaction, setDoc,
-  setLogLevel, where,
+  setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { projectFor } from './fresh.mjs';
 
@@ -411,7 +412,81 @@ for (const [who, email] of [['Accounts', ACCOUNTS], ['the accounts desk', DESK],
       await assertSucceeds(getDocs(query(collection(d, col),
         where(field, '>=', CRV), where(field, '<', `${CRV}\uf8ff`))));
     }
+    // The account an invoice stands on, by its sale; and the invoices of an
+    // account by its sales, for the ones that are spelled another way.
+    const t = collection(d, 'finTxns');
+    await assertSucceeds(getDocs(query(t, where('refNo', '==', INV),
+      where('voucher', '==', 'sale'))));
+    await assertSucceeds(getDocs(query(t, where('partyId', '==', 'AG1'),
+      where('voucher', '==', 'sale'))));
+    const its = await assertSucceeds(getDocs(query(papers,
+      where('number', 'in', [INV, 'MF-INV-261220-0002']))));
+    same(its.docs.map((x) => x.id), ['inv1'], 'by its sales');
   });
+}
+
+console.log('\nexcessrules — money on account voided, and brought back: the '
+  + 'entry and its receipt in one step');
+/** What Void entry writes for money on account ([_voidWithItsPaper]). */
+const voidBoth = (d, voided) => {
+  const b = writeBatch(d);
+  b.set(doc(d, `finTxns/receipt_${CRV}`), { voided }, { merge: true });
+  b.update(doc(d, `invoices/${CRV}`), { status: voided ? 'cancelled' : 'paid' });
+  return b.commit();
+};
+/** The entry alone, for a login that may not change receipts. */
+const voidEntry = (d, voided) =>
+  updateDoc(doc(d, `finTxns/receipt_${CRV}`), { voided });
+const stands = async () => {
+  const [e, r] = await kept();
+  return [e.voided, r.status];
+};
+const VOIDER = 'accounts.voider@example.test';
+const canVoid = {
+  [`staff/${VOIDER}`]: staff(VOIDER, 'accounts',
+    ['invoices.view', 'invoices.create', 'invoices.edit']),
+  [`financeUsers/${VOIDER}`]: {
+    enabled: true, perms: { post: true, void: true },
+  },
+};
+for (const [who, email] of [
+  ['Accounts', ACCOUNTS], ['a finance user who may void', VOIDER],
+  ['the accounts desk', DESK],
+]) {
+  await check(`${who}: both, there and back`, async () => {
+    await seed(canVoid);
+    await assertSucceeds(keep(db(ACCOUNTS), ACCOUNTS));
+    await assertSucceeds(voidBoth(db(email), true));
+    same(await stands(), [true, 'cancelled'], 'voided');
+    await assertSucceeds(voidBoth(db(email), false));
+    same(await stands(), [false, 'paid'], 'brought back');
+  });
+}
+await check('Accounts without "edit invoices": both are refused as a whole, '
+  + 'and the entry alone goes', async () => {
+  await seed();
+  await assertSucceeds(keep(db(ACCOUNTS), ACCOUNTS));
+  await assertFails(voidBoth(db(NOEDIT), true));
+  same(await stands(), [false, 'paid'], 'nothing');
+  await assertSucceeds(voidEntry(db(NOEDIT), true));
+  same(await stands(), [true, 'paid'], 'the entry');
+});
+for (const [who, email, books] of [
+  ['a finance user who may not void', POSTER, null], ['Sales', SALES, null],
+  ['an entry of a closed month', ACCOUNTS,
+    { closedUntilIso: '2026-12-31T19:00:00.000Z' }],
+]) {
+  await check(`${who}: refused as a whole, the receipt stays good`,
+    async () => {
+      await seed();
+      await assertSucceeds(keep(db(ACCOUNTS), ACCOUNTS));
+      if (books) {
+        await env.withSecurityRulesDisabled((c) =>
+          setDoc(doc(c.firestore(), 'settings/books'), books));
+      }
+      await assertFails(voidBoth(db(email), true));
+      same(await stands(), [false, 'paid'], 'nothing');
+    });
 }
 
 console.log('\nexcessrules — correcting a receipt');

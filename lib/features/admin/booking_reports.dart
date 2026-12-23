@@ -485,7 +485,7 @@ ReportTable _serviceTable(
         _dt(c.startAt),
         if (spec.wantsEnd) _dt(c.endAt),
         if (spec.wantsEnd) span,
-        '${c.pax}',
+        '${c.headCount}',
         for (final f in spec.fields) '${c.fields[f.key] ?? ''}',
         next == null
             ? ''

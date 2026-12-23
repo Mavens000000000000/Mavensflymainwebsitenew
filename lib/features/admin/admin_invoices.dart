@@ -39,7 +39,7 @@ import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
 import '../../data/invoice_payment.dart'
-    show invoiceNumberFromReceipt, receiptDeleteWords;
+    show invoiceNumberFromReceipt, partOfPaymentText, receiptDeleteWords;
 import '../../data/finance_providers.dart'
     show
         docSettingsProvider,
@@ -47,6 +47,7 @@ import '../../data/finance_providers.dart'
         kAccountsReceivableId,
         partiesProvider;
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_access.dart';
 import '../../data/models/finance_models.dart' show FinTxn, VoucherType;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
@@ -282,11 +283,19 @@ class _AdminInvoicesSectionState
                   : d.status != 'cancelled' && !wasSent(d))
               .toList(growable: false);
         }
-                if (_search.isNotEmpty) {
+        if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
+          // A receipt is found by the number of its payment as well: the one
+          // on the paper that was given for all of it. Inside its invoice's
+          // row it is that row that is found.
+          bool numbered(InvoiceDoc d) =>
+              d.number.toLowerCase().contains(q) ||
+              d.receiptGroup.toLowerCase().contains(q);
           docs = docs
               .where((d) =>
-                  d.number.toLowerCase().contains(q) ||
+                  numbered(d) ||
+                  d.kind != 'receipt' &&
+                      (receiptsOf[d.number]?.any(numbered) ?? false) ||
                   d.customerName.toLowerCase().contains(q) ||
                   d.agencyName.toLowerCase().contains(q) ||
                   d.phone.contains(q))
@@ -313,9 +322,19 @@ class _AdminInvoicesSectionState
         // and excluding the whole paidPkr would drop the advance
         // from Collected. So the dedupe is per-invoice arithmetic:
         // receipts in full, plus whatever paidPkr exceeds them.
+        //
+        // Without the ledger nobody can tell what of the money on account
+        // was put on an invoice, where Paid has it already. A login outside
+        // Accounts is told what the invoices got, and that the rest is not
+        // in the figure; it used to read that money twice.
+        var onAccountLeftOut = false;
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt' || isVoidReceipt(d)) continue;
+          if (ledger == null && d.moneyOnAccount) {
+            onAccountLeftOut = true;
+            continue;
+          }
           final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
@@ -349,25 +368,25 @@ class _AdminInvoicesSectionState
                     'tracking.',
                 count: docs.length,
                 actions: [
-                  const DailyRoeButton(),
-                  OutlinedButton.icon(
-                    key: const ValueKey('invoices-payment-queue'),
-                    onPressed: () => showPaymentQueue(context),
-                    icon: const Icon(Icons.verified_outlined, size: 16),
-                    label: Text((me?.worksAccounts ?? false) ||
-                            me?.department == Department.superAdmin
-                        ? 'Payments to verify'
-                        : 'Payments submitted'),
-                  ),
-                  if ((me?.worksAccounts ?? false) ||
-                      me?.department == Department.superAdmin ||
-                      me?.role == 'systemAdmin')
+                  // Finance stays with Accounts (owner, 23 Dec): what only
+                  // refused a selling desk is not drawn for it. Its money
+                  // goes in on the invoice, under Payments and status, and
+                  // the rate inside its forms works as before.
+                  if (showsFinance(me, FinanceOption.desk)) ...[
+                    const DailyRoeButton(),
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-payment-queue'),
+                      onPressed: () => showPaymentQueue(context),
+                      icon: const Icon(Icons.verified_outlined, size: 16),
+                      label: const Text('Payments to verify'),
+                    ),
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-quotation-work'),
                       onPressed: () => showQuotationWork(context),
                       icon: const Icon(Icons.account_tree_outlined, size: 16),
                       label: const Text('Vendor costs to post'),
                     ),
+                  ],
                   if (canEditInvoices(me))
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-bulk-refresh'),
@@ -398,28 +417,31 @@ class _AdminInvoicesSectionState
                       icon: const Icon(Icons.schedule_outlined, size: 16),
                       label: const Text('Overdue'),
                     ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('invoices-approvals'),
-                    onPressed: () => showApprovals(context),
-                    icon: const Icon(Icons.verified_outlined, size: 16),
-                    label: const Text('Approvals'),
-                  ),
-                  if ((me?.worksAccounts ?? false) ||
-                      me?.department == Department.superAdmin)
+                  // For the others only while something waits for them: a
+                  // discount of their own over the limit, or one they may
+                  // answer.
+                  if (showsFinance(me, FinanceOption.desk) ||
+                      (ref.watch(approvalsWaitingProvider).value ?? false))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-approvals'),
+                      onPressed: () => showApprovals(context),
+                      icon: const Icon(Icons.verified_outlined, size: 16),
+                      label: const Text('Approvals'),
+                    ),
+                  if (showsFinance(me, FinanceOption.desk)) ...[
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-books'),
                       onPressed: () => showBooks(context),
                       icon: const Icon(Icons.lock_clock_outlined, size: 16),
                       label: const Text('Month-end'),
                     ),
-                  if ((me?.worksAccounts ?? false) ||
-                      me?.department == Department.superAdmin)
                     OutlinedButton.icon(
                       key: const ValueKey('invoices-shared-numbers'),
                       onPressed: () => showInvoiceDuplicates(context),
                       icon: const Icon(Icons.copy_all_outlined, size: 16),
                       label: const Text('Shared numbers'),
                     ),
+                  ],
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-agent-statements'),
                     onPressed: () => showAgentStatements(context),
@@ -446,21 +468,12 @@ class _AdminInvoicesSectionState
                         size: 16),
                     label: const Text('PDF'),
                   ),
-                  if (canEditInvoices(me) || mayPostReceipts(me))
-                    Tooltip(
-                      message: mayPostReceipts(me)
-                          ? ''
-                          : 'Only Accounts posts receipts. Hand the money in '
-                              'on the invoice, under Payments and status.',
-                      triggerMode: TooltipTriggerMode.tap,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('invoices-combined-receipt'),
-                        onPressed: mayPostReceipts(me)
-                            ? () => showCombinedReceipt(context)
-                            : null,
-                        icon: const Icon(Icons.payments_outlined, size: 16),
-                        label: const Text('Receive for several invoices'),
-                      ),
+                  if (mayPostReceipts(me))
+                    OutlinedButton.icon(
+                      key: const ValueKey('invoices-combined-receipt'),
+                      onPressed: () => showCombinedReceipt(context),
+                      icon: const Icon(Icons.payments_outlined, size: 16),
+                      label: const Text('Receive payment'),
                     ),
                   FilledButton.icon(
                     onPressed: () => _newDocument(context),
@@ -488,10 +501,22 @@ class _AdminInvoicesSectionState
                   spacing: AppSpace.lg,
                   runSpacing: AppSpace.sm,
                   children: [
-                    _slimStat('Outstanding', formatPkr(outstanding),
-                        color: cc.error),
-                    _slimStat('Collected', formatPkr(collectedTotal),
-                        color: cc.success),
+                    // Totals are Accounts' figures. What each invoice still
+                    // owes stands on its own row, for everybody. The words
+                    // for a login that does not read the ledger wait for the
+                    // permissions module, which can hand the totals out.
+                    if (showsFinance(me, FinanceOption.totals)) ...[
+                      _slimStat('Outstanding', formatPkr(outstanding),
+                          color: cc.error),
+                      _slimStat('Collected', formatPkr(collectedTotal),
+                          color: cc.success,
+                          caption: !onAccountLeftOut
+                              ? null
+                              : canPostLedger(me)
+                                  ? 'without money on account yet'
+                                  : 'without money on account, which Accounts '
+                                      'sees'),
+                    ],
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
                             ? 'within the loaded window'
@@ -838,6 +863,8 @@ class _AdminInvoicesSectionState
     final stays = isReceipt
         ? null
         : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
+    // One part of a payment: what stands on the others stays.
+    final note = isReceipt ? removedPartNote(ref, doc, 'delete') : stays?.note;
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -851,12 +878,15 @@ class _AdminInvoicesSectionState
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
                 Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
-                if (stays?.note != null) ...[
+                if (note != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    stays!.note!,
-                    key: const ValueKey('delete-note'),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(
+                      note,
+                      key: const ValueKey('delete-note'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ],
@@ -1102,7 +1132,7 @@ Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
 /// Who may write a receipt into the books: Accounts and the CEO. The
 /// ledger refuses everybody else.
 bool mayPostReceipts(StaffMember? me) =>
-    (me?.worksAccounts ?? false) || me?.department == Department.superAdmin;
+    showsFinance(me, FinanceOption.post);
 
 /// Who may change an invoice: the desk that sells, Accounts, the CEO.
 bool canEditInvoices(StaffMember? me) =>
@@ -1201,10 +1231,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         sortKey: (d) => d.totalPkr,
         // rs(): the console's one money shape. The raw text stays
         // for search/sort/export; only the rendered cell formats.
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.totalPkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1219,10 +1247,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         numeric: true,
         text: (d) => '${d.paidPkr}',
         sortKey: (d) => d.paidPkr,
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.paidPkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1237,10 +1263,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         // screens come to disagree about what somebody owes.
         text: (d) => '${d.balancePkr}',
         sortKey: (d) => d.balancePkr,
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.balancePkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1417,12 +1441,7 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
 InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
     !doc.onAccount
         ? doc
-        : receiptPaper(doc, all, voided: {
-            if (canPostLedger(ref.read(staffSelfProvider).value))
-              for (final t
-                  in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-                if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
-          });
+        : receiptPaper(doc, all, voided: voidedReceipts(ref));
 
 /// Whether [me] sends an invoice or a receipt to its customer.
 bool maySendPapers(StaffMember? me) =>
@@ -1525,7 +1544,7 @@ class _InvoiceDetailDialogState
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
     final paper = _paperOf(ref, doc, all);
-    return AlertDialog(
+    final window = AlertDialog(
       title: Row(children: [
         Expanded(
             child: Text(
@@ -1553,6 +1572,9 @@ class _InvoiceDetailDialogState
                 InvoiceDaysTags(doc),
                 const SizedBox(height: AppSpace.sm),
               ],
+              if (isReceipt && !isVoidReceipt(doc))
+                ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                    key: const ValueKey('receipt-part-of')),
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -1819,20 +1841,14 @@ class _InvoiceDetailDialogState
             label: const Text('Costs and vendors'),
             onPressed: () => showInvoiceCosts(context, doc),
           ),
-        if (isReceipt && canEditInvoices(me))
+        // A receipt is money in the cash book: Accounts and the CEO
+        // correct it.
+        if (isReceipt && postsReceipts)
           OutlinedButton.icon(
             key: const ValueKey('receipt-detail-edit'),
             label: const Text('Edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
-            // A receipt is money in the cash book: Accounts and the CEO
-            // correct it. Other desks are told so rather than shown
-            // nothing.
-            onPressed: () => postsReceipts
-                ? showReceiptEditor(context, ref, doc)
-                : ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text('A receipt changes the cash book, so '
-                        'Accounts corrects it. Tell them what is wrong '
-                        'on ${doc.number}.'))),
+            onPressed: () => showReceiptEditor(context, ref, doc),
           ),
         if (!isReceipt && canEditInvoices(me))
           OutlinedButton.icon(
@@ -1957,13 +1973,19 @@ class _InvoiceDetailDialogState
                         ? null
                         : invoiceDeleteWords(
                             doc, ref.read(finTxnsProvider).value);
+                    // One part of a payment: what stands on the others
+                    // stays too.
+                    final part = isReceipt
+                        ? removedPartNote(ref, doc, 'delete')
+                        : null;
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                             ' · ${formatPkr(doc.totalPkr)}. '
                             '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
-                        note: stays?.note);
+                        note: part ?? stays?.note,
+                        maxWidth: part == null ? double.infinity : 520);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
@@ -2026,6 +2048,7 @@ class _InvoiceDetailDialogState
         ),
       ],
     );
+    return inOneScrollWhenLow(context, window);
   }
 
   /// Cancel invoice: asked first, then the refund waits for approval when
@@ -2122,9 +2145,7 @@ class _InvoiceDetailDialogState
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
         SizedBox(
           width: 120,
-          child: Text(formatPkr(amount),
-              textAlign: TextAlign.right,
-              softWrap: false,
+          child: WholeFigure(formatPkr(amount),
               style: (bold ? AppType.h3() : AppType.bodySmall())
                   .copyWith(
                       fontSize: bold ? 14 : 12,
@@ -2947,15 +2968,18 @@ Future<void> showInvoiceEditor(
       source = (pkr: r.rate, fx: 0);
       unit = priceFromRupees(source, inv);
     } else if (r.currency != currency) {
+      var mayAdd = false;
       try {
         final day = await container.read(fxApiProvider).rate(r.currency);
         roe = day.missing ? '' : day.rate;
+        mayAdd = day.canManage;
       } catch (_) {}
       final rate = num.tryParse(roe) ?? 0;
       if (rate <= 0) {
         messenger.showSnackBar(failureBar(
-            'There is no ${r.currency} rate for today. Add it in Daily ROE '
-            'Management first.'));
+            'There is no ${r.currency} rate for today. '
+            '${mayAdd ? 'Add it' : 'Ask the accounts manager or the CEO to '
+                'add it'} in Daily ROE Management first.'));
         return;
       }
       unit = money2(r.rate * rate);

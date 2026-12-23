@@ -142,13 +142,12 @@ void main() {
         expect(text, contains(w));
       }
       expect(text, contains(today));
-      final written = last(voucher);
       // One payment over several invoices has a number of its own; every
       // other entry stands under the number of its row.
-      expect(
-        text,
-        contains(voucher == VoucherType.receipt ? 'MF-CRV-' : written.refNo),
-      );
+      final number = voucher == VoucherType.receipt
+          ? RegExp(r'MF-CRV-[0-9-]+').firstMatch(text)![0]!
+          : last(voucher).refNo;
+      expect(text, contains(number));
       expect(text, isNot(contains('waits for approval')));
       expect(
         find.byType(SnackBar),
@@ -166,7 +165,7 @@ void main() {
       );
       expect(
         [for (final e in first.evaluate()) (e.widget as Text).data].join(' '),
-        contains(written.refNo),
+        contains(number),
       );
     });
   }
@@ -290,7 +289,9 @@ void main() {
     expect(key('posted-edit'), findsNothing);
   });
 
-  desk_('a payment over three invoices opens each of its parts', (t) async {
+  desk_('a payment over three invoices opens whole, and each of its parts', (
+    t,
+  ) async {
     await openDesk(t, const PostingCenterScreen());
     await receiveFromAlNoor(t, pkr: 205000);
     // Rs 5,000 more than the invoices owe: on the account, on the card.
@@ -302,6 +303,18 @@ void main() {
     expect(window, contains('MF-RCP-20261203-0007'));
     expect(window, contains('110,880'));
     expect(window, isNot(contains('205,000')));
+    await t.tap(find.text('Close').last);
+    await settle(t);
+    // View is the payment itself: all of its money, and where it went.
+    await press(t, key('posted-view'));
+    final whole = wordsIn(t, key('payment-entry-dialog'));
+    for (final w in [
+      'Rs 205,000',
+      for (final (number, _) in kAlNoorInvoices) number,
+      'On account',
+    ]) {
+      expect(whole, contains(w));
+    }
   });
 
   desk_('a vendor payment over two bills lists each with its own amount', (
@@ -332,6 +345,12 @@ void main() {
     final window = wordsIn(t, key('voucher-detail-dialog'));
     expect(window, contains('40,000'));
     expect(window, isNot(contains('180,500')));
+    await t.tap(find.text('Close').last);
+    await settle(t);
+    await press(t, key('posted-view'));
+    final whole = wordsIn(t, key('payment-entry-dialog'));
+    expect(whole, contains('Rs 220,500'));
+    expect(whole, contains(kRoomsBill));
   });
 
   desk_('a journal is not changed line by line: the reason, no dead button', (

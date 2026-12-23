@@ -57,6 +57,9 @@ DateTime? _date(Object? v) {
   }
 }
 
+/// A counter the server keeps on a lead; 0 for anything that is no number.
+int _count(Object? v) => v is num ? v.toInt() : 0;
+
 extension LeadOwnership on Lead {
   /// The holder's email; '' when the lead is available. A lead assigned
   /// before ownership existed belongs to that person.
@@ -78,7 +81,7 @@ extension LeadOwnership on Lead {
 
   /// The same enquiry sent again; shown on the first lead, not as a row.
   bool get isDuplicate => '${raw['duplicateOf'] ?? ''}'.isNotEmpty;
-  int get resubmitCount => (raw['resubmitCount'] as num?)?.toInt() ?? 0;
+  int get resubmitCount => _count(raw['resubmitCount']);
 
   DateTime? get claimedAt => _date(raw['handledAt']);
   DateTime? get firstClaimedAt => _date(raw['firstClaimedAt']);
@@ -86,7 +89,7 @@ extension LeadOwnership on Lead {
   DateTime? get firstContactAt => _date(raw['firstContactAt']);
   DateTime? get lastActivityAt =>
       _date(raw['lastActivityAt']) ?? claimedAt ?? createdAt;
-  int get followUpsDone => (raw['followUpsDone'] as num?)?.toInt() ?? 0;
+  int get followUpsDone => _count(raw['followUpsDone']);
   String get closeReason => '${raw['closeReason'] ?? ''}';
   String get whatsapp => '${raw['whatsapp'] ?? ''}'.trim();
 

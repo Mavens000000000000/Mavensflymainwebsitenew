@@ -23,7 +23,14 @@ import 'support/gill_ledger.dart';
 import 'support/shots.dart' show loadConsoleFonts;
 import 'support/signed_in.dart';
 
-const _over =
+/// What the form says of [typed] on this invoice of Rs 50,000: not "reduce the
+/// payment", for the rest of the money came in as well.
+String _over(String typed) =>
+    '$typed is more than this invoice still owes (Rs 50,000). Nothing was '
+    'posted. The rest can stay on the account.';
+
+/// Where the form has no such way.
+const _reduce =
     'That is more than the amount outstanding. Reduce the payment to the '
     'outstanding amount or less — nothing was posted.';
 
@@ -170,7 +177,7 @@ void main() {
       'receive-remarks': 'counter 2',
     });
     await press(t, key('receive-save'));
-    expect(words(t, 'entry-shell-error'), _over);
+    expect(words(t, 'entry-shell-error'), _over('Rs 80,000'));
     expect(txns().where((x) => x.voucher == VoucherType.receipt), isEmpty);
   }
 
@@ -275,7 +282,7 @@ void main() {
         expect(typed(t, 'receive-reference'), 'HBL-9');
         expect(typed(t, 'receive-payer'), 'Mr Gill');
         expect(typed(t, 'receive-remarks'), 'counter 2');
-        expect(words(t, 'entry-shell-error'), _over);
+        expect(words(t, 'entry-shell-error'), _over('Rs 80,000'));
         expect(store.docs, before);
         // The amount changed: the refusal goes, and its way with it.
         await fill(t, {'receive-amount': '50000'});
@@ -339,7 +346,7 @@ void main() {
         await press(t, find.text('SAR').last);
         await fill(t, {'receive-amount': '1000', 'receive-reference': 'HBL-9'});
         await press(t, key('receive-save'));
-        expect(words(t, 'entry-shell-error'), _over);
+        expect(words(t, 'entry-shell-error'), _over('Rs 76,000'));
         await press(t, rest);
         expect(typed(t, 'combined-amount'), '76,000');
         expect(typed(t, 'fx-convert-Payment-amount'), '1000');
@@ -379,7 +386,7 @@ void main() {
           'receive-reference': 'HBL-9',
         });
         await press(t, key('receive-save'));
-        expect(words(t, 'entry-shell-error'), _over);
+        expect(words(t, 'entry-shell-error'), _over('Rs 80,000'));
         await press(t, rest);
         expect(asked, ['SAR 80  Payment on $kInv']);
         expect(words(t, 'entry-shell-error'), 'Say why the rate was changed.');
@@ -457,9 +464,12 @@ void main() {
       expect(inv(id).paidPkr, 50000);
       expect(
         words(t, 'entry-shell-error'),
-        startsWith('Nothing was posted. The connection failed.'),
+        'The connection failed, so it is not known whether Rs 80,000 was '
+        'posted. Press Post payment again; what is posted is not posted '
+        'twice.',
       );
       await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      await press(t, find.text('Close window'));
       expect(typed(t, 'receive-amount'), '80000');
 
       // The invoice is paid now: the same Rs 80,000 would all go on account.
@@ -502,7 +512,8 @@ void main() {
       await press(t, key('receive-save'));
       expect(
         words(t, 'entry-shell-error'),
-        'Nothing is outstanding on this invoice — no payment was recorded.',
+        'Nothing is outstanding on this invoice. Nothing was posted. '
+        'Rs 50,000 can stay on the account.',
       );
       await press(t, rest);
       expect(words(t, 'combined-on-account-amount'), 'Rs 50,000');
@@ -531,7 +542,11 @@ void main() {
       expect(rest, findsNothing);
     });
 
-    Future<void> alone(InvoiceDoc doc, {PostInvoicePayment? post}) async {
+    Future<void> alone(
+      InvoiceDoc doc,
+      String says, {
+      PostInvoicePayment? post,
+    }) async {
       await t.pumpWidget(
         consoleWindows(
           ReceivePaymentForm(key: UniqueKey(), invoice: doc, post: post),
@@ -540,10 +555,10 @@ void main() {
       await settle(t);
       await fill(t, {'receive-amount': '900000', 'receive-reference': 'HBL-9'});
       await press(t, key('receive-save'));
-      expect(words(t, 'entry-shell-error'), _over);
+      expect(words(t, 'entry-shell-error'), says);
     }
 
-    await alone(inv(id));
+    await alone(inv(id), _reduce);
     expect(rest, findsNothing);
     final riyals = InvoiceDoc.fromMap(id, {
       ...inv(id).toMap(),
@@ -552,9 +567,13 @@ void main() {
       'totalFx': 666,
     });
     expect(riyals.isForeign, isTrue);
-    await alone(riyals, post: (_, _) async => fail('posted'));
+    await alone(riyals, _reduce, post: (_, _) async => fail('posted'));
     expect(rest, findsNothing);
-    await alone(inv(id), post: (_, _) async => fail('posted'));
+    await alone(
+      inv(id),
+      _over('Rs 900,000'),
+      post: (_, _) async => fail('posted'),
+    );
     expect(rest, findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });

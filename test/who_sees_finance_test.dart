@@ -1,0 +1,596 @@
+// Finance stays with Accounts (owner, 23 December 2026).
+//
+// Above the invoice list a seller met five buttons that only refused him or
+// showed what he does nothing with, and two totals of the company's money.
+// Now they are drawn for Accounts and the CEO, by one rule (showsFinance).
+// A selling desk keeps its own work: New Invoice, its list with what every
+// invoice still owes, the agent and customer statements, Submit a payment,
+// Excel and PDF; and the rate inside its forms works as before.
+//
+// The real console, one login after the other, on made-up records.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/notifications.dart';
+import 'package:mavensfly/data/safeguards_api.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/features/admin/portal/department_portal.dart';
+import 'package:mavensfly/features/admin/safeguards.dart';
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
+
+import 'support/console_as.dart';
+import 'support/mem_firestore.dart';
+import 'support/signed_in.dart';
+
+const _page = 'Invoices & Receipts';
+
+/// A selling desk's own work, and nothing else.
+const _sellingDesk = [
+  'Refresh booking details',
+  'Agent statements',
+  'Excel',
+  'PDF',
+  'New Invoice',
+];
+
+/// The Manager also reads who is late and who sold.
+const _manager = [
+  'Refresh booking details',
+  'Overdue',
+  'Agent statements',
+  'Sales performance',
+  'Excel',
+  'PDF',
+  'New Invoice',
+];
+
+const _accounts = [
+  'Daily ROE Management',
+  'Payments to verify',
+  'Vendor costs to post',
+  'Refresh booking details',
+  'Services not costed',
+  'Overdue',
+  'Approvals',
+  'Month-end',
+  'Shared numbers',
+  'Agent statements',
+  'Sales performance',
+  'Excel',
+  'PDF',
+  'Receive payment',
+  'New Invoice',
+];
+
+/// A request for approval as the server lists it for one login.
+Map<String, dynamic> _request(
+  String status, {
+  bool mine = true,
+  bool canDecide = false,
+}) => {
+  'id': 'ap1',
+  'type': 'discount',
+  'number': 'MF-INV-20261222-0001',
+  'summary': 'Discount of Rs 1,200,000 on MF-INV-20261222-0001',
+  'status': status,
+  'mine': mine,
+  'canDecide': canDecide,
+  'requestedByName': 'Sara Khan',
+  'at': '2026-12-22T09:00:00.000Z',
+};
+
+/// A hand-in window's answer: Rs 150,000 still open on the invoice.
+const _status = {
+  'ok': true,
+  'status': {
+    'invoice': 'MF-INV-20261222-0001',
+    'totalPkr': 250000,
+    'paidPkr': 100000,
+    'outstandingPkr': 150000,
+    'badges': {'invoice': 'Invoiced', 'payment': 'Partially paid'},
+  },
+  'payments': <Object>[],
+  'can': {'verify': false},
+};
+
+/// An imported visa, complete, with its account and its rate.
+PostingRow _sheetRow({String agentId = ''}) => PostingRow.fromJson({
+  'id': 'r1',
+  'service': 'visa',
+  'fields': {'name': 'Bilal Aslam', 'salePkr': 45000},
+  'state': 'imported',
+  'block': agentId.isEmpty ? 'Agent not selected' : '',
+  'agentId': agentId,
+  'agentName': agentId.isEmpty ? '' : 'Al Noor Travels',
+  'errors': const <Object>[],
+});
+
+void main() {
+  late MemStore store;
+  setUpAll(() async {
+    store = await installMemFirestore();
+    await installSignedIn();
+  });
+
+  /// Opens the console as [me] on a made-up server, with [body] inside.
+  Future<void> console(
+    WidgetTester t,
+    StaffMember me,
+    Future<void> Function(FakeServer server) body, {
+    Workspace door = Workspace.sales,
+    Size size = laptopScreen,
+    List<Map<String, dynamic>> approvals = const [],
+    Map<String, Map<String, dynamic>> answers = const {},
+    List<AppNotification> bell = const [],
+    List<FinTxn> alsoInLedger = const [],
+    ServicePostingApi? sheets,
+  }) {
+    final server = FakeServer({
+      '/admin/approvals': {'ok': true, 'approvals': approvals},
+      ...answers,
+    });
+    return server.run(() async {
+      await pumpConsoleAs(
+        t,
+        me,
+        door: door,
+        size: size,
+        bell: bell,
+        alsoInLedger: alsoInLedger,
+        sheets: sheets,
+      );
+      await body(server);
+      await leaveConsole(t);
+    });
+  }
+
+  group('above the invoice list', () {
+    for (final (who, me, door, bar) in [
+      ('Sales', salesLogin, Workspace.sales, _sellingDesk),
+      ('the head of Sales', salesHead, Workspace.sales, _sellingDesk),
+      ('the visa desk', visaLogin, Workspace.sales, _sellingDesk),
+      ('the Manager', managerLogin, Workspace.admin, _manager),
+      ('Accounts', accountsLogin, Workspace.finance, _accounts),
+      // The CEO's tick "Also: work as Accounts" keeps everything; only the
+      // sales figures were never part of it.
+      (
+        'Sales with the tick "work as Accounts"',
+        tickedLogin,
+        Workspace.sales,
+        [
+          for (final b in _accounts)
+            if (b != 'Sales performance') b,
+        ],
+      ),
+      (
+        'the CEO',
+        ceoLogin,
+        Workspace.finance,
+        [
+          for (final b in _accounts) ...[
+            b,
+            if (b == 'Services not costed') 'Quotation profit',
+          ],
+        ],
+      ),
+    ]) {
+      testWidgets(who, (t) async {
+        await console(t, me, door: door, (_) async {
+          await openSection(t, _page);
+          expect(toolbarOf(t, _page), bar);
+          final all = bar.contains('Month-end');
+          for (final total in ['OUTSTANDING', 'COLLECTED']) {
+            expect(
+              find.text(total),
+              all ? findsOneWidget : findsNothing,
+              reason: total,
+            );
+          }
+          expect(
+            find.text('INVOICES'),
+            findsOneWidget,
+            reason: 'the number of invoices stays for everybody',
+          );
+          expect(
+            find.text('Rs 150,000'),
+            findsWidgets,
+            reason: 'what the invoice still owes stands on its row',
+          );
+        });
+      });
+    }
+
+    // Money that lies on an account is put on an invoice by Accounts.
+    for (final (who, me, door, stands) in [
+      ('a seller', salesLogin, Workspace.sales, false),
+      ('Accounts', accountsLogin, Workspace.finance, true),
+    ]) {
+      testWidgets('Excess Amount on a row: $who', (t) async {
+        await console(t, me, door: door, alsoInLedger: [moneyOnAccount], (
+          _,
+        ) async {
+          await openSection(t, _page);
+          expect(
+            k('invoice-excess-MF-INV-20261222-0001'),
+            stands ? findsOneWidget : findsNothing,
+          );
+        });
+      });
+    }
+
+    testWidgets('a seller on a phone meets the same five', (t) async {
+      await console(t, salesLogin, size: phoneScreen, (_) async {
+        await openSection(t, _page);
+        expect(toolbarOf(t, _page), _sellingDesk);
+        expect(find.text('COLLECTED'), findsNothing);
+        expect(find.text('INVOICES'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    });
+
+    testWidgets('Operations has no invoice list at all, as before', (t) async {
+      await console(t, operationsLogin, door: Workspace.operations, (_) async {
+        final names = await menuNames(t);
+        expect(names, isNot(contains(_page)));
+        expect(names, isNot(contains('Posting Center')));
+      });
+    });
+  });
+
+  group('Approvals, for a login outside Accounts', () {
+    for (final (what, list, stands) in [
+      ('nothing asked', <Map<String, dynamic>>[], false),
+      ('its own request waits', [_request('pending')], true),
+      (
+        'its own request was approved: it applies it there',
+        [_request('approved')],
+        true,
+      ),
+      ('its own request is applied', [_request('applied')], false),
+      ('its own request was rejected', [_request('rejected')], false),
+    ]) {
+      testWidgets('$what: the button ${stands ? 'stands' : 'is not there'}', (
+        t,
+      ) async {
+        await console(t, salesLogin, approvals: list, (_) async {
+          await openSection(t, _page);
+          expect(
+            k('invoices-approvals'),
+            stands ? findsOneWidget : findsNothing,
+          );
+          if (!stands) return;
+          await t.tap(k('invoices-approvals'));
+          await settle(t);
+          expect(
+            find.text('Discount of Rs 1,200,000 on MF-INV-20261222-0001'),
+            findsOneWidget,
+          );
+          expect(
+            k('apply-ap1'),
+            list.single['status'] == 'approved' ? findsOneWidget : findsNothing,
+          );
+        });
+      });
+    }
+
+    testWidgets('the Manager has it while something waits for his answer', (
+      t,
+    ) async {
+      await console(
+        t,
+        managerLogin,
+        door: Workspace.admin,
+        approvals: [_request('pending', mine: false, canDecide: true)],
+        (server) async {
+          await openSection(t, _page);
+          await t.tap(k('invoices-approvals'));
+          await settle(t);
+          // Answered: nothing waits any more, and the button goes.
+          server.answers['/admin/approvals']!['approvals'] = [
+            _request('approved', mine: false),
+          ];
+          await t.tap(k('approve-ap1'));
+          await settle(t);
+          await t.tap(find.text('Close'));
+          await settle(t);
+          expect(k('invoices-approvals'), findsNothing);
+        },
+      );
+    });
+
+    testWidgets('it comes up the moment a request is sent', (t) async {
+      await console(t, salesLogin, (server) async {
+        await openSection(t, _page);
+        expect(k('invoices-approvals'), findsNothing);
+        server.answers['/admin/approvals']!['approvals'] = [
+          _request('pending'),
+        ];
+        final waits = await queueIfOverLimit(
+          t.element(k('invoice-type-filter')),
+          books: const Books(),
+          type: 'discount',
+          amountPkr: 1200000,
+          recordId: 'inv1',
+          number: 'MF-INV-20261222-0001',
+          summary: 'Discount of Rs 1,200,000',
+          payload: const {},
+        );
+        expect(waits, isTrue);
+        await settle(t);
+        expect(k('invoices-approvals'), findsOneWidget);
+      });
+    });
+
+    testWidgets('the bell still opens the window', (t) async {
+      // The bell marks a message as read in the database.
+      store.docs['notifications/n1'] = {};
+      await console(
+        t,
+        salesLogin,
+        bell: [
+          AppNotification(
+            id: 'n1',
+            title: 'Not approved: MF-INV-20261222-0001',
+            type: 'approval',
+            event: 'approval.decided',
+            toEmail: salesLogin.email,
+            refPath: 'approvals/ap1',
+            at: DateTime(2026, 12, 22, 10),
+          ),
+        ],
+        approvals: [_request('rejected')],
+        (_) async {
+          await t.tap(find.byTooltip('1 unread notifications'));
+          await settle(t);
+          await t.tap(find.text('Not approved: MF-INV-20261222-0001'));
+          await settle(t);
+          expect(find.text('Approvals'), findsOneWidget);
+          expect(find.textContaining('REJECTED'), findsOneWidget);
+        },
+      );
+    });
+  });
+
+  group('on a paper', () {
+    /// Opens the one paper of [kind], `Invoices` or `Receipts`.
+    Future<void> openThe(WidgetTester t, String kind) async {
+      await openSection(t, _page);
+      await t.tap(k('invoice-type-filter'));
+      await settle(t);
+      await t.tap(find.text('Type: $kind').last);
+      await settle(t);
+      final open = find.byTooltip('Open').first;
+      await t.ensureVisible(open);
+      await settle(t);
+      await t.tap(open);
+      await settle(t);
+      expect(k('invoice-detail-actions'), findsOneWidget);
+    }
+
+    testWidgets('a receipt has no Edit that only refuses', (t) async {
+      await console(t, salesLogin, (_) async {
+        await openThe(t, 'Receipts');
+        expect(k('receipt-detail-edit'), findsNothing);
+      });
+    });
+
+    testWidgets('and Accounts corrects it as before', (t) async {
+      await console(t, accountsLogin, door: Workspace.finance, (_) async {
+        await openThe(t, 'Receipts');
+        expect(k('receipt-detail-edit'), findsOneWidget);
+      });
+    });
+
+    // The one way a seller's money reaches Accounts, by its name.
+    testWidgets('a seller submits a payment on his invoice', (t) async {
+      await console(
+        t,
+        salesLogin,
+        answers: const {
+          '/admin/transaction-status': _status,
+          '/admin/payments/submit': {'ok': true, 'id': 'PS-1'},
+        },
+        (server) async {
+          await openThe(t, 'Invoices');
+          await t.tap(k('invoice-transaction'));
+          await settle(t);
+          final submit = k('payment-submit');
+          expect(
+            find.descendant(
+              of: submit,
+              matching: find.text('Submit a payment'),
+            ),
+            findsOneWidget,
+          );
+          await t.tap(submit);
+          await settle(t);
+          expect(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Submit a payment'),
+            ),
+            findsOneWidget,
+          );
+          await t.enterText(k('payment-amount'), '150000');
+          await t.tap(k('payment-send'));
+          await settle(t);
+          final (_, asked) = server.sent.lastWhere(
+            (e) => e.$1.endsWith('/admin/payments/submit'),
+          );
+          expect(asked['amountPkr'], 150000);
+          expect(asked['invoice'], 'inv1');
+        },
+      );
+    });
+  });
+
+  // Daily ROE Management is Accounts' window. The rate itself still comes
+  // to every form: 77.5 is what the server says for today.
+  testWidgets('the rate inside a seller\'s invoice works as before', (t) async {
+    await console(
+      t,
+      salesLogin,
+      answers: const {
+        '/admin/fx/rate': {
+          'ok': true,
+          'fxRate': '77.5',
+          'rateSource': 'daily',
+          'rateDate': '2026-12-23',
+        },
+      },
+      (_) async {
+        await openSection(t, _page);
+        await t.tap(find.text('New Invoice'));
+        await settle(t);
+        await t.ensureVisible(k('invoice-currency'));
+        await t.tap(k('invoice-currency'));
+        await settle(t);
+        await t.tap(find.text('SAR').last);
+        await settle(t);
+        expect(t.widget<Text>(k('invoice-fx-note')).data, contains('77.5'));
+      },
+    );
+  });
+
+  // No rate stands for the day: only a login that may add one is sent to
+  // that window, the others are told whom to ask.
+  for (final (who, mayAdd, words) in [
+    (
+      'a seller',
+      false,
+      'Ask the accounts manager or the CEO to add it in Daily ROE '
+          'Management first.',
+    ),
+    ('one who may add it', true, 'Add it in Daily ROE Management first.'),
+  ]) {
+    testWidgets('a service rate in dollars without a daily rate: $who', (
+      t,
+    ) async {
+      await console(
+        t,
+        salesLogin,
+        answers: {
+          '/admin/service-rates': const {
+            'ok': true,
+            'rows': [
+              {
+                'id': 'R1',
+                'name': 'Imaginary Shuttle Baku',
+                'currency': 'USD',
+                'b2cAdult': 100,
+                'b2bAdult': 90,
+                'standing': 'Current',
+              },
+            ],
+          },
+          '/admin/fx/rate': {
+            'ok': true,
+            'missing': true,
+            'can': {'manage': mayAdd},
+          },
+        },
+        (_) async {
+          await openSection(t, _page);
+          await t.tap(find.text('New Invoice'));
+          await settle(t);
+          await t.ensureVisible(k('invoice-add-from-rates'));
+          await t.tap(k('invoice-add-from-rates'));
+          await settle(t);
+          await t.tap(k('rate-pick-R1').first);
+          await settle(t);
+          for (final box
+              in find
+                  .byWidgetPredicate(
+                    (w) => w is TextField && '${w.key}'.contains("'rate-qty-"),
+                  )
+                  .evaluate()
+                  .toList()) {
+            await t.enterText(find.byKey(box.widget.key!), '1');
+          }
+          await settle(t);
+          await t.tap(k('rate-qty-add'));
+          await settle(t);
+          expect(
+            find.text('There is no USD rate for today. $words'),
+            findsOneWidget,
+          );
+        },
+      );
+    });
+  }
+
+  group('Import & Posting', () {
+    const sheet = 'Import & Posting';
+
+    testWidgets('the Manager imports and allocates; Accounts posts', (t) async {
+      // The server itself would let him post: it says canPost.
+      final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);
+      await console(t, managerLogin, door: Workspace.admin, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, sheet);
+        for (final gone in [
+          'posting-post', 'posting-stuck-rows', //
+        ]) {
+          expect(k(gone), findsNothing, reason: gone);
+        }
+        expect(find.text('Accounts posts allocated rows.'), findsOneWidget);
+        for (final stays in [
+          'posting-template', 'posting-import', 'posting-agent', //
+          'posting-allocate', 'posting-reject',
+        ]) {
+          expect(k(stays), findsOneWidget, reason: stays);
+        }
+        expect(find.text('1 ready for Accounts'), findsOneWidget);
+        expect(find.textContaining('Next: post'), findsNothing);
+        await t.tap(k('posting-view-more'));
+        await settle(t);
+        expect(k('posting-full-post'), findsNothing);
+        expect(k('posting-full-costing'), findsNothing);
+        expect(k('posting-full-allocate'), findsOneWidget);
+      });
+    });
+
+    testWidgets('his Save keeps the account and posts nothing', (t) async {
+      final server = SheetServer(rows: [_sheetRow()]);
+      await console(t, managerLogin, door: Workspace.admin, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, sheet);
+        await t.tap(k('posting-view-r1'));
+        await settle(t);
+        await t.tap(k('posting-entry-edit'));
+        await settle(t);
+        t.widget<SearchPickerField>(k('posting-entry-agent')).onChanged!('AG7');
+        await settle(t);
+        final save = k('posting-entry-save');
+        expect(
+          find.descendant(of: save, matching: find.text('Save changes')),
+          findsOneWidget,
+        );
+        await t.tap(save);
+        await settle(t);
+        expect(server.asked, ['save r1', 'allocate r1 to AG7']);
+        expect(
+          find.text('Saved. Al Noor Travels is chosen; Accounts posts it.'),
+          findsOneWidget,
+        );
+      });
+    });
+
+    testWidgets('Accounts posts from the Posting Center as before', (t) async {
+      final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);
+      await console(t, accountsLogin, door: Workspace.finance, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, 'Posting Center');
+        await t.tap(k('posting-tab-bulk'));
+        await settle(t);
+        expect(k('posting-post'), findsOneWidget);
+        expect(k('posting-stuck-rows'), findsOneWidget);
+        expect(find.text('Next: post 1 ready'), findsOneWidget);
+      });
+    });
+  });
+}

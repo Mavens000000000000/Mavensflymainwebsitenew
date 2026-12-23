@@ -95,6 +95,9 @@ class _State extends ConsumerState<_ForeignPayment> {
   bool _busy = false;
   String? _error;
 
+  /// The last press never got its answer: the money may be posted.
+  bool _unanswered = false;
+
   /// Something is typed that closing would throw away. The rupees follow the
   /// amount, and the amount the rupees.
   bool get _typed =>
@@ -205,6 +208,7 @@ class _State extends ConsumerState<_ForeignPayment> {
     } on FxFailure catch (e) {
       setState(() {
         _error = e.message;
+        _unanswered = e.unanswered;
         if (e.message.contains('why the rate')) _reasonDemanded = true;
       });
     }
@@ -283,6 +287,7 @@ class _State extends ConsumerState<_ForeignPayment> {
       typed: () => _typed,
       busy: _busy,
       what: 'payment',
+      unanswered: _unanswered,
       child: AlertDialog(
       key: const ValueKey('fx-payment-dialog'),
       title: Text('Receive payment in $cur'),

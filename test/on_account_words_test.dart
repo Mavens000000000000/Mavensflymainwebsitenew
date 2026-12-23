@@ -206,7 +206,10 @@ void main() {
     testWidgets('the console\'s own mark is on no line of it: not on the '
         'screen, not in Excel, not on paper', (t) async {
       await open(t);
-      expect(find.textContaining('Payment on account — '), findsNWidgets(3));
+      // Money on account alone, twice; and the payment that was one for the
+      // invoice and the account together is one line (owner, 23 Dec 2026).
+      expect(find.textContaining('Payment on account — '), findsNWidgets(2));
+      expect(find.textContaining('Payment received — '), findsOneWidget);
       expect(find.textContaining('Advance on $kInv'), findsOneWidget);
       expect(find.textContaining('AUTO'), findsNothing);
       expect([
@@ -218,7 +221,11 @@ void main() {
       expect([
         for (final r in rows)
           if (r.join(' ').contains('Payment on account — ')) r,
-      ], hasLength(3));
+      ], hasLength(2));
+      expect([
+        for (final r in rows)
+          if (r.join(' ').contains('Payment received — ')) r[5],
+      ], ['80000']);
       expect([
         for (final r in rows)
           if (r.join(' ').contains('AUTO')) r,
@@ -226,7 +233,17 @@ void main() {
 
       final words = await paper(t);
       if (words != null) {
-        expect(words, contains('Payment on account — Gill Travel'));
+        // Each payment in one plain sentence, and where it went.
+        for (final said in [
+          'Rs 80,000 was received by Bank Transfer, reference HBL-9.',
+          '$kInv · 50,000',
+          'On account · 30,000',
+          'Rs 20,000 was received by Bank Transfer, reference HBL-9.',
+          'On account · 20,000',
+          'Rs 7,000 was received by Bank Transfer, reference HBL-1.',
+        ]) {
+          expect(words, contains(said));
+        }
         expect(words, isNot(contains('AUTO')));
       }
 
@@ -241,7 +258,8 @@ void main() {
       testWidgets('$where: money on account says On account under Invoice '
           'no., and its number stands under Payment ref', (t) async {
         await open(t, width: width);
-        expect(find.text('On account'), findsNWidgets(3));
+        expect(find.text('On account'), findsNWidgets(2));
+        expect(find.text('1 invoice + on account'), findsOneWidget);
         for (final number in [
           _mixed,
           _alone,
@@ -266,7 +284,6 @@ void main() {
       if (words == null) return markTestSkipped('pdftotext is not installed');
       final share = _documents().firstWhere((d) => d.relatedNumber == kInv);
       for (final number in [
-        share.number,
         _mixed,
         _alone,
         '$kInv-ADV',
@@ -274,6 +291,8 @@ void main() {
       ]) {
         expect(words, contains('Customer Receipt $number '), reason: number);
       }
+      // The invoice's part of the payment has no line and no number of its own.
+      expect(words, isNot(contains(share.number)));
     });
 
     test('a long number keeps to its own column, in smaller letters', () async {
@@ -506,6 +525,12 @@ void main() {
       await onBooks(t, laptop, () async {
         await post(t, '80000');
         expect(posted(t), startsWith('Payment received | Rs 80,000 |'));
+        // A payment's number is made from the second it is asked in, and what
+        // the same login sends under the same number is the same payment sent
+        // again. A fast machine comes here within that second.
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1010)),
+        );
         await press(t, key('posted-another'));
         expect(posted(t), '(no card)');
         await press(t, key('combined-account-p:AG1'));

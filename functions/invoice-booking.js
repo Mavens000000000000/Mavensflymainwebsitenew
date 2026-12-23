@@ -3,8 +3,16 @@
  * one puts it on the Booking CRM. One booking per invoice, found by its
  * `invoiceNumber`, so a booking made from a quotation and invoiced later
  * is never doubled. Written once; the desk owns it afterwards.
+ *
+ * Its hotel stays are the exception: they follow the invoice for as long
+ * as nobody has worked on them (functions/invoice-stays.js, owner, 21 Dec).
  */
 "use strict";
+
+const { isDeepStrictEqual } = require("util");
+const { count } = require("./read-meter");
+const { stayOfItem, kindOfLine, workedOn, planInvoiceStays, syncInvoiceStays,
+  rollUpDates } = require("./invoice-stays.js");
 
 const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
   visas: "visa", transport: "transport", tours: "tour" };
@@ -43,6 +51,15 @@ function bookingOf(inv, at) {
   const dept = text(inv.dept, 30);
   const by = text(inv.createdBy, 120);
   const items = Array.isArray(inv.items) ? inv.items : [];
+  // A price by age continues the stay of the line before it.
+  let prev = null;
+  const lines = items.map((it, i) => {
+    const stay = stayOfItem(it, prev);
+    const line = { it, i, hotel: !!stay && !stay.weak,
+      kind: kindOfLine(it, prev, kindOfItem(it, dept)) };
+    if (stay && !stay.bare) prev = stay;
+    return line;
+  });
   return {
     number: bookingNumberOf(number),
     stage: "confirmed",
@@ -55,9 +72,10 @@ function bookingOf(inv, at) {
     invoiceNumber: number,
     partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
     agentId: text(inv.agentId, 80),
-    components: items.slice(0, 40).map((it, i) => ({
+    // The first forty lines, and after them every further hotel stay.
+    components: lines.filter((l) => l.i < 40 || l.hotel).map(({ it, i, kind }) => ({
       id: `inv${i + 1}`,
-      kind: kindOfItem(it, dept),
+      kind,
       status: "draft",
       supplierId: "", supplierName: "",
       // eslint-disable-next-line global-require
@@ -78,34 +96,13 @@ function bookingOf(inv, at) {
   };
 }
 
-/** Puts the invoice on the Booking CRM unless it is there already. */
-async function ensureInvoiceBooking(db, id, now = new Date()) {
-  const snap = await db.collection("invoices").doc(String(id || "x")).get();
-  if (!snap.exists) return { created: false };
-  const inv = snap.data() || {};
-  const booking = bookingOf(inv, now.toISOString());
-  if (!booking) return { created: false };
-  const col = db.collection("confirmedBookings");
-  // Raised FROM a booking: that booking is the record; none is made.
-  const from = text(inv.bookingNumber, 60);
-  if (from && (await col.doc(from).get()).exists) {
-    return { created: false, number: from };
-  }
-  const linked = await col.where("invoiceNumber", "==",
-    booking.invoiceNumber).limit(1).get();
-  if (!linked.empty) return { created: false, number: linked.docs[0].id };
-  try {
-    await col.doc(booking.number).create(booking);
-  } catch (e) {
-    if (e && (e.code === 6 || /ALREADY_EXISTS/.test(String(e)))) {
-      return { created: false, number: booking.number };
-    }
-    throw e;
-  }
-  await col.doc(booking.number).collection("timeline").add({
-    what: "Booking created", detail: `From invoice ${booking.invoiceNumber}`,
-    by: booking.createdBy, at: now.toISOString() });
-  return { created: true, number: booking.number };
+/**
+ * Puts the invoice on the Booking CRM unless it is there already, and its
+ * hotel stays on that booking. [by]: who saved it, for the history.
+ */
+async function ensureInvoiceBooking(db, id, now = new Date(), by = "") {
+  const r = await syncInvoiceStays(db, { id: String(id || "x"), now, by });
+  return { created: r.created, ...(r.number ? { number: r.number } : {}) };
 }
 
 const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(text(v, 10)) ? text(v, 10) : "");
@@ -143,25 +140,39 @@ function travelComponents(inv) {
   ];
 }
 
+/** Why the travel details of an invoice were not put on a booking. */
+const REFUSED = {
+  "two live invoices share this number": (inv) =>
+    `Two invoices have the number ${text(inv.number, 60)}. Tell Accounts: ` +
+    "one of the two must be cancelled.",
+  "its booking is billed on another live invoice": (inv) =>
+    `Booking ${text(inv.bookingNumber, 60)} is already billed on another ` +
+    "invoice. Tell Accounts: one of the two must be cancelled.",
+};
+
 /**
  * Puts the invoice's travel details on its booking (made if missing).
- * Only the services that came from the invoice are replaced; what the
- * desk added to one since (status, supplier, cost) is kept.
+ * Its hotels are stays and go with the stays of its lines, each with its
+ * own id for ever (invoice-stays.js). Its transfers and flights are
+ * replaced here; what the desk added to one since (status, supplier,
+ * cost) is kept.
  */
-async function syncInvoiceTravel(db, id, now = new Date()) {
-  const made = await ensureInvoiceBooking(db, id, now);
-  if (!made.number) return { ok: false, error: "This invoice has no booking." };
+async function syncInvoiceTravel(db, id, now = new Date(), by = "") {
+  const made = await syncInvoiceStays(db, { id: String(id || "x"), now, by });
   const inv = (await db.collection("invoices").doc(String(id)).get()).data() || {};
-  const want = travelComponents(inv);
+  if (REFUSED[made.note]) return { ok: false, error: REFUSED[made.note](inv) };
+  if (!made.number) return { ok: false, error: "This invoice has no booking." };
+  const all = travelComponents(inv);
+  // The booking form rewrites a service whole, so they are known by their
+  // id alone.
+  const mine = (c) => /^trv[TF]\d+$/.test(String((c || {}).id || ""));
+  const want = all.filter(mine);
   const ref = db.collection("confirmedBookings").doc(made.number);
-  let changed = false;
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
-    const have = (snap.data() || {}).components || [];
-    // The booking form rewrites a service whole, so they are known by
-    // their id alone.
-    const mine = (c) => /^trv[HTF]\d+$/.test(String((c || {}).id || ""));
+    const booking = snap.data() || {};
+    const have = booking.components || [];
     const old = new Map(have.filter(mine).map((c) => [c.id, c]));
     const next = [
       ...have.filter((c) => !mine(c)),
@@ -177,50 +188,140 @@ async function syncInvoiceTravel(db, id, now = new Date()) {
         return merged;
       }),
     ];
-    changed = JSON.stringify(next) !== JSON.stringify(have);
-    if (changed) {
-      tx.update(ref, { components: next, updatedAt: now.toISOString() });
-    }
-  });
-  if (changed) {
-    await ref.collection("timeline").add({
+    // Compared service by service: the database gives the keys of a map
+    // back in an order of its own.
+    const same = next.length === have.length && next.every((c) =>
+      have.some((h) => (h || {}).id === (c || {}).id && isDeepStrictEqual(h, c)));
+    if (same) return;
+    tx.update(ref, { components: next, updatedAt: now.toISOString(),
+      ...rollUpDates({ ...booking, components: next }, now.getTime()) });
+    const n = (kind, word) => {
+      const k = want.filter((c) => c.kind === kind).length;
+      return `${k} ${word}${k === 1 ? "" : "s"}`;
+    };
+    tx.set(ref.collection("timeline").doc(), {
       what: "Travel details updated",
-      detail: `From invoice ${text(inv.number, 60)}: ${want.length} service(s)`,
-      by: text(inv.createdBy, 120), at: now.toISOString() });
-  }
-  return { ok: true, number: made.number, services: want.length };
+      detail: `From invoice ${text(inv.number, 60)}: ` +
+        `${n("transport", "transfer")}, ${n("flight", "flight")}`,
+      by: by || text(inv.createdBy, 120), at: now.toISOString() });
+  });
+  return { ok: true, number: made.number, services: all.length };
 }
 
-/** Every recent invoice that has no booking yet gets one. */
-async function runInvoiceBookingSweep(db, { limit = 500, log } = {}) {
-  const invoices = await db.collection("invoices")
-    .orderBy("createdAt", "desc").limit(limit).get();
-  // A booking made from an invoice that a staff-made booking also
-  // names is a second copy of one sale: the untouched copy goes.
-  const copies = await db.collection("confirmedBookings")
-    .where("fromInvoice", "==", true).get();
-  for (const c of copies.docs) {
-    const b = c.data() || {};
-    // eslint-disable-next-line no-await-in-loop
-    const same = await db.collection("confirmedBookings")
-      .where("invoiceNumber", "==", String(b.invoiceNumber || "")).get();
-    const real = same.docs.find((d) => d.id !== c.id &&
-      (d.data() || {}).fromInvoice !== true);
-    const untouched = String(b.updatedAt || "") === String(b.createdAt || "");
-    if (real && untouched) {
-      // eslint-disable-next-line no-await-in-loop
-      await c.ref.delete();
-      if (log) log.info("duplicate invoice booking removed", { id: c.id,
-        kept: real.id });
+const HOUR = 3600000;
+const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+/** Who the history names when nobody pressed anything. */
+const BY = "automatic check";
+/** What the check below remembers of a database until the process stops. */
+const memory = new WeakMap();
+const linked = (doc) => !!doc && isMap(doc.data().invoiceStays);
+
+/**
+ * Whether nobody has saved an invoice's own copy or worked on a service of
+ * it. A check-in mark moves no `updatedAt`, so the services are looked at
+ * as well; the program's own cancel of a stay is nobody's work.
+ */
+const untouched = (b) => text(b.updatedAt, 40) === text(b.createdAt, 40) &&
+  !(Array.isArray(b.components) ? b.components : []).filter(isMap).some((c) => {
+    const link = (isMap(b.invoiceStays) ? b.invoiceStays : {})[c.id] || {};
+    return workedOn(b, link.by === "sync" ? { ...c, status: link.prev } : c, link);
+  });
+
+/**
+ * Every recent invoice that has no booking yet gets one, and a booking this
+ * build has linked is brought in step when a save's own call was missed.
+ *
+ * The newest [limit] invoices are read with their bookings once after a
+ * start and once a day (Pakistan). Between, only the invoices made since
+ * the run before, an hour of overlap included. Bookings from before this
+ * build (no `invoiceStays`) are left to their next save or to the CEO's
+ * one-time repair (stay-repair.js).
+ *
+ * Before, every run read all of them, one by one: 2,502 reads at 500
+ * invoices, 48 times a day.
+ */
+async function runInvoiceBookingSweep(db, { limit = 500, log, now = new Date() } = {}) {
+  const today = new Date(now.getTime() + 5 * HOUR).toISOString().slice(0, 10);
+  const last = memory.get(db);
+  const full = !last || last.today !== today;
+  let recent = db.collection("invoices");
+  if (!full) recent = recent.where("createdAt", ">", last.since);
+  const snap = count("cron:invoice-bookings",
+    await recent.orderBy("createdAt", "desc").limit(limit).get());
+  const rows = snap.docs.map((d) => ({ id: d.id, inv: d.data() || {} }))
+    .filter((r) => (r.inv.kind || "invoice") === "invoice" &&
+      /^MF-INV-/.test(text(r.inv.number, 60)));
+  const live = (r) => r.inv.status !== "cancelled";
+  // Two live invoices with one number: a machine does not choose.
+  const times = new Map();
+  for (const r of rows.filter(live)) {
+    times.set(r.inv.number, (times.get(r.inv.number) || 0) + 1);
+  }
+
+  /* eslint-disable no-await-in-loop */
+  const on = new Map();
+  if (full) {
+    const numbers = [...new Set(rows.map((r) => r.inv.number))];
+    for (let i = 0; i < numbers.length; i += 30) {
+      const s = count("cron:invoice-bookings", await db.collection("confirmedBookings")
+        .where("invoiceNumber", "in", numbers.slice(i, i + 30)).get());
+      for (const d of s.docs) {
+        const n = d.data().invoiceNumber;
+        on.set(n, [...(on.get(n) || []), d]);
+      }
     }
   }
-  let made = 0;
-  for (const d of invoices.docs) {
-    // eslint-disable-next-line no-await-in-loop
-    if ((await ensureInvoiceBooking(db, d.id)).created) made += 1;
+  const done = full ? new Set() : last.done;
+  let made = 0; let caught = 0;
+  const check = async (r) => {
+    const mine = on.get(r.inv.number) || [];
+    const staff = mine.find((d) => d.data().fromInvoice !== true);
+    const copy = mine.find((d) => d.data().fromInvoice === true);
+    const sync = () => syncInvoiceStays(db, { id: r.id, by: BY, now });
+    const booking = staff || copy;
+    if (!booking) {
+      if (live(r) && (await sync()).created) made += 1;
+      return;
+    }
+    const b = booking.data();
+    const behind = () => linked(booking) && !["cancelled", "completed"].includes(b.stage) &&
+      planInvoiceStays({ booking: b, invoice: r.inv, number: r.inv.number,
+        doc: r.id, mode: live(r) ? "live" : "cancelled" }).changed;
+    // A booking of the staff that names the invoice of a copy is the same
+    // sale: the copy's stays go to it first.
+    let at = booking.id;
+    if ((staff && linked(copy) && !linked(staff)) || behind()) {
+      const s = await sync();
+      at = s.number;
+      if (s.changed) caught += 1;
+    }
+    // Then the copy goes, unless somebody has worked on it since.
+    if (!staff || !copy || at !== staff.id || !untouched(copy.data())) return;
+    const gone = await db.runTransaction(async (tx) => {
+      const s = await tx.get(copy.ref);
+      if (!s.exists || !untouched(s.data())) return false;
+      tx.delete(copy.ref);
+      return true;
+    });
+    if (gone && log) log.info("duplicate invoice booking removed", { id: copy.id, kept: staff.id });
+  };
+  for (const r of rows) {
+    if (done.has(r.id) || times.get(r.inv.number) > 1) continue;
+    try {
+      await check(r);
+    } catch (e) {
+      // The allowance is used up: nothing is remembered, the next run starts anew.
+      if (/RESOURCE_EXHAUSTED|Quota exceeded/.test(String(e))) throw e;
+      // One invoice that fails must not stop the others, and must not make
+      // every run read all of them again.
+      if (log) log.error("invoice not checked", { id: r.id, error: String(e).slice(0, 300) });
+    }
+    done.add(r.id);
   }
-  if (log && made) log.info("invoice booking sweep", { made });
-  return { ok: true, made };
+  /* eslint-enable no-await-in-loop */
+  memory.set(db, { today, since: new Date(now.getTime() - HOUR).toISOString(), done });
+  if (log && (made || caught)) log.info("invoice booking sweep", { made, caught });
+  return { ok: true, made, caught };
 }
 
 module.exports = { bookingOf, bookingNumberOf, ensureInvoiceBooking,

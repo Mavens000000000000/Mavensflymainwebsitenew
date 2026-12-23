@@ -1134,15 +1134,22 @@ String failureText(Object e, {String? denied}) {
   final raw = e.toString();
   if (raw.contains('permission-denied')) return denied ?? deniedWords;
   if (e is StateError) return e.message;
-  if (e is TimeoutException ||
-      raw.contains('unavailable') ||
-      raw.contains('deadline-exceeded') ||
-      raw.contains('SocketException') ||
-      raw.contains('Failed host lookup')) {
+  if (connectionFailed(e)) {
     return 'The connection failed. Check the connection, then look whether '
         'the change went through before trying again.';
   }
   return raw;
+}
+
+/// Whether there was no answer: what was sent may have landed all the same.
+bool connectionFailed(Object e) {
+  final raw = e.toString();
+  return e is TimeoutException ||
+      e is! StateError &&
+          (raw.contains('unavailable') ||
+              raw.contains('deadline-exceeded') ||
+              raw.contains('SocketException') ||
+              raw.contains('Failed host lookup'));
 }
 
 /// How long a failure stays on the screen: a refusal says what to do next,
@@ -1259,6 +1266,108 @@ class InfoHint extends StatelessWidget {
         child: Icon(Icons.info_outline,
             size: 15, color: cc.textTertiary),
       ),
+    );
+  }
+}
+
+/// A sentence that has to be read before the rows of a window: what stands
+/// below is not all of it. Nothing at all when [text] is empty.
+class ReadFirst extends StatelessWidget {
+  const ReadFirst(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => text.isEmpty
+      ? const SizedBox.shrink()
+      : Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: AppSpace.smd),
+          padding: const EdgeInsets.all(AppSpace.smd),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Text(text, style: AppType.bodySmall(color: cc.textPrimary)),
+        );
+}
+
+/// A sum of money on one line, at the right of the place it has. Where
+/// large letters make it too long it is drawn smaller: cut off, "PKR
+/// 20,041,9" is a wrong figure.
+class WholeFigure extends StatelessWidget {
+  const WholeFigure(this.figure,
+      {super.key, this.style, this.alignment = Alignment.centerRight});
+
+  final String figure;
+  final TextStyle? style;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: alignment,
+        heightFactor: 1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(figure, softWrap: false, style: style),
+        ),
+      );
+}
+
+/// [window] as it is; on a low window (a small phone, a phone held
+/// sideways, large letters) all of it in one scroll, the buttons with the
+/// content. Held at the bottom, the buttons and totals of a window that has
+/// many left the content no height at all: nobody could reach it.
+Widget inOneScrollWhenLow(BuildContext context, AlertDialog window) {
+  final size = MediaQuery.sizeOf(context);
+  final height = size.height / MediaQuery.textScalerOf(context).scale(1);
+  if (height >= (size.width < 600 ? 700 : 480)) return window;
+  return AlertDialog(
+    key: window.key,
+    scrollable: true,
+    title: window.title,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?window.content,
+        const SizedBox(height: AppSpace.sm),
+        OverflowBar(
+          alignment: MainAxisAlignment.end,
+          overflowAlignment: OverflowBarAlignment.end,
+          children: window.actions ?? const [],
+        ),
+      ],
+    ),
+  );
+}
+
+/// An invoice line in a window: its title, and beside it what it comes to.
+/// On a phone the sum stands under the title: side by side the title was
+/// left a strip of 60 px, a few letters to the line.
+class LineItemHeading extends StatelessWidget {
+  const LineItemHeading(this.title, this.sum, {super.key});
+
+  final String title;
+  final String sum;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final heading = Text(title,
+        style: AppType.bodySmall().copyWith(
+            color: cc.textPrimary, fontWeight: FontWeight.w700));
+    final figures = AppType.bodySmall()
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [heading, SelectableText(sum, style: figures)])
+          : Row(children: [
+              Expanded(child: heading),
+              Text(sum, softWrap: false, style: figures),
+            ]),
     );
   }
 }

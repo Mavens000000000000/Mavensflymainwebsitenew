@@ -1,6 +1,7 @@
 // What the card after a posting says, worked out from the books: money in
 // another currency, a part that was voided meanwhile, what waits, a customer
-// whose name was only typed, an invoice the ledger refused. Made-up names only.
+// whose name was only typed or whose invoice stands on another account, an
+// invoice the ledger refused. Made-up names only.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -32,10 +33,12 @@ InvoiceDoc _receipt({
   String fxRate = '',
   num totalFx = 0,
   String rateSource = '',
+  String customer = 'Al Noor Travels',
+  bool onAccount = false,
 }) => InvoiceDoc(
   number: number,
   kind: 'receipt',
-  customerName: 'Al Noor Travels',
+  customerName: customer,
   phone: '',
   dept: 'hotels',
   items: [InvoiceItem(title: 'Payment', unitPkr: pkr)],
@@ -43,7 +46,8 @@ InvoiceDoc _receipt({
   status: 'paid',
   paidAt: _day,
   paymentMethod: 'Bank Transfer',
-  relatedNumber: 'MF-INV-20261201-0003',
+  relatedNumber: onAccount ? null : 'MF-INV-20261201-0003',
+  onAccount: onAccount,
   currency: currency,
   fxRate: fxRate,
   totalFx: totalFx,
@@ -100,6 +104,79 @@ void main() {
     expect(v.waits, isEmpty);
     // One invoice stands in the sentence: no list of one.
     expect(v.partsTitle, isEmpty);
+  });
+
+  test('riyals over three invoices: the amount that came in, not the sum of '
+      'three rounded shares', () {
+    final v = postedView(
+      postedPayment(
+        [
+          for (final (i, (pkr, sar)) in const [
+            (12700, 167.11),
+            (12700, 167.11),
+            (12600, 165.79),
+          ].indexed)
+            _receipt(
+              number: 'MF-RCP-2026120$i-0003-F1',
+              pkr: pkr,
+              currency: 'SAR',
+              fxRate: '76',
+              totalFx: sar,
+            ),
+        ],
+        number: 'MF-CRV-261223-10150037',
+        by: 'accounts@example.test',
+        approved: true,
+        accountId: kBankId,
+        from: (id: 'AG1', name: 'Al Noor Travels'),
+      ),
+      accounts: _accounts,
+      parties: _parties,
+    );
+    expect(v.amount, 'SAR 500');
+    expect(
+      v.sentence,
+      '= Rs 38,000 at 76, received into Bank Account and shared over 3 '
+      'invoices',
+    );
+  });
+
+  test('his invoice stands on the account of an agent whose phone he has: who '
+      'paid, and whose account it is', () {
+    final v = postedView(
+      postedPayment(
+        [
+          _receipt(pkr: 50000, customer: 'Ahmed Test'),
+          _receipt(
+            number: 'MF-CRV-261223-10150037',
+            pkr: 30000,
+            customer: 'Ahmed Test',
+            onAccount: true,
+          ),
+        ],
+        number: 'MF-CRV-261223-10150037',
+        by: 'accounts@example.test',
+        approved: true,
+        accountId: kBankId,
+        from: (id: 'AG1', name: 'Al Noor Travels'),
+      ),
+      accounts: _accounts,
+      parties: _parties,
+    );
+    expect(
+      v.sentence,
+      'received into Bank Account: Rs 50,000 on 1 invoice and Rs 30,000 on '
+      'account of Al Noor Travels',
+    );
+    expect(_fact(v, 'From'), 'Ahmed Test');
+    expect(_fact(v, 'Account'), 'Al Noor Travels · AG-0001');
+    expect(
+      [for (final p in v.parts) (p.label, p.amount)],
+      [
+        ('MF-INV-20261201-0003', 'Rs 50,000'),
+        ('On account of Al Noor Travels', 'Rs 30,000'),
+      ],
+    );
   });
 
   test('a customer whose name was only typed is named all the same', () {

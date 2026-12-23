@@ -19,9 +19,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_quick_add.dart';
+
+import 'support/contrast.dart';
 
 const _me = StaffMember(
   email: 'sales@mavensflytravel.com',
@@ -90,6 +93,23 @@ void main() {
     // And the air ticket's own fields, because it opens on a service.
     expect(find.text('Airline *'), findsOneWidget);
   });
+
+  for (final night in [false, true]) {
+    testWidgets('the chosen service is read on its chip'
+        '${night ? ' at night' : ''}', (t) async {
+      consoleBrightness.value = night;
+      addTearDown(() => consoleBrightness.value = false);
+      await open(t);
+      final chosen = find.descendant(
+          of: find.byWidgetPredicate((w) =>
+              w is Semantics &&
+              w.properties.selected == true &&
+              w.properties.label != null),
+          matching: find.byType(Text));
+      expect(chosen, findsOneWidget);
+      expect(contrastOf(t, chosen), greaterThanOrEqualTo(4.5));
+    });
+  }
 
   testWidgets('it never asks the desk what the booking cost', (t) async {
     await open(t);

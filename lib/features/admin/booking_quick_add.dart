@@ -917,7 +917,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
               Text(
                 label,
                 style: AppType.bodySmall(
-                  color: selected ? Colors.white : cc.textSecondary,
+                  color: selected ? cc.onAccent : cc.textSecondary,
                 ).copyWith(
                   fontSize: 13,
                   fontWeight:

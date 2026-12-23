@@ -27,9 +27,11 @@ import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart' show fxRateText;
-import '../../data/invoice_payment.dart' show referenceInNotes;
+import '../../data/invoice_payment.dart'
+    show amountInCurrency, referenceInNotes;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/payment_rows.dart' show LedgerRow;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_finance.dart'
     show editVoucherEntry, printVoucherEntry, showVoucherDetail;
@@ -37,6 +39,7 @@ import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart'
     show combinedReceiptDoc, showCombinedReceipt;
+import 'payment_entry.dart' show printPaymentEntry, showPaymentEntry;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart' show rs;
 import 'widgets/console_components.dart' show StatusChip;
@@ -431,14 +434,14 @@ PostedView postedView(
   }
 
   final r = rows.first;
-  final total = money2(
-    (live.isEmpty ? rows : live).fold<num>(0, (s, t) => s + t.amountPkr),
-  );
-  final fx = r.isForeign
-      ? money2(
-          (live.isEmpty ? rows : live).fold<num>(0, (s, t) => s + t.amountFx),
-        )
-      : 0;
+  final counts = live.isEmpty ? rows : live;
+  final total = money2(counts.fold<num>(0, (s, t) => s + t.amountPkr));
+  final fx = !r.isForeign
+      ? 0
+      // Each share of a payment is rounded by itself; what came in is not.
+      : e.kind == PostedKind.receipt && counts.length > 1 && r.fxRate > 0
+      ? amountInCurrency(total, r.fxRate)
+      : money2(counts.fold<num>(0, (s, t) => s + t.amountFx));
   final receipts = [for (final d in e.receipts) paper(d)];
   final first = receipts.firstOrNull;
   // A customer whose name was only typed on the invoice has no account yet
@@ -447,6 +450,12 @@ PostedView postedView(
   final known = person(r.partyId);
   final party = known.isEmpty ? typed : known;
   final name = parties[r.partyId]?.name ?? e.names[r.partyId] ?? typed;
+  // His invoice may stand on another account: an agent's, whose phone he has.
+  final another =
+      typed.isNotEmpty &&
+      name.isNotEmpty &&
+      Party.normaliseName(typed) != Party.normaliseName(name);
+  final onAccountOf = 'On account${another ? ' of $name' : ''}';
   final by = first?.paymentMethod ?? _partOf(r.description, 'via ');
   final reference = first == null
       ? _partOf(r.description, 'Ref: ')
@@ -457,7 +466,7 @@ PostedView postedView(
     if (e.kind == PostedKind.receipt && receipts.isNotEmpty)
       for (final (i, d) in receipts.indexed)
         (
-          label: d.moneyOnAccount ? 'On account' : d.relatedNumber ?? d.number,
+          label: d.moneyOnAccount ? onAccountOf : d.relatedNumber ?? d.number,
           amount: rs(i < rows.length ? rows[i].amountPkr : d.paidPkr),
           voided: i < rows.length && rows[i].voided,
           row: rows.elementAtOrNull(i),
@@ -489,7 +498,7 @@ PostedView postedView(
   String over(String one, String many) {
     final onIt = [
       for (final p in parts)
-        if (p.label != 'On account') p,
+        if (p.label != onAccountOf) p,
     ];
     return onIt.isEmpty
         ? ''
@@ -515,9 +524,10 @@ PostedView postedView(
               ? ' and kept on account of $name'
               : ': ${rs(money2(total - onAccount))} on '
                     '${over('invoice', 'invoices')} and ${rs(onAccount)} '
-                    'on account'}',
+                    'on account${another ? ' of $name' : ''}'}',
       [
-        ('From', party),
+        ('From', another ? typed : party),
+        if (another) ('Account', party),
         ('Into', account(r.debitAccountId)),
         ('By', by),
         ('Reference', reference),
@@ -1117,6 +1127,19 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     );
   }
 
+  /// The ledger's entries of a payment of several parts: those that stand, or
+  /// all of them when none does.
+  Future<List<FinTxn>> _whole(PostedView v) async {
+    final standing = [
+      for (final p in v.parts)
+        if (!p.voided) p,
+    ];
+    return [
+      for (final p in standing.isEmpty ? v.parts : standing)
+        if (p.row case final row?) ?await _found(row),
+    ];
+  }
+
   Future<void> _open(FinTxn row) async {
     final t = await _found(row);
     if (!mounted) return;
@@ -1140,12 +1163,14 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
       }
       return showInvoiceWindow(context, d.id);
     }
-    if (v.parts.length > 1) {
-      final part = await _which('Open which part?', v.parts);
-      if (part?.row case final row? when mounted) await _open(row);
-      return;
+    if (v.parts.length < 2) return _open(e.rows.first);
+    final parts = await _whole(v);
+    if (!mounted) return;
+    if (parts.isEmpty) {
+      return _say('Could not open ${e.number} from here. Find it in Vouchers.');
     }
-    await _open(e.rows.first);
+    if (parts.length < 2) return showVoucherDetail(context, parts.single);
+    showPaymentEntry(context, ref, LedgerRow(parts));
   }
 
   Future<void> _edit(PostedEntry e, PostedView v) async {
@@ -1181,14 +1206,15 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     await editVoucherEntry(context, ref, t);
   }
 
+  /// One voucher for the whole of it, over however many bills.
   Future<void> _printVoucher(PostedEntry e, PostedView v) async {
-    final part = v.parts.length > 1
-        ? await _which('Print which part?', v.parts)
-        : v.parts.firstOrNull;
-    if (!mounted || (v.parts.length > 1 && part == null)) return;
-    final t = await _found(part?.row ?? e.rows.first);
-    if (t == null || !mounted) return;
-    printVoucherEntry(context, ref, t);
+    final rows = v.parts.length > 1
+        ? await _whole(v)
+        : [?await _found(v.parts.firstOrNull?.row ?? e.rows.first)];
+    if (rows.isEmpty || !mounted) return;
+    rows.length > 1
+        ? printPaymentEntry(ref, LedgerRow(rows))
+        : printVoucherEntry(context, ref, rows.single);
   }
 
   @override
@@ -1236,7 +1262,7 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final mayEdit = e.invoice != null
         ? canEditInvoices(me)
         : v.receipts.isNotEmpty
-        ? canEditInvoices(me) && mayPostReceipts(me)
+        ? mayPostReceipts(me)
         : canEditStatementEntries(
             isCeo: me?.department == Department.superAdmin,
             worksAccounts: me?.worksAccounts ?? false,

@@ -284,6 +284,7 @@ void main() {
             words(t, 'combined-allocated'),
             'On invoices Rs 60,000 · On account Rs 0',
           );
+          expect(find.textContaining('Shared oldest invoice'), findsOneWidget);
           expect(
             find.text('Still owed after this: Rs 290,000'),
             findsOneWidget,
@@ -300,6 +301,10 @@ void main() {
             [false, false],
           );
           expect(find.text('Keep all on account'), findsNothing);
+          // Nothing is shared, so nothing says that it is, and no button
+          // shares it "again".
+          expect(find.textContaining('Shared oldest invoice'), findsNothing);
+          expect(find.text('Share again'), findsNothing);
           expect(
             find.text('Still owed after this: Rs 350,000'),
             findsOneWidget,
@@ -335,9 +340,9 @@ void main() {
           await post(t);
           expect(
             error(t),
-            'Rs 50,000 is posted on $kInv. Rs 30,000 on account is not '
-            'posted: the connection failed. Press Post payment again to post '
-            'only what is not posted yet.',
+            'Rs 50,000 is posted on $kInv. The connection failed, so it is '
+            'not known whether the other Rs 30,000 on account was posted. '
+            'Press Post payment again; what is posted is not posted twice.',
           );
           expect(
             find.text('Gill Travel  ·  1 of 2 parts posted'),
@@ -349,7 +354,7 @@ void main() {
           );
           expect(
             wordsOf(t, key('combined-share-on-account')),
-            'On account (advance) | Not posted yet | Rs 30,000',
+            'On account (advance) | No answer yet | Rs 30,000',
           );
           expect(key('combined-amount'), findsNothing);
           expect(bank(), 50000);
@@ -359,8 +364,9 @@ void main() {
           expect(
             find.text(
               'Rs 50,000 is posted on $kInv (receipt ${group()}) and stays '
-              'there. Rs 30,000 on account is not posted yet: record only '
-              'that Rs 30,000 later, not the whole Rs 80,000.',
+              'there. It is not known whether Rs 30,000 on account was '
+              'posted: the connection failed. Look on the account first, and '
+              'record it later only when it is not there.',
             ),
             findsOneWidget,
           );
@@ -770,7 +776,22 @@ void main() {
       expect(onAccount(t), 'Rs 38,000');
       await t.enterText(key('combined-reference'), 'HBL-22');
       await settle(t);
-      await post(t);
+      // The riyals and their rate are asked about, and told: 67 for 76 is
+      // seen nowhere else before it is in the books.
+      await press(t, key('combined-post'));
+      expect(
+        wordsOf(t, find.byType(AlertDialog).last),
+        contains('Rs 38,000 (SAR 500 at 76) from Gill Travel'),
+      );
+      await press(t, key('combined-confirm'));
+      await settle(t, 20);
+      expect(
+        posted(t),
+        startsWith(
+          'Payment received | SAR 500 | = Rs 38,000 at 76, received into '
+          'Bank Account and kept on account of Gill Travel | ',
+        ),
+      );
       final entry = txns().single;
       expect(
         (entry.amountPkr, entry.currency, entry.amountFx, entry.fxRate),
@@ -778,6 +799,38 @@ void main() {
       );
       expect(papers().single.totalFx, 500);
     });
+  });
+
+  testWidgets('twelve open invoices: that all of it can stay is offered above '
+      'them, not only below the last one', (t) async {
+    await onBooks(
+      t,
+      phone,
+      prepare: () async {
+        for (var i = 1; i <= 12; i++) {
+          final n = i.toString().padLeft(4, '0');
+          await secondInvoice(number: 'MF-INV-261220-$n', unitPkr: 10000);
+        }
+      },
+      () async {
+        await open(t);
+        await type(t, '60000');
+        final top = key('combined-keep-on-account-top');
+        expect(top, findsOneWidget);
+        expect(
+          t.getRect(top).top,
+          lessThan(t.getRect(find.byType(Checkbox).first).top),
+        );
+        await press(t, top);
+        expect(onAccount(t), 'Rs 60,000');
+        // Both places offer the way back.
+        await press(t, top);
+        expect(onAccount(t), 'Rs 0');
+        await press(t, top);
+        await post(t);
+        expect(onAccountEntries(), [(60000, 'AG1')]);
+      },
+    );
   });
 
   testWidgets('it reads at large text on the smallest phone', (t) async {
