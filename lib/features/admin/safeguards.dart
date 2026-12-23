@@ -527,6 +527,26 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
 Future<void> showApprovals(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const _ApprovalsDialog());
 
+/// Whether [approval], as the server lists it for this login, still calls
+/// for something: an answer from it, or its own request that waits or was
+/// approved and is not applied yet. The server keeps what is applied or
+/// rejected in the list; the bell has said so.
+bool approvalWaits(Map<String, dynamic> approval) =>
+    approval['canDecide'] == true ||
+    (approval['mine'] == true &&
+        const ['pending', 'approved'].contains(approval['status']));
+
+/// Whether any approval waits for this login. Outside Accounts the button
+/// Approvals stands above the invoices only then. Not known, or no answer
+/// from the server: no button; the bell still opens the window.
+final approvalsWaitingProvider = FutureProvider.autoDispose<bool>((ref) async {
+  try {
+    return (await fetchApprovals()).any(approvalWaits);
+  } catch (_) {
+    return false;
+  }
+});
+
 class _ApprovalsDialog extends ConsumerStatefulWidget {
   const _ApprovalsDialog();
   @override
@@ -559,6 +579,7 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
         _busy = false;
         _list = fetchApprovals();
       });
+      ref.invalidate(approvalsWaitingProvider);
     }
   }
 
@@ -646,6 +667,9 @@ Future<bool> queueIfOverLimit(BuildContext context,
         summary: summary,
         payload: payload);
     if (context.mounted) {
+      // The button Approvals comes up behind the form, for whoever asked.
+      ProviderScope.containerOf(context, listen: false)
+          .invalidate(approvalsWaitingProvider);
       _say(context, '$summary is over the limit of '
           '${formatPkr(books.approvalLimitPkr)}, so it was sent to the CEO '
           'and the manager for approval. Nothing was changed yet. Open '

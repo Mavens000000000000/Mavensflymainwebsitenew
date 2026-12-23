@@ -158,6 +158,7 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
               preset: info.key == 'receivables'
                   ? DatePreset.all
                   : DatePreset.thisMonth,
+              canOpenSection: widget.canOpenSection,
               onOpenSection: (l) {
                 if (widget.canOpenSection(l)) widget.onOpenSection(l);
               })
