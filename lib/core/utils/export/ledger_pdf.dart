@@ -24,9 +24,13 @@ class LedgerPdfLine {
     required this.credit,
     required this.balance,
     required this.status,
+    this.tags = const [],
   });
   final DateTime date;
   final String type, ref, account, party, description, status;
+
+  /// The invoices a payment went on, each with its part of the money.
+  final List<String> tags;
   final num debit, credit;
 
   /// Running balance; null when several accounts are printed together.
@@ -166,6 +170,38 @@ Future<Uint8List> buildLedgerPdfBytes({
                 fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
       );
 
+  // A number stands in one piece, in smaller letters where it is long.
+  pw.Widget whole(String s) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        child: pw.FittedBox(
+          fit: pw.BoxFit.scaleDown,
+          alignment: pw.Alignment.centerLeft,
+          child: pw.Text(s,
+              softWrap: false,
+              style: const pw.TextStyle(fontSize: 7.5, color: mfInk)),
+        ),
+      );
+
+  // The invoices of a payment, as small boxes under its words. A few to a row
+  // of the table: a row never breaks over a page, and a payment over a
+  // hundred invoices would find no page to stand on.
+  const tagsInRow = 6;
+  pw.Widget tagBox(String s) => pw.Container(
+        margin: const pw.EdgeInsets.only(right: 3, bottom: 2),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+        decoration: pw.BoxDecoration(
+          color: _panel,
+          borderRadius: pw.BorderRadius.circular(2.5),
+          border: pw.Border.all(color: mfAccentSoft, width: 0.5),
+        ),
+        child: pw.Text(s, style: const pw.TextStyle(fontSize: 6.3)),
+      );
+  pw.Widget tagBoxes(Iterable<String> tags) => pw.Padding(
+        padding: const pw.EdgeInsets.fromLTRB(4, 0, 4, 2),
+        child: pw.Wrap(children: [for (final t in tags) tagBox(t)]),
+      );
+  final last = single ? 8 : 7;
+
   pw.TableRow strongRow(String title, List<String> money,
           {PdfColor fill = _band}) =>
       pw.TableRow(decoration: pw.BoxDecoration(color: fill), children: [
@@ -206,20 +242,25 @@ Future<Uint8List> buildLedgerPdfBytes({
               ),
           ]),
       if (single) strongRow('Opening balance', ['', '', _rs(opening)]),
-      for (final (i, l) in lines.indexed)
+      for (final (i, l) in lines.indexed) ...[
         pw.TableRow(
             decoration: pw.BoxDecoration(color: i.isOdd ? _zebra : null),
             children: [
               cell(_d(l.date), 0),
               cell(l.type, 1, color: mfMuted),
-              cell(l.ref, 2),
+              whole(l.ref),
               cell(l.account, 3, bold: true),
-              cell(
-                  [l.party, l.description]
-                      .where((s) => s.isNotEmpty)
-                      .join(' · '),
-                  4,
-                  color: mfMuted),
+              pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    cell(
+                        [l.party, l.description]
+                            .where((s) => s.isNotEmpty)
+                            .join(' · '),
+                        4,
+                        color: mfMuted),
+                    if (l.tags.isNotEmpty) tagBoxes(l.tags.take(tagsInRow)),
+                  ]),
               cell(l.debit == 0 ? '' : _rs(l.debit), 5),
               cell(l.credit == 0 ? '' : _rs(l.credit), 6),
               if (single)
@@ -240,6 +281,16 @@ Future<Uint8List> buildLedgerPdfBytes({
                           : mfMuted,
                   size: 6.8),
             ]),
+        for (var n = tagsInRow; n < l.tags.length; n += tagsInRow)
+          pw.TableRow(
+              decoration: pw.BoxDecoration(color: i.isOdd ? _zebra : null),
+              children: [
+                for (var c = 0; c <= last; c++)
+                  c == 4
+                      ? tagBoxes(l.tags.skip(n).take(tagsInRow))
+                      : pw.SizedBox(),
+              ]),
+      ],
       strongRow(single ? 'Totals and closing balance' : 'Totals', [
         _rs(totalDebit),
         _rs(totalCredit),

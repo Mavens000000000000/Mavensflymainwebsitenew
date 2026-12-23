@@ -755,7 +755,13 @@ void main() {
         if (words == null) {
           return markTestSkipped('pdftotext is not installed');
         }
-        expect(words, contains('Payment on account — ${party.name}'));
+        // The whole payment in one sentence, what of it is on account in its
+        // own box (owner, 23 Dec 2026: one payment is one line).
+        expect(
+          words,
+          contains('Rs $received was received by Bank Transfer, reference '),
+        );
+        expect(words, contains('On account · $closing'));
         expect(words, contains(number));
         expect(words, contains('Rs $closing in favour of ${party.name}'));
         expect(
@@ -790,11 +796,17 @@ void main() {
           invoices: _documents(),
           width: width,
         );
-        final line = find.textContaining('Payment on account').first;
-        await t.ensureVisible(line);
-        await t.pumpAndSettle();
-        await t.tap(line);
-        await t.pumpAndSettle();
+        // The line is the whole payment (owner, 23 Dec 2026); its part on
+        // account opens from inside it.
+        for (final to in [
+          find.textContaining('Payment received').first,
+          key('payment-part-entry-2'),
+        ]) {
+          await t.ensureVisible(to);
+          await t.pumpAndSettle();
+          await t.tap(to);
+          await t.pumpAndSettle();
+        }
         expect(wordsOf(t, key('statement-entry-part-of')), '$_part.');
         final said = width < 600
             ? find.descendant(

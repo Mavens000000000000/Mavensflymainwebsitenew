@@ -51,6 +51,8 @@ import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
+// `LedgerRow` is the table's row in posting_ui.dart too.
+import '../../data/payment_rows.dart' as pay;
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
 import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
@@ -60,6 +62,8 @@ import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
 import 'finance_statement.dart';
+import 'payment_entry.dart'
+    show openPaidNumber, showPaymentEntry, tagsOfPayment;
 import 'service_entry_dialog.dart' show showReceivePayment;
 import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
@@ -71,6 +75,7 @@ import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import 'widgets/account_picker.dart';
+import 'widgets/payment_tags.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
@@ -90,6 +95,44 @@ final _dFmt = DateFormat('d MMM yy');
 String _d(DateTime? d) => d == null ? '—' : _dFmt.format(d);
 
 const _depts = ['umrah', 'tours', 'visas', 'ticketing', 'hotels', 'transport'];
+
+/// The invoices of [docs] by their numbers.
+Map<String, InvoiceDoc> _invoicesByNumber(Iterable<InvoiceDoc> docs) => {
+      for (final d in docs)
+        if (d.kind == 'invoice') d.number: d,
+    };
+
+/// One line of a plain list of our books as its rows of [cells]: a payment is
+/// one line however many invoices it went on (owner, 23 Dec 2026). In the cell
+/// of its [words] its number stands over them and the invoices under them, each
+/// on a line of its own, so that no number is broken in two. A dozen invoices
+/// to a row and the rest in rows below it: a row of the printed sheet has to
+/// fit a page.
+List<List<String>> _bookRows(pay.LedgerRow row, List<String> cells,
+    {required int words, required Map<String, InvoiceDoc> byNumber}) {
+  const most = 12;
+  final tags = tagsOfPayment(row, byNumber);
+  // The words of a receipt on one invoice name it.
+  final said = [
+    if (row.isShared || tags.length > 1)
+      for (final t in tags) pay.paymentTagText(t),
+  ];
+  return [
+    for (var i = 0; i == 0 || i < said.length; i += most)
+      [
+        for (final (c, cell) in cells.indexed)
+          c == words
+              ? [
+                  if (i == 0 && row.isShared) row.number,
+                  if (i == 0) cell,
+                  ...said.skip(i).take(most),
+                ].join('\n')
+              : i == 0
+                  ? cell
+                  : '',
+      ],
+  ];
+}
 
 /// Finance dashboard — first screen of the accounting module. Seeds the
 /// default travel chart of accounts on first run.
@@ -227,6 +270,16 @@ class BankCashScreen extends ConsumerWidget {
                 cashIds.contains(t.creditAccountId)))
           t,
     ]..sort((a, b) => b.date.compareTo(a.date));
+    // One payment is one line however many invoices it went on: the bank's
+    // own paper has one deposit of it (owner, 23 Dec 2026).
+    String till(String id) => cashIds.contains(id) ? id : '';
+    final movements = pay.ledgerRows(recent,
+        byParty: false,
+        side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}');
+    final byNumber = _invoicesByNumber(
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
+    // The window a line opens reads from here whose entry it is.
+    ref.watch(partiesProvider);
 
     Widget heroButton(String key, IconData icon, String label,
             VoidCallback onTap, {bool solid = false}) =>
@@ -516,8 +569,23 @@ class BankCashScreen extends ConsumerWidget {
                     final table = box.maxWidth >= 820;
                     return Column(children: [
                       if (table) const LedgerHeader(moveCols),
-                      for (final t in recent.take(15))
+                      for (final (i, row) in movements.take(15).indexed)
                         () {
+                          final t = row.first;
+                          final amount = row.amountPkr;
+                          final tags = tagsOfPayment(row, byNumber);
+                          final below = tags.isEmpty
+                              ? null
+                              : PaymentTags(tags,
+                                  most: 3,
+                                  onOpen: (number) =>
+                                      openPaidNumber(context, ref, number));
+                          void open() {
+                            if (!showPaymentEntry(context, ref, row)) {
+                              showVoucherDetail(context, t);
+                            }
+                          }
+
                           final dr = cashIds.contains(t.debitAccountId);
                           final cr = cashIds.contains(t.creditAccountId);
                           final account = dr && cr
@@ -526,23 +594,31 @@ class BankCashScreen extends ConsumerWidget {
                               : nameById[
                                       dr ? t.debitAccountId : t.creditAccountId] ??
                                   '';
-                          final narration =
-                              t.description.isEmpty ? t.voucher.label : t.description;
+                          final narration = row.isShared
+                              ? pay.paymentWords(row)
+                              : t.description.isEmpty
+                                  ? t.voucher.label
+                                  : t.description;
                           if (!table) {
-                            return ListTile(
+                            return LineWithBelow(
+                              key: ValueKey('bank-move-$i'),
+                              onTap: open,
+                              below: below,
+                              line: ListTile(
                               dense: true,
+                              onTap: open,
                               title: Text(narration,
-                                  maxLines: 1,
+                                  maxLines: row.isShared ? 2 : 1,
                                   overflow: TextOverflow.ellipsis),
                               subtitle: Text('${_d(t.date)} · $account',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                               trailing: Text(
                                   dr && cr
-                                      ? _rs(t.amountPkr)
+                                      ? _rs(amount)
                                       : dr
-                                          ? '+ ${_rs(t.amountPkr)}'
-                                          : '− ${_rs(t.amountPkr)}',
+                                          ? '+ ${_rs(amount)}'
+                                          : '− ${_rs(amount)}',
                                   style: moneyStyle(
                                       color: dr && cr
                                           ? null
@@ -550,28 +626,36 @@ class BankCashScreen extends ConsumerWidget {
                                               ? cc.success
                                               : cc.error,
                                       size: 13)),
-                            );
+                            ));
                           }
-                          Text small(String v, {Color? c}) => Text(v,
-                              maxLines: 1,
+                          Text small(String v, {Color? c, int lines = 1}) =>
+                              Text(v,
+                              maxLines: lines,
                               overflow: TextOverflow.ellipsis,
                               style: AppType.bodySmall(
                                       color: c ?? cc.textSecondary)
                                   .copyWith(fontSize: 12.5));
-                          return LedgerRow(cols: moveCols, cells: [
+                          return LedgerRow(
+                              key: ValueKey('bank-move-$i'),
+                              cols: moveCols,
+                              onTap: open,
+                              below: below,
+                              cells: [
                             small(_d(t.date), c: cc.textPrimary),
-                            Text(t.refNo,
+                            Text(row.number,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: moneyStyle(
                                     color: cc.textSecondary,
                                     size: 12,
                                     weight: FontWeight.w500)),
-                            small(narration, c: cc.textPrimary),
+                            small(narration,
+                                c: cc.textPrimary,
+                                lines: row.isShared ? 2 : 1),
                             small(account),
-                            Text(dr ? _n.format(t.amountPkr) : '',
+                            Text(dr ? _n.format(amount) : '',
                                 style: moneyStyle(color: cc.success)),
-                            Text(cr ? _n.format(t.amountPkr) : '',
+                            Text(cr ? _n.format(amount) : '',
                                 style: moneyStyle(color: cc.error)),
                           ]);
                         }(),
@@ -5358,26 +5442,39 @@ class _PartyStatementDialog extends ConsumerWidget {
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
     final paper = [...rows];
-    for (final t in mine) {
+    final byNumber = _invoicesByNumber(docs);
+    for (final line in pay.ledgerRows(mine)) {
+      final t = line.first;
       // The ONE signed-amount definition (finance_providers) — the
       // inline switch this replaced returned 0 for journal adjustments
       // against AR/AP (refunds, write-offs), so this dialog's running
       // balance disagreed with partyBalance on exactly the parties
       // that needed looking at.
-      final signed = partySignedAmount(party, t);
+      final signed = money2(
+          line.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t)));
       running += signed;
       // Named by who is reading it (statementVoucherLabel): the
       // PDF statement already called a customer refund "Refund"
       // while this on-screen ledger called it "Vendor Payment".
-      List<String> row(String said) => [
-            _d(t.date),
-            ledgerRowWords(statementVoucherLabel(party, t), said),
-            signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
-            _n.format(running),
-          ];
+      List<List<String>> row(String said) => _bookRows(
+              line,
+              [
+                _d(t.date),
+                ledgerRowWords(statementVoucherLabel(party, t), said),
+                signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
+                _n.format(running),
+              ],
+              words: 1,
+              byNumber: byNumber);
+      if (line.isShared) {
+        final once = row(pay.paymentWords(line));
+        rows.addAll(once);
+        paper.addAll(once);
+        continue;
+      }
       final cost = staffCostDetails(t, docs);
-      rows.add(row(cost.isEmpty ? t.description : cost.join(' · ')));
-      paper.add(
+      rows.addAll(row(cost.isEmpty ? t.description : cost.join(' · ')));
+      paper.addAll(
           row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
     }
 
@@ -7078,22 +7175,36 @@ class _LedgerDialog extends ConsumerWidget {
       if (account.openingPkr != 0)
         ['—', 'Opening balance', '', '', _n.format(account.openingPkr)],
     ];
-    for (final t in mine) {
+    final byNumber = _invoicesByNumber(
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
+    // A bank or cash account has one deposit of a payment, whoever's invoices
+    // it went on; the account of our customers one line for each of them.
+    for (final line in pay.ledgerRows(mine,
+        byParty: !account.isCash,
+        side: (t) => '${t.debitAccountId == account.id}')) {
+      final t = line.first;
+      final amount = line.amountPkr;
       final isDebit = t.debitAccountId == account.id;
       final natural = switch (account.type) {
         AccountType.asset || AccountType.expense =>
-          isDebit ? t.amountPkr : -t.amountPkr,
-        _ => isDebit ? -t.amountPkr : t.amountPkr,
+          isDebit ? amount : -amount,
+        _ => isDebit ? -amount : amount,
       };
       running += natural;
-      rows.add([
-        _d(t.date),
-        '${t.voucher.label}'
-            '${t.description.isEmpty ? '' : ' — ${t.description}'}',
-        isDebit ? _n.format(t.amountPkr) : '',
-        isDebit ? '' : _n.format(t.amountPkr),
-        _n.format(running),
-      ]);
+      rows.addAll(_bookRows(
+          line,
+          [
+            _d(t.date),
+            line.isShared
+                ? '${t.voucher.label} — ${pay.paymentWords(line)}'
+                : '${t.voucher.label}'
+                    '${t.description.isEmpty ? '' : ' — ${t.description}'}',
+            isDebit ? _n.format(amount) : '',
+            isDebit ? '' : _n.format(amount),
+            _n.format(running),
+          ],
+          words: 1,
+          byNumber: byNumber));
     }
     const headers = ['Date', 'Voucher', 'Debit', 'Credit', 'Balance'];
 
@@ -7526,16 +7637,35 @@ class _ReportsTab extends ConsumerWidget {
         book.where((r) => r.signed > 0).fold<num>(0, (s, r) => s + r.signed);
     final outflow =
         book.where((r) => r.signed < 0).fold<num>(0, (s, r) => s - r.signed);
+    // A payment that was shared over invoices stands here once, as on the
+    // bank's own paper: at its first part, with all of its money.
+    final cash = {for (final a in accounts) if (a.isCash) a.id};
+    String till(String id) => cash.contains(id) ? id : '';
+    final once = {
+      for (final p in pay.ledgerRows({for (final r in book) r.txn},
+          byParty: false,
+          side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}'))
+        p.first.id: p,
+    };
+    final byNumber = _invoicesByNumber(
+        ref.read(invoicesProvider).value ?? const <InvoiceDoc>[]);
     final rows = [
       for (final r in book)
-        [
-          _d(r.txn.date),
-          r.account.name,
-          '${r.txn.refNo} · ${r.txn.voucher.label}'
-              '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
-          r.signed > 0 ? _n.format(r.signed) : '',
-          r.signed < 0 ? _n.format(-r.signed) : '',
-        ],
+        if (once[r.txn.id] case final line?)
+          ..._bookRows(
+              line,
+              [
+                _d(r.txn.date),
+                r.account.name,
+                line.isShared
+                    ? '${r.txn.voucher.label} — ${pay.paymentWords(line)}'
+                    : '${r.txn.refNo} · ${r.txn.voucher.label}'
+                        '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
+                r.signed > 0 ? _n.format(line.amountPkr) : '',
+                r.signed < 0 ? _n.format(line.amountPkr) : '',
+              ],
+              words: 2,
+              byNumber: byNumber),
       ['TOTAL', '', '', _n.format(inflow), _n.format(outflow)],
     ];
     _showReport(
@@ -7849,8 +7979,11 @@ class _ReportTable extends StatefulWidget {
   /// never reaches this width, so figures still stand on one line.
   static const double maxWordsWidth = 360;
 
-  /// A column of words never wraps narrower than this.
+  /// A column of words never wraps narrower than this, and where a cell has
+  /// lines of its own not narrower than one number: a payment and the invoices
+  /// it went on, none of them broken in two on a phone.
   static const double minWordsWidth = 120;
+  static const double minNumberWidth = 160;
 
   /// What a column of dates or figures is allowed: wider than this,
   /// unwrapped, it cannot stand beside the words in a 640 px window.
@@ -7868,11 +8001,12 @@ class _ReportTable extends StatefulWidget {
   /// word columns, between [minWordsWidth] and [maxWordsWidth]. A
   /// five-column cash book (two of words) then fits a 640 px window
   /// instead of carrying its In and Out off the right edge.
-  static double wordsWidth(double width, int columns, int wordColumns) {
+  static double wordsWidth(double width, int columns, int wordColumns,
+      {double least = minWordsWidth}) {
     if (!width.isFinite || wordColumns == 0) return maxWordsWidth;
     final share = (width - (columns - wordColumns) * figureColumnWidth) /
         wordColumns;
-    return share.clamp(minWordsWidth, maxWordsWidth).toDouble();
+    return share.clamp(least, maxWordsWidth).toDouble();
   }
 
   @override
@@ -7901,6 +8035,9 @@ class _ReportTableState extends State<_ReportTable> {
       for (var i = 0; i < headers.length; i++)
         rows.any((r) => i < r.length && _ReportTable.isWords(r[i])),
     ].where((w) => w).length;
+    final least = rows.any((r) => r.any((cell) => cell.contains('\n')))
+        ? _ReportTable.minNumberWidth
+        : _ReportTable.minWordsWidth;
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
@@ -7958,7 +8095,8 @@ class _ReportTableState extends State<_ReportTable> {
                           maxWidth: i < row.length &&
                                   _ReportTable.isWords(row[i])
                               ? _ReportTable.wordsWidth(
-                                  box.maxWidth, headers.length, wordColumns)
+                                  box.maxWidth, headers.length, wordColumns,
+                                  least: least)
                               : double.infinity),
                       child: Text(i < row.length ? row[i] : '',
                           style: AppType.bodySmall(
