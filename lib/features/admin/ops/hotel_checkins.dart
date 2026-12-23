@@ -2,10 +2,12 @@
 /// approval 2026-12-08; design sections 5.5-5.8).
 ///
 /// One page: the navy band with the day's four figures and the day
-/// buttons, the status box, the four lists (Arrivals, In house,
-/// Departures, All), the notices, and the stays of the chosen list,
-/// grouped: a table from W 1060 up, cards below it, two across, one
-/// across on a phone.
+/// buttons, and under it one of three views (D17). The Board: the status
+/// box, the four lists (Arrivals, In house, Departures, All), the
+/// notices, and the stays of the chosen list, grouped: a table from
+/// W 1060 up, cards below it, two across, one across on a phone. The
+/// List: every stay by group, search and filter (hotel_stays_list.dart).
+/// The Calendar: a month of arrivals and departures (hotel_overview.dart).
 ///
 /// Every layout decision is taken ONCE from W, the width inside the page
 /// padding ([OpsLayout]). Days are Pakistan calendar days; the flags
@@ -29,13 +31,16 @@ import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import 'hotel_dialogs.dart';
+import 'hotel_overview.dart';
 import 'hotel_stay_card.dart';
+import 'hotel_stays_list.dart';
 import 'hotel_stays_table.dart';
 import 'ops_model.dart';
 import 'ops_sources.dart';
 import 'ops_time.dart';
 import 'ops_ui.dart';
 import 'ops_writer.dart';
+import 'stay_list_logic.dart';
 import 'stay_logic.dart';
 
 /// The Hotel check-ins section of the console.
@@ -71,7 +76,8 @@ List<Widget> _legendWhenNeeded() => [
 const _title = 'Hotel check-ins';
 const _subtitle = 'Who arrives today, who is in house and who leaves today.';
 const _sentence = 'A status changes only when a member of staff presses '
-    'the button. Nothing changes by itself when a date passes.';
+    'the button, or takes the stay off its invoice. Nothing changes by '
+    'itself when a date passes.';
 const _hint = 'Stays that need attention come first.';
 const _viewOnly = 'View only — changes need "bookings.update".';
 
@@ -82,6 +88,10 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   /// Cards are the board's shape (owner, 22 Dec): every stay, checked
   /// in or checked out and returned, stays as a card with its tag.
   bool _asCards = true;
+
+  /// The List's cards stand in another kind of scroll view than the rest:
+  /// this keeps the page where it is when the view changes.
+  final _scroll = TrackingScrollController();
 
   @override
   void initState() {
@@ -96,6 +106,7 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   @override
   void dispose() {
     _tick?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -124,6 +135,21 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   }
 
   void _open(StayView s) => showStayDialog(context, s.key);
+
+  /// The stays the notice speaks of, in the List, with nothing held back.
+  void _showMismatches() {
+    ref
+        .read(hotelListQueryProvider.notifier)
+        .show(const StayQuery(view: StayListView.mismatch));
+    ref.read(hotelViewProvider.notifier).show(HotelView.list);
+  }
+
+  /// A day pressed in the Calendar, on the Board, from its top.
+  void _openDay(OpsDay day, OpsDay todayPk) {
+    ref.read(hotelDayProvider.notifier).pick(day, todayPk);
+    ref.read(hotelViewProvider.notifier).show(HotelView.board);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
 
   Future<void> _press(StayView s, StayButton button, ValueChanged<bool> busy) {
     // The board's own context runs the press: a row or a card can leave
@@ -154,6 +180,23 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
     // EVERY stay, scoped: the lists choose the day themselves, and the
     // not-marked groups need the earlier days (Y23).
     final stays = data == null ? null : allStays(data.bookings);
+
+    final view = ref.watch(hotelViewProvider);
+    final query = ref.watch(hotelListQueryProvider);
+    // The board's own listener, unless older dates are chosen (D17).
+    final listKey = listRangeKey(query, todayPk);
+    final list = view == HotelView.list
+        ? ref.watch(opsBookingsProvider((listKey, Department.hotels)))
+        : null;
+    final listData = list?.value;
+    // Other dates' stays never stand in for the chosen ones.
+    final listStays = listData == null || listData.rangeLoading
+        ? null
+        : identical(listData, data)
+            ? stays
+            : allStays(listData.bookings);
+    final shown =
+        listStays == null ? null : staysFor(listStays, query, todayPk);
 
     return LayoutBuilder(builder: (context, constraints) {
       final pane = constraints.maxWidth;
@@ -196,48 +239,176 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
           onPickDate: () => _pickDate(day, todayPk),
         ),
         SizedBox(height: gap),
-        OpsStatusBox(
-          sentence: _sentence,
-          steps: _legendSteps(),
-          whenNeeded: _legendWhenNeeded(),
-          showSteps: !phone,
-        ),
-        SizedBox(height: gap),
-        ..._controls(layout, tab, counts),
-        ..._lines(data, me, canEdit, key),
-        SizedBox(height: gap),
-        _body(
-          layout: layout,
-          async: async,
-          stays: stays,
-          tab: tab,
-          day: day,
-          todayPk: todayPk,
-          alarm: alarm,
-          now: now,
-          canEdit: canEdit,
-          scoped: data?.scoped ?? false,
-          key: key,
-        ),
-        if (data != null) ..._undated(data),
-        if (phone) ...[
-          const SizedBox(height: AppSpace.md),
-          OpsLegendCard(
-              steps: _legendSteps(), whenNeeded: _legendWhenNeeded()),
-        ],
+        // Straight under the band, so it stands still under the finger
+        // whichever view is chosen.
+        _views(view),
+        const SizedBox(height: AppSpace.smd),
+        ...switch (view) {
+          HotelView.board => [
+              OpsStatusBox(
+                sentence: _sentence,
+                steps: _legendSteps(),
+                whenNeeded: _legendWhenNeeded(),
+                showSteps: !phone,
+              ),
+              SizedBox(height: gap),
+              ..._controls(layout, tab, counts),
+              ..._lines(data, me, canEdit, key),
+              ..._mismatches(stays, todayPk),
+              SizedBox(height: gap),
+              _body(
+                layout: layout,
+                async: async,
+                stays: stays,
+                tab: tab,
+                day: day,
+                todayPk: todayPk,
+                alarm: alarm,
+                now: now,
+                canEdit: canEdit,
+                scoped: data?.scoped ?? false,
+                key: key,
+              ),
+              if (data != null) ..._undated(data),
+              if (phone) ...[
+                const SizedBox(height: AppSpace.md),
+                OpsLegendCard(
+                    steps: _legendSteps(), whenNeeded: _legendWhenNeeded()),
+              ],
+            ],
+          HotelView.list => [
+              // Keyed: a notice that comes or goes above it must not take
+              // the words being typed.
+              HotelListControls(
+                key: const ValueKey('stays-list'),
+                layout: layout,
+                stays: listStays,
+                shown: shown?.length,
+                todayPk: todayPk,
+              ),
+              ..._lines(listData, me, true, listKey, list: true),
+              if (query.view != StayListView.mismatch)
+                ..._mismatches(stays, todayPk),
+              const SizedBox(height: AppSpace.smd),
+              if (list!.hasError && !list.hasValue)
+                _failed(list, listKey)
+              else if (shown == null)
+                const ConsoleTableSkeleton(rows: 6)
+              else if (shown.isEmpty)
+                HotelListEmpty(
+                  query: query,
+                  onClear: () => ref
+                      .read(hotelListQueryProvider.notifier)
+                      .show(query.cleared),
+                )
+              else if (layout.staysTable)
+                HotelListTable(
+                  stays: shown,
+                  todayPk: todayPk,
+                  alarmDay: alarm,
+                  onOpen: (s) =>
+                      showStayDialog(context, s.key, rangeKey: listKey),
+                ),
+            ],
+          HotelView.calendar => [
+              ..._lines(data, me, true, key),
+              const SizedBox(height: AppSpace.sm),
+              if (async.hasError && !async.hasValue)
+                _failed(async, key)
+              else
+                HotelOverview(
+                  key: const ValueKey('stays-calendar'),
+                  layout: layout,
+                  stays: stays,
+                  todayPk: todayPk,
+                  onDay: (d) => _openDay(d, todayPk),
+                ),
+            ],
+        },
       ];
 
-      return SingleChildScrollView(
-        padding: narrow
-            ? const EdgeInsets.all(AppSpace.md)
-            : const EdgeInsets.all(AppSpace.lg), // density: generous
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
+      final edge = narrow
+          ? const EdgeInsets.all(AppSpace.md)
+          : const EdgeInsets.all(AppSpace.lg); // density: generous
+      final page = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+      if (view != HotelView.list || layout.staysTable) {
+        return SingleChildScrollView(
+            controller: _scroll, padding: edge, child: page);
+      }
+      // The List's cards are a sliver: only the ones on screen are built,
+      // so 300 stays do not weigh on a phone. The same scroll view when
+      // there are none, or the words being typed would lose their field.
+      final cards = shown != null && shown.isNotEmpty;
+      return CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SliverPadding(
+            padding: cards ? edge.copyWith(bottom: 0) : edge,
+            sliver: SliverToBoxAdapter(child: page),
+          ),
+          if (cards)
+            SliverPadding(
+              padding: edge.copyWith(top: 0),
+              sliver: HotelListCards(
+                stays: shown,
+                layout: layout,
+                now: now,
+                todayPk: todayPk,
+                alarmDay: alarm,
+                onOpen: (s) =>
+                    showStayDialog(context, s.key, rangeKey: listKey),
+              ),
+            ),
+        ],
       );
     });
   }
+
+  /// Board, List or Calendar, as on the Transport board.
+  Widget _views(HotelView view) => Align(
+        alignment: Alignment.centerLeft,
+        child: SegmentedFilter(
+          options: const [
+            SegmentedOption('Board', icon: Icons.view_kanban_outlined),
+            SegmentedOption('List', icon: Icons.view_list_outlined),
+            SegmentedOption('Calendar', icon: Icons.calendar_today_outlined),
+          ],
+          selectedIndex: view.index,
+          onChanged: (i) =>
+              ref.read(hotelViewProvider.notifier).show(HotelView.values[i]),
+        ),
+      );
+
+  /// How many stays do not match their invoice (D17).
+  List<Widget> _mismatches(List<StayView>? stays, OpsDay todayPk) {
+    final n = stays == null ? 0 : mismatchCount(stays, todayPk);
+    if (n == 0) return const [];
+    return [
+      const SizedBox(height: AppSpace.sm),
+      OpsNoticeRow(
+        n == 1
+            ? '1 stay does not match its invoice.'
+            : '$n stays do not match their invoice.',
+        actionLabel: 'Show them',
+        onAction: _showMismatches,
+      ),
+    ];
+  }
+
+  /// The bookings themselves could not be loaded.
+  Widget _failed(AsyncValue<OpsBookings> async, String key) =>
+      AsyncSection<OpsBookings>(
+        value: async,
+        what: 'the stays',
+        onRetry: () {
+          ref.invalidate(confirmedBookingsProvider);
+          ref.invalidate(opsRangeBookingsProvider(key));
+        },
+        builder: (_) => const SizedBox.shrink(),
+      );
 
   /// The four figures before the data has arrived: their own labels,
   /// `—` and `Loading…` (Y16), never 0.
@@ -310,8 +481,11 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   /// and the notices of the range listener (5.8). The view-only line
   /// waits for the login: while it loads, nobody is known to lack the
   /// permission yet.
+  ///
+  /// The List has its own words for its own dates ([list]).
   List<Widget> _lines(
-      OpsBookings? data, StaffMember? me, bool canEdit, String key) {
+      OpsBookings? data, StaffMember? me, bool canEdit, String key,
+      {bool list = false}) {
     final quiet = AppType.bodySmall(color: cc.textSecondary);
     final lastEnd = data?.rangeLastEnd;
     final rangeError = data?.rangeError;
@@ -332,8 +506,8 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
         const SizedBox(height: AppSpace.sm),
         OpsNoticeRow(
           'Could not load the stays of older bookings: '
-          '${_shortError(rangeError)}. The board shows only the bookings '
-          'changed most recently.',
+          '${_shortError(rangeError)}. The ${list ? 'list' : 'board'} shows '
+          'only the bookings changed most recently.',
           actionLabel: 'Try again',
           onAction: () => ref.invalidate(opsRangeBookingsProvider(key)),
         ),
@@ -341,10 +515,13 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
       if (data != null && data.rangeFull && lastEnd != null) ...[
         const SizedBox(height: AppSpace.sm),
         OpsNoticeRow(
-          'The board loaded its limit of $kOpsRangeLimit bookings. Stays of '
-          'bookings that end after ${_endDay(lastEnd)} may be missing, '
-          'including long packages travelling now. Search the Booking CRM '
-          'if a stay is missing.',
+          list
+              ? 'The list loaded its limit of $kOpsRangeLimit bookings. '
+                  'Choose shorter dates to see every stay.'
+              : 'The board loaded its limit of $kOpsRangeLimit bookings. '
+                  'Stays of bookings that end after ${_endDay(lastEnd)} may '
+                  'be missing, including long packages travelling now. '
+                  'Search the Booking CRM if a stay is missing.',
         ),
       ],
     ];
@@ -374,17 +551,7 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
     required bool scoped,
     required String key,
   }) {
-    if (async.hasError && !async.hasValue) {
-      return AsyncSection<OpsBookings>(
-        value: async,
-        what: 'the stays',
-        onRetry: () {
-          ref.invalidate(confirmedBookingsProvider);
-          ref.invalidate(opsRangeBookingsProvider(key));
-        },
-        builder: (_) => const SizedBox.shrink(),
-      );
-    }
+    if (async.hasError && !async.hasValue) return _failed(async, key);
     if (stays == null) return const ConsoleTableSkeleton(rows: 6);
     final groups = stayGroups(stays, tab, day: day, todayPk: todayPk);
     if (groups.isEmpty) return _empty(tab, day, todayPk, scoped);

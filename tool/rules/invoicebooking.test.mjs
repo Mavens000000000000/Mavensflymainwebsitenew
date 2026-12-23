@@ -1,28 +1,21 @@
 // An invoice puts one confirmed booking on the Booking CRM, once.
 import { createRequire } from 'node:module';
+import { hotelWorld } from './hotel-world.mjs';
 const require = createRequire(import.meta.url);
 const ib = require('../../functions/invoice-booking.js');
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { if (ok) pass++; else { fail++; console.log('FAIL', n, d); } };
+/** The rig database; `cols` reads and writes its documents by hand. */
 function fakeDb(seed) {
-  const cols = seed;
-  const col = (name) => ({
-    doc: (id) => ({
-      get: async () => ({ exists: !!(cols[name] || {})[id], id, data: () => (cols[name] || {})[id] }),
-      create: async (v) => { cols[name] = cols[name] || {}; if (cols[name][id]) { const e = new Error('ALREADY_EXISTS'); e.code = 6; throw e; } cols[name][id] = v; },
-      collection: (sub) => ({ add: async (v) => { (cols[`${name}/${sub}`] = cols[`${name}/${sub}`] || []).push(v); } }),
-    }),
-    where: (f, _op, v) => {
-      const get = async () => {
-        const docs = Object.entries(cols[name] || {}).filter(([, d]) => d[f] === v)
-          .map(([id, d]) => ({ id, data: () => d, ref: { delete: async () => { delete cols[name][id]; } } }));
-        return { empty: docs.length === 0, docs };
-      };
-      return { get, limit: () => ({ get }) };
-    },
-    orderBy: () => ({ limit: () => ({ get: async () => ({ docs: Object.keys(cols[name] || {}).map((id) => ({ id })) }) }) }),
+  const w = hotelWorld(seed);
+  const col = (name) => new Proxy({}, {
+    get: (_, id) => w.at(`${name}/${String(id)}`),
+    set: (_, id, d) => { w.put(`${name}/${String(id)}`, d); return true; },
+    ownKeys: () => w.all(name).map((d) => d.id),
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
   });
-  return { collection: col, cols };
+  return Object.assign(w.db, { cols: { invoices: col('invoices'), confirmedBookings: col('confirmedBookings') },
+    timeline: w.timeline });
 }
 const inv = { kind: 'invoice', status: 'unpaid', number: 'MF-INV-20261215-0003', customerName: 'Azam Ali', phone: '0300', dept: 'ticketing', createdBy: 'sana@x.test', createdAt: '2026-12-15T05:00:00.000Z', items: [{ title: 'LHE to JED', qty: 2, unitPkr: 85500 }] };
 const b = ib.bookingOf(inv, '2026-12-15T06:00:00.000Z');
@@ -35,7 +28,7 @@ check('an agent invoice is named for the agency', ib.bookingOf({ ...inv, agencyN
 const db = fakeDb({ invoices: { i1: inv, i2: { ...inv, number: 'MF-INV-20261215-0004' } }, confirmedBookings: { 'MF-BKG-OLD': { invoiceNumber: 'MF-INV-20261215-0004' } } });
 const first = await ib.ensureInvoiceBooking(db, 'i1');
 check('created once', first.created && !!db.cols.confirmedBookings['MF-BKG-20261215-0003']);
-check('timeline entry written', (db.cols['confirmedBookings/timeline'] || []).length === 1);
+check('timeline entry written', db.timeline('MF-BKG-20261215-0003').length === 1);
 const again = await ib.ensureInvoiceBooking(db, 'i1');
 check('a second save makes nothing', !again.created && again.number === 'MF-BKG-20261215-0003');
 const linked = await ib.ensureInvoiceBooking(db, 'i2');
@@ -53,7 +46,10 @@ db.cols.confirmedBookings['MF-BKG-COPY'] = { invoiceNumber: 'MF-INV-X', fromInvo
 db.cols.confirmedBookings['MF-BKG-REAL'] = { invoiceNumber: 'MF-INV-X', createdAt: 't', updatedAt: 'u' };
 db.cols.confirmedBookings['MF-BKG-EDITED'] = { invoiceNumber: 'MF-INV-Y', fromInvoice: true, createdAt: 't', updatedAt: 'later' };
 db.cols.confirmedBookings['MF-BKG-REAL2'] = { invoiceNumber: 'MF-INV-Y', createdAt: 't', updatedAt: 'u' };
-await ib.runInvoiceBookingSweep(db);
+db.cols.invoices.x = { ...inv, number: 'MF-INV-X' };
+db.cols.invoices.y = { ...inv, number: 'MF-INV-Y' };
+// The clean-up runs once after a start and once a day: this is the next day.
+await ib.runInvoiceBookingSweep(db, { now: new Date(Date.now() + 86400000) });
 check('the untouched copy is removed, the staff booking kept', !db.cols.confirmedBookings['MF-BKG-COPY'] && !!db.cols.confirmedBookings['MF-BKG-REAL']);
 check('a copy somebody worked on is never removed', !!db.cols.confirmedBookings['MF-BKG-EDITED']);
 // Travel details of an Umrah invoice become price-free booking services.

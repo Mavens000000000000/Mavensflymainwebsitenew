@@ -1229,10 +1229,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         sortKey: (d) => d.totalPkr,
         // rs(): the console's one money shape. The raw text stays
         // for search/sort/export; only the rendered cell formats.
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.totalPkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1247,10 +1245,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         numeric: true,
         text: (d) => '${d.paidPkr}',
         sortKey: (d) => d.paidPkr,
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.paidPkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1265,10 +1261,8 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         // screens come to disagree about what somebody owes.
         text: (d) => '${d.balancePkr}',
         sortKey: (d) => d.balancePkr,
-        cell: (context, d) => Text(
+        cell: (context, d) => WholeFigure(
           rs(d.balancePkr),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -1493,7 +1487,7 @@ class _InvoiceDetailDialogState
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
     final paper = _paperOf(ref, doc, all);
-    return AlertDialog(
+    final window = AlertDialog(
       title: Row(children: [
         Expanded(
             child: Text(
@@ -2062,6 +2056,7 @@ class _InvoiceDetailDialogState
         ),
       ],
     );
+    return inOneScrollWhenLow(context, window);
   }
 
   /// Cancel invoice: asked first, then the refund waits for approval when
@@ -2158,9 +2153,7 @@ class _InvoiceDetailDialogState
                 fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
         SizedBox(
           width: 120,
-          child: Text(formatPkr(amount),
-              textAlign: TextAlign.right,
-              softWrap: false,
+          child: WholeFigure(formatPkr(amount),
               style: (bold ? AppType.h3() : AppType.bodySmall())
                   .copyWith(
                       fontSize: bold ? 14 : 12,

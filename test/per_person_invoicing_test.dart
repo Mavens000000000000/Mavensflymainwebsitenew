@@ -128,6 +128,100 @@ void main() {
         'PKR 115,115 per person × 1 person = PKR 115,115');
   });
 
+  group('a hotel line whose description was typed anew', () {
+    // The invoice editor drops the facts of such a line; only its words,
+    // its quantity and its price are left.
+    InvoiceItem line(HotelRateMode mode, {int guests = 60, int children = 0}) =>
+        hotelLine(
+            hotel: 'Sample Towers',
+            city: 'Makkah',
+            roomType: 'Quad',
+            checkIn: DateTime(2027, 1, 10),
+            checkOut: DateTime(2027, 1, 20),
+            rooms: 15,
+            guests: guests,
+            children: children,
+            ratePerNightPkr: 1000,
+            mode: mode);
+    InvoiceItem typed(InvoiceItem l, {String words = ' · Haram view', int? qty}) =>
+        InvoiceItem(
+            title: '${l.title}$words', qty: qty ?? l.qty, unitPkr: l.unitPkr);
+    (HotelRateMode?, int, int, int, String) read(InvoiceItem l) => (
+          hotelModeOfInvoiceLine(l),
+          roomsOnInvoiceLine(l),
+          nightsOnInvoiceLine(l),
+          personsOnInvoiceLine(l),
+          perPersonCalculation(l),
+        );
+
+    test('reads as the line it was, in every basis: its quantity is not its '
+        'persons', () {
+      for (final mode in HotelRateMode.values) {
+        final l = line(mode);
+        expect(read(typed(l)), read(l), reason: mode.label);
+      }
+      expect(read(typed(line(HotelRateMode.perPerson))).$5,
+          'PKR 1,000 per person × 60 persons × 10 nights = PKR 600,000 (15 rooms)');
+    });
+
+    test('counts the children of a price per person, whom the title leaves out',
+        () {
+      for (final mode in [HotelRateMode.perPerson, HotelRateMode.perPersonStay]) {
+        final l = line(mode, guests: 40, children: 5);
+        expect(personsOnInvoiceLine(typed(l)), 45, reason: mode.label);
+        expect(perPersonCalculation(typed(l)), perPersonCalculation(l));
+      }
+    });
+
+    test('raised from a booking or a quotation: the same', () {
+      InvoiceItem raised(String tail, int qty) => InvoiceItem(
+          title: 'Hotel · Sample Towers, Makkah, Quad · 10 Jan 2027 to '
+              '20 Jan 2027 · $tail',
+          qty: qty,
+          unitPkr: 1000);
+      expect(read(raised('15 rooms · 60 persons × 10 nights (per person per night)', 600)),
+          (HotelRateMode.perPerson, 15, 10, 60,
+              'PKR 1,000 per person × 60 persons × 10 nights = PKR 600,000 (15 rooms)'));
+      expect(read(raised('15 rooms × 10 nights (per room per night)', 150)),
+          (HotelRateMode.perRoomNight, 15, 10, 0, 'PKR 1,000 × 150 = PKR 150,000'),
+          reason: '150 is rooms × nights, never a number of persons');
+      expect(read(raised('15 rooms × 10 nights · 60 guests', 1)),
+          (HotelRateMode.total, 15, 10, 60,
+              'Total for the stay: PKR 1,000 (10 nights × 15 rooms, 60 persons)'));
+      expect(personsOnInvoiceLine(raised('15 rooms (per room)', 15)), 0);
+      expect(
+          personsOnInvoiceLine(const InvoiceItem(
+              title: 'Hotel: Sample Towers (Makkah, Quad) - 5 nights x 2 rooms '
+                  '(5 pax) @ SAR 400',
+              unitPkr: 308000)),
+          5);
+    });
+
+    test('a quantity typed over the words is worked out as it stands', () {
+      final l = typed(line(HotelRateMode.perPerson), qty: 605);
+      expect(personsOnInvoiceLine(l), 60, reason: 'the title says so');
+      expect(perPersonCalculation(l), 'PKR 1,000 × 605 = PKR 605,000');
+      // Its size says neither a price per room nor one for the stay.
+      expect(hotelModeOfInvoiceLine(typed(line(HotelRateMode.perRoomNight), qty: 7)),
+          isNull);
+    });
+
+    test('a line that never said how many they are counts nobody', () {
+      final l = line(HotelRateMode.perPerson, guests: 0);
+      expect(l.qty, 10, reason: 'one person is used for the sum');
+      expect(personsOnInvoiceLine(l), 1);
+      expect(perPersonCalculation(l),
+          'PKR 1,000 per person × 1 person × 10 nights = PKR 10,000 (15 rooms)');
+    });
+
+    test('a hotel line typed by hand keeps opening as it did', () {
+      expect(
+          hotelModeOfInvoiceLine(const InvoiceItem(
+              title: 'Hotel Makkah, 10 nights × 15 rooms', unitPkr: 90000)),
+          isNull);
+    });
+  });
+
   test('existing lump-sum line derives its per-person rate', () {
     const old = InvoiceItem(
         title: 'Visa · Dubai Visa · UAE · 30 Days',

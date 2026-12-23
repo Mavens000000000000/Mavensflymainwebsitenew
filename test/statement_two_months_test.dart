@@ -129,6 +129,30 @@ void main() {
     expect(after, contains('-COST-1-REV'));
   });
 
+  // The entry that takes a bill back offered the customer's invoice as its
+  // paper, with what we sell at (Rs 90,000): from the vendor's own ledger.
+  for (final row in [back, right]) {
+    testWidgets('${row.refNo.endsWith('-REV') ? 'a bill taken back' : 'a bill'}'
+        ' opened from the vendor\'s ledger hands over his voucher, never '
+        'our selling rate', (t) async {
+      await pumpStatement(t, zzDesk, [old, back, right], invoices: [_invoice]);
+      await choosePeriod(t, 'This month');
+      await t.tap(find.byKey(ValueKey('statement-open-${row.refNo}')));
+      await t.pumpAndSettle();
+      Finder button(String key) => find.byKey(ValueKey('statement-entry-$key'));
+      expect(button('invoice'), findsOneWidget);
+      expect(button('preview'), findsNothing);
+      expect(
+          find.descendant(
+              of: button('download'), matching: find.text('Download voucher')),
+          findsOneWidget);
+      final words = await paperOf(t, 'Download voucher');
+      if (words == null) return markTestSkipped('pdftotext is not installed');
+      expect(words, contains('Rs ${row == back ? '60,000' : '65,000'}'));
+      expect(words, isNot(contains('90,000')));
+    });
+  }
+
   testWidgets('corrected inside the period, or both before it, the pair '
       'stays out and no figure moves', (t) async {
     final inside = [old, _back(old, _lastMonth(20)), _bill(2, _lastMonth(20), 65000)];

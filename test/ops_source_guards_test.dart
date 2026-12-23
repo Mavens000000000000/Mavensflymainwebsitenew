@@ -613,4 +613,30 @@ int f(String a) { // a comment with ( and '
     expect(repo.contains('otherCosts'), isFalse);
     expect(repo.contains('costPkr'), isFalse);
   });
+
+  test('15. toMap() of a booking never writes invoiceStays (D17)', () {
+    final code = _code(_read('lib/data/models/booking_crm.dart'));
+    final at = code.indexOf('class ConfirmedBooking');
+    final sig = code.indexOf('Map<String, dynamic> toMap()', at);
+    final body = _bodyOf(code.substring(sig), 'Map<String, dynamic> toMap()',
+        opener: '=> {');
+    expect(body, contains("'number'"), reason: 'the body was found');
+    expect(body.contains("'invoiceStays'"), isFalse);
+    // It is read once, by fromMap: with a type test, never a cast.
+    expect(_count(code, "m['invoiceStays'] is Map"), 1);
+  });
+
+  test('16. the stay rules never name an invoice\'s money (D17)', () {
+    // The payment is one row of the stay window and decides nothing: not
+    // which list a stay is in, not its flag, not its status.
+    final money = RegExp(
+        r'''\b(InvoiceDoc|InvoiceItem|bookingMoney|totalPkr|subtotalPkr|paidPkr|balancePkr|discountPkr|unitPkr|unitFx|sellPkr|costPkr|payments?|unpaid|partial)\b|collection\(\s*['"]invoices['"]''');
+    for (final f in [
+      '$_opsDir/stay_logic.dart',
+      '$_opsDir/stay_list_logic.dart',
+    ]) {
+      final hits = [for (final m in money.allMatches(_code(_read(f)))) m[0]];
+      expect(hits, isEmpty, reason: f);
+    }
+  });
 }
