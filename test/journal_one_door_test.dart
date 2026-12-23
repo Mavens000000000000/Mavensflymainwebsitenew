@@ -3,7 +3,10 @@
 // "Journal Entry" in the menu and "Journal voucher" in the Posting Center
 // opened the same form, so Accounts met two buttons for one job. The menu
 // entry is gone. The tile stays, and so does New Voucher › Journal. Nobody
-// loses the journal by it, and typed work is still asked for before it goes.
+// loses the journal by it, typed work is still asked for before it goes,
+// and nothing in the console points at the page that is no longer there.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -70,7 +73,8 @@ void main() {
     Workspace door = Workspace.finance,
     Size size = laptopScreen,
     FinanceUser? finance,
-  }) => FakeServer().run(() async {
+    Map<String, Map<String, dynamic>> answers = const {},
+  }) => FakeServer(answers).run(() async {
     await pumpConsoleAs(t, me, door: door, size: size, finance: finance);
     await body();
     await leaveConsole(t);
@@ -271,4 +275,75 @@ void main() {
       },
     );
   });
+
+  // Collections and Vendor Bills & Payments sent their reader to "Journal",
+  // a page the menu never had: the button closed the report and nothing
+  // opened.
+  test('every report opens a page that is in the menu', () {
+    final js = File('functions/management-reports.js').readAsStringSync();
+    final pages = {
+      for (final m in RegExp(r'section: "([^"]+)"').allMatches(js)) m[1]!,
+    };
+    expect(pages, isNotEmpty);
+    expect(
+      pages.difference({for (final i in kAdminNavItems) i.label}),
+      isEmpty,
+    );
+  });
+
+  // The Manager reads both reports and has no Vouchers.
+  for (final (who, me, door, goesOn) in [
+    ('Accounts goes on to Vouchers', accountsLogin, Workspace.finance, true),
+    ('the Manager gets no dead button', managerLogin, Workspace.admin, false),
+  ]) {
+    testWidgets('a line of Collections: $who', (t) async {
+      await console(
+        t,
+        me,
+        door: door,
+        answers: const {
+          '/admin/reports/catalog': {
+            'ok': true,
+            'reports': [
+              {
+                'key': 'collections',
+                'title': 'Collections',
+                'category': 'Accounts & Finance',
+                'section': 'Vouchers',
+              },
+            ],
+          },
+          '/admin/reports/views': {'ok': true, 'views': <Object>[]},
+          '/admin/reports/summary': {'ok': true, 'summary': <String, Object>{}},
+          '/admin/reports/run': {
+            'ok': true,
+            'title': 'Collections',
+            'columns': [
+              {'key': 'number', 'label': 'Receipt', 'type': 'text'},
+            ],
+            'rows': [
+              {'id': 'r1', 'number': 'MF-RCP-20261222-0001-P100000'},
+            ],
+            'total': 1,
+          },
+        },
+        () async {
+          await openSection(t, 'Reports');
+          await t.ensureVisible(k('report-live-collections'));
+          await t.tap(k('report-live-collections'));
+          await settle(t);
+          await t.tap(find.text('MF-RCP-20261222-0001-P100000'));
+          await settle(t);
+          expect(
+            k('report-open-section'),
+            goesOn ? findsOneWidget : findsNothing,
+          );
+          if (!goesOn) return;
+          await t.tap(find.text('Open Vouchers'));
+          await settle(t);
+          expect(pageTitle(t), 'Vouchers');
+        },
+      );
+    });
+  }
 }
