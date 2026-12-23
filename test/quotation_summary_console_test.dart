@@ -4,8 +4,6 @@
 // and bold, all of one size; and it stands where it is seen without
 // scrolling. The record of a quotation: test/quotation_detail_test.dart.
 // Made-up people and hotels only.
-import 'dart:ui' show FakeViewPadding;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

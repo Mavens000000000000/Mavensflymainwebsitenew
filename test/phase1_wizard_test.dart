@@ -282,10 +282,16 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
 
   await tester.tap(find.text('Save line'));
   await tester.pumpAndSettle();
-  // The popup is gone and the line is on the step, priced.
+  // The popup is gone and the line is on the step, priced; the Summary
+  // has the same riyals as the total of the quotation.
   expect(find.text('Add Adult visa line'), findsNothing);
   expect(find.text('1. Umrah Visa — Adult'), findsOneWidget);
-  expect(find.text('SAR 200'), findsOneWidget);
+  expect(find.text('SAR 200'), findsNWidgets(2));
+  expect(
+      find.descendant(
+          of: find.byKey(const ValueKey('summary-totalSar')),
+          matching: find.text('SAR 200')),
+      findsOneWidget);
 }
 
 // ── Pure tests ───────────────────────────────────────────────────────────
