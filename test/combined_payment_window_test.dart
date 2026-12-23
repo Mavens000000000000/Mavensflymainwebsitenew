@@ -43,7 +43,8 @@ class _Slow extends AdminRepo {
       String remarks = '',
       String currency = 'PKR',
       double fxRate = 0,
-      num? receivedPkr}) async {
+      num? receivedPkr,
+      OnAccountPart? onAccount}) async {
     received = receivedPkr;
     await open.future;
     return super.recordCombinedPayment(shares,
@@ -56,7 +57,8 @@ class _Slow extends AdminRepo {
         remarks: remarks,
         currency: currency,
         fxRate: fxRate,
-        receivedPkr: receivedPkr);
+        receivedPkr: receivedPkr,
+        onAccount: onAccount);
   }
 }
 
@@ -189,9 +191,9 @@ void main() {
         expect(inv(first).status, 'paid');
         expect(
             words(t, 'entry-shell-error'),
-            'Rs 50,000 is posted on $kInv. Rs 60,000 is not posted: the '
-            'connection failed at $_second. Press Post payment again to post '
-            'only what is not posted yet.');
+            'Rs 50,000 is posted on $kInv. The connection failed, so it is '
+            'not known whether the other Rs 60,000 was posted. Press Post '
+            'payment again; what is posted is not posted twice.');
         final painted = t.renderObject<RenderParagraph>(find.descendant(
             of: key('entry-shell-error'), matching: find.byType(RichText)));
         expect(painted.didExceedMaxLines, isFalse);
@@ -206,7 +208,7 @@ void main() {
         expect(
             find.descendant(
                 of: key('combined-share-of-$second'),
-                matching: find.text('Not posted yet')),
+                matching: find.text('No answer yet')),
             findsOneWidget);
         expect(find.text('Gill Travel  ·  1 of 2 invoices posted'),
             findsOneWidget);
@@ -218,7 +220,8 @@ void main() {
         // It fails again: nothing more is posted, and it says the same.
         await press(t, key('combined-post'));
         expect(bank(), 300000);
-        expect(words(t, 'entry-shell-error'), contains('Rs 60,000 is not'));
+        expect(words(t, 'entry-shell-error'),
+            contains('not known whether the other Rs 60,000 was posted'));
 
         store.writeFails = null;
         await press(t, key('combined-post'));
@@ -230,9 +233,10 @@ void main() {
             [for (final r in receiptsOf(kInv)) r.amountPkr], [100000, 50000]);
         expect(groups(), hasLength(1));
         expect(
-            find.text('PKR 110,000 received into Bank Account and shared over '
-                '2 invoices. Receipt ${groups().single}.'),
+            find.text('Rs 110,000 received into Bank Account and shared over '
+                '2 invoices.'),
             findsOneWidget);
+        expect(find.text('Receipt ${groups().single}.'), findsOneWidget);
         // And the statement: 600,000 sold, 100,000 + 150,000 + 110,000 in.
         expect(statement(), 240000);
       });
@@ -254,8 +258,9 @@ void main() {
       expect(key('combined-amount'), findsOneWidget);
       expect(
           words(t, 'entry-shell-error'),
-          'Nothing was posted. The connection failed. Check the connection '
-          'and press Post payment again.');
+          'The connection failed, so it is not known whether Rs 110,000 was '
+          'posted. Press Post payment again; what is posted is not posted '
+          'twice.');
       store.writeFails = null;
       await post(t);
       expect(bank(), 360000);
@@ -302,8 +307,9 @@ void main() {
       store.writeFails = null;
       final group = groups().single;
       final asks = 'Rs 50,000 is posted on $kInv (receipt $group) and stays '
-          'there. Rs 60,000 is not posted yet: record only that Rs 60,000 '
-          'later, not the whole Rs 110,000.';
+          'there. It is not known whether Rs 60,000 was posted: the '
+          'connection failed. Look on the account first, and record it later '
+          'only when it is not there.';
 
       // The cross, the Cancel button and the browser's Back all ask.
       await press(t, find.byTooltip('Close'));

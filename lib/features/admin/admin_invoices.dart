@@ -39,7 +39,7 @@ import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
 import '../../data/invoice_payment.dart'
-    show invoiceNumberFromReceipt, receiptDeleteWords;
+    show invoiceNumberFromReceipt, partOfPaymentText, receiptDeleteWords;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -193,7 +193,13 @@ class _AdminInvoicesSectionState
       value: invoicesAsync,
       what: 'the invoices',
       onRetry: () => ref.invalidate(invoicesProvider),
-      builder: (all) {
+      builder: (loaded) {
+        // Which invoices have a cost in the ledger, and which receipts on
+        // account were voided: Accounts and the CEO only, the logins that
+        // can read it.
+        final ledger =
+            canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
+        final all = ledger == null ? loaded : withVoidedOnAccount(loaded, ledger);
         var docs = all;
         // Whose papers these are is decided once, where they are read
         // (invoicesProvider): the desk's own and the ones it raised.
@@ -223,10 +229,6 @@ class _AdminInvoicesSectionState
               .where((d) => d.partyType == _party)
               .toList(growable: false);
         }
-        // Which invoices have a cost in the ledger: Accounts and the
-        // CEO only, the logins that can read it.
-        final ledger =
-            canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
         // Excess (unallocated) money per account, for the small
         // Excess Amount button on an unpaid invoice row: only that
         // invoice's own agent/customer account, never another's.
@@ -264,20 +266,30 @@ class _AdminInvoicesSectionState
             ref.watch(docEmailSentNumbersProvider(DocEmailKind.receipt)).value;
         final emailKnown = sentInvoices != null && sentReceipts != null;
         if (_emailed != 'all' && emailKnown) {
-          bool wasSent(InvoiceDoc d) =>
-              (d.kind == 'receipt' ? sentReceipts : sentInvoices)
-                  .contains(d.number);
+          // A payment has one paper: sent once, all its receipts are sent.
+          bool wasSent(InvoiceDoc d) => d.kind != 'receipt'
+              ? sentInvoices.contains(d.number)
+              : sentReceipts.contains(d.number) ||
+                  sentReceipts.contains(d.receiptGroup);
           docs = docs
               .where((d) => _emailed == 'sent'
                   ? wasSent(d)
                   : d.status != 'cancelled' && !wasSent(d))
               .toList(growable: false);
         }
-                if (_search.isNotEmpty) {
+        if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
+          // A receipt is found by the number of its payment as well: the one
+          // on the paper that was given for all of it. Inside its invoice's
+          // row it is that row that is found.
+          bool numbered(InvoiceDoc d) =>
+              d.number.toLowerCase().contains(q) ||
+              d.receiptGroup.toLowerCase().contains(q);
           docs = docs
               .where((d) =>
-                  d.number.toLowerCase().contains(q) ||
+                  numbered(d) ||
+                  d.kind != 'receipt' &&
+                      (receiptsOf[d.number]?.any(numbered) ?? false) ||
                   d.customerName.toLowerCase().contains(q) ||
                   d.agencyName.toLowerCase().contains(q) ||
                   d.phone.contains(q))
@@ -307,20 +319,36 @@ class _AdminInvoicesSectionState
         //
         // A voided receipt (Release 3, L-1) counts nothing: its money is
         // not collected, and Paid on its invoice went down with it.
+        //
+        // Without the ledger nobody can tell what of the money on account
+        // was put on an invoice, where Paid has it already. A login outside
+        // Accounts is told what the invoices got, and that the rest is not
+        // in the figure; it used to read that money twice.
+        var onAccountLeftOut = false;
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt' || isVoidReceipt(d)) continue;
+          if (ledger == null && d.moneyOnAccount) {
+            onAccountLeftOut = true;
+            continue;
+          }
           final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
+        // Money on account has its receipt too. Applied to an invoice with
+        // Excess Amount it is in Paid there, and is not collected again.
+        final appliedByInvoice = ledger == null
+            ? const <String, num>{}
+            : appliedFromReceipts(all, ledger);
         final collectedTotal = receiptedByInvoice.values
                 .fold<num>(0, (s, v) => s + v) +
             invoices
                 .where((d) => d.status != 'cancelled')
                 .fold<num>(0, (s, d) {
-              final unreceipted =
-                  money2(d.paidPkr - (receiptedByInvoice[d.number] ?? 0));
+              final unreceipted = money2(d.paidPkr -
+                  (receiptedByInvoice[d.number] ?? 0) -
+                  (appliedByInvoice[d.number] ?? 0));
               return s + (unreceipted > 0 ? unreceipted : 0);
             });
         // Virtualized: the header is item 0 and each document tile is
@@ -447,7 +475,7 @@ class _AdminInvoicesSectionState
                             ? () => showCombinedReceipt(context)
                             : null,
                         icon: const Icon(Icons.payments_outlined, size: 16),
-                        label: const Text('Receive for several invoices'),
+                        label: const Text('Receive payment'),
                       ),
                     ),
                   FilledButton.icon(
@@ -479,7 +507,13 @@ class _AdminInvoicesSectionState
                     _slimStat('Outstanding', formatPkr(outstanding),
                         color: cc.error),
                     _slimStat('Collected', formatPkr(collectedTotal),
-                        color: cc.success),
+                        color: cc.success,
+                        caption: !onAccountLeftOut
+                            ? null
+                            : canPostLedger(me)
+                                ? 'without money on account yet'
+                                : 'without money on account, which Accounts '
+                                    'sees'),
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
                             ? 'within the loaded window'
@@ -659,8 +693,14 @@ class _AdminInvoicesSectionState
                               ref.read(paymentSettingsProvider).value;
                           final settings =
                               ref.read(docSettingsProvider).value;
+                          // Several receipts of one payment are one paper,
+                          // which is sent once.
+                          final papers = {
+                            for (final d in chosen.map((d) => _paperOf(ref, d, all)))
+                              '${d.kind} ${d.number}': d,
+                          };
                           await showBulkSendEmail(context, [
-                            for (final d in chosen)
+                            for (final d in papers.values)
                               BulkEmailItem(
                                 kind: d.kind == 'receipt'
                                     ? DocEmailKind.receipt
@@ -828,6 +868,8 @@ class _AdminInvoicesSectionState
     final stays = isReceipt
         ? null
         : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
+    // One part of a payment: what stands on the others stays.
+    final note = isReceipt ? removedPartNote(ref, doc) : stays?.note;
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -841,12 +883,15 @@ class _AdminInvoicesSectionState
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
                 Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
-                if (stays?.note != null) ...[
+                if (note != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    stays!.note!,
-                    key: const ValueKey('delete-note'),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(
+                      note,
+                      key: const ValueKey('delete-note'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ],
@@ -962,8 +1007,7 @@ class _AdminInvoicesSectionState
           DetailRow('Category', invoiceCategoryLabel(d.dept)),
           if ((d.paymentMethod ?? '').isNotEmpty)
             DetailRow('Paid by', d.paymentMethod!),
-          if ((d.relatedNumber ?? '').isNotEmpty)
-            DetailRow('Related', d.relatedNumber!),
+          if (d.againstText.isNotEmpty) DetailRow('Related', d.againstText),
           const SizedBox(height: AppSpace.sm),
           Text('${d.items.length} line'
               '${d.items.length == 1 ? '' : 's'}',
@@ -1080,7 +1124,7 @@ String categoryOfService(InvoiceService s) => switch (s) {
 /// The invoice number a receipt was issued against; '' for money on
 /// account, whose number still has the shape of the invoice it was on.
 String invoiceNumberOfReceipt(InvoiceDoc d) {
-  if (d.offInvoice.isNotEmpty) return '';
+  if (d.moneyOnAccount) return '';
   return (d.relatedNumber ?? '').isNotEmpty
       ? d.relatedNumber!
       : invoiceNumberFromReceipt(d.number);
@@ -1404,10 +1448,19 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         label: 'Related',
         flex: 2,
         hiddenByDefault: true,
-        text: (d) => d.relatedNumber ?? '',
+        text: (d) => d.againstText,
       ),
     ];
 
+
+/// What is printed and sent for [doc]: of a receipt the paper of the whole
+/// payment it is a part of ([receiptPaper]). A selling desk, which sees its own
+/// part only, gets the paper of that part.
+InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
+    doc.kind != 'receipt' || !seesEveryPaper(ref)
+        ? doc
+        : receiptPaper(doc, all,
+            voided: voidedReceipts(ref), ledger: ledgerInHand(ref));
 
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerStatefulWidget {
@@ -1437,11 +1490,15 @@ class _InvoiceDetailDialogState
   @override
   Widget build(BuildContext context) {
     // Watch the live list so edits/status changes refresh in place.
-    final all = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final me = ref.watch(staffSelfProvider).value;
+    final all = withVoidedOnAccount(
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[],
+        canPostLedger(me)
+            ? ref.watch(finTxnsProvider).value ?? const <FinTxn>[]
+            : const <FinTxn>[]);
     final matches = all.where((d) => d.id == widget.docId);
     if (matches.isEmpty) return const SizedBox.shrink();
     final doc = matches.first;
-    final me = ref.watch(staffSelfProvider).value;
     final repo = ref.read(adminRepoProvider);
     // Posting a receipt is Accounts' work (and the CEO's): the ledger
     // refuses everybody else. A selling desk submits the payment for
@@ -1450,6 +1507,7 @@ class _InvoiceDetailDialogState
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
+    final paper = _paperOf(ref, doc, all);
     final window = AlertDialog(
       title: Row(children: [
         Expanded(
@@ -1478,6 +1536,9 @@ class _InvoiceDetailDialogState
                 InvoiceDaysTags(doc),
                 const SizedBox(height: AppSpace.sm),
               ],
+              if (isReceipt && !isVoidReceipt(doc))
+                ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                    key: const ValueKey('receipt-part-of')),
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -1497,7 +1558,7 @@ class _InvoiceDetailDialogState
               if (isReceipt && doc.currency != 'PKR' && doc.totalFx > 0)
                 DetailRow('Received in',
                     '${doc.currency} ${doc.totalFx} at ${doc.fxRate} = PKR ${doc.paidPkr}'),
-              DetailRow('Against invoice', doc.relatedNumber ?? ''),
+              DetailRow('Against invoice', doc.againstText),
               const Divider(height: AppSpace.lg * 2),
               Text('LINE ITEMS',
                   style: AppType.eyebrow(color: cc.textTertiary)),
@@ -1554,7 +1615,16 @@ class _InvoiceDetailDialogState
                     kind: isReceipt
                         ? DocEmailKind.receipt
                         : DocEmailKind.invoice,
-                    number: doc.number),
+                    number: paper.number),
+                // Before 24 Dec 2026 a share of a payment went out by itself.
+                if (paper.number != doc.number) ...[
+                  const SizedBox(height: AppSpace.xs),
+                  DocEmailHistory(
+                      kind: DocEmailKind.receipt,
+                      number: doc.number,
+                      title: 'SENT AS ${doc.number}',
+                      hideWhenEmpty: true),
+                ],
                 if (!isReceipt) ...[
                   const SizedBox(height: AppSpace.xs),
                   DocEmailHistory(
@@ -1619,7 +1689,7 @@ class _InvoiceDetailDialogState
           tooltip: 'Preview the PDF',
           icon: const Icon(Icons.visibility_outlined),
           onPressed: () => runPdfGuarded(
-              () => previewInvoicePdf(doc,
+              () => previewInvoicePdf(paper,
                   bankDetails: bank, docSettings: settings),
               label: 'PDF for ${doc.number}'),
         ),
@@ -1631,7 +1701,7 @@ class _InvoiceDetailDialogState
           // said why. Surface it.
           onPressed: () async {
             try {
-              await printInvoicePdf(doc,
+              await printInvoicePdf(paper,
                   bankDetails: bank, docSettings: settings);
             } catch (e) {
               if (context.mounted) {
@@ -1655,14 +1725,15 @@ class _InvoiceDetailDialogState
             onPressed: () => sendOnWhatsapp(
               context,
               phone: doc.phone,
-              label: '${isReceipt ? 'Receipt' : 'Invoice'} ${doc.number}',
+              label: '${isReceipt ? 'Receipt' : 'Invoice'} ${paper.number}',
               message: 'Assalam o Alaikum ${doc.customerName},\n'
                   '${isReceipt ? 'Your receipt' : 'Your invoice'} '
-                  '${doc.number} for ${formatPkr(doc.totalPkr)} is attached.'
+                  '${paper.number} for ${formatPkr(paper.totalPkr)} is '
+                  'attached.'
                   '${!isReceipt && doc.balancePkr > 0 ? ' Balance due: ${formatPkr(doc.balancePkr)}.' : ''}'
                   '\nThank you, MavensFLY.',
-              filename: '${doc.number}.pdf',
-              buildPdf: () => buildInvoicePdfBytes(doc,
+              filename: '${paper.number}.pdf',
+              buildPdf: () => buildInvoicePdfBytes(paper,
                   bankDetails: bank, docSettings: settings),
             ),
           ),
@@ -1684,15 +1755,15 @@ class _InvoiceDetailDialogState
             onPressed: () => showSendDocumentEmail(
               context,
               kind: isReceipt ? DocEmailKind.receipt : DocEmailKind.invoice,
-              number: doc.number,
+              number: paper.number,
               to: doc.email,
               customerName: doc.customerName,
-              amountText: formatPkr(doc.totalPkr),
+              amountText: formatPkr(paper.totalPkr),
               dueText: !isReceipt && doc.balancePkr > 0
                   ? formatPkr(doc.balancePkr)
                   : '',
-              fileTitle: invoicePdfTitle(doc),
-              buildPdf: () => buildInvoicePdfBytes(doc,
+              fileTitle: invoicePdfTitle(paper),
+              buildPdf: () => buildInvoicePdfBytes(paper,
                   bankDetails: bank, docSettings: settings),
             ),
           ),
@@ -1882,7 +1953,13 @@ class _InvoiceDetailDialogState
                         );
                       });
                       final receipt = posted;
-                      if (payment == null || receipt == null) return;
+                      if (payment == null) return;
+                      if (receipt == null) {
+                        // Posted by the window for a whole payment, which
+                        // said so. The figures here are from before it.
+                        if (context.mounted) Navigator.pop(context);
+                        return;
+                      }
                       if (payment.attachments.isNotEmpty && context.mounted) {
                         final said = await attachReceiptFiles(
                             context,
@@ -1948,13 +2025,19 @@ class _InvoiceDetailDialogState
                         ? null
                         : invoiceDeleteWords(
                             doc, ref.read(finTxnsProvider).value);
+                    // One part of a payment: what stands on the others
+                    // stays too.
+                    final part = isReceipt
+                        ? removedPartNote(ref, doc)
+                        : null;
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                             ' · ${formatPkr(doc.totalPkr)}. '
                             '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
-                        note: stays?.note);
+                        note: part ?? stays?.note,
+                        maxWidth: part == null ? double.infinity : 520);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
@@ -2966,6 +3049,44 @@ Future<void> showInvoiceEditor(
     }
   }
 
+  // What the account of this invoice holds already, said where an advance is
+  // typed: the same money typed there is posted a second time.
+  Widget moneyOnAccount() => Consumer(builder: (context, ref, _) {
+        final ledger = ref.watch(finTxnsProvider).value;
+        final parties = ref.watch(partiesProvider).value;
+        if (ledger == null || parties == null) return const SizedBox.shrink();
+        return ListenableBuilder(
+            listenable: Listenable.merge([name, phone]),
+            builder: (context, _) {
+              final asTyped = InvoiceDoc(
+                  number: '',
+                  partyType: isB2b ? 'b2b' : 'b2c',
+                  agentId: isB2b ? agentId : '',
+                  customerName: name.text,
+                  phone: phone.text,
+                  dept: dept,
+                  items: const []);
+              // The account the sale stands on, while the form says the same.
+              final sale = existing != null &&
+                      receiptAccountKey(existing) == receiptAccountKey(asTyped)
+                  ? saleEntryOf(existing, ledger)
+                  : null;
+              final party = sale == null
+                  ? receiptAccountOf(asTyped, parties)
+                  : parties.where((p) => p.id == sale.partyId).firstOrNull;
+              final held = party == null ? 0 : excessTotalPkr(party, ledger);
+              if (held <= 0) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                    '${rs(held)} is on this account. Use Excess Amount. An '
+                    'amount typed here is posted as new money.',
+                    key: const ValueKey('invoice-on-account'),
+                    style: AppType.bodySmall(color: cc.warning)),
+              );
+            });
+      });
+
   // Live totals (audit M-5): the same arithmetic InvoiceDoc applies
   // at save, shown while typing — a wrong line or discount is
   // visible BEFORE it posts, not discovered in the ledger after.
@@ -3936,7 +4057,10 @@ Future<void> showInvoiceEditor(
                 const SizedBox(height: AppSpace.md),
                 AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
-                    child: MoneyField(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                    MoneyField(
                       label: foreign()
                           ? 'Received so far (PKR)'
                           : 'Paid amount (advance)',
@@ -3949,6 +4073,8 @@ Future<void> showInvoiceEditor(
                       hintText: 'e.g. 100,000',
                       onChanged: (_) => setLocal(() {}),
                     ),
+                    if (!foreign() && canPostLedger(me)) moneyOnAccount(),
+                    ]),
                   ),
                   Expanded(
                     flex: 2,

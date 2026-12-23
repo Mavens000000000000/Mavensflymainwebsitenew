@@ -122,4 +122,27 @@ void main() {
     expect(await _whatsapp(t), contains(' Balance due: PKR 36,190.'));
     expect(await _email(t), contains('\nBalance due: PKR 36,190.\n'));
   });
+
+  // An advance on the account: nothing is due, and he reads that it is his.
+  testWidgets('an agent who paid ahead reads that it is in his favour',
+      (t) async {
+    await pumpStatement(t, _agency, [
+      FinTxn(
+          id: 'r1',
+          voucher: VoucherType.receipt,
+          date: day,
+          debitAccountId: kBankId,
+          creditAccountId: kAccountsReceivableId,
+          amountPkr: 80000,
+          partyId: _agency.id,
+          refNo: 'MF-CRV-261222-101500',
+          onAccount: true,
+          description: 'Payment on account'),
+    ]);
+    expect(footer(t, 'CLOSING'), 'Rs (80,000)');
+    final sent = await _whatsapp(t);
+    expect(sent, contains(' is attached. Balance in your favour: PKR 80,000.'));
+    expect(sent, isNot(contains('due')));
+    expect(await _email(t), isNot(contains('Balance')));
+  });
 }

@@ -31,7 +31,8 @@ class StatementLine {
     this.payRef = '',
   });
 
-  /// The invoice the entry belongs to; '' when it has none.
+  /// The invoice the entry belongs to, or "On account" for money that is on
+  /// none; '' when it has none.
   final String invoiceNo;
 
   /// The travellers of an invoice, named once on its own line.
@@ -190,6 +191,18 @@ const _grey = PdfColor.fromInt(0xFF69809D);
 
 final _n = MoneyFormat();
 String _rs(num v) => v < 0 ? '(${_n.format(-v)})' : _n.format(v);
+
+/// Whose money a closing balance is, and the amount to print beside it. What
+/// a customer or an agent paid ahead is theirs: it is never "payable by"
+/// them, in brackets.
+({num pkr, String words}) closingWords(Party party, num closing) =>
+    party.isReceivable && closing < 0
+        ? (pkr: -closing, words: 'in favour of ${party.name}')
+        : (
+            pkr: closing,
+            words: '${party.isReceivable ? 'payable by' : 'payable to'} '
+                '${party.name}'
+          );
 String _d(DateTime d) => DateFormat('dd MMM yyyy').format(d);
 
 /// Renders a professional party account statement (agent or customer),
@@ -1064,6 +1077,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   final totalDebit = lines.fold<num>(0, (acc, l) => acc + l.debit);
   final totalCredit = lines.fold<num>(0, (acc, l) => acc + l.credit);
   final closing = lines.isEmpty ? opening : lines.last.balance;
+  final whose = closingWords(party, closing);
   final isAgent = party.isAgent;
   final stmtNo =
       'MF-STM-${DateFormat('yyMMdd').format(DateTime.now())}-'
@@ -1138,10 +1152,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 7.5),
       child: pw.Table(
+        // A receipt's number needs 90, the widest amount 106. The sentences
+        // keep the width they always had.
         columnWidths: const {
-          0: pw.FixedColumnWidth(88),
+          0: pw.FixedColumnWidth(104),
           1: pw.FlexColumnWidth(),
-          2: pw.FixedColumnWidth(118),
+          2: pw.FixedColumnWidth(110),
         },
         children: [
           pw.TableRow(children: [
@@ -1159,13 +1175,24 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                   pw.SizedBox(height: 2),
                   pw.Text(
-                    '${l.voucherLabel}'
-                    '${l.ref.isEmpty ? '' : '\n${l.ref}'}',
+                    l.voucherLabel,
                     style: pw.TextStyle(fontSize: 7.6, color: _grey),
                   ),
+                  // A number stands in one piece, a long one in smaller
+                  // letters: "MF-CRV-261223-201" over "554" is no number
+                  // anybody can look up.
+                  if (l.ref.isNotEmpty)
+                    pw.FittedBox(
+                      fit: pw.BoxFit.scaleDown,
+                      alignment: pw.Alignment.centerLeft,
+                      child: pw.Text(
+                        l.ref,
+                        style: pw.TextStyle(fontSize: 7.6, color: _grey),
+                      ),
+                    ),
                 ],
               ),
-              right: 10,
+              right: 8,
             ),
             cell(
               pw.Column(
@@ -1193,7 +1220,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 ],
               ),
               bottom: 1.5,
-              right: 12,
+              right: 4,
             ),
             cell(
               pw.Column(
@@ -1266,7 +1293,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
                 bottom: 1.5,
-                right: 12,
+                right: 4,
               ),
               pw.SizedBox(),
             ]),
@@ -1409,7 +1436,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                     style: labelStyle(color: mfAccent)),
                 pw.SizedBox(height: 2),
                 pw.Text(
-                  '$cur ${_rs(closing)}',
+                  '$cur ${_rs(whose.pkr)}',
                   style: pw.TextStyle(
                     fontSize: 17,
                     color: mfBlue,
@@ -1417,9 +1444,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
                 pw.Text(
-                  party.isReceivable
-                      ? 'payable by ${party.name}'
-                      : 'payable to ${party.name}',
+                  whose.words,
                   style: pw.TextStyle(fontSize: 8.4, color: _grey),
                 ),
               ],
@@ -1493,12 +1518,11 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           mainAxisAlignment: pw.MainAxisAlignment.end,
           children: [
             pw.Text(
-              'Closing balance ${party.isReceivable ? 'payable by' : 'payable to'} '
-              '${party.name}:   ',
+              'Closing balance ${whose.words}:   ',
               style: pw.TextStyle(fontSize: 9.5, color: _grey),
             ),
             pw.Text(
-              '$cur ${_rs(closing)}',
+              '$cur ${_rs(whose.pkr)}',
               style: pw.TextStyle(
                 fontSize: 14,
                 color: mfBlue,

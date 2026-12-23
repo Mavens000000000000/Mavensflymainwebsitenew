@@ -47,6 +47,7 @@ class EntryDialogShell extends StatelessWidget {
     this.subtitle = '',
     this.info,
     this.error = '',
+    this.errorAction,
     this.maxWidth = 620,
     this.canClose = true,
   });
@@ -61,6 +62,9 @@ class EntryDialogShell extends StatelessWidget {
   /// What the footer shows when there is no [error]: a running total.
   final Widget? info;
   final String error;
+
+  /// The way out of [error], under its words.
+  final Widget? errorAction;
   final List<Widget> actions;
   final double maxWidth;
   final bool canClose;
@@ -74,16 +78,30 @@ class EntryDialogShell extends StatelessWidget {
             MediaQuery.viewInsetsOf(context).bottom) /
         3;
     final message = error.isNotEmpty
-        ? Row(children: [
+        ? Row(
+            crossAxisAlignment: errorAction == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
             Icon(Icons.error_outline, size: 17, color: cc.error),
             const SizedBox(width: 8),
             Expanded(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: room),
                 child: SingleChildScrollView(
-                  child: Text(error,
-                      key: const ValueKey('entry-shell-error'),
-                      style: AppType.bodySmall(color: cc.error)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(error,
+                          key: const ValueKey('entry-shell-error'),
+                          style: AppType.bodySmall(color: cc.error)),
+                      if (errorAction != null) ...[
+                        const SizedBox(height: 8),
+                        errorAction!,
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -2,10 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/utils/export/statement_pdf.dart'
+    show StatementLine;
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
+import 'package:mavensfly/features/admin/widgets/app_table.dart';
+
+import 'support/statement_bench.dart' show pumpStatement;
 
 InvoiceDoc _inv(String n, String agentId, {String name = 'X'}) => InvoiceDoc(
     number: n,
@@ -35,11 +40,51 @@ void main() {
     expect(words, contains('2 invoices are waiting to be posted (PKR 100,000)'));
     expect(words, contains('INV-1, INV-2'));
     expect(words, isNot(contains('INV-3')));
-    expect(words, contains('1 posted entry is waiting for approval'));
+    // Named where its Approve button is: the Posting Center only counts.
+    expect(
+        words,
+        endsWith(' 1 entry of Rs 10 waits for approval and is not counted '
+            'yet. Approve it under Vouchers.'));
+    expect(
+        waitingHint(agent, const [], [txns.single, txns.single]),
+        '2 entries wait for approval and are not counted yet. Approve them '
+        'under Vouchers.');
   });
 
   test('says nothing when nothing waits', () {
     expect(waitingHint(agent, [_inv('INV-3', 'a9')], const []), '');
+  });
+
+  // Money received on account that waits for approval (owner, 23 Dec 2026):
+  // the statement said that nothing had ever been posted.
+  testWidgets('an advance that waits is said on the statement, with entries '
+      'before it and without', (t) async {
+    FinTxn received(String id, num pkr, {bool approved = true}) => FinTxn(
+        id: id, voucher: VoucherType.receipt, date: DateTime(2026, 12, 1),
+        debitAccountId: 'bank', creditAccountId: 'ar', amountPkr: pkr,
+        partyId: 'a1', refNo: id, onAccount: true, approved: approved);
+    final waits = received('MF-CRV-1', 200000, approved: false);
+    const says = '1 entry of Rs 200,000 waits for approval and is not '
+        'counted yet. Approve it under Vouchers.';
+
+    await pumpStatement(t, agent, [waits]);
+    expect(find.text(says), findsOneWidget);
+    // Above the table: on a phone the words of an empty one are out of sight.
+    expect(
+        t.getRect(find.text(says)).bottom,
+        lessThan(t.getRect(find.byType(AppTable<StatementLine>)).top));
+    expect(find.text('No approved entry yet'), findsOneWidget);
+    expect(find.textContaining('Nothing has ever been posted'), findsNothing);
+
+    await pumpStatement(t, agent, [received('MF-CRV-0', 50000), waits]);
+    expect(find.text(says), findsOneWidget);
+
+    await pumpStatement(t, agent, [received('MF-CRV-0', 50000)]);
+    expect(find.textContaining('waits for approval'), findsNothing);
+
+    await pumpStatement(t, agent, const []);
+    expect(find.text('No transactions yet'), findsOneWidget);
+    expect(find.textContaining('Nothing has ever been posted'), findsOneWidget);
   });
 
   testWidgets('Post now posts the agent\'s invoice from the statement',

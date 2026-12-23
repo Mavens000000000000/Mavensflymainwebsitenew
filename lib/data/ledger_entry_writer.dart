@@ -227,10 +227,11 @@ class EntryDocs {
 
 /// R-2 step two for a whole entry, before planning (C-2 step 2, G3): the
 /// claimed invoice when the loaded list did not resolve it; the entry's
-/// receipt document when the claim names one the list did not hold (the
-/// void marks it); and, for a combined receipt, every other share's receipt
-/// document and invoice. One or two small reads per press on older
-/// entries; none for an entry whose documents the list already had.
+/// receipt document when the list did not hold it (the void marks it), also
+/// that of money on account, which claims no invoice; and, for a combined
+/// receipt, every other share's receipt document and invoice. One or two
+/// small reads per press on older entries; none for an entry whose documents
+/// the list already had.
 Future<EntryDocs> resolveEntryDocs(
   LedgerEntry e,
   EntryInvoiceReader reader,
@@ -251,10 +252,10 @@ Future<EntryDocs> resolveEntryDocs(
         receiptDoc: doc,
         doubled: look.doubled,
       );
-    } else if (claim != null &&
-        e.receiptDoc == null &&
-        claim.receiptNumber.isNotEmpty) {
-      final doc = await reader.byId(claim.receiptNumber);
+    } else if (unreadReceiptOf(e) case final number when number.isNotEmpty) {
+      final doc = claim == null
+          ? await _paperOnAccount(number, reader)
+          : await reader.byId(number);
       if (doc != null) {
         entry = withInvoice(
           e,
@@ -286,6 +287,23 @@ Future<EntryDocs> resolveEntryDocs(
     return EntryDocs(entry: entry, shares: shares);
   } catch (_) {
     return EntryDocs(entry: e, failed: true);
+  }
+}
+
+/// The receipt of money on account; null when there is none under [number],
+/// or when this login may not read papers. Its entry is on no invoice, so
+/// nothing is decided on what the paper says: the entry is then voided
+/// alone, and the books are right.
+Future<InvoiceDoc?> _paperOnAccount(
+  String number,
+  EntryInvoiceReader reader,
+) async {
+  try {
+    final doc = await reader.byId(number);
+    return doc?.kind == 'receipt' ? doc : null;
+  } on FirebaseException catch (e) {
+    if (e.code == 'permission-denied') return null;
+    rethrow;
   }
 }
 
@@ -401,7 +419,7 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
                   'voided': false,
                   'voidedBy': null,
                   'voidedAt': null,
-                  if (c != null) 'paidLoweredPkr': null,
+                  if (c != null && !c.onAccount) 'paidLoweredPkr': null,
                 },
         );
       }

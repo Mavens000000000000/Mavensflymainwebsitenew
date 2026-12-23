@@ -1,12 +1,15 @@
 /// Where a voided receipt stops counting (Release 3, L-1; brief P15).
 ///
 /// Voiding a receipt's ledger line marks its document `cancelled` and
-/// lowers Paid on its invoice in the same write. Invoices & Receipts then
-/// keeps the receipt in its list and in its invoice's peek, marked VOID,
-/// leaves it out of the "n receipts" count, Collected and outstanding, and
-/// the receipt's own paper prints VOID RECEIPT. Agent statements, reports
-/// and the booking window read the ledger's voided lines already; nothing
-/// there changes.
+/// lowers Paid on its invoice in the same write; of money on account there
+/// is no Paid to lower. Invoices & Receipts then keeps the receipt in its
+/// list and in its invoice's peek, marked VOID, leaves it out of the
+/// "n receipts" count, Collected and outstanding, and the receipt's own
+/// paper prints VOID RECEIPT. A receipt on account whose document still says
+/// `paid`, because whoever voided its entry may not change papers, is read
+/// as void too ([withVoidedOnAccount], lib/data/invoice_allocation.dart).
+/// Agent statements, reports and the booking window read the ledger's voided
+/// lines already; nothing there changes.
 library;
 
 import '../../data/models/cms_models.dart' show InvoiceDoc;

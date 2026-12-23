@@ -79,7 +79,10 @@ function itemWords(item) {
 function documentDetails(doc) {
   if (!doc) return [];
   if ((doc.kind || "invoice") === "receipt") {
-    return [doc.relatedNumber ? `Against invoice ${doc.relatedNumber}` : "",
+    // On no invoice: received like that (onAccount), or its invoice went to
+    // another account and the money stayed (offInvoice).
+    return [doc.relatedNumber ? `Against invoice ${doc.relatedNumber}`
+      : doc.onAccount === true || doc.offInvoice ? "On account" : "",
       doc.paymentMethod ? `Method: ${doc.paymentMethod}` : ""]
       .filter(Boolean);
   }

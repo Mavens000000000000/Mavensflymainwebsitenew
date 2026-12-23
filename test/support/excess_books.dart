@@ -439,8 +439,27 @@ class FakeRepo implements AdminRepo {
     return AutoPostResult.posted;
   }
 
+  /// The unpaid invoices of an account, as the database would answer.
+  @override
+  Future<List<InvoiceDoc>> unpaidInvoicesOf(
+          {String agentId = '',
+          Set<String> names = const {},
+          Set<String> phones = const {}}) async =>
+      [
+        for (final d in [..._books.invoices.value, ..._books.older])
+          if (d.kind == 'invoice' &&
+              const ['unpaid', 'partial'].contains(d.status) &&
+              (agentId.isNotEmpty && d.agentId == agentId ||
+                  names.contains(d.customerName) ||
+                  phones.contains(d.phone)))
+            d,
+      ];
+
   /// The combined receipt number of every press of Post, in order.
   final groups = <String>[];
+
+  @override
+  bool get canApprovePostings => true;
 
   @override
   Future<InvoiceDoc> recordInvoicePayment(InvoiceDoc invoice,
@@ -470,13 +489,19 @@ class FakeRepo implements AdminRepo {
       String remarks = '',
       String currency = 'PKR',
       double fxRate = 0,
-      num? receivedPkr}) async {
+      num? receivedPkr,
+      OnAccountPart? onAccount}) async {
     groups.add(group);
     _ask([
       'share',
       for (final s in shares) '${s.amountPkr} on ${s.invoice.number}',
+      if (onAccount != null)
+        '${onAccount.amountPkr} on account of ${onAccount.account.name}',
     ].join(' '));
-    return [for (final _ in shares) receiptDoc];
+    return [
+      for (final _ in shares) receiptDoc,
+      if (onAccount != null) receiptDoc,
+    ];
   }
 
   @override
