@@ -761,6 +761,32 @@ test('an older copy: its customer follows when nobody touched it, a chosen suppl
   assert.deepEqual([p.components[0].supplierName, p.invoiceStays.inv1.supplier], ['Other Supplier', undefined]);
 });
 
+test('an older copy whose quotation was changed in the new words, or the old: the same service, nothing added or cancelled', () => {
+  for (const name of ['a confirmed quotation', 'a confirmed quotation, priced per person']) {
+    const [before, after] = [lineOf(name + OLD), lineOf(name)];
+    for (const [was, is] of [[before, after], [after, before]]) {
+      const copy = older(invoice(N, [visaLine(), was])); copy.components[0].kind = 'visa';
+      const p = meet(invoice(N, [visaLine(), is]), copy);
+      assert.deepEqual(p.events, [{ id: 'inv2', what: 'linked' }], name);
+      assert.deepEqual(standing(p).map((c) => [c.id, told(c).in, told(c).rooms, c.pax]), [['inv2', '2027-01-10', '2', 5]], name);
+      // Before the hotel has confirmed there is no number to know it by: its words do.
+      const open = (l) => invoice(N, [{ ...l, details: l.details.filter((d) => !/HCN/.test(d.l)) }]);
+      const q = meet(open(is), older(open(was)));
+      assert.deepEqual([q.events, standing(q).map((c) => [c.id, told(c).in])],
+        [[{ id: 'inv1', what: 'linked' }], [['inv1', '2027-01-10']]], `${name}, not confirmed yet`);
+    }
+    // A booking keeps the first two hundred letters of a title.
+    const long = invoice(N, [{ ...after, title: after.title.replace('Sample Towers', 'Sample Towers '.repeat(11).trim()),
+      details: after.details.filter((d) => !/HCN/.test(d.l)) }]);
+    const copy = older(long); copy.components[0].fields.title = long.items[0].title.slice(0, 200);
+    assert.deepEqual(meet(long, copy).events, [{ id: 'inv1', what: 'linked' }], `${name}, a long name`);
+    // Another hotel sold in its place is another stay.
+    const other = JSON.parse(JSON.stringify(after).replaceAll('Sample Towers', 'Sample Garden').replaceAll('HCN-1', 'HCN-2'));
+    assert.deepEqual(meet(invoice(N, [other]), older(invoice(N, [before]))).events.map((e) => [e.id, e.what]),
+      [['inv2', 'added'], ['inv1', 'cancelled']], name);
+  }
+});
+
 test('the lines of another invoice’s copy are not this invoice’s to cancel', () => {
   const old = older(invoice('MF-INV-OLD', [hotelLine(), hotelLine({ hotel: 'Sample Garden' })]));
   const p = hs.planInvoiceStays({ booking: old, invoice: invoice(N, [hotelLine()]), number: N, over: 'MF-INV-OLD' });

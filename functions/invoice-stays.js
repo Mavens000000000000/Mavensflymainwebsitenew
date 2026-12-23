@@ -107,6 +107,13 @@ const AGES = { adult: "adults", child: "children", infant: "infants" };
 const COUNTS = /^\d{1,3} [a-z]+( × \d{1,3} [a-z]+)*( \([^)]*\))?$/;
 
 const titleOf = (item) => text((item || {}).title, 400);
+/**
+ * A title for finding its service again. Since the rooms (22 December) a
+ * quotation's says the other count too, "x 2 rooms (5 pax) @ SAR 400": the
+ * same line as "x 2 rooms @ SAR 400", which older bookings hold.
+ */
+const wordsOf = (title) => text(title)
+  .replace(/( x \d+ (?:rooms|pax)) \(\d+ (?:pax|rooms)\)(?= @ )/, "$1").trim();
 const isTransfer = (title) => /^hotel\s+(transfer|to)\b/i.test(title);
 /** "Visa · …", "Air ticket …": it names another service, and no hotel. */
 const isOther = (title) => !/\bhotels?\b/i.test(title) &&
@@ -588,8 +595,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     sameHotel(x.s.hotelName, read(c, "hotelName") || c.supplierName);
   const marked = (c) => isMap(b.ops) && isMap(b.ops[c.id]) &&
     Object.keys(b.ops[c.id]).length > 0;
-  const titled = (x, c) => x.from === "line" && text(x.s.title) !== "" &&
-    text((c.fields || {}).title) === text(x.s.title);
+  const titled = (x, c) => x.from === "line" && wordsOf(x.s.title) !== "" &&
+    wordsOf((c.fields || {}).title) === wordsOf(x.s.title);
   const numbered = (x, c) => !!x.s.hcn && x.s.hcn === read(c, "hcn");
   const sameDay = (x, c) => here(x, c) && !!x.s.checkIn && x.s.checkIn === day(c);
   first((x, c) => marked(c) && here(x, c) && near(x.s.checkIn, day(c)));
@@ -733,15 +740,15 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
 
   // 5. Older bookings: a hotel service an invoice once made that no line
   // claims.
-  const titles = new Set(maps(inv.items).map((i) => text(i.title)));
+  const titles = new Set(maps(inv.items).map((i) => wordsOf(i.title)));
   for (const c of comps) {
     if (isMap(links[c.id]) || c.kind !== "hotel" || c.status === "cancelled" ||
         !OWNED.test(c.id)) continue;
     const line = c.id.startsWith("inv");
     if (line && !own) continue;
-    const title = text((c.fields || {}).title);
+    const title = wordsOf((c.fields || {}).title);
     const twin = [...pair].find(([x, id]) => id !== c.id && (line
-      ? text(x.s.title) === title
+      ? wordsOf(x.s.title) === title
       : sameHotel(read(comp(id), "hotelName"), read(c, "hotelName")) &&
         near(day(comp(id)), day(c))));
     const link = { invoice: number, seen: {} };
