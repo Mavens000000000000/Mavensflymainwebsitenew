@@ -67,7 +67,7 @@ class _State extends ConsumerState<BookingCostLinkDialog> {
   int _startUnits() {
     final n = _perVehicle
         ? int.tryParse('${widget.c.fields['vehicles'] ?? ''}') ?? 0
-        : widget.c.pax;
+        : widget.c.headCount;
     return n > 0 ? n : 1;
   }
 

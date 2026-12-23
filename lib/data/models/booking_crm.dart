@@ -389,6 +389,15 @@ class BookingComponent {
 
   final int pax;
 
+  /// How many people the service is for: [pax], else everybody who is
+  /// counted by age. A hotel stay is counted by age, and has no [pax].
+  int get headCount => pax > 0
+      ? pax
+      : [
+          for (final k in const ['adults', 'children', 'infants'])
+            int.tryParse('${fields[k] ?? ''}'.trim()) ?? 0,
+        ].fold(0, (sum, n) => sum + n);
+
   /// What we pay the supplier and what the customer pays, in rupees.
   ///
   /// Recorded for margin visibility ONLY. Nothing here posts to the
