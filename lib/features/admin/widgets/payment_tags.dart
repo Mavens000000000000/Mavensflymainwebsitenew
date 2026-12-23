@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+import '../../../core/utils/format.dart';
+import '../../../data/payment_rows.dart';
+
+/// The invoices one payment went on, each as a small tag with its number and
+/// how much of the payment it took: `MF-INV-… · 15,250`, and `On account ·
+/// 73,870` for what is left on the account (owner, 23 Dec 2026). A press
+/// opens the invoice.
+class PaymentTags extends StatelessWidget {
+  const PaymentTags(this.tags, {super.key, this.onOpen, this.most = 0});
+
+  final List<PaymentTag> tags;
+
+  /// Opens the invoice of a tag; without it the tags only say.
+  final void Function(String invoiceNumber)? onOpen;
+
+  /// How many are drawn before `+ 4 more`, where a row must stay low; 0 for
+  /// all of them.
+  final int most;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tags.isEmpty) return const SizedBox.shrink();
+    final shown = most > 0 && tags.length > most
+        ? tags.take(most).toList()
+        : tags;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final t in shown) _tag(t),
+        if (shown.length < tags.length)
+          Tooltip(
+            message: [
+              for (final t in tags.skip(shown.length)) paymentTagText(t),
+            ].join('\n'),
+            child: _box(
+              Text(
+                '+ ${tags.length - shown.length} more',
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _tag(PaymentTag t) {
+    final open = t.number.isEmpty ? null : onOpen;
+    final box = _box(
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            t.number.isEmpty
+                ? Icons.account_balance_wallet_outlined
+                : Icons.receipt_long_outlined,
+            size: 12,
+            color: cc.textSecondary,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              paymentTagText(t),
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (open == null) return box;
+    return Tooltip(
+      message: 'Open ${t.number}',
+      child: InkWell(
+        key: ValueKey('payment-tag-${t.number}'),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        onTap: () => open(t.number),
+        child: box,
+      ),
+    );
+  }
+
+  Widget _box(Widget child) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: cc.mist.withValues(alpha: .6),
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      border: Border.all(color: cc.line),
+    ),
+    child: child,
+  );
+}
+
+/// A tag in words, the same on the screen, the paper and in Excel.
+String paymentTagText(PaymentTag t) =>
+    '${t.number.isEmpty ? 'On account' : t.number} · ${money(t.amountPkr)}';
