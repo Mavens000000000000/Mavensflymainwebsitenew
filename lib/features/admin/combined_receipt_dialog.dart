@@ -82,6 +82,10 @@ List<num> shareOldestFirst(num amountPkr, List<num> dues) {
 InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
   if (parts.length == 1 && parts.single.onAccount) return parts.single;
   final first = parts.first;
+  final numbers = [
+    for (final r in parts)
+      if (!r.moneyOnAccount) r.relatedNumber ?? '',
+  ];
   return InvoiceDoc(
     number: parts.where((r) => r.onAccount).firstOrNull?.number ?? group,
     kind: 'receipt',
@@ -109,10 +113,7 @@ InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
     createdAt: first.createdAt,
     paidAt: first.paidAt,
     paymentMethod: first.paymentMethod,
-    relatedNumber: [
-      for (final r in parts)
-        if (!r.moneyOnAccount) r.relatedNumber ?? '',
-    ].join(', '),
+    relatedNumber: numbers.isEmpty ? null : numbers.join(', '),
     payerName: first.payerName,
   );
 }

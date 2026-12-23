@@ -19,6 +19,7 @@ import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/combined_receipt_dialog.dart';
+import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart' show DetailRow;
 
 import 'console_windows.dart';
@@ -372,6 +373,56 @@ void main() {
     });
   });
 
+  // Money received on account with a receipt of its own is put on an invoice,
+  // and taken off again, where every other advance is.
+  for (final (where, size) in [('phone', phone), ('laptop', laptop)]) {
+    testWidgets('Excess Amount, $where: it is offered on an invoice of the '
+        'account, goes there without a new entry, and comes off again', (
+      t,
+    ) async {
+      final id = await _raise(_ahmed, 'MF-INV-261221-0003', 60000);
+      final entry = live(_alone).single.id;
+      final before = (txns().length, bank(), partyBalance(_ahmed, txns()));
+      await onScreen(
+        t,
+        size,
+        Builder(
+          builder: (context) => FilledButton(
+            onPressed: () => showExcessAllocation(context, inv(id)),
+            child: const Text('Open it'),
+          ),
+        ),
+        () async {
+          await press(t, find.text('Open it'));
+          final offered = wordsOf(t, key('excess-source-$entry'));
+          expect(
+            offered,
+            contains(
+              ' · received Rs 80,000 · Payment on account — Ahmed Khan via '
+              'Bank Transfer',
+            ),
+          );
+          // Another account's advance is not offered.
+          expect(key('excess-source-${live(_mixed).single.id}'), findsNothing);
+          await press(t, key('excess-allocate-$entry'));
+          await settle(t, 20);
+          expect((inv(id).paidPkr, inv(id).status), (60000, 'paid'));
+          expect((txns().length, bank(), partyBalance(_ahmed, txns())), before);
+          expect(excessTotalPkr(_ahmed, txns()), 20000);
+
+          await press(t, key('excess-takeoff-$entry'));
+          await press(t, find.text('Take off').last);
+          await settle(t, 20);
+          expect((inv(id).paidPkr, inv(id).status), (0, 'unpaid'));
+          expect(excessTotalPkr(_ahmed, txns()), 80000);
+          expect((txns().length, bank(), partyBalance(_ahmed, txns())), before);
+          expect(t.takeException(), isNull);
+          await press(t, find.text('Close').last);
+        },
+      );
+    });
+  }
+
   group('the paper', () {
     test('of a payment on invoices and on account: a line for each part, and '
         'the numbers of the invoices only', () {
@@ -422,6 +473,29 @@ void main() {
       expect(alone.number, _mixed);
       expect(alone.paidPkr, 50000);
       expect(alone.relatedNumber, isNull);
+    });
+
+    test('a payment that is on no invoice any more names none', () {
+      // Its invoices went to another account and the money stayed.
+      final paper = receiptPaper(inv(_mixed), [
+        for (final d in _documents())
+          d.receiptGroup == _mixed && !d.onAccount
+              ? InvoiceDoc.fromMap(d.id, {
+                  ...d.toMap(),
+                  'relatedNumber': null,
+                  'offInvoice': d.relatedNumber,
+                })
+              : d,
+      ]);
+      expect(
+        [for (final i in paper.items) '${i.title} ${i.unitPkr}'],
+        unorderedEquals([
+          'Payment on account 50000',
+          'Payment on account 300000',
+          'Payment on account (advance) 50000',
+        ]),
+      );
+      expect(paper.relatedNumber, isNull);
     });
 
     test('as it is printed', () async {
