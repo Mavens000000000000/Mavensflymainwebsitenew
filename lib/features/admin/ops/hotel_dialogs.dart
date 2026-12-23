@@ -20,6 +20,7 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart';
 import '../admin_providers.dart';
 import '../booking_detail.dart' show showBookingDetail;
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import 'hotel_stay_card.dart';
 import 'ops_model.dart';
@@ -30,6 +31,7 @@ import 'ops_time.dart';
 import 'ops_ui.dart';
 import 'ops_writer.dart';
 import 'stay_logic.dart';
+import 'stay_reads.dart';
 
 // ── Making a press ────────────────────────────────────────────────────
 
@@ -345,18 +347,23 @@ class _LeftEarlyDialogState extends State<_LeftEarlyDialog> {
 
 /// Opens the stay dialog of the stay [stayKey] (`<number>#<cid>`).
 /// [context] is the board's: the dialog's presses report through it
-/// ([StayDialog.host]).
-Future<void> showStayDialog(BuildContext context, String stayKey) =>
+/// ([StayDialog.host]). [rangeKey] says which bookings the stay stands in
+/// when it was opened from the List ([StayDialog.rangeKey]).
+Future<void> showStayDialog(BuildContext context, String stayKey,
+        {String? rangeKey}) =>
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => StayDialog(stayKey: stayKey, host: context),
+      builder: (_) =>
+          StayDialog(stayKey: stayKey, host: context, rangeKey: rangeKey),
     );
 
 /// One stay in full (design 5.7.1): its facts, the moments it was
-/// marked, its notes, the presses it offers and its history.
+/// marked, its notes, the presses it offers and its history: the board's
+/// presses and what was changed on the booking or its invoice (D17).
 class StayDialog extends ConsumerStatefulWidget {
-  const StayDialog({super.key, required this.stayKey, this.host});
+  const StayDialog(
+      {super.key, required this.stayKey, this.host, this.rangeKey});
 
   /// `<booking number>#<line id>`.
   final String stayKey;
@@ -366,6 +373,10 @@ class StayDialog extends ConsumerStatefulWidget {
   /// still being written when the dialog is closed then still says how
   /// it went (Y33). Null, or no longer mounted: the dialog's own.
   final BuildContext? host;
+
+  /// The bookings the List was reading: a stay of older dates is not in
+  /// the board's own. Null: the bookings of the board's chosen day.
+  final String? rangeKey;
 
   @override
   ConsumerState<StayDialog> createState() => _StayDialogState();
@@ -397,7 +408,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final todayPk = pakistanToday(now);
     final alarm = alarmDay(now);
     final chosen = ref.watch(hotelDayProvider).resolve(todayPk);
-    final key = rangeKey(chosen, todayPk);
+    final key = widget.rangeKey ?? rangeKey(chosen, todayPk);
     final data =
         ref.watch(opsBookingsProvider((key, Department.hotels))).value;
     final me = ref.watch(staffSelfProvider).value;
@@ -413,8 +424,11 @@ class _StayDialogState extends ConsumerState<StayDialog> {
       onPressed: () => Navigator.of(context).pop(),
       child: const Text('Close'),
     );
+    // The window's margin on a phone, as the console's other windows.
+    final edge = context.isNarrow ? const EdgeInsets.all(AppSpace.sm) : null;
     if (stay == null) {
       return AlertDialog(
+        insetPadding: edge,
         title: const Text('Stay'),
         content: data == null
             ? const SizedBox.shrink()
@@ -433,6 +447,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final busy = _busy != null;
 
     return AlertDialog(
+      insetPadding: edge,
       title: _title(s, flags, now),
       content: SizedBox(
         width: dialogWidth(context, 640),
@@ -442,6 +457,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ..._facts(s, flags),
+              ..._invoice(s),
               ..._notes(s, now),
               // L15: the where-to-change sentence shows to every login.
               ..._sentence(
@@ -454,7 +470,11 @@ class _StayDialogState extends ConsumerState<StayDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => showBookingDetail(context, s.booking.number),
+          onPressed: () async {
+            await showBookingDetail(context, s.booking.number);
+            // What was changed there belongs in the history here.
+            if (mounted) ref.invalidate(stayTimelineProvider(_timeline(s)));
+          },
           child: const Text('Open booking'),
         ),
         close,
@@ -493,6 +513,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
             if (flags.noConfirmation)
               OpsFlag('No confirmation number',
                   tone: OpsTone.amber, icon: Icons.warning_amber_outlined),
+            if (s.mismatch.isNotEmpty) StayMismatchFlag(s),
             ...stayPills(s),
           ],
         ),
@@ -505,9 +526,29 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     );
   }
 
+  /// The payment of the stay's invoice, in one word. The row is missing
+  /// while it is not known, for a login that may not see invoices, and
+  /// for a stay its invoice no longer has: what was paid there is not
+  /// for this stay.
+  String _payment(StayView s) {
+    final link = s.link;
+    if (link == null || link.gone == 'removed' || link.gone == 'moved') {
+      return '';
+    }
+    final read = ref.watch(stayPaymentProvider(link.doc));
+    return read.hasError ? 'Could not be loaded' : read.value ?? '';
+  }
+
+  /// The booking's notes without the line the server starts them with.
+  static String _bookingNotes(StayView s) => s.booking.notes
+      .replaceFirst(RegExp(r'^\s*Created from invoice \S+\s*'), '')
+      .trim();
+
   List<Widget> _facts(StayView s, StayFlags flags) {
     final out = s.checkOut;
-    final hotel = [s.hotel, s.city].where((p) => p.isNotEmpty).join(', ');
+    final hotel = [s.hotel, s.city, s.country]
+        .where((p) => p.isNotEmpty)
+        .join(', ');
     final step = s.step;
     final checkedInAt = s.ops.checkedInAt;
     final checkedOutAt = s.ops.checkedOutAt;
@@ -515,23 +556,40 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final r = s.rescheduledFrom;
     final muted = AppType.bodySmall(color: cc.textTertiary)
         .copyWith(fontSize: 12);
+    // On a phone the names stand closer, so that no booking number, no
+    // invoice number and no day is broken in two.
+    final names = context.isNarrow ? 112.0 : 150.0;
+    Widget fact(String label, String value, [TextStyle? style]) =>
+        OpsDetailRow(label, value, valueStyle: style, labelWidth: names);
     return [
-      DetailRow('Hotel', hotel.isEmpty ? '—' : hotel),
-      OpsDetailRow(
-        'Check-in',
-        stayDateWithYear(s.checkIn),
-        valueStyle: stayCheckInLate(flags)
-            ? TextStyle(fontWeight: FontWeight.w600, color: cc.warning)
-            : null,
-      ),
-      DetailRow('Check-out', out == null ? 'Not set' : stayDateWithYear(out)),
-      DetailRow('Nights', s.nights == null ? '—' : '${s.nights}'),
-      DetailRow('Room', s.room.isEmpty ? '—' : s.room),
-      DetailRow('Meal plan', s.mealPlan.isEmpty ? '—' : s.mealPlan),
-      DetailRow('Confirmation no.',
+      fact('Hotel', hotel.isEmpty ? '—' : hotel),
+      fact(
+          'Check-in',
+          stayDateWithYear(s.checkIn),
+          stayCheckInLate(flags)
+              ? TextStyle(fontWeight: FontWeight.w600, color: cc.warning)
+              : null),
+      fact('Check-out', out == null ? 'Not set' : stayDateWithYear(out)),
+      fact('Nights', s.nights == null ? '—' : '${s.nights}'),
+      fact('Room', s.room.isEmpty ? '—' : s.room),
+      fact('Guests', s.occupancy.isEmpty ? '—' : s.occupancy),
+      fact('Guest names', s.guestNames.join(', ')),
+      fact('Meal plan', s.mealPlan.isEmpty ? '—' : s.mealPlan),
+      fact('Confirmation no.',
           s.confirmation.isEmpty ? 'None yet' : s.confirmation),
-      DetailRow('Supplier', s.supplier.isEmpty ? '—' : s.supplier),
-      DetailRow('Booking', '${s.booking.number} · ${s.booking.stage.label}'),
+      fact('Supplier', s.supplier.isEmpty ? '—' : s.supplier),
+      fact(s.isAgent ? 'Agent' : 'Customer', s.partyName),
+      fact(
+          'Contact',
+          [s.booking.phone.trim(), s.booking.email.trim()]
+              .where((p) => p.isNotEmpty)
+              .join(' · ')),
+      fact('Booking', '${s.booking.number} · ${s.booking.stage.label}'),
+      fact('Invoice', s.invoice.isEmpty ? 'No invoice yet' : s.invoice),
+      fact('Payment', _payment(s)),
+      fact('Special requests',
+          '${s.line.fields['specialRequests'] ?? ''}'.trim()),
+      fact('Notes', _bookingNotes(s)),
       // The moments show only for the steps that have them (Y28): a
       // step marked on another day keeps its stored moments until a
       // press clears them.
@@ -539,13 +597,13 @@ class _StayDialogState extends ConsumerState<StayDialog> {
           (step == StayStep.checkedIn ||
               step == StayStep.checkedOut ||
               step == StayStep.leftEarly))
-        DetailRow('Checked in', _moment(checkedInAt, s.ops.latestAction('checkIn'))),
+        fact('Checked in', _moment(checkedInAt, s.ops.latestAction('checkIn'))),
       if (checkedOutAt != null && step == StayStep.checkedOut)
-        DetailRow('Checked out',
+        fact('Checked out',
             _moment(checkedOutAt, s.ops.latestAction('checkOut'))),
       if (leftOn != null && step == StayStep.leftEarly)
-        DetailRow('Left on', stayDateWithYear(leftOn)),
-      DetailRow('Reason', s.reasonText),
+        fact('Left on', stayDateWithYear(leftOn)),
+      fact('Reason', s.reasonText),
       if (r != null) ...[
         const SizedBox(height: AppSpace.sm),
         Text(
@@ -564,6 +622,27 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     final day = OpsDay.ofInstant(at, OpsZone.pk.offsetHours);
     final when = '${shortDate(day)}, ${clockOf(at, OpsZone.pk.offsetHours)}';
     return by == null ? when : '$when by ${shortName(by.byName, by.by)}';
+  }
+
+  /// Why the machine left a stay standing although its invoice no longer
+  /// has it, in the words of D17.
+  List<Widget> _invoice(StayView s) {
+    if (s.mismatch.isEmpty) return const [];
+    final sentence = switch (s.link?.kept) {
+      'desk' => 'Staff made this stay or have worked on it, so it was not '
+          'changed by itself. Cancel or correct it on the booking.',
+      'bill' => 'A supplier\'s bill for this stay still stands, so it was '
+          'not cancelled by itself. Cancel it on the booking when the '
+          'supplier has agreed.',
+      _ => null,
+    };
+    if (sentence == null) return const [];
+    return [
+      const SizedBox(height: AppSpace.smd),
+      Text(sentence,
+          style: AppType.bodySmall(color: cc.textSecondary)
+              .copyWith(fontSize: 12.5)),
+    ];
   }
 
   /// The latest note as a block and the earlier ones as small lines
@@ -690,44 +769,84 @@ class _StayDialogState extends ConsumerState<StayDialog> {
         actions.contains(StayAction.undoCancel)) {
       return null;
     }
+    // Cancelled by the server, not by anybody (D17): a second record, a
+    // sale that moved to another booking, or an invoice that lost the
+    // stay (only that one comes back with its line).
+    final link = s.link;
+    if (link?.by == 'sync' && s.ops.latestAction('cancel') == null) {
+      if (link!.twin.isNotEmpty) {
+        return 'Cancelled by itself, because it was a second record of the '
+            'same stay.';
+      }
+      if (link.gone == 'moved') {
+        return 'Cancelled by itself, because this sale is now on another '
+            'booking. Work on that booking.';
+      }
+      return 'Cancelled by itself, because the invoice no longer has this '
+          'stay. If the invoice gets it back, the stay comes back too.';
+    }
     return s.ops.latestAction('cancel') == null
         ? 'Cancelled on the booking. Change it there.'
         : 'The booking was changed after this cancel, so the board cannot '
             'undo it safely. Change it on the booking.';
   }
 
+  static (String, String) _timeline(StayView s) =>
+      (s.booking.number, s.line.id);
+
+  /// The board's presses and the entries of the booking about this stay,
+  /// newest first, each once: a press writes no entry that names a stay.
+  /// The entries are read when the window opens; the presses show even
+  /// when that read fails.
   List<Widget> _history(StayView s, DateTime now) {
-    final entries = _newestFirst(s.ops.history, (e) => e.at);
+    final read = ref.watch(stayTimelineProvider(_timeline(s)));
+    // The booking's entries carry a login's address; the staff list the
+    // boards already watch gives the name the presses show (`Sana K.`).
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
     final small = AppType.bodySmall(color: cc.textTertiary)
         .copyWith(fontSize: 12);
+    final entries = _newestFirst<_HistoryLine>([
+      for (final e in read.value ?? const <StayTimelineEntry>[])
+        (at: e.at, what: e.what, who: stayWho(e, staff), lines: e.lines),
+      for (final e in s.ops.history)
+        (
+          at: e.at,
+          what: _phrase(e),
+          who: shortName(e.byName, e.by),
+          lines: [if (e.reason.trim().isNotEmpty) e.reason.trim()],
+        ),
+    ], (e) => e.at);
     return [
       const SizedBox(height: AppSpace.md),
       Text('HISTORY', style: AppType.eyebrow(color: cc.textTertiary)),
       const SizedBox(height: AppSpace.sm),
-      if (entries.isEmpty)
-        Text('No changes from the board yet.', style: small)
-      else
-        for (final e in entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.xs2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  [
-                    if (e.at != null) stampWhen(e.at!, now, OpsZone.pk),
-                    _phrase(e),
-                    shortName(e.byName, e.by),
-                  ].join(' · '),
-                  style: AppType.bodySmall(color: cc.textSecondary)
-                      .copyWith(fontSize: 12.5),
-                ),
-                if (e.reason.trim().isNotEmpty)
-                  Text(e.reason.trim(), style: small),
-              ],
-            ),
+      if (read.hasError) ...[
+        Text('The changes made on the booking could not be loaded.',
+            style: small.copyWith(color: cc.warning)),
+        const SizedBox(height: AppSpace.xs2),
+      ] else if (entries.isEmpty)
+        Text(read.isLoading ? 'Loading…' : 'No changes yet.', style: small),
+      for (final e in entries)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.xs2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                [
+                  if (e.at case final DateTime at)
+                    stampWhen(at, now, OpsZone.pk),
+                  e.what,
+                  e.who,
+                ].join(' · '),
+                style: AppType.bodySmall(color: cc.textSecondary)
+                    .copyWith(fontSize: 12.5),
+              ),
+              for (final line in e.lines) Text(line, style: small),
+            ],
           ),
+        ),
     ];
   }
 
@@ -762,6 +881,14 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     }
   }
 }
+
+/// One line of a stay's history, whoever wrote it.
+typedef _HistoryLine = ({
+  DateTime? at,
+  String what,
+  String who,
+  List<String> lines,
+});
 
 /// [items] newest first by [at]; on a tie the one stored later first,
 /// and the ones with no time last, in stored order (Y10).

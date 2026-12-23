@@ -164,11 +164,14 @@ class KpiStrip extends StatelessWidget {
                             style: AppType.eyebrow(color: cc.textTertiary)
                                 .copyWith(fontSize: 10.5)),
                         const SizedBox(height: 6),
-                        Text(t.value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: moneyStyle(
-                                size: 22, weight: FontWeight.w700)),
+                        // Drawn smaller where it is too long, never cut.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(t.value,
+                              maxLines: 1,
+                              style: moneyStyle(
+                                  size: 22, weight: FontWeight.w700)),
+                        ),
                         const SizedBox(height: 4),
                         Text(t.sub,
                             maxLines: 1,

@@ -487,19 +487,52 @@ class _OpsFocusRingState extends State<OpsFocusRing> {
 /// check-in date that nobody marked). [valueStyle] is laid over the
 /// row's own value style, so `TextStyle(fontWeight: FontWeight.w600,
 /// color: cc.warning)` is enough. An empty value draws nothing, as
-/// [DetailRow] does. It IS a [DetailRow]: with a label column of its
-/// own, "Driver" and "Check-in" stood 54 px to the right of every other
-/// value on a phone.
+/// [DetailRow] does. Without [labelWidth] it IS a [DetailRow]: with a
+/// label column of its own, "Driver" and "Check-in" stood 54 px to the
+/// right of every other value on a phone. A window whose rows are all
+/// this one and that shows long numbers on a phone gives its names less
+/// with [labelWidth] (the stay window: 112 on a phone, 150 on a laptop),
+/// and the row then draws that column itself.
 class OpsDetailRow extends StatelessWidget {
-  const OpsDetailRow(this.label, this.value, {super.key, this.valueStyle});
+  const OpsDetailRow(this.label, this.value,
+      {super.key, this.valueStyle, this.labelWidth});
 
   final String label;
   final String value;
   final TextStyle? valueStyle;
 
+  /// The width of the name column. Left out, the row is a [DetailRow]
+  /// and lines up with every other [DetailRow] of its window.
+  final double? labelWidth;
+
   @override
-  Widget build(BuildContext context) =>
-      DetailRow(label, value, valueStyle: valueStyle);
+  Widget build(BuildContext context) {
+    final labelWidth = this.labelWidth;
+    if (labelWidth == null) {
+      return DetailRow(label, value, valueStyle: valueStyle);
+    }
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: labelWidth,
+            child: Text(label,
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+          Expanded(
+            child: SelectableText(value,
+                style: AppType.bodySmall()
+                    .copyWith(color: cc.textPrimary)
+                    .merge(valueStyle)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ── Status box and legend ─────────────────────────────────────────────

@@ -276,6 +276,10 @@ String? pdfWords(Uint8List bytes) {
 Future<String?> paper(WidgetTester t) async =>
     pdfWords(await _press(t, 'Download statement'));
 
+/// The words of the paper that [button] of a window hands over.
+Future<String?> paperOf(WidgetTester t, String button) async =>
+    pdfWords(await _press(t, button));
+
 /// The strip of four figures on a paper: opening, billed, paid, closing.
 List<String> figuresOf(String words) {
   final m = RegExp(r'OPENING (?:BILLED|INVOICED) (?:PAID|RECEIVED) CLOSING '

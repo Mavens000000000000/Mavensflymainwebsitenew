@@ -186,6 +186,15 @@ void main() {
     expect(f.costIs('stay (total)'), isTrue);
   });
 
+  testWidgets('a rate with four decimals: the working on the bill multiplies '
+      'out', (t) async {
+    final f = await _Form.open(t, _laptop);
+    await f.type('svc-pCost', '50.25');
+    await f.type('svc-pRate', '76.3549');
+    expect((await f.add()).cost!.working,
+        'SAR 50.25 × 15 rooms × 10 nights = SAR 7,537.50 at 76.3549 = PKR 575,525.06');
+  });
+
   testWidgets('each row of buttons says whose price it is', (t) async {
     final f = await _Form.open(t, _laptop);
     expect(find.text('The vendor charges'), findsOneWidget);

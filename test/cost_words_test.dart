@@ -26,6 +26,15 @@ import 'support/cost_desks.dart';
 
 const _n = 'MF-INV-261222-0001';
 
+/// How wide the question with [title] is.
+double _width(WidgetTester t, String title) => t
+    .getSize(
+      find
+          .ancestor(of: find.text(title), matching: find.byType(IntrinsicWidth))
+          .first,
+    )
+    .width;
+
 void main() {
   setUpAll(() async => store = await installMemFirestore());
   setUp(() => store.clear());
@@ -159,6 +168,34 @@ void main() {
     });
   });
 
+  // On a laptop the question of a bill was one line of 177 letters across
+  // the whole screen; the questions of the other entries are 508 px wide.
+  for (final (voided, key, title) in const [
+    (false, 'voucher-detail-void', 'Void $_n-COST-1?'),
+    (true, 'voucher-detail-unvoid', 'Un-void $_n-COST-1?'),
+  ]) {
+    testWidgets('"$title" is not as wide as the screen', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      final bill = put(inv, '1', 240000, approved: true);
+      final back = buildCostReversal(
+        bill,
+        by: 'clerk@example.test',
+        approved: true,
+        now: DateTime(2026, 12, 21),
+      );
+      store.docs['finTxns/$_n-COST-1-REV'] = {
+        ...back.toMap(),
+        'approved': true,
+        'voided': voided,
+      };
+      if (voided) store.docs['finTxns/$_n-COST-1']!['voided'] = true;
+      await desks(t);
+      await entry(t, ceo, '$_n-COST-1');
+      await press(t, ceo, key);
+      expect(_width(t, title), lessThanOrEqualTo(508));
+    });
+  }
+
   group('the Vouchers register', () {
     testWidgets('a cancellation approved alone is named for what it cancels', (
       t,
@@ -171,6 +208,8 @@ void main() {
       expect(entries(), ['COST-1', 'COST-1-REV waits']);
       await register(t, ceo);
       await press(t, ceo, 'voucher-approve-$_n-COST-1-REV');
+      // As wide as its title on one line, not as its words.
+      expect(_width(t, 'Approve voucher $_n-COST-1-REV?'), lessThan(600));
       expect(
         await answer(t, ceo, 'Approve'),
         'Approve voucher $_n-COST-1-REV? / $_n-COST-1-REV, which cancels '
