@@ -81,6 +81,14 @@ console.log('\n3. Never an option of the CEO through a password');
   const wide = seller({ perms: on('dept.visas', 'dept.tours') });
   check('a colleague who also works elsewhere: not by the head of one department', refused(ask(head, wide), 'Visa Department', 'International Tours', 'Manager'), JSON.stringify(ask(head, wide)));
   check('  but by a Manager, and by a head who works there himself', ask(manager, wide).ok && ask({ ...head, perms: { ...head.perms, 'dept.visas': true, 'dept.tours': true } }, wide).ok);
+  // Such a record opens nothing on the server, but it may be a second
+  // login of the CEO's, and the database still lets it read as one.
+  for (const department of ['super', 'superAdmin']) {
+    const filed = { enabled: true, role: 'staff', department };
+    check(`a record filed as the CEO's own (${department}): by nobody but the CEO`,
+      refused(ask(manager, filed), 'Only the CEO') && refused(ask({ ...head, department }, filed), 'Only the CEO')
+      && may({ callerIsSuper: true, caller: null, target: filed }).ok, JSON.stringify([ask(manager, filed), ask({ ...head, department }, filed)]));
+  }
 
   // Through the route: refused before a password is set.
   const db = memDb();

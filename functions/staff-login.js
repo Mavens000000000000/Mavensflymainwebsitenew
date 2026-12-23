@@ -14,7 +14,8 @@
  * Whoever sets a password can sign in with it. So nobody but the CEO sets
  * the one of a login that holds an option of the CEO's own group (the
  * Accounts desk, vendor statements, every account, posting, costs,
- * profit) which he does not hold himself.
+ * profit) which he does not hold himself, or of a record filed as the
+ * owner's own ("super").
  */
 "use strict";
 
@@ -52,6 +53,11 @@ function maySetLogin(a) {
   if (a.callerIsSuper) return ok;
   const caller = a.caller || {};
   if (caller.enabled !== true) return no(403, "not authorised");
+  // Filed as the owner's own: it opens nothing here, but the database
+  // and the console still read it so, and it may be a login of his.
+  if (["super", "superAdmin"].includes(a.target.department)) {
+    return no(403, "Only the CEO can set the password of this login.");
+  }
   const more = access.beyond(caller, a.target);
   const above = more.length ? no(403, `This login has ${inWords(more)}, ` +
     "which yours does not. Only the CEO can set its password.") : null;
