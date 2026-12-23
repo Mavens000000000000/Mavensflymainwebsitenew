@@ -865,16 +865,18 @@ void main() {
       _expectParagraph(all, _longNote, 'payment note');
       _expectParagraph(all, _longTitle, 'service table: lead cell');
 
-      // Footer: "تیار کردہ <name> · کوٹیشن نمبر <no> · ..." — the label
-      // at the right.
-      final footer = all
+      // Footer, on every page: "تیار کردہ <name> · کوٹیشن نمبر <no> ·
+      // ..." — the label at the right.
+      final footers = all
           .where((w) => w.text == doc.quotationNo)
           .map((w) => _readLine(all, w))
           .where((line) => line.contains(arabic.convert('تیار')))
           .toList();
-      expect(footer, hasLength(1));
-      expect(footer.single.take(2).toList(),
-          [arabic.convert('تیار'), arabic.convert('کردہ')]);
+      expect(footers, hasLength({for (final w in all) w.page}.length));
+      for (final footer in footers) {
+        expect(footer.take(2).toList(),
+            [arabic.convert('تیار'), arabic.convert('کردہ')]);
+      }
     });
 
     test('vouchers: name in the meta strip or the preparer cell, table, '
