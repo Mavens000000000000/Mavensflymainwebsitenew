@@ -18,7 +18,6 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
-import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
@@ -29,6 +28,7 @@ import '../../data/invoice_costs.dart'
         passengerNamesOnLine,
         staffCostDetails,
         statementServiceOf;
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;

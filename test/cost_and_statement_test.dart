@@ -546,7 +546,9 @@ void main() {
         expect([b.partyId, b.amountPkr, b.debitAccountId], ['VE1', 20000, 'cos_ticketing']);
         expect(writer.logs.single, 'Cost MF-INV-7-COST-2: PKR 20,000 to Saudia');
 
-        await t.tap(find.byKey(const ValueKey('cost-reverse-MF-INV-7-COST-1')));
+        // The invoice has one service, so the bill, which names none, is its
+        // cost (cost_places.dart), and its buttons stand on the service.
+        await t.tap(find.byKey(const ValueKey('cost-line-remove-0')));
         await _settle(t);
         await t.tap(find.text('Remove cost'));
         await _settle(t);
