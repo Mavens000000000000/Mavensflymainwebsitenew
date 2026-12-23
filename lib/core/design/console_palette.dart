@@ -335,6 +335,9 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
           ?.copyWith(color: p.textSecondary),
       iconColor: p.textSecondary,
     ),
+    // As by day: no other colour once a page scrolls under it.
+    appBarTheme: dark.appBarTheme
+        .copyWith(backgroundColor: p.surface, scrolledUnderElevation: 0),
     dialogTheme: dark.dialogTheme.copyWith(
       titleTextStyle:
           base.dialogTheme.titleTextStyle?.copyWith(color: p.textPrimary),

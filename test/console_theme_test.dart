@@ -233,14 +233,41 @@ void main() {
     });
   });
 
-  group('the night has the letters of the day', () {
-    test('on a chip too', () {
+  group('the night has what the day says', () {
+    test('the letters of a chip', () {
       final day = console.chipTheme.labelStyle!;
       final night = consoleTheme(ConsolePalette.night, console);
       expect(day.fontFamily, isNotNull);
       expect(night.chipTheme.labelStyle,
           day.copyWith(color: ConsolePalette.night.textPrimary),
           reason: 'it named no font at night, and the browser took its own');
+    });
+
+    testWidgets('the colour of a bar, also once a page scrolls under it',
+        (t) async {
+      for (final (theme, ground) in [
+        (console, Colors.white),
+        (consoleTheme(ConsolePalette.night, console),
+            ConsolePalette.night.surface),
+      ]) {
+        await t.pumpWidget(MaterialApp(
+            theme: theme,
+            home: Scaffold(
+                appBar: AppBar(),
+                body: ListView(children: const [SizedBox(height: 5000)]))));
+        await t.pumpAndSettle();
+        (Color?, double) bar() {
+          final m = t.widget<Material>(find.descendant(
+              of: find.byType(AppBar), matching: find.byType(Material)).first);
+          // Lifted, it is tinted in a violet that is none of the console's.
+          return (m.color, m.elevation);
+        }
+
+        expect(bar(), (ground, 0));
+        await t.drag(find.byType(ListView), const Offset(0, -300));
+        await t.pumpAndSettle();
+        expect(bar(), (ground, 0));
+      }
     });
   });
 
