@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/design/tokens.dart' show ConsoleDark;
 import 'package:mavensfly/data/invoice_cancel.dart' show CancelResult;
+import 'package:mavensfly/data/ledger_entry.dart' show EntryWords;
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/payment_submissions.dart';
@@ -436,7 +437,10 @@ void main() {
             await press(t, key('voucher-detail-void'));
             await press(t, find.widgetWithText(FilledButton, 'Void entry'));
             await settle(t, 20);
-            await seenOnTop(t, [deniedWords]);
+            // Release 3: the database's denial is said in the entry's own
+            // words (the month, the permission, or a line that disagrees
+            // with itself).
+            await seenOnTop(t, [EntryWords.denied]);
             expect(txn('onacc1').voided, isFalse);
             // The voucher window stays, its button on again.
             expect(on(t, key('voucher-detail-void')), isTrue);
@@ -748,18 +752,23 @@ void main() {
             await press(t, find.text('voucher'));
             expect(find.textContaining(jv), findsWidgets);
             await press(t, key('voucher-detail-unvoid'));
-            // The question names both lines; answered, the refusal stands
-            // on top of the window and the lines stay voided.
-            expect(find.textContaining('2 lines'), findsOneWidget);
-            await press(
-              t,
-              find.widgetWithText(FilledButton, 'Un-void entry').last,
-            );
             await settle(t, 20);
-            await seenOnTop(t, [
-              'Not brought back: November 2026 is closed. Ask the CEO to '
-                  'reopen the month.',
-            ]);
+            // Release 3 plans before it asks: the closed month is refused
+            // in the plan's own words, on top of the window, before any
+            // question, and the lines stay voided.
+            expect(refusal, findsOneWidget);
+            expect(find.byType(SnackBar), findsNothing);
+            expect(
+              wordsOf(t, refusal),
+              'November 2026 is closed | November 2026 is closed, so $jv '
+              'cannot be un-voided. Ask the CEO to reopen the month. Nothing '
+              'was changed. | OK',
+            );
+            final (hit, all) = onTop(t);
+            expect(all, greaterThan(20));
+            expect(hit, all, reason: 'every word can be pressed: on top');
+            await press(t, find.widgetWithText(FilledButton, 'OK'));
+            expect(refusal, findsNothing);
             expect(find.textContaining('permission'), findsNothing);
             expect(txn('jv1').voided, isTrue);
             expect(txn('jv2').voided, isTrue);

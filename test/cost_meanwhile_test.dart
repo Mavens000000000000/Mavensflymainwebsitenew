@@ -46,6 +46,17 @@ import 'support/cost_desks.dart';
 
 const _n = 'MF-INV-261222-0001';
 
+/// The bill's sum changed by another road while a question stood open (a
+/// server job, another console): the stored document itself, as Release
+/// 3's register changes no amount in place (a changed amount is a
+/// correction, and a bill's Edit opens its invoice).
+Future<void> changedMeanwhile(WidgetTester t, String ref, num amountPkr) async {
+  final id = txns().firstWhere((x) => x.refNo == ref).id;
+  store.docs['finTxns/$id']!['amountPkr'] = amountPkr;
+  store.changes.add(null);
+  await settle(t);
+}
+
 void main() {
   setUpAll(() async => store = await installMemFirestore());
   setUp(() => store.clear());
@@ -313,17 +324,14 @@ void main() {
   });
 
   group('a question is left open while another desk acts:', () {
-    testWidgets('"Remove this cost?", and the sum is edited in the register', (
+    testWidgets('"Remove this cost?", and the sum changes meanwhile', (
       t,
     ) async {
       await counted(t);
       await costsWindow(t, manager, inv);
       await press(t, manager, 'cost-line-remove-0');
       expect(question(t, manager), contains('Remove this cost?'));
-      await entry(t, ceo, '$_n-COST-1');
-      await press(t, ceo, 'voucher-detail-edit');
-      await type(t, ceo, 'voucher-edit-amount', '200000');
-      await press(t, ceo, 'voucher-edit-save');
+      await changedMeanwhile(t, '$_n-COST-1', 200000);
       expect(owed(), 200000);
       await yes(t, manager);
       expect(
@@ -662,19 +670,17 @@ void main() {
     });
   });
 
-  // The register's one-row editor changes a bill alone. The entry that
-  // cancels it then cancels another sum, and approved together the two
-  // would leave the vendor owed the difference (minus 40,000, unsaid).
-  group('the bill was edited in the register while its removal waited', () {
+  // A bill's sum changed alone (by another road: Release 3's register no
+  // longer edits an amount in place). The entry that cancels it then
+  // cancels another sum, and approved together the two would leave the
+  // vendor owed the difference (minus 40,000, unsaid).
+  group('the bill was changed while its removal waited', () {
     Future<void> removedThenEdited(WidgetTester t) async {
       await counted(t);
       await costsWindow(t, clerk, inv);
       await remove(t, clerk, 'cost-line-remove-0');
       expect(entries(), ['COST-1', 'COST-1-REV waits']);
-      await entry(t, ceo, '$_n-COST-1');
-      await press(t, ceo, 'voucher-detail-edit');
-      await type(t, ceo, 'voucher-edit-amount', '200000');
-      await press(t, ceo, 'voucher-edit-save');
+      await changedMeanwhile(t, '$_n-COST-1', 200000);
       expect(owed(), 200000);
     }
 

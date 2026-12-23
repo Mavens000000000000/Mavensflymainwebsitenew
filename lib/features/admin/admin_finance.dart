@@ -51,7 +51,6 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
-import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -67,13 +66,35 @@ import 'widgets/file_viewer.dart' show noPicture;
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
-import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
+import '../../core/utils/export/voucher_pdf.dart'
+    show printVoucherPdf, voucherPdfLines;
 import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
 import 'cost_register.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
+import '../../data/ledger_entry.dart'
+    show
+        EditRouteKind,
+        EntryNames,
+        EntryWords,
+        editRouteOf,
+        entryBaseRef,
+        kExchangeLinePrefix,
+        ledgerEntryOf;
+import 'ledger_entry_actions.dart'
+    show
+        EntryLinesSection,
+        approveEntry,
+        correctionRows,
+        editEntry,
+        staffNameOf,
+        unvoidEntry,
+        unvoidHiddenReason,
+        unvoidHiddenReasonText,
+        voidEntry,
+        voidedByRows;
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -1593,10 +1614,10 @@ class _VoucherTile extends ConsumerWidget {
               // fire-and-forget write gave no feedback either way —
               // a denial was invisible and the badge just stayed
               // (audit H-8), and approval is an irreversible post
-              // that never asked (M-2). Every line of a journal goes
-              // together (22 Dec): this row alone left one leg live
-              // and the other pending.
-              onPressed: () => _approveVoucherEntry(context, ref, txn),
+              // that never asked (M-2). Every line of an entry goes
+              // together (22 Dec, Release 3): this row alone left one
+              // leg live and the other pending.
+              onPressed: () => _approveVoucher(context, ref, txn),
               icon: Icon(Icons.task_alt, color: cc.success),
             ),
           if (!txn.voided && ref.watch(finPermsProvider).can('void'))
@@ -1604,10 +1625,10 @@ class _VoucherTile extends ConsumerWidget {
               key: ValueKey('voucher-void-${txn.id}'),
               iconSize: 16,
               tooltip: 'Void voucher (kept for audit)',
-              // The same whole-entry void as the entry window's (22 Dec):
-              // the row's own dialog wrote this row alone, half-voiding a
-              // journal of two lines.
-              onPressed: () => _setVoucherVoided(context, ref, txn, true),
+              // The same whole-entry void as the entry window's (22 Dec,
+              // Release 3): the row's own dialog wrote this row alone,
+              // half-voiding a journal of two lines.
+              onPressed: () => _voidVoucher(context, ref, txn),
               icon: Icon(Icons.block, color: cc.error),
             ),
     ];
@@ -1811,41 +1832,37 @@ class _VoucherTile extends ConsumerWidget {
 
 /// Owner, 21 Dec: click / (i) on any voucher opens the whole entry —
 /// debit account, credit account, the proper double entry, every
-/// entered detail, Edit, and Un-void when the entry was voided.
-Future<void> showVoucherDetail(BuildContext context, FinTxn txn) =>
+/// entered detail, Edit, and Un-void when the entry was voided. [from]
+/// is the opener's suffix for the activity line (G5): ' from the General
+/// Ledger' when the ledger opened it, nothing from the Register.
+Future<void> showVoucherDetail(BuildContext context, FinTxn txn,
+        {String from = ''}) =>
     showDialog<void>(
       context: context,
-      builder: (_) => _VoucherDetailDialog(txn: txn),
+      builder: (_) => _VoucherDetailDialog(txn: txn, from: from),
     );
 
 /// The same entry actions from any list (Recent 10 entries, owner
-/// 22 Dec): edit on its own document where it has one, void with
-/// confirm, print the voucher. Role checks stay with the caller
-/// showing the buttons, exactly as inside the popup.
+/// 22 Dec; the statement window): Edit by the route of the whole entry
+/// (Release 3, R-6: its invoice or receipt editor, the cost desk for a
+/// reversal, the narration of a line of several under the "Edit the whole
+/// voucher" box, the one-line editor whose new amount voids the line and
+/// posts a corrected copy), void with the whole entry's confirm, print the
+/// voucher. Role checks stay with the caller showing the buttons, exactly
+/// as inside the popup.
 ///
-/// True when the edit ended in a void: a journal of several lines is
-/// refused, and that box offers to void it (the caller may then close
-/// its own window).
+/// True when an editor opened or a save landed (the caller may then close
+/// its own window, which shows the entry as it was opened).
 Future<bool> editVoucherEntry(
-    BuildContext context, WidgetRef ref, FinTxn txn) {
-  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
-  final doc = linkedInvoiceOf(txn, docs) ??
-      docs.where((x) => x.number == txn.refNo).firstOrNull;
-  if (doc != null && doc.kind == 'receipt') {
-    showReceiptEditor(context, ref, doc);
-  } else if (doc != null) {
-    showInvoiceEditor(context, ProviderScope.containerOf(context),
-        existing: doc, partyType: doc.partyType);
-  } else {
-    return _editVoucherEntry(context, ref, txn);
-  }
-  return Future.value(false);
-}
+        BuildContext context, WidgetRef ref, FinTxn txn,
+        {String from = ''}) =>
+    _editVoucherEntry(context, ref, txn, from: from);
 
 /// True when the void landed (the caller may then close its own window).
 Future<bool> voidVoucherEntry(
-        BuildContext context, WidgetRef ref, FinTxn txn) =>
-    _setVoucherVoided(context, ref, txn, true);
+        BuildContext context, WidgetRef ref, FinTxn txn,
+        {String from = ''}) =>
+    _voidVoucher(context, ref, txn, from: from);
 
 void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   final accounts = {
@@ -1859,6 +1876,8 @@ void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   };
   final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
   final all = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+  // Release 3 (P13): every line of an entry of several lines.
+  final entry = ledgerEntryOf(txn, all, docs);
   runPdfGuarded(
       () => printVoucherPdf(
           txn: txn,
@@ -1866,13 +1885,20 @@ void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
           creditAccount:
               accounts[txn.creditAccountId] ?? txn.creditAccountId,
           partyName: parties[txn.partyId] ?? '',
-          details: voucherDetailLines(txn, docs, txns: all)),
+          details: voucherDetailLines(txn, docs, txns: all),
+          lines: entry.lines.length > 1
+              ? voucherPdfLines(entry,
+                  accountName: (id) => accounts[id] ?? id)
+              : null),
       label: 'voucher PDF');
 }
 
 class _VoucherDetailDialog extends ConsumerWidget {
-  const _VoucherDetailDialog({required this.txn});
+  const _VoucherDetailDialog({required this.txn, this.from = ''});
   final FinTxn txn;
+
+  /// The opener's suffix for the activity line (G5).
+  final String from;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1910,11 +1936,18 @@ class _VoucherDetailDialog extends ConsumerWidget {
       staffRole: me?.role ?? '',
       finance: perms,
     );
-    final legs = [
-      for (final x in all)
-        if (x.refNo == t.refNo && x.refNo.isNotEmpty) x,
-    ];
-    final multiLeg = t.voucher == VoucherType.journal && legs.length > 1;
+    // One entry means all its lines (Release 3, R-1): the entry the pressed
+    // row belongs to, from the lists this window watches, decides the
+    // lines section, the Edit button's route (R-6) and whether Un-void is
+    // offered (R-5).
+    final entry = ledgerEntryOf(t, all, docs);
+    final route = editRouteOf(entry);
+    final unvoidHidden = unvoidHiddenReason(entry);
+    final EntryNames names = (
+      account: (id) => accounts[id]?.name ?? id,
+      party: (id) =>
+          id == null || id.isEmpty ? '' : parties[id]?.name ?? id,
+    );
     final d = DateFormat('d MMM yyyy');
     String accName(String id) => accounts[id]?.name ?? id;
     final color = _voucherColor(t.voucher);
@@ -2125,12 +2158,37 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       border: Border.all(
                           color: cc.error.withValues(alpha: .35)),
                     ),
-                    child: Text(
-                        'This entry is VOID — it counts in no balance, '
-                        'statement or report. Un-void below brings it '
-                        'back exactly as posted.',
-                        style: AppType.bodySmall(color: cc.error)
-                            .copyWith(fontWeight: FontWeight.w600)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                              unvoidHidden == null
+                                  ? 'This entry is VOID — it counts in no '
+                                      'balance, statement or report. Un-void '
+                                      'below brings it back exactly as posted.'
+                                  : 'This entry is VOID — it counts in no '
+                                      'balance, statement or report.',
+                              style: AppType.bodySmall(color: cc.error)
+                                  .copyWith(fontWeight: FontWeight.w600)),
+                          // Who voided it, when, and why (C-3): the staff
+                          // list names the address; else its local part.
+                          ...voidedByRows(t,
+                              nameOf: staffNameOf(t.voidedBy.isEmpty
+                                  ? const <StaffMember>[]
+                                  : ref.watch(staffListProvider).value ??
+                                      const <StaffMember>[]),
+                              style: AppType.bodySmall(color: cc.error)),
+                          // Why Un-void is not offered (R-5): the sale, tax
+                          // or advance of a cancelled invoice, a bill the
+                          // Posting Center replaced, a corrected line.
+                          if (unvoidHidden != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: unvoidHiddenReasonText(entry,
+                                  style: AppType.bodySmall(color: cc.error))!,
+                            ),
+                        ]),
                   ),
                 section('THE ENTRY — DEBIT / CREDIT'),
                 entryTable(),
@@ -2176,6 +2234,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                         : t.approved
                             ? 'Posted${t.reconciled ? ' · Reconciled' : ''}'
                             : 'Pending approval'),
+                // D8: a corrected copy names the line it replaces, and the
+                // voided line names its copy.
+                ...correctionRows(t),
                 if (t.billId.isNotEmpty)
                   DetailRow('Bill settled', t.billId),
                 if (t.payGroup.isNotEmpty)
@@ -2193,21 +2254,24 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('Entered by', t.createdBy),
                 if (t.createdAt != null)
                   DetailRow('Entered on', d.format(t.createdAt!)),
+                // The General Ledger's plain box showed the id; a ledger
+                // row opens this window now, so the id stands here.
+                DetailRow('Transaction ID', t.id),
                 if (t.details.isNotEmpty) ...[
                   section('SERVICE DETAILS'),
                   for (final f in t.details) DetailRow(f.l, f.v),
                 ],
-                if (multiLeg) ...[
-                  section('ALL LEGS OF THIS VOUCHER'),
-                  for (final leg in legs)
-                    DetailRow(
-                        leg.id == t.id ? 'This leg' : 'Leg',
-                        'Dr ${accName(leg.debitAccountId)}  ·  '
-                        'Cr ${accName(leg.creditAccountId)}  ·  '
-                        '${_rs(leg.amountPkr)}'
-                        '${leg.voided ? '  ·  VOID' : ''}'
-                        '${leg.description.isEmpty ? '' : '\n${leg.description}'}'),
-                ],
+                // Every line of an entry of several (C-3): the journal's
+                // lines, a sale with its tax, a receipt with its exchange
+                // line, the shares of a payment or a combined receipt.
+                if (entry.lines.length > 1)
+                  EntryLinesSection(entry, names: names),
+                if (entry.sharedNumber && entry.lines.length == 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(EntryWords.sharedNumber,
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  ),
                 if (doc != null) ...[
                   section(doc.kind == 'receipt'
                       ? 'LINKED RECEIPT'
@@ -2244,7 +2308,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     debitAccount: accName(t.debitAccountId),
                     creditAccount: accName(t.creditAccountId),
                     partyName: party?.name ?? '',
-                    details: voucherDetailLines(t, docs, txns: all)),
+                    details: voucherDetailLines(t, docs, txns: all),
+                    // Release 3 (P13): every line of the entry.
+                    lines: entry.lines.length > 1
+                        ? voucherPdfLines(entry, accountName: accName)
+                        : null),
                 label: 'voucher PDF'),
           ),
         // Owner, 22 Dec: the same current costing layout from a
@@ -2264,118 +2332,158 @@ class _VoucherDetailDialog extends ConsumerWidget {
                 ? _costsOfOlderInvoice(context, t.refNo)
                 : showInvoiceCosts(context, doc),
           ),
-        if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
+        // One Edit door, labelled by the route of the whole entry (R-6):
+        // "Edit invoice" (a sale, its tax, a vendor cost bill: decision 5),
+        // "Edit receipt" (rupee or riyal), "Edit entry" (a hand-posted
+        // line, the narration of a line of several, a reversal's pointer
+        // to the cost desk). A void line has none.
+        if (canEdit && route.kind != EditRouteKind.none)
           OutlinedButton.icon(
             key: const ValueKey('voucher-detail-edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit invoice'),
-            onPressed: () {
-              final container = ProviderScope.containerOf(context);
-              Navigator.pop(context);
-              showInvoiceEditor(context, container,
-                  existing: doc, partyType: doc!.partyType);
-            },
-          ),
-        if (canEdit && !t.voided && doc != null && doc.kind == 'receipt')
-          OutlinedButton.icon(
-            key: const ValueKey('voucher-detail-edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit receipt'),
-            onPressed: () => showReceiptEditor(context, ref, doc!),
-          ),
-        if (canEdit && !t.voided && doc == null)
-          OutlinedButton.icon(
-            key: const ValueKey('voucher-detail-edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit entry'),
-            onPressed: () => _editVoucherEntry(context, ref, t),
+            label: Text(route.label),
+            onPressed: () => _editVoucherEntry(context, ref, t,
+                closeFirst: true, from: from),
           ),
         if (!t.voided && (canEdit || perms.can('void')))
-          _VoidEntryButton(txn: t),
-        if (t.voided && canEdit)
+          _VoidEntryButton(txn: t, from: from),
+        // Un-void is hidden, with its reason in the VOID box, for the lines
+        // the system took off and the sale, tax or advance of a cancelled
+        // invoice (R-5, decision 23: cost bills and refunds keep it).
+        if (t.voided && canEdit && unvoidHidden == null)
           FilledButton.icon(
             key: const ValueKey('voucher-detail-unvoid'),
             icon: const Icon(Icons.restore_outlined, size: 16),
             label: const Text('Un-void entry'),
-            onPressed: () => _setVoucherVoided(context, ref, t, false),
+            onPressed: () => _unvoidVoucher(context, ref, t, from: from),
           ),
       ],
     );
   }
 }
 
-/// The rows an entry stands on. A journal of several lines is one row per
-/// line against Journal Clearing, so one row never tells the whole entry:
-/// every row of the number comes back, voided ones too (a half-voided
-/// journal is still one entry). Any other voucher is its own row: the
-/// shares of a vendor payment group write one `payment` row each under the
-/// group's number, and each share is its own balanced entry (Dr payable /
-/// Cr bank), so one share is still edited or voided alone, as before.
-/// Null when a journal's other lines could not be read.
-Future<List<FinTxn>?> _entryRows(WidgetRef ref, FinTxn t) =>
-    t.voucher == VoucherType.journal
-        ? _rowsOfNumber(ref, t)
-        : Future.value([t]);
-
-/// Every row a voucher number has in the ledger: from the ledger stream
-/// when a screen is watching it, else asked of the database by number (a
-/// stream nobody listens to never answers). Null when the database could
-/// not be asked.
-Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
-  if (t.refNo.isEmpty) return [t];
+/// The ledger rows the entry actions plan over (Release 3, R-1): the
+/// loaded list when a screen watches it, else what the database holds for
+/// the pressed line (a stream nobody listens to never answers: the Recent
+/// 10 card on the menu page in a fresh session). The rows asked for are
+/// the ones R-1 can group with the line: its number, a sale's tax line, a
+/// receipt's exchange line and the other way round, the shares of its
+/// payment group. Null when the database could not be asked: nothing is
+/// then decided on the one row.
+Future<List<FinTxn>?> _ledgerFor(WidgetRef ref, FinTxn t) async {
   final known = ref.read(finTxnsProvider).value;
-  if (known != null) {
-    return [
-      for (final x in known)
-        if (x.refNo == t.refNo && x.voucher == t.voucher) x,
-    ];
+  if (known != null) return known;
+  if (t.refNo.isEmpty) return [t];
+  final refs = <String>{t.refNo};
+  switch (t.voucher) {
+    case VoucherType.sale:
+      refs.add('${t.refNo}-TAX');
+    case VoucherType.receipt:
+      refs.add('$kExchangeLinePrefix${t.refNo}');
+    case VoucherType.journal:
+      if (t.refNo.startsWith(kExchangeLinePrefix)) {
+        refs.add(t.refNo.substring(kExchangeLinePrefix.length));
+      }
+      if (t.refNo.endsWith('-TAX')) {
+        refs.add(t.refNo.substring(0, t.refNo.length - 4));
+      }
+    default:
+      break;
   }
   try {
-    final got = await FirebaseFirestore.instance
-        .collection('finTxns')
-        .where('refNo', isEqualTo: t.refNo)
-        .where('voucher', isEqualTo: t.voucher.name)
-        .get();
-    return [for (final d in got.docs) FinTxn.fromMap(d.id, d.data())];
+    final db = FirebaseFirestore.instance.collection('finTxns');
+    final rows = <String, FinTxn>{};
+    for (final r in refs) {
+      final got = await db.where('refNo', isEqualTo: r).get();
+      for (final d in got.docs) {
+        rows[d.id] = FinTxn.fromMap(d.id, d.data());
+      }
+    }
+    if (t.payGroup.isNotEmpty) {
+      final got = await db.where('payGroup', isEqualTo: t.payGroup).get();
+      for (final d in got.docs) {
+        rows[d.id] = FinTxn.fromMap(d.id, d.data());
+      }
+    }
+    rows.putIfAbsent(t.id, () => t);
+    return rows.values.toList();
   } catch (_) {
     return null;
   }
 }
 
-/// The one-row editor is refused for a journal of several lines (22 Dec):
-/// one leg changed in place left the other leg and Journal Clearing out of
-/// balance (an agent's balance moved by 5,000 while the bank's did not).
-/// The door stays, with the reason and the right way: void every line
-/// together, then post the entry again. Release 3 edits a whole entry.
-/// [rows] are the journal's rows, or null when they could not be read; a
-/// line already voided is counted and named, and the offered void then
-/// takes the remaining line(s) only. True when that void landed.
-Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
-    List<FinTxn>? rows) async {
-  final lines = rows?.length;
-  final live = rows?.where((x) => !x.voided).length;
-  final gone = lines == null || live == null ? 0 : lines - live;
-  final has = lines == null
-      ? 'more than one line'
-      : '$lines lines${gone > 0 ? ' ($gone already voided)' : ''}';
-  final way = gone > 0
-      ? 'void its remaining ${live == 1 ? 'line' : 'lines'} too'
-      : 'void all its lines together';
-  final voidLabel = lines == null
-      ? 'Void all its lines'
-      : gone > 0
-          ? 'Void the remaining ${live == 1 ? 'line' : '$live lines'}'
-          : 'Void all $lines lines';
+List<InvoiceDoc> _docsOf(WidgetRef ref) =>
+    ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+
+/// Void from any door of this file (R-3, L-1): a vendor cost bill goes to
+/// the cost desk with its reversal and replacement, as before (the way a
+/// cost is added is not changed); every other entry through [voidEntry],
+/// which finds the whole entry, plans it and writes it in one
+/// transaction. [working] and [from] as on [voidEntry]. True when the
+/// write landed.
+Future<bool> _voidVoucher(BuildContext context, WidgetRef ref, FinTxn t,
+    {void Function()? working, String from = ''}) async {
+  if (costBillRef(t) != null) {
+    return setCostEntryVoided(context, ref, t, true);
+  }
+  final ledger = await _ledgerFor(ref, t);
+  if (!context.mounted) return false;
+  if (ledger == null) {
+    await showFailure(context, EntryWords.linesUnread(t.refNo));
+    return false;
+  }
+  return voidEntry(context, ref, t,
+      ledger: ledger,
+      invoices: _docsOf(ref),
+      from: from,
+      working: working);
+}
+
+/// Approve from the Register (R-4): a vendor cost bill through the cost
+/// desk as before, every other entry through [approveEntry] (every
+/// pending line of the entry in one write, or the refusal in words).
+Future<void> _approveVoucher(
+    BuildContext context, WidgetRef ref, FinTxn t) async {
+  if (costBillRef(t) != null) return approveCostEntry(context, ref, t);
+  final ledger = await _ledgerFor(ref, t);
+  if (!context.mounted) return;
+  if (ledger == null) {
+    return showFailure(context, EntryWords.linesUnread(t.refNo));
+  }
+  await approveEntry(context, ref, t, ledger: ledger, invoices: _docsOf(ref));
+}
+
+/// Un-void from the voucher window (R-5): a vendor cost bill through the
+/// cost desk as before, every other entry through [unvoidEntry] (the lines
+/// a person voided come back in one write; a receipt's document and its
+/// invoice's Paid with them). True when the write landed.
+Future<bool> _unvoidVoucher(BuildContext context, WidgetRef ref, FinTxn t,
+    {String from = ''}) async {
+  if (costBillRef(t) != null) {
+    return setCostEntryVoided(context, ref, t, false);
+  }
+  final ledger = await _ledgerFor(ref, t);
+  if (!context.mounted) return false;
+  if (ledger == null) {
+    await showFailure(context, EntryWords.linesUnread(t.refNo));
+    return false;
+  }
+  return unvoidEntry(context, ref, t,
+      ledger: ledger, invoices: _docsOf(ref), from: from);
+}
+
+/// The other lines of [t] could not be read (22 Dec): the one-line editor
+/// does not open on one line of an entry it cannot see whole. The door
+/// stays, says why in Release 3's words, and offers the void, which reads
+/// again. True when that void landed.
+Future<bool> _refuseLegEdit(
+    BuildContext context, WidgetRef ref, FinTxn t) async {
   final wanted = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       key: const ValueKey('voucher-edit-refused'),
-      title: Text('${t.refNo} is not edited line by line'),
-      content: Text(
-          'This voucher has $has. A posted journal is voided or '
-          'reversed as a whole, never edited line by line (Release 3 '
-          'brings whole-entry editing). To change it, $way and post the '
-          'entry again.'),
+      title: Text(EntryWords.cannotChangeHereTitle(t.refNo)),
+      content: Text(EntryWords.linesUnread(t.refNo)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext),
@@ -2385,14 +2493,14 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
           TextButton.icon(
             key: const ValueKey('voucher-edit-refused-void'),
             icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text(voidLabel, style: TextStyle(color: cc.error)),
+            label: Text('Void all its lines', style: TextStyle(color: cc.error)),
             onPressed: () => Navigator.pop(dialogContext, true),
           ),
       ],
     ),
   );
   if (wanted != true || !context.mounted) return false;
-  return _setVoucherVoided(context, ref, t, true);
+  return _voidVoucher(context, ref, t);
 }
 
 /// Void / un-void with a clear confirm either way. Un-void is the
@@ -2400,8 +2508,9 @@ Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
 /// on a slow line asked the question twice and could void twice. The key
 /// stays the one the tests press.
 class _VoidEntryButton extends ConsumerStatefulWidget {
-  const _VoidEntryButton({required this.txn});
+  const _VoidEntryButton({required this.txn, this.from = ''});
   final FinTxn txn;
+  final String from;
 
   @override
   ConsumerState<_VoidEntryButton> createState() => _VoidEntryButtonState();
@@ -2419,7 +2528,8 @@ class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _setVoucherVoided(context, ref, widget.txn, true, working: () {
+      await _voidVoucher(context, ref, widget.txn, from: widget.from,
+          working: () {
         if (mounted) setState(() => _working = true);
       });
     } finally {
@@ -2442,317 +2552,42 @@ class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
       );
 }
 
-/// CEO / Finance Manager's correction (owner, 21 Dec): the entry
-/// comes back exactly as posted and counts everywhere again. An entry
-/// of several rows (a journal: one row per line) goes as a whole, in
-/// one batch, never one leg (22 Dec): a half-voided journal left 45,000
-/// in Journal Clearing and the books out of balance. True when the
-/// write landed.
-Future<bool> _setVoucherVoided(
-    BuildContext context, WidgetRef ref, FinTxn t, bool voided,
-    {void Function()? working}) async {
-  if (costBillRef(t) != null) {
-    return setCostEntryVoided(context, ref, t, voided);
-  }
-  final rows = await _entryRows(ref, t);
+/// Edit from any door of this file (R-6, D8): the route of the whole entry
+/// decides ([editEntry]): the invoice editor (also for an invoice outside
+/// the loaded list, read first), the receipt editor, the cost desk for a
+/// reversal, the narration of a line of several under the "Edit the whole
+/// voucher" box, or the one-line editor whose new amount voids the line
+/// and posts a corrected copy. [closeFirst] pops the window the button
+/// sits in before the invoice editor opens, as the window's "Edit invoice"
+/// did. True when an editor opened or a save landed.
+Future<bool> _editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn t,
+    {bool closeFirst = false, String from = ''}) async {
+  final ledger = await _ledgerFor(ref, t);
   if (!context.mounted) return false;
-  if (rows == null) {
-    // Inside the voucher's window the words come on top of it; on the
-    // register they are the red bar, readable at night too.
-    await showFailure(
-        context,
-        'Could not read the other lines of ${t.refNo}. A journal is '
-        '${voided ? 'voided' : 'un-voided'} as a whole, never one line. Try '
-        'again in a moment.');
-    return false;
-  }
-  var targets = [
-    for (final x in rows)
-      if (x.voided != voided) x,
-  ];
-  if (targets.isEmpty) targets = [t];
-  // Money an invoice shows as paid (Excess Amount) comes off it first.
-  if (voided && await refuseIfApplied(context, ref, targets)) return false;
-  if (!context.mounted) return false;
-  final several = targets.length > 1;
-  // A journal carries each line once, against Journal Clearing: its total
-  // is one side of the entry, not both.
-  final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
-  final total =
-      several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
-  final ok = await confirmDialog(context,
-      title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
-      message: (several
-              ? 'This voucher has ${targets.length} lines; they are '
-                  '${voided ? 'voided' : 'brought back'} together, never '
-                  'one leg. '
-              : '') +
-          (voided
-              ? '${_rs(total)} will be excluded from every balance, '
-                  'statement and report, but stays visible for the audit '
-                  'trail. Entries are voided, never deleted.'
-              : '${_rs(total)} will count again in every balance, '
-                  'statement and report, exactly as originally posted.'),
-      confirmLabel: voided ? 'Void entry' : 'Un-void entry',
-      destructive: voided);
-  if (!ok || !context.mounted) return false;
-  // Answered: the button that asked may say it is working now.
-  working?.call();
-  final said = 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}';
-  if (!several) {
-    return runGuarded(
-        context,
-        () => ref.read(adminRepoProvider).saveDoc(
-            'finTxns', targets.single.id, {'voided': voided},
-            logAs: said),
-        success:
-            'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
-  }
-  return runGuarded(
-      context,
-      () => _writeLinesTogether(ref, targets, {'voided': voided},
-          said: said),
-      success: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live '
-          'again'} (${targets.length} lines).');
-}
-
-/// ONE batch over every line of an entry: all of them land together, or
-/// none does. The change note is best effort, as it is for every other
-/// save: the change is in the ledger either way.
-Future<void> _writeLinesTogether(
-    WidgetRef ref, List<FinTxn> lines, Map<String, Object?> fields,
-    {required String said}) async {
-  if (fields['voided'] == true) {
-    // The check saveDoc makes for one line.
-    await ref.read(adminRepoProvider).refuseVoidWhileApplied(lines);
-  } else if (fields['voided'] == false) {
-    // Bringing the lines of a closed month back is refused the same way,
-    // in words, before the database refuses the batch as a missing
-    // permission (the check saveDoc makes for one line).
-    await ref
-        .read(adminRepoProvider)
-        .refuseVoidInClosedMonth(lines, voided: false);
-  }
-  final db = FirebaseFirestore.instance;
-  final batch = db.batch();
-  for (final x in lines) {
-    batch.update(db.collection('finTxns').doc(x.id), fields);
-  }
-  await batch.commit();
-  try {
-    await ref.read(adminRepoProvider).logChange(
-        action: 'save', summary: '$said (${lines.length} lines)');
-  } catch (_) {
-    // The change is in the ledger; the note is best effort.
-  }
-}
-
-/// Approval is what makes an entry count in the books, so every line of
-/// a journal is approved together, in one batch (22 Dec): the register's
-/// row approved one leg alone, and until the other was found the trial
-/// balance was off by the amount. A journal whose other lines cannot be
-/// read is not approved by the one row.
-Future<void> _approveVoucherEntry(
-    BuildContext context, WidgetRef ref, FinTxn t) async {
-  if (costBillRef(t) != null) return approveCostEntry(context, ref, t);
-  final rows = await _entryRows(ref, t);
-  if (!context.mounted) return;
-  if (rows == null) {
-    await showFailure(
-        context,
-        'Could not read the other lines of ${t.refNo}. A journal is approved '
-        'as a whole, never one line. Try again in a moment.');
-    return;
-  }
-  // A voided line counts nowhere, approved or not: the live lines go.
-  var targets = [
-    for (final x in rows)
-      if (!x.approved && !x.voided) x,
-  ];
-  if (targets.isEmpty) targets = [t];
-  final several = targets.length > 1;
-  final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
-  final total =
-      several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
-  final together = several
-      ? 'This voucher has ${targets.length} lines; they are approved '
-          'together, never one leg. '
-      : '';
-  final sure = await confirmDialog(context,
-      title: 'Approve voucher ${t.refNo}?',
-      message: '$together${t.voucher.label} of ${_rs(total)} will count in '
-          'balances and reports.',
-      confirmLabel: 'Approve',
-      destructive: false);
-  if (!sure || !context.mounted) return;
-  final said = 'Voucher ${t.refNo} approved';
-  if (!several) {
-    await runGuarded(
-        context,
-        () => ref.read(adminRepoProvider).saveDoc(
-            'finTxns', targets.single.id, {'approved': true},
-            logAs: said),
-        success: 'Voucher ${t.refNo} approved.');
-    return;
-  }
-  await runGuarded(
-      context,
-      () => _writeLinesTogether(ref, targets, {'approved': true}, said: said),
-      success: 'Voucher ${t.refNo} approved (${targets.length} lines).');
-}
-
-/// CEO / Finance Manager correction of a hand-posted entry: date,
-/// narration, amount. A sale/receipt is edited on its document. A
-/// journal of several rows is never edited one row at a time (22 Dec):
-/// the door refuses with the reason and the right way. True when the
-/// entry was voided from there.
-Future<bool> _editVoucherEntry(
-    BuildContext context, WidgetRef ref, FinTxn t) async {
-  final rows = await _entryRows(ref, t);
-  if (!context.mounted) return false;
-  // Voided lines count: a journal with one leg voided is still an entry
-  // of two lines, and the live leg changed in place moved the party's
-  // balance while Journal Clearing kept the difference. When the other
-  // lines of a journal could not be read, the one-row editor does not
-  // open on one of them either.
-  if (rows == null || rows.length > 1) {
-    return _refuseLegEdit(context, ref, t, rows);
-  }
-  final narration = TextEditingController(text: t.description);
-  final amount = TextEditingController(text: '${t.amountPkr}');
-  var date = t.date;
-  final scroll = ScrollController();
-  String? error;
-  var saving = false;
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        // At the top, which a phone's keyboard may have pushed out of sight.
-        void say(String why) {
-          setState(() {
-            saving = false;
-            error = why;
-          });
-          if (scroll.hasClients) scroll.jumpTo(0);
-        }
-
-        return AlertDialog(
-          title: Text('Edit ${t.refNo}'),
-          content: SizedBox(
-            width: dialogWidth(context, 460),
-            child: SingleChildScrollView(
-              controller: scroll,
-              // Room for the label of the first field.
-              padding: const EdgeInsets.only(top: AppSpace.xs),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (error != null) ...[
-                    Text(error!,
-                        style: AppType.bodySmall(color: cc.error)),
-                    const SizedBox(height: AppSpace.sm),
-                  ],
-                  InkWell(
-                    key: const ValueKey('voucher-edit-date'),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                          context: context,
-                          initialDate: date,
-                          firstDate: DateTime(2015),
-                          lastDate:
-                              DateTime.now().add(const Duration(days: 1)));
-                      if (picked != null) setState(() => date = picked);
-                    },
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                          labelText: 'Date',
-                          isDense: true,
-                          suffixIcon:
-                              Icon(Icons.event_outlined, size: 18)),
-                      child: Text(DateFormat('d MMM yyyy').format(date)),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.smd),
-                  TextField(
-                    key: const ValueKey('voucher-edit-narration'),
-                    controller: narration,
-                    decoration:
-                        const InputDecoration(labelText: 'Narration'),
-                  ),
-                  const SizedBox(height: AppSpace.smd),
-                  TextField(
-                    key: const ValueKey('voucher-edit-amount'),
-                    controller: amount,
-                    keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true),
-                    decoration: const InputDecoration(
-                        labelText: 'Amount (PKR)'),
-                  ),
-                ]),
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: saving ? null : () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              key: const ValueKey('voucher-edit-save'),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final value = double.tryParse(
-                          amount.text.replaceAll(',', '').trim());
-                      if (value == null || value <= 0) {
-                        return say('Enter an amount above zero.');
-                      }
-                      setState(() {
-                        saving = true;
-                        error = null;
-                      });
-                      // Money an invoice shows as paid stays the money it
-                      // was; the date and the narration still save.
-                      if (money2(value) != money2(t.amountPkr) &&
-                          await refuseIfApplied(context, ref, [t],
-                              amount: true)) {
-                        if (context.mounted) setState(() => saving = false);
-                        return;
-                      }
-                      try {
-                        await ref.read(adminRepoProvider).saveDoc(
-                            'finTxns', t.id, {
-                          'date': date.toIso8601String(),
-                          'description': narration.text.trim(),
-                          if (value != t.amountPkr) 'amountPkr': value,
-                        }, logAs: 'Voucher ${t.refNo} edited');
-                        if (context.mounted) Navigator.pop(context);
-                      } catch (e) {
-                        if (context.mounted) {
-                          // A denial or a lost connection in plain words,
-                          // never the database's own text.
-                          say(e is StateError
-                              ? e.message
-                              : 'Could not save: ${failureText(e)}');
-                        }
-                      }
-                    },
-              child: Text(saving ? 'Saving…' : 'Save entry'),
-            ),
-          ],
-        );
+  // When the other lines could not be read, the one-line editor does not
+  // open on one of them (22 Dec): the door says why and offers the void.
+  if (ledger == null) return _refuseLegEdit(context, ref, t);
+  final container = ProviderScope.containerOf(context);
+  return editEntry(context, ref, t,
+      ledger: ledger,
+      invoices: _docsOf(ref),
+      from: from,
+      onEditInvoice: (doc) {
+        if (closeFirst) Navigator.pop(context);
+        showInvoiceEditor(context, container,
+            existing: doc, partyType: doc.partyType);
       },
-    ),
-  );
-  // After the dialog's exit animation, or its fields rebuild against
-  // disposed controllers.
-  Future<void>.delayed(const Duration(milliseconds: 500), () {
-    narration.dispose();
-    amount.dispose();
-    scroll.dispose();
-  });
-  return false;
+      onEditReceipt: (doc) => showReceiptEditor(context, ref, doc),
+      // A cost reversal: the cost desk owns the bill (decision 5). The
+      // invoice, loaded or read by the number in the reference.
+      onCostDesk: (entry, route) {
+        final inv = entry.invoice;
+        if (inv != null) {
+          showInvoiceCosts(context, inv);
+        } else {
+          _costsOfInvoiceNumber(context, entryBaseRef(t.refNo));
+        }
+      });
 }
 
 /// Opens the posting dialog for [type], optionally preset to a
@@ -8097,8 +7932,13 @@ final _costRef = RegExp(r'^(.+)-COST-\d+$');
 
 /// Opens Costs and vendors on an invoice that is not among the loaded
 /// ones, by the number that stands in the bill's reference.
-Future<void> _costsOfOlderInvoice(BuildContext context, String refNo) async {
-  final number = _costRef.firstMatch(refNo)!.group(1)!;
+Future<void> _costsOfOlderInvoice(BuildContext context, String refNo) =>
+    _costsOfInvoiceNumber(context, _costRef.firstMatch(refNo)!.group(1)!);
+
+/// Opens Costs and vendors on the invoice numbered [number], read from the
+/// database (it is not among the loaded ones).
+Future<void> _costsOfInvoiceNumber(
+    BuildContext context, String number) async {
   try {
     final q = await FirebaseFirestore.instance
         .collection('invoices')
