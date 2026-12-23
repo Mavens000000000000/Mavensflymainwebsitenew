@@ -43,14 +43,27 @@ import 'widgets/fx_convert.dart';
 /// [typed] filled in when they are given. Answers the receipts it posted: none
 /// when it was closed without posting, and those of a payment that was left
 /// half posted.
+///
+/// [number] is the payment's number when whoever opens it may open it again
+/// for the same money ([newPaymentNumber]).
 Future<List<InvoiceDoc>> showCombinedReceipt(BuildContext context,
-        {InvoiceDoc? startWith, InvoicePayment? typed}) async =>
+        {InvoiceDoc? startWith,
+        InvoicePayment? typed,
+        String number = ''}) async =>
     await showDialog<List<InvoiceDoc>>(
         context: context,
         barrierDismissible: false,
-        builder: (_) =>
-            CombinedReceiptDialog(startWith: startWith, typed: typed)) ??
+        builder: (_) => CombinedReceiptDialog(
+            startWith: startWith, typed: typed, number: number)) ??
     const [];
+
+/// The number of a payment that is made now, from the time of day.
+String newPaymentNumber() {
+  final now = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return 'MF-CRV-${two(now.year % 100)}${two(now.month)}${two(now.day)}'
+      '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+}
 
 /// The account an invoice belongs to: the saved agent account when it
 /// has one, else the customer's name and phone.
@@ -407,13 +420,17 @@ Party partyOfInvoice(InvoiceDoc d) => Party(
     email: d.email);
 
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
-  const CombinedReceiptDialog({super.key, this.startWith, this.typed});
+  const CombinedReceiptDialog(
+      {super.key, this.startWith, this.typed, this.number = ''});
 
   /// Opens on this invoice's account with the invoice ticked.
   final InvoiceDoc? startWith;
 
   /// What was typed in the form of that invoice, to be posted here.
   final InvoicePayment? typed;
+
+  /// The payment's number, or '' for a new one.
+  final String number;
 
   @override
   ConsumerState<CombinedReceiptDialog> createState() => _State();
@@ -476,7 +493,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   /// Post payment and kept until the window closes. A press whose answer was
   /// lost may be in the books: sent again under the same number, whatever was
   /// changed in the form, it is found there and not posted a second time.
-  String _group = '';
+  late String _group = widget.number;
 
   @override
   void initState() {
@@ -695,12 +712,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                                 'reference, transaction ID or cheque number.'
                             : null);
     if (problem != null) return setState(() => _error = problem);
-    if (_group.isEmpty) {
-      final now = DateTime.now();
-      String two(int n) => n.toString().padLeft(2, '0');
-      _group = 'MF-CRV-${two(now.year % 100)}${two(now.month)}${two(now.day)}'
-          '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
-    }
+    if (_group.isEmpty) _group = newPaymentNumber();
     final _Payment payment = (
       group: _group,
       from: from.party,

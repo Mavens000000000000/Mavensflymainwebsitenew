@@ -24,7 +24,8 @@ import '../../data/models/finance_models.dart' show FinAccount;
 import '../../data/document_vault.dart';
 import 'admin_invoices.dart' show attachReceiptFiles;
 import 'admin_providers.dart' show invoicesProvider;
-import 'combined_receipt_dialog.dart' show showCombinedReceipt;
+import 'combined_receipt_dialog.dart'
+    show newPaymentNumber, showCombinedReceipt;
 import 'documents/document_widgets.dart';
 import 'widgets/admin_ui.dart' show failureText;
 import 'widgets/entry_shell.dart';
@@ -115,6 +116,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
 
   /// True from Post the rest on account until its window has closed.
   bool _handing = false;
+
+  /// The number the payment has in that window, the same each time it is
+  /// opened: a posting whose answer was lost is found by it, not repeated.
+  String _handedNumber = '';
 
   // Paid in SAR, USD or another currency: the amount is typed in it
   // and posted in rupees at the daily rate of the payment date.
@@ -287,26 +292,34 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     if (!mounted) return;
     final receipts = !allowed
         ? const <InvoiceDoc>[]
-        : await showCombinedReceipt(context, startWith: _doc, typed: payment);
+        : await showCombinedReceipt(context,
+            startWith: _doc,
+            typed: payment,
+            number: _handedNumber = _handedNumber.isEmpty
+                ? newPaymentNumber()
+                : _handedNumber);
     if (!mounted) return;
     if (receipts.isEmpty) return setState(() => _handing = false);
-    if (payment.attachments.isNotEmpty) {
-      final receipt = receipts
-              .where((r) => r.relatedNumber == _doc.number)
-              .firstOrNull ??
-          receipts.first;
-      final said = await attachReceiptFiles(
-          context,
-          ref.read(documentVaultProvider),
-          payment.attachments,
-          receipt,
-          _doc);
-      messenger.showSnackBar(SnackBar(
-          duration: const Duration(seconds: 8),
-          content: Text('Receipt ${receipt.number}: $said')));
-      if (!mounted) return;
+    // It is posted: whatever becomes of its files, the form closes.
+    try {
+      if (payment.attachments.isNotEmpty) {
+        final receipt = receipts
+                .where((r) => r.relatedNumber == _doc.number)
+                .firstOrNull ??
+            receipts.first;
+        final said = await attachReceiptFiles(
+            context,
+            ref.read(documentVaultProvider),
+            payment.attachments,
+            receipt,
+            _doc);
+        messenger.showSnackBar(SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text('Receipt ${receipt.number}: $said')));
+      }
+    } finally {
+      if (mounted) Navigator.pop<InvoicePayment>(context, payment);
     }
-    Navigator.pop<InvoicePayment>(context, payment);
   }
 
   Future<void> _submit() async {

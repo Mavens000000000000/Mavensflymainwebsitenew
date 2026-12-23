@@ -1154,9 +1154,9 @@ class AdminRepo {
     }
   }
 
-  /// No money is dated in a closed month: the database refuses the entry,
-  /// and the refusal read as a missing permission. The CEO's it lets through
-  /// without a word, so it is said to everybody before anything is written.
+  /// No money is dated in a closed month: the database refuses the entry, the
+  /// CEO's too, and the refusal read as a missing permission. So it is said
+  /// before anything is written.
   Future<void> refuseClosedDay(DateTime day,
       {String notDone = 'Not posted'}) async {
     final books = await _db.doc('settings/books').get();

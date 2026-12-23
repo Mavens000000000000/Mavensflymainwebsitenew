@@ -149,7 +149,9 @@ void main() {
 
   String typed(WidgetTester t, String k) =>
       t.widget<TextField>(key(k)).controller!.text;
-  String words(WidgetTester t, String k) => t.widget<Text>(key(k)).data ?? '';
+  // Of the window on top: the form is still there behind the other one.
+  String words(WidgetTester t, String k) =>
+      t.widgetList<Text>(key(k)).last.data ?? '';
 
   Future<void> fill(WidgetTester t, Map<String, String> fields) async {
     for (final e in fields.entries) {
@@ -387,6 +389,55 @@ void main() {
       expect(key('combined-post'), findsNothing);
       expect(key('receive-amount'), findsNothing);
       expect(inv(id).paidPkr, 50000);
+    });
+  });
+
+  testWidgets('its answer never came and the window was closed: handed over '
+      'again it has the same number, and nothing is posted twice', (t) async {
+    await onForm(t, laptop, () async {
+      await typeTooMuch(t);
+      await press(t, rest);
+      // Rs 50,000 lands on the invoice, and then the line is dead.
+      store.answerLost = (paths, transaction) {
+        if (!transaction || !paths.contains('invoices/$id')) return false;
+        store.readFails = (p) => true;
+        store.writeFails = (p) => true;
+        return true;
+      };
+      await press(t, key('combined-post'));
+      await press(t, key('combined-confirm'));
+      await settle(t, 20);
+      store
+        ..answerLost = null
+        ..readFails = null
+        ..writeFails = null;
+      expect(inv(id).paidPkr, 50000);
+      expect(
+        words(t, 'entry-shell-error'),
+        startsWith('Nothing was posted. The connection failed.'),
+      );
+      await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      expect(typed(t, 'receive-amount'), '80000');
+
+      // The invoice is paid now: the same Rs 80,000 would all go on account.
+      await press(t, rest);
+      expect(words(t, 'combined-on-account-amount'), 'Rs 80,000');
+      await press(t, key('combined-post'));
+      await press(t, key('combined-confirm'));
+      await settle(t, 20);
+      expect(
+        words(t, 'entry-shell-error'),
+        contains('is already posted on $kInv'),
+      );
+      expect(
+        [
+          for (final x in txns())
+            if (x.voucher == VoucherType.receipt) x.amountPkr,
+        ],
+        [50000],
+      );
+      await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      await press(t, find.widgetWithText(TextButton, 'Cancel').last);
     });
   });
 

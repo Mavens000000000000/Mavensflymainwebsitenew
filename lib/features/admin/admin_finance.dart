@@ -3899,8 +3899,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       _saving = true;
     });
     // A day in a closed month is named before anything is asked or written:
-    // the database refuses it as a missing right, and lets the CEO's through
-    // without a word.
+    // the database refuses the entry, the CEO's too, and that refusal read
+    // as a missing right.
     String? closed;
     try {
       await ref
