@@ -318,6 +318,10 @@ class FinTxn {
     this.createdBy = '',
     this.createdAt,
     this.voided = false,
+    this.voidReason = '',
+    this.voidedBy = '',
+    this.voidedAt,
+    this.paidLoweredPkr,
     this.approved = true,
     this.reconciled = false,
     this.attachmentData,
@@ -449,6 +453,32 @@ class FinTxn {
   /// Vouchers are never deleted — they are voided (audit trail).
   final bool voided;
 
+  /// Why the SYSTEM took this line off, '' on a line a person voided
+  /// (Release 3, design R-1 and R-5). Writers: the Posting Center replacing
+  /// or taking back a vendor bill, "tax on … reduced to zero"
+  /// (`_voidAutoVoucher`, functions/invoice-ledger.js) and a D8 correction,
+  /// "Corrected by `<ref>`". Any non-empty reason means Un-void is not
+  /// offered and the half-void rules ignore the line (`takenOff`,
+  /// lib/data/ledger_entry.dart). Read-only here: written by the void
+  /// transaction and the server, never by [toMap], so no existing write
+  /// changes shape.
+  final String voidReason;
+
+  /// Who voided the line (the signed-in address) and when. Read-only, as
+  /// [voidReason]: the void transaction writes them, an un-void removes
+  /// them, [toMap] never carries them.
+  final String voidedBy;
+  final DateTime? voidedAt;
+
+  /// On a receipt line a Release 3 void took off: the amount the invoice's
+  /// Paid went down by in the same transaction (0 when Paid did not count
+  /// the receipt), the mark of L-1 and OVERLAP C11. Un-void raises Paid by
+  /// it and removes it. Null means no mark: a line that is not a voided
+  /// receipt, or a receipt voided before the books tracked it, whose
+  /// un-void leaves Paid alone and says so (decision 3, 23 Dec). Read-only,
+  /// never in [toMap].
+  final num? paidLoweredPkr;
+
   /// Entries posted by users with "posting only" permission arrive
   /// unapproved; an approver confirms before they count in reports.
   final bool approved;
@@ -527,6 +557,10 @@ class FinTxn {
         createdBy: m['createdBy'] as String? ?? '',
         createdAt: _dt(m['createdAt']),
         voided: m['voided'] as bool? ?? false,
+        voidReason: '${m['voidReason'] ?? ''}',
+        voidedBy: '${m['voidedBy'] ?? ''}',
+        voidedAt: _dt(m['voidedAt']),
+        paidLoweredPkr: m['paidLoweredPkr'] as num?,
         approved: m['approved'] as bool? ?? true,
         reconciled: m['reconciled'] as bool? ?? false,
         attachmentData: m['attachmentData'] as String?,

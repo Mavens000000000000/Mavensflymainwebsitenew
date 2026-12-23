@@ -1,0 +1,147 @@
+{
+  "about": "Shared cases for Release 3's one rule of what a ledger entry is (lib/data/ledger_entry.dart: ledgerEntryOf, takenOff, paidAfterVoid) and for the JavaScript copy of the same rule in the books check (functions/books-check.js, entriesOf / halfVoided). Read by test/ledger_entry_test.dart and by tool/rules/bookscheck.test.mjs once that branch lands. Change every implementation together; every suite must pass. Shape: `entries` is a list of cases, each with its own `rows` (finTxns documents with an `id`), optional `docs` (invoice and receipt documents with an `id`), the `pressed` row id, and `expect`: `kind` (EntryKind name), `lines` (every row id of the entry, voided or not, date then createdAt then id), `sharedNumber`, `takenOff` (the lines the system took off: void with a non-empty voidReason) and `claim` (the invoice the entry claims, `{invoiceId, number}`, or null). The pressed row is always among the expected lines. `paidAfterVoid` is a list of cases for L-1's arithmetic: newPaid = max(Paid - amount, min(Paid, booksAfter)); `loweredPkr` is the paidLoweredPkr mark. Made-up books only: Sample Agency, Test Traveller One.",
+  "entries": [
+    {
+      "name": "a 2-line journal from New Voucher: the bank side finds the whole entry",
+      "rows": [
+        {"id": "jv1a", "voucher": "journal", "refNo": "JV-261215-000001", "date": "2026-12-15T05:00:00Z", "createdAt": "2026-12-15T05:00:00Z", "debitAccountId": "rent", "creditAccountId": "jclear", "amountPkr": 50000, "partyId": null, "description": "Office rent December — Ref JV-261215-000001"},
+        {"id": "jv1b", "voucher": "journal", "refNo": "JV-261215-000001", "date": "2026-12-15T05:00:00Z", "createdAt": "2026-12-15T05:00:00Z", "debitAccountId": "jclear", "creditAccountId": "bank", "amountPkr": 50000, "partyId": null, "description": "Office rent December — Ref JV-261215-000001"}
+      ],
+      "pressed": "jv1b",
+      "expect": {"kind": "journalVoucher", "lines": ["jv1a", "jv1b"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "a vendor payment of two shares and one exchange line",
+      "rows": [
+        {"id": "vp5-1", "voucher": "payment", "refNo": "MF-VPV-261220-000005-1", "payGroup": "MF-VPV-261220-000005", "billId": "bill-a", "date": "2026-12-20T06:00:00Z", "createdAt": "2026-12-20T06:00:00Z", "debitAccountId": "ap", "creditAccountId": "bank", "amountPkr": 76000, "partyId": "vendor-1", "description": "Payment share 1"},
+        {"id": "vp5-2", "voucher": "payment", "refNo": "MF-VPV-261220-000005-2", "payGroup": "MF-VPV-261220-000005", "billId": "bill-b", "date": "2026-12-20T06:00:00Z", "createdAt": "2026-12-20T06:00:00Z", "debitAccountId": "ap", "creditAccountId": "bank", "amountPkr": 152000, "partyId": "vendor-1", "description": "Payment share 2"},
+        {"id": "vp5-2-FX", "voucher": "journal", "refNo": "MF-VPV-261220-000005-2-FX", "payGroup": "MF-VPV-261220-000005", "billId": "bill-b", "date": "2026-12-20T06:00:00Z", "createdAt": "2026-12-20T06:00:00Z", "debitAccountId": "fx_loss", "creditAccountId": "ap", "amountPkr": 5000, "partyId": "vendor-1", "description": "Exchange loss on share 2"},
+        {"id": "other-receipt", "voucher": "receipt", "refNo": "MF-RCP-261220-0009-P10000", "date": "2026-12-20T07:00:00Z", "createdAt": "2026-12-20T07:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 10000, "partyId": "customer-9", "invoiceId": "inv-9", "description": "AUTO · Instalment"}
+      ],
+      "pressed": "vp5-1",
+      "expect": {"kind": "vendorPayment", "lines": ["vp5-1", "vp5-2", "vp5-2-FX"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "a vendor exchange line with a payGroup goes to its payment, not to a receipt",
+      "rows": [
+        {"id": "vp7-1", "voucher": "payment", "refNo": "MF-VPV-261221-000007-1", "payGroup": "MF-VPV-261221-000007", "billId": "bill-c", "date": "2026-12-21T06:00:00Z", "createdAt": "2026-12-21T06:00:00Z", "debitAccountId": "ap", "creditAccountId": "bank", "amountPkr": 157000, "partyId": "vendor-2", "description": "Payment share 1"},
+        {"id": "vp7-1-FX", "voucher": "journal", "refNo": "MF-VPV-261221-000007-1-FX", "payGroup": "MF-VPV-261221-000007", "billId": "bill-c", "date": "2026-12-21T06:00:00Z", "createdAt": "2026-12-21T06:00:00Z", "debitAccountId": "fx_loss", "creditAccountId": "ap", "amountPkr": 5000, "partyId": "vendor-2", "description": "Exchange loss on share 1"},
+        {"id": "rcp-1002", "voucher": "receipt", "refNo": "MF-RCP-261218-1002-F1", "date": "2026-12-18T06:00:00Z", "createdAt": "2026-12-18T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 75000, "partyId": "customer-2", "invoiceId": "inv-1002", "description": "AUTO · Riyal receipt"}
+      ],
+      "pressed": "vp7-1-FX",
+      "expect": {"kind": "vendorPayment", "lines": ["vp7-1", "vp7-1-FX"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "a sale with its tax line, pressed on the tax",
+      "rows": [
+        {"id": "sale-1", "voucher": "sale", "refNo": "MF-INV-261202-0001", "date": "2026-12-02T06:00:00Z", "createdAt": "2026-12-02T06:00:00Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 100000, "partyId": "customer-1", "invoiceId": "inv-1", "description": "AUTO · Sale invoice MF-INV-261202-0001"},
+        {"id": "tax_inv-1", "voucher": "journal", "refNo": "MF-INV-261202-0001-TAX", "date": "2026-12-02T06:00:00Z", "createdAt": "2026-12-02T06:00:00Z", "debitAccountId": "sales", "creditAccountId": "taxes_payable", "amountPkr": 5000, "partyId": "customer-1", "invoiceId": "inv-1", "description": "AUTO · Tax on MF-INV-261202-0001"}
+      ],
+      "pressed": "tax_inv-1",
+      "expect": {"kind": "saleWithTax", "lines": ["sale-1", "tax_inv-1"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-1", "number": "MF-INV-261202-0001"}}
+    },
+    {
+      "name": "a tax line with another invoiceId is not joined",
+      "rows": [
+        {"id": "sale-2", "voucher": "sale", "refNo": "MF-INV-261202-0002", "date": "2026-12-02T07:00:00Z", "createdAt": "2026-12-02T07:00:00Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 80000, "partyId": "customer-1", "invoiceId": "inv-2", "description": "AUTO · Sale invoice MF-INV-261202-0002"},
+        {"id": "tax_stranger", "voucher": "journal", "refNo": "MF-INV-261202-0002-TAX", "date": "2026-12-02T07:00:00Z", "createdAt": "2026-12-02T07:00:00Z", "debitAccountId": "sales", "creditAccountId": "taxes_payable", "amountPkr": 4000, "partyId": "customer-1", "invoiceId": "inv-other", "description": "AUTO · Tax on MF-INV-261202-0002"}
+      ],
+      "pressed": "sale-2",
+      "expect": {"kind": "single", "lines": ["sale-2"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-2", "number": "MF-INV-261202-0002"}}
+    },
+    {
+      "name": "a riyal receipt with its exchange line, pressed on the exchange line (LINK-03 (c), P2)",
+      "rows": [
+        {"id": "rcp_1002", "voucher": "receipt", "refNo": "MF-RCP-261218-1002-F1", "date": "2026-12-18T06:00:00Z", "createdAt": "2026-12-18T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 75000, "currency": "SAR", "fxRate": 75, "amountFx": 1000, "partyId": "customer-2", "invoiceId": "inv-1002", "description": "AUTO · Riyal receipt MF-RCP-261218-1002-F1"},
+        {"id": "fxd_1002", "voucher": "journal", "refNo": "FXD-MF-RCP-261218-1002-F1", "date": "2026-12-18T06:00:00Z", "createdAt": "2026-12-18T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "fx_gain", "amountPkr": 1000, "partyId": "customer-2", "invoiceId": "inv-1002", "description": "AUTO · Exchange difference on MF-RCP-261218-1002-F1"}
+      ],
+      "docs": [
+        {"id": "inv-1002", "number": "MF-INV-261218-1002", "kind": "invoice", "status": "paid", "paidPkr": 75000, "customerName": "Test Traveller One", "phone": "", "dept": "umrah", "items": []},
+        {"id": "MF-RCP-261218-1002-F1", "number": "MF-RCP-261218-1002-F1", "kind": "receipt", "status": "paid", "relatedNumber": "MF-INV-261218-1002", "paidPkr": 75000, "customerName": "Test Traveller One", "phone": "", "dept": "umrah", "items": []}
+      ],
+      "pressed": "fxd_1002",
+      "expect": {"kind": "receiptWithExchange", "lines": ["rcp_1002", "fxd_1002"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-1002", "number": "MF-INV-261218-1002"}}
+    },
+    {
+      "name": "a statement exchange difference stays one line",
+      "rows": [
+        {"id": "fxd-stmt", "voucher": "journal", "refNo": "FXD-Sample-Agency-2026-11-2026-12", "date": "2026-12-01T06:00:00Z", "createdAt": "2026-12-01T06:00:00Z", "debitAccountId": "fx_loss", "creditAccountId": "ar", "amountPkr": 2500, "partyId": "agent-1", "description": "Exchange difference on the statement"}
+      ],
+      "pressed": "fxd-stmt",
+      "expect": {"kind": "single", "lines": ["fxd-stmt"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "two different MF-VCH-261220-000077 vouchers stay two one-line entries (CTL-13)",
+      "rows": [
+        {"id": "vch-a", "voucher": "receipt", "refNo": "MF-VCH-261220-000077", "date": "2026-12-20T09:15:30Z", "createdAt": "2026-12-20T09:15:30Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 150000, "partyId": "customer-7", "description": "Money received on account"},
+        {"id": "vch-b", "voucher": "expense", "refNo": "MF-VCH-261220-000077", "date": "2026-12-20T09:15:30Z", "createdAt": "2026-12-20T09:15:30Z", "debitAccountId": "office", "creditAccountId": "cash", "amountPkr": 2000, "partyId": null, "description": "Stationery"}
+      ],
+      "pressed": "vch-a",
+      "expect": {"kind": "single", "lines": ["vch-a"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "two journals that drew the same old number three hours apart stay two entries",
+      "rows": [
+        {"id": "old-a1", "voucher": "journal", "refNo": "JV-260815-1234", "date": "2026-08-15T04:00:00Z", "createdAt": "2026-08-15T04:00:00Z", "debitAccountId": "rent", "creditAccountId": "jclear", "amountPkr": 10000, "partyId": null, "description": "Rent — Ref JV-260815-1234"},
+        {"id": "old-a2", "voucher": "journal", "refNo": "JV-260815-1234", "date": "2026-08-15T04:00:00Z", "createdAt": "2026-08-15T04:00:00Z", "debitAccountId": "jclear", "creditAccountId": "cash", "amountPkr": 10000, "partyId": null, "description": "Rent — Ref JV-260815-1234"},
+        {"id": "old-b1", "voucher": "journal", "refNo": "JV-260815-1234", "date": "2026-08-15T07:00:00Z", "createdAt": "2026-08-15T07:00:00Z", "debitAccountId": "fuel", "creditAccountId": "jclear", "amountPkr": 3000, "partyId": null, "description": "Fuel — Ref JV-260815-1234"},
+        {"id": "old-b2", "voucher": "journal", "refNo": "JV-260815-1234", "date": "2026-08-15T07:00:00Z", "createdAt": "2026-08-15T07:00:00Z", "debitAccountId": "jclear", "creditAccountId": "cash", "amountPkr": 3000, "partyId": null, "description": "Fuel — Ref JV-260815-1234"}
+      ],
+      "pressed": "old-a1",
+      "expect": {"kind": "journalVoucher", "lines": ["old-a1", "old-a2"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "two sale rows under one old number: the pressed row alone, number shared",
+      "rows": [
+        {"id": "sale-x1", "voucher": "sale", "refNo": "MF-INV-260301-0007", "date": "2026-03-01T06:00:00Z", "createdAt": "2026-03-01T06:00:00Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 40000, "partyId": "customer-3", "description": "AUTO · Sale invoice MF-INV-260301-0007"},
+        {"id": "sale-x2", "voucher": "sale", "refNo": "MF-INV-260301-0007", "date": "2026-03-01T06:00:02Z", "createdAt": "2026-03-01T06:00:02Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 65000, "partyId": "customer-3", "description": "AUTO · Sale invoice MF-INV-260301-0007"},
+        {"id": "tax-x", "voucher": "journal", "refNo": "MF-INV-260301-0007-TAX", "date": "2026-03-01T06:00:00Z", "createdAt": "2026-03-01T06:00:00Z", "debitAccountId": "sales", "creditAccountId": "taxes_payable", "amountPkr": 2000, "partyId": "customer-3", "description": "AUTO · Tax on MF-INV-260301-0007"}
+      ],
+      "pressed": "sale-x1",
+      "expect": {"kind": "single", "lines": ["sale-x1"], "sharedNumber": true, "takenOff": [], "claim": {"invoiceId": "", "number": "MF-INV-260301-0007"}}
+    },
+    {
+      "name": "a combined receipt: every share of the group, from the receipt documents",
+      "rows": [
+        {"id": "crv-s1", "voucher": "receipt", "refNo": "MF-RCP-261222-0003-P50000", "date": "2026-12-22T06:00:00Z", "createdAt": "2026-12-22T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 50000, "partyId": "agent-1", "invoiceId": "inv-3", "description": "AUTO · Payment on MF-INV-261222-0003 · Receipt MF-CRV-261222-000001"},
+        {"id": "crv-s2", "voucher": "receipt", "refNo": "MF-RCP-261222-0004-P30000", "date": "2026-12-22T06:00:00Z", "createdAt": "2026-12-22T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 30000, "partyId": "agent-1", "invoiceId": "inv-4", "description": "AUTO · Payment on MF-INV-261222-0004 · Receipt MF-CRV-261222-000001"},
+        {"id": "crv-s3", "voucher": "receipt", "refNo": "MF-RCP-261222-0005-P20000", "date": "2026-12-22T06:00:00Z", "createdAt": "2026-12-22T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 20000, "partyId": "agent-1", "invoiceId": "inv-5", "description": "AUTO · Payment on MF-INV-261222-0005 · Receipt MF-CRV-261222-000001"}
+      ],
+      "docs": [
+        {"id": "MF-RCP-261222-0003-P50000", "number": "MF-RCP-261222-0003-P50000", "kind": "receipt", "status": "paid", "relatedNumber": "MF-INV-261222-0003", "receiptGroup": "MF-CRV-261222-000001", "paidPkr": 50000, "customerName": "Sample Agency", "phone": "", "dept": "umrah", "items": []},
+        {"id": "MF-RCP-261222-0004-P30000", "number": "MF-RCP-261222-0004-P30000", "kind": "receipt", "status": "paid", "relatedNumber": "MF-INV-261222-0004", "receiptGroup": "MF-CRV-261222-000001", "paidPkr": 30000, "customerName": "Sample Agency", "phone": "", "dept": "umrah", "items": []},
+        {"id": "MF-RCP-261222-0005-P20000", "number": "MF-RCP-261222-0005-P20000", "kind": "receipt", "status": "paid", "relatedNumber": "MF-INV-261222-0005", "receiptGroup": "MF-CRV-261222-000001", "paidPkr": 20000, "customerName": "Sample Agency", "phone": "", "dept": "umrah", "items": []}
+      ],
+      "pressed": "crv-s2",
+      "expect": {"kind": "combinedReceipt", "lines": ["crv-s1", "crv-s2", "crv-s3"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-4", "number": "MF-INV-261222-0004"}}
+    },
+    {
+      "name": "a sale whose tax the system reduced to zero is a whole entry: the tax line is taken off, not half-voided",
+      "rows": [
+        {"id": "sale-6", "voucher": "sale", "refNo": "MF-INV-261210-0006", "date": "2026-12-10T06:00:00Z", "createdAt": "2026-12-10T06:00:00Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 60000, "partyId": "customer-6", "invoiceId": "inv-6", "description": "AUTO · Sale invoice MF-INV-261210-0006"},
+        {"id": "tax_inv-6", "voucher": "journal", "refNo": "MF-INV-261210-0006-TAX", "date": "2026-12-10T06:00:00Z", "createdAt": "2026-12-10T06:00:00Z", "debitAccountId": "sales", "creditAccountId": "taxes_payable", "amountPkr": 3000, "partyId": "customer-6", "invoiceId": "inv-6", "voided": true, "voidReason": "tax on MF-INV-261210-0006 reduced to zero", "description": "AUTO · Tax on MF-INV-261210-0006"}
+      ],
+      "pressed": "sale-6",
+      "expect": {"kind": "saleWithTax", "lines": ["sale-6", "tax_inv-6"], "sharedNumber": false, "takenOff": ["tax_inv-6"], "claim": {"invoiceId": "inv-6", "number": "MF-INV-261210-0006"}}
+    },
+    {
+      "name": "an old receipt with no invoiceId and no document claims its invoice by the RCP to INV guess (LINK-04 variant 1)",
+      "rows": [
+        {"id": "rcp-old", "voucher": "receipt", "refNo": "MF-RCP-261201-0002-P40000", "date": "2026-12-01T06:00:00Z", "createdAt": "2026-12-01T06:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 40000, "partyId": "customer-8", "description": "AUTO · Instalment on MF-INV-261201-0002 (cheque)"}
+      ],
+      "pressed": "rcp-old",
+      "expect": {"kind": "single", "lines": ["rcp-old"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "", "number": "MF-INV-261201-0002"}}
+    }
+  ],
+  "paidAfterVoid": [
+    {"name": "the normal case: Paid goes down by the receipt (LINK-04)", "paidPkr": 100000, "amountPkr": 40000, "booksAfterPkr": 60000, "expect": {"paidPkr": 60000, "loweredPkr": 40000}},
+    {"name": "the audit's sequence: the only receipt of the invoice", "paidPkr": 40000, "amountPkr": 40000, "booksAfterPkr": 0, "expect": {"paidPkr": 0, "loweredPkr": 40000}},
+    {"name": "Paid never counted the receipt (a hand voucher tied to the invoice): it stays", "paidPkr": 100000, "amountPkr": 40000, "booksAfterPkr": 100000, "expect": {"paidPkr": 100000, "loweredPkr": 0}},
+    {"name": "Paid was already lowered by hand: it stops at what the books hold", "paidPkr": 60000, "amountPkr": 40000, "booksAfterPkr": 60000, "expect": {"paidPkr": 60000, "loweredPkr": 0}},
+    {"name": "money applied with Excess Amount stays counted (OVERLAP C3, the normal case)", "paidPkr": 250000, "amountPkr": 100000, "booksAfterPkr": 150000, "expect": {"paidPkr": 150000, "loweredPkr": 100000}},
+    {"name": "OVERLAP C3's limit case under L-1's floor: Paid saved earlier at 200,000 stops at the applied money, not refused", "paidPkr": 200000, "amountPkr": 100000, "booksAfterPkr": 150000, "expect": {"paidPkr": 150000, "loweredPkr": 50000}},
+    {"name": "a Mark paid receipt after an advance: the line's amount, not the document's total", "paidPkr": 100000, "amountPkr": 70000, "booksAfterPkr": 30000, "expect": {"paidPkr": 30000, "loweredPkr": 70000}},
+    {"name": "paisa", "paidPkr": 100000.5, "amountPkr": 40000.25, "booksAfterPkr": 60000.25, "expect": {"paidPkr": 60000.25, "loweredPkr": 40000.25}},
+    {"name": "the riyal receipt of P2: Rs 75,000 line on an invoice paid Rs 75,000", "paidPkr": 75000, "amountPkr": 75000, "booksAfterPkr": 0, "expect": {"paidPkr": 0, "loweredPkr": 75000}}
+  ]
+}
