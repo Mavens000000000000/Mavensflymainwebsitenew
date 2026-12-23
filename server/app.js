@@ -3503,7 +3503,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * name on the sheet means ("" for none yet); a real import remembers
    * it. A name nobody knows, a column nobody reads and whatever else looks
    * wrong is said in the answer and stops nothing
-   * (functions/posting-import.js).
+   * (functions/posting-import.js). A row that looks like a booking which is
+   * there is asked about (`like`) and waits: `answers` say by its line that it
+   * is that one, which then gets what it lacks, or a new one.
    */
   app.post("/admin/posting/import", async (req, res, next) => {
     try {
@@ -3520,6 +3522,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
       const pi = require("../functions/posting-import.js");
+      // eslint-disable-next-line global-require
+      const tw = require("../functions/posting-twins.js");
       const sheet = pi.readSheet(service, body.table);
       if (!sheet.ok) {
         res.status(400).json({ error: sheet.error });
@@ -3549,10 +3553,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const batch = `B${at.replace(/\D/g, "").slice(0, 14)}${
         Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const source = sp.clip(body.source, 120);
-      const { count, rows, writes } = pi.importRows({ service, sheet,
+      const { count, rows, writes, fills } = pi.importRows({ service, sheet,
         docs: existing.docs.map((d) => ({ id: d.id, row: d.data() || {} })),
         accounts, agencies: pi.agencyNames(agents, accounts, memory.agents),
-        who, at, batch, source });
+        who, at, batch, source, answers: body.answers });
       const answer = { count,
         accounts: [...accounts.values()].map(pi.publicAccount),
         unread: sheet.unread,
@@ -3570,6 +3574,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // eslint-disable-next-line no-await-in-loop
         await b.commit();
       }
+      // The bookings that were there and get what they lacked, or only that
+      // somebody said "the same one". Each is read again first: `left` are
+      // the ones that were posted, corrected or deleted meanwhile, and why.
+      const { left } = await tw.fillRows(db, fills, { who, at, source });
       const b = db.batch();
       b.set(db.collection("postingBatches").doc(batch), { service, source,
         by: who.email, byName: who.name, at, ...count });
@@ -3585,7 +3593,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       await pi.remember(db, who, at, { agents: chosen }).catch((e) =>
         log.warn("posting import: the chosen accounts were not remembered",
           { batch, error: String((e && e.message) || e) }));
-      res.status(200).json({ ok: true, batch, ...answer });
+      res.status(200).json({ ok: true, batch, ...answer, left });
     } catch (e) {
       next(e);
     }
