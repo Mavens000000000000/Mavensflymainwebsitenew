@@ -189,11 +189,13 @@ const OPTIONS = Object.freeze([
 
 /**
  * Keys the server still asks for that the module does not offer: the
- * archived Procurement Desk, the bell, and the owner's own. A record
- * that carries one keeps it at every save.
+ * archived Procurement Desk, the bell, the owner's own, and two that no
+ * screen ever wrote (the currency report, the reports). A record that
+ * carries one keeps it at every save.
  */
 const KEPT_KEYS = Object.freeze(["procurement.view", "procurement.manage",
-  "procurement.vendors", "notifications.view", "users.manage"]);
+  "procurement.vendors", "notifications.view", "users.manage", "fx.manage",
+  "finance.view"]);
 
 const BY_ID = new Map(OPTIONS.map((o) => [o.id, o]));
 const permsOf = (staff) => (staff && staff.perms) || {};
