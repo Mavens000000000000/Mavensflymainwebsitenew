@@ -426,8 +426,51 @@ void main() {
         'Voucher $kRcp un-voided (1 line)',
       );
     });
-    test('un-void of a receipt voided before Release 3: Paid is left alone, '
-        'the document comes back', () async {
+    // Before Release 3 a void wrote only {'voided': true} on the line: every
+    // receipt voided then has a document that still says 'paid' and an
+    // invoice whose Paid nobody lowered (M1 of the money review). Un-void
+    // brings the line back, leaves Paid alone and says so (decision 7.3);
+    // the document, already 'paid', is not written.
+    test('un-void of a receipt voided before Release 3 (document still '
+        'paid, Paid untouched): the line comes back, Paid is left alone, '
+        'the document is not written', () async {
+      put(receipt(voided: true));
+      putInvoice(invoice(kInv, paidPkr: 40000, status: 'partial'));
+      putInvoice(
+        invoice(
+          kRcp,
+          id: kRcp,
+          kind: 'receipt',
+          status: 'paid',
+          relatedNumber: kInv,
+          paidPkr: 40000,
+          totalPkr: 40000,
+        ),
+      );
+      final p = plan(
+        planUnvoid(ledgerEntryOf(at('r'), txns(), docs()), all: txns()),
+      );
+      expect(p.message, contains('voided before the books tracked it'));
+      await writer.setVoided(
+        p.lines,
+        voided: false,
+        receipts: p.receipts,
+        logAs: p.activity,
+      );
+      expect(at('r').voided, isFalse);
+      expect(at('r').paidLoweredPkr, isNull);
+      expect(raw('invoices/inv-2')['paidPkr'], 40000, reason: 'left alone');
+      expect(raw('invoices/inv-2')['status'], 'partial');
+      expect(raw('invoices/$kRcp')['status'], 'paid');
+      expect(
+        store.writes,
+        hasLength(2),
+        reason: 'line and log: no document write, no invoice write',
+      );
+    });
+    test('un-void of a receipt voided before Release 3 whose Paid staff '
+        'typed down by hand: the line comes back, Paid stays where they '
+        'put it', () async {
       put(receipt(voided: true));
       putInvoice(invoice(kInv, paidPkr: 0, status: 'unpaid'));
       putInvoice(
@@ -435,7 +478,7 @@ void main() {
           kRcp,
           id: kRcp,
           kind: 'receipt',
-          status: 'cancelled',
+          status: 'paid',
           relatedNumber: kInv,
           paidPkr: 40000,
           totalPkr: 40000,
@@ -454,12 +497,11 @@ void main() {
       expect(at('r').voided, isFalse);
       expect(raw('invoices/inv-2')['paidPkr'], 0, reason: 'left alone');
       expect(raw('invoices/$kRcp')['status'], 'paid');
-      expect(
-        store.writes,
-        hasLength(3),
-        reason: 'line, document, log: no invoice write',
-      );
+      expect(store.writes, hasLength(2), reason: 'line and log only');
     });
+    // The document a Release 3 void cancelled comes back to 'paid' on
+    // un-void (the case above this group's first un-void test covers); a
+    // void still refuses a document somebody else voided meanwhile.
   });
 
   group('setDetails and correct (R-6, D8, C4)', () {

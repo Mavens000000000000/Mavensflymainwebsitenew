@@ -364,8 +364,12 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
           if (!paper.exists) {
             throw StateError(EntryWords.changedWhileOpen(c.receiptNumber));
           }
-          final status = '${paper.data()!['status'] ?? ''}';
-          if ((status == 'cancelled') == voided) {
+          // A void refuses a document somebody else voided meanwhile. An
+          // un-void accepts a document that still says 'paid': before
+          // Release 3 a void wrote only the line, so every receipt voided
+          // then kept its 'paid' document (decision 3, 23 Dec); only a
+          // document this release cancelled is written back to 'paid'.
+          if (voided && _paperStatus(paper) == 'cancelled') {
             throw StateError(EntryWords.changedWhileOpen(c.receiptNumber));
           }
         }
@@ -395,7 +399,9 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
         );
       }
       for (final c in receipts) {
-        if (c.receiptNumber.isNotEmpty) {
+        final paper = docSnaps[c.receiptNumber];
+        if (c.receiptNumber.isNotEmpty &&
+            (voided || (paper != null && _paperStatus(paper) == 'cancelled'))) {
           tx.update(_invoices.doc(c.receiptNumber), {
             'status': c.documentStatus,
           });
@@ -538,6 +544,10 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     Transaction tx,
     Iterable<DocumentReference<Map<String, dynamic>>> refs,
   ) async => [for (final r in refs) await tx.get(r)];
+
+  /// A receipt document's status as it stands in the transaction.
+  static String _paperStatus(DocumentSnapshot<Map<String, dynamic>> paper) =>
+      '${paper.data()?['status'] ?? ''}';
 
   /// The line as it stands, held against the state it was planned in
   /// (R-7): voided, approved, amount, date, reason and the number of
