@@ -483,6 +483,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   partySignedAmount(party, t) != 0)
                 t,
           ];
+    // What waits for approval is in none of the figures below.
+    final waits = party == null ? '' : waitingApprovalText(party, txns);
     _firstEntry = history.isEmpty
         ? null
         : history.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
@@ -1402,6 +1404,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           // filters what is DISPLAYED; the CSV/PDF exports above
           // still carry every line, exactly as before.
           PartyWaitingInvoices(party: party),
+          if (history.isNotEmpty && waits.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Text(waits,
+                  key: const ValueKey('statement-waiting-approval'),
+                  style: AppType.bodySmall(color: cc.warning)),
+            ),
           Expanded(
             child: AppTable<StatementLine>(
               rows: lines,
@@ -1443,12 +1452,14 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               searchHint: 'Search vouchers',
               pageSize: 25,
               stickyHeader: true,
-              emptyTitle: history.isEmpty
-                  ? 'No transactions yet'
-                  : 'No transactions in this period',
+              emptyTitle: history.isNotEmpty
+                  ? 'No transactions in this period'
+                  : waits.isEmpty
+                      ? 'No transactions yet'
+                      : 'No approved entry yet',
               emptyHint: history.isEmpty
-                  ? 'Nothing has ever been posted to ${party.name}\'s '
-                      'account. ${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), txns)}'
+                  ? '${waits.isEmpty ? 'Nothing has ever been posted to ${party.name}\'s account. ' : ''}'
+                      '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), txns)}'
                   : '${party.name} has ${history.length} posted '
                       'entr${history.length == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '

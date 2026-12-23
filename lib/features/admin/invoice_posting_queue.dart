@@ -73,9 +73,7 @@ List<InvoiceDoc> waitingFor(Party party, List<InvoiceDoc> pending) {
 
 String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
   final invoices = waitingFor(party, pending);
-  final unapproved = txns
-      .where((t) => t.partyId == party.id && !t.voided && !t.approved)
-      .length;
+  final unapproved = waitingApprovalText(party, txns);
   final total = invoices.fold<num>(0, (s, i) => s + i.revenuePkr);
   return [
     if (invoices.isNotEmpty)
@@ -85,10 +83,24 @@ String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
           '${invoices.length > 3 ? ' and ${invoices.length - 3} more' : ''}. '
           'Post ${invoices.length == 1 ? 'it' : 'them'} with the button '
           'above.',
-    if (unapproved > 0)
-      '$unapproved posted entr${unapproved == 1 ? 'y is' : 'ies are'} '
-          'waiting for approval in Posting Center.',
+    if (unapproved.isNotEmpty) unapproved,
   ].join(' ');
+}
+
+/// What of [party]'s entries waits for approval, and where the Approve button
+/// is; '' when nothing waits. Such an entry is in no balance and no statement.
+String waitingApprovalText(Party party, Iterable<FinTxn> txns) {
+  final waits = [
+    for (final t in txns)
+      if (t.partyId == party.id && !t.voided && !t.approved) t.amountPkr,
+  ];
+  return switch (waits.length) {
+    0 => '',
+    1 => '1 entry of ${moneyPkr(waits.single)} waits for approval and is not '
+        'counted yet. Approve it under Vouchers.',
+    final n => '$n entries wait for approval and are not counted yet. Approve '
+        'them under Vouchers.',
+  };
 }
 
 /// Empty for everyone but Accounts and the CEO, and until both the
