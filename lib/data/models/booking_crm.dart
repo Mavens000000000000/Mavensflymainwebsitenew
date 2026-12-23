@@ -1206,9 +1206,23 @@ class ConfirmedBooking {
       for (final c in live)
         if (bookingSpecFor(c.kind).travelDefining) c,
     ];
+    // A booking whose travel was cancelled, not removed, keeps the dates
+    // it had (D17): the server's rollUpDates writes no date then, and
+    // Hotel check-ins finds a cancelled stay through its booking's
+    // `travelEndAt`, so a save from here (a note, a task) must not take
+    // it off the board. Live travel decides the dates; none live and
+    // none cancelled: no dates, as before.
+    final cancelledTravel = travel.isEmpty &&
+        components.any((c) =>
+            c.status == ComponentStatus.cancelled &&
+            bookingSpecFor(c.kind).travelDefining);
     return copyWith(
-      travelStartAt: min(travel.map((c) => c.startAt)),
-      travelEndAt: max(travel.map((c) => c.endAt ?? c.startAt)),
+      travelStartAt: cancelledTravel
+          ? travelStartAt
+          : min(travel.map((c) => c.startAt)),
+      travelEndAt: cancelledTravel
+          ? travelEndAt
+          : max(travel.map((c) => c.endAt ?? c.startAt)),
       // A PAST deadline is spent — the ticketing limit that expired
       // cannot be met, and the tier already reports the loss. An
       // overdue TASK can still be done today, so it stays in the
