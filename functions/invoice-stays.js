@@ -173,6 +173,8 @@ const isPerson = (title, f) => (f.person && !(f.s.hotelName && f.s.checkIn)) ||
 const continues = (title, details, prev) => {
   const [, , age] = BY_AGE.exec(title) || [];
   if (details.length || !prev || !age) return false;
+  // The adults come first in every room: a second line of them is another room.
+  if (age === "adult" && Number(prev.adults) > 0) return false;
   return prev.stem === title.replace(BY_AGE, "") || (!!prev.lost &&
     age !== "adult" && sameHotel(prev.hotelName, factsOfTitle(title).hotelName));
 };

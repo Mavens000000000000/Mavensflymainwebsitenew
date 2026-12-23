@@ -1295,6 +1295,15 @@ test('a confirmation number written on a booking never undoes a sync that landed
 
 // ── 9. What the reviews of 23 December found ───────────────────────────
 
+/** The desk's own booking with every hotel of these lines; the invoice is raised from it. */
+const staffOf = (items) => {
+  const d = desk(items);
+  d.b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: d.stays.map((c, i) => ({ ...c, id: `c${i + 1}`,
+    status: 'draft', fields: { ...c.fields, title: undefined } })) };
+  d.sync();
+  return d;
+};
+
 test('an agent’s group in one hotel on the same days: a mark never moves to another guest', () => {
   const g = (name, hcn = '', o = {}) => hotelLine({ guests: [name], hcn, room: 'Quad', ...o });
   const [a, b, c, d] = [g('Adeel Sample', 'H-A'), g('Sana Tester', 'H-B'), g('Omar Fiction', 'H-C'), g('Bilal Example', 'H-D')];
@@ -1339,5 +1348,29 @@ test('the same guest typed anew, a guest the desk changed itself, or the same co
     e.stay('inv1').fields.travellers = 'Bilal Example';
     for (const o of saves) e.save([g('Bilal Example', { hcn: '', ...o })]);
     assert.deepEqual(kept(e), [['inv1'], undefined, 'checkedIn'], JSON.stringify(saves));
+  }
+});
+
+test('two equal rooms priced by age, the second family’s adults corrected in the description: both stays stand', () => {
+  const at = 'Hotel · Sample Towers, Makkah, Quad · 10 Jan 2027 to 15 Jan 2027';
+  const room = (name, hcn) => [{ title: `${at} · 2 adults (per adult)`, qty: 2, unitPkr: 137,
+    details: hotelLine({ room: 'Quad', guests: [name], adults: 2, children: 1, hcn }).details },
+  { title: `${at} · 1 child (per child)`, qty: 1, unitPkr: 100 }];
+  const [one, two] = [room('Adeel Sample', 'H-1'), room('Omar Fiction', 'H-2')];
+  // The console drops the facts of a line whose description is typed anew.
+  const typedAnew = (n) => ({ title: `${at} · ${n} adults (per adult)`, qty: n, unitPkr: 137 });
+  for (const start of [desk, staffOf]) {
+    for (const n of [3, 2]) { // corrected, or typed again as it was
+      const d = start([...one, ...two]);
+      const ids = d.stays.map((c) => c.id);
+      assert.equal(ids.length, 2);
+      const p = d.save([...one, typedAnew(n), two[1]]);
+      assert.deepEqual(p.events, [], `${n} adults: nothing is added, ended or flagged`);
+      assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests, told(c).hcn, c.fields.adults, c.fields.children]),
+        [[ids[0], 'Adeel Sample', 'H-1', '2', '1'], [ids[1], 'Omar Fiction', 'H-2', String(n), '1']]);
+      // The first family's line typed anew as well: still two.
+      d.save([typedAnew(2), one[1], typedAnew(n), two[1]]);
+      assert.deepEqual(d.stays.map((c) => [c.id, told(c).guests]), [[ids[0], 'Adeel Sample'], [ids[1], 'Omar Fiction']]);
+    }
   }
 });
