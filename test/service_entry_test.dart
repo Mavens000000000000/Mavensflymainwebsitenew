@@ -11,6 +11,8 @@ import 'package:mavensfly/data/rate_table_repo.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
 
+import 'support/excess_books.dart';
+
 const _airports = [
   Airport('LHE', 'Lahore', 'Allama Iqbal International Airport', 'PK'),
   Airport('JED', 'Jeddah', 'King Abdulaziz International Airport', 'SA'),
@@ -321,5 +323,45 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('entry-line-0')), findsNothing);
     expect(t.takeException(), isNull);
+  });
+
+  // Release 3 (P5): the list's Void goes through voidEntry — the one-line
+  // confirm with today's sentence, the yes button keeps its key, and the
+  // writer receives the one line's id (a journal would send every line).
+  testWidgets(
+      'Void opens the one-line confirm and the fake writer receives one id',
+      (t) async {
+    final sale = FinTxn(
+      id: 'sv1',
+      voucher: VoucherType.sale,
+      date: DateTime(2026, 12, 20),
+      debitAccountId: 'ar',
+      creditAccountId: 'sales_visas',
+      amountPkr: 45000,
+      partyId: 'AG1',
+      refNo: 'MF-SV-0001',
+      description: 'Umrah visa · Test Traveller One',
+      createdBy: 'accounts@example.test',
+      service: 'visa',
+      serviceLabel: 'Visa',
+    );
+    final b = ExcessBooks(txns: [sale]);
+    await pumpConsole(
+        t, b, const SingleChildScrollView(child: ServiceEntryList()),
+        size: const Size(1500, 1000));
+    expect(find.byKey(const ValueKey('entry-row-MF-SV-0001')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('entry-void-MF-SV-0001')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-void-confirm')), findsOneWidget);
+    expect(find.textContaining('45,000'), findsWidgets);
+    expect(b.writer.calls, isEmpty, reason: 'nothing before the answer');
+    await t.tap(find.byKey(const ValueKey('entry-void-confirm')));
+    await t.pumpAndSettle();
+    expect(b.writer.calls, hasLength(1));
+    expect(b.writer.calls.single, startsWith('setVoided'));
+    expect(b.writer.calls.single, contains('sv1'));
+    expect(b.txn('sv1').voided, isTrue);
+    expect(find.byKey(const ValueKey('entry-void-MF-SV-0001')), findsNothing,
+        reason: 'a voided line offers no second Void');
   });
 }
