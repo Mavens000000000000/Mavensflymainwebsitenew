@@ -1,11 +1,17 @@
-/// Fakes for the screens that call Release 3's entry actions
-/// (lib/features/admin/ledger_entry_actions.dart): a writer that records
-/// what it was asked to write and, when told how, applies it to a test's
-/// books; a reader over a list of documents; the reads before planning
-/// (the closed month, the Excess Amount money, the invoices the lines'
-/// allocations name). The actions themselves are proved against the real
-/// writer in test/ledger_entry_actions_test.dart; these let a screen's test
-/// hold a button's whole path without a database.
+/// Fakes for the three providers of lib/features/admin/ledger_entry_actions.dart
+/// (the writer, the direct invoice read and the reads before planning), for
+/// tests of the screens that call Release 3's entry actions: a writer that
+/// records what it was asked to write and, when told how, applies it to a
+/// test's books; a reader over a list of documents; the reads before
+/// planning (the closed month, the Excess Amount money, the invoices the
+/// lines' allocations name). The actions themselves are proved against the
+/// real writer in test/ledger_entry_actions_test.dart; these let a screen's
+/// test hold a button's whole path without a database.
+///
+///     final writer = FakeEntryWriter();
+///     ProviderScope(overrides: [
+///       ...entryActionFakes(writer: writer, reader: FakeEntryReader(() => docs)),
+///     ], ...)
 // ignore_for_file: depend_on_referenced_packages
 library;
 
@@ -48,9 +54,13 @@ class FakeEntryWriter implements LedgerEntryWriter {
   /// database refused once.
   Object? refuses;
 
+  /// Thrown by every write while set: the writer refuses for good.
+  Object? fail;
+
   void _call(String what, String log) {
     calls.add(what);
     logAs = log;
+    if (fail != null) throw fail!;
     final no = refuses;
     refuses = null;
     if (no != null) throw no;
@@ -157,19 +167,27 @@ class FakeEntryReader implements EntryInvoiceReader {
   }
 }
 
-/// What an action reads before planning: `settings/books` as [books]
+/// What an action reads before planning: `settings/books` as [booksMap]
 /// gives it (null: none closed), the money applied with Excess Amount
-/// from the ledger [ledger] gives (Release 2's own arithmetic), and the
-/// invoices the lines' allocations name among [docs]. [unreadable] makes
-/// the allocation read fail, as the repository does without a connection.
+/// from the ledger [ledger] gives (Release 2's own arithmetic) or from
+/// [applied] by invoice number when a test states it, and the invoices the
+/// lines' allocations name among [docs] (or [named] when a test states
+/// them). [unreadable], [namedFails] and a false [canRead] make the
+/// allocation read fail, as the repository does without a connection;
+/// [appliedFails] makes the Excess Amount read fail.
 class FakeEntryReads implements EntryActionReads {
   FakeEntryReads({
     this.booksMap,
-    required this.ledger,
-    required this.docs,
+    List<FinTxn> Function()? ledger,
+    List<InvoiceDoc> Function()? docs,
     this.unreadable = false,
     this.canRead,
-  });
+    this.applied,
+    this.appliedFails = false,
+    this.named,
+    this.namedFails = false,
+  })  : ledger = ledger ?? (() => const []),
+        docs = docs ?? (() => const []);
 
   final Future<Map<String, dynamic>?> Function()? booksMap;
   final List<FinTxn> Function() ledger;
@@ -180,34 +198,66 @@ class FakeEntryReads implements EntryActionReads {
   /// repository's reader does without a connection.
   final bool Function()? canRead;
 
+  /// The Excess Amount money by invoice number, when a test states it
+  /// instead of letting [ledger] answer.
+  Map<String, num>? applied;
+  bool appliedFails;
+
+  /// The invoices the allocations name, when a test states them instead of
+  /// letting [docs] answer.
+  List<InvoiceDoc>? named;
+  bool namedFails;
+
   @override
   Future<Map<String, dynamic>?> books() async => await booksMap?.call();
 
   @override
-  Future<num?> appliedPkr(InvoiceDoc invoice) async =>
-      appliedTotalPkr(appliedToInvoice(invoice.number, ledger()));
+  Future<num?> appliedPkr(InvoiceDoc invoice) async {
+    if (appliedFails) return null;
+    final stated = applied;
+    if (stated != null) return stated[invoice.number] ?? 0;
+    return appliedTotalPkr(appliedToInvoice(invoice.number, ledger()));
+  }
 
   @override
   Future<List<InvoiceDoc>?> invoicesNamedBy(Iterable<FinTxn> lines) async {
-    if (unreadable || !(canRead?.call() ?? true)) return null;
-    final named = {
+    if (unreadable || namedFails || !(canRead?.call() ?? true)) return null;
+    final stated = named;
+    if (stated != null) return stated;
+    final wanted = {
       for (final t in lines)
         for (final a in t.invoiceAllocations) a.invoiceNumber,
     };
     return [
       for (final d in docs())
-        if (named.contains(d.number)) d,
+        if (wanted.contains(d.number)) d,
     ];
   }
 }
 
+/// The three providers overridden at once; a fake left out is a quiet one
+/// (a writer that records, a reader over no documents, reads with nothing
+/// applied and no closed month).
+List entryActionFakes({
+  FakeEntryWriter? writer,
+  FakeEntryReader? reader,
+  FakeEntryReads? reads,
+}) =>
+    [
+      ledgerEntryWriterProvider.overrideWithValue(writer ?? FakeEntryWriter()),
+      entryInvoiceReaderProvider
+          .overrideWithValue(reader ?? FakeEntryReader(() => const [])),
+      entryActionReadsProvider.overrideWithValue(reads ?? FakeEntryReads()),
+    ];
+
 /// `settings/books` with [month] (`2026-11`) closed, as the server writes
 /// it; the planners read `closedUntilIso`.
 ///
-/// A screen's test hands its `ProviderScope` the three overrides itself:
-/// `ledgerEntryWriterProvider.overrideWithValue(writer)`,
-/// `entryInvoiceReaderProvider.overrideWithValue(reader)` and
-/// `entryActionReadsProvider.overrideWithValue(reads)`.
+/// A screen's test hands its `ProviderScope` the three overrides itself
+/// (`ledgerEntryWriterProvider.overrideWithValue(writer)`,
+/// `entryInvoiceReaderProvider.overrideWithValue(reader)`,
+/// `entryActionReadsProvider.overrideWithValue(reads)`) or spreads
+/// [entryActionFakes].
 Map<String, dynamic> booksClosedThrough(String month) {
   final parts = month.split('-');
   final y = int.parse(parts[0]);

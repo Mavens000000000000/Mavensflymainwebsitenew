@@ -113,16 +113,8 @@ class _Txn extends TransactionPlatform {
   final _Batch batch;
 
   @override
-  Future<DocumentSnapshotPlatform> get(String documentPath) async {
-    final led = fs.led;
-    if (led.failLookUp != null) throw led.failLookUp!;
-    final data = led.docs[documentPath];
-    return DocumentSnapshotPlatform(
-        fs,
-        documentPath,
-        data == null ? null : Map.of(data),
-        InternalSnapshotMetadata(hasPendingWrites: false, isFromCache: false));
-  }
+  Future<DocumentSnapshotPlatform> get(String documentPath) =>
+      _Doc(fs, documentPath).get();
 
   @override
   TransactionPlatform delete(String documentPath) {

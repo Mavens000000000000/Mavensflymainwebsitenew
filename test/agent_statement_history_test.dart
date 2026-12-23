@@ -27,16 +27,18 @@ FinTxn _sale(String id, DateTime on, int pkr,
         approved: approved,
         voided: voided);
 
-FinTxn _receipt(String id, DateTime on, int pkr) => FinTxn(
-    id: id,
-    voucher: VoucherType.receipt,
-    date: on,
-    debitAccountId: kCashId,
-    creditAccountId: 'ar_agents',
-    amountPkr: pkr,
-    partyId: 'a1',
-    refNo: id,
-    description: 'receipt $id');
+FinTxn _receipt(String id, DateTime on, int pkr, {bool voided = false}) =>
+    FinTxn(
+        id: id,
+        voucher: VoucherType.receipt,
+        date: on,
+        debitAccountId: kCashId,
+        creditAccountId: 'ar_agents',
+        amountPkr: pkr,
+        partyId: 'a1',
+        refNo: id,
+        description: 'receipt $id',
+        voided: voided);
 
 const _agent = Party(id: 'a1', name: 'Zero Travels', type: 'agent');
 const _new = Party(id: 'a2', name: 'New Travels', type: 'agent');
@@ -82,6 +84,10 @@ void main() {
     _receipt('RV-OLD', lastYear.add(const Duration(days: 20)), 60000),
     _sale('INV-DRAFT', lastYear, 999, approved: false),
     _sale('INV-VOID', lastYear, 888, voided: true),
+    // A receipt voided after Release 3: the statement reads the ledger's
+    // voided lines already and leaves it out, balance untouched (P15).
+    _receipt('RV-VOID', lastYear.add(const Duration(days: 25)), 777,
+        voided: true),
   ];
 
   test('the presets are whole calendar periods', () {
@@ -107,6 +113,7 @@ void main() {
     expect(find.text('RV-OLD'), findsWidgets);
     expect(find.text('INV-DRAFT'), findsNothing);
     expect(find.text('INV-VOID'), findsNothing);
+    expect(find.text('RV-VOID'), findsNothing);
     expect(find.textContaining('(all time)'), findsOneWidget);
   });
 

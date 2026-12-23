@@ -369,7 +369,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('statement-entry-dialog')),
         findsOneWidget);
-    expect(find.text('Invoice MF-INV-261219-001'), findsOneWidget);
+    expect(find.text('Invoice · MF-INV-261219-001'), findsOneWidget);
     expect(find.textContaining('Umrah Visa'), findsWidgets);
     expect(find.textContaining('113,190'), findsWidgets);
     await _shot(t, '06-gl-invoice-open.png');
