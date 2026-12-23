@@ -22,8 +22,7 @@ import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/invoice_costs.dart' show staffCostDetails;
-import '../../data/models/cms_models.dart'
-    show InvoiceDoc, serviceCategoryLabel;
+import '../../data/models/cms_models.dart' show InvoiceDoc;
 import 'admin_providers.dart' show staffSelfProvider, invoicesProvider;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
@@ -32,6 +31,9 @@ import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
 import 'finance_statement.dart'
     show showLedgerEntry, showPartyStatementDialog, statementEntryDetails;
+import '../../data/ledger_entry.dart' show EntryWords;
+import 'admin_finance.dart' show showVoucherDetail;
+import 'ledger_entry_actions.dart' show compareEntryDisplay;
 
 /// One side of one entry.
 class LedgerLine {
@@ -133,7 +135,10 @@ buildLedger({
         '${t.amountPkr}',
       ].any((v) => v.toLowerCase().contains(q)) ||
       amountMatches(t.amountPkr, q);
-  final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
+  // Release 3 (P12): date, then the moment of posting, a sale before
+  // its receipt, then id, so two entries of one day keep one order
+  // everywhere (the screen, the window's balance, the PDF).
+  final sorted = [...txns]..sort(compareEntryDisplay);
   var opening = single?.openingPkr ?? 0;
   var bal = opening;
   num dr = 0, cr = 0;
@@ -207,7 +212,10 @@ buildPartyLedger({
   String status = 'Posted',
 }) {
   final q = query.trim().toLowerCase();
-  final sorted = [...txns]..sort((a, b) => a.date.compareTo(b.date));
+  // Release 3 (P12): date, then the moment of posting, a sale before
+  // its receipt, then id, so two entries of one day keep one order
+  // everywhere (the screen, the window's balance, the PDF).
+  final sorted = [...txns]..sort(compareEntryDisplay);
   var opening = party.openingPkr;
   var bal = opening;
   num dr = 0, cr = 0;
@@ -1604,80 +1612,14 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
   ) {
     // Owner, 22 Dec: an entry clicked in the General Ledger opens
     // the whole invoice/voucher/receipt/journal, as from a
-    // statement. Only an entry with no party account keeps this
-    // plain detail.
-    if (showLedgerEntry(context, ref, t)) return;
-    showDialog<void>(
-    context: context,
-    builder: (context) {
-      Widget row(String l, String v) => v.isEmpty
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 150,
-                    child: Text(
-                      l,
-                      style: AppType.bodySmall(color: cc.textSecondary),
-                    ),
-                  ),
-                  Expanded(
-                    child: SelectableText(
-                      v,
-                      style: AppType.bodySmall().copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-      return AlertDialog(
-        title: Text('${t.voucher.label} ${t.refNo}'),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              row('Transaction ID', t.id),
-              row('Date', _d(t.date)),
-              row('Status', _statusOf(t)),
-              row(
-                'Debit',
-                '${accounts[t.debitAccountId]?.name ?? t.debitAccountId}   ${moneyPkr(t.amountPkr)}',
-              ),
-              row(
-                'Credit',
-                '${accounts[t.creditAccountId]?.name ?? t.creditAccountId}   ${moneyPkr(t.amountPkr)}',
-              ),
-              row(
-                'Currency',
-                t.currency == 'PKR' || t.amountFx == 0
-                    ? 'PKR'
-                    : '${t.currency} ${t.amountFx} at ${t.fxRate}',
-              ),
-              row('Party', parties[t.partyId] ?? ''),
-              row('Category', (t.dept ?? '').isEmpty ? '' : serviceCategoryLabel(t.dept)),
-              row('Invoice', t.invoiceId ?? ''),
-              row('Description', t.description),
-              row('Entered by', t.createdBy),
-              row('Entered at', t.createdAt == null ? '' : '${t.createdAt}'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      );
-    },
-    );
+    // statement. Release 3 (P12): a voided or waiting entry, and an
+    // entry with no party, open the voucher window with every line
+    // of the entry instead of the old plain box; what the box showed
+    // (transaction id, date, status, both sides, currency, party,
+    // department, invoice, narration, who entered it and when) the
+    // window shows too.
+    if (!t.voided && t.approved && showLedgerEntry(context, ref, t)) return;
+    showVoucherDetail(context, t, from: EntryWords.fromGeneralLedger);
   }
 }
 
