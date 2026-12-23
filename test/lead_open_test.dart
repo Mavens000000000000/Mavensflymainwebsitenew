@@ -258,7 +258,9 @@ void main() {
     expect(find.byType(LeadDetailDialog), findsOneWidget);
     expect(_words(t), contains('First click | 22/12/2026'));
     await t.tap(find.text('Close').last);
-    await t.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(LeadDetailDialog), findsNothing);
     expect(find.text('Website Leads'), findsOneWidget);
   });
