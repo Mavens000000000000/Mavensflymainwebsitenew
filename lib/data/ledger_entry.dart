@@ -1380,6 +1380,37 @@ EntryPlan planVoid(
     );
   }
 
+  // Decision 2 reaches money applied with Excess Amount too (money review
+  // M4): an allocation of a receipt line to an invoice that was cancelled
+  // and paid back stands with the refund, so the on-account receipt it
+  // came from is not voided while that refund is live.
+  for (final t in targets) {
+    for (final a in t.invoiceAllocations) {
+      final inv = invoices
+          .where(
+            (i) =>
+                i.kind != 'receipt' &&
+                i.number == a.invoiceNumber &&
+                i.status == 'cancelled',
+          )
+          .firstOrNull;
+      if (inv == null) continue;
+      final refund = liveRefundOf(all, inv, t.debitAccountId);
+      if (refund == null) continue;
+      return _refused(
+        EntryRefusal.refundStands,
+        EntryWords.cannotVoidHereTitle(t.refNo),
+        refundedReceiptText(
+          invoiceNumber: inv.number,
+          paidBackPkr: a.amountPkr,
+          on: refund.date,
+          entry: refund.refNo,
+          notDone: 'Not voided',
+        ),
+      );
+    }
+  }
+
   final closed = closedMonthAmong(targets, closedThrough);
   if (closed != null) {
     return _refused(

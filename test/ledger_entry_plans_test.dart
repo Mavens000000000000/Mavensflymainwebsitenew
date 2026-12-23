@@ -702,6 +702,74 @@ void main() {
         expect(told.message, EntryWords.refundStands(kInv, 40000));
       },
     );
+    test(
+      'probe T18 (money review M4): money paid on account and applied with '
+      'Excess Amount to an invoice that was then cancelled and paid back: '
+      'the on-account receipt is not voided while the refund stands; once '
+      'the refund is void, it is',
+      () {
+        final onAccount = row(
+          'oa',
+          VoucherType.receipt,
+          'MF-RCP-261220-0007',
+          dr: 'bank',
+          cr: 'ar_agents',
+          amountPkr: 20000,
+          party: 'AG9',
+          offInvoice: 'MF-INV-261220-0007',
+          allocations: const [(invoiceNumber: kInv, amountPkr: 11000.5)],
+        );
+        final cancelled = invoice(kInv, paidPkr: 11000.5, status: 'cancelled');
+        FinTxn refund({bool voided = false}) => row(
+          'ref',
+          VoucherType.payment,
+          '$kInv-REFUND',
+          dr: 'ar_agents',
+          cr: 'bank',
+          amountPkr: 11000.5,
+          party: 'AG9',
+          invoiceId: 'inv-2',
+          voided: voided,
+          date: DateTime.utc(2026, 12, 16),
+          description: 'AUTO · Refund — $kInv',
+        );
+        final standing = refund();
+        final r = refused(
+          planVoid(
+            entryOf(onAccount, [onAccount, standing]),
+            invoices: [cancelled],
+            all: [onAccount, standing],
+          ),
+          EntryRefusal.refundStands,
+        );
+        expect(
+          r.message,
+          'Not voided: $kInv was cancelled and this Rs 11,000.50 was paid back '
+          'on 16 Dec 2026 (entry $kInv-REFUND). Money that was paid back stays '
+          'in the books.',
+        );
+        // The refund itself voided: nothing holds the receipt any more.
+        final gone = refund(voided: true);
+        final plan = go(
+          planVoid(
+            entryOf(onAccount, [onAccount, gone]),
+            invoices: [cancelled],
+            all: [onAccount, gone],
+          ),
+        );
+        expect(plan.lines.map((t) => t.id), ['oa']);
+        // An allocation to an invoice that still stands is Release 2's D6
+        // refusal, as before.
+        refused(
+          planVoid(
+            entryOf(onAccount, [onAccount]),
+            invoices: [invoice(kInv, paidPkr: 11000.5, status: 'partial')],
+            all: [onAccount],
+          ),
+          EntryRefusal.applied,
+        );
+      },
+    );
     test('variant 5: a login that may void but not change invoices is '
         'refused before trying, in the lead\'s words', () {
       final r = refused(

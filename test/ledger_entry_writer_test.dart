@@ -264,6 +264,69 @@ void main() {
       expect(at('a').voided, isFalse);
       expect(at('b').voided, isFalse);
     });
+    test('decision 2 inside the transaction (money review M4): a receipt '
+        'whose money was applied to an invoice that stands cancelled with a '
+        'live refund is not voided, in the refund\'s words; nothing is '
+        'written', () async {
+      final onAccount = row(
+        'oa',
+        VoucherType.receipt,
+        'MF-RCP-261220-0007',
+        dr: 'bank',
+        cr: 'ar_agents',
+        amountPkr: 20000,
+        party: 'AG9',
+        allocations: const [(invoiceNumber: kInv, amountPkr: 11000.5)],
+      );
+      put(onAccount, {'offInvoice': 'MF-INV-261220-0007'});
+      putInvoice(invoice(kInv, paidPkr: 11000.5, status: 'cancelled'));
+      put(
+        row(
+          'ref',
+          VoucherType.payment,
+          '$kInv-REFUND',
+          dr: 'ar_agents',
+          cr: 'bank',
+          amountPkr: 11000.5,
+          party: 'AG9',
+          invoiceId: 'inv-2',
+          date: DateTime.utc(2026, 12, 16),
+        ),
+        {'description': 'AUTO · Refund — $kInv'},
+      );
+      // A screen whose ledger never saw the refund plans the void.
+      final p = plan(
+        planVoid(
+          ledgerEntryOf(at('oa'), [at('oa')], docs()),
+          invoices: docs(),
+          all: [at('oa')],
+        ),
+      );
+      await expectLater(
+        writer.setVoided(
+          p.lines,
+          voided: true,
+          receipts: p.receipts,
+          logAs: p.activity,
+        ),
+        refusal(
+          'Not voided: $kInv was cancelled and this Rs 11,000.50 was paid '
+          'back on 16 Dec 2026 (entry $kInv-REFUND). Money that was paid '
+          'back stays in the books.',
+        ),
+      );
+      expect(at('oa').voided, isFalse);
+      expect(activities(), isEmpty);
+      // The refund voided meanwhile: the void goes through.
+      raw('finTxns/ref')['voided'] = true;
+      await writer.setVoided(
+        p.lines,
+        voided: true,
+        receipts: p.receipts,
+        logAs: p.activity,
+      );
+      expect(at('oa').voided, isTrue);
+    });
     test(
       'approve: every pending line; one approved meanwhile refuses',
       () async {
