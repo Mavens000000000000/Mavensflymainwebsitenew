@@ -176,10 +176,15 @@ Widget postingBadge(String text) {
 }
 
 class ServicePostingScreen extends ConsumerStatefulWidget {
-  const ServicePostingScreen({super.key, this.embedded = false});
+  const ServicePostingScreen(
+      {super.key, this.embedded = false, this.mayPost = true});
 
   /// True inside the Posting Center, which already shows a title.
   final bool embedded;
+
+  /// False for a login that imports and allocates only: Accounts posts
+  /// (showsFinance). The server's answer alone would let a Manager post.
+  final bool mayPost;
 
   @override
   ConsumerState<ServicePostingScreen> createState() => _State();
@@ -253,7 +258,8 @@ class _State extends ConsumerState<ServicePostingScreen>
   Future<void> _load({bool quiet = false}) async {
     if (!quiet) setState(() => _loading = true);
     try {
-      final b = await _api.board(_service);
+      final sheet = await _api.board(_service);
+      final b = widget.mayPost ? sheet : sheet.withoutPosting;
       // The counters across services; the list still shows without them.
       PostingSummary? sum;
       try {
@@ -1113,9 +1119,13 @@ class _State extends ConsumerState<ServicePostingScreen>
               if (!widget.embedded)
                 SectionToolbar(
                   title: 'Unposted Entries Center',
-                  subtitle: 'Import the basic sheet, complete each entry '
-                      'here, then post it to the agent\'s account with its '
-                      'rate. An entry stays here until its posting succeeds.',
+                  subtitle: widget.mayPost
+                      ? 'Import the basic sheet, complete each entry '
+                          'here, then post it to the agent\'s account with its '
+                          'rate. An entry stays here until its posting succeeds.'
+                      : 'Import the basic sheet and complete each entry here. '
+                          'Accounts posts it to the agent\'s account with its '
+                          'rate; an entry stays here until then.',
                   actions: [
                     if (Navigator.of(context).canPop())
                       IconButton(
@@ -1223,7 +1233,12 @@ class _State extends ConsumerState<ServicePostingScreen>
                 ? ('unallocated',
                     'Next: allocate ${count('unallocated')} rows')
                 : count('ready') > 0
-                    ? ('ready', 'Next: post ${count('ready')} ready')
+                    ? (
+                        'ready',
+                        b.canPost
+                            ? 'Next: post ${count('ready')} ready'
+                            : '${count('ready')} ready for Accounts'
+                      )
                     : ('posted', 'All done: see posted');
     // Rows an invoice/agent removal already brought back Unposted
     // by itself — shown at once, so nobody has to go looking.
@@ -1247,9 +1262,11 @@ class _State extends ConsumerState<ServicePostingScreen>
             key: const ValueKey('posting-missing-dates-alert'),
             compact: true,
             count: missingDates,
+            // Edit of a posted row only where there is one.
             message: 'posted visa${missingDates == 1 ? '' : 's'} '
-                '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'click a traveller and add the dates in Edit.',
+                '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES'
+                '${b.canPost ? ' — click a traveller and add the dates in '
+                    'Edit' : ''}.',
             actionLabel: 'See Posted',
             onAction: _missingDates,
           ),
@@ -1367,7 +1384,8 @@ class _State extends ConsumerState<ServicePostingScreen>
               ),
             ),
             Tooltip(
-              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+              message: '/ search · Ctrl+A tick all shown · '
+                  '${b.canPost ? 'Ctrl+Enter post · ' : ''}'
                   'Esc clear ticks. Click a row to tick it; the pencil '
                   'corrects it.',
               child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1448,8 +1466,16 @@ class _State extends ConsumerState<ServicePostingScreen>
                           style: AppType.h3(color: cc.textPrimary)),
                       const SizedBox(height: 2),
                       Text(
-                          step?.help ??
-                              'Tick rows, then allocate or post them.',
+                          switch (step?.view) {
+                            null => 'Tick rows, then allocate or post them.',
+                            'posted' when !b.canPost =>
+                              'Posted rows with their invoice and payment '
+                                  'status. Click a row to view it whole.',
+                            'ready' when !b.canPost =>
+                              'These rows have an account and a rate. '
+                                  'Accounts posts them.',
+                            _ => step!.help,
+                          },
                           style: AppType.bodySmall(color: cc.textSecondary)),
                     ],
                   ),
@@ -2218,9 +2244,27 @@ class _EntryDialogState extends State<_EntryDialog> {
         }
         if (_agentId.isEmpty) {
           if (!mounted) return;
-          Navigator.pop(context,
-              'Entry saved. Choose an agent account and save again '
-              'to post it into that account.');
+          Navigator.pop(
+              context,
+              widget.board.canPost
+                  ? 'Entry saved. Choose an agent account and save again '
+                      'to post it into that account.'
+                  : 'Entry saved. No account is chosen yet.');
+          return;
+        }
+        if (!widget.board.canPost) {
+          // This desk has done its part: the posting is Accounts' own.
+          if (!mounted) return;
+          final account = [
+                for (final a in [
+                  ...widget.board.agents,
+                  ...widget.board.customers,
+                ])
+                  if (a.id == _agentId) a.name,
+              ].firstOrNull ??
+              r.agentName;
+          Navigator.pop(
+              context, 'Saved. $account is chosen; Accounts posts it.');
           return;
         }
         // An account is chosen: saving posts the entry into that
@@ -2325,7 +2369,8 @@ class _EntryDialogState extends State<_EntryDialog> {
       _section('ACCOUNT & AMOUNT'),
       _detail('Account', r.agentName),
       _detail('Selling rate', r.salePkr > 0 ? moneyPkr(r.salePkr) : ''),
-      if (r.costVendor.isNotEmpty)
+      // Vendor and cost are Accounts' to see and enter.
+      if (b.canPost && r.costVendor.isNotEmpty)
         _detail('Vendor cost',
             '${r.costVendor} · ${moneyPkr(r.costPkr)}'),
       if (r.posted) ...[
@@ -2544,7 +2589,9 @@ class _EntryDialogState extends State<_EntryDialog> {
               onPressed: _saving ? null : _save,
               child: Text(_saving
                   ? 'Saving…'
-                  : !r.posted && _agentId.isNotEmpty
+                  : !r.posted &&
+                          _agentId.isNotEmpty &&
+                          widget.board.canPost
                       ? 'Save & post to account'
                       : 'Save changes')),
       ],
@@ -2789,8 +2836,9 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
                         Text(
                             _invoice != null
                                 ? '$_agentKey · Invoice $_invoice — choose '
-                                    'the dates once and Apply to all, or '
-                                    'click one traveller to set only theirs.'
+                                    'the dates once and Apply to all'
+                                    '${_board.canPost ? ', or click one '
+                                        'traveller to set only theirs' : ''}.'
                                 : _agentKey != null
                                     ? '$_agentKey — open an invoice to add '
                                         'dates for all its travellers at once.'

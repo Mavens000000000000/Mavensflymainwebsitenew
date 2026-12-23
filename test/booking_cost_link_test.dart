@@ -116,6 +116,42 @@ void main() {
     expect(api.calls, ['new BK-1 c1 40000 V9']);
   });
 
+  testWidgets('the count of persons starts at everybody, also when they are '
+      'counted by age', (t) async {
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (pax, fields, want) in const [
+      (0, {'adults': '4', 'children': '1', 'infants': ''}, '5'),
+      (60, <String, dynamic>{}, '60'),
+      (0, <String, dynamic>{}, '1'),
+    ]) {
+      final c = BookingComponent(
+          id: 'c1', kind: 'hotel', pax: pax, fields: fields);
+      await t.pumpWidget(ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            bookingCostsApiProvider.overrideWithValue(_Api()),
+            vendorNamesProvider.overrideWith((ref) async => const <VendorName>[]),
+            vendorCanAddProvider.overrideWith((ref) async => false),
+          ],
+          child: MaterialApp(
+              home: Scaffold(
+                  body: BookingCostLinkDialog(
+                      b: ConfirmedBooking(
+                          number: 'BK-1', customerName: 'Ali', components: [c]),
+                      c: c)))));
+      await t.pumpAndSettle();
+      expect(
+          t
+              .widget<TextField>(find.byKey(const ValueKey('cost-link-units')))
+              .controller!
+              .text,
+          want,
+          reason: '$pax $fields');
+    }
+  });
+
   testWidgets('a linked bill is changed or removed only with a reason',
       (t) async {
     t.view.physicalSize = const Size(1400, 1200);

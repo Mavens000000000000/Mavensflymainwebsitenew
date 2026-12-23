@@ -432,6 +432,16 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     snackBarTheme: dark.snackBarTheme.copyWith(
       backgroundColor: p.mist,
       contentTextStyle: AppType.bodySmall(color: p.textPrimary),
+      // The button of a bar ("Print receipt") was Material's own purple,
+      // 2.3 to 1 on this ground.
+      actionTextColor: p.gold600,
+    ),
+    // The cursor and the marked text were the day's navy, 1.1 to 1 on the
+    // ground of a box: nobody could see where he was typing.
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.gold600,
+      selectionColor: p.gold600.withValues(alpha: .35),
+      selectionHandleColor: p.gold600,
     ),
   );
 }

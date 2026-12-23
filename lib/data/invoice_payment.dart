@@ -137,7 +137,8 @@ String receiptDeleteWords(InvoiceDoc receipt, {InvoiceDoc? invoice}) {
 /// its amount or its money account while the refund of that cancellation
 /// stands: [paidBackPkr] was paid back on [on] by the entry [entry]. For a
 /// receipt whose money was applied to the invoice with Excess Amount,
-/// [whole] is false: only that share of it was paid back.
+/// [whole] is false: only that share of it was paid back. A void says so with
+/// [notDone].
 String refundedReceiptText({
   required String invoiceNumber,
   required num paidBackPkr,
@@ -145,8 +146,10 @@ String refundedReceiptText({
   required String entry,
   bool whole = true,
   bool delete = true,
+  String notDone = '',
 }) =>
-    '${delete ? 'Not deleted' : 'Not corrected'}: $invoiceNumber was '
+    '${notDone.isNotEmpty ? notDone : delete ? 'Not deleted' : 'Not corrected'}: '
+    '$invoiceNumber was '
     'cancelled and ${whole ? 'this ' : ''}Rs ${money(paidBackPkr)}'
     '${whole ? '' : ' of this receipt'} was paid back on '
     '${DateFormat('d MMM yyyy').format(on.toLocal())} (entry $entry). Money '
@@ -262,6 +265,67 @@ HeldReceipt? lastReceiptOf(String base, Iterable<HeldReceipt> held) {
 /// `-3` … that another desk's payment of the same second took after it.
 bool isNumberOfPayment(String number, String payment) =>
     _placeIn(payment, number) != null;
+
+/// The other receipts of the payment [receipt] is a part of, among [all]. One
+/// payment that is shared over invoices and the account has a receipt for each
+/// part, all under one number. [voided]: the numbers whose entry the ledger
+/// has as voided; money that is gone is no part any more.
+List<InvoiceDoc> otherPartsOf(InvoiceDoc receipt, Iterable<InvoiceDoc> all,
+        {Set<String> voided = const {}}) =>
+    receipt.kind != 'receipt' || receipt.receiptGroup.isEmpty
+        ? const []
+        : ([
+            for (final d in all)
+              if (d.kind == 'receipt' &&
+                  d.number != receipt.number &&
+                  d.receiptGroup == receipt.receiptGroup &&
+                  d.createdBy == receipt.createdBy &&
+                  d.status != 'cancelled' &&
+                  !voided.contains(d.number))
+                d,
+          ]..sort((a, b) => a.againstText.compareTo(b.againstText)));
+
+/// Said wherever one receipt of a payment is shown, corrected, voided or
+/// deleted while the payment has [others]: this is a part, how much the whole
+/// was, and where the rest of it stands. The part that stays on the account
+/// has the number of the whole payment, and looked like all of it. '' for a
+/// receipt that is a whole payment. [then]: what becomes of the rest here.
+String partOfPaymentText(InvoiceDoc receipt, List<InvoiceDoc> others,
+    {String then = ''}) {
+  if (others.isEmpty) return '';
+  final rest = others.fold<num>(0, (s, r) => s + r.paidPkr);
+  return 'Part of one payment of Rs ${money(receipt.paidPkr + rest)} (receipt '
+      '${paymentNumberOf([receipt, ...others])}). The other '
+      'Rs ${money(rest)} is ${partsStandText(others)}$then.';
+}
+
+/// Where the parts of a payment stand: `on MF-INV-…-0001 and MF-INV-…-0002`,
+/// `on account`, or both.
+String partsStandText(List<InvoiceDoc> parts) {
+  final on = [
+    for (final r in parts)
+      if (!r.moneyOnAccount) r.relatedNumber ?? '',
+  ];
+  return [
+    if (on.length == 1) 'on ${on.single}',
+    if (on.length > 1)
+      'on ${on.sublist(0, on.length - 1).join(', ')} and ${on.last}',
+    if (parts.any((r) => r.moneyOnAccount)) 'on account',
+  ].join(' and ');
+}
+
+/// The number on the paper of a payment, of all its [parts]: the payment's
+/// own, or that of its part on account when another desk's payment of the
+/// same moment holds the first.
+String paymentNumberOf(List<InvoiceDoc> parts) =>
+    parts.where((r) => r.onAccount).firstOrNull?.number ??
+    parts.first.receiptGroup;
+
+/// Whether the words of a ledger entry say that it is a part of the payment
+/// [payment]: its whole number, not that of the neighbour's payment beside it
+/// (`Receipt MF-CRV-…-2` is not a part of `MF-CRV-…`).
+bool saysPartOf(String description, String payment) =>
+    RegExp('Receipt ${RegExp.escape(payment)}(?![0-9-])').hasMatch(description);
 
 /// The number a payment goes under, all of its parts: [payment], made from the
 /// second it was asked in, or the next free `-2`, `-3` … when somebody else's
@@ -406,6 +470,19 @@ String paidMovedText(String invoiceNumber, num opened, num now,
         'again and post only what is not posted yet.' : 'Nothing was posted. '
         'Open the invoice again and record the payment once more.'}';
 
+/// Why nothing more is posted for now: [receipt], with everything that is
+/// typed, is on the invoice already. After an answer that never came it is this
+/// very payment; money that came in once more is the clerk's to say, and [way]
+/// is how.
+String alreadyOnInvoiceText(InvoiceDoc receipt, {required String way}) {
+  final ref = referenceInNotes(receipt.notes);
+  final on = receipt.relatedNumber ?? '';
+  return 'Rs ${money(receipt.paidPkr)} '
+      '${ref.isEmpty ? 'by ${receipt.paymentMethod ?? ''}' : 'with reference $ref'} '
+      'is already on ${on.isEmpty ? 'this invoice' : on} (receipt '
+      '${receipt.number}). Nothing was posted this time. $way';
+}
+
 /// Why a payment waits on an invoice whose Paid does not count the receipt
 /// [number]: whoever records it is the only one who knows whether this is
 /// that payment.
@@ -447,6 +524,15 @@ String accountGoneText(String name) =>
     'The account of $name was deleted. Nothing was posted. Close this '
     'window, open it again and choose the account.';
 
+/// Why a payment with a part on account is not posted when its invoices stand
+/// on several accounts, each said as `MF-INV-… is on the account of …`
+/// ([stands]): what stays on account goes on one of them only.
+String severalAccountsText(List<String> stands) =>
+    'These invoices are on different accounts: ${stands.join(', ')}. What '
+    'stays on account can go on one account only. Nothing was posted. Tick '
+    'the invoices of one account, and record the money of the other one by '
+    'itself.';
+
 /// Where a payment went, for the bell and the log: `over 2 invoices`, `on
 /// account`, or `over 1 invoice and on account`.
 String paymentWentText(int invoices, {bool onAccount = false}) => [
@@ -466,18 +552,29 @@ String paymentBellText(String who, num pkr, String method,
 /// right, making and seeing receipts another, and the database refuses the
 /// step that needs both as a whole. Said before anything is written, with the
 /// way that needs no receipt.
-String? noReceiptRightText(StaffMember me) {
-  for (final perm in const ['invoices.create', 'invoices.view']) {
-    if (staffCan(me, perm)) continue;
+///
+/// [onInvoices]: a part of it is for an invoice, whose Paid changes with it.
+/// That is a third right, which money kept on the account does not need.
+String? noReceiptRightText(StaffMember me, {bool onInvoices = false}) {
+  String tick(String perm) {
     final [module, action] = perm.split('.');
-    final tick = kPermCatalog
+    return kPermCatalog
         .firstWhere((m) => m.id == module)
         .actions
         .firstWhere((a) => a.$1 == action)
         .$2;
+  }
+
+  for (final perm in const ['invoices.create', 'invoices.view']) {
+    if (staffCan(me, perm)) continue;
     return 'A payment here makes a receipt, and your login has no tick for '
-        '"$tick". Post the money under Vouchers › New Voucher › Customer '
-        'Receipt, or ask the CEO for the tick.';
+        '"${tick(perm)}". Post the money under Vouchers › New Voucher › '
+        'Customer Receipt, or ask the CEO for the tick.';
+  }
+  if (onInvoices && !staffCan(me, 'invoices.edit')) {
+    return 'Your login has no tick for "${tick('invoices.edit')}", so it '
+        'cannot pay an invoice. Nothing was posted. Press Keep all on account '
+        'to post the money on the account, or ask the CEO for the tick.';
   }
   return null;
 }
@@ -514,12 +611,13 @@ String combinedStoppedText(
 
 /// Asked before the window of a payment that stopped half-way is closed:
 /// what stays in the ledger, and what is left to record, [onAccountPkr] of it
-/// on no invoice.
+/// on no invoice. [unanswered]: the line broke, and the rest may be posted.
 String leaveHalfPostedText(
     {required String group,
     required List<InvoiceDoc> posted,
     required num receivedPkr,
-    num onAccountPkr = 0}) {
+    num onAccountPkr = 0,
+    bool unanswered = false}) {
   if (posted.isEmpty) {
     return 'The Rs ${money(receivedPkr)} is not posted yet. Record it again '
         'later.';
@@ -529,9 +627,12 @@ String leaveHalfPostedText(
   return 'Rs ${money(done)} is posted on '
       '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')} '
       '(receipt $group) and stays there. '
-      '${partOnAccount(leftPkr, onAccountPkr)} is not posted yet: record '
-      'only that Rs ${money(leftPkr)} later, not the whole '
-      'Rs ${money(receivedPkr)}.';
+      '${unanswered ? 'It is not known whether '
+          '${partOnAccount(leftPkr, onAccountPkr)} was posted: the '
+          'connection failed. Look on the account first, and record it later '
+          'only when it is not there.' : '${partOnAccount(leftPkr, onAccountPkr)} is not posted yet: record '
+          'only that Rs ${money(leftPkr)} later, not the whole '
+          'Rs ${money(receivedPkr)}.'}';
 }
 
 /// The receipts among [receipts] that look like the payment about to be

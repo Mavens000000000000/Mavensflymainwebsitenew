@@ -45,6 +45,7 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_payment.dart' show partOfPaymentText;
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
@@ -54,6 +55,7 @@ import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
 import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart' show otherParts, voidPartNote;
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
@@ -962,12 +964,16 @@ class _VouchersTab extends ConsumerStatefulWidget {
 }
 
 class _VouchersTabState extends ConsumerState<_VouchersTab> {
-  /// The vouchers that may be made by hand: every type but a sale.
-  List<VoucherType> get _creatable => [
+  /// The vouchers this login may make by hand: every type but a sale, or
+  /// the journal alone for one that writes journals only.
+  List<VoucherType> _creatable(FinanceUser perms) => [
         for (final t in widget.only == null
             ? VoucherType.values
             : [widget.only!])
-          if (t != VoucherType.sale) t,
+          if (t != VoucherType.sale &&
+              (perms.can('post') ||
+                  (t == VoucherType.journal && perms.can('journal'))))
+            t,
       ];
 
   VoucherType? _filter;
@@ -983,6 +989,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    final creatable = _creatable(perms);
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
       return AsyncSection<List<FinTxn>>(
@@ -1039,12 +1046,12 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             // Posting Center), which posts its own sale voucher: a
             // hand-made "Sale Invoice" voucher duplicated that (owner,
             // 19 Dec). Sale vouchers already made still list here.
-            if (perms.can('post') && _creatable.isNotEmpty)
+            if (creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
                 key: const ValueKey('voucher-new'),
                 onSelected: (t) => showVoucherDialog(context, t),
                 itemBuilder: (context) => [
-                  for (final t in _creatable)
+                  for (final t in creatable)
                     PopupMenuItem(
                       value: t,
                       child: ListTile(
@@ -2212,14 +2219,23 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   section(doc.kind == 'receipt'
                       ? 'LINKED RECEIPT'
                       : 'LINKED INVOICE'),
+                  if (doc.kind == 'receipt' && !t.voided)
+                    ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                        key: const ValueKey('voucher-detail-part-of')),
                   DetailRow('Number', doc.number),
                   DetailRow('Customer / agent', doc.customerName),
                   if (doc.bookingNumber.isNotEmpty)
                     DetailRow('Booking', doc.bookingNumber),
                   for (final item in doc.items)
-                    DetailRow(item.title,
-                        '${item.qty} × ${_rs(item.unitPkr)} = '
-                        '${_rs(item.totalPkr)}'),
+                    if (phone)
+                      LineItemHeading(
+                          item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}')
+                    else
+                      DetailRow(item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}'),
                   DetailRow('Grand total', _rs(doc.totalPkr)),
                   DetailRow('Paid', _rs(doc.paidPkr)),
                   DetailRow('Balance', _rs(doc.balancePkr)),
@@ -2480,6 +2496,10 @@ Future<bool> _setVoucherVoided(
   final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
   final total =
       several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
+  // One part of a payment: what stands on the others stays.
+  final note = voided && t.voucher == VoucherType.receipt
+      ? voidPartNote(ref, t.refNo)
+      : null;
   final ok = await confirmDialog(context,
       title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
       message: (several
@@ -2493,6 +2513,8 @@ Future<bool> _setVoucherVoided(
                   'trail. Entries are voided, never deleted.'
               : '${_rs(total)} will count again in every balance, '
                   'statement and report, exactly as originally posted.'),
+      note: note,
+      maxWidth: note == null ? double.infinity : 520,
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
   if (!ok || !context.mounted) return false;
@@ -2765,7 +2787,7 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   // bank, cash, expense) in one search, sub-head linked in the
   // backend. The old two-field dialog here only offered chart
   // sub-heads, so Gill Travel could not be found from Vouchers >
-  // New Voucher > Journal even though Journal Entry search had it.
+  // New Voucher > Journal even though the journal's own search had it.
   if (type == VoucherType.journal) {
     showDialog<void>(
       context: context,

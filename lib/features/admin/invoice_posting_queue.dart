@@ -15,16 +15,13 @@ import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_access.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
 /// Who the database lets post to the ledger: Accounts and the CEO.
-bool canPostLedger(StaffMember? me) =>
-    me != null &&
-    me.enabled &&
-    (me.worksAccounts ||
-        me.department == Department.superAdmin);
+bool canPostLedger(StaffMember? me) => showsFinance(me, FinanceOption.post);
 
 /// The invoice keeps the person who raised it, whoever saves it later.
 String invoiceOwner(InvoiceDoc? existing, StaffMember? me) =>
@@ -96,7 +93,7 @@ String waitingEntriesText(Party party, Iterable<FinTxn> txns) {
   ];
   return switch (waits.length) {
     0 => '',
-    1 => '1 entry of ${moneyPkr(waits.single)} waits for approval and is not '
+    1 => '1 entry of ${rs(waits.single)} waits for approval and is not '
         'counted yet. Approve it under Vouchers.',
     final n => '$n entries wait for approval and are not counted yet. Approve '
         'them under Vouchers.',
