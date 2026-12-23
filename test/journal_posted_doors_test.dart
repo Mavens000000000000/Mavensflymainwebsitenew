@@ -25,7 +25,12 @@ import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
-    show VouchersScreen, editVoucherEntry, showVoucherDetail, showVoucherDialog;
+    show
+        VouchersScreen,
+        editVoucherEntry,
+        showVoucherDetail,
+        showVoucherDialog,
+        voidVoucherEntry;
 import 'package:mavensfly/features/admin/admin_journal.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart'
     show
@@ -36,8 +41,11 @@ import 'package:mavensfly/features/admin/admin_providers.dart'
         staffSelfProvider;
 import 'package:mavensfly/features/admin/finance_statement.dart'
     show PartyStatementsScreen;
+import 'package:mavensfly/features/admin/ledger_entry_actions.dart'
+    show entryActionReadsProvider, entryInvoiceReaderProvider;
 import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
 
+import 'support/entry_fakes.dart';
 import 'support/held_ledger.dart';
 
 const _accounts = [
@@ -99,7 +107,8 @@ final _narration = find
 
 Widget _app(Widget child,
         {List<FinAccount> accounts = _accounts,
-        String Function(DateTime) number = _number}) =>
+        String Function(DateTime) number = _number,
+        List extra = const []}) =>
     ProviderScope(
       overrides: [
         adminRepoProvider.overrideWithValue(_Repo()),
@@ -127,6 +136,7 @@ Widget _app(Widget child,
         journalNumberProvider.overrideWithValue(number),
         fxApiProvider.overrideWithValue(_Fx()),
         fxCurrenciesProvider.overrideWith((ref) async => const <FxCurrency>[]),
+        ...extra,
       ],
       child: MaterialApp(
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
@@ -817,5 +827,86 @@ void main() {
     expect(text, contains('Sample Bank'));
     expect(text, contains(kAgentsSubHeadId));
     expect(text, isNot(contains('Journal Clearing')));
+  });
+
+  // Release 3 (L-1, decision 2; screens review SCR-8): a receipt pressed
+  // where nothing watches the ledger (the Recent 10 card in a fresh
+  // session) is planned over the invoice's other money too: its refund,
+  // read by the invoice's id along with the receipt, refuses the void.
+  testWidgets(
+      'Void on a receipt of a cancelled invoice whose refund stands is '
+      'refused from a bare button too: the refund is read with the receipt',
+      (t) async {
+    const inv = InvoiceDoc(
+      id: 'inv-r8',
+      number: 'MF-INV-261220-0008',
+      customerName: 'Sample Agent',
+      phone: '',
+      dept: 'visas',
+      status: 'cancelled',
+      paidPkr: 40000,
+      items: [],
+    );
+    final receipt = FinTxn(
+      id: 'rcp-r8',
+      voucher: VoucherType.receipt,
+      date: DateTime.now(),
+      debitAccountId: 'bank_one',
+      creditAccountId: kAccountsReceivableId,
+      amountPkr: 40000,
+      partyId: 'p1',
+      description: 'Receipt against ${inv.number}',
+      refNo: 'MF-RCP-261220-0008-P40000',
+      invoiceId: inv.id,
+      createdBy: 'ceo@example.test',
+    );
+    final refund = FinTxn(
+      id: 'ref-r8',
+      voucher: VoucherType.payment,
+      date: DateTime.now(),
+      debitAccountId: kAccountsReceivableId,
+      creditAccountId: 'bank_one',
+      amountPkr: 40000,
+      partyId: 'p1',
+      description: 'AUTO · Refund — ${inv.number}',
+      refNo: '${inv.number}-REFUND',
+      invoiceId: inv.id,
+      createdBy: 'ceo@example.test',
+    );
+    led.docs['finTxns/${receipt.id}'] = receipt.toMap();
+    led.docs['finTxns/${refund.id}'] = refund.toMap();
+    led.changes.add(null);
+    final before = led.commits;
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(
+      Consumer(
+        builder: (context, ref, _) {
+          // The console's shell holds the login before any card is drawn;
+          // the ledger itself stays unwatched, as on the menu page.
+          ref.watch(staffSelfProvider);
+          return TextButton(
+            onPressed: () => voidVoucherEntry(context, ref, receipt),
+            child: const Text('void'),
+          );
+        },
+      ),
+      extra: [
+        entryInvoiceReaderProvider
+            .overrideWithValue(FakeEntryReader(() => const [inv])),
+        entryActionReadsProvider.overrideWithValue(
+            FakeEntryReads(ledger: () => _rows, docs: () => const [inv])),
+      ],
+    ));
+    await _settle(t);
+    await t.tap(find.text('void'));
+    await _settle(t);
+    // On a page (no window open) the refusal is the red bar, in words.
+    expect(find.textContaining('Not voided'), findsOneWidget);
+    expect(find.textContaining('paid back'), findsOneWidget);
+    expect(find.text('Void receipt'), findsNothing);
+    expect(led.commits, before);
+    expect(_rows.where((r) => r.id == receipt.id).single.voided, isFalse);
   });
 }

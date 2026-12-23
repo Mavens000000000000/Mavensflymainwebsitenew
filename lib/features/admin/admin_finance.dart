@@ -81,6 +81,7 @@ import '../../data/ledger_entry.dart'
         EntryWords,
         editRouteOf,
         entryBaseRef,
+        entryInvoiceOf,
         kExchangeLinePrefix,
         ledgerEntryOf;
 import 'ledger_entry_actions.dart'
@@ -2425,6 +2426,29 @@ Future<List<FinTxn>?> _ledgerFor(WidgetRef ref, FinTxn t) async {
       }
     }
     rows.putIfAbsent(t.id, () => t);
+    // Release 3 (L-1, decision 2; SCR-8): a receipt's plan weighs the
+    // invoice's other money too (its receipts, advance and refund), so the
+    // rows under the invoice's id and number come with the line, as the
+    // repository reads them for a deletion.
+    if (rows.values.any((x) => x.voucher == VoucherType.receipt)) {
+      final claim = entryInvoiceOf(rows.values.toList());
+      if (claim != null && claim.invoiceId.isNotEmpty) {
+        final got =
+            await db.where('invoiceId', isEqualTo: claim.invoiceId).get();
+        for (final d in got.docs) {
+          rows[d.id] = FinTxn.fromMap(d.id, d.data());
+        }
+      }
+      if (claim != null && claim.number.isNotEmpty) {
+        final got = await db
+            .where('refNo', isGreaterThanOrEqualTo: claim.number)
+            .where('refNo', isLessThan: '${claim.number}\uf8ff')
+            .get();
+        for (final d in got.docs) {
+          rows[d.id] = FinTxn.fromMap(d.id, d.data());
+        }
+      }
+    }
     return rows.values.toList();
   } catch (_) {
     return null;
