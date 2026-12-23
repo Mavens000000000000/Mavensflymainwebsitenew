@@ -13,6 +13,7 @@
 const { phoneKeyOf } = require("./track.js");
 const { leadDepartment } = require("./lead-dept.js");
 const { SUPER_ADMINS } = require("./staff-scope.js");
+const { departmentsOf } = require("./access.js");
 
 const LEAD_COLLECTIONS = ["inquiries", "bookings"];
 /** Statuses a lead can still be worked in. */
@@ -43,12 +44,16 @@ function leadCaller(email, staff) {
   const manager = SUPER_ADMINS.includes(mail) || s.department === "super" ||
     s.role === "systemAdmin" || (s.perms || {})["leads.manage"] === true;
   return { email: mail, name: clip(s.name, 80) || mail,
-    dept: String(s.department || ""), manager };
+    dept: String(s.department || ""), depts: departmentsOf(s), manager };
 }
 
-/** May this person take an available lead of that department? */
-const reaches = (who, lead) => who.manager || who.dept === "sales" ||
-  (who.dept !== "" && String(lead.dept || "") === who.dept);
+/** May this person take an available lead of that department? Sales every
+ * one, a desk its own, a person of several departments theirs. */
+function reaches(who, lead) {
+  const mine = who.depts || (who.dept ? [who.dept] : []);
+  return who.manager || mine.includes("sales") ||
+    mine.includes(String(lead.dept || ""));
+}
 
 /** May this person open the lead at all? The rules ask the same. */
 function canOpenLead(who, lead, collection = "inquiries") {

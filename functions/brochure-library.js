@@ -8,6 +8,7 @@
  * document holds under 1 MB.
  */
 const crypto = require("crypto");
+const access = require("./access.js");
 
 const MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -25,8 +26,7 @@ function canUpload({ owner = false, staff = null } = {}) {
   if (s.enabled !== true) return false;
   // Every login behind the Operations door (owner decision 2026-12-12).
   return s.role === "systemAdmin" ||
-    ["operations", "umrah", "visas", "hotels", "ticketing", "groupTickets",
-      "transport", "tours"].includes(s.department) ||
+    access.worksInAny(s, access.OPERATIONS) ||
     (s.department === "accounts" && s.role === "deptAdmin");
 }
 

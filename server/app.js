@@ -1364,8 +1364,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
-    const deptOk = worksAccounts(staff) || ["sales", "umrah", "visas"]
-      .includes(String((staff || {}).department || ""));
+    const deptOk = worksAccounts(staff) ||
+      access.worksInAny(staff, ["sales", "umrah", "visas"]);
     const ok = !!staff && staff.enabled === true &&
       (staff.role === "systemAdmin" || legacyStaff(staff) ||
         ((staff.perms || {})["procurement.view"] === true) ||
@@ -1753,7 +1753,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Same gate as sending that kind of document.
    */
   // Department wall: the owner, a System Admin and Accounts read every
-  // send; anyone else reads the sends of their own department and
+  // send; anyone else reads the sends of their own departments and
   // their own. A send from before the department was kept is its
   // sender's only.
   const docEmailSeen = async (email) => {
@@ -1762,7 +1762,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       .loadViewerScope(db, email);
     return (d) => scope.isLeadOverseer ||
       String(d.by || "").toLowerCase() === scope.email ||
-      (scope.department !== "" && String(d.dept || "") === scope.department);
+      scope.departments.includes(String(d.dept || ""));
   };
   app.get("/admin/document-emails", async (req, res, next) => {
     try {
@@ -2496,16 +2496,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Department wall on traveller lists (names and passports). Accounts,
    * the CEO and a System Admin read every list, and the hotel and
    * transport desks serve every department's travellers, as with
-   * bookings. Anyone else reads the travellers their own department
+   * bookings. Anyone else reads the travellers their own departments
    * added (`depts`) and the ones they added. A traveller saved before
    * `depts` was kept belongs to the department of whoever added it.
+   * `desks`: the service sheets of their desks, null for all of them.
    */
   const travellerWall = async (email) => {
     // eslint-disable-next-line global-require
     const scope = await require("../functions/staff-scope.js")
       .loadViewerScope(db, email);
+    const mine = scope.departments;
     const all = scope.isLeadOverseer ||
-      ["hotels", "transport"].includes(scope.department);
+      mine.includes("hotels") || mine.includes("transport");
     let staffDept = null;
     const deptsOf = async (t) => {
       if (Array.isArray(t.depts) && t.depts.length) return t.depts;
@@ -2518,9 +2520,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
     };
     const sees = async (t) => all ||
       String(t.addedBy || "").toLowerCase() === scope.email ||
-      (scope.department !== "" &&
-        (await deptsOf(t)).includes(scope.department));
-    return { all, department: scope.department, deptsOf, sees };
+      (mine.length > 0 && (await deptsOf(t)).some((d) => mine.includes(d)));
+    return { all, department: scope.department, departments: mine,
+      desks: all ? null : access.deskServices(mine), deptsOf, sees };
   };
 
   /**
@@ -2723,8 +2725,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
       const wall = await travellerWall(gate.email);
-      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
       const [listSnap, partySnap, rowSnap] = await Promise.all([
         sharedScan("accountTravellers"),
         sharedScan("parties"),
@@ -2743,7 +2743,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         try { labels[k] = sp.serviceOf(k).label; } catch (_) { labels[k] = k; }
       }
       const rows = rowSnap.docs.map((d) => d.data() || {})
-        .filter((r) => wall.all || !desk || r.service === desk);
+        .filter((r) => !wall.desks || wall.desks.includes(r.service));
       // eslint-disable-next-line global-require
       const travellers = require("../functions/traveller-register.js")
         .buildRegister({ listed, accounts, rows, labels });
@@ -2770,8 +2770,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
       const wall = await travellerWall(gate.email);
-      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
       const [listSnap, partySnap, rowSnap] = await Promise.all([
         sharedScan("accountTravellers"), sharedScan("parties"),
         sharedScan("postingRows")]);
@@ -2787,7 +2785,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const labels = Object.fromEntries(Object.entries(sp.SERVICES)
         .map(([k, v]) => [k, v.label]));
       const rows = rowSnap.docs.map((d) => d.data() || {})
-        .filter((r) => wall.all || !desk || r.service === desk);
+        .filter((r) => !wall.desks || wall.desks.includes(r.service));
       const args = { key, rows, listed, accounts, labels,
         today: vt.companyToday() };
       // First pass names the invoices; then their documents and receipts.
@@ -5031,14 +5029,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
           kept++;
           continue;
         }
-        // Shared with another department: it leaves this one's list only.
+        // Shared with another department: it leaves the lists of this
+        // login's departments only.
         // eslint-disable-next-line no-await-in-loop
         const depts = await wall.deptsOf(snap.data() || {});
-        if (!wall.all && depts.length > 1 &&
-            depts.includes(wall.department)) {
+        const others = depts.filter((d) => !wall.departments.includes(d));
+        if (!wall.all && others.length && others.length < depts.length) {
           // eslint-disable-next-line no-await-in-loop
-          await ref.update({
-            depts: depts.filter((d) => d !== wall.department) });
+          await ref.update({ depts: others });
           removed++;
           continue;
         }
@@ -5102,7 +5100,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       has: (p) => can[p] === true,
       desk: sc.DESK_PERMS.some((p) => can[p]),
       name: String(staff.name || first.email),
-      department: String(staff.department || "") };
+      department: String(staff.department || ""),
+      departments: access.departmentsOf(staff) };
   };
   const pkToday = () =>
     new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -5125,7 +5124,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const doc = d.data() || {};
         const pub = who.sc.publicView(d.id, doc, today, { sourcing:
           who.desk || ["accounts", "super", "superAdmin"]
-            .includes(who.department) });
+            .some((x) => who.departments.includes(x)) });
         if (pub) items.push(pub);
         if (who.desk) desk.push(who.sc.deskView(d.id, doc, today));
       });
@@ -5683,7 +5682,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const costs = owner || (accounts &&
       (await requireStaff(req, "accounts.costing")).ok);
     return { email: gate.email, name: String(staff.name || gate.email),
-      department: String(staff.department || ""), owner, accounts, manager,
+      department: String(staff.department || ""),
+      departments: access.departmentsOf(staff), owner, accounts, manager,
       // Profit: the CEO, and whoever the CEO ticked by name. No
       // department or role carries it (owner decision 2026-12-17).
       see: { finance: accounts || manager, costs,
@@ -5705,11 +5705,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // An invoice is its department's and its maker's, as in the rules
   // (canSeeInvoiceDoc); Accounts, the CEO and a manager see every one.
   const seesInvoice = (who, i) => !!i && (who.see.finance ||
-    (!!i.dept && i.dept === who.department) ||
+    (!!i.dept && who.departments.includes(i.dept)) ||
     String(i.createdBy || "").toLowerCase() === who.email);
-  // A selling desk sees its own submissions and its department's.
+  // A selling desk sees its own submissions and its departments'.
   const mine = (who, s) => who.see.finance || s.submittedBy === who.email ||
-    (!!s.dept && s.dept === who.department);
+    (!!s.dept && who.departments.includes(s.dept));
 
   /** Sales hands in a payment. Nothing is posted. */
   app.post("/admin/payments/submit", async (req, res, next) => {
@@ -6042,7 +6042,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const who = await payCaller(req, res, perms || ["quotations.view",
       "quotations.manage", "invoices.view", "accounts.view", "bookings.view"]);
     if (!who) return null;
-    who.opsDesk = OPS_DESKS.includes(who.department);
+    who.opsDesk = who.departments.some((d) => OPS_DESKS.includes(d));
+    // No department beside the Operations desks: such a login neither
+    // sells nor reads what the customer pays.
+    who.opsOnly = who.opsDesk &&
+      who.departments.every((d) => OPS_DESKS.includes(d));
     who.see.ops = who.see.finance || who.opsDesk;
     // What a vendor charges us is entered and read by Accounts and
     // the CEO only (owner decision 2026-12-12); Operations desks keep
@@ -6061,7 +6065,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // What the customer pays is not an Operations figure: a booking
     // carries no amounts, and neither does this for a desk that may
     // not read invoices.
-    who.see.money = who.see.finance || !who.opsDesk ||
+    who.see.money = who.see.finance || !who.opsOnly ||
       (await requireStaff(req, "invoices.view")).ok;
     // A selling desk opens its own quotations; the others open all.
     who.sees = (q) => who.see.ops ||
@@ -6454,7 +6458,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         can: { enterCost: who.cost.add,
           postCost: who.accounts && who.cost.post,
           verify: who.accounts, money: who.see.money,
-          invoice: !who.opsDesk || who.see.finance } });
+          invoice: !who.opsOnly || who.see.finance } });
     } catch (e) {
       next(e);
     }
@@ -6836,8 +6840,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
             "quotation: it needs permission to raise invoices." });
           return;
         }
-        // Operations fulfils a sale; it does not make or change one.
-        if (who.department === "operations" && !who.see.finance) {
+        // Operations alone fulfils a sale; it does not make or change one.
+        if (who.departments.join() === "operations" && !who.see.finance) {
           res.status(403).json({ error: "not authorised" });
           return;
         }
@@ -6909,8 +6913,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
             "invoice: it needs permission to raise invoices." });
           return;
         }
-        // Operations fulfils a sale; it does not make or change one.
-        if (who.department === "operations" && !who.see.finance) {
+        // Operations alone fulfils a sale; it does not make or change one.
+        if (who.departments.join() === "operations" && !who.see.finance) {
           res.status(403).json({ error: "not authorised" });
           return;
         }
@@ -7210,7 +7214,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         "quotations.manage", "accounts.reports"]);
       if (!who) return;
       // Sales figures are not an Operations desk's to read.
-      if (who.opsDesk && !who.see.finance && !who.opsManager) {
+      if (who.opsOnly && !who.see.finance && !who.opsManager) {
         res.status(403).json({ error: "not authorised" });
         return;
       }

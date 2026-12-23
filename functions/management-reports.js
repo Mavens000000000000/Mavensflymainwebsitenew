@@ -256,10 +256,13 @@ function baseRows(key, data, scope, today) {
       .filter(mineQ);
   }
   if (key === "invoices" || key === "receivables") {
+    // A service desk reads its department's, a person of several desks
+    // theirs; a salesperson their own.
+    const desks = ((scope.departments || []).length ? scope.departments
+      : [scope.department]).filter((d) => d !== "sales");
     return (data.invoices || []).map((d) => invoiceRow(d, today))
-      // A service desk reads its department's; a salesperson their own.
       .filter((r) => wide || r.by === scope.email ||
-        (scope.department !== "sales" && r.department === scope.department))
+        desks.includes(r.department))
       .filter((r) => r.kind !== "receipt")
       .filter((r) => key === "invoices" ||
         (r.status !== "cancelled" && r.remainingPkr > 0));

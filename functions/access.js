@@ -240,17 +240,18 @@ const DESK_SERVICE = { visas: "visa", ticketing: "ticket", hotels: "hotel",
 const SERVICES = Object.freeze(Object.values(DESK_SERVICE));
 
 /**
- * The service sheets open to a login: a desk its own, several desks
- * theirs; Accounts, the Admin (Manager) and every department without a
- * sheet of its own (Sales, Operations) all of them.
+ * The service sheets of these departments: a desk its own, several desks
+ * theirs. Null when one of them has no sheet of its own (Sales,
+ * Operations, Accounts) and so reads them all.
  */
-function servicesOf(staff) {
-  const all = departmentsOf(staff);
-  const every = isAccounts(staff) || (staff || {}).role === "systemAdmin" ||
-    !all.length || all.some((d) => !DESK_SERVICE[d]);
-  return every ? [...SERVICES]
-    : SERVICES.filter((s) => all.some((d) => DESK_SERVICE[d] === s));
-}
+const deskServices = (departments) =>
+  !departments.length || departments.some((d) => !DESK_SERVICE[d]) ? null
+    : SERVICES.filter((s) => departments.some((d) => DESK_SERVICE[d] === s));
+
+/** The service sheets open to a login; Accounts and the Admin: all. */
+const servicesOf = (staff) =>
+  (isAccounts(staff) || (staff || {}).role === "systemAdmin"
+    ? null : deskServices(departmentsOf(staff))) || [...SERVICES];
 
 /**
  * Purchase costs have their own switches on the record (`costAccess`),
@@ -308,4 +309,4 @@ function refusal(ids) {
 
 module.exports = { MARK, DEPARTMENTS, GROUPS, OPTIONS, KEPT_KEYS, OPERATIONS,
   SELLING, isNew, isMarked, isAccounts, departmentsOf, worksIn, worksInAny,
-  worksOnlyIn, SERVICES, servicesOf, holds, refusal };
+  worksOnlyIn, SERVICES, deskServices, servicesOf, holds, refusal };

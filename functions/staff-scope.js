@@ -31,8 +31,8 @@
  *     (super-admin email, `super` department, or `systemAdmin` role)
  *     see all. A row with an empty `preparedBy` is visible to admins
  *     only (fail-closed, same as the Dart filter).
- *   - Leads: a non-overseer staffer sees their department's queue
- *     (`dept` == their department) PLUS anything assigned to them
+ *   - Leads: a non-overseer staffer sees their departments' queue
+ *     (`dept` is one of theirs) PLUS anything assigned to them
  *     personally (`assignedTo` == their email) — the
  *     `visibleBookings` precedent in booking_providers.dart. The
  *     department queue must stay visible or unassigned leads become
@@ -55,6 +55,8 @@
  * (server/app.js), so the browser can never reach the unfiltered
  * branch.
  */
+
+const access = require("./access.js");
 
 /** Matches SUPER_ADMINS in server/app.js and isSuperAdmin() in
  * firestore.rules — keep the three in step. */
@@ -81,16 +83,16 @@ function viewerScope({ email = "", staff = null } = {}) {
     email: mail,
     name: String(s.name || mail),
     department,
+    // Every department this login works in, the main one first.
+    departments: access.departmentsOf(s),
     role,
     // The CEO: a listed owner login, or the owner's own department.
     isOwner: SUPER_ADMINS.includes(mail) || department === "super",
     isAdmin,
     // Leads only: accounts work every department's money (Dart
     // `_isOverseer` in admin_leads.dart).
-    worksAccounts: department === "accounts" ||
-      (s.perms || {})["accounts.desk"] === true,
-    isLeadOverseer: isAdmin || department === "accounts" ||
-      (s.perms || {})["accounts.desk"] === true,
+    worksAccounts: access.isAccounts(s),
+    isLeadOverseer: isAdmin || access.isAccounts(s),
     // Sees every lead whoever holds it: the owner, an Admin, and anyone
     // given `leads.manage`.
     isLeadManager: isAdmin || (s.perms || {})["leads.manage"] === true,
@@ -111,6 +113,10 @@ async function loadViewerScope(db, email) {
   } catch { /* scope below stays fail-closed */ }
   return viewerScope({ email: mail, staff });
 }
+
+/** The departments of a scope; one made by hand may name only the main. */
+const departmentsOf = (scope) => scope.departments ||
+  (scope.department ? [scope.department] : []);
 
 /** May this viewer see a quotation row prepared by [preparedBy]? */
 function canSeeQuotation(scope, preparedBy) {
@@ -139,18 +145,18 @@ function canSeeLead(scope, doc) {
   const owner = String(d.handledBy || d.assignedTo || "").toLowerCase();
   if (owner !== "") return owner === scope.email;
   const status = d.crmStatus !== undefined ? d.crmStatus : d.status;
+  const mine = departmentsOf(scope);
   return ["new", "contacted", "quoted"].includes(String(status || "new")) &&
-    (scope.department === "sales" ||
-      (scope.department !== "" && String(d.dept || "") === scope.department));
+    (mine.includes("sales") || mine.includes(String(d.dept || "")));
 }
 
 function canSeeBooking(scope, doc) {
   if (!scope || !scope.hasIdentity) return true; // internal callers
   if (scope.isLeadOverseer) return true;
-  if (["hotels", "transport"].includes(scope.department)) return true;
+  const mine = departmentsOf(scope);
+  if (mine.includes("hotels") || mine.includes("transport")) return true;
   const d = doc || {};
-  if (scope.department !== "" &&
-      String(d.dept || "") === scope.department) return true;
+  if (mine.includes(String(d.dept || ""))) return true;
   for (const field of ["assignedTo", "createdBy"]) {
     const who = String(d[field] || "").toLowerCase();
     if (who !== "" && who === scope.email) return true;

@@ -75,7 +75,8 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
     const staff = owner ? { name: "CEO", department: "super" }
       : await staffOf(gate.email);
     return { email: gate.email, name: String(staff.name || gate.email),
-      department: String(staff.department || ""), owner,
+      department: String(staff.department || ""),
+      departments: access.departmentsOf(staff), owner,
       manager: staff.role === "systemAdmin",
       deptAdmin: staff.role === "deptAdmin",
       // The library. A record's own files open wherever the record does.
