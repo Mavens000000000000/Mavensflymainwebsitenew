@@ -826,6 +826,33 @@ void main() {
     });
   }
 
+  testWidgets('W 1144: "+N more" stands under the guest\'s name, not beside '
+      'it, so a common name has the column and is whole', (t) async {
+    await _pump(t, 1144, query: const StayQuery(view: StayListView.all));
+    final table = find.byType(AppTable<StayView>);
+    Finder inTable(String text) =>
+        find.descendant(of: table, matching: find.text(text));
+    // Beside "+1 more" these read "Kamran Sam…" on the 1366 laptop.
+    for (final name in ['Kamran Sample', 'Waqas Sample', 'Hina Sample']) {
+      expect(inTable(name), findsOneWidget);
+      expect(t.renderObject<RenderParagraph>(inTable(name)).didExceedMaxLines,
+          isFalse,
+          reason: '$name is whole');
+    }
+    expect(inTable('+1 more'), findsWidgets);
+    // The count stands under the name, from the same left edge.
+    final name = inTable('Muhammad Abdullah Khan Sample');
+    final more = inTable('+4 more');
+    expect(name, findsOneWidget);
+    expect(more, findsOneWidget);
+    expect(t.getRect(more).top,
+        greaterThanOrEqualTo(t.getRect(name).bottom - 1));
+    expect(t.getRect(more).left, t.getRect(name).left);
+    // A name longer than the column is still cut, whole in its tooltip.
+    expect(find.ancestor(of: name, matching: find.byType(Tooltip)),
+        findsOneWidget);
+  });
+
   for (final w in [1060.0, 984.0, 358.0, 328.0]) {
     testWidgets('W $w: one stay, and none', (t) async {
       await _pump(t, w, bookings: _many(1));

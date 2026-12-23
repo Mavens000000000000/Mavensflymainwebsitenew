@@ -740,21 +740,17 @@ class HotelListTable extends StatelessWidget {
         flexible('guest', 'Guest', 156,
             (s) => _said([stayGuestName(s), _more(s), s.partyLine]),
             build: (_, s) => cell([
-                  Row(children: [
-                    Flexible(
-                      child: named(
-                          stayGuestName(s),
-                          primary.copyWith(
-                              fontSize: 13.5, fontWeight: FontWeight.w600),
-                          tip: s.guestNames.length > 1
-                              ? s.guestNames.join('\n')
-                              : null),
-                    ),
-                    if (_more(s).isNotEmpty) ...[
-                      const SizedBox(width: AppSpace.xs2),
-                      Text(_more(s), maxLines: 1, style: muted),
-                    ],
-                  ]),
+                  named(
+                      stayGuestName(s),
+                      primary.copyWith(
+                          fontSize: 13.5, fontWeight: FontWeight.w600),
+                      tip: s.guestNames.length > 1
+                          ? s.guestNames.join('\n')
+                          : null),
+                  // Under the name, not beside it: beside, a common
+                  // twelve-letter name was cut at the laptop's 156 px.
+                  if (_more(s).isNotEmpty)
+                    Text(_more(s), maxLines: 1, style: muted),
                   if (s.partyLine.isNotEmpty)
                     named(
                         s.partyLine, muted.copyWith(color: cc.textSecondary)),
