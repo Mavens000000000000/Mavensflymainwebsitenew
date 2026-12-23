@@ -14,19 +14,16 @@
  *     when his own line was on it. One from the Traveller Register came free at
  *     every second save, though his line stood, and could be billed again.
  *
- * Everything goes through the real routes, but for the answer itself: the
- * route that takes it is asked for in the contract, and the module is called
- * as that route will call it.
+ * Everything goes through the real routes, the answer itself among it.
  *
  *   NODE_PATH=$PWD/server/node_modules node tool/rules/postingpicker.test.mjs
  *
  * Every name, passport and address is made up.
  */
 import { createRequire } from 'node:module';
-import { ACCOUNTS, FieldValue, SALES, postingWorld } from './posting-world.mjs';
+import { ACCOUNTS, SALES, postingWorld } from './posting-world.mjs';
 
 const require = createRequire(import.meta.url);
-const ta = require('../../functions/traveller-allocation.js');
 const { buildRegister } = require('../../functions/traveller-register.js');
 
 let pass = 0, fail = 0;
@@ -71,9 +68,8 @@ async function world(rows) {
       if (r.status === 200) await save(number, items);
       return r;
     },
-    /** The same with the answer, as the route will hand it on. */
-    answered: (number, items, different) => ta.link(w.db, FieldValue, { ...request(number, items), different,
-      by: SALES, byName: 'Test Sales' }),
+    /** The same with the answer: the ids somebody said are different persons. */
+    answered: (number, items, different) => w.call(SALES, '/admin/posting/link-invoice', { ...request(number, items), different }),
     offered: async (id) => (await w.call(SALES, '/admin/posting/eligible')).body.travellers.find((t) => t.id === `row:${id}`),
     register: async (name) => (await w.call(SALES, '/admin/traveller-register')).body.travellers.filter((t) => t.name === name),
     owed: () => [...w.db.store.entries()].filter(([k]) => k.startsWith('invoices/')).reduce((n, [, i]) =>
@@ -115,6 +111,9 @@ console.log('\n2. without the answer he is not taken');
     && t.linkInvoice === FIRST, r.body.taken);
   const wrong = await w.answered(SECOND, [line(ONE, 'row:a')], ['row:b']);
   check('an answer about somebody else is no answer about him', wrong.status === 409 && !w.row('a').posting, wrong);
+  const odd = [];
+  for (const different of ['row:a', { 0: 'row:a' }, null, [null, 7]]) odd.push((await w.answered(SECOND, [line(ONE, 'row:a')], different)).status);
+  check('nor is anything that is no list of names', odd.every((x) => x === 409) && !w.row('a').posting, odd);
   w.close();
 }
 
@@ -143,6 +142,8 @@ for (const [what, change] of [['the invoice is cancelled', { status: 'cancelled'
   await w.fromRegister(FIRST, ONE);
   if (change) w.put(`invoices/${FIRST}`, { ...w.get(`invoices/${FIRST}`), ...change }); else w.db.store.delete(`invoices/${FIRST}`);
   const t = await w.offered('a');
+  const [him] = (await w.register(ONE)).filter((x) => x.sources.includes('Imported sheet'));
+  check(`once ${what} the Traveller Register does not ask about him either`, !!him && him.linkCheck === '' && him.linkInvoice === '' && him.status === 'Imported', him);
   const r = await w.picked(SECOND, [line(ONE, 'row:a')]);
   check(`once ${what} he is free, and is taken without a question`, t.linkCheck === '' && t.status === 'Unallocated' && r.status === 200
     && w.row('a').posting.invoice === SECOND && !w.row('a').history, [t.linkCheck, r.body]);

@@ -2724,9 +2724,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const rows = rowSnap.docs.map((d) => d.data() || {})
         .filter((r) => wall.all || !desk || r.service === desk);
+      // "Same name" is told only while the invoice it names still bills him.
+      // eslint-disable-next-line global-require
+      const invoices = await require("../functions/traveller-allocation.js")
+        .invoicesByNumber(db, rows.map((r) =>
+          (sp.sameNameMark(r) || {}).invoice));
       // eslint-disable-next-line global-require
       const travellers = require("../functions/traveller-register.js")
-        .buildRegister({ listed, accounts, rows, labels });
+        .buildRegister({ listed, accounts, rows, labels, invoices });
       res.status(200).json({ ok: true, travellers });
     } catch (e) {
       next(e);
@@ -4021,6 +4026,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         partyType: b.partyType === "b2b" ? "b2b" : "b2c",
         agentId: b.agentId, agentName: b.agentName,
         customerName: b.customerName, service: b.service, ids: b.ids,
+        // Of whom somebody said "a different person".
+        different: b.different,
         amounts: b.amounts && typeof b.amounts === "object" ? b.amounts : {},
         by: gate.email, byName: String(staff.name || gate.email) });
       if (r.status === 409) {
