@@ -39,7 +39,7 @@ import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
 import '../../data/invoice_payment.dart'
-    show invoiceNumberFromReceipt, receiptDeleteWords;
+    show invoiceNumberFromReceipt, partOfPaymentText, receiptDeleteWords;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
@@ -275,11 +275,19 @@ class _AdminInvoicesSectionState
                   : d.status != 'cancelled' && !wasSent(d))
               .toList(growable: false);
         }
-                if (_search.isNotEmpty) {
+        if (_search.isNotEmpty) {
           final q = _search.toLowerCase();
+          // A receipt is found by the number of its payment as well: the one
+          // on the paper that was given for all of it. Inside its invoice's
+          // row it is that row that is found.
+          bool numbered(InvoiceDoc d) =>
+              d.number.toLowerCase().contains(q) ||
+              d.receiptGroup.toLowerCase().contains(q);
           docs = docs
               .where((d) =>
-                  d.number.toLowerCase().contains(q) ||
+                  numbered(d) ||
+                  d.kind != 'receipt' &&
+                      (receiptsOf[d.number]?.any(numbered) ?? false) ||
                   d.customerName.toLowerCase().contains(q) ||
                   d.agencyName.toLowerCase().contains(q) ||
                   d.phone.contains(q))
@@ -306,9 +314,19 @@ class _AdminInvoicesSectionState
         // and excluding the whole paidPkr would drop the advance
         // from Collected. So the dedupe is per-invoice arithmetic:
         // receipts in full, plus whatever paidPkr exceeds them.
+        //
+        // Without the ledger nobody can tell what of the money on account
+        // was put on an invoice, where Paid has it already. A login outside
+        // Accounts is told what the invoices got, and that the rest is not
+        // in the figure; it used to read that money twice.
+        var onAccountLeftOut = false;
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt' || isVoidReceipt(d)) continue;
+          if (ledger == null && d.moneyOnAccount) {
+            onAccountLeftOut = true;
+            continue;
+          }
           final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
@@ -452,7 +470,7 @@ class _AdminInvoicesSectionState
                             ? () => showCombinedReceipt(context)
                             : null,
                         icon: const Icon(Icons.payments_outlined, size: 16),
-                        label: const Text('Receive for several invoices'),
+                        label: const Text('Receive payment'),
                       ),
                     ),
                   FilledButton.icon(
@@ -484,7 +502,13 @@ class _AdminInvoicesSectionState
                     _slimStat('Outstanding', formatPkr(outstanding),
                         color: cc.error),
                     _slimStat('Collected', formatPkr(collectedTotal),
-                        color: cc.success),
+                        color: cc.success,
+                        caption: !onAccountLeftOut
+                            ? null
+                            : canPostLedger(me)
+                                ? 'without money on account yet'
+                                : 'without money on account, which Accounts '
+                                    'sees'),
                     _slimStat('Invoices', '${invoices.length}',
                         caption: all.length >= 250
                             ? 'within the loaded window'
@@ -834,6 +858,8 @@ class _AdminInvoicesSectionState
     final stays = isReceipt
         ? null
         : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
+    // One part of a payment: what stands on the others stays.
+    final note = isReceipt ? removedPartNote(ref, doc, 'delete') : stays?.note;
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -847,12 +873,15 @@ class _AdminInvoicesSectionState
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
                 Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
-                if (stays?.note != null) ...[
+                if (note != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    stays!.note!,
-                    key: const ValueKey('delete-note'),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(
+                      note,
+                      key: const ValueKey('delete-note'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ],
               ],
@@ -1416,12 +1445,7 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
 InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
     !doc.onAccount
         ? doc
-        : receiptPaper(doc, all, voided: {
-            if (canPostLedger(ref.read(staffSelfProvider).value))
-              for (final t
-                  in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-                if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
-          });
+        : receiptPaper(doc, all, voided: voidedReceipts(ref));
 
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerStatefulWidget {
@@ -1497,6 +1521,9 @@ class _InvoiceDetailDialogState
                 InvoiceDaysTags(doc),
                 const SizedBox(height: AppSpace.sm),
               ],
+              if (isReceipt && !isVoidReceipt(doc))
+                ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                    key: const ValueKey('receipt-part-of')),
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -1960,13 +1987,19 @@ class _InvoiceDetailDialogState
                         ? null
                         : invoiceDeleteWords(
                             doc, ref.read(finTxnsProvider).value);
+                    // One part of a payment: what stands on the others
+                    // stays too.
+                    final part = isReceipt
+                        ? removedPartNote(ref, doc, 'delete')
+                        : null;
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                             ' · ${formatPkr(doc.totalPkr)}. '
                             '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
-                        note: stays?.note);
+                        note: part ?? stays?.note,
+                        maxWidth: part == null ? double.infinity : 520);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old

@@ -72,8 +72,6 @@ class PaymentTags extends StatelessWidget {
               paymentTagText(t),
               // Where it is narrow the amount goes under the number: neither
               // is ever cut off.
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: AppType.bodySmall(color: cc.textPrimary).copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

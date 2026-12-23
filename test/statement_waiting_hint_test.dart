@@ -43,7 +43,7 @@ void main() {
     // Named where its Approve button is: the Posting Center only counts.
     expect(
         words,
-        endsWith(' 1 entry of PKR 10 waits for approval and is not counted '
+        endsWith(' 1 entry of Rs 10 waits for approval and is not counted '
             'yet. Approve it under Vouchers.'));
     expect(
         waitingHint(agent, const [], [txns.single, txns.single]),
@@ -64,7 +64,7 @@ void main() {
         debitAccountId: 'bank', creditAccountId: 'ar', amountPkr: pkr,
         partyId: 'a1', refNo: id, onAccount: true, approved: approved);
     final waits = received('MF-CRV-1', 200000, approved: false);
-    const says = '1 entry of PKR 200,000 waits for approval and is not '
+    const says = '1 entry of Rs 200,000 waits for approval and is not '
         'counted yet. Approve it under Vouchers.';
 
     await pumpStatement(t, agent, [waits]);

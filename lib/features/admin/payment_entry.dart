@@ -20,7 +20,6 @@ import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
-import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/models/cms_models.dart' show Department, InvoiceDoc;
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
@@ -32,7 +31,6 @@ import 'widgets/admin_ui.dart';
 import 'widgets/payment_tags.dart';
 
 final _against = RegExp(r'^.* against (\S+)$');
-final _invoiceShape = RegExp(r'^MF-INV-[0-9-]*[0-9]');
 
 /// What a part of a payment was for, by number: the invoice a receipt is on,
 /// the bill a payment to a vendor settles, as its own words name it. '' when
@@ -42,11 +40,7 @@ String paidNumberOf(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   if (t.voucher == VoucherType.payment) {
     return _against.firstMatch(t.narration.split(' · ').first)?[1] ?? '';
   }
-  final named = statementInvoiceNo(t, invoiceByNumber);
-  if (named.isNotEmpty) return named;
-  // An older receipt whose words do not name its invoice still has a number
-  // made from it.
-  return _invoiceShape.firstMatch(invoiceNumberFromReceipt(t.refNo))?[0] ?? '';
+  return statementInvoiceNo(t, invoiceByNumber);
 }
 
 /// The tags of [row] ([paymentTags]): the invoices, or a vendor's bills, that

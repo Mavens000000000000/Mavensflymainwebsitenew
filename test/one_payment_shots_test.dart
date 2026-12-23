@@ -74,18 +74,20 @@ void main() {
             await settle(t);
             await shoot(t, 'statement-$name-payment');
           }
+          final papers = !dark && size == laptop;
+          if (papers) {
+            final paper = await handedOver(t, 'Download statement');
+            File('${shotsFolder().path}/paper.pdf').writeAsBytesSync(paper);
+          }
           final table = t.widget<AppTable<StatementLine>>(
             find.byType(AppTable<StatementLine>),
           );
           table.onOpen!(table.rows.last);
           await settle(t);
           await shoot(t, 'window-$name');
-          if (!dark && size == laptop) {
+          if (papers) {
             final receipt = await handedOver(t, 'Download receipt');
             File('${shotsFolder().path}/receipt.pdf').writeAsBytesSync(receipt);
-            await press(t, find.text('Close').last);
-            final paper = await handedOver(t, 'Download statement');
-            File('${shotsFolder().path}/paper.pdf').writeAsBytesSync(paper);
           }
           await t.pumpWidget(const SizedBox());
         });

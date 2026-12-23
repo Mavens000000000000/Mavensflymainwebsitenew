@@ -17,7 +17,9 @@ import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
-import 'widgets/admin_ui.dart' show failureText;
+import 'combined_receipt_dialog.dart' show otherParts;
+import 'widgets/admin_ui.dart'
+    show ReadFirst, confirmDialog, failureText, rs;
 import 'widgets/entry_shell.dart' show kPaymentMethods;
 
 /// The change was sent for approval instead of being made: the window says
@@ -67,6 +69,7 @@ Future<bool> showReceiptEditor(
           barrierDismissible: false,
           builder: (_) => ReceiptEditDialog(
                 receipt: receipt,
+                others: otherParts(ref, receipt),
                 load: () async {
                   final r = await repo.receiptInLedger(receipt);
                   seen = receiptSeen(receipt,
@@ -141,8 +144,13 @@ class ReceiptEditDialog extends StatefulWidget {
       {super.key,
       required this.receipt,
       required this.load,
-      required this.save});
+      required this.save,
+      this.others = const []});
   final InvoiceDoc receipt;
+
+  /// The other parts of the payment this receipt is a part of. They are not
+  /// changed here.
+  final List<InvoiceDoc> others;
   final Future<ReceiptFacts> Function() load;
   final ReceiptSave save;
 
@@ -209,6 +217,21 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
       setState(() => _error = problem);
       return;
     }
+    // The paper of the payment says the whole amount, and this receipt is one
+    // part of it: the whole typed here puts the other parts in the bank again.
+    final rest = widget.others.fold<num>(0, (s, r) => s + r.paidPkr);
+    if (rest > 0 && amount > f.amountPkr && amount >= f.amountPkr + rest) {
+      final sure = await confirmDialog(context,
+          title: 'Save ${rs(amount)} on this part?',
+          message: 'The whole payment was ${rs(f.amountPkr + rest)}. '
+              '${rs(rest)} of it is ${partsStandText(widget.others)} already, '
+              'so this part is ${rs(f.amountPkr)}. Saved with ${rs(amount)}, '
+              '${rs(amount - f.amountPkr)} more is booked as received.',
+          confirmLabel: 'Save ${rs(amount)}',
+          cancelLabel: 'Go back',
+          maxWidth: 460);
+      if (!sure || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -257,6 +280,10 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (f != null) ...[
+                    ReadFirst(
+                        partOfPaymentText(widget.receipt, widget.others,
+                            then: ' and is not changed here'),
+                        key: const ValueKey('receipt-edit-part-of')),
                     Text(
                         f.totalPkr == null || f.paidPkr == null
                             ? 'Money on account of '
@@ -275,8 +302,12 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))
                       ],
-                      decoration: const InputDecoration(
-                          labelText: 'Amount received (PKR)'),
+                      decoration: InputDecoration(
+                          labelText: widget.others.isEmpty
+                              ? 'Amount received (PKR)'
+                              : widget.receipt.moneyOnAccount
+                                  ? 'Amount on account (PKR)'
+                                  : 'Amount on this invoice (PKR)'),
                     ),
                     if (f.fixed != null)
                       Padding(

@@ -1134,15 +1134,22 @@ String failureText(Object e, {String? denied}) {
   final raw = e.toString();
   if (raw.contains('permission-denied')) return denied ?? deniedWords;
   if (e is StateError) return e.message;
-  if (e is TimeoutException ||
-      raw.contains('unavailable') ||
-      raw.contains('deadline-exceeded') ||
-      raw.contains('SocketException') ||
-      raw.contains('Failed host lookup')) {
+  if (connectionFailed(e)) {
     return 'The connection failed. Check the connection, then look whether '
         'the change went through before trying again.';
   }
   return raw;
+}
+
+/// Whether there was no answer: what was sent may have landed all the same.
+bool connectionFailed(Object e) {
+  final raw = e.toString();
+  return e is TimeoutException ||
+      e is! StateError &&
+          (raw.contains('unavailable') ||
+              raw.contains('deadline-exceeded') ||
+              raw.contains('SocketException') ||
+              raw.contains('Failed host lookup'));
 }
 
 /// How long a failure stays on the screen: a refusal says what to do next,
@@ -1261,6 +1268,27 @@ class InfoHint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A sentence that has to be read before the rows of a window: what stands
+/// below is not all of it. Nothing at all when [text] is empty.
+class ReadFirst extends StatelessWidget {
+  const ReadFirst(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => text.isEmpty
+      ? const SizedBox.shrink()
+      : Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: AppSpace.smd),
+          padding: const EdgeInsets.all(AppSpace.smd),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Text(text, style: AppType.bodySmall(color: cc.textPrimary)),
+        );
 }
 
 /// Label/value pair used in detail dialogs.
