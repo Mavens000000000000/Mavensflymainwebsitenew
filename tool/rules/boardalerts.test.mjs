@@ -23,7 +23,10 @@
 //   · the same news twice: one key per line and day, so the sweep every
 //     fifteen minutes and the five morning runs refresh one bell item;
 //   · bookings never read: the range is read in pages, all of them, and a
-//     run that stops at the page cap says so in the log.
+//     run that stops at the page cap says so in the log;
+//   · bookings read for nothing: between two reads of the whole range the
+//     transfer sweep reads only what may have changed, and raises exactly
+//     what it raised when it read them all, 96 times a day.
 //
 //   NODE_PATH=$PWD/server/node_modules node tool/rules/boardalerts.test.mjs
 import { test } from 'node:test';
@@ -85,8 +88,9 @@ const keysOf = (alerts) => alerts.map((a) => a.key);
 //
 // Records every query it is asked, and answers the way Firestore does:
 // a range on one field, ordered by that field and then by document id,
-// `startAfter` a document snapshot. The notification collections behave
-// like documents, so the real queueStaffNotification can write to them.
+// `startAfter` a document snapshot; one booking is read by its number. The
+// notification collections behave like documents, so the real
+// queueStaffNotification can write to them.
 function fakeDb(bookings = [], { failWith = null } = {}) {
   const rows = bookings.map((b) => ({ id: String(b.number), d: clone(b) }));
   const store = new Map();
@@ -165,12 +169,23 @@ function fakeDb(bookings = [], { failWith = null } = {}) {
     };
   }
 
+  const bookingRef = (id) => ({ ...docRef('confirmedBookings', id),
+    async get() {
+      queries.push([['doc', id]]);
+      if (failWith) throw failWith;
+      const r = rows.find((x) => x.id === id);
+      return r ? snapOf(r) : { id, exists: false, data: () => undefined };
+    } });
+
   return {
     queries,
     store,
+    /** The bookings themselves, for a rig that changes them in between. */
+    rows,
+    fail(e) { failWith = e; },
     collection(name) {
       const doc = (id) => docRef(name, id === undefined ? `auto-${++auto}` : id);
-      if (name === 'confirmedBookings') return { ...bookingQuery([]), doc };
+      if (name === 'confirmedBookings') return { ...bookingQuery([]), doc: bookingRef };
       return { doc };
     },
     doc(path) {
@@ -795,6 +810,188 @@ test('dormant bookings are read but neither scanned nor alerted', async () => {
     { queue: async (_db, n) => { queued.push(n.key); }, nowMs: NOW });
   assert.equal(r.scanned, 1);
   assert.ok(queued.every((k) => k.includes(NUMBER)));
+});
+
+// A whole day, a run every fifteen minutes, while the desks work. Beside
+// each run stands what a run raised before, when it read its whole range.
+/** What a run raises when it reads every booking in its range. */
+async function readingAll(db, nowMs) {
+  const at = (ms) => new Date(ms).toISOString();
+  const got = await ba.pagedRange(db, 'rig:every booking', at(nowMs - DAY), at(nowMs + 60 * DAY));
+  return got.docs.flatMap((d) => ba.transferNoDriverAlerts({ ...d.data(), number: d.id }, nowMs))
+    .map((a) => JSON.stringify(a)).sort();
+}
+const readsOf = (site) => (meter.report({ limit: 100 }).top.find((s) => s.site === site) || { docs: 0 }).docs;
+
+/** A small deterministic generator. */
+const dice = (seed) => {
+  let x = seed;
+  const rnd = () => { x = (x * 48271) % 2147483647; return x / 2147483647; };
+  return { rnd, any: (list) => list[Math.floor(rnd() * list.length)],
+    upTo: (n) => Math.floor(rnd() * n) };
+};
+const START = Date.parse('2026-12-08T00:07:00.000Z');
+/** A trip [minutes] from the start of the day played, at one of three places. */
+function tripAt({ any, rnd }, id, minutes, o = {}) {
+  const [zone, airport, pickupPoint] = any([['SA', 'JED', 'Jeddah Airport'],
+    ['PK', 'LHE', 'Lahore Airport'], ['AE', 'DXB', 'Dubai Airport']]);
+  const when = START + minutes * MIN; const off = ot.ZONE_OFFSET[zone];
+  return trip('', { id, status: 'confirmed', startAt: new Date(when).toISOString(), fields: {
+    serviceDate: ot.civilDateOf(when, off), pickupTime: rnd() < 0.15 ? '' : ot.clockOf(when, off),
+    airport, pickupPoint, driverName: rnd() < 0.4 ? 'Naveed Sample' : '' }, ...o });
+}
+/** 300 bookings in the range: 60 with trips, a third of them around today. */
+function season(d) {
+  const { any, upTo, rnd } = d; const out = [];
+  for (let i = 0; i < 300; i += 1) {
+    const near = i % 15 === 0; const has = i % 5 === 0;
+    out.push(booking({ number: `MF-BKG-261208-${300000 + i}`, dept: any(['sales', 'umrah', 'transport', '']),
+      stage: rnd() < 0.05 ? 'onHold' : 'confirmed', updatedAt: new Date(START - 5 * DAY).toISOString(),
+      travelEndAt: new Date(START + (near ? upTo(5) : upTo(58)) * DAY + upTo(20) * HOUR).toISOString(),
+      components: has ? [tripAt(d, 'c1', near ? upTo(26 * 60) : (2 + upTo(20)) * 1440),
+        tripAt(d, 'c2', (3 + upTo(20)) * 1440)] : [{ id: 'c1', kind: 'hotel', fields: {} }] }));
+  }
+  // Longer than sixty days, with a trip today: they come into the range
+  // while the day goes on.
+  for (let i = 0; i < 6; i += 1) {
+    out.push(booking({ number: `MF-BKG-261208-${400000 + i}`, updatedAt: new Date(START - 9 * DAY).toISOString(),
+      travelEndAt: new Date(START + 60 * DAY + (2 + i * 3) * HOUR).toISOString(),
+      components: [tripAt(d, 'c1', (3 + i * 3) * 60)] }));
+  }
+  // The travel ends today: they leave the range tomorrow.
+  out.push(booking({ number: 'MF-BKG-261208-500000', updatedAt: new Date(START - 9 * DAY).toISOString(),
+    travelEndAt: new Date(START - 14 * HOUR).toISOString(), components: [tripAt(d, 'c1', 9 * 60)] }));
+  return out;
+}
+/** What the desks do in the quarter of an hour before [nowMs]. */
+function work(db, d, nowMs, n) {
+  const { any, upTo, rnd } = d;
+  const saved = () => new Date(nowMs - upTo(14) * MIN - upTo(4) * MIN).toISOString();
+  const withTrip = db.rows.filter((r) => r.d.components.some((c) => c.kind === 'transport'));
+  const r = any(withTrip); const c = r.d.components.find((x) => x.kind === 'transport');
+  switch (n % 9) {
+    // On the board: nothing moves `updatedAt`.
+    case 0: c.fields.driverName = c.fields.driverName ? '' : 'Bilal Sample'; break;
+    case 1: r.d.ops = { ...r.d.ops, [c.id]: { status: any(['onTheWay', 'pickedUp']), day: c.fields.serviceDate } }; break;
+    case 2: r.d.ops = {}; break;
+    // On the booking.
+    case 3: Object.assign(c, tripAt(d, c.id, (nowMs - START) / MIN + 20 + upTo(300)));
+      r.d.updatedAt = saved(); break;
+    case 4: r.d.stage = any(['cancelled', 'confirmed']); r.d.updatedAt = saved(); break;
+    case 5: {
+      const id = `MF-BKG-261208-${600000 + db.rows.length}-${n}`;
+      db.rows.push({ id, d: booking({ number: id, updatedAt: saved(), travelEndAt: new Date(nowMs + 3 * DAY).toISOString(),
+        components: [tripAt(d, 'c1', (nowMs - START) / MIN + 15 + upTo(180), { fields: { ...tripAt(d, 'x', 0).fields,
+          driverName: '', serviceDate: ot.civilDateOf(nowMs + HOUR, 3), pickupTime: ot.clockOf(nowMs + HOUR, 3),
+          airport: 'JED', pickupPoint: 'Jeddah Airport' } })] }) });
+      break;
+    }
+    case 6: if (rnd() < 0.5) db.rows.splice(db.rows.indexOf(r), 1); break;
+    case 7: r.d.dept = any(['sales', 'umrah']); r.d.updatedAt = saved(); break;
+    default: {
+      // Saved without any end date: outside the range, it was never told of.
+      const id = `MF-BKG-261208-${700000 + db.rows.length}-${n}`;
+      const { travelEndAt: _, ...b } = booking({ number: id, updatedAt: saved(), components: [trip(ot.clockOf(nowMs + HOUR, 3),
+        { fields: { serviceDate: ot.civilDateOf(nowMs + HOUR, 3) } })] });
+      db.rows.push({ id, d: b });
+    }
+  }
+}
+
+test('a whole day, reading only what changed: the same alerts at every run, for a fifth of the reads', async () => {
+  for (const seed of [11, 2026, 90210]) {
+    const d = dice(seed);
+    const db = fakeDb(season(d));
+    let near = 0; let raised = 0; let wide = 0;
+    meter.reset();
+    for (let n = 0; n < 96; n += 1) {
+      const nowMs = START + n * 15 * MIN;
+      if (n) { work(db, d, nowMs, n); work(db, d, nowMs, n * 7 + 3); }
+      const want = await readingAll(db, nowMs);
+      db.queries.length = 0;
+      const got = [];
+      const r = await ba.runTransferNoDriverSweep(db, { nowMs, queue: async (_db, a) => {
+        const { refPath, byEmail, ...alert } = a;
+        assert.equal(byEmail, 'operations boards');
+        assert.ok(alert.key.includes(refPath.split('/')[1]));
+        got.push(JSON.stringify(alert));
+      } });
+      assert.deepEqual(got.sort(), want, `seed ${seed}, run ${n}`);
+      assert.deepEqual([r.raised, r.dropped, r.full], [want.length, 0, false]);
+      raised += want.length;
+      near += db.queries.filter((q) => q[0][0] === 'doc').length;
+      if (db.queries[0][0][1] === 'travelEndAt') wide += 1;
+    }
+    const before = readsOf('rig:every booking'); const now = readsOf('cron:transfer-no-driver');
+    assert.ok(raised > 100, `the day raises something at most runs: ${raised}`);
+    assert.equal(wide, 8, 'the whole range eight times a day');
+    assert.ok(before > 96 * 300, `${before} reads when every run reads all`);
+    // Eight times the range, then at each run in between two questions, the
+    // bookings saved since, and one read for each booking with a trip around
+    // now: some 38 on this busy day.
+    assert.ok(now < before / 4, `${now} reads now, ${near} of them single bookings`);
+    assert.ok(near / 88 < 45 && now - near < before * (8 / 96) + 88 * 5,
+      `${now - near} reads beside them`);
+  }
+});
+
+test('the runs between ask for what was saved and what came into the range, and nothing else', async () => {
+  const far = booking({ number: 'MF-BKG-261208-700001', components: [trip('10:00', { fields: { serviceDate: '2026-12-20' } })] });
+  const db = fakeDb([booking(), far, booking({ number: 'MF-BKG-261208-700002', components: [] })]);
+  const run = (nowMs) => ba.runTransferNoDriverSweep(db, { queue: async () => {}, nowMs });
+  const at = (ms) => new Date(ms).toISOString();
+  await run(NOW);
+  db.queries.length = 0;
+  await run(NOW + 15 * MIN);
+  assert.deepEqual(db.queries, [
+    [['where', 'updatedAt', '>', at(NOW - 5 * MIN)], ['limit', 200]],
+    [['where', 'travelEndAt', '>=', at(NOW + 60 * DAY)], ['where', 'travelEndAt', '<=', at(NOW + 60 * DAY + 15 * MIN)],
+      ['orderBy', 'travelEndAt', 'asc'], ['limit', 400]],
+    [['doc', NUMBER]]], 'one booking has a trip today');
+  db.queries.length = 0;
+  await run(NOW + 3 * HOUR);
+  assert.deepEqual(db.queries.map((q) => q[0]), [['where', 'travelEndAt', '>=', at(NOW + 2 * HOUR - 23 * HOUR)]],
+    'three hours later the whole range again');
+});
+
+test('two hundred bookings saved at once: the whole range is read, and nothing is missed', async () => {
+  const db = fakeDb([booking()]);
+  const got = [];
+  const run = (nowMs) => ba.runTransferNoDriverSweep(db, { nowMs, queue: async (_db, a) => { got.push(a.key); } });
+  await run(NOW);
+  for (let i = 0; i < 230; i += 1) {
+    const id = `MF-BKG-261208-${800000 + i}`;
+    db.rows.push({ id, d: booking({ number: id, dept: 'transport', updatedAt: new Date(NOW + 5 * MIN).toISOString(),
+      components: [trip(saudiClock(100))] }) });
+  }
+  got.length = 0; db.queries.length = 0;
+  await run(NOW + 15 * MIN);
+  assert.equal(got.length, 232, 'every one of them, and the one before');
+  assert.equal(db.queries.at(-1)[0][1], 'travelEndAt');
+});
+
+test('a run that fails forgets nothing: the next one looks back over both', async () => {
+  const db = fakeDb([booking({ components: [] })]);
+  const got = [];
+  const run = (nowMs) => ba.runTransferNoDriverSweep(db, { nowMs, queue: async (_db, a) => { got.push(a.key); } });
+  await run(NOW);
+  db.rows.push({ id: 'MF-BKG-261208-900001', d: booking({ number: 'MF-BKG-261208-900001', dept: 'transport',
+    updatedAt: new Date(NOW + 2 * MIN).toISOString(), components: [trip(saudiClock(110))] }) });
+  db.fail(new Error('UNAVAILABLE'));
+  assert.deepEqual(await run(NOW + 15 * MIN), { error: 'Error: UNAVAILABLE' });
+  db.fail(null);
+  await run(NOW + 30 * MIN);
+  assert.deepEqual(got, ['trfnodriver_MF-BKG-261208-900001_c2_2026-12-08'],
+    'saved before the run that failed, raised by the one after it');
+});
+
+test('a range too large for one read is said at every run that works from it', async () => {
+  const bookings = Array.from({ length: 4100 }, (_, i) => ({ number: `MF-BKG-261208-${200000 + i}`, stage: 'confirmed',
+    travelEndAt: new Date(NOW + (i % 97) * HOUR).toISOString(), components: [] }));
+  const db = fakeDb(bookings);
+  const run = (nowMs) => ba.runTransferNoDriverSweep(db, { nowMs, queue: async () => {} });
+  assert.equal((await run(NOW)).full, true);
+  assert.equal((await run(NOW + 15 * MIN)).full, true, 'some bookings are still not looked at');
 });
 
 test('the stay sweep reads from the day before yesterday', async () => {

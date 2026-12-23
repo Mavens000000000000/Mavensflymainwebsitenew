@@ -926,6 +926,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       return { ok: false, status: 403,
         error: "email not verified — sign in with Google" };
     }
+    req.staffEmail = email; // who saved, for a booking's history
     if (SUPER_ADMINS.includes(email)) return { ok: true, email };
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
@@ -1522,7 +1523,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const out = await require("../functions/invoice-booking.js")
-        .syncInvoiceTravel(db, id);
+        .syncInvoiceTravel(db, id, new Date(), gate.email);
       res.status(out.ok ? 200 : 400).json(out);
     } catch (e) {
       next(e);
@@ -1550,7 +1551,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         try {
           // eslint-disable-next-line global-require
           const made = await require("../functions/invoice-booking.js")
-            .ensureInvoiceBooking(db, (req.body || {}).id);
+            .ensureInvoiceBooking(db, (req.body || {}).id, new Date(), gate.email);
           out.body = { ...out.body, booking: made.number || "" };
         } catch (e) {
           console.error("invoice booking failed", String(e).slice(0, 300));
@@ -3252,6 +3253,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   // Service Costing clean-up, the CEO's only (server/costing-cleanup.js).
   // eslint-disable-next-line global-require
   require("./costing-cleanup.js").mountCostingCleanup(app, {
+    express, db, log, requireStaffAny, SUPER_ADMINS });
+  // Hotel check-ins: an invoice's hotel stays on its booking, and the
+  // CEO's one-time repair of older ones (server/hotel-checkins.js).
+  // eslint-disable-next-line global-require
+  require("./hotel-checkins.js").mountHotelCheckins(app, {
     express, db, log, requireStaffAny, SUPER_ADMINS });
   // Management reports: filtered on the server, saved views, and the
   // scheduled email of a view (server/reports.js).
@@ -6846,7 +6852,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
               if (o.status === 200) {
                 try {
                   await require("../functions/invoice-booking.js")
-                    .ensureInvoiceBooking(db, id);
+                    .ensureInvoiceBooking(db, id, new Date(), gate.email);
                 } catch (e) {
                   console.error("invoice booking failed",
                     String(e).slice(0, 300));

@@ -20,7 +20,13 @@
 //    a rescheduled stay (C14), a stay no longer on the board, a refused
 //    press, the main button's `Saving…`, and a press that still says
 //    how it went after its dialog was closed (it runs with the board,
-//    Y33).
+//    Y33);
+//  - a stay that comes from an invoice (D17): every fact in its order,
+//    the invoice's payment in one word for a login that may see invoices
+//    and no request for one that may not, why the machine left it
+//    standing or cancelled it, the board's presses and the booking's
+//    changes as one history, what is read when it opens, and a stay of
+//    the List's older dates.
 //
 // The type is the real Inter (test/flutter_test_config.dart loads the
 // bundled faces before any test runs), so a width measured here is the
@@ -49,6 +55,8 @@ import 'package:mavensfly/features/admin/ops/ops_time.dart';
 import 'package:mavensfly/features/admin/ops/ops_ui.dart';
 import 'package:mavensfly/features/admin/ops/ops_writer.dart';
 import 'package:mavensfly/features/admin/ops/stay_logic.dart';
+import 'package:mavensfly/features/admin/ops/stay_reads.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 
 import 'support/fake_ops_writer.dart';
 import 'support/ops_sample_days.dart';
@@ -505,7 +513,7 @@ void main() {
             'Add a note',
             'Open booking',
             'Close',
-            'No changes from the board yet.',
+            'No changes yet.',
           ]) {
             expect(_cut(s), isFalse, reason: '"$s" at W $w');
           }
@@ -1229,6 +1237,632 @@ void main() {
     expect(staySpokenDay(const OpsDay(2026, 12, 7)), 'Monday 7 December');
     expect(stayLongDay(const OpsDay(2026, 12, 8)), 'Tuesday, 8 December');
     expect(stayDateWithYear(const OpsDay(2026, 12, 30)), 'Wed 30 Dec 2026');
+  });
+
+  // ── A stay that comes from an invoice (D17) ──────────────────────
+
+  group('a stay from an invoice', () {
+    const seesInvoices = StaffMember(
+      email: 'hotels.desk@example.test',
+      name: 'Mariam Iqbal',
+      department: Department.hotels,
+      perms: {
+        'bookings.view': true,
+        'bookings.update': true,
+        'invoices.view': true,
+      },
+      permsConfigured: true,
+    );
+
+    /// The window of the first stay of [b], alone on a page, on Sunday 10
+    /// January 2027. Answers what it asked for: the histories and the
+    /// invoices.
+    Future<({List<String> timeline, List<String> invoice})> window(
+      WidgetTester t,
+      ConfirmedBooking b, {
+      double w = 1144,
+      double height = 3000,
+      bool dark = false,
+      StaffMember me = seesInvoices,
+      Future<List<Map<String, dynamic>>> Function()? timeline,
+      Future<Map<String, dynamic>?> Function()? invoice,
+      String? rangeKey,
+      Map<String, List<ConfirmedBooking>>? ranges,
+    }) async {
+      final asked = (timeline: <String>[], invoice: <String>[]);
+      final pane = _pane(w);
+      _window(t, pane, height);
+      if (dark) _night();
+      await t.pumpWidget(ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          staffSelfProvider.overrideWith((ref) => Stream.value(me)),
+          staffListProvider.overrideWith((ref) => Stream.value(sampleStaff())),
+          confirmedBookingsProvider
+              .overrideWith((ref) => Stream.value(const [])),
+          opsRangeBookingsProvider.overrideWith((ref, key) => Stream.value(
+              OpsRangeResult(
+                  ranges == null ? [b] : ranges[key] ?? const []))),
+          opsClockProvider.overrideWithValue(() => kInvoiceNow),
+          stayReaderProvider.overrideWithValue((
+            timeline: (number, lineId) {
+              asked.timeline.add('$number#$lineId');
+              return timeline == null ? Future.value(const []) : timeline();
+            },
+            invoice: (doc) {
+              asked.invoice.add(doc);
+              return invoice == null
+                  ? Future.value(const {'status': 'unpaid', 'total': 300000})
+                  : invoice();
+            },
+          )),
+        ],
+        child: _app(Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showStayDialog(
+                context, '${b.number}#${b.components.first.id}',
+                rangeKey: rangeKey),
+            child: const Text('Open the stay'),
+          ),
+        )),
+      ));
+      await _settle(t);
+      await t.tap(find.text('Open the stay'));
+      await _settle(t);
+      expect(find.byType(StayDialog), findsOneWidget);
+      return asked;
+    }
+
+    /// The facts on screen, `label: value`, from the top.
+    List<String> facts() => [
+          for (final e in _inDialog(find.byWidgetPredicate(
+              (w) => w is DetailRow || w is OpsDetailRow)).evaluate())
+            if (e.widget case DetailRow(:final label, :final value)
+                when value.trim().isNotEmpty)
+              '$label: $value'
+            else if (e.widget case OpsDetailRow(:final label, :final value)
+                when value.trim().isNotEmpty)
+              '$label: $value',
+        ];
+
+    String? fact(String label) => facts()
+        .where((f) => f.startsWith('$label: '))
+        .map((f) => f.substring(label.length + 2))
+        .firstOrNull;
+
+    testWidgets('every fact, in its order', (t) async {
+      await window(
+        t,
+        invoiceBooking('MF-BKG-270104-100033',
+            customer: 'Second Sample Travel and Tours',
+            names: 'Adeel Sample · ZZ0000001 · Male\nSana Sample, ZZ0000002\n'
+                'Omar Sample ZZ0000003',
+            country: 'Saudi Arabia',
+            checkIn: '2027-01-10',
+            checkOut: '2027-01-15',
+            supplier: 'Sample Supplier',
+            notes: 'Created from invoice MF-INV-270104-100033.\nLate arrival '
+                'by bus.',
+            fields: {'specialRequests': 'Two rooms side by side.'},
+            ops: checkedInOps(
+                '2027-01-10', DateTime.utc(2027, 1, 10, 8, 40))),
+        invoice: () async => {'status': 'partial', 'total': 300000},
+      );
+      expect(facts(), [
+        'Hotel: Sample Towers, Makkah, Saudi Arabia',
+        'Check-in: Sun 10 Jan 2027',
+        'Check-out: Fri 15 Jan 2027',
+        'Nights: 5',
+        'Room: Quad × 2',
+        'Guests: 4 adults, 1 child',
+        // Names only: a passport number typed beside one is not shown.
+        'Guest names: Adeel Sample, Sana Sample, Omar Sample',
+        'Meal plan: Breakfast',
+        'Confirmation no.: HCN-7781',
+        'Supplier: Sample Supplier',
+        'Agent: Second Sample Travel and Tours',
+        'Contact: +92 300 0000000 · desk.sample@example.test',
+        'Booking: MF-BKG-270104-100033 · Confirmed',
+        'Invoice: MF-INV-270104-100033',
+        'Payment: Part paid',
+        'Special requests: Two rooms side by side.',
+        // Without the line the server starts them with.
+        'Notes: Late arrival by bus.',
+        'Checked in: Sun 10 Jan, 13:40 by Sana K.',
+      ]);
+      expect(find.textContaining('ZZ0000'), findsNothing);
+      expect(find.textContaining('300000'), findsNothing);
+      expect(find.textContaining('300,000'), findsNothing);
+    });
+
+    /// How much of the fact [words] stands on its first line.
+    String firstLine(WidgetTester t, String words) {
+      final e = t.allRenderObjects
+          .whereType<RenderEditable>()
+          .singleWhere((r) => r.text!.toPlainText() == words);
+      final line = e.getLineAtOffset(const TextPosition(offset: 0));
+      return words.substring(line.start, line.end).trim();
+    }
+
+    // W 358 and 328: a phone 390 and one 360 px wide.
+    for (final w in [358.0, 328.0]) {
+      testWidgets('on a phone ${_pane(w).toInt()} wide no number and no day '
+          'is broken in two', (t) async {
+        await window(
+            t,
+            invoiceBooking('MF-BKG-270104-100033',
+                checkIn: '2027-01-10', checkOut: '2027-01-20'),
+            w: w,
+            height: 844);
+        expect(firstLine(t, 'MF-INV-270104-100033'), 'MF-INV-270104-100033');
+        expect(firstLine(t, 'MF-BKG-270104-100033 · Confirmed'),
+            startsWith('MF-BKG-270104-100033'));
+        expect(firstLine(t, 'Wed 20 Jan 2027'), 'Wed 20 Jan 2027');
+        expect(firstLine(t, '4 adults, 1 child'), '4 adults, 1 child');
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a customer\'s stay, and one the desk made that has no invoice '
+        'yet', (t) async {
+      await window(
+          t,
+          invoiceBooking('MF-BKG-270103-100022',
+              customer: 'Bilal Sample',
+              agent: false,
+              names: '',
+              email: '',
+              checkIn: '2027-01-10',
+              checkOut: '2027-01-13',
+              ref: ''));
+      expect(fact('Customer'), 'Bilal Sample');
+      expect(fact('Agent'), isNull);
+      expect(fact('Contact'), '+92 300 0000000');
+      expect(fact('Confirmation no.'), 'None yet');
+      expect(fact('Guest names'), isNull);
+      expect(fact('Notes'), isNull);
+      expect(fact('Payment'), 'Unpaid');
+
+      await t.pumpWidget(const SizedBox.shrink());
+      final asked = await window(
+          t,
+          _booking(
+              'MF-BKG-270107-100143',
+              'Fahad Sample',
+              _line(checkIn: '2027-01-16', checkOut: '2027-01-18')));
+      expect(fact('Invoice'), 'No invoice yet');
+      expect(fact('Payment'), isNull);
+      expect(asked.invoice, isEmpty);
+    });
+
+    testWidgets('a hotel booked in the Booking CRM: every fact its form '
+        'holds, as the console stores it', (t) async {
+      final typed = _booking(
+          'MF-BKG-270107-100154',
+          'Omar Sample',
+          const BookingComponent(
+            id: 'c1',
+            kind: 'hotel',
+            status: ComponentStatus.confirmed,
+            supplierName: 'Sample Supplier',
+            supplierRef: 'HCN-1541',
+          ).copyWith(
+            startAt: const OpsDay(2027, 1, 16).startUtc(5),
+            endAt: const OpsDay(2027, 1, 17).startUtc(5),
+            fields: {
+              'hotelName': 'Sample Garden',
+              'city': 'Madinah',
+              'country': 'Saudi Arabia',
+              'roomType': 'Double',
+              'rooms': 1,
+              'adults': 1,
+              'children': 2,
+              'mealPlan': 'Half board',
+              'specialRequests': 'A cot in the room.',
+            },
+          ));
+      // The guests are the travellers of the booking, each with a
+      // passport the board never shows.
+      final stored = ConfirmedBooking.fromMap(typed.number, {
+        ...typed.toMap(),
+        'email': 'omar.sample@example.test',
+        'notes': 'Pays on arrival.',
+        'pilgrims': [
+          {'name': 'Rida Sample', 'passportNumber': 'ZZ0000001'},
+          {'name': 'Saad Sample', 'passportNumber': 'ZZ0000002'},
+        ],
+      });
+      final asked = await window(t, stored);
+      expect(facts(), [
+        'Hotel: Sample Garden, Madinah, Saudi Arabia',
+        'Check-in: Sat 16 Jan 2027',
+        'Check-out: Sun 17 Jan 2027',
+        'Nights: 1',
+        'Room: Double × 1',
+        'Guests: 1 adult, 2 children',
+        'Guest names: Rida Sample, Saad Sample',
+        'Meal plan: Half board',
+        'Confirmation no.: HCN-1541',
+        'Supplier: Sample Supplier',
+        'Customer: Omar Sample',
+        'Contact: +92 300 0000000 · omar.sample@example.test',
+        'Booking: MF-BKG-270107-100154 · Confirmed',
+        'Invoice: No invoice yet',
+        'Special requests: A cot in the room.',
+        'Notes: Pays on arrival.',
+      ]);
+      expect(find.textContaining('ZZ0000'), findsNothing);
+      expect(asked.invoice, isEmpty);
+    });
+
+    group('the payment of its invoice', () {
+      final stay = invoiceBooking('MF-BKG-270102-100011',
+          checkIn: '2027-01-10', checkOut: '2027-01-15');
+      for (final (status, words) in [
+        ('unpaid', 'Unpaid'),
+        ('partial', 'Part paid'),
+        ('paid', 'Paid'),
+        ('cancelled', 'Invoice cancelled'),
+        ('something new', null),
+      ]) {
+        testWidgets('$status: ${words ?? 'no row'}', (t) async {
+          final asked = await window(t, stay,
+              invoice: () async => {'status': status});
+          expect(fact('Payment'), words);
+          expect(asked.invoice, ['doc-MF-INV-270102-100011']);
+        });
+      }
+
+      testWidgets('a login that may not see invoices: no row, and nothing is '
+          'asked', (t) async {
+        final asked = await window(t, stay, me: hotelsDesk);
+        expect(fact('Payment'), isNull);
+        expect(fact('Invoice'), 'MF-INV-270102-100011');
+        expect(asked.invoice, isEmpty);
+      });
+
+      testWidgets('it could not be read: the row says so and the stay is '
+          'whole', (t) async {
+        await window(t, stay,
+            invoice: () => Future.error(StateError('offline')));
+        expect(fact('Payment'), 'Could not be loaded');
+        expect(fact('Hotel'), 'Sample Towers, Makkah');
+      });
+
+      for (final gone in ['removed', 'moved']) {
+        testWidgets('the invoice no longer has the stay ($gone): what was '
+            'paid there is not for it', (t) async {
+          final asked = await window(
+              t,
+              invoiceBooking('MF-BKG-270104-100044',
+                  checkIn: '2027-01-06',
+                  checkOut: '2027-01-12',
+                  kept: {'gone': gone, 'kept': 'desk'}));
+          expect(fact('Payment'), isNull);
+          expect(asked.invoice, isEmpty);
+        });
+      }
+    });
+
+    group('why it stands, or not', () {
+      ConfirmedBooking stay(Map<String, dynamic> kept,
+              {ComponentStatus status = ComponentStatus.confirmed}) =>
+          invoiceBooking('MF-BKG-270104-100044',
+              checkIn: '2027-01-12',
+              checkOut: '2027-01-16',
+              status: status,
+              kept: kept);
+      const desk = 'Staff made this stay or have worked on it, so it was not '
+          'changed by itself. Cancel or correct it on the booking.';
+      const bill = 'A supplier\'s bill for this stay still stands, so it was '
+          'not cancelled by itself. Cancel it on the booking when the '
+          'supplier has agreed.';
+      const gone = 'Cancelled by itself, because the invoice no longer has '
+          'this stay. If the invoice gets it back, the stay comes back too.';
+      const twin = 'Cancelled by itself, because it was a second record of '
+          'the same stay.';
+      const moved = 'Cancelled by itself, because this sale is now on '
+          'another booking. Work on that booking.';
+      for (final (name, booking, flag, sentence) in [
+        (
+          'taken off, the desk worked on it',
+          stay({'gone': 'removed', 'kept': 'desk'}),
+          'Taken off invoice MF-INV-270104-100044',
+          desk
+        ),
+        (
+          'the invoice says something else',
+          stay({
+            'kept': 'desk',
+            'says': {'checkOut': '2027-01-17'},
+          }),
+          'Invoice MF-INV-270104-100044 now says: check-out 17 Jan 2027',
+          desk
+        ),
+        (
+          'cancelled, a supplier\'s bill stands',
+          stay({'gone': 'cancelled', 'kept': 'bill'}),
+          'Invoice MF-INV-270104-100044 was cancelled',
+          bill
+        ),
+        (
+          'cancelled by the server',
+          stay({'gone': 'deleted', 'by': 'sync'},
+              status: ComponentStatus.cancelled),
+          null,
+          gone
+        ),
+        (
+          'a second record of a stay',
+          stay({'twin': 'c9', 'by': 'sync'},
+              status: ComponentStatus.cancelled),
+          null,
+          twin
+        ),
+        (
+          'the sale moved to another booking: no promise that it comes back',
+          stay({'gone': 'moved', 'by': 'sync', 'prev': 'draft'},
+              status: ComponentStatus.cancelled),
+          null,
+          moved
+        ),
+        ('nothing the matter', stay(const {}), null, null),
+      ]) {
+        testWidgets(name, (t) async {
+          await window(t, booking);
+          expect(find.byType(StayMismatchFlag),
+              flag == null ? findsNothing : findsOneWidget);
+          if (flag != null) expect(find.text(flag), findsOneWidget);
+          for (final s in [desk, bill, gone, twin, moved]) {
+            expect(find.text(s), s == sentence ? findsOneWidget : findsNothing,
+                reason: s);
+          }
+          expect(find.text('Cancelled on the booking. Change it there.'),
+              findsNothing);
+          // Whatever the machine did, the desk can go to the booking.
+          expect(_inDialog(find.text('Open booking')), findsOneWidget);
+        });
+      }
+    });
+
+    group('its history', () {
+      final stay = invoiceBooking('MF-BKG-270104-100033',
+          names: 'Adeel Sample',
+          checkIn: '2027-01-10',
+          checkOut: '2027-01-17',
+          ops: checkedInOps('2027-01-10', DateTime.utc(2027, 1, 10, 8, 40)));
+      final entries = <Map<String, dynamic>>[
+        {
+          'what': 'Hotel stay changed from invoice MF-INV-270104-100033',
+          'detail': 'Two stays changed',
+          'by': opsEditor.email,
+          'at': '2027-01-07T06:05:00.000Z',
+          'componentIds': ['inv1', 'inv2'],
+          'changes': [
+            {
+              'componentId': 'inv1',
+              'field': 'checkOut',
+              'from': '2027-01-15',
+              'to': '2027-01-17',
+            },
+            {
+              'componentId': 'inv2',
+              'field': 'rooms',
+              'from': '1',
+              'to': '4',
+            },
+            {
+              'componentId': 'inv1',
+              'field': 'travellers',
+              'from': 'Adeel Sample · ZZ0000001',
+              'to': 'Adeel Sample\nSana Sample',
+            },
+          ],
+        },
+        {
+          'what': 'Invoice MF-INV-270104-100033 says something else',
+          'detail': 'Rooms 3',
+          'by': 'automatic check',
+          'at': '2027-01-10T08:55:00.000Z',
+          'componentIds': ['inv1'],
+        },
+        {
+          'what': 'Booking created',
+          'detail': '',
+          'by': opsEditor.email,
+          'at': '2027-01-04T07:12:00.000Z',
+          'componentIds': ['inv1'],
+        },
+        // A login no staff record has any more: its address's first part.
+        {
+          'what': 'Updated Hotel',
+          'detail': 'HCN-1',
+          'by': 'former.staff@example.test',
+          'at': '2027-01-05T07:00:00.000Z',
+          'componentIds': ['inv1'],
+        },
+      ];
+
+      /// The lines under HISTORY, from the top.
+      List<String> lines(WidgetTester t) {
+        final heading = t.getRect(find.text('HISTORY')).bottom;
+        final found = [
+          for (final e in _inDialog(find.byType(Text)).evaluate())
+            if ((e.widget as Text).data case final String words)
+              (words: words, top: t.getRect(find.byWidget(e.widget)).top),
+        ]
+            .where((l) =>
+                l.top >= heading &&
+                !['Open booking', 'Close', 'Mark checked out']
+                    .contains(l.words))
+            .toList()
+          ..sort((a, b) => a.top.compareTo(b.top));
+        return [for (final l in found) l.words];
+      }
+
+      testWidgets('the board\'s presses and the booking\'s changes, newest '
+          'first, each once, and only what changed on this stay', (t) async {
+        final asked =
+            await window(t, stay, timeline: () async => entries);
+        // Who: the staff record's name, as the board's own presses say it;
+        // an address no record has keeps its first part.
+        expect(lines(t), [
+          '13:55 · Invoice MF-INV-270104-100033 says something else · '
+              'automatic check',
+          'Rooms 3',
+          '13:40 · Marked checked in · Sana K.',
+          '7 Jan, 11:05 · Hotel stay changed from invoice '
+              'MF-INV-270104-100033 · Sana K.',
+          'Check-out 15 Jan 2027 › 17 Jan 2027',
+          'Guest names Adeel Sample › Adeel Sample, Sana Sample',
+          '5 Jan, 12:00 · Updated Hotel · former.staff',
+          'HCN-1',
+          '4 Jan, 12:12 · Booking created · Sana K.',
+        ]);
+        expect(asked.timeline, ['MF-BKG-270104-100033#inv1']);
+        // One read each, however long the window stays open.
+        for (var i = 0; i < 3; i++) {
+          await t.pump(const Duration(seconds: 30));
+        }
+        expect(asked.timeline, hasLength(1));
+        expect(asked.invoice, hasLength(1));
+      });
+
+      testWidgets('it could not be read: it says so, and the presses still '
+          'show', (t) async {
+        await window(t, stay,
+            timeline: () => Future.error(StateError('offline')));
+        expect(lines(t), [
+          'The changes made on the booking could not be loaded.',
+          '13:40 · Marked checked in · Sana K.',
+        ]);
+      });
+
+      testWidgets('nothing yet, and while it loads', (t) async {
+        final gate = Completer<List<Map<String, dynamic>>>();
+        await window(
+            t,
+            invoiceBooking('MF-BKG-270102-100011',
+                checkIn: '2027-01-12', checkOut: '2027-01-15'),
+            timeline: () => gate.future);
+        expect(find.text('Loading…'), findsOneWidget);
+        gate.complete(const []);
+        await _settle(t);
+        expect(find.text('Loading…'), findsNothing);
+        expect(find.text('No changes yet.'), findsOneWidget);
+      });
+    });
+
+    testWidgets('the history is read once more after Open booking: what was '
+        'changed there belongs in it', (t) async {
+      final entries = <Map<String, dynamic>>[];
+      final asked = await window(
+          t,
+          invoiceBooking('MF-BKG-270102-100011',
+              checkIn: '2027-01-12', checkOut: '2027-01-15'),
+          height: 900,
+          timeline: () async => [...entries]);
+      expect(find.text('No changes yet.'), findsOneWidget);
+      await t.tap(_inDialog(find.text('Open booking')));
+      await _settle(t);
+      expect(asked.timeline, hasLength(1));
+      entries.add({
+        'what': 'Updated Hotel',
+        'by': 'omar.farooq@example.test',
+        'at': '2027-01-10T09:09:00.000Z',
+        'changes': [
+          {
+            'componentId': 'inv1',
+            'field': 'mealPlan',
+            'from': 'Breakfast',
+            'to': 'Half board',
+          },
+        ],
+      });
+      Navigator.of(t.element(find.byType(Dialog).last)).pop();
+      await _settle(t);
+      expect(asked.timeline, hasLength(2));
+      expect(find.text('14:09 · Updated Hotel · omar.farooq'),
+          findsOneWidget);
+      expect(find.text('Meal plan Breakfast › Half board'), findsOneWidget);
+    });
+
+    testWidgets('a stay of the List\'s older dates opens from their own range, '
+        'not from the board\'s', (t) async {
+      final old = invoiceBooking('MF-BKG-261101-200010',
+          names: 'Old Sample', checkIn: '2026-11-10', checkOut: '2026-11-14');
+      const key = '2026-10-17|2027-01-29';
+      await window(t, old, rangeKey: key, ranges: {
+        key: [old],
+      });
+      expect(_inDialog(find.text('Old Sample')), findsWidgets);
+      expect(find.text('This stay is no longer on the board.'), findsNothing);
+
+      // Without that range the board does not have it.
+      await t.pumpWidget(const SizedBox.shrink());
+      await window(t, old, ranges: {
+        key: [old],
+      });
+      expect(find.text('This stay is no longer on the board.'),
+          findsOneWidget);
+    });
+
+    for (final (w, dark) in [
+      for (final w in [1144.0, 984.0, 607.0, 358.0, 328.0])
+        for (final dark in [false, true]) (w, dark),
+    ]) {
+      testWidgets('W $w${dark ? ' at night' : ''}: long names and a long '
+          'history, nothing cut, nothing sideways', (t) async {
+        final b = sampleInvoiceDay()
+            .firstWhere((b) => b.number == 'MF-BKG-270104-100033');
+        await window(t, b,
+            w: w,
+            dark: dark,
+            height: w < 608 ? 844 : 900,
+            timeline: () async => [
+                  for (var i = 0; i < 12; i++)
+                    {
+                      'what': 'Hotel stay changed from invoice '
+                          'MF-INV-270104-100033',
+                      'by': 'muhammad.abdullah.khan.sample@example.test',
+                      'at': '2027-01-0${1 + i % 9}T0${i % 10}:05:00.000Z',
+                      'changes': [
+                        {
+                          'componentId': 'inv1',
+                          'field': 'hotelName',
+                          'from': 'Sample Towers',
+                          'to': 'Sample Clock Tower Residences and '
+                              'Conference Centre',
+                        },
+                      ],
+                    },
+                ]);
+        expect(t.takeException(), isNull);
+        _expectNothingCutInDialogs(t, 'W $w');
+        final page = t.getRect(find.byType(Dialog));
+        for (final e in find
+            .descendant(
+                of: find.byType(Dialog), matching: find.byType(RichText))
+            .evaluate()) {
+          final r = t.getRect(find.byElementPredicate((x) => identical(x, e)));
+          expect(r.left, greaterThanOrEqualTo(page.left));
+          expect(r.right, lessThanOrEqualTo(page.right + .1));
+        }
+        // The last line of the history can be reached.
+        await t.ensureVisible(
+            find.textContaining('muhammad.abdullah.khan.sample').last);
+        await t.pump();
+        expect(t.takeException(), isNull);
+        // Presses a finger high.
+        for (final label in ['Close', 'Mark checked out', 'Open booking']) {
+          final button = find.ancestor(
+              of: _inDialog(find.text(label)),
+              matching: find.byWidgetPredicate((x) => x is ButtonStyleButton));
+          expect(t.getSize(button.first).height, greaterThanOrEqualTo(44),
+              reason: label);
+        }
+      });
+    }
   });
 }
 

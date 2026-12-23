@@ -776,6 +776,7 @@ class ConfirmedBooking {
     this.nextDeadlineAt,
     this.vouchers = const {},
     this.ops = const {},
+    this.invoiceStays = const {},
     this.docPasses = const {},
     this.statusPasses = const {},
     this.umrahVoucher = const {},
@@ -900,6 +901,12 @@ class ConfirmedBooking {
   /// be erased or reverted by any console save — this build's, an older
   /// build's, or a service editor opened an hour ago.
   final Map<String, dynamic> ops;
+
+  /// What each hotel stay of an invoice looked like when the server last
+  /// put it on this booking, keyed by component id (`header` holds the
+  /// party's details). Like [vouchers]: read here, written only by the
+  /// server (functions/invoice-stays.js), and NEVER by [toMap].
+  final Map<String, dynamic> invoiceStays;
 
   /// Required documents the CEO or Admin Manager passed without a
   /// file (`<componentId>|<slot>` -> who, when, why). Like [ops]: read
@@ -1148,6 +1155,9 @@ class ConfirmedBooking {
         ops: m['ops'] is Map
             ? Map<String, dynamic>.from(m['ops'] as Map)
             : const {},
+        invoiceStays: m['invoiceStays'] is Map
+            ? Map<String, dynamic>.from(m['invoiceStays'] as Map)
+            : const {},
         umrahVoucher: m['umrahVoucher'] is Map
             ? {
                 for (final e in (m['umrahVoucher'] as Map).entries)
@@ -1196,9 +1206,23 @@ class ConfirmedBooking {
       for (final c in live)
         if (bookingSpecFor(c.kind).travelDefining) c,
     ];
+    // A booking whose travel was cancelled, not removed, keeps the dates
+    // it had (D17): the server's rollUpDates writes no date then, and
+    // Hotel check-ins finds a cancelled stay through its booking's
+    // `travelEndAt`, so a save from here (a note, a task) must not take
+    // it off the board. Live travel decides the dates; none live and
+    // none cancelled: no dates, as before.
+    final cancelledTravel = travel.isEmpty &&
+        components.any((c) =>
+            c.status == ComponentStatus.cancelled &&
+            bookingSpecFor(c.kind).travelDefining);
     return copyWith(
-      travelStartAt: min(travel.map((c) => c.startAt)),
-      travelEndAt: max(travel.map((c) => c.endAt ?? c.startAt)),
+      travelStartAt: cancelledTravel
+          ? travelStartAt
+          : min(travel.map((c) => c.startAt)),
+      travelEndAt: cancelledTravel
+          ? travelEndAt
+          : max(travel.map((c) => c.endAt ?? c.startAt)),
       // A PAST deadline is spent — the ticketing limit that expired
       // cannot be met, and the tier already reports the loss. An
       // overdue TASK can still be done today, so it stays in the
@@ -1285,6 +1309,8 @@ class ConfirmedBooking {
         vouchers: vouchers,
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
+        // And only the server writes this one.
+        invoiceStays: invoiceStays,
         docPasses: docPasses,
         statusPasses: statusPasses,
         umrahVoucher: umrahVoucher,

@@ -305,6 +305,83 @@ void main() {
     }
   });
 
+  group('What the server keeps beside a stay an invoice lists (D17)', () {
+    const kept = {
+      'header': {'customerName': 'Sample Agency'},
+      'inv1': {'invoice': 'MF-INV-270101-1001', 'by': 'sync'},
+    };
+    ConfirmedBooking stored(Object? raw) => ConfirmedBooking.fromMap('B1', {
+          'number': 'B1',
+          'customerName': 'Sample Agency',
+          'invoiceStays': ?raw,
+        });
+
+    test('it is read, and carried by every copy and derivation', () {
+      final b = stored(kept);
+      expect(b.invoiceStays, kept);
+      expect(b.copyWith(notes: 'Late arrival').invoiceStays, kept);
+      expect(rederiveBooking(b, now: _now).invoiceStays, kept);
+      expect(
+          (withStage(b, BookingStage.travelling) as FreshNext)
+              .next
+              .invoiceStays,
+          kept);
+    });
+
+    test('no save of the console ever writes it', () {
+      final b = stored(kept);
+      expect(b.toMap().containsKey('invoiceStays'), isFalse);
+      expect(rederiveBooking(b, now: _now).toMap().containsKey('invoiceStays'),
+          isFalse);
+    });
+
+    test('a booking without it, or with something else in its place, still '
+        'opens', () {
+      for (final odd in [null, 'MF-INV-1', 7, const ['inv1'], true]) {
+        final b = stored(odd);
+        expect(b.invoiceStays, isEmpty, reason: '$odd');
+        expect(b.customerName, 'Sample Agency', reason: '$odd');
+      }
+    });
+  });
+
+  group('A history entry names the service it is about (D17)', () {
+    test('an entry about nothing in particular reads as it always did', () {
+      final e = bookingTimelineEvent('Cancelled', 'ops.editor@example.test',
+          detail: 'Customer asked');
+      expect(e.keys.toList(), ['what', 'detail', 'by', 'at']);
+      expect(e['what'], 'Cancelled');
+      expect(e['detail'], 'Customer asked');
+      expect(DateTime.parse(e['at'] as String).isUtc, isTrue);
+    });
+
+    test('the service and its changes are two keys more', () {
+      const changes = [
+        {
+          'componentId': 'c1',
+          'field': 'checkOut',
+          'from': '2027-01-15',
+          'to': '2027-01-17',
+        },
+      ];
+      final e = bookingTimelineEvent('Updated Hotel', 'ops.editor@example.test',
+          componentIds: const ['c1'], changes: changes);
+      expect(e['componentIds'], ['c1']);
+      expect(e['changes'], changes);
+    });
+
+    test('adding and changing a service both name it, and a hotel says what '
+        'changed on the line as it stood in the database', () {
+      final src = File(_repoPath).readAsStringSync();
+      final add = _body(src, 'Future<ConfirmedBooking> addComponent(');
+      expect(add, contains('componentIds: [line.id]'));
+      final update = _body(src, 'Future<ConfirmedBooking> updateComponent(');
+      expect(update, contains('componentIds: [line.id]'));
+      expect(update.replaceAll(RegExp(r'\s+'), ' '),
+          contains("line.kind == 'hotel' ? lineChanges(theirs, line)"));
+    });
+  });
+
   group('The six changes of 3.9.5, applied to the FRESH booking', () {
     const first = BookingCancellation(
       by: 'omar.farooq@example.test',
