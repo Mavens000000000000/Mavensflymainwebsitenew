@@ -25,6 +25,8 @@ import 'package:mavensfly/features/admin/cost_entry_steps.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
+import 'support/shots.dart' show loadConsoleFonts;
+
 const _desk = Party(
     id: 'VE-ZZ',
     name: 'ZZ Test Hotel Desk',
@@ -366,5 +368,43 @@ void main() {
     expect(find.byKey(const ValueKey('steps-hotel-mode-0')), findsOneWidget);
     await _type(t, 'steps-amount-0', '9000');
     expect(t.takeException(), isNull);
+  });
+
+  // Last: the fonts stay loaded for whatever follows.
+  group('in the console\'s own letters', () {
+    setUpAll(loadConsoleFonts);
+    for (final (size, letters) in const [
+      (Size(1366, 900), 1.3),
+      (Size(390, 844), 1.3),
+      (Size(360, 640), 1.3),
+      (Size(360, 640), 1.0),
+    ]) {
+      testWidgets(
+          'the rate basis is read whole and easily pressed at '
+          '${size.width.toInt()}, letters $letters', (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pump(t, _invoice([_hotel]), size: size);
+        final box = find.byKey(const ValueKey('steps-hotel-mode-0'));
+        await t.ensureVisible(box);
+        for (final (mode, words) in const [
+          (HotelRateMode.perPerson, 'Per person / night'),
+          (HotelRateMode.perPersonStay, 'Per person / stay'),
+        ]) {
+          await _pickBasis(t, 0, words);
+          expect(_basisOf(t, 0), mode);
+          final word = find.descendant(of: box, matching: find.text(words));
+          final p = t.renderObject<RenderParagraph>(
+              find.descendant(of: word, matching: find.byType(RichText)));
+          expect(p.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(p.size.width + 0.5),
+              reason: '"$words" is not on one line');
+        }
+        if (size.width < 600) {
+          expect(t.getSize(box).height, greaterThanOrEqualTo(44));
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 }

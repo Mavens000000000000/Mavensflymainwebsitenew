@@ -4,6 +4,8 @@
 /// the CEO only; each line still gets its own vendor-ledger entry.
 library;
 
+import 'dart:math' show max;
+
 import 'widgets/profit_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -754,6 +756,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             key: ValueKey('steps-row-$n'),
             padding: const EdgeInsets.only(bottom: 6),
             child: LayoutBuilder(builder: (context, box) {
+              // The rate basis is read whole at any letter size ("Per
+              // person / night" and "/ stay" both read "Per person /"),
+              // and on a phone a finger finds all 48 px of its box.
+              final phone = MediaQuery.sizeOf(context).width < 600;
+              final basisWidth =
+                  max(190.0, MediaQuery.textScalerOf(context).scale(190));
               final words = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -801,19 +809,32 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 // persons stay the invoice line's.
                 if (r.hotel)
                   SizedBox(
-                    width: 190,
+                    width: basisWidth,
                     // Labelled like the boxes beside it, so the row says
                     // what the choice is.
                     child: InputDecorator(
-                      decoration: const InputDecoration(
-                          isDense: true, labelText: 'Rate basis'),
+                      decoration: InputDecoration(
+                          isDense: true,
+                          labelText: 'Rate basis',
+                          contentPadding: phone
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: AppSpace.smd)
+                              : null),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<HotelRateMode>(
                           key: ValueKey('steps-hotel-mode-$n'),
-                          isDense: true,
+                          isDense: !phone,
                           isExpanded: true,
                           value: r.hotelMode,
                           style: AppType.bodySmall(color: cc.textPrimary),
+                          selectedItemBuilder: (context) => [
+                            for (final m in HotelRateMode.values)
+                              Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(_hotelBasisWord(m)))),
+                          ],
                           items: [
                             for (final m in HotelRateMode.values)
                               DropdownMenuItem(
@@ -855,7 +876,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               // 200, and the title was cut before its dates.
               final boxes = 48.0 +
                   230 +
-                  (r.hotel ? 190 + 170 : 130) +
+                  (r.hotel ? basisWidth + 170 : 130) +
                   AppSpace.sm * (r.hotel ? 3 : 2);
               if (box.maxWidth < 720 || box.maxWidth - boxes < 360) {
                 return Row(
