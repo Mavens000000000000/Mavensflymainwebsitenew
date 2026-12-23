@@ -801,9 +801,18 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       links[id] = { ...link, gone: why, kept: kept || "desk" }; event(id, "kept", why);
     }
   };
+  // A stay kept only for a supplier's bill is looked at again: it ends when no
+  // bill stands any more.
+  const owed = Object.keys(links).filter((id) => id !== "header" && comp(id) &&
+    links[id].invoice === number && links[id].kept === "bill" && links[id].gone);
   for (const id of left()) {
     const { says, kept, ...link } = links[id]; // they belong to a standing line
     end(id, link, why);
+  }
+  for (const id of owed) {
+    const { kept, ...link } = links[id];
+    if (!work(id)) end(id, link, why);
+    else if (work(id) === "desk") links[id] = { ...link, kept: "desk" };
   }
 
   // 5. Older bookings: a hotel service an invoice once made that no line

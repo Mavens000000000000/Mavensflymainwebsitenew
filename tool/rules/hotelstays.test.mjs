@@ -1453,3 +1453,37 @@ test('a supplier’s bill in the console’s own words is the bill of its line, 
   assert.deepEqual(ids(`Cost of invoice ${N} — Hotel — Sample Supplier — Vendor invoice 4411`), ['inv1', 'inv2', 'inv3'],
     'a bill for the whole invoice: nobody knows, none is cancelled');
 });
+
+test('a stay kept only for a supplier’s bill ends when the bill does: with the next save, or with the daily check', async () => {
+  const [makkah, madinah] = [hotelLine(), hotelLine({ hotel: 'Sample Garden', city: 'Madinah', from: '2027-01-15', to: '2027-01-18' })];
+  for (const [how, removed] of [['taken off', true], ['the invoice cancelled', false]]) {
+    for (const act of ['voided', 'reversed', 'none', 'desk']) {
+      const w = world({ i1: invoice(N, [makkah, madinah]) });
+      await count(w, { number: N });
+      w.put('finTxns/b', { voucher: 'bill', refNo: `${N}-COST-1`, voided: false, amountPkr: 1000,
+        description: `Cost of invoice ${N} — Hotel — Sample Supplier — Line 2: ${madinah.title} — PKR 1,000` });
+      Object.assign(w.at('invoices/i1'), removed ? { items: [makkah] } : { status: 'cancelled' });
+      await count(w, { number: N });
+      const stay = () => { const b = w.at(`confirmedBookings/${B}`); const l = b.invoiceStays.inv2;
+        return [b.components.find((c) => c.id === 'inv2').status, l.gone, l.kept]; };
+      const gone = removed ? 'removed' : 'cancelled';
+      assert.deepEqual(stay(), ['draft', gone, 'bill'], how);
+      const before = w.text(); const kept = w.timeline(B).length;
+      assert.equal((await count(w, { number: N })).changed, false, 'the bill stands: nothing changes');
+      assert.equal(w.text(), before);
+      if (act === 'voided') w.at('finTxns/b').voided = true;
+      if (act === 'reversed') w.put('finTxns/r', { voucher: 'journal', refNo: `${N}-COST-1-REV`, voided: false });
+      if (act === 'desk') w.at(`confirmedBookings/${B}`).ops = { inv2: { status: 'checkedIn', day: '2027-01-15' } };
+      if (removed) await count(w, { number: N }); // its next save; a cancelled invoice has none
+      else await ib.runInvoiceBookingSweep(w.db, { now: new Date('2026-12-22T05:00:00.000Z') });
+      const want = { voided: ['cancelled', gone, undefined], reversed: ['cancelled', gone, undefined],
+        none: ['draft', gone, 'bill'], desk: ['draft', gone, 'desk'] }[act];
+      assert.deepEqual(stay(), want, `${how}, ${act}`);
+      assert.deepEqual(w.timeline(B).slice(kept).map((e) => e.what), want[0] === 'cancelled'
+        ? [`Hotel stay cancelled: ${removed ? `taken off invoice ${N}` : `invoice ${N} was cancelled`}`] : [], `${how}, ${act}`);
+      const after = w.text();
+      await count(w, { number: N });
+      assert.equal(w.text(), after, `${how}, ${act}: once`);
+    }
+  }
+});
