@@ -44,6 +44,7 @@ import 'widgets/admin_ui.dart'
         DetailRow,
         confirmDialog,
         dialogWidth,
+        entryDialogTitle,
         failureBar,
         failureText,
         inWindow,
@@ -784,6 +785,8 @@ Future<bool> _carryOut(
               confirmLabel: plan.confirmLabel,
               destructive: plan.destructive,
               maxWidth: kEntryDialogWidth,
+              // The reference on its own line on a phone (SCR-7).
+              titleBuilder: entryDialogTitle,
             )
           : await _keyedConfirm(context, plan, confirmKey);
       if (!ok || !context.mounted) return false;
@@ -829,7 +832,7 @@ Future<bool> _keyedConfirm(
             ),
           ),
           const SizedBox(width: AppSpace.sm),
-          Expanded(child: Text(plan.title)),
+          Expanded(child: entryDialogTitle(plan.title)),
         ],
       ),
       content: ConstrainedBox(
@@ -899,7 +902,7 @@ Future<void> _say(BuildContext context, String title, String message) async {
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('refusal'),
-        title: Text(title),
+        title: entryDialogTitle(title),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kEntryDialogWidth),
           child: SingleChildScrollView(child: Text(message)),

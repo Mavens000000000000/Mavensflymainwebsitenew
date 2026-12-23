@@ -18,6 +18,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/ledger_entry_actions.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart'
+    show splitTitleAtReference;
 
 import 'support/entry_fakes.dart';
 import 'support/test_output.dart';
@@ -350,5 +352,61 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('Reason: Corrected by MF-VCH-261220-000031-C1'),
         findsOneWidget);
+  });
+
+  // Release 3 (screens review SCR-7): on a phone the confirm's title puts
+  // the reference on its own line, so "Void JV-10?" never breaks inside the
+  // number; on a laptop it stays one line.
+  testWidgets('the confirm title keeps the reference whole: its own line at '
+      '360 px, one line at 1500 px', (t) async {
+    final pressed = _jvTen.first;
+    for (final (size, oneLine) in [
+      (const Size(360, 800), false),
+      (const Size(1500, 1000), true),
+    ]) {
+      await _pump(t,
+          me: _ceo,
+          fin: _finManager,
+          txns: [..._txns, ..._jvTen],
+          size: size,
+          body: Builder(
+              builder: (context) => Center(
+                  child: TextButton(
+                      onPressed: () => showVoucherDetail(context, pressed),
+                      child: const Text('open')))));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const ValueKey('voucher-detail-void')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('voucher-detail-void')));
+      await t.pumpAndSettle();
+      final confirm = find.byType(AlertDialog).last;
+      if (oneLine) {
+        expect(find.descendant(of: confirm, matching: find.text('Void JV-10?')),
+            findsOneWidget, reason: '$size');
+      } else {
+        expect(find.descendant(of: confirm, matching: find.text('Void')),
+            findsOneWidget, reason: '$size');
+        expect(find.descendant(of: confirm, matching: find.text('JV-10?')),
+            findsOneWidget, reason: '$size');
+        expect(find.text('Void JV-10?'), findsNothing);
+      }
+      expect(t.takeException(), isNull);
+      await t.tap(find.text('Cancel').last);
+      await t.pumpAndSettle();
+    }
+  });
+
+  test('splitTitleAtReference cuts a title around its reference', () {
+    expect(splitTitleAtReference('Void MF-RCP-261220-001?'),
+        ['Void', 'MF-RCP-261220-001?']);
+    expect(splitTitleAtReference('MF-RCP-261220-001 cannot be voided here'),
+        ['MF-RCP-261220-001', 'cannot be voided here']);
+    expect(splitTitleAtReference('Un-void FXD-MF-RCP-261220-0002?'),
+        ['Un-void', 'FXD-MF-RCP-261220-0002?']);
+    expect(splitTitleAtReference('Approve JV-261222-100000?'),
+        ['Approve', 'JV-261222-100000?']);
+    expect(splitTitleAtReference('Edit the whole voucher'), isNull);
+    expect(splitTitleAtReference('MF-RCP-261220-001'), isNull);
   });
 }
