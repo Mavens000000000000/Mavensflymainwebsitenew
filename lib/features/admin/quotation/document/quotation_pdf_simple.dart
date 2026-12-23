@@ -61,11 +61,13 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
           context: page,
           constraints: pw.BoxConstraints(maxWidth: format.width - 2 * margin),
         ).y;
+        // What a page holds beside its footer, a point to spare.
         final room =
             format.height -
             2 * margin -
             height(sampleBanner(L, show: doc.isSample)) -
-            height(_footer(doc, L));
+            height(_footer(doc, L)) -
+            1;
         pw.Widget column(List<pw.Widget> pieces) =>
             pw.Column(crossAxisAlignment: cross, children: pieces);
 
@@ -128,7 +130,9 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
               pw.SizedBox(height: 5),
               ..._payments(doc, L),
               pw.SizedBox(height: 5),
-              summaryBars(QuotationSummary.ofDocument(doc), L),
+              pw.Inseparable(
+                child: summaryBars(QuotationSummary.ofDocument(doc), L),
+              ),
             ],
           ),
           pw.SizedBox(height: 5),

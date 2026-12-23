@@ -973,8 +973,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return isB2b ? m.rateB2BInfant : m.rateB2CInfant;
   }
 
-  /// Live pricing: the on-screen summary uses the same line-total
-  /// functions as the PDF path (Phase 1 — was an all-zero pricing object).
   /// What the quotation comes to, as it stands now: the figures of the
   /// customer's paper, from the same lines.
   QuotationSummary get _summary => QuotationSummary.ofLines(
@@ -988,6 +986,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     theme: _theme,
   );
 
+  /// Live pricing: the on-screen summary uses the same line-total
+  /// functions as the PDF path (Phase 1 — was an all-zero pricing object).
   QuotationPricing get _pricing => liveQuotationPricing(
     hotels: _hotels,
     visas: _visas,
@@ -2306,8 +2306,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               // (2026-12-06).
               children: [
                 Expanded(child: SingleChildScrollView(child: facts)),
-                Divider(height: 1, color: cc.line),
-                _summaryActions(isLast: isLast),
+                if (_autosaveEnabled || !isLast) ...[
+                  Divider(height: 1, color: cc.line),
+                  _summaryActions(isLast: isLast),
+                ],
               ],
             )
           : Column(
