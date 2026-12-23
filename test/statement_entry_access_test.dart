@@ -462,9 +462,10 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Customer Receipt · MF-RCP-261220-001'),
         findsOneWidget);
-    // No receipt document is loaded, so the line's route is the invoice it
-    // paid (R-6): Edit invoice.
-    expect(find.text('Edit invoice'), findsOneWidget);
+    // No receipt document is loaded; the door is still the receipt's
+    // (SCR-9): the press reads the document, and a receipt from before
+    // the documents falls back to the invoice it paid.
+    expect(find.text('Edit receipt'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('statement-entry-void')));
     await t.pumpAndSettle();
     expect(find.text('Void MF-RCP-261220-001?'), findsOneWidget);

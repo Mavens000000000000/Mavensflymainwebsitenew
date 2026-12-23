@@ -1986,7 +1986,11 @@ EditRoute editRouteOf(LedgerEntry e) {
         message: EntryWords.twoInvoicesEdit(number),
       );
     }
-    if ((isReceiptLine || isExchangeLine) && e.receiptDoc != null) {
+    // A receipt with a document, or one whose document the loaded list
+    // did not hold (older than the window; the press reads it, SCR-9):
+    // the receipt editor, not the invoice's.
+    if ((isReceiptLine || isExchangeLine) &&
+        (e.receiptDoc != null || claim.receiptNumber.isNotEmpty)) {
       return const EditRoute(
         kind: EditRouteKind.receiptEditor,
         label: EntryWords.editReceiptLabel,

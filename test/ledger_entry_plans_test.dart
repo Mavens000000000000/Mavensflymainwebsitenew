@@ -1946,6 +1946,39 @@ void main() {
       );
       expect(editRouteOf(entryOf(gone, [gone])).kind, EditRouteKind.none);
     });
+    test('a receipt whose document the loaded list does not hold still '
+        'routes to the receipt editor (SCR-9): the press reads it', () {
+      final r = row(
+        'r',
+        VoucherType.receipt,
+        kRcp,
+        dr: 'bank',
+        cr: 'ar',
+        amountPkr: 40000,
+        party: 'c',
+        invoiceId: 'inv-2',
+      );
+      final route = editRouteOf(entryOf(r, [r], [invoice(kInv)]));
+      expect(
+        (route.kind, route.label),
+        (EditRouteKind.receiptEditor, 'Edit receipt'),
+      );
+      // The advance of an invoice has no receipt document: the invoice's.
+      final adv = row(
+        'adv',
+        VoucherType.receipt,
+        '$kInv-ADV',
+        dr: 'bank',
+        cr: 'ar',
+        amountPkr: 30000,
+        party: 'c',
+        invoiceId: 'inv-2',
+      );
+      expect(
+        editRouteOf(entryOf(adv, [adv], [invoice(kInv)])).kind,
+        EditRouteKind.invoiceEditor,
+      );
+    });
     test('a receipt with a document: the receipt editor, riyal or rupee, '
         'from the exchange line too', () {
       final r = row(

@@ -381,7 +381,13 @@ Future<bool> editEntry(
   var entry = ledgerEntryOf(pressed, ledger, invoices);
   var route = editRouteOf(entry);
   if (route.kind == EditRouteKind.none) return false;
-  if (entry.claimsUnreadInvoice) {
+  // The claimed invoice is read first when the loaded list did not hold
+  // it (P3); so is a receipt's own document (SCR-9): the receipt editor is
+  // the door for money on a receipt, the invoice editor only for a receipt
+  // from before the receipt documents, which has none.
+  final wantsReceiptDoc =
+      route.kind == EditRouteKind.receiptEditor && entry.receiptDoc == null;
+  if (entry.claimsUnreadInvoice || wantsReceiptDoc) {
     final docs = await resolveEntryDocs(
       entry,
       ref.read(entryInvoiceReaderProvider),
@@ -408,8 +414,22 @@ Future<bool> editEntry(
       return true;
     case EditRouteKind.receiptEditor:
       final receipt = entry.receiptDoc;
-      if (receipt == null) return false;
-      onEditReceipt(receipt);
+      if (receipt != null) {
+        onEditReceipt(receipt);
+        return true;
+      }
+      // No receipt document under this number (a receipt from before the
+      // documents): the invoice it paid, as before (SCR-9).
+      final invoice = entry.invoice;
+      if (invoice == null) {
+        await _say(
+          context,
+          EntryWords.cannotChangeHereTitle(pressed.refNo),
+          EntryWords.invoiceUnreadable(_claimedNumber(entry)),
+        );
+        return false;
+      }
+      onEditInvoice(invoice);
       return true;
     case EditRouteKind.costDesk:
       if (onCostDesk != null) {

@@ -1358,6 +1358,43 @@ void main() {
       expect(bar(t), contains('Narration of $kJv saved.'));
     });
 
+    testWidgets('a receipt whose document is outside the loaded list: the '
+        'receipt editor opens on the document read at the press; a receipt '
+        'from before the documents opens the invoice it paid (SCR-9)',
+        (t) async {
+      final r = receipt();
+      final inv = invoice(kInv);
+      InvoiceDoc? receiptOpened;
+      InvoiceDoc? invoiceOpened;
+      await openEditor(
+        t,
+        r,
+        [r],
+        FakeWriter(),
+        docs: [inv],
+        reader: FakeReader([inv, receiptDoc(kRcp, kInv)]),
+        onReceipt: (d) => receiptOpened = d,
+        onInvoice: (d) => invoiceOpened = d,
+      );
+      expect(receiptOpened?.id, kRcp);
+      expect(invoiceOpened, isNull);
+      expect(lastResult, isTrue);
+      receiptOpened = null;
+      await openEditor(
+        t,
+        r,
+        [r],
+        FakeWriter(),
+        docs: [inv],
+        reader: FakeReader([inv]),
+        onReceipt: (d) => receiptOpened = d,
+        onInvoice: (d) => invoiceOpened = d,
+      );
+      expect(receiptOpened, isNull);
+      expect(invoiceOpened?.id, 'inv-2');
+      expect(lastResult, isTrue);
+    });
+
     testWidgets('the routes: the invoice editor, the receipt editor, the cost '
         'desk, the doubled number, a void line', (t) async {
       InvoiceDoc? opened;
