@@ -4077,6 +4077,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /** The payments handed in for [invoice], and whether one still waits. */
+  const paymentsOn = (invoice) => db.collection("paymentSubmissions")
+    .where("invoice", "==", invoice);
+  const paymentWaits = (snap) => snap.docs.some((d) =>
+    ["pending", "evidence"].includes((d.data() || {}).status));
+  /** What Reverse and Edit say then. */
+  const PAYMENT_WAITS = "A payment on this invoice is waiting to be " +
+    "verified. Verify or reject it first.";
+
   app.post("/admin/posting/reverse", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -4099,7 +4108,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const [invSnap, rowSnap, subSnap] = await Promise.all([
         invRef.get(),
         db.collection("postingRows").where("posting.invoice", "==", number).get(),
-        db.collection("paymentSubmissions").where("invoice", "==", number).get()]);
+        paymentsOn(number).get()]);
       if (rowSnap.docs.some((d) =>
         ((d.data() || {}).posting || {}).via === "invoice")) {
         res.status(400).json({ error: "These travellers were added on the " +
@@ -4111,10 +4120,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(404).json({ error: "No posting was found for that invoice." });
         return;
       }
-      if (subSnap.docs.some((d) => ["pending", "evidence"]
-        .includes((d.data() || {}).status))) {
-        res.status(400).json({ error:
-          "A payment on this invoice is waiting to be verified. Verify or reject it first." });
+      if (paymentWaits(subSnap)) {
+        res.status(400).json({ error: PAYMENT_WAITS });
         return;
       }
       const at = new Date().toISOString();
@@ -4243,7 +4250,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * guests as they are after this save. A rate of exchange that is not the
    * day's needs a reason (`roeReason`) and leaves its record.
    * Moving accounts is refused once money has been received on the
-   * invoice: that money came from the old account. A sale entry that
+   * invoice, or a payment on it waits to be verified: that money came
+   * from the old account. A sale entry that
    * was voided is not brought back from here. Every correction is kept
    * on the row (edits: who, when, what changed, from/to).
    */
@@ -4435,6 +4443,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return no(`Money has been received on invoice ${invoice} from the ` +
             "present account. Refund or reverse that receipt before moving " +
             "this entry to another account.");
+        }
+        // Nor while that account's payment is with Accounts: verified
+        // later, it would be credited to whoever has the invoice by then.
+        if (move && paymentWaits(await tx.get(paymentsOn(invoice)))) {
+          return no(PAYMENT_WAITS);
         }
         // On another account now, and others stay on this invoice.
         const leaves = move && items.length > 1;

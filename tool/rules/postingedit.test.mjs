@@ -745,6 +745,42 @@ for (const [why, hold, words] of [
   done(w, 'money received');
 }
 {
+  // The old account's payment waits for Accounts. Verified after a move it
+  // would be credited to the account the invoice stands on by then.
+  const words = 'A payment on this invoice is waiting to be verified. Verify or reject it first.';
+  for (const status of ['pending', 'evidence']) {
+    const w = await posting({ one: [45000, 0], two: [45000, 0] });
+    w.put('paymentSubmissions/PS-1', { invoice: w.invoice, amountPkr: 45000, status });
+    const now = () => JSON.stringify([w.inv(), w.sale(), w.row('one'), w.row('two')]);
+    const before = now();
+    const r = await w.edit('two', { agentId: 'AG2' });
+    check(`a payment that waits (${status}) stops a move, in the words of Reverse, and takes no number`, r.status === 400
+      && r.body.error === words && w.numbers() === 1 && w.updates.length === 0 && now() === before,
+      JSON.stringify([r.body, w.numbers()]));
+    const rate = await w.edit('one', { fields: { salePkr: '46000' } });
+    check('  the rate can be corrected meanwhile: the money stays with the same account', rate.status === 200
+      && w.line('one').unitPkr === 46000, JSON.stringify(rate.body));
+    done(w, `a payment ${status}`);
+  }
+  const w = await posting({ one: [45000, 0] });
+  w.put('paymentSubmissions/PS-1', { invoice: w.invoice, amountPkr: 45000, status: 'pending' });
+  let r = await w.edit('one', { agentId: 'AG2' });
+  check('so does it for an entry alone on its invoice, whose invoice would go along', r.status === 400
+    && r.body.error === words && w.inv().agentId === 'AG1' && w.updates.length === 0, JSON.stringify(r.body));
+  w.put('paymentSubmissions/PS-1', { invoice: w.invoice, amountPkr: 45000, status: 'rejected' });
+  w.put('paymentSubmissions/PS-2', { invoice: 'MF-INV-20261222-0099', amountPkr: 45000, status: 'pending' });
+  r = await w.edit('one', { agentId: 'AG2' });
+  check('one that was rejected holds nothing, nor does another invoice\'s', r.status === 200 && w.inv().agentId === 'AG2',
+    JSON.stringify(r.body));
+  // It comes in while the window's save is on its way.
+  w.meanwhile(`invoices/${w.invoice}`, () => w.put('paymentSubmissions/PS-3',
+    { invoice: w.invoice, amountPkr: 45000, status: 'pending' }));
+  r = await w.edit('one', { agentId: 'AG1' });
+  check('a payment handed in at the same moment is seen', r.status === 400 && r.body.error === words
+    && w.inv().agentId === 'AG2', JSON.stringify(r.body));
+  done(w, 'a payment, alone');
+}
+{
   // Somebody else moved the entry while this card was open: a window
   // that changed only the rate says nothing about the account.
   const w = await posting({ one: [45000, 0] });
