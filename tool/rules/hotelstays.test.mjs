@@ -1487,3 +1487,43 @@ test('a stay kept only for a supplier’s bill ends when the bill does: with the
     }
   }
 });
+
+test('what the invoice says of a guest in the house is said until one of the two changes, also when its line is gone for a while', () => {
+  const full = { rooms: 1, meal: 'Half board', adults: 4, guests: ['Adeel Sample'] };
+  const line = hotelLine({ ...full, to: '2027-01-17', adults: 6 });
+  const start = () => { const d = desk([hotelLine({ ...full, meal: 'Breakfast' }), visaLine()]); d.checkIn('inv1');
+    d.stay('inv1').pax = 5; // the desk's own count
+    d.save([line, visaLine()]); return d; };
+  const want = (d, why, o = { mealPlan: 'Half board', checkOut: '2027-01-17', pax: '6' }) => assert.deepEqual(d.link('inv1').says, o, why);
+  let d = start();
+  want(d, 'said');
+  // Taken off and put back; cancelled and standing again.
+  for (const away of [() => d.save([visaLine()]), () => d.sync('cancelled')]) {
+    away();
+    assert.equal(d.link('inv1').kept, 'desk');
+    const p = d.save([line, visaLine()]);
+    want(d, 'its line is back');
+    assert.deepEqual(p.events, [{ id: 'inv1', what: 'back' }]);
+    assert.equal(d.sync().changed, false);
+  }
+  // In the words of a quotation, which name no meal, and then without the guests.
+  const quotation = { title: 'Hotel: Sample Towers (Makkah, Quad) - 7 nights x 1 rooms @ SAR 400', qty: 1, unitPkr: 5, details: line.details
+    .filter((x) => !/^(Meal plan|Guests|Rate basis|Calculation)$/.test(x.l)) };
+  const p = d.save([quotation, visaLine()]);
+  want(d, 'the line does not mention the meal');
+  assert.deepEqual([p.events, p.changes], [[], []]);
+  d.save([line, visaLine()]);
+  want(d, 'and mentions it again');
+  // The desk types it, while the line is gone or silent: the word goes by itself.
+  for (const items of [[visaLine()], [quotation, visaLine()]]) {
+    d = start();
+    d.save(items);
+    d.stay('inv1').fields.mealPlan = 'Half board';
+    d.stay('inv1').pax = 6;
+    d.save([line, visaLine()]);
+    want(d, 'typed on the booking', { checkOut: '2027-01-17' });
+  }
+  // The invoice takes its word back.
+  d.save([hotelLine({ ...full, meal: 'Breakfast', adults: 6 }), visaLine()]);
+  assert.deepEqual(d.link('inv1').says, { mealPlan: 'Breakfast' });
+});

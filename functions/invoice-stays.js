@@ -680,8 +680,10 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     const hotelWas = read(c, "hotelName");
     for (const k of FIELDS) {
       const v = now[k] || ""; const cur = read(c, k);
-      if (PEOPLE.includes(k) || !v || v === cur) continue; // empty never erases
-      if (!cur) change(c, k, v);
+      if (PEOPLE.includes(k) || v === cur) continue;
+      if (!v) { // empty never erases: no fact, and no word that still differs
+        if (before[k] && before[k] !== cur && k !== "hcn") says[k] = before[k];
+      } else if (!cur) change(c, k, v);
       else if (!old) continue; // at the first meeting the booking's word stands
       else if (v === (base[k] || "")) { if (before[k]) says[k] = v; }
       else if (cur === (base[k] || "") && !(inWork && BOOKED.has(k))) change(c, k, v);
@@ -708,6 +710,9 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       } else if (old && (want !== was || PEOPLE.some((k) => before[k]))) {
         for (const k of differ) says[k] = now[k] || "0";
       }
+    } else if (want === NOBODY && PEOPLE.some((k) => before[k]) &&
+        people((k) => before[k]) !== have) {
+      for (const k of PEOPLE) if (before[k]) says[k] = before[k];
     }
     return says;
   };
@@ -806,7 +811,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const owed = Object.keys(links).filter((id) => id !== "header" && comp(id) &&
     links[id].invoice === number && links[id].kept === "bill" && links[id].gone);
   for (const id of left()) {
-    const { says, kept, ...link } = links[id]; // they belong to a standing line
+    // What the invoice said stays on record, should its line come back.
+    const { kept, ...link } = links[id];
     end(id, link, why);
   }
   for (const id of owed) {
