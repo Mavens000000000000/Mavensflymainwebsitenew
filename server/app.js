@@ -3609,7 +3609,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /**
    * Corrects one row that is not posted yet; it is checked again. Read and
    * written in one transaction: posted, corrected or deleted by somebody
-   * else in the same moment, it is judged as it stands then. A row that
+   * else in the same moment, it is judged as it stands then. A mistake in it
+   * is refused, 400 with the `errors`, and nothing is stored, but for a row
+   * that has failed already: that one keeps what is right by now. A row that
    * would become the same booking as another one is refused, 409 with the
    * others in `twins`, until somebody says that it is a different booking
    * (`different`: their ids; functions/posting-twins.js).
@@ -3661,6 +3663,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const cleaned = sp.cleanRow(row.service,
           sp.typedOver(row, typed, dates ? dates.fields : {}));
         const { errors } = cleaned;
+        // Stored with its mistake a good row would be a failed one, without
+        // its account. One that failed already is put right step by step.
+        if (errors.length && row.state !== "failed") {
+          return { ...no(`${errors.join(" ")} Nothing was saved.`), errors };
+        }
         // The price: a stay's per room, night or person ([body.pricing]), or
         // rupees with their price in another currency. Basis, rate, currency
         // and rate of exchange stay together on the row; what is not said
@@ -3673,7 +3680,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
         const next = { fields, errors, key: key || row.key || "",
           state: errors.length ? "failed" : "imported",
-          ...(errors.length ? { agentId: "", agentName: "" } : {}),
           ...(dates && dates.travel ? { travel: dates.travel } : {}),
           ...(price.pricedAt || body.pricedAt !== undefined || row.pricedAt
             ? { pricedAt: price.pricedAt } : {}),

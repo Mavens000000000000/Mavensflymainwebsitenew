@@ -176,7 +176,7 @@ console.log('\n1. a row that is saved');
   const cleared = await w.save(second, { travelDate: '' });
   check('a date that is taken off again does not make it the first one: the tracking knows the day it had', cleared.status === 200 && w.row(second).fields.travelDate === '', cleared);
   const bad = await w.save(second, { passportNumber: '' });
-  check('a row that is no good one is not looked for: it says what is missing', bad.status === 200 && same(bad.errors, ['Passport number is missing.']), bad);
+  check('a row that is no good one is not looked for: it says what is missing', bad.status === 400 && same(bad.errors, ['Passport number is missing.']) && !bad.twins, bad);
   w.close();
 }
 

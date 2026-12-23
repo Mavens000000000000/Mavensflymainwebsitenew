@@ -203,17 +203,17 @@ const is = (d, pair) => [d.own, d.tracking, d.shown].every((x) => x[0] === pair[
 
   back();
   r = await save({ travelDate: '30/02/2027', returnDate: R }, seen);
-  check('a text that is not a date fails the row, in words, and is what the screen shows',
-    r.body.errors.join() === 'Travel date "30/02/2027" is not a date.' && w.get('postingRows/e').state === 'failed'
-    && dates(w, 'e').shown[0] === '30/02/2027', JSON.stringify([r.body, dates(w, 'e')]));
-  r = await save({ travelDate: '2027-01-05', returnDate: R }, { travelSeen: { departure: '30/02/2027', return: R } });
-  check('and the right date after it is kept in both places', r.body.errors.length === 0 && w.get('postingRows/e').state === 'imported'
+  check('a text that is not a date is refused in words, and the row keeps its dates in both places',
+    r.status === 400 && r.body.error === 'Travel date "30/02/2027" is not a date. Nothing was saved.' && w.get('postingRows/e').state === 'imported'
+    && dates(w, 'e').shown.join() === `${D},${R}`, JSON.stringify([r.body, dates(w, 'e')]));
+  r = await save({ travelDate: '2027-01-05', returnDate: R }, seen);
+  check('and the right date after it is kept in both places', r.status === 200 && r.body.errors.length === 0 && w.get('postingRows/e').state === 'imported'
     && is(dates(w, 'e'), ['2027-01-05', R]), JSON.stringify([r.body, dates(w, 'e')]));
   back();
   r = await save({ travelDate: '2027-02-10', returnDate: '2027-02-01' }, seen);
-  check('dates the wrong way round fail the row as before, and are what the screen shows',
-    r.body.errors.join() === 'Return date is before the travel date.'
-    && dates(w, 'e').shown.join() === '2027-02-10,2027-02-01', JSON.stringify([r.body, dates(w, 'e')]));
+  check('dates the wrong way round are refused too',
+    r.status === 400 && r.body.error === 'Return date is before the travel date. Nothing was saved.'
+    && dates(w, 'e').shown.join() === `${D},${R}`, JSON.stringify([r.body, dates(w, 'e')]));
 
   w.put('postingRows/t', { service: 'ticket', state: 'imported', key: 'x', agentId: '', agentName: '', posting: null,
     fields: { name: 'Test Traveller Two', sector: 'LHE-JED', pnr: 'TEST01', travelDate: D, salePkr: 1 } });

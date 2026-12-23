@@ -442,7 +442,37 @@ console.log('\n2. the same row is the same row');
     && same(r.rows[0].errors, ['Check-in "10" is not a date.', 'Check-out "14" is not a date.']) && !JSON.stringify(w.rows()).includes('1900-01'), JSON.stringify(r.rows[0]));
   const id = w.rows().find((x) => x.fields.name === 'Traveller Two').id;
   const u = await w.call(HOTEL_DESK, '/admin/posting/update', { id, fields: { checkIn: '9' } });
-  check('nor is it one in the pencil', same(u.body.errors, ['Check-in "9" is not a date.']), JSON.stringify(u.body));
+  check('nor is it one in the pencil', u.status === 400 && same(u.body, { error: 'Check-in "9" is not a date. Nothing was saved.', errors: ['Check-in "9" is not a date.'] }), JSON.stringify(u.body));
+  w.close();
+}
+{
+  // A correction with a mistake in it was stored all the same: the good row became a failed one, and lost its account (audit E7).
+  const w = await world();
+  const HEAD = ['Guest name', 'Hotel', 'City', 'Check-in', 'Check-out', 'Rooms'];
+  await w.store(HOTEL_DESK, 'hotel', [HEAD, ...[1, 2, 3].map((n) => [`Traveller ${n}`, 'Sample Tower Makkah', 'Makkah', '2027-01-10', '2027-01-14', '2']), ['Traveller 4', 'Sample Tower Makkah', 'Makkah', 'soon', '2027-01-14', '2']]);
+  const id = (n) => w.rows().find((x) => x.fields.name === `Traveller ${n}`).id;
+  const save = async (n, fields) => { const r = await w.call(ACCOUNTS, '/admin/posting/update', { id: id(n), fields }); return { status: r.status, ...r.body }; };
+  await w.call(ACCOUNTS, '/admin/posting/allocate', { ids: [id(1), id(2)], agentId: 'AG1' });
+  await w.call(ACCOUNTS, '/admin/posting/allocate', { ids: [id(3)], reject: true });
+  const one = id(1), before = w.get(`postingRows/${one}`);
+  const bad = await save(1, { city: 'Madinah', checkOut: '2027-01-09', rooms: '3' });
+  check('a correction that would make a good row a bad one is refused in words; nothing of it is stored, and the row keeps its account', bad.status === 400 && bad.error === 'Check-out is before check-in. Nothing was saved.' && same(bad.errors, ['Check-out is before check-in.'])
+    && same(w.get(`postingRows/${one}`), before) && before.agentId === 'AG1' && before.state === 'imported', JSON.stringify([bad, w.get(`postingRows/${one}`)]));
+  const good = await save(1, { city: 'Madinah', checkOut: '2027-01-15', rooms: '3' }), now = w.get(`postingRows/${one}`);
+  check('put right, it is saved with everything else that was typed', good.status === 200 && same(good.errors, []) && same([now.fields.city, now.fields.checkOut, now.fields.rooms, now.agentId, now.state], ['Madinah', '2027-01-15', 3, 'AG1', 'imported']), JSON.stringify([good, now]));
+  const aside = await save(3, { checkIn: '' , name: '' });
+  check('a row that was set aside stays set aside', aside.status === 400 && aside.error === 'Guest name is missing. Nothing was saved.' && w.rows().find((x) => x.fields.name === 'Traveller 3').state === 'rejected', JSON.stringify(aside));
+  const step = await save(4, { checkIn: '2027-01-20' }), half = w.rows().find((x) => x.fields.name === 'Traveller 4');
+  check('one that failed is put right step by step: what is right by now stays, and what is still wrong is said', step.status === 200 && same(step.errors, ['Check-out is before check-in.']) && half.state === 'failed' && half.fields.checkIn === '2027-01-20' && half.agentId === '', JSON.stringify([step, half]));
+  const last = await save(4, { checkOut: '2027-01-24' });
+  check('until it is good', last.status === 200 && same(last.errors, []) && w.rows().find((x) => x.fields.name === 'Traveller 4').state === 'imported', JSON.stringify(last));
+  // Good when it came in, before its dates were looked at.
+  const [old] = w.storedBefore('hotel', [HEAD.slice(0, 2), ['Traveller 9', 'Sample Tower Makkah']], { agentId: 'AG1', agentName: 'Test Agent One' });
+  w.put(`postingRows/${old}`, { ...w.get(`postingRows/${old}`), fields: { ...w.get(`postingRows/${old}`).fields, checkIn: '2027-01-10', checkOut: '2027-01-08' } });
+  const city = await w.call(ACCOUNTS, '/admin/posting/update', { id: old, fields: { city: 'Makkah' } });
+  const both = await w.call(ACCOUNTS, '/admin/posting/update', { id: old, fields: { city: 'Makkah', checkOut: '2027-01-12' } });
+  check('an old entry with a mistake of its own says it, and is saved when both are typed', city.status === 400 && city.body.error === 'Check-out is before check-in. Nothing was saved.' && both.status === 200
+    && same([w.get(`postingRows/${old}`).fields.city, w.get(`postingRows/${old}`).agentId], ['Makkah', 'AG1']), JSON.stringify([city.body, both.body]));
   w.close();
 }
 {
@@ -787,7 +817,8 @@ console.log('\n5. what is said of a sheet, and stops nothing');
       ['', 'Return date 1 Jan 2027 is before the travel date, so it was not taken; fill in later.'], ['2027-01-24']]), JSON.stringify(r.rows));
   const id = w.rows().find((x) => x.fields.name === 'Traveller 1').id;
   const u = await w.call(ACCOUNTS, '/admin/posting/update', { id, fields: { returnDate: '2027-01-01' } });
-  check('typed with the pencil it is checked as for every service', same(u.body.errors, ['Return date is before the travel date.']), JSON.stringify(u.body));
+  check('typed with the pencil it is checked as for every service', u.status === 400 && same(u.body.errors, ['Return date is before the travel date.'])
+    && w.get(`postingRows/${id}`).fields.returnDate === '2027-01-29', JSON.stringify(u.body));
   w.close();
 }
 {
