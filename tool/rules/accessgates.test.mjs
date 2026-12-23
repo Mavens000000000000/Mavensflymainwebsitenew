@@ -132,6 +132,15 @@ console.log('\n1. statements of agents and of customers');
   check('a customer opens for the second', (await statement(customer, 'CU1')).status === 200);
   check('an agent does not', (await statement(customer, 'AG1')).status === 404);
   check('a vendor opens for neither', (await statement(agent, 'VE1')).status === 404 && (await statement(customer, 'VE1')).status === 404);
+  // The agent picker of a quotation: a balance is a line of the statement.
+  const picker = async (as) => { const x = await call(as, '/admin/quotation-agents'); return `${x.status} ${(x.body.agents || []).map((a) => `${a.name}${'balancePkr' in a || 'advancePkr' in a ? ' with balance' : ''}`).join(', ')}`; };
+  const names = 'Al Noor Travels, Madina Travel', balances = 'Al Noor Travels with balance, Madina Travel with balance';
+  for (const [who, as, want] of [['without Agent statements', neither, names], ['with Customer statements only', await login('sales', [V2, ...SALES_TICKS, 'statements.customer', 'statements.every']), names],
+    ['with Agent statements', await login('sales', [V2, ...SALES_TICKS, 'statements.agent']), 'Al Noor Travels with balance, Madina Travel'], ['with every account', await login('sales', [V2, ...SALES_TICKS, 'statements.agent', 'statements.every']), balances],
+    ['a seller saved before the module, as before', SELLER, 'Al Noor Travels with balance, Madina Travel'], ['Accounts', ACC, balances]]) {
+    const got = await picker(as);
+    check(`the agent picker, ${who}: ${want}`, got === `200 ${want}`, got);
+  }
   check('both together: today\'s list', (await accountsOf(await only(['statements.agent', 'statements.customer', ...every]))) === 'Al Noor Travels, Bilal Hussain, Madina Travel');
 }
 
