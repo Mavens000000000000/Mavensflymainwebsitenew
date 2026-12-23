@@ -179,6 +179,71 @@ console.log('\n2. posted again');
   }
 }
 
+console.log('\n2b. several that came back, posted together');
+{
+  // The window has one box for them all. It shows what they all say, and
+  // nothing when they differ: then nobody took anything off.
+  const FEE = 'Late fee waived';
+  const back = async (words, extra = {}) => {
+    const w = await postingWorld();
+    for (const [n, [id, description]] of Object.entries(words).entries()) {
+      w.put(`postingRows/${id}`, visa(`Test Traveller ${id}`, `ZZ000001${n}`, { description, ...extra[id] }));
+    }
+    return w;
+  };
+  const post = (w, ids, body = {}) => w.call(ACCOUNTS, '/admin/posting/post', { ids, agentId: 'AG1', description: '', ...body });
+  const said = (w, no) => w.get(`invoices/${no}`).items.map((_, n) => details(w, no, n).Description || '');
+  const statement = (w, no) => w.get(`finTxns/sale_${no}`).description;
+
+  let w = await back({ one: WORDS, two: FEE, three: '' });
+  let r = await post(w, ['one', 'two', 'three']);
+  let no = r.body.postings[0].invoice;
+  check('they differ and the box is empty: each line says its own', same(said(w, no), [WORDS, FEE, '']), JSON.stringify(said(w, no)));
+  check('so do the entries, and none has it kept a second time', same(['one', 'two', 'three'].map((id) => {
+    const row = w.get(`postingRows/${id}`);
+    return [row.posting.description || '', row.description || ''];
+  }), [[WORDS, ''], [FEE, ''], ['', '']]), JSON.stringify(['one', 'two', 'three'].map((id) => w.get(`postingRows/${id}`))));
+  check('nothing stands for the whole invoice that is true of one line alone',
+    ![WORDS, FEE].some((t) => statement(w, no).includes(t) || w.get(`invoices/${no}`).notes.includes(t)), JSON.stringify([statement(w, no), w.get(`invoices/${no}`).notes]));
+  await w.call(ACCOUNTS, '/admin/posting/reverse', { invoice: no, reason: 'wrong agent' });
+  check('and each has its own again when that posting is reversed',
+    same(['one', 'two', 'three'].map((id) => w.get(`postingRows/${id}`).description || ''), [WORDS, FEE, '']));
+  w.close();
+
+  w = await back({ one: WORDS, two: FEE });
+  r = await post(w, ['one', 'two'], { description: 'Group of nine' });
+  no = r.body.postings[0].invoice;
+  check('a text in the box is for all of them, as before', same(said(w, no), ['Group of nine', 'Group of nine'])
+    && statement(w, no).endsWith(' — Group of nine'), JSON.stringify([said(w, no), statement(w, no)]));
+  w.close();
+
+  w = await back({ one: WORDS, two: WORDS });
+  r = await post(w, ['one', 'two']);
+  no = r.body.postings[0].invoice;
+  check('they said the same and the box was emptied: it is taken off, as before', same(said(w, no), ['', ''])
+    && ['one', 'two'].every((id) => !w.get(`postingRows/${id}`).description), JSON.stringify(said(w, no)));
+  w.close();
+
+  // One press, two accounts: each its invoice.
+  const to = (agentId, agentName) => ({ agentId, agentName, allocatedAt: '2026-12-22T06:00:00.000Z' });
+  w = await back({ one: WORDS, two: WORDS, three: FEE },
+    { one: to('AG1', 'Test Agent One'), two: to('AG1', 'Test Agent One'), three: to('AG2', 'Test Agent Two') });
+  r = await post(w, ['one', 'two', 'three'], { agentId: '' });
+  const nos = r.body.postings.map((p) => p.invoice);
+  check('posted to two accounts, and all of one account say the same: its statement says it too, as at the first posting',
+    nos.length === 2 && same(said(w, nos[0]), [WORDS, WORDS]) && same(said(w, nos[1]), [FEE])
+      && statement(w, nos[0]).endsWith(` — ${WORDS}`) && statement(w, nos[1]).endsWith(` — ${FEE}`), JSON.stringify(nos.map((n) => [said(w, n), statement(w, n)])));
+  w.close();
+
+  // One of two that said the same is posted by somebody else in between.
+  w = await back({ one: WORDS, two: WORDS });
+  await post(w, ['one'], { description: WORDS });
+  r = await post(w, ['one', 'two']);
+  no = r.body.postings[0].invoice;
+  check('one that is posted already does not count: the box was emptied for the other', r.body.already === 1 && same(said(w, no), ['']), JSON.stringify(said(w, no)));
+  w.close();
+}
+
 console.log('\n3. changed before it is posted again');
 {
   const back = async () => { const x = await posted(); await cancel(x.w, x.invoice); return x.w; };

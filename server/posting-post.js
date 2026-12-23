@@ -387,14 +387,28 @@ async function postFromWindow(db, who, body, { accounts, vendors }) {
     ? [["departure", "travelDate"], ["return", "returnDate"]]
       .filter(changedOnAll).map(([k]) => k) : []);
 
+  // Optional description for the whole posting (owner, 21 Dec): extra
+  // information about the invoice, shown on the invoice, its lines and the
+  // statement. Empty changes nothing.
+  const typed = sp.clip(body.description, 500);
+  // Entries that came back still have the one of their old invoice. The one
+  // box of the window shows what they all say, and is empty when they
+  // differ: then nobody has taken them off, and each keeps its own.
+  const own = ({ description }) => sp.clip(description, 500);
+  const differ = new Set(found.filter(({ stored }) =>
+    !(stored.posting && stored.posting.invoice))
+    .map(({ stored }) => own(stored))).size > 1;
+  const describe = (rows) => {
+    if (typed || !differ) return typed;
+    const said = new Set(rows.map(({ row }) => own(row)));
+    return said.size === 1 ? [...said][0] : own;
+  };
+
   for (const group of groups.values()) {
     // eslint-disable-next-line no-await-in-loop
     const done = await postGroup(db, { ...group, who, day: ctx.day, today,
       asPosted: (id, stored) => asTyped(stored, saidOf(id), ctx),
-      // Optional description for the whole posting (owner, 21 Dec): extra
-      // information about the invoice, shown on the invoice, its lines and
-      // the statement. Empty changes nothing.
-      description: sp.clip(body.description, 500),
+      description: describe(group.rows),
       dates: () => ({ sent: picked, over: onEvery }) });
     if (done.posting) out.postings.push(done.posting);
     out.already += done.already;
