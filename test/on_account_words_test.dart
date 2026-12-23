@@ -4,11 +4,14 @@
 // words for rupees in one window, a receipt number broken in two, and a
 // message that used half of its bar. One case for each, over the console's
 // real repository on the in-memory database.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/invoice_pdf.dart';
+import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_payment.dart' show kOnAccountLine;
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -87,6 +90,38 @@ InvoiceDoc _receiptOf(String name, String agency) => InvoiceDoc(
   paidPkr: 20000,
   status: 'paid',
 );
+
+/// The words of a paper and where each stands, in points from the left, or
+/// null where pdftotext is not installed.
+List<({String word, ({double left, double right, double height}) at})>? _placed(
+  List<int> bytes,
+) {
+  final f = File(
+    '${Directory.systemTemp.createTempSync('mf-words').path}/p.pdf',
+  )..writeAsBytesSync(bytes);
+  try {
+    final r = Process.runSync('pdftotext', ['-bbox', f.path, '-']);
+    if (r.exitCode != 0) return null;
+    return [
+      for (final m in RegExp(
+        r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" '
+        r'yMax="([\d.]+)">([^<]*)</word>',
+      ).allMatches('${r.stdout}'))
+        (
+          word: m[5]!,
+          at: (
+            left: double.parse(m[1]!),
+            right: double.parse(m[3]!),
+            height: double.parse(m[4]!) - double.parse(m[2]!),
+          ),
+        ),
+    ];
+  } catch (_) {
+    return null;
+  } finally {
+    f.parent.deleteSync(recursive: true);
+  }
+}
 
 int _times(String words, String what) =>
     RegExp(RegExp.escape(what)).allMatches(words).length;
@@ -239,6 +274,43 @@ void main() {
       ]) {
         expect(words, contains('Customer Receipt $number '), reason: number);
       }
+    });
+
+    test('a long number keeps to its own column, in smaller letters', () async {
+      const long = 'MF-RCP-20261220-0001-P1250000-2';
+      final bytes = await buildPartyStatementPdfBytes(
+        party: gill,
+        from: DateTime(2026, 12),
+        to: DateTime(2026, 12, 31),
+        scopeLabel: 'All services',
+        opening: 0,
+        lines: [
+          for (final number in [long, _mixed])
+            StatementLine(
+              date: DateTime(2026, 12, 22),
+              voucherLabel: 'Customer Receipt',
+              ref: number,
+              details: 'Sentence beside $number',
+              debit: 0,
+              credit: 1000,
+              balance: -1000,
+            ),
+        ],
+        aging: const [0, 0, 0, 0],
+      );
+      final words = _placed(bytes);
+      if (words == null) return markTestSkipped('pdftotext is not installed');
+      ({double left, double right, double height}) of(String word) =>
+          words.firstWhere((w) => w.word == word).at;
+      for (final number in [long, _mixed]) {
+        expect(
+          of(number).right,
+          lessThan(of('Sentence').left),
+          reason: '$number runs into the sentence',
+        );
+      }
+      expect(of(long).height, lessThan(of(_mixed).height));
+      expect(of(long).height, greaterThan(of(_mixed).height * .65));
     });
   });
 
