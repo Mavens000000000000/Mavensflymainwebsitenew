@@ -245,6 +245,10 @@ Future<Uint8List> _press(WidgetTester t, String button) async {
   return _files.got.values.single;
 }
 
+/// Presses [button] and answers the one file it hands over.
+Future<Uint8List> handedOver(WidgetTester t, String button) =>
+    _press(t, button);
+
 /// The words of a PDF on one line, or null where pdftotext is not
 /// installed: read across the page (the figures under their headings),
 /// then as it was written (the sentences whole). The paper's own number is

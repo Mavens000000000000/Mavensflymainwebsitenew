@@ -38,7 +38,7 @@ void main() {
   test('all accounts: one row per entry, however many sides it has', () {
     final r = buildLedger(txns: txns, accounts: accounts);
     final e = ledgerEntries(r.lines);
-    expect(e.map((t) => t.id), ['1', '2', '3', '4']);
+    expect(e.map((r) => r.first.id), ['1', '2', '3', '4']);
     expect(e.fold<num>(0, (s, t) => s + t.amountPkr), r.debit);
   });
 

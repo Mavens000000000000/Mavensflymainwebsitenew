@@ -19,14 +19,19 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/ledger_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
+// `LedgerRow` is the table's row in posting_ui.dart too.
+import '../../data/payment_rows.dart' as pay;
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/invoice_costs.dart' show staffCostDetails;
 import '../../data/models/cms_models.dart' show InvoiceDoc;
 import 'admin_providers.dart' show staffSelfProvider, invoicesProvider;
+import 'payment_entry.dart'
+    show openPaidNumber, showPaymentEntry, tagsOfPayment;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/payment_tags.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
 import 'finance_statement.dart'
@@ -35,16 +40,21 @@ import '../../data/ledger_entry.dart' show EntryWords;
 import 'admin_finance.dart' show showVoucherDetail;
 import 'ledger_entry_actions.dart' show compareEntryDisplay;
 
-/// One side of one entry.
+/// One side of one entry, or of a whole payment that was posted in parts, one
+/// for each invoice it went on: the bank has one deposit of it (owner, 23 Dec
+/// 2026).
 class LedgerLine {
   const LedgerLine(
-    this.txn,
+    this.row,
     this.accountId,
     this.debit,
     this.credit,
     this.balance,
   );
-  final FinTxn txn;
+
+  /// The entry, or every part of the payment.
+  final pay.LedgerRow row;
+  FinTxn get txn => row.first;
   final String accountId;
   final num debit, credit;
 
@@ -54,14 +64,36 @@ class LedgerLine {
 }
 
 /// One row per voucher, in the order the lines arrive: the debit and
-/// the credit of an entry are the same money, so they are shown once.
-List<FinTxn> ledgerEntries(List<LedgerLine> lines) {
+/// the credit of an entry are the same money, so they are shown once. A
+/// payment is one row with all of its money.
+List<pay.LedgerRow> ledgerEntries(List<LedgerLine> lines) {
   final seen = <String>{};
   return [
     for (final l in lines)
-      if (seen.add(l.txn.id)) l.txn,
+      if (seen.add(l.txn.id)) l.row,
   ];
 }
+
+/// [sorted] as the ledger lists them: the parts of one payment together
+/// ([pay.ledgerRows]). In the ledger of a cash or bank account ([till], its id)
+/// that is the deposit, whoever's invoices it went on; any other view names the
+/// accounts on both sides of a row.
+List<pay.LedgerRow> _payments(List<FinTxn> sorted, {String till = ''}) =>
+    pay.ledgerRows(
+      sorted,
+      byParty: till.isEmpty,
+      side: (t) => till.isEmpty
+          ? '${t.debitAccountId}|${t.creditAccountId}'
+          : '${t.debitAccountId == till}|${t.creditAccountId == till}',
+    );
+
+/// Whether an entry is what was searched for: a payment is, when one of its
+/// parts is (an invoice's number, its share) or its whole amount is.
+bool _found(pay.LedgerRow r, String q, bool Function(FinTxn) part) =>
+    q.isEmpty ||
+    r.txns.any(part) ||
+    '${r.amountPkr}'.contains(q) ||
+    amountMatches(r.amountPkr, q);
 
 /// The invoice an entry belongs to, read from its reference: the sale
 /// carries the invoice number, a receipt the same number with RCP, a
@@ -103,6 +135,9 @@ String _statusOf(FinTxn t) => t.voided
     : 'Awaiting approval';
 
 /// The ledger lines for a filter. Pure, so the figures are testable.
+///
+/// A payment is one line with all of its money. With [parts] each part of it
+/// stands by itself: under its invoice, whose own books need it.
 ({List<LedgerLine> lines, num opening, num debit, num credit, num? closing})
 buildLedger({
   required List<FinTxn> txns,
@@ -115,6 +150,7 @@ buildLedger({
   VoucherType? voucher,
   String status = 'Posted',
   Map<String, String> partyNames = const {},
+  bool parts = false,
 }) {
   final single = accountId.isNotEmpty ? accounts[accountId] : null;
   final sign = single != null && !_debitNormal(single.type) ? -1 : 1;
@@ -123,7 +159,6 @@ buildLedger({
       : type == null || accounts[id]?.type == type;
   final q = query.trim().toLowerCase();
   bool matches(FinTxn t) =>
-      q.isEmpty ||
       [
         t.refNo,
         t.description,
@@ -144,7 +179,12 @@ buildLedger({
   num dr = 0, cr = 0;
   final lines = <LedgerLine>[];
   final end = to?.add(const Duration(days: 1));
-  for (final t in sorted) {
+  final rows = parts
+      ? [for (final t in sorted) pay.LedgerRow([t])]
+      : _payments(sorted, till: single?.isCash ?? false ? accountId : '');
+  for (final row in rows) {
+    final t = row.first;
+    final amount = row.amountPkr;
     // The balance of an account is what is posted: voided and
     // unapproved entries never move it, whatever is being listed.
     final counts = !t.voided && t.approved;
@@ -155,7 +195,7 @@ buildLedger({
       (t.creditAccountId, false),
     ]) {
       if (!wanted(id)) continue;
-      final move = (isDebit ? t.amountPkr : -t.amountPkr) * sign;
+      final move = (isDebit ? amount : -amount) * sign;
       if (before) {
         if (counts && single != null) {
           opening += move;
@@ -167,20 +207,20 @@ buildLedger({
       if (counts && single != null) bal += move;
       if (_statusOf(t) != status && status != 'All') continue;
       if (voucher != null && t.voucher != voucher) continue;
-      if (!matches(t)) continue;
+      if (!_found(row, q, matches)) continue;
       if (counts) {
         if (isDebit) {
-          dr += t.amountPkr;
+          dr += amount;
         } else {
-          cr += t.amountPkr;
+          cr += amount;
         }
       }
       lines.add(
         LedgerLine(
-          t,
+          row,
           id,
-          isDebit ? t.amountPkr : 0,
-          isDebit ? 0 : t.amountPkr,
+          isDebit ? amount : 0,
+          isDebit ? 0 : amount,
           single == null ? null : bal,
         ),
       );
@@ -221,9 +261,17 @@ buildPartyLedger({
   num dr = 0, cr = 0;
   final lines = <LedgerLine>[];
   final end = to?.add(const Duration(days: 1));
-  for (final t in sorted) {
-    if (t.partyId != party.id) continue;
-    final signed = partySignedAmount(party, t);
+  bool matches(FinTxn t) =>
+      [t.refNo, t.description, party.name, '${t.amountPkr}']
+          .any((v) => v.toLowerCase().contains(q)) ||
+      amountMatches(t.amountPkr, q);
+  for (final row in pay.ledgerRows([
+    for (final t in sorted)
+      if (t.partyId == party.id) t,
+  ])) {
+    final t = row.first;
+    final signed = money2(
+        row.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t)));
     if (signed == 0) continue;
     final counts = !t.voided && t.approved;
     if (from != null && t.date.isBefore(from)) {
@@ -237,12 +285,7 @@ buildPartyLedger({
     if (counts) bal += signed;
     if (_statusOf(t) != status && status != 'All') continue;
     if (voucher != null && t.voucher != voucher) continue;
-    if (q.isNotEmpty &&
-        ![t.refNo, t.description, party.name, '${t.amountPkr}']
-            .any((v) => v.toLowerCase().contains(q)) &&
-        !amountMatches(t.amountPkr, q)) {
-      continue;
-    }
+    if (!_found(row, q, matches)) continue;
     final isDebit = party.isReceivable ? signed > 0 : signed < 0;
     if (counts) {
       if (isDebit) {
@@ -252,7 +295,7 @@ buildPartyLedger({
       }
     }
     lines.add(LedgerLine(
-      t,
+      row,
       'party:${party.id}',
       isDebit ? signed.abs() : 0,
       isDebit ? 0 : signed.abs(),
@@ -387,6 +430,50 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     final partyList =
         ref.watch(partiesProvider).value ?? const <Party>[];
     final parties = {for (final p in partyList) p.id: p.name};
+    // A payment that was shared says how it came, as one; the invoices it
+    // went on are the tags beside the words (owner, 23 Dec 2026).
+    final byNumber = {
+      for (final d in docs)
+        if (d.kind == 'invoice') d.number: d,
+    };
+    List<pay.PaymentTag> tagsOf(pay.LedgerRow r) => tagsOfPayment(r, byNumber);
+    // Where each part stands by itself it says of how much it is a part.
+    final whole = _grouped && !_lines
+        ? {
+            for (final r in pay.ledgerRows(txns))
+              if (r.isShared)
+                for (final t in r.txns)
+                  t.id: 'Part of a payment of ${rs(r.amountPkr)}',
+          }
+        : const <String, String>{};
+    String wordsOf(pay.LedgerRow r) => r.isShared
+        ? pay.paymentWords(r)
+        : [?whole[r.first.id], said(r.first)]
+              .where((v) => v.isNotEmpty)
+              .join(' · ');
+    Set<String> namesOf(pay.LedgerRow r) => {
+      for (final t in r.txns)
+        if ((parties[t.partyId] ?? '').isNotEmpty) parties[t.partyId]!,
+    };
+    // The words of a payment say who it is from.
+    String partyOf(pay.LedgerRow r) {
+      final names = namesOf(r);
+      return r.isShared && names.length < 2 ? '' : names.join(', ');
+    }
+
+    // On paper the invoices are named where the words do not name them.
+    List<String> paperTags(pay.LedgerRow r) {
+      final tags = tagsOf(r);
+      return r.isShared || tags.length > 1
+          ? [for (final t in tags) paymentTagText(t)]
+          : const [];
+    }
+
+    String paperWords(pay.LedgerRow r) => r.isShared
+        ? pay.paymentWords(r)
+        : [?whole[r.first.id], onPaper(r.first)]
+              .where((v) => v.isNotEmpty)
+              .join(' · ');
     // One that was switched off can be chosen as long as it has a ledger.
     final used = {
       for (final t in txns)
@@ -395,6 +482,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     final stillOpen = partyList.where((p) =>
         !p.enabled && (p.openingPkr != 0 || used.contains(p.id)));
     final party = partyList.where((p) => p.id == _partyId).firstOrNull;
+    final canJoin = party == null && _account.isEmpty && _type == null;
+    final joined = canJoin && !_lines;
+    // Under its invoice a payment shows the part that went on that invoice.
+    final grouped = joined && _grouped;
     final r = party != null
         ? buildPartyLedger(
             txns: txns,
@@ -416,6 +507,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       voucher: _voucher,
       status: _status,
             partyNames: parties,
+            parts: grouped,
           );
     final single = party == null ? accounts[_account] : null;
     final hasSingle = single != null || party != null;
@@ -428,30 +520,36 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         };
     String acctName(String id) =>
         id.startsWith('party:') ? singleName : accounts[id]?.name ?? id;
-    final canJoin = party == null && _account.isEmpty && _type == null;
-    final joined = canJoin && !_lines;
-    final entries = joined ? ledgerEntries(r.lines) : const <FinTxn>[];
-    final grouped = joined && _grouped;
+    final entries = joined ? ledgerEntries(r.lines) : const <pay.LedgerRow>[];
     // Profit on a sale: the CEO, and whoever the CEO gave profit.
     final ceo = ref.watch(profitReportsVisibleProvider);
-    // What the table lists: a txn, or the heading of an invoice.
-    final display = <({FinTxn? txn, String invoice, List<FinTxn> of})>[];
+    // What the table lists: an entry, or the heading of an invoice.
+    final display =
+        <({pay.LedgerRow? row, String invoice, List<FinTxn> of})>[];
     if (grouped) {
-      for (final g in ledgerGroups(entries)) {
+      for (final g in ledgerGroups([for (final e in entries) e.first])) {
         if (g.invoice.isEmpty) {
-          display.add((txn: g.entries.single, invoice: '', of: const []));
+          display.add((
+            row: pay.LedgerRow([g.entries.single]),
+            invoice: '',
+            of: const [],
+          ));
           continue;
         }
-        display.add((txn: null, invoice: g.invoice, of: g.entries));
+        display.add((row: null, invoice: g.invoice, of: g.entries));
         if (_openGroups.contains(g.invoice)) {
           for (final t in g.entries) {
-            display.add((txn: t, invoice: g.invoice, of: const []));
+            display.add((
+              row: pay.LedgerRow([t]),
+              invoice: g.invoice,
+              of: const [],
+            ));
           }
         }
       }
     } else {
-      for (final t in entries) {
-        display.add((txn: t, invoice: '', of: const []));
+      for (final e in entries) {
+        display.add((row: e, invoice: '', of: const []));
       }
     }
     final count = joined ? display.length : r.lines.length;
@@ -703,6 +801,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     );
 
     final balanced = r.debit == r.credit;
+    String many(int n, String what) => '$n $what${n == 1 ? '' : 's'}';
     final tiles = hasSingle
         ? [
             KpiTile(
@@ -717,7 +816,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             KpiTile(
               'Total debits',
               moneyPkr(r.debit),
-              '${r.lines.where((l) => l.debit > 0).length} debit lines',
+              many(r.lines.where((l) => l.debit > 0).length, 'debit line'),
               Icons.south_west,
               color: cc.info,
               id: 'gl-kpi-debit',
@@ -725,7 +824,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             KpiTile(
               'Total credits',
               moneyPkr(r.credit),
-              '${r.lines.where((l) => l.credit > 0).length} credit lines',
+              many(r.lines.where((l) => l.credit > 0).length, 'credit line'),
               Icons.north_east,
               color: cc.warning,
               id: 'gl-kpi-credit',
@@ -810,16 +909,30 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       ).copyWith(fontSize: 12.5),
     );
 
+    // The invoices a payment went on, under its line; a press opens one.
+    Widget? tagsUnder(pay.LedgerRow row) {
+      final tags = tagsOf(row);
+      return tags.isEmpty
+          ? null
+          : PaymentTags(
+              tags,
+              most: 3,
+              onOpen: (number) => openPaidNumber(context, ref, number),
+            );
+    }
+
     Widget row(int i, {bool compact = false}) {
       final l = r.lines[i];
       final t = l.txn;
-      final party = parties[t.partyId] ?? '';
+      final party = partyOf(l.row);
+      final words = wordsOf(l.row);
       if (compact) {
         return LedgerRow(
           key: ValueKey('gl-row-$i'),
           cols: _colsCompact,
           faded: t.voided,
-          onTap: () => _detail(t, accounts, parties),
+          onTap: () => _open(l.row, accounts, parties),
+          below: tagsUnder(l.row),
           cells: [
             small(_d(t.date), c: cc.textPrimary),
             Column(
@@ -827,7 +940,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  t.refNo,
+                  l.row.number,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: moneyStyle(
@@ -861,8 +974,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                   ),
                 ),
                 small(
-                  [party, said(t)].where((v) => v.isNotEmpty).join(' · '),
+                  [party, words].where((v) => v.isNotEmpty).join(' · '),
                   c: cc.textTertiary,
+                  lines: l.row.isShared ? 2 : 1,
                 ),
               ],
             ),
@@ -888,12 +1002,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         key: ValueKey('gl-row-$i'),
         cols: _cols,
         faded: t.voided,
-        onTap: () => _detail(t, accounts, parties),
+        onTap: () => _open(l.row, accounts, parties),
+        below: tagsUnder(l.row),
         cells: [
           small(_d(t.date), c: cc.textPrimary),
           TypeTag(t.voucher.label, cc.textSecondary),
           Text(
-            t.refNo,
+            l.row.number,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: moneyStyle(
@@ -916,10 +1031,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (party.isNotEmpty) small(party, c: cc.textPrimary),
-              if (said(t).isNotEmpty)
+              if (words.isNotEmpty)
                 small(
-                  said(t),
+                  words,
                   c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
+                  lines: l.row.isShared ? 3 : 1,
                 ),
             ],
           ),
@@ -1122,17 +1238,19 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
 
     Widget entryRow(int i, {bool compact = false}) {
       final item = display[i];
-      if (item.txn == null) return groupRow(i, item.invoice, item.of);
-      final t = item.txn!;
-      final party = parties[t.partyId] ?? '';
+      final e = item.row;
+      if (e == null) return groupRow(i, item.invoice, item.of);
+      final t = e.first;
+      final party = partyOf(e);
+      final words = wordsOf(e);
       final amount = Text(
-        formatPkrPlain(t.amountPkr),
+        formatPkrPlain(e.amountPkr),
         style: moneyStyle(weight: FontWeight.w700),
       );
       final ref = Tooltip(
-        message: t.refNo,
+        message: e.number,
         child: Text(
-          t.refNo,
+          e.number,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: moneyStyle(
@@ -1147,7 +1265,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
           key: ValueKey('gl-row-$i'),
           cols: _colsEntryCompact,
           faded: t.voided,
-          onTap: () => _detail(t, accounts, parties),
+          onTap: () => _open(e, accounts, parties),
+          below: tagsUnder(e),
           cells: [
             small(_d(t.date), c: cc.textPrimary),
             Column(
@@ -1173,14 +1292,13 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 accountCell(t.debitAccountId),
                 const SizedBox(height: 3),
                 accountCell(t.creditAccountId, credit: true),
-                if (party.isNotEmpty || said(t).isNotEmpty)
+                if (party.isNotEmpty || words.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: small(
-                      [party, said(t)]
-                          .where((v) => v.isNotEmpty)
-                          .join(' · '),
+                      [party, words].where((v) => v.isNotEmpty).join(' · '),
                       c: cc.textTertiary,
+                      lines: e.isShared ? 2 : 1,
                     ),
                   ),
               ],
@@ -1193,7 +1311,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         key: ValueKey('gl-row-$i'),
         cols: _colsEntry,
         faded: t.voided,
-        onTap: () => _detail(t, accounts, parties),
+        onTap: () => _open(e, accounts, parties),
+        below: tagsUnder(e),
         cells: [
           small(_d(t.date), c: cc.textPrimary),
           TypeTag(t.voucher.label, cc.textSecondary),
@@ -1205,10 +1324,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (party.isNotEmpty) small(party, c: cc.textPrimary),
-              if (said(t).isNotEmpty)
+              if (words.isNotEmpty)
                 small(
-                  said(t),
+                  words,
                   c: party.isEmpty ? cc.textPrimary : cc.textTertiary,
+                  lines: e.isShared ? 3 : 1,
                 ),
             ],
           ),
@@ -1366,10 +1486,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                         LedgerPdfLine(
                           date: l.txn.date,
                           type: l.txn.voucher.label,
-                          ref: l.txn.refNo,
+                          ref: l.row.number,
                           account: acctName(l.accountId),
-                          party: parties[l.txn.partyId] ?? '',
-                          description: onPaper(l.txn),
+                          party: partyOf(l.row),
+                          description: paperWords(l.row),
+                          tags: paperTags(l.row),
                           debit: l.debit,
                           credit: l.credit,
                           balance: l.balance,
@@ -1457,10 +1578,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                             [
                               _d(l.txn.date),
                               l.txn.voucher.label,
-                              l.txn.refNo,
+                              l.row.number,
                               acctName(l.accountId),
-                              parties[l.txn.partyId] ?? '',
-                              onPaper(l.txn),
+                              namesOf(l.row).join(', '),
+                              [paperWords(l.row), ...paperTags(l.row)]
+                                  .join('\n'),
                               '${l.debit}',
                               '${l.credit}',
                               '${l.balance ?? ''}',
@@ -1540,7 +1662,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     return entryRow(i, compact: compact);
                                   }
                                   if (table) return row(i, compact: compact);
-                                  if (joined && display[i].txn == null) {
+                                  if (joined && display[i].row == null) {
                                     return groupRow(
                                       i,
                                       display[i].invoice,
@@ -1548,12 +1670,17 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     );
                                   }
                                   if (joined) {
-                                    final t = display[i].txn!;
-                                    return ListTile(
+                                    final e = display[i].row!;
+                                    final t = e.first;
+                                    void open() =>
+                                        _open(e, accounts, parties);
+                                    return LineWithBelow(
                                       key: ValueKey('gl-row-$i'),
+                                      onTap: open,
+                                      below: tagsUnder(e),
+                                      line: ListTile(
                                       dense: true,
-                                      onTap: () =>
-                                          _detail(t, accounts, parties),
+                                      onTap: open,
                                       title: Text(
                                         'Dr ${accounts[t.debitAccountId]?.name ?? t.debitAccountId}'
                                         '  ·  Cr ${accounts[t.creditAccountId]?.name ?? t.creditAccountId}',
@@ -1562,22 +1689,28 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                       ),
                                       subtitle: Text(
                                         '${_d(t.date)} · ${t.voucher.label} · '
-                                        '${t.refNo}',
+                                        '${e.number}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       trailing: Text(
-                                        formatPkrPlain(t.amountPkr),
+                                        formatPkrPlain(e.amountPkr),
                                         style: moneyStyle(size: 13),
                                       ),
-                                    );
+                                    ));
                                   }
                                   final l = r.lines[i];
                                   final t = l.txn;
-                                  return ListTile(
+                                  final words = wordsOf(l.row);
+                                  void open() =>
+                                      _open(l.row, accounts, parties);
+                                  return LineWithBelow(
                                     key: ValueKey('gl-row-$i'),
+                                    onTap: open,
+                                    below: tagsUnder(l.row),
+                                    line: ListTile(
                                     dense: true,
-                                    onTap: () => _detail(t, accounts, parties),
+                                    onTap: open,
                                     title: Text(
                                       acctName(l.accountId),
                                       maxLines: 1,
@@ -1585,9 +1718,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     ),
                                     subtitle: Text(
                                       '${_d(t.date)} · ${t.voucher.label} · '
-                                      '${t.refNo}'
-                                      '${said(t).isEmpty ? '' : '\n${said(t)}'}',
-                                      maxLines: 2,
+                                      '${l.row.number}'
+                                      '${words.isEmpty ? '' : '\n$words'}',
+                                      maxLines: l.row.isShared ? 3 : 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     trailing: Text(
@@ -1596,7 +1729,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                           : 'Cr ${formatPkrPlain(l.credit)}',
                                       style: moneyStyle(size: 13),
                                     ),
-                                  );
+                                  ));
                                 },
                               ),
                       ),
@@ -1633,6 +1766,16 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       ),
     );
   }
+
+  /// A payment opens as one, with its invoices and its receipt; any other
+  /// entry as it always did.
+  void _open(
+    pay.LedgerRow row,
+    Map<String, FinAccount> accounts,
+    Map<String, String> parties,
+  ) => row.isShared
+      ? showPaymentEntry(context, ref, row, from: EntryWords.fromGeneralLedger)
+      : _detail(row.first, accounts, parties);
 
   void _detail(
     FinTxn t,

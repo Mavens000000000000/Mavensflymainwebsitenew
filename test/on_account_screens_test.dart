@@ -474,7 +474,7 @@ void main() {
         await settle(t);
         expect(stat(t, 'Collected'), 'PKR 400,000');
         expect(pill(), allOf(contains('VOID'), isNot(contains('RECEIPT'))));
-        // Its window says it too, and nobody sends it to the customer.
+        // Its window says it too; what is sent of it says VOID RECEIPT.
         await press(t, find.text(_alone).first);
         final open = find.widgetWithText(FilledButton, 'Open');
         if (open.evaluate().isNotEmpty) await press(t, open.last);
@@ -482,7 +482,7 @@ void main() {
           wordsOf(t, find.byType(AlertDialog).last),
           startsWith('Official Receipt | VOID'),
         );
-        expect(find.byTooltip('Send by email'), findsNothing);
+        expect(find.byTooltip('Send by email'), findsOneWidget);
         await press(t, find.text('Close').last);
         await t.runAsync(() => repo.saveDoc('finTxns', id, {'voided': false}));
         await settle(t);
@@ -661,14 +661,17 @@ void main() {
     test('the receipt opened from the list prints the same paper', () async {
       final again = receiptPaper(inv(_mixed), _documents());
       expect(again.toMap(), {..._given.toMap(), 'createdAt': anything});
-      // Money of an account alone is its own paper, and so is the receipt of
-      // an invoice of the payment.
+      // Money of an account alone is its own paper; the receipt of an invoice
+      // of the payment has the paper of the payment too.
       expect(
         receiptPaper(inv(_alone), _documents()).toMap(),
         inv(_alone).toMap(),
       );
       final share = _documents().firstWhere((d) => d.relatedNumber == kInv);
-      expect(receiptPaper(share, _documents()).toMap(), share.toMap());
+      expect(receiptPaper(share, _documents()).toMap(), {
+        ..._given.toMap(),
+        'createdAt': anything,
+      });
     });
 
     test('a part whose entry was voided is not on it', () {
@@ -755,7 +758,13 @@ void main() {
         if (words == null) {
           return markTestSkipped('pdftotext is not installed');
         }
-        expect(words, contains('Payment on account — ${party.name}'));
+        // The whole payment in one sentence, what of it is on account in its
+        // own box (owner, 23 Dec 2026: one payment is one line).
+        expect(
+          words,
+          contains('Rs $received was received by Bank Transfer, reference '),
+        );
+        expect(words, contains('On account · $closing'));
         expect(words, contains(number));
         expect(words, contains('Rs $closing in favour of ${party.name}'));
         expect(
@@ -790,11 +799,17 @@ void main() {
           invoices: _documents(),
           width: width,
         );
-        final line = find.textContaining('Payment on account').first;
-        await t.ensureVisible(line);
-        await t.pumpAndSettle();
-        await t.tap(line);
-        await t.pumpAndSettle();
+        // The line is the whole payment (owner, 23 Dec 2026); its part on
+        // account opens from inside it.
+        for (final to in [
+          find.textContaining('Payment received').first,
+          key('payment-part-entry-2'),
+        ]) {
+          await t.ensureVisible(to);
+          await t.pumpAndSettle();
+          await t.tap(to);
+          await t.pumpAndSettle();
+        }
         expect(wordsOf(t, key('statement-entry-part-of')), '$_part.');
         final said = width < 600
             ? find.descendant(
@@ -802,7 +817,7 @@ void main() {
                 matching: find.byType(RichText),
               )
             : find.descendant(
-                of: find.text('Receipt $_mixed'),
+                of: find.text('Receipt · $_mixed'),
                 matching: find.byType(RichText),
               );
         final title = t.renderObject<RenderParagraph>(said);
@@ -836,7 +851,7 @@ void main() {
   });
 
   testWidgets('one part in Vouchers: its window says that it is a part, and '
-      'the question before Void what stays and what else to void', (t) async {
+      'Void takes the whole payment, never the part alone', (t) async {
     await onScreen(t, laptop, const VouchersScreen(), () async {
       await t.enterText(
         find.widgetWithText(TextField, 'Search ref / party / amount…'),
@@ -844,17 +859,28 @@ void main() {
       );
       await settle(t);
       await press(t, find.byTooltip('View voucher details').last);
-      expect(wordsOf(t, key('voucher-detail-part-of')), '$_part.');
+      expect(wordsOf(t, key('voucher-detail-part-of')), contains(' (receipt '));
       await press(t, key('voucher-detail-void'));
+      expect(key('confirm-note'), findsNothing);
+      final asked = wordsOf(t, find.byType(AlertDialog).last);
       expect(
-        t.widget<Text>(key('confirm-note')).data,
-        '$_part and stays there. If the whole payment did not come, void '
-        'those receipts too.',
+        asked,
+        startsWith(
+          'Void payment $_mixed? | This payment of Rs 400,000 is on 2 '
+          'invoices and on account. All 3 parts are voided together:',
+        ),
       );
-      await press(t, find.widgetWithText(FilledButton, 'Void entry'));
+      expect(asked, contains('$kInv: paid Rs 50,000 › Rs 0'));
+      expect(asked, contains('$_two: paid Rs 300,000 › Rs 0'));
+      expect(
+        asked,
+        contains('On account: Rs 50,000 comes off the account of Gill Travel'),
+      );
+      await press(t, find.widgetWithText(FilledButton, 'Void all 3 parts'));
       await settle(t, 20);
       expect(live(_mixed), isEmpty);
-      expect(bank(), 430000);
+      expect(bank(), 80000);
+      expect((inv(_first).paidPkr, inv(_second).paidPkr), (0, 0));
     });
   });
 
@@ -881,11 +907,16 @@ void main() {
         await press(t, find.widgetWithText(FilledButton, 'Void'));
         expect(
           wordsOf(t, find.byType(AlertDialog)),
-          startsWith('Void $_alone? | Rs 80,000 will be excluded from every '),
+          startsWith(
+            'Void $_alone? | Use this for a returned cheque, or money that '
+            'never arrived. Rs 80,000 comes off the account of Ahmed Khan.',
+          ),
         );
-        await press(t, find.widgetWithText(FilledButton, 'Void entry'));
+        await press(t, find.widgetWithText(FilledButton, 'Void receipt'));
         await settle(t, 20);
         expect(live(_alone), isEmpty);
+        expect(inv(_alone).status, 'cancelled');
+        expect(bank(), 400000);
       },
     );
   });

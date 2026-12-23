@@ -1134,11 +1134,11 @@ void main() {
       );
       expect(plan.lines.map((t) => t.id), ['s3', 's4', 's5']);
       expect(plan.receipts, hasLength(3));
-      expect(plan.title, 'Void combined receipt $group?');
+      expect(plan.title, 'Void payment $group?');
       expect(
         plan.message,
         contains(
-          'This payment was shared over 3 invoices. All 3 shares are voided together:',
+          'This payment of Rs 60,000 was shared over 3 invoices. All 3 shares are voided together:',
         ),
       );
       expect(
@@ -1215,6 +1215,12 @@ void main() {
         ),
       );
       expect(p2.lines.map((t) => t.id), ['s4', 's5']);
+      expect(
+        p2.message,
+        contains(
+          'This payment of Rs 60,000 was shared over 3 invoices. The 2 shares that are left are voided together:',
+        ),
+      );
       expect(
         p2.message,
         contains(
