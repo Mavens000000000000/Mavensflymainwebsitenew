@@ -6,6 +6,7 @@
 // figure that arrives as a sum (the booking's cost, a shared-out bill)
 // is a Total, as in Costs and vendors.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -265,6 +266,23 @@ void main() {
     expect(_box(t, 'steps-amount-0'), '240000');
     expect(_words(t, 0),
         contains('Total for the stay: PKR 240,000 (10 nights × 15 rooms, 60 persons)'));
+  });
+
+  testWidgets('on a laptop the hotel row says its whole title, dates and '
+      'rooms included, with its boxes under the words; the visa row keeps '
+      'its boxes beside', (t) async {
+    await _pump(t, _invoice([_hotel, _visa]));
+    final title = find.byKey(const ValueKey('steps-row-title-0'));
+    // Three boxes beside the words left them about 200 px, and the
+    // title was cut at "10 Jan 2…": now nothing of it is cut.
+    expect(t.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
+    expect(t.getRect(title).width, greaterThan(600));
+    Rect rect(String key) => t.getRect(find.byKey(ValueKey(key)));
+    expect(rect('steps-vendor-0-').top,
+        greaterThanOrEqualTo(rect('steps-row-words-0').bottom - 1));
+    expect(rect('steps-vendor-1-').top,
+        lessThan(rect('steps-row-words-1').bottom));
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('on a phone the rows wrap and nothing overflows', (t) async {
