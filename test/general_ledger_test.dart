@@ -160,10 +160,10 @@ void main() {
     ];
     const order = ['p', 's', 'r', 'n'];
     // All accounts: a line per side, so each entry's id comes twice.
-    List<String> ids(List<FinTxn> txns) =>
-        [for (final l in buildLedger(txns: txns, accounts: accounts).lines) l.txn.id]
-            .toSet()
-            .toList();
+    List<String> ids(List<FinTxn> txns) => {
+          for (final l in buildLedger(txns: txns, accounts: accounts).lines)
+            l.txn.id
+        }.toList();
     expect(ids(day), order);
     expect(ids(day.reversed.toList()), order,
         reason: 'the order the rows arrived in does not matter');
