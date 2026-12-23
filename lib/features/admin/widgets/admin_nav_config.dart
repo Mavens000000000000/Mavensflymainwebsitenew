@@ -252,12 +252,6 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'accountsDept',
       group: 'FINANCE'),
   AdminNavItem(
-      icon: Icons.edit_note_outlined,
-      label: 'Journal Entry',
-      builderKey: 'journalEntry',
-      permissionKey: 'accountsDept',
-      group: 'FINANCE'),
-  AdminNavItem(
       icon: Icons.fact_check_outlined,
       label: 'Bank Reconciliation',
       builderKey: 'bankReconcile',

@@ -281,7 +281,7 @@ void main() {
 
           // By itself each part is a receipt of its own.
           await press(t, key('invoice-type-filter'));
-          await press(t, find.text('Receipts').last);
+          await press(t, find.text('Type: Receipts').last);
           // (A phone builds the cards on the screen only.)
           if (size == laptop) {
             for (final n in [
@@ -491,33 +491,30 @@ void main() {
       });
     });
 
-    testWidgets('the company\'s manager, who may not read the ledger: '
-        'Collected is what the invoices got, says what it leaves out, and '
-        'never counts it twice', (t) async {
-      const leaves = 'without money on account, which Accounts sees';
-      await onScreen(
-        t,
-        laptop,
-        const AdminInvoicesSection(),
-        me: _companyManager,
-        () async {
-          expect(stat(t, 'Collected'), 'PKR 350,000');
-          expect(find.text(leaves), findsOneWidget);
-          late String id;
-          await t.runAsync(() async {
-            id = await _raise(_ahmed, 'MF-INV-261221-0003', 100000);
-            await apply(_alone, id, 80000);
-          });
-          await settle(t);
-          // Ahmed's Rs 80,000 is on his invoice now. It read 560,000 here.
-          expect(inv(id).paidPkr, 80000);
-          expect(stat(t, 'Collected'), 'PKR 430,000');
-        },
-      );
-    });
+    testWidgets(
+      'the company\'s manager is not shown Outstanding and Collected: '
+      'they are Accounts\' figures; what an invoice owes stays on its row',
+      (t) async {
+        await onScreen(
+          t,
+          laptop,
+          const AdminInvoicesSection(),
+          me: _companyManager,
+          () async {
+            final words = wordsOf(t, find.byType(AdminInvoicesSection));
+            expect(words, contains('INVOICES'));
+            expect(words, isNot(contains('COLLECTED')));
+            expect(words, isNot(contains('OUTSTANDING')));
+            expect(words, isNot(contains('without money on account')));
+            expect(find.text(_alone), findsWidgets);
+          },
+        );
+      },
+    );
 
-    testWidgets('and a receipt on account that was voided says VOID to him, '
-        'and counts nowhere', (t) async {
+    testWidgets('and a receipt on account that was voided says VOID to him', (
+      t,
+    ) async {
       await onScreen(
         t,
         laptop,
@@ -537,7 +534,6 @@ void main() {
           await settle(t);
           expect(inv(_alone).status, 'cancelled');
           expect(pill(), allOf(contains('VOID'), isNot(contains('RECEIPT'))));
-          expect(stat(t, 'Collected'), 'PKR 350,000');
           await t.runAsync(
             () => repo.saveDoc('finTxns', id, {'voided': false}),
           );

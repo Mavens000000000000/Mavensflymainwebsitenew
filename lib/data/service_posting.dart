@@ -770,6 +770,27 @@ class PostingBoard {
         customers: customers,
         columns: columns,
       );
+
+  /// The same sheet for a login that imports and allocates and leaves the
+  /// posting to Accounts, whatever the server would let it do: nothing to
+  /// post, to reverse or to cost, and no import that posts. The travelling
+  /// dates of a posted visa stay his to set, where the server lets him.
+  PostingBoard get withoutPosting => PostingBoard(
+        service: service,
+        fields: fields,
+        template: template,
+        rows: rows,
+        agents: agents,
+        batches: batches,
+        services: services,
+        canImport: canImport,
+        canPost: false,
+        canSetDates: canSetDates,
+        canDelete: canDelete,
+        reversals: reversals,
+        customers: customers,
+        columns: columns,
+      );
 }
 
 /// One row of a checked sheet, before it is stored.

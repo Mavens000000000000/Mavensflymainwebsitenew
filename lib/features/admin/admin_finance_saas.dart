@@ -96,11 +96,28 @@ class PostingCenterScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(finPermsProvider);
-    if (!perms.can('post')) return const _AdminOnly();
+    final posts = perms.can('post');
+    if (!posts && !perms.can('journal')) return const _AdminOnly();
     const title = 'Posting Center';
-    const says = 'Sales enters a sale once, as a booking. Accounts '
-        'posts it here, and records money in, money out and '
-        'corrections.';
+    final says = posts
+        ? 'Sales enters a sale once, as a booking. Accounts '
+            'posts it here, and records money in, money out and '
+            'corrections.'
+        : 'Your login writes journals. The other postings are made by '
+            'the rest of Accounts.';
+    final heading = Padding(
+      padding:
+          const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+      child: SectionToolbar(title: title, subtitle: says),
+    );
+    // The journal has one door (owner, 23 Dec). A login that may write
+    // journals and nothing else had the menu's page: it has its tile here.
+    if (!posts) {
+      return TablePageColumn(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [heading, const Expanded(child: _SingleEntries())],
+      );
+    }
     // On a low window and on a phone the title stands beside the tabs
     // (the top bar says it on a phone), and the page under them is as
     // high as the window: its list needs that room, and its buttons stand
@@ -138,11 +155,7 @@ class PostingCenterScreen extends ConsumerWidget {
             ]),
             Divider(height: 1, color: cc.lineStrong),
           ] else ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                  AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-              child: SectionToolbar(title: title, subtitle: says),
-            ),
+            heading,
             tabs(),
           ],
           const Expanded(
@@ -166,8 +179,16 @@ class _SingleEntries extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(finPermsProvider);
-    if (!perms.can('post')) return const _AdminOnly();
+    final posts = perms.can('post');
+    if (!posts && !perms.can('journal')) return const _AdminOnly();
 
+    final journal = (
+      Icons.edit_note_outlined,
+      'Journal voucher',
+      'General entry: any client, agent, vendor, bank, cash or '
+          'expense account.',
+      () => showVoucherDialog(context, VoucherType.journal)
+    );
     // One door for each kind of posting. A sale is always ONE entry
     // (its invoice, the customer's account and, when known, the vendor's
     // cost); the rest is money in, money out and corrections.
@@ -240,13 +261,7 @@ class _SingleEntries extends ConsumerWidget {
             'Move money between your own accounts.',
             () => showVoucherDialog(context, VoucherType.transfer)
           ),
-          (
-            Icons.edit_note_outlined,
-            'Journal voucher',
-            'General entry: any client, agent, vendor, bank, cash or '
-                'expense account.',
-            () => showVoucherDialog(context, VoucherType.journal)
-          ),
+          journal,
         ]
       ),
     ];
@@ -288,6 +303,24 @@ class _SingleEntries extends ConsumerWidget {
             ]),
           ),
         );
+
+    if (!posts) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: WorkPanel(
+              key: const ValueKey('posting-other-work'),
+              title: 'Record a journal',
+              bodyPadding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+              child: action(journal),
+            ),
+          ),
+        ),
+      );
+    }
 
     final waiting = bookingsWaitingToPost(ref.watch(myBookingsProvider));
     final waitingPkr = waiting.fold<num>(0, (a, b) => a + b.sellPkr);

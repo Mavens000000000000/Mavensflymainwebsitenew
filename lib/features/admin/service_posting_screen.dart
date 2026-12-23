@@ -229,10 +229,15 @@ Widget postingBadge(String text) {
 }
 
 class ServicePostingScreen extends ConsumerStatefulWidget {
-  const ServicePostingScreen({super.key, this.embedded = false});
+  const ServicePostingScreen(
+      {super.key, this.embedded = false, this.mayPost = true});
 
   /// True inside the Posting Center, which already shows a title.
   final bool embedded;
+
+  /// False for a login that imports and allocates only: Accounts posts
+  /// (showsFinance). The server's answer alone would let a Manager post.
+  final bool mayPost;
 
   @override
   ConsumerState<ServicePostingScreen> createState() => _State();
@@ -398,7 +403,8 @@ class _State extends ConsumerState<ServicePostingScreen>
     bool late() => !mounted || ask != _asked;
     if (!quiet) setState(() => _loading = true);
     try {
-      final b = await _api.board(_service);
+      final sheet = await _api.board(_service);
+      final b = widget.mayPost ? sheet : sheet.withoutPosting;
       // The counters across services; the list still shows without them.
       PostingSummary? sum;
       try {
@@ -1483,9 +1489,13 @@ class _State extends ConsumerState<ServicePostingScreen>
 
   Widget _title({required bool roomy}) {
     const title = 'Unposted Entries Center';
-    const says = 'Import the basic sheet, complete each entry here, then post '
-        'it to the agent\'s account with its rate. An entry stays here until '
-        'its posting succeeds.';
+    final says = widget.mayPost
+        ? 'Import the basic sheet, complete each entry here, then post '
+            'it to the agent\'s account with its rate. An entry stays here '
+            'until its posting succeeds.'
+        : 'Import the basic sheet and complete each entry here. Accounts '
+            'posts it to the agent\'s account with its rate; an entry stays '
+            'here until then.';
     final close = [
       // Is there a page below this one? A window over it does not count.
       if (ModalRoute.of(context)?.canPop ?? false)
@@ -1629,7 +1639,12 @@ class _State extends ConsumerState<ServicePostingScreen>
                     'Next: allocate ${count('unallocated')} '
                         'row${count('unallocated') == 1 ? '' : 's'}')
                 : count('ready') > 0
-                    ? ('ready', 'Next: post ${count('ready')} ready')
+                    ? (
+                        'ready',
+                        b.canPost
+                            ? 'Next: post ${count('ready')} ready'
+                            : '${count('ready')} ready for Accounts'
+                      )
                     : ('posted', 'All done: see posted');
     // The buttons somebody works with are as wide as a phone.
     Widget wide(Widget button) =>
@@ -1655,9 +1670,11 @@ class _State extends ConsumerState<ServicePostingScreen>
                 .copyWith(fontWeight: FontWeight.w700));
     // What to do in it, for a login that may do it.
     final says = switch (step?.view) {
-      null => b.canImport || b.canPost
+      null => b.canPost
           ? 'Tick rows, then allocate or post them.'
-          : '',
+          : b.canImport
+              ? 'Tick rows, then allocate them.'
+              : '',
       'posted' when !b.canPost =>
         'Posted rows with their invoice and payment status. Click a row to '
             'view it whole.',
@@ -1930,7 +1947,10 @@ class _State extends ConsumerState<ServicePostingScreen>
           SizedBox(width: width < 1300 ? 240 : 320, child: account),
         ]),
       ),
-      if (width >= 1300) ...[const SizedBox(width: AppSpace.sm), _shortcuts()],
+      if (width >= 1300) ...[
+        const SizedBox(width: AppSpace.sm),
+        _shortcuts(posts: b.canPost),
+      ],
       if (width >= 900 && import != null) ...[
         const SizedBox(width: AppSpace.sm),
         import,
@@ -1972,8 +1992,9 @@ class _State extends ConsumerState<ServicePostingScreen>
     ]);
   }
 
-  Widget _shortcuts() => Tooltip(
-        message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+  Widget _shortcuts({required bool posts}) => Tooltip(
+        message: '/ search · Ctrl+A tick all shown · '
+            '${posts ? 'Ctrl+Enter post · ' : ''}'
             'Esc clear ticks. Click a row to tick it; the pencil '
             'corrects it.',
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -4064,7 +4085,8 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
         _detail('Priced at', _fxWords(fx)),
       if (r.pricing case final p? when p.roeReason.isNotEmpty)
         _detail('Why ROE ${fxRateText(p.roe)}', p.roeReason),
-      if (r.costVendor.isNotEmpty || r.costPkr > 0) ...[
+      // Vendor and cost are Accounts' to see and enter.
+      if (b.canPost && (r.costVendor.isNotEmpty || r.costPkr > 0)) ...[
         _detail(
             'Vendor cost',
             '${r.costVendor.isEmpty ? 'Vendor missing' : r.costVendor} · '

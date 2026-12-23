@@ -366,22 +366,35 @@ void main() {
           isFalse);
     });
 
-    testWidgets('is refused in plain words when Daily ROE has none',
-        (t) async {
-      final rows = await _masters(MasterKind.transport, 'transport', usd);
-      await _pumpBuilder(t, _Fake({MasterKind.transport: rows}), d);
-      await _pick(t, '1. Imaginary Shuttle', 'Imaginary Shuttle B',
-          'Imaginary Shuttle Baku',
-          nameNow: 'Imaginary Shuttle');
-      expect(t.takeException(), isNull);
-      final texts = _texts(t);
-      expect(
-          texts.any((s) =>
-              s.startsWith('This rate is in USD. Daily ROE Management has no')),
-          isTrue);
-      expect(texts.any((s) => s.contains('100')), isFalse,
-          reason: 'the dollar figure is not filled in as a price');
-    });
+    // Only a login that may add a rate is sent to Daily ROE Management.
+    for (final (who, mayAdd, way) in [
+      ('a selling desk', false, 'Type the price in SAR or PKR, or ask the '
+          'accounts manager or the CEO to add the USD rate.'),
+      ('one who may add it', true, 'Add the USD rate there, or type the '
+          'price in SAR or PKR.'),
+    ]) {
+      testWidgets('is refused in plain words when Daily ROE has none: $who',
+          (t) async {
+        final rows = await _masters(MasterKind.transport, 'transport', usd);
+        await _pumpBuilder(t, _Fake({MasterKind.transport: rows}), d,
+            dailyRate: (c) async => FxStamp(
+                currency: c,
+                missing: true,
+                message: 'none',
+                canManage: mayAdd));
+        await _pick(t, '1. Imaginary Shuttle', 'Imaginary Shuttle B',
+            'Imaginary Shuttle Baku',
+            nameNow: 'Imaginary Shuttle');
+        expect(t.takeException(), isNull);
+        final texts = _texts(t);
+        expect(
+            texts,
+            contains('This rate is in USD. Daily ROE Management has no USD '
+                'rate, so the price was not filled in. $way'));
+        expect(texts.any((s) => s.contains('100')), isFalse,
+            reason: 'the dollar figure is not filled in as a price');
+      });
+    }
 
     testWidgets('a line saved in USD opens without a crash and asks for SAR or PKR',
         (t) async {

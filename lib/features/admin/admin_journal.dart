@@ -1321,8 +1321,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           // The first row of the number as this sitting wrote it, else
           // asked of the database by number. Never the ledger stream's
           // last value: a stream nobody listens to never has one, and
-          // from the menu's Journal Entry page nothing else listens, so
-          // the door stayed shut there ("Still loading", every press).
+          // then the door stays shut ("Still loading", every press).
           final messenger = ScaffoldMessenger.of(context);
           var txn = _postedRows[refNo];
           if (txn == null) {

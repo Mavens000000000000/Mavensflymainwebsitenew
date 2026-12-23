@@ -675,7 +675,10 @@ final _dests = <_Dest>[
   _Dest('chart-of-accounts', 'Chart of Accounts',
       (me) => const ChartOfAccountsScreen()),
   _Dest('general-ledger', 'General Ledger', (me) => const GeneralLedgerScreen()),
-  _Dest('journal-entry', 'Journal Entry', (me) => const JournalEntryScreen()),
+  // Not in the menu: the Posting Center and New Voucher open it, in a
+  // window of its own.
+  _Dest('journal-voucher', 'Journal voucher',
+      (me) => const JournalEntryScreen(inWindow: true)),
   _Dest('bank-reconciliation', 'Bank Reconciliation',
       (me) => const BankReconcileScreen()),
   _Dest('customers', 'Customers', (me) => const FinPartiesScreen(type: 'customer')),
