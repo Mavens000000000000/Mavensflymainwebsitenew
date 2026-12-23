@@ -18,6 +18,7 @@ library;
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/pricing_basis.dart' show nightsOf;
 
 /// A report: what it selects, and what it shows.
 class BookingReport {
@@ -138,6 +139,10 @@ int _localDaysUntil(DateTime at, DateTime now) {
       .inDays;
 }
 
+/// A hotel somebody still arrives at: a cancelled one is on no list.
+bool _stays(BookingComponent c) =>
+    c.kind == 'hotel' && c.status != ComponentStatus.cancelled;
+
 /// Everything the brief lists, plus the two the research said matter
 /// most and nobody asks for until they have lost money to them.
 final kBookingReports = <BookingReport>[
@@ -162,7 +167,8 @@ final kBookingReports = <BookingReport>[
     select: (b, now) =>
         _live(b) &&
         _within(b, now, 0, 14) &&
-        b.components.any((c) => c.kind == 'flight'),
+        b.components.any((c) =>
+            c.kind == 'flight' && c.status != ComponentStatus.cancelled),
   ),
   BookingReport(
     id: 'checkins',
@@ -172,7 +178,7 @@ final kBookingReports = <BookingReport>[
     select: (b, now) =>
         _live(b) &&
         b.components.any((c) =>
-            c.kind == 'hotel' &&
+            _stays(c) &&
             c.startAt != null &&
             _localDaysUntil(c.startAt!, now) >= 0 &&
             _localDaysUntil(c.startAt!, now) <= 14),
@@ -184,7 +190,7 @@ final kBookingReports = <BookingReport>[
     select: (b, now) =>
         _live(b) &&
         b.components.any((c) =>
-            c.kind == 'hotel' &&
+            _stays(c) &&
             c.endAt != null &&
             _localDaysUntil(c.endAt!, now) >= 0 &&
             _localDaysUntil(c.endAt!, now) <= 14),
@@ -461,12 +467,13 @@ ReportTable _serviceTable(
   for (final b in bookings) {
     for (final c in b.components) {
       if (c.kind != kind) continue;
-      // Legacy rows saved before the end-before-start guard can
-      // carry a negative span; print nothing rather than "-3".
-      final spanDays = (c.startAt != null && c.endAt != null)
-          ? c.endAt!.difference(c.startAt!).inDays
-          : null;
-      final span = (spanDays != null && spanDays >= 0) ? '$spanDays' : '';
+      // Nights from the calendar days, not from whole 24 hours. Legacy
+      // rows saved before the end-before-start guard can carry a
+      // negative span; print nothing rather than "-3".
+      final from = c.startAt?.toLocal(), to = c.endAt?.toLocal();
+      final span = from == null || to == null || to.isBefore(from)
+          ? ''
+          : '${nightsOf(from, to)}';
       final next = c.nextDeadline(now);
       rows.add([
         b.number,
@@ -482,7 +489,7 @@ ReportTable _serviceTable(
         for (final f in spec.fields) '${c.fields[f.key] ?? ''}',
         next == null
             ? ''
-            : '${next.kind.label} ${_dt(next.at)} ${next.tzLabel}',
+            : '${next.kind.label} ${_dt(next.shown)} ${next.tzLabel}',
         b.stage.label,
       ]);
     }

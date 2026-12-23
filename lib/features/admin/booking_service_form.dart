@@ -130,6 +130,9 @@ class BookingFieldInputs {
     if (f.kind == BookingFieldKind.choice) {
       return DropdownButtonFormField<String>(
         initialValue: _choices[f.key],
+        // A long choice ("Business / Premium economy") overflowed the
+        // 360px Add booking popup by a pixel; expanded, it ellipsises.
+        isExpanded: true,
         decoration: InputDecoration(
             labelText: label,
             helperText: f.hint.isEmpty ? null : f.hint,
@@ -322,6 +325,28 @@ Map<String, dynamic> _clockText(String kind, Map<String, dynamic> fields) {
   };
 }
 
+/// What is stored on a service without a box on the service form: the
+/// words of the invoice line it came from, its travellers. Saving the
+/// form keeps them. The clock text, the counts behind a price and its
+/// currency are not among them: the form writes those itself, and one
+/// it leaves out was cleared there.
+Map<String, dynamic> fieldsWithoutBox(
+    String kind, Map<String, dynamic> stored) {
+  final own = {
+    for (final f in bookingSpecFor(kind).fields) f.key,
+    ..._clockText(kind, stored).keys,
+    'sellCurrency', 'sellFx', 'sellRate', //
+    'costCurrency', 'costFx', 'costRate',
+  };
+  return {
+    for (final e in stored.entries)
+      if (!own.contains(e.key) &&
+          !e.key.startsWith('sellBasis_') &&
+          !e.key.startsWith('costBasis_'))
+        e.key: e.value,
+  };
+}
+
 /// What the service editor stores for its two date rows when it saves.
 ///
 /// [stored] is the service as it was read (null for a new one),
@@ -415,10 +440,12 @@ class BookingDateField extends StatelessWidget {
         if (value != null)
           IconButton(
               tooltip: 'Clear date',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.close, size: 15),
               onPressed: () => onSet(null)),
         IconButton(
           tooltip: 'Pick date',
+          visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.calendar_today_outlined, size: 15),
           onPressed: () => _pick(context),
         ),

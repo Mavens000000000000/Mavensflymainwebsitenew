@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../data/models/pilgrims.dart' show pilgrimFromLine, samePilgrim;
 import '../../data/traveller_lists.dart';
 import 'traveller_lists.dart';
 import 'traveller_timeline.dart';
@@ -21,6 +22,7 @@ Future<List<ListedTraveller>?> showTravellerRegister(BuildContext context,
         {String pickFor = '', String account = '', bool canManage = false}) =>
     showDialog<List<ListedTraveller>>(
         context: context,
+        barrierDismissible: false,
         builder: (_) => TravellerRegisterDialog(
             pickFor: pickFor, account: account, canManage: canManage));
 
@@ -92,7 +94,8 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
     final typed = await typeNewTraveller(
         context, ref.read(travellerListApiProvider),
         name0: _search.text.trim(),
-        account: _account.isNotEmpty ? _account : widget.account);
+        account: _account.isNotEmpty ? _account : widget.account,
+        ticking: widget.pickFor.isNotEmpty);
     if (typed == null || !mounted) return;
     await _load();
     if (!mounted) return;
@@ -289,8 +292,27 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                                     subtitle: where.isEmpty
                                         ? null
                                         : Text(where,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
+                                            // On a phone the line wraps
+                                            // as far as it needs: it
+                                            // carries the invoice and
+                                            // booking numbers, and
+                                            // "Male · ZZ …" was all a
+                                            // 390 row showed. (Ellipsis
+                                            // with no line count is ONE
+                                            // line to the engine, so
+                                            // the ellipsis goes too.)
+                                            maxLines:
+                                                MediaQuery.sizeOf(context)
+                                                            .width <
+                                                        600
+                                                    ? null
+                                                    : 1,
+                                            overflow:
+                                                MediaQuery.sizeOf(context)
+                                                            .width <
+                                                        600
+                                                    ? TextOverflow.clip
+                                                    : TextOverflow.ellipsis,
                                             style: AppType.bodySmall(
                                                 color: cc.textSecondary)),
                                     trailing: Row(
@@ -362,10 +384,11 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
 }
 
 /// Types one traveller into the Traveller Register (the one store) and
-/// answers who was saved; null when cancelled.
+/// answers who was saved; null when cancelled. [ticking]: the caller
+/// ticks the person for what it is picking names for.
 Future<({String name, String passport})?> typeNewTraveller(
     BuildContext context, TravellerListApi api,
-    {String name0 = '', String account = ''}) async {
+    {String name0 = '', String account = '', bool ticking = false}) async {
   final name = TextEditingController(text: name0);
     final passport = TextEditingController();
     final nationality = TextEditingController();
@@ -388,6 +411,7 @@ Future<({String name, String passport})?> typeNewTraveller(
     String? error;
     final saved = await showDialog<bool>(
         context: context,
+        barrierDismissible: false,
         builder: (d) => StatefulBuilder(
             builder: (d, setD) => AlertDialog(
                   title: const Text('New traveller'),
@@ -455,7 +479,7 @@ Future<({String name, String passport})?> typeNewTraveller(
                           for (final a in accounts)
                             PickOption(a.id, a.name, tag: a.kindLabel),
                         ],
-                        onChanged: (v) => accountId = v,
+                        onChanged: (v) => setD(() => accountId = v),
                       ),
                       if (error != null)
                         Padding(
@@ -492,9 +516,10 @@ Future<({String name, String passport})?> typeNewTraveller(
                                 ]);
                             if (!d.mounted) return;
                             if (r.added == 0) {
-                              messenger.showSnackBar(const SnackBar(
+                              messenger.showSnackBar(SnackBar(
                                   content: Text('That traveller is already '
-                                      'in the register: ticked.')));
+                                      'in the register'
+                                      '${ticking ? ': ticked.' : '.'}')));
                             }
                             Navigator.pop(d, true);
                           } on TravellerListFailure catch (e) {
@@ -503,7 +528,8 @@ Future<({String name, String passport})?> typeNewTraveller(
                             setD(() => error = 'Not saved. Try again.');
                           }
                         },
-                        child: const Text('Save and tick')),
+                        child: Text(
+                            ticking ? 'Save and tick' : 'Save traveller')),
                   ],
                 )));
     if (saved != true) return null;
@@ -539,10 +565,17 @@ class RegisterNamesButton extends StatelessWidget {
                 .map((l) => l.trim())
                 .where((l) => l.isNotEmpty)
                 .toList();
-            final seen = {for (final l in have) l.toLowerCase()};
+            final people = [for (final l in have) pilgrimFromLine(l)];
             for (final t in picked) {
-              if (seen.add(t.name.trim().toLowerCase())) {
+              final p = t.toPilgrim();
+              final at = people.indexWhere((x) => samePilgrim(x, p));
+              if (at < 0) {
                 have.add(t.detailLine);
+                people.add(p);
+              } else if (people[at].passportNumber.isEmpty) {
+                // Typed by name before: his register line takes its place.
+                have[at] = t.detailLine;
+                people[at] = p;
               }
             }
             names.text = have.join('\n');

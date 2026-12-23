@@ -291,7 +291,8 @@ class _AdminGroupTicketsSectionState
 
   Widget _ticketTile(GroupTicket t, bool seesCost,
       {required bool canEdit}) {
-    final repo = ref.read(adminRepoProvider);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final actions = _ticketActions(t, seesCost, canEdit: canEdit);
     return AdminPanel(
       child: ListTile(
         onTap: canEdit ? () => _edit(context, t) : null,
@@ -315,20 +316,18 @@ class _AdminGroupTicketsSectionState
               size: 19,
               color: _ticketStatusColor(t.status)),
         ),
-        title: Row(children: [
-          Flexible(
-            child: Text('${t.headlineAirline} · ${t.routeLabel}',
-                overflow: TextOverflow.ellipsis,
-                style: AppType.h3().copyWith(fontSize: 15)),
-          ),
-          const SizedBox(width: 8),
+        // The headline and three chips in a Row ran 132 px past a
+        // 360 phone; a Wrap takes a second line.
+        title: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+          Text('${t.headlineAirline} · ${t.routeLabel}',
+              style: AppType.h3().copyWith(fontSize: 15)),
           _ticketStatusChip(t.status),
-          const SizedBox(width: 6),
           StatusChip.draft(t.tripType.label),
-          if (!t.enabled) ...[
-            const SizedBox(width: 6),
-            const StatusChip.cancelled('hidden'),
-          ],
+          if (!t.enabled) const StatusChip.cancelled('hidden'),
         ]),
         // Seats are the number the desk sells from (layout
         // restructure §2.11): tabular count + a meter of what is
@@ -345,7 +344,7 @@ class _AdminGroupTicketsSectionState
                   t.cabinClass,
                   if (t.baggage.isNotEmpty) t.baggage,
                 ].join(' · '),
-                maxLines: 1,
+                maxLines: narrow ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodySmall(),
               ),
@@ -363,8 +362,10 @@ class _AdminGroupTicketsSectionState
                         ]),
                   ),
                   const SizedBox(width: AppSpace.sm),
-                  SizedBox(
-                    width: 90,
+                  // The meter gives way before the count does.
+                  Flexible(
+                    child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 90),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
@@ -381,12 +382,35 @@ class _AdminGroupTicketsSectionState
                       ),
                     ),
                   ),
+                  ),
                 ],
               ),
+              // On a phone the price and the buttons took the whole
+              // tile ("Trailing widget consumes the entire tile
+              // width"); there they go under the words.
+              if (narrow) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                    spacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.end,
+                    children: actions),
+              ],
             ],
           ),
         ),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        trailing: narrow
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: actions),
+      ),
+    );
+  }
+
+  /// The price and the buttons at the end of a ticket's row.
+  List<Widget> _ticketActions(GroupTicket t, bool seesCost,
+      {required bool canEdit}) {
+    final repo = ref.read(adminRepoProvider);
+    return [
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -464,9 +488,7 @@ class _AdminGroupTicketsSectionState
                   success: '${t.routeLabel} deleted.');
             },
           ),
-        ]),
-      ),
-    );
+        ];
   }
 
   Future<void> _export(List<GroupTicket> tickets,
@@ -971,6 +993,7 @@ class _GroupTicketEditorState
                         AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: DropdownButtonFormField<TripType>(
+                    isExpanded: true,
                     initialValue: _tripType,
                     decoration:
                         const InputDecoration(labelText: 'Trip type'),
@@ -993,6 +1016,9 @@ class _GroupTicketEditorState
                 ),
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    // Without this the field is as wide as its longest
+                    // item and ran 1.6 px past a 360 phone.
+                    isExpanded: true,
                     initialValue: _cabin,
                     decoration:
                         const InputDecoration(labelText: 'Class'),

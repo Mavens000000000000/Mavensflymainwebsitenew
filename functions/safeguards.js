@@ -6,7 +6,8 @@
  */
 const fs = require("fs");
 const path = require("path");
-const zlib = require("zlib");
+const { NAME: BACKUP_NAME } = require("./backup-file.js");
+const { queueStaffNotification } = require("./notify-outbox.js");
 const { totals } = require("./invoice-ledger.js");
 
 const text = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
@@ -154,6 +155,18 @@ async function readHistory(db, recordId) {
 const TYPES = ["discount", "refund", "receipt"];
 const mayApprove = (who) => who.super || who.role === "systemAdmin";
 
+/**
+ * Tells the people it concerns. A notice that cannot be written is
+ * logged and never undoes what was saved before it.
+ */
+async function tell(db, notice) {
+  try {
+    await queueStaffNotification(db, notice);
+  } catch (e) {
+    console.error("approval notice not written", String(e).slice(0, 200));
+  }
+}
+
 async function requestApproval(db, who, input) {
   const type = text(input.type, 20);
   const amountPkr = Math.round((Number(input.amountPkr) || 0) * 100) / 100;
@@ -171,6 +184,14 @@ async function requestApproval(db, who, input) {
     dept: who.department, at: new Date().toISOString() });
   await note(db, who, "approval",
     `Asked for approval: ${text(input.summary, 200)}`);
+  // One notice, for the CEO and the managers: the department keeps it
+  // out of every other login's bell.
+  await tell(db, { event: "approval.requested", key: `approval_${ref.id}`,
+    title: `Approval wanted: ${type} of PKR ${
+      amountPkr.toLocaleString("en-US")}`,
+    body: `${text(input.summary, 300)} \u00b7 asked by ${
+      who.name || who.email}`,
+    dept: "super", refPath: `approvals/${ref.id}`, byEmail: who.email });
   return { status: 200, body: { ok: true, id: ref.id } };
 }
 
@@ -192,7 +213,7 @@ async function decideApproval(db, who, input) {
       "Only the CEO or the company manager approves." } };
   }
   const ref = db.collection("approvals").doc(text(input.id, 200) || "-");
-  return db.runTransaction(async (tx) => {
+  const done = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const a = snap.exists ? (snap.data() || {}) : null;
     if (!a) return { status: 404, body: { error: "Request not found." } };
@@ -208,6 +229,17 @@ async function decideApproval(db, who, input) {
       decidedAt: new Date().toISOString(), decisionNote: text(input.note, 300) });
     return { status: 200, body: { ok: true, status, approval: { id: snap.id, ...a } } };
   });
+  if (done.status === 200) {
+    const a = done.body.approval;
+    const yes = done.body.status === "approved";
+    await tell(db, { event: "approval.decided", key: `approval_${a.id}_answer`,
+      title: `${yes ? "Approved" : "Not approved"}: ${a.number || a.type}`,
+      body: [a.summary, text(input.note, 300)].filter(Boolean)
+        .join(" \u00b7 "),
+      toEmail: a.requestedBy, refPath: `approvals/${a.id}`,
+      byEmail: who.email });
+  }
+  return done;
 }
 
 /** The requester applied an approved change: it cannot be used twice. */
@@ -255,66 +287,38 @@ async function overdue(db, { days = 7, now = new Date() } = {}) {
     invoices: list.reduce((n, p) => n + p.invoices.length, 0) };
 }
 
-// ── Nightly backup, on the server's own disk ──────────────────────
+// ── The backups in the server's own folder ────────────────────────
+// Made together with the copy in the company Drive (offsite-backup.js).
 const backupDir = () => text(process.env.BACKUP_DIR, 500);
-const BACKUP_NAME = /^mavensfly-backup-\d{4}-\d{2}-\d{2}T\d{4}\.json\.gz$/;
 
-async function collectionNames(db) {
-  return typeof db.listCollections === "function"
-    ? (await db.listCollections()).map((c) => c.id).sort()
-    : ["staff", "parties", "invoices", "finTxns", "finAccounts", "settings",
-      "activity", "counters", "recordHistory", "approvals"];
-}
-
+/** The copies in the folder, newest first; `at` is when each was made. */
 async function listBackups() {
   const dir = backupDir();
   if (!dir) return { configured: false, files: [] };
   let names = [];
   try { names = await fs.promises.readdir(dir); } catch (e) {
-    return { configured: true, files: [], error:
-      "The backup folder cannot be read on the server." };
+    // The folder is made with the first copy.
+    return { configured: true, files: [], ...(e.code === "ENOENT" ? {} : { error:
+      "The backup folder on the server cannot be read. Tell the developer." }) };
   }
   const files = [];
   for (const name of names.filter((n) => BACKUP_NAME.test(n)).sort().reverse()) {
     // eslint-disable-next-line no-await-in-loop
-    const st = await fs.promises.stat(path.join(dir, name));
-    files.push({ name, bytes: st.size, at: st.mtime.toISOString() });
+    const st = await fs.promises.stat(path.join(dir, name)).catch(() => null);
+    if (!st) continue; // it went while the folder was being read
+    const [day, time] = name.slice("mavensfly-backup-".length).split(/[T.]/);
+    files.push({ name, bytes: st.size,
+      at: `${day}T${time.slice(0, 2)}:${time.slice(2)}:00.000Z` });
   }
   return { configured: true, files };
 }
 
-async function runBackup(db, { by = "nightly", keep = 30, now = new Date() } = {}) {
-  const dir = backupDir();
-  if (!dir) return { ok: false, error: "No backup folder is set on the server." };
-  await fs.promises.mkdir(dir, { recursive: true });
-  const at = now.toISOString();
-  const name = `mavensfly-backup-${at.slice(0, 10)}T${at.slice(11, 16).replace(":", "")}.json.gz`;
-  const tmp = path.join(dir, `${name}.part`);
-  const gz = zlib.createGzip();
-  const out = fs.createWriteStream(tmp);
-  gz.pipe(out);
-  const write = (s) => new Promise((r) => (gz.write(s) ? r() : gz.once("drain", r)));
-  let records = 0;
-  const names = await collectionNames(db);
-  await write(`{"meta":${JSON.stringify({ at, by, format: "mavensfly-backup-1" })},"data":{`);
-  for (const [i, n] of names.entries()) {
+/** The newest `keep` stay; every older one of these files goes. */
+async function pruneBackups(keep = 30) {
+  for (const f of (await listBackups()).files.slice(keep)) {
     // eslint-disable-next-line no-await-in-loop
-    const snap = await db.collection(n).get();
-    records += snap.docs.length;
-    // eslint-disable-next-line no-await-in-loop
-    await write(`${i ? "," : ""}${JSON.stringify(n)}:{${snap.docs.map((d) =>
-      `${JSON.stringify(d.id)}:${JSON.stringify(d.data() || {})}`).join(",")}}`);
+    await fs.promises.unlink(path.join(backupDir(), f.name)).catch(() => {});
   }
-  await write("}}");
-  await new Promise((res, rej) => { out.on("finish", res); out.on("error", rej); gz.end(); });
-  // Complete files only: the name appears when the write has finished.
-  await fs.promises.rename(tmp, path.join(dir, name));
-  const all = (await listBackups()).files;
-  for (const f of all.slice(keep)) {
-    // eslint-disable-next-line no-await-in-loop
-    await fs.promises.unlink(path.join(dir, f.name)).catch(() => {});
-  }
-  return { ok: true, name, records, collections: names.length };
 }
 
 const backupPath = (name) => (BACKUP_NAME.test(name) && backupDir()
@@ -397,5 +401,5 @@ async function sendWhatsapp({ to, message, pdfBase64 = "", filename = "document.
 
 module.exports = { readBooks, monthOf, isClosed, monthLabel, closeMonth,
   reopenMonth, saveBooksSettings, addHistory, readHistory, requestApproval,
-  listApprovals, decideApproval, markApplied, overdue, listBackups, runBackup,
+  listApprovals, decideApproval, markApplied, overdue, listBackups, pruneBackups,
   backupPath, backupDir, whatsappConfigured, waNumber, sendWhatsapp };

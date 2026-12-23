@@ -4,6 +4,8 @@
 /// `/` search, Ctrl+A tick all shown, Ctrl+Enter post, Esc clear.
 library;
 
+import 'dart:ui' show PointerDeviceKind;
+
 import 'widgets/admin_responsive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -183,7 +185,10 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
   ConsumerState<ServicePostingScreen> createState() => _State();
 }
 
-class _State extends ConsumerState<ServicePostingScreen> {
+class _State extends ConsumerState<ServicePostingScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
@@ -291,8 +296,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
     }
   }
 
-  void _say(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
+  void _say(String text, {bool good = false}) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(text),
+        backgroundColor: good ? cc.success : null,
+      ));
 
   Future<T?> _run<T>(Future<T> Function() work) async {
     if (_busy) return null;
@@ -328,11 +336,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
           if (_picked.contains(r.id)) r,
       ];
 
+  /// The top tick marks every row on show that is not posted, failed
+  /// and rejected rows included (owner, 22 Dec: "when I click at the
+  /// top they do not all get marked"). Allocate and Post skip the
+  /// failed ones with their reason; Set aside and Delete take them.
   void _tickAllShown() => setState(() {
         final open = [
           for (final r in _shown)
-            // Failed rows are ticked only from their own view.
-            if (!r.posted && (!r.failed || _view == 'failed')) r.id,
+            if (!r.posted) r.id,
         ];
         if (open.every(_picked.contains)) {
           _picked.removeAll(open);
@@ -384,12 +395,55 @@ class _State extends ConsumerState<ServicePostingScreen> {
       for (final r in _pickedRows)
         if (!r.posted && !r.failed) r.id,
     ];
-    if (ids.isEmpty) return _say('Tick the rows to allocate first.');
+    // The top tick marks failed rows too (owner, 22 Dec); they cannot
+    // be allocated, so say how many stayed behind instead of dropping
+    // them in silence.
+    final failed = [
+      for (final r in _pickedRows)
+        if (!r.posted && r.failed) r,
+    ].length;
+    if (ids.isEmpty) {
+      return _say(failed > 0
+          ? 'Only failed or rejected rows are ticked: they cannot be '
+              'allocated. Fix the failed ones first.'
+          : 'Tick the rows to allocate first.');
+    }
     if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
+    // Rows that already stand with another account move only on a yes.
+    final others = [
+      for (final r in _pickedRows)
+        if (ids.contains(r.id) &&
+            r.agentId.isNotEmpty &&
+            r.agentId != _agentId)
+          r,
+    ];
+    if (others.isNotEmpty) {
+      final one = others.length == 1;
+      final go = await confirmDialog(context,
+          title: 'Move ${one ? 'it' : 'them'} to another account?',
+          message: '${others.length} of the ${ids.length} ticked '
+              'row${ids.length == 1 ? '' : 's'} already '
+              '${one ? 'stands' : 'stand'} with '
+              '${{for (final r in others) r.agentName}.join(', ')}. '
+              'Move ${one ? 'it' : 'them'} to ${_agent.text} too?',
+          confirmLabel: 'Move',
+          destructive: false);
+      if (!go || !mounted) return;
+    }
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
-    _say('${r.done} allocated to ${_agent.text}.');
+    // A row that leaves the view with this keeps no tick: out of sight
+    // it went to the next agent as well.
+    setState(() => _picked.removeAll(ids));
+    _say('${r.done} allocated to ${_agent.text}.'
+        '${failed > 0 ? ' $failed failed or rejected ${failed == 1 ? 'row' : 'rows'} skipped: they cannot be allocated.' : ''}');
     await _load(quiet: true);
+    if (!mounted || _error != null) return;
+    // One that is still on show stays ticked for Post and Add costing.
+    setState(() => _picked.addAll([
+          for (final r in _shown)
+            if (ids.contains(r.id)) r.id,
+        ]));
   }
 
   Future<void> _reject() async {
@@ -418,6 +472,127 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final r = await _run(() => _api.allocate(ids, '', reject: true));
     if (r == null || !mounted) return;
     setState(() => _picked.clear());
+    _say('${r.done} set aside as Rejected: kept in the Failed or '
+        'rejected view, nothing deleted.');
+    await _load(quiet: true);
+  }
+
+  /// Delete (owner, 22 Dec): the CEO removes traveller rows for good
+  /// from the Posting Center, ticked rows or one row. A posted row never
+  /// goes: its invoice line points at it (reverse the posting first).
+  /// The server keeps a copy of every removed row in its bin.
+  Future<void> _deleteRows() async {
+    final rows = _pickedRows;
+    if (rows.isEmpty) return _say('Tick the rows to delete first.');
+    await _deleteThese(rows);
+  }
+
+  Future<void> _deleteRow(PostingRow row) => _deleteThese([row]);
+
+  Future<void> _deleteThese(List<PostingRow> rows) async {
+    final posted = rows.where((r) => r.posted).length;
+    final going = rows.length - posted;
+    if (going == 0) {
+      return _say(posted == 1
+          ? 'This row is posted to an account, so it cannot be deleted. '
+              'Reverse the posting first.'
+          : 'All $posted ticked rows are posted to accounts, so none can '
+              'be deleted. Reverse the postings first.');
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              key: const ValueKey('posting-delete-confirm'),
+              title: Text(
+                  'Delete $going traveller row${going == 1 ? '' : 's'}?'),
+              content: Text([
+                'The ${going == 1 ? 'row leaves' : 'rows leave'} the '
+                    'Posting Center for good, and the Traveller Register '
+                    'unless the traveller is also on a saved list. '
+                    'A copy stays in the server\'s bin.',
+                if (posted > 0)
+                  '$posted posted row${posted == 1 ? ' is' : 's are'} '
+                      'skipped: a posted row is never deleted.',
+              ].join('\n\n')),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('posting-delete-go'),
+                    style: FilledButton.styleFrom(
+                        backgroundColor:
+                            Theme.of(context).colorScheme.error),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text('Delete $going')),
+              ],
+            ));
+    if (ok != true) return;
+    final ids = [
+      for (final r in rows)
+        if (!r.posted) r.id,
+    ];
+    // The server takes at most 2,000 ids a call (its MAX_ROWS): send a
+    // long tick in parts and add the counts up. The counts live outside
+    // the call, so an error in a later part still reports and reloads
+    // what the earlier parts removed.
+    const part = 2000;
+    var done = 0, skipped = 0, postedKept = 0;
+    final r = await _run(() async {
+      for (var i = 0; i < ids.length; i += part) {
+        final x = await _api.delete(ids.sublist(
+            i, i + part > ids.length ? ids.length : i + part));
+        done += x.done;
+        skipped += x.skipped;
+        postedKept += x.posted;
+      }
+      return (done: done, skipped: skipped, posted: postedKept);
+    });
+    if (!mounted) return;
+    if (r == null) {
+      // _run has shown the error; the rows already removed leave the
+      // list on reload, and _load drops their ticks.
+      if (done > 0) {
+        _say('$done deleted before the error; the rest are still here.');
+        await _load(quiet: true);
+      }
+      return;
+    }
+    setState(() => _picked.removeAll(ids));
+    final other = r.skipped - r.posted;
+    _say('${r.done} deleted.'
+        '${r.posted > 0 ? ' ${r.posted} posted ${r.posted == 1 ? 'row' : 'rows'} kept.' : ''}'
+        '${other > 0 ? ' $other not found or not open to your login.' : ''}');
+    await _load(quiet: true);
+  }
+
+  /// One row's Set aside (every login that may import): the row is
+  /// marked Rejected, same as ticking it and pressing Set aside.
+  /// Nothing is deleted from the books; the CEO's Delete does that.
+  Future<void> _rejectRow(PostingRow row) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Set this row aside as Rejected?'),
+              content: const Text('Nothing is deleted. The row stays in '
+                  'the Failed or rejected view and can never be posted.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Set aside')),
+              ],
+            ));
+    if (ok != true) return;
+    final r = await _run(() => _api.allocate([row.id], '', reject: true));
+    if (r == null || !mounted) return;
+    setState(() => _picked.remove(row.id));
+    _say(r.done > 0
+        ? 'Set aside as Rejected: kept in the Failed or rejected view, '
+            'nothing deleted.'
+        : 'Not set aside: the row is posted or already gone.');
     await _load(quiet: true);
   }
 
@@ -428,34 +603,51 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (!r.posted) r,
     ];
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    // Agent, rates and vendor costs are entered and checked here.
-    final ask = await showDialog<PostingRequest>(
+    // Agent, rates and vendor costs are entered and checked here, and
+    // the window sends them itself: a refusal loses nothing typed.
+    final done = await showDialog<(PostingRequest, PostingOutcome?)>(
         context: context,
         barrierDismissible: false,
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            post: (ask) => _api.post(ask.ids,
+                agentId: ask.agentId,
+                rates: ask.rates,
+                costs: ask.costs,
+                rateFx: ask.rateFx,
+                costFx: ask.costFx,
+                departure: ask.departure,
+                returnDate: ask.returnDate,
+                description: ask.description),
             showProfit: ref.read(profitVisibleProvider)));
-    if (ask == null || !mounted) return;
-    final r = await _run(() => _api.post(ask.ids,
-        agentId: ask.agentId,
-        rates: ask.rates,
-        costs: ask.costs,
-        rateFx: ask.rateFx,
-        costFx: ask.costFx,
-        departure: ask.departure,
-        returnDate: ask.returnDate,
-        description: ask.description));
-    if (r == null || !mounted) return;
+    if (done == null || !mounted) return;
+    final (ask, r!) = done;
     final held = rows.length - ask.ids.length + r.blocked.length;
+    // The server lists nothing for a row it no longer has: the CEO
+    // deleted it while the posting window was open (22 Dec).
+    final posted = r.postings.fold<int>(0, (n, p) => n + p.rows);
+    final gone = ask.ids.length -
+        posted - r.already - r.blocked.length - r.failed.length;
+    final nothing =
+        r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty;
+    final allGone = nothing && r.already == 0;
     _say([
       if (r.postings.isNotEmpty)
         'Posted: ${[
           for (final p in r.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
-      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
+      if (allGone)
+        'Nothing was posted: these rows are no longer in the Posting Center.'
+      else if (nothing && gone > 0)
+        'Nothing new was posted: ${r.already} of these rows '
+            '${r.already == 1 ? 'was' : 'were'} already posted.'
+      else if (nothing)
         'Nothing new was posted: these rows were already posted.',
+      if (gone > 0 && !allGone)
+        '$gone ${gone == 1 ? 'row is' : 'rows are'} no longer in the Posting '
+            'Center: nothing was posted for ${gone == 1 ? 'it' : 'them'}.',
       if (held > 0)
         '$held held back and still unposted'
             '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
@@ -465,7 +657,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
     setState(() {
       _picked.clear();
       // Stay on what is still unposted; show the posted when none is.
-      if (held == 0 && r.failed.isEmpty) _view = 'posted';
+      if (held == 0 && r.failed.isEmpty && posted + r.already > 0) {
+        _view = 'posted';
+      }
     });
     await _load(quiet: true);
   }
@@ -571,75 +765,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
       _say('No stuck rows: every posted row is still on its invoice.');
       return;
     }
-    Widget line(StuckRow r) => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text('${r.name}'
-              '${r.passport.isEmpty ? '' : ' · ${r.passport}'} · '
-              '${moneyPkr(r.amountPkr)}'),
-          subtitle: Text('${r.agentName.isEmpty ? 'No account' : r.agentName}'
-              ' · ${r.invoice} · ${r.reason}'
-              '${r.paidPkr > 0 ? '. Money was received on this invoice '
-                  '(${moneyPkr(r.paidPkr)}) — move it to the right '
-                  'account; this does not move money.' : ''}'),
-        );
-    final go = await showDialog<bool>(
+    await showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: Text(
-                  '${kPostingServices[_service] ?? _service} stuck rows '
-                  '— check before anything moves'),
-              content: SizedBox(
-                width: 560,
-                height: 420,
-                child: ListView(children: [
-                  if (found.stuck.isNotEmpty) ...[
-                    Text(
-                        '${found.stuck.length} row'
-                        '${found.stuck.length == 1 ? '' : 's'} taken off '
-                        'their invoice still show the old agent here. '
-                        'Approving puts them back to Unposted — account '
-                        'cleared, selling amount kept — ready to post '
-                        'to the right account. No money moves and '
-                        'nothing is deleted.',
-                        key: const ValueKey('posting-stuck-summary')),
-                    const SizedBox(height: 8),
-                    for (final r in found.stuck) line(r),
-                  ],
-                  if (found.manual.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                        'Check manually — not changed by this. These '
-                        'posted ${kPostingServices[_service] ?? _service} '
-                        'rows could not be matched to an invoice line '
-                        'for certain, so nothing is unposted or moved '
-                        'for them here.',
-                        style: AppType.body()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    for (final r in found.manual) line(r),
-                  ],
-                ]),
-              ),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close')),
-                if (found.stuck.isNotEmpty)
-                  FilledButton(
-                      key: const ValueKey('posting-stuck-approve'),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text('Put ${found.stuck.length} back to '
-                          'Unposted')),
-              ],
+        builder: (_) => _ManualCheckDialog(
+              serviceLabel: kPostingServices[_service] ?? _service,
+              stuck: found.stuck,
+              manual: found.manual,
+              board: _board!,
+              api: _api,
+              travelApi: ref.read(visaTravelApiProvider),
             ));
-    if (go != true || !mounted) return;
-    final n = await _run(
-        () => _api.reconcileStuck([for (final r in found.stuck) r.id]));
-    if (n == null || !mounted) return;
-    _say('$n row${n == 1 ? '' : 's'} back to Unposted. Choose the right '
-        'account and post again.');
-    setState(() => _view = 'unposted');
-    await _load(quiet: true);
+    if (mounted) await _load(quiet: true);
   }
 
   Future<void> _edit(PostingRow row) async {
@@ -647,7 +783,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (_) => _EditDialog(
             row: row, fields: _board!.fields, api: _api));
-    if (saved == true) await _load(quiet: true);
+    // Refused too: the server keeps what was typed on the row.
+    if (saved != null && mounted) await _load(quiet: true);
   }
 
   /// View: the whole entry in one popup, with Edit inside it. A posted
@@ -661,10 +798,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (_) => _ReturnedDialog(
               serviceLabel: kPostingServices[_service] ?? _service,
-              rows: rows,
               board: _board!,
               api: _api,
               travelApi: ref.read(visaTravelApiProvider),
+              refresh: () async {
+                await _load(quiet: true);
+                return _board;
+              },
             ));
     if (mounted) await _load(quiet: true);
   }
@@ -697,14 +837,258 @@ class _State extends ConsumerState<ServicePostingScreen> {
             api: _api,
             travelApi: ref.read(visaTravelApiProvider)));
     if (done == null || !mounted) return;
-    _say(done);
+    _say(done,
+        good: done.startsWith('Saved') || done.startsWith('Moved'));
     await _load(quiet: true);
   }
 
+  /// View More (owner, 22 Dec): a whole new page, travellers full
+  /// screen and clear, scroll as well. Select travellers there and
+  /// the adjust buttons stand on top — choose the agent/customer
+  /// account, Allocate, Post to account, Add costing (the posting
+  /// dialog's vendor + cost) — the same structure as below.
+  Future<void> _viewMore(PostingBoard board) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: StatefulBuilder(builder: (context, setLocal) {
+          final b = _board ?? board;
+          final shown = _shown;
+          final picked = _pickedRows;
+          final pickedTotal = picked.fold<num>(0, (a, r) => a + r.salePkr);
+          void refresh() {
+            if (mounted) setState(() {});
+            setLocal(() {});
+          }
+
+          return Scaffold(
+            appBar: AppBar(
+              key: const ValueKey('posting-full-page'),
+              title: Text(
+                  'Travellers — ${kPostingServices[_service] ?? _service} '
+                  '(${shown.length})'),
+              leading: IconButton(
+                key: const ValueKey('posting-full-close'),
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
+            body: Padding(
+              padding: EdgeInsets.all(
+                  MediaQuery.sizeOf(context).width < 600 ? 10 : AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: MediaQuery.sizeOf(context).width < 520
+                            ? MediaQuery.sizeOf(context).width - 20
+                            : 420,
+                        child: TextFormField(
+                          key: const ValueKey('posting-full-search'),
+                          initialValue: _query,
+                          decoration: InputDecoration(
+                              filled: true,
+                              prefixIcon:
+                                  const Icon(Icons.search, size: 24),
+                              hintText:
+                                  'Search traveller name, passport, type, date',
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 16)),
+                          onChanged: (v) {
+                            _query = v;
+                            refresh();
+                          },
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                            color: cc.mist,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.sm)),
+                        child: Text(
+                            '${picked.length} selected · '
+                            '${moneyPkr(pickedTotal)}',
+                            key: const ValueKey('posting-full-picked'),
+                            style: AppType.body()
+                                .copyWith(fontWeight: FontWeight.w600)),
+                      ),
+                      if (b.canImport) ...[
+                        SizedBox(
+                          width: MediaQuery.sizeOf(context).width < 380
+                              ? MediaQuery.sizeOf(context).width - 20
+                              : 280,
+                          child: SearchPickerField(
+                            key: const ValueKey('posting-full-agent'),
+                            label: 'Travel agent — show only theirs',
+                            hint: 'All accounts',
+                            noneLabel: 'All accounts — show everyone',
+                            icon: Icons.business_outlined,
+                            value: _agentId,
+                            options: [
+                              for (final a in b.agents)
+                                PickOption(a.id, a.name,
+                                    subtitle: a.code, tag: 'Travel agent'),
+                              for (final a in b.customers)
+                                PickOption(a.id, a.name,
+                                    subtitle: a.code, tag: 'Customer'),
+                            ],
+                            onChanged: (v) {
+                              // Choosing the agent filters the page
+                              // to that agent's travellers only
+                              // (owner, 22 Dec) and is also the
+                              // account Allocate/Post act on.
+                              _agentId = v;
+                              _agentFilter = v;
+                              _agent.text = [
+                                for (final a in [...b.agents, ...b.customers])
+                                  if (a.id == v) a.name,
+                              ].firstOrNull ?? '';
+                              refresh();
+                            },
+                          ),
+                        ),
+                        FilledButton.icon(
+                          key: const ValueKey('posting-full-allocate'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _allocate();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.person_add_alt_outlined,
+                              size: 18),
+                          label: const Text('Allocate'),
+                        ),
+                      ],
+                      if (b.canPost) ...[
+                        FilledButton.icon(
+                          key: const ValueKey('posting-full-post'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _post();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.point_of_sale_outlined,
+                              size: 18),
+                          label: const Text('Post to account'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('posting-full-costing'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  // Add costing: the posting dialog
+                                  // carries vendor + cost per row.
+                                  await _post();
+                                  refresh();
+                                },
+                          icon: const Icon(Icons.payments_outlined, size: 18),
+                          label: const Text('Add costing'),
+                        ),
+                      ],
+                      if (b.canDelete)
+                        OutlinedButton.icon(
+                          key: const ValueKey('posting-full-delete'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _deleteRows();
+                                  refresh();
+                                },
+                          style: OutlinedButton.styleFrom(
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.error),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Delete'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Expanded(
+                    child: shown.isEmpty
+                        ? const Center(child: Text('No rows in this view.'))
+                        : _Table(
+                            board: b,
+                            rows: shown,
+                            picked: _picked,
+                            onTick: (r) {
+                              _picked.contains(r.id)
+                                  ? _picked.remove(r.id)
+                                  : _picked.add(r.id);
+                              refresh();
+                            },
+                            onTickAll: () {
+                              _tickAllShown();
+                              refresh();
+                            },
+                            onEdit: b.canImport
+                                ? (r) async {
+                                    await _edit(r);
+                                    refresh();
+                                  }
+                                : null,
+                            onView: (r) async {
+                              await _viewRow(r);
+                              refresh();
+                            },
+                            onPayments: _payments,
+                            onReverse: b.canPost
+                                ? (r) async {
+                                    await _reverse(r);
+                                    refresh();
+                                  }
+                                : null,
+                            deleteIsReal: b.canDelete,
+                            onDelete: b.canDelete
+                                ? (r) async {
+                                    await _deleteRow(r);
+                                    refresh();
+                                  }
+                                : b.canImport
+                                    ? (r) async {
+                                        await _rejectRow(r);
+                                        refresh();
+                                      }
+                                    : null,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// By its number first: an invoice made in Invoices & Receipts has a
+  /// document name of its own.
   Future<void> _payments(PostingRow row) async {
-    final snap = await FirebaseFirestore.instance
-        .doc('invoices/${row.invoice}')
-        .get();
+    final all = FirebaseFirestore.instance.collection('invoices');
+    final DocumentSnapshot<Map<String, dynamic>> snap;
+    try {
+      final byNumber =
+          await all.where('number', isEqualTo: row.invoice).limit(1).get();
+      snap = byNumber.docs.firstOrNull ?? await all.doc(row.invoice).get();
+    } catch (e) {
+      if (!mounted) return;
+      return _say('$e'.contains('permission-denied')
+          ? 'Your login may not open invoice ${row.invoice}. Ask Accounts.'
+          : 'Invoice ${row.invoice} could not be read. Check your '
+              'connection and try again.');
+    }
     if (!mounted) return;
     if (!snap.exists) return _say('Invoice ${row.invoice} was not found.');
     await showDialog<void>(
@@ -716,6 +1100,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = _board;
     final services = b?.services ?? kPostingServices.keys.toList();
     return SizedBox(
@@ -798,11 +1183,15 @@ class _State extends ConsumerState<ServicePostingScreen> {
           ? FilledButton.icon(
               key: key,
               onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44)),
               icon: Icon(icon, size: 18),
               label: Text(label))
           : OutlinedButton.icon(
               key: key,
               onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 44)),
               icon: Icon(icon, size: 18),
               label: Text(label));
 
@@ -823,11 +1212,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
     for (final st in _steps) {
       if (st.view == _view) step = st;
     }
-    // Where the work is waiting: the first step with rows in it.
+    // Where the work is waiting: the first step with rows in it. A row
+    // set aside is finished work, not a fault to fix.
+    final toFix = b.rows.where((r) => r.state == 'failed').length;
     final (String nextView, String nextLabel) = b.rows.isEmpty
         ? ('all', 'Start: import a sheet')
-        : count('failed') > 0
-            ? ('failed', 'Next: fix ${count('failed')} failed')
+        : toFix > 0
+            ? ('failed', 'Next: fix $toFix failed')
             : count('unallocated') > 0
                 ? ('unallocated',
                     'Next: allocate ${count('unallocated')} rows')
@@ -854,11 +1245,11 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (missingDates > 0) ...[
           MissingTravelDatesBanner(
             key: const ValueKey('posting-missing-dates-alert'),
+            compact: true,
             count: missingDates,
             message: 'posted visa${missingDates == 1 ? '' : 's'} '
                 '${missingDates == 1 ? 'has' : 'have'} NO TRAVEL DATES — '
-                'open the list, click a traveller and add the '
-                'travelling dates in Edit.',
+                'click a traveller and add the dates in Edit.',
             actionLabel: 'See Posted',
             onAction: _missingDates,
           ),
@@ -931,6 +1322,64 @@ class _State extends ConsumerState<ServicePostingScreen> {
               }),
           const SizedBox(height: AppSpace.sm),
         ],
+        // Search first and big (owner, 22 Dec): find a traveller by
+        // name at once; import, allocate and move stay in view below.
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 520,
+              child: TextField(
+                key: const ValueKey('posting-search'),
+                focusNode: _search,
+                decoration: InputDecoration(
+                    filled: true,
+                    prefixIcon: const Icon(Icons.search, size: 24),
+                    hintText:
+                        'Search traveller name, passport, type, date  ( / )',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16)),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+            SizedBox(
+              width: 320,
+              child: SearchPickerField(
+                key: const ValueKey('posting-agent-filter'),
+                label: 'Show account',
+                hint: 'All accounts',
+                icon: Icons.business_outlined,
+                value: _agentFilter,
+                noneLabel: 'All accounts',
+                options: [
+                  for (final a in b.agents)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Travel agent'),
+                  for (final a in b.customers)
+                    PickOption(a.id, a.name,
+                        subtitle: a.code, tag: 'Customer'),
+                ],
+                onChanged: (v) => setState(() => _agentFilter = v),
+              ),
+            ),
+            Tooltip(
+              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
+                  'Esc clear ticks. Click a row to tick it; the pencil '
+                  'corrects it.',
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.keyboard_outlined,
+                    size: 16, color: cc.textTertiary),
+                const SizedBox(width: 4),
+                Text('Shortcuts',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ]),
+            ),
+          ],
+        ),
         // The work, in the order it is done. A step is a view of the
         // rows plus the one thing to do with them.
         LayoutBuilder(builder: (context, box) {
@@ -942,7 +1391,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 name: _steps[n].name,
                 label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
                 selected: _view == _steps[n].view,
-                attention: _steps[n].view == 'failed' && count('failed') > 0,
+                attention: _steps[n].view == 'failed' && toFix > 0,
                 onTap: () => setState(() => _view = _steps[n].view),
               ),
           ];
@@ -975,58 +1424,6 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   selected: _view == v.key,
                   onSelected: (_) => setState(() => _view = v.key),
                 ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 300,
-              child: TextField(
-                key: const ValueKey('posting-search'),
-                focusNode: _search,
-                decoration: const InputDecoration(
-                    isDense: true,
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    hintText: 'Search name, passport, type, date  ( / )'),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            SizedBox(
-              width: 240,
-              child: SearchPickerField(
-                key: const ValueKey('posting-agent-filter'),
-                label: 'Show account',
-                hint: 'All accounts',
-                icon: Icons.business_outlined,
-                value: _agentFilter,
-                noneLabel: 'All accounts',
-                options: [
-                  for (final a in b.agents)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Travel agent'),
-                  for (final a in b.customers)
-                    PickOption(a.id, a.name,
-                        subtitle: a.code, tag: 'Customer'),
-                ],
-                onChanged: (v) => setState(() => _agentFilter = v),
-              ),
-            ),
-            Tooltip(
-              message: '/ search · Ctrl+A tick all shown · Ctrl+Enter post · '
-                  'Esc clear ticks. Click a row to tick it; the pencil '
-                  'corrects it.',
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.keyboard_outlined,
-                    size: 16, color: cc.textTertiary),
-                const SizedBox(width: 4),
-                Text('Shortcuts',
-                    style: AppType.bodySmall(color: cc.textTertiary)),
-              ]),
-            ),
           ],
         ),
         const SizedBox(height: AppSpace.sm),
@@ -1080,8 +1477,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 11),
                     decoration: BoxDecoration(
                         color: cc.mist,
                         borderRadius: BorderRadius.circular(AppRadius.sm)),
@@ -1095,6 +1493,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     OutlinedButton.icon(
                       key: const ValueKey('posting-template'),
                       onPressed: _template,
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44)),
                       icon: const Icon(Icons.download_outlined, size: 18),
                       label: const Text('Template'),
                     ),
@@ -1140,9 +1540,22 @@ class _State extends ConsumerState<ServicePostingScreen> {
                     TextButton(
                       key: const ValueKey('posting-reject'),
                       onPressed: _busy ? null : _reject,
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 44)),
                       child: const Text('Set aside'),
                     ),
                   ],
+                  if (b.canDelete)
+                    TextButton.icon(
+                      key: const ValueKey('posting-delete-picked'),
+                      onPressed: _busy ? null : _deleteRows,
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor:
+                              Theme.of(context).colorScheme.error),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Delete'),
+                    ),
                   if (b.canPost)
                     _stepButton(
                       key: const ValueKey('posting-post'),
@@ -1180,8 +1593,25 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onView: _viewRow,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
+                  deleteIsReal: b.canDelete,
+                  onDelete: b.canDelete
+                      ? _deleteRow
+                      : (b.canImport ? _rejectRow : null),
                 );
     final foot = <Widget>[
+        // View More (owner, 22 Dec): the travellers also open on a
+        // whole new full-screen page where they stand clear, with
+        // the adjust buttons on top. Scrolling here stays as it is.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('posting-view-more'),
+            onPressed: () => _viewMore(b),
+            icon: const Icon(Icons.open_in_full, size: 18),
+            label: Text('View More — all ${shown.length} '
+                'traveller${shown.length == 1 ? '' : 's'} full screen'),
+          ),
+        ),
         if (b.canPost)
           Align(
             alignment: Alignment.centerLeft,
@@ -1221,7 +1651,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
     // get a fixed window; on wider screens the header stays pinned
     // and the rows take what is left, as before.
     return LayoutBuilder(builder: (context, box) {
-      if (box.maxWidth < 600) {
+      if (box.maxWidth < 900 || box.maxHeight < 640) {
         return SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1276,7 +1706,15 @@ class _Table extends StatelessWidget {
     required this.onView,
     required this.onPayments,
     required this.onReverse,
+    required this.onDelete,
+    this.deleteIsReal = false,
   });
+
+  /// True when [onDelete] removes the row for good (the CEO); false
+  /// when it only sets the row aside as Rejected, so the icon and its
+  /// words say which (owner, 22 Dec: delete looked like delete but
+  /// only set aside).
+  final bool deleteIsReal;
 
   final PostingBoard board;
   final List<PostingRow> rows;
@@ -1287,14 +1725,64 @@ class _Table extends StatelessWidget {
   final void Function(PostingRow) onView;
   final void Function(PostingRow) onPayments;
   final void Function(PostingRow)? onReverse;
+  final void Function(PostingRow)? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final cols = keyFields(board).take(5).toList();
-    // Wide enough for "Passenger name" and "Passport number" in full.
-    const wField = 150.0;
-    final width =
-        44 + 48 + cols.length * wField + 160 + 100 + 260 + 400 + 180 + 144 + 5;
+    // The table fits the screen it is on (owner, 22 Dec: View More
+    // was stuck, spaces everywhere, not the whole screen). Columns
+    // keep their full widths on a wide screen, share out extra room
+    // to Status/Reason, and shrink together on a narrow one down to
+    // readable minimums — only below those does it scroll sideways,
+    // and then a mouse drag swipes it too, not just the wheel.
+    return LayoutBuilder(builder: (context, box) {
+      final avail = box.maxWidth.isFinite ? box.maxWidth : 1600.0;
+      // tick, row, fields…, agent, sale, reason, status, ref, actions
+      final base = <double>[
+        44, 48, for (final _ in cols) 150, 160, 100, 260, 400, 180, 144,
+      ];
+      final mins = <double>[
+        44, 36, for (final _ in cols) 92, 96, 76, 120, 170, 104, 108,
+      ];
+      final total = base.fold(0.0, (a, b) => a + b) + 5;
+      final w = [...base];
+      if (avail >= total) {
+        final extra = avail - total;
+        w[w.length - 3] += extra * 0.6; // Status
+        w[w.length - 4] += extra * 0.4; // Reason
+      } else {
+        final scale = avail / total;
+        for (var i = 0; i < w.length; i++) {
+          w[i] = (base[i] * scale).clamp(mins[i], base[i]);
+        }
+        // Still wider than the screen: take the rest off the widest
+        // flexible columns, never below their minimums.
+        var over = w.fold(0.0, (a, b) => a + b) + 5 - avail;
+        while (over > 0.5) {
+          var widest = -1;
+          var room = 0.0;
+          for (var i = 2; i < w.length; i++) {
+            if (w[i] - mins[i] > room) {
+              room = w[i] - mins[i];
+              widest = i;
+            }
+          }
+          if (widest < 0) break;
+          final cut = over < room ? over : room;
+          w[widest] -= cut;
+          over -= cut;
+        }
+      }
+      final wTick = w[0], wRow = w[1];
+      final wField = cols.isEmpty ? 150.0 : w[2];
+      final wAgent = w[2 + cols.length];
+      final wSale = w[3 + cols.length];
+      final wReason = w[4 + cols.length];
+      final wStatus = w[5 + cols.length];
+      final wRef = w[6 + cols.length];
+      final wActions = w[7 + cols.length];
+      final width = w.fold(0.0, (a, b) => a + b) + 5;
     Widget cell(double w, Widget child, {bool right = false}) => SizedBox(
         width: w,
         child: Padding(
@@ -1311,8 +1799,20 @@ class _Table extends StatelessWidget {
             ? AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontWeight: FontWeight.w700)
             : AppType.bodySmall(color: cc.textPrimary));
-    final open = rows.where((r) => !r.posted && !r.failed).toList();
-    return Scrollbar(
+    // Every unposted row on show can be ticked, failed and rejected
+    // ones too, so the top tick is never dead in the Failed view and
+    // marks all (owner, 22 Dec); same rule as _tickAllShown.
+    final open = rows.where((r) => !r.posted).toList();
+    return ScrollConfiguration(
+      // A mouse drag swipes the table too (owner, 22 Dec: swipe
+      // did not work); the wheel and touch already did.
+      behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      }),
+      child: Scrollbar(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
@@ -1325,7 +1825,7 @@ class _Table extends StatelessWidget {
                   border: Border(bottom: BorderSide(color: cc.lineStrong))),
               child: Row(children: [
                 SizedBox(
-                  width: 44,
+                  width: wTick,
                   child: Checkbox(
                     key: const ValueKey('posting-tick-all'),
                     value: open.isNotEmpty &&
@@ -1333,14 +1833,14 @@ class _Table extends StatelessWidget {
                     onChanged: open.isEmpty ? null : (_) => onTickAll(),
                   ),
                 ),
-                cell(48, txt('Row', head: true)),
+                cell(wRow, txt('Row', head: true)),
                 for (final f in cols) cell(wField, txt(f.label, head: true)),
-                cell(160, txt('Agent', head: true)),
-                cell(100, txt('Sale (PKR)', head: true), right: true),
-                cell(260, txt('Reason for not posting', head: true)),
-                cell(400, txt('Status', head: true)),
-                cell(180, txt('Posting reference', head: true)),
-                const SizedBox(width: 144),
+                cell(wAgent, txt('Agent', head: true)),
+                cell(wSale, txt('Sale (PKR)', head: true), right: true),
+                cell(wReason, txt('Reason for not posting', head: true)),
+                cell(wStatus, txt('Status', head: true)),
+                cell(wRef, txt('Posting reference', head: true)),
+                SizedBox(width: wActions),
               ]),
             ),
             Expanded(
@@ -1365,22 +1865,22 @@ class _Table extends StatelessWidget {
                               bottom: BorderSide(color: cc.line))),
                       child: Row(children: [
                         SizedBox(
-                          width: 44,
+                          width: wTick,
                           child: r.posted
                               ? Icon(Icons.check_circle,
                                   size: 18, color: cc.success)
                               : Checkbox(
                                   value: on, onChanged: (_) => onTick(r)),
                         ),
-                        cell(48, txt('${r.line}')),
+                        cell(wRow, txt('${r.line}')),
                         for (final f in cols)
                           cell(wField, txt(r.text(f.key))),
-                        cell(160, txt(r.agentName.isEmpty ? '—' : r.agentName)),
-                        cell(100,
+                        cell(wAgent, txt(r.agentName.isEmpty ? '—' : r.agentName)),
+                        cell(wSale,
                             txt(r.salePkr > 0 ? money(r.salePkr) : '—'),
                             right: true),
                         cell(
-                            260,
+                            wReason,
                             r.posted
                                 ? const SizedBox.shrink()
                                 : Tooltip(
@@ -1414,7 +1914,7 @@ class _Table extends StatelessWidget {
                                       ]),
                                     ))),
                         cell(
-                            400,
+                            wStatus,
                             r.failed
                                 ? Row(children: [
                                     postingBadge(r.importStatus),
@@ -1460,7 +1960,7 @@ class _Table extends StatelessWidget {
                                     ]),
                                   )),
                         cell(
-                            180,
+                            wRef,
                             r.posted
                                 ? Tooltip(
                                     message: 'Posted ${r.postedAt.length >= 10 ? r.postedAt.substring(0, 10) : ''} '
@@ -1469,9 +1969,11 @@ class _Table extends StatelessWidget {
                                     child: txt(r.invoice))
                                 : txt('—')),
                         SizedBox(
-                          width: 144,
+                          width: wActions,
                           child: Row(children: [
                             IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                 key: ValueKey('posting-view-${r.id}'),
                                 tooltip: 'View entry',
                                 icon: const Icon(Icons.visibility_outlined,
@@ -1479,6 +1981,8 @@ class _Table extends StatelessWidget {
                                 onPressed: () => onView(r)),
                             if (r.posted) ...[
                               IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                   key: ValueKey('posting-pay-${r.id}'),
                                   tooltip: 'Payments on ${r.invoice}',
                                   icon: const Icon(Icons.payments_outlined,
@@ -1486,6 +1990,8 @@ class _Table extends StatelessWidget {
                                   onPressed: () => onPayments(r)),
                               if (onReverse != null && r.paidPkr == 0)
                                 IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
                                     key: ValueKey(
                                         'posting-reverse-${r.id}'),
                                     tooltip:
@@ -1493,13 +1999,37 @@ class _Table extends StatelessWidget {
                                     icon:
                                         const Icon(Icons.undo, size: 18),
                                     onPressed: () => onReverse!(r)),
-                            ] else if (onEdit != null)
-                              IconButton(
-                                  key: ValueKey('posting-edit-${r.id}'),
-                                  tooltip: 'Correct this row',
-                                  icon: const Icon(Icons.edit_outlined,
-                                      size: 18),
-                                  onPressed: () => onEdit!(r)),
+                            ] else ...[
+                              if (onEdit != null)
+                                IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
+                                    key: ValueKey('posting-edit-${r.id}'),
+                                    tooltip: 'Edit this row',
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 18),
+                                    onPressed: () => onEdit!(r)),
+                              if (onDelete != null)
+                                IconButton(
+                                style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                padding: EdgeInsets.zero,
+                                    key: ValueKey('posting-delete-${r.id}'),
+                                    tooltip: deleteIsReal
+                                        ? 'Delete this row'
+                                        : 'Set aside as Rejected '
+                                            '(nothing is deleted)',
+                                    icon: Icon(
+                                        deleteIsReal
+                                            ? Icons.delete_outline
+                                            : Icons.block,
+                                        size: 18,
+                                        color: deleteIsReal
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .error
+                                            : null),
+                                    onPressed: () => onDelete!(r)),
+                            ],
                           ]),
                         ),
                       ]),
@@ -1511,7 +2041,9 @@ class _Table extends StatelessWidget {
           ]),
         ),
       ),
+      ),
     );
+    });
   }
 }
 
@@ -1652,6 +2184,23 @@ class _EntryDialogState extends State<_EntryDialog> {
                 : 'Saved: ${done.agentName}, invoice ${done.invoice}, '
                     '${moneyPkr(done.amountPkr)}.');
       } else {
+        // Only what was changed here: the rest may have been corrected
+        // elsewhere since this list was read.
+        final dated = visa &&
+            (_departure !=
+                    (r.travelDeparture.isNotEmpty
+                        ? r.travelDeparture
+                        : r.text('travelDate')) ||
+                _return !=
+                    (r.travelReturn.isNotEmpty
+                        ? r.travelReturn
+                        : r.text('returnDate')));
+        fields.removeWhere((key, v) =>
+            visa && (key == 'travelDate' || key == 'returnDate')
+                ? !dated
+                : v.trim() ==
+                    (key == 'salePkr' && r.salePkr == 0 ? '' : r.text(key))
+                        .trim());
         final errors = await widget.api.update(r.id, fields);
         if (errors.isNotEmpty) {
           if (mounted) {
@@ -1662,11 +2211,59 @@ class _EntryDialogState extends State<_EntryDialog> {
           }
           return;
         }
+        // The account goes on the entry first: it is kept when the
+        // posting does not go through, and can be taken off again.
         if (_agentId != r.agentId) {
           await widget.api.allocate([r.id], _agentId);
         }
+        if (_agentId.isEmpty) {
+          if (!mounted) return;
+          Navigator.pop(context,
+              'Entry saved. Choose an agent account and save again '
+              'to post it into that account.');
+          return;
+        }
+        // An account is chosen: saving posts the entry into that
+        // account at once (owner, 22 Dec). Before, save only
+        // allocated the agent, so the row stayed stuck in Unposted
+        // with no confirmation and nothing seemed to move.
+        final PostingOutcome outcome;
+        try {
+          // At the rate just saved, as the server read it: this window
+          // must not send its own reading of the box.
+          outcome = await widget.api.post([r.id],
+              agentId: _agentId,
+              departure: dated ? _departure : '',
+              returnDate: dated ? _return : '');
+        } on PostingFailure catch (e) {
+          if (mounted) {
+            setState(() {
+              _error = 'Saved, but not posted: ${e.message}';
+              _saving = false;
+            });
+          }
+          return;
+        }
         if (!mounted) return;
-        Navigator.pop(context, 'Entry saved.');
+        if (outcome.postings.isEmpty) {
+          final why = outcome.blocked.isNotEmpty
+              ? outcome.blocked.first.reason
+              : outcome.failed.isNotEmpty
+                  ? outcome.failed.first
+                  : outcome.already > 0
+                      ? 'it was already posted'
+                      : 'it is no longer in the Posting Center';
+          setState(() {
+            _error = 'Saved, but not posted: $why.';
+            _saving = false;
+          });
+          return;
+        }
+        final done = outcome.postings.first;
+        Navigator.pop(
+            context,
+            'Saved — Posted into ${done.agent} account '
+            '(invoice ${done.invoice}, ${moneyPkr(done.totalPkr)}).');
       }
     } on PostingFailure catch (e) {
       if (mounted) {
@@ -1945,7 +2542,11 @@ class _EntryDialogState extends State<_EntryDialog> {
           FilledButton(
               key: const ValueKey('posting-entry-save'),
               onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Save changes')),
+              child: Text(_saving
+                  ? 'Saving…'
+                  : !r.posted && _agentId.isNotEmpty
+                      ? 'Save & post to account'
+                      : 'Save changes')),
       ],
     );
   }
@@ -1978,16 +2579,53 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
   late PostingBoard _board = widget.board;
   final _search = TextEditingController();
   String _query = '';
+  String? _agentKey;
+  String? _invoice;
+  String _dep = '';
+  String _ret = '';
+  bool _applying = false;
+  String _notice = '';
+  String _error = '';
 
   List<PostingRow> get _missing => [
         for (final r in _board.rows)
           if (r.posted && r.missingTravelDates) r,
       ];
 
+  String _agentOf(PostingRow r) =>
+      r.agentName.trim().isEmpty ? 'No agent name' : r.agentName.trim();
+
+  bool _matches(PostingRow r, String q) =>
+      q.isEmpty ||
+      [r.text('name'), r.text('passportNumber'), r.agentName, r.invoice]
+          .join(' ')
+          .toLowerCase()
+          .contains(q);
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshBoard() async {
+    final fresh = await widget.refresh();
+    if (!mounted) return;
+    if (fresh != null) {
+      setState(() {
+        _board = fresh;
+        // Step back out of a group that has just emptied.
+        if (_invoice != null &&
+            !_missing.any(
+                (r) => _agentOf(r) == _agentKey && r.invoice == _invoice)) {
+          _invoice = null;
+        }
+        if (_agentKey != null && !_missing.any((r) => _agentOf(r) == _agentKey)) {
+          _agentKey = null;
+          _invoice = null;
+        }
+      });
+    }
   }
 
   Future<void> _open(PostingRow row) async {
@@ -1999,27 +2637,123 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
             api: widget.api,
             travelApi: widget.travelApi));
     if (done == null || !mounted) return;
-    final fresh = await widget.refresh();
+    setState(() => _notice = done);
+    await _refreshBoard();
+  }
+
+  Future<void> _applyToAll(List<PostingRow> rows) async {
+    if (_dep.isEmpty || _ret.isEmpty) {
+      setState(() => _error =
+          'Select both the departure and return dates, then Apply to all.');
+      return;
+    }
+    final wrong = TravelDatesEditor.problem(_dep, _ret);
+    if (wrong != null) {
+      setState(() => _error = wrong);
+      return;
+    }
+    setState(() {
+      _applying = true;
+      _error = '';
+      _notice = '';
+    });
+    var ok = 0;
+    final failed = <String>[];
+    for (final r in rows) {
+      try {
+        await widget.travelApi
+            .setDates(r.id, departure: _dep, returnDate: _ret);
+        ok++;
+      } catch (e) {
+        failed.add(r.text('name'));
+      }
+    }
     if (!mounted) return;
-    if (fresh != null) setState(() => _board = fresh);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(done)));
+    setState(() {
+      _applying = false;
+      if (ok > 0) {
+        _notice = 'Saved — travel dates applied to $ok traveller'
+            '${ok == 1 ? '' : 's'} on invoice $_invoice. '
+            'The red alert has dropped.';
+      }
+      if (failed.isNotEmpty) {
+        _error = 'Could not save dates for: ${failed.join(', ')}. '
+            'They are still in the list below.';
+      }
+    });
+    await _refreshBoard();
+  }
+
+  Widget _groupRow({
+    required Key key,
+    required String title,
+    required String sub,
+    required String trailing,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.error, width: 1.4),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: AppType.body(color: cc.textPrimary)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(sub,
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                  ]),
+            ),
+            Text(trailing,
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, color: cc.textTertiary),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final missing = _missing;
     final q = _query.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? missing
-        : missing
-            .where((r) => [
-                  r.text('name'),
-                  r.text('passportNumber'),
-                  r.agentName,
-                  r.invoice,
-                ].join(' ').toLowerCase().contains(q))
-            .toList();
+    final shown = missing.where((r) => _matches(r, q)).toList();
+
+    // Group: agent -> invoice -> travellers (owner, 22 Dec: the flat
+    // list was messy, the same agent and invoice again and again).
+    final byAgent = <String, List<PostingRow>>{};
+    for (final r in shown) {
+      byAgent.putIfAbsent(_agentOf(r), () => []).add(r);
+    }
+    final agents = byAgent.keys.toList()
+      ..sort((a, b) => byAgent[b]!.length.compareTo(byAgent[a]!.length));
+
+    final agentRows =
+        _agentKey == null ? const <PostingRow>[] : (byAgent[_agentKey] ?? []);
+    final byInvoice = <String, List<PostingRow>>{};
+    for (final r in agentRows) {
+      byInvoice.putIfAbsent(r.invoice, () => []).add(r);
+    }
+    final invoices = byInvoice.keys.toList()
+      ..sort((a, b) => byInvoice[b]!.length.compareTo(byInvoice[a]!.length));
+    final invoiceRows =
+        _invoice == null ? const <PostingRow>[] : (byInvoice[_invoice] ?? []);
+
     final size = MediaQuery.sizeOf(context);
     return Dialog(
       key: const ValueKey('missing-dates-dialog'),
@@ -2053,12 +2787,18 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
                             key: const ValueKey('missing-dates-count'),
                             style: AppType.h2(color: cc.textPrimary)),
                         Text(
-                            'Click a traveller, press Edit, select the '
-                            'departure and return dates and save. The '
-                            'red alert clears and Visa Travel Tracking '
-                            'counts the visa by its dates.',
-                            style: AppType.bodySmall(
-                                color: cc.textSecondary)),
+                            _invoice != null
+                                ? '$_agentKey · Invoice $_invoice — choose '
+                                    'the dates once and Apply to all, or '
+                                    'click one traveller to set only theirs.'
+                                : _agentKey != null
+                                    ? '$_agentKey — open an invoice to add '
+                                        'dates for all its travellers at once.'
+                                    : 'Open a travel agent, then an invoice, '
+                                        'and add the travelling dates once '
+                                        'for every traveller on it.',
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
                       ]),
                 ),
                 IconButton(
@@ -2066,7 +2806,57 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close)),
               ]),
+              if (_notice.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                Container(
+                  key: const ValueKey('missing-dates-saved'),
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: cc.success.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.success),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.check_circle, size: 19, color: cc.success),
+                    const SizedBox(width: 9),
+                    Expanded(
+                        child: Text(_notice,
+                            style: AppType.bodySmall(color: cc.textPrimary)
+                                .copyWith(fontWeight: FontWeight.w700))),
+                  ]),
+                ),
+              ],
+              if (_error.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(_error,
+                    key: const ValueKey('missing-dates-error'),
+                    style: AppType.bodySmall(color: cc.error)
+                        .copyWith(fontWeight: FontWeight.w700)),
+              ],
               const SizedBox(height: AppSpace.md),
+              if (_agentKey != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: TextButton.icon(
+                    key: const ValueKey('missing-dates-back'),
+                    onPressed: _applying
+                        ? null
+                        : () => setState(() {
+                              if (_invoice != null) {
+                                _invoice = null;
+                              } else {
+                                _agentKey = null;
+                              }
+                              _error = '';
+                            }),
+                    icon: const Icon(Icons.arrow_back, size: 17),
+                    label: Text(_invoice != null
+                        ? 'Back to $_agentKey invoices'
+                        : 'Back to all travel agents'),
+                  ),
+                ),
               TextField(
                 key: const ValueKey('missing-dates-search'),
                 controller: _search,
@@ -2078,134 +2868,146 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
                 ),
               ),
               const SizedBox(height: AppSpace.md),
+              if (_invoice != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                  ),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: TravelDatesEditor(
+                            departure: _dep,
+                            returnDate: _ret,
+                            onChanged: (d, x) => setState(() {
+                              _dep = d;
+                              _ret = x;
+                              _error = '';
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.md),
+                        FilledButton.icon(
+                          key: const ValueKey('missing-dates-apply-all'),
+                          onPressed: _applying || invoiceRows.isEmpty
+                              ? null
+                              : () => _applyToAll(invoiceRows),
+                          icon: const Icon(Icons.done_all, size: 17),
+                          label: Text(_applying
+                              ? 'Applying…'
+                              : 'Apply to all ${invoiceRows.length}'),
+                        ),
+                      ]),
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               Expanded(
                 child: missing.isEmpty
                     ? Center(
-                        child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.check_circle_outline,
-                                  size: 44, color: cc.success),
-                              const SizedBox(height: 10),
-                              Text(
-                                  'All posted visas have travel dates.',
-                                  key: const ValueKey('missing-dates-done'),
-                                  style: AppType.body(
-                                          color: cc.textPrimary)
-                                      .copyWith(
-                                          fontWeight: FontWeight.w700)),
-                            ]))
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.check_circle_outline,
+                              size: 44, color: cc.success),
+                          const SizedBox(height: 10),
+                          Text('All posted visas have travel dates.',
+                              key: const ValueKey('missing-dates-done'),
+                              style: AppType.body(color: cc.textPrimary)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                        ]))
                     : shown.isEmpty
                         ? Center(
                             child: Text('No traveller matches "$_query".',
-                                style: AppType.body(
-                                    color: cc.textSecondary)))
-                        : ListView.separated(
-                            key: const ValueKey('missing-dates-list'),
-                            itemCount: shown.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (context, i) {
-                              final r = shown[i];
-                              return Material(
-                                color: cc.surface,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                                child: InkWell(
-                                  key: ValueKey('missing-dates-row-${r.id}'),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                  onTap: () => _open(r),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 16, vertical: 14),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                          AppRadius.md),
-                                      border: Border.all(
-                                          color: cc.error, width: 1.4),
-                                    ),
-                                    child: Row(children: [
-                                      Expanded(
-                                        flex: 3,
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(r.text('name'),
-                                                  style: AppType.body(
-                                                          color:
-                                                              cc.textPrimary)
-                                                      .copyWith(
-                                                          fontWeight:
-                                                              FontWeight
-                                                                  .w700)),
-                                              const SizedBox(height: 3),
-                                              Text(
-                                                  [
-                                                    r.text('passportNumber'),
-                                                    r.text('visaType'),
-                                                  ]
-                                                      .where(
-                                                          (v) => v.isNotEmpty)
-                                                      .join(' · '),
-                                                  style: AppType.bodySmall(
-                                                      color:
-                                                          cc.textSecondary)),
-                                            ]),
-                                      ),
-                                      Expanded(
-                                        flex: 2,
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(r.agentName,
-                                                  style: AppType.bodySmall(
-                                                          color:
-                                                              cc.textPrimary)
-                                                      .copyWith(
-                                                          fontWeight:
-                                                              FontWeight
-                                                                  .w600)),
-                                              const SizedBox(height: 3),
-                                              Text(r.invoice,
-                                                  style: AppType.bodySmall(
-                                                      color:
-                                                          cc.textSecondary)),
-                                            ]),
-                                      ),
-                                      SizedBox(
-                                        width: 130,
-                                        child: Text(
-                                            r.salePkr > 0
-                                                ? moneyPkr(r.salePkr)
-                                                : '',
-                                            textAlign: TextAlign.right,
-                                            style: AppType.bodySmall(
-                                                    color: cc.textPrimary)
-                                                .copyWith(
-                                                    fontWeight:
-                                                        FontWeight.w700)),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      MissingTravelDatesBadge(
-                                          incomplete:
-                                              r.travelDatesIncomplete),
-                                      const SizedBox(width: 6),
-                                      Icon(Icons.chevron_right,
-                                          color: cc.textTertiary),
-                                    ]),
+                                style:
+                                    AppType.body(color: cc.textSecondary)))
+                        : _invoice != null
+                            ? ListView.separated(
+                                key: const ValueKey('missing-dates-list'),
+                                itemCount: invoiceRows.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, i) {
+                                  final r = invoiceRows[i];
+                                  return _groupRow(
+                                    key: ValueKey('missing-dates-row-${r.id}'),
+                                    title: r.text('name'),
+                                    sub: [
+                                      r.text('passportNumber'),
+                                      r.text('visaType'),
+                                      if (r.salePkr > 0) moneyPkr(r.salePkr),
+                                    ].where((v) => v.isNotEmpty).join(' · '),
+                                    trailing:
+                                        r.travelDatesIncomplete
+                                            ? 'DATES INCOMPLETE'
+                                            : 'NO TRAVEL DATES',
+                                    onTap: () => _open(r),
+                                  );
+                                },
+                              )
+                            : _agentKey != null
+                                ? ListView.separated(
+                                    key: const ValueKey(
+                                        'missing-dates-invoices'),
+                                    itemCount: invoices.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 10),
+                                    itemBuilder: (context, i) {
+                                      final inv = invoices[i];
+                                      final rows = byInvoice[inv]!;
+                                      return _groupRow(
+                                        key: ValueKey(
+                                            'missing-dates-invoice-$inv'),
+                                        title: 'Invoice $inv',
+                                        sub: '${rows.length} traveller'
+                                            '${rows.length == 1 ? '' : 's'} '
+                                            'with no travel dates',
+                                        trailing: '${rows.length}',
+                                        onTap: () => setState(() {
+                                          _invoice = inv;
+                                          _dep = '';
+                                          _ret = '';
+                                          _error = '';
+                                        }),
+                                      );
+                                    },
+                                  )
+                                : ListView.separated(
+                                    key:
+                                        const ValueKey('missing-dates-agents'),
+                                    itemCount: agents.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 10),
+                                    itemBuilder: (context, i) {
+                                      final agent = agents[i];
+                                      final rows = byAgent[agent]!;
+                                      final invCount = rows
+                                          .map((r) => r.invoice)
+                                          .toSet()
+                                          .length;
+                                      return _groupRow(
+                                        key: ValueKey(
+                                            'missing-dates-agent-$agent'),
+                                        title: agent,
+                                        sub: '$invCount invoice'
+                                            '${invCount == 1 ? '' : 's'} · '
+                                            '${rows.length} visa'
+                                            '${rows.length == 1 ? '' : 's'} '
+                                            'with no travel dates',
+                                        trailing: '${rows.length}',
+                                        onTap: () => setState(() {
+                                          _agentKey = agent;
+                                          _invoice = null;
+                                          _error = '';
+                                        }),
+                                      );
+                                    },
                                   ),
-                                ),
-                              );
-                            },
-                          ),
               ),
               const SizedBox(height: AppSpace.sm),
               Row(children: [
-                Text(
-                    'Showing ${shown.length} of ${missing.length}',
+                Text('Showing ${shown.length} of ${missing.length}',
                     style: AppType.bodySmall(color: cc.textSecondary)),
                 const Spacer(),
                 FilledButton(
@@ -2221,26 +3023,374 @@ class _MissingDatesDialogState extends State<_MissingDatesDialog> {
 }
 
 
-/// The rows automatic sync already brought back Unposted, in one
-/// popup (owner, 22 Dec: See Unposted showed nothing up front).
-/// Each row says which invoice it came off and why; a click opens
-/// its card, ready to post to the right account.
-class _ReturnedDialog extends StatelessWidget {
-  const _ReturnedDialog(
+/// The manual-check card (owner, 22 Dec): every row says WHY it is
+/// here and what its real state is — which account and invoice it is
+/// posted on — and is sorted out inside this card in one click:
+/// open the entry/invoice, confirm it is posted correctly (it leaves
+/// the card and stays out until the invoice changes), or put it back
+/// to Unposted. Green confirmation, counts update at once.
+class _ManualCheckDialog extends StatefulWidget {
+  const _ManualCheckDialog(
       {required this.serviceLabel,
-      required this.rows,
+      required this.stuck,
+      required this.manual,
       required this.board,
       required this.api,
       required this.travelApi});
   final String serviceLabel;
-  final List<PostingRow> rows;
+  final List<StuckRow> stuck;
+  final List<StuckRow> manual;
   final PostingBoard board;
   final ServicePostingApi api;
   final VisaTravelApi travelApi;
 
   @override
+  State<_ManualCheckDialog> createState() => _ManualCheckDialogState();
+}
+
+class _ManualCheckDialogState extends State<_ManualCheckDialog> {
+  late final List<StuckRow> _stuck = [...widget.stuck];
+  late final List<StuckRow> _manual = [...widget.manual];
+  String _done = '';
+  String _error = '';
+  String _busyId = '';
+
+  Future<void> _resolve(StuckRow r, String action) async {
+    setState(() {
+      _busyId = r.id;
+      _error = '';
+    });
+    try {
+      final out = await widget.api.manualResolve(r.id, action);
+      if (!mounted) return;
+      setState(() {
+        _stuck.removeWhere((x) => x.id == r.id);
+        _manual.removeWhere((x) => x.id == r.id);
+        _busyId = '';
+        _done = action == 'confirm'
+            ? 'Saved — ${out.name} confirmed posted correctly to '
+                '${out.agentName} on invoice ${out.invoice}. '
+                'Removed from manual check.'
+            : 'Saved — ${out.name} is back to Unposted, account '
+                'cleared, amount kept. Post it to the right account.';
+      });
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _approveAllStuck() async {
+    setState(() {
+      _busyId = 'all';
+      _error = '';
+    });
+    try {
+      final n = await widget.api
+          .reconcileStuck([for (final r in _stuck) r.id]);
+      if (!mounted) return;
+      setState(() {
+        _stuck.clear();
+        _busyId = '';
+        _done = 'Saved — $n row${n == 1 ? '' : 's'} back to '
+            'Unposted, amounts kept.';
+      });
+    } on PostingFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = '';
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _openEntry(StuckRow r) async {
+    PostingRow? row;
+    for (final x in widget.board.rows) {
+      if (x.id == r.id) row = x;
+    }
+    if (row == null) {
+      setState(() => _error =
+          'This entry is not on the board just now — close this card '
+          'and refresh, then open it from Posted.');
+      return;
+    }
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row!,
+            board: widget.board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (!mounted || done == null) return;
+    setState(() => _done = done);
+  }
+
+  Widget _rowCard(StuckRow r, {required bool manual}) {
+    final busy = _busyId == r.id;
+    return Container(
+      key: ValueKey('manual-row-${r.id}'),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+                '${r.name}'
+                '${r.passport.isEmpty ? '' : ' · ${r.passport}'}',
+                style: AppType.body(color: cc.textPrimary)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+          Text(moneyPkr(r.amountPkr),
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+            'Posted to ${r.agentName.isEmpty ? 'no account' : r.agentName}'
+            ' · Invoice ${r.invoice}'
+            '${r.invoiceStatus.isEmpty ? '' : ' (${r.invoiceStatus})'}',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+        const SizedBox(height: 4),
+        Text('Why here: ${r.reason}',
+            style: AppType.bodySmall(color: cc.textPrimary)),
+        if (r.paidPkr > 0) ...[
+          const SizedBox(height: 4),
+          Text(
+              'Money was received on this invoice '
+              '(${moneyPkr(r.paidPkr)}) — sorting this out does '
+              'not move money.',
+              style: AppType.bodySmall(color: cc.warning)),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            key: ValueKey('manual-open-${r.id}'),
+            onPressed: busy ? null : () => _openEntry(r),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: const Text('Open entry / invoice'),
+          ),
+          if (manual)
+            FilledButton.icon(
+              key: ValueKey('manual-confirm-${r.id}'),
+              onPressed: busy ? null : () => _resolve(r, 'confirm'),
+              icon: const Icon(Icons.check, size: 16),
+              label: const Text('Posted correctly — confirm'),
+            ),
+          OutlinedButton.icon(
+            key: ValueKey('manual-unpost-${r.id}'),
+            onPressed: busy ? null : () => _resolve(r, 'unpost'),
+            icon: const Icon(Icons.undo, size: 16),
+            label: const Text('Wrong — back to Unposted'),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final total = _stuck.length + _manual.length;
+    return Dialog(
+      key: const ValueKey('manual-check-dialog'),
+      insetPadding: const EdgeInsets.all(24),
+      child: SizedBox(
+        width: size.width > 980 ? 920 : size.width * 0.94,
+        height: size.height * 0.84,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              total == 0
+                                  ? 'All sorted out'
+                                  : '$total ${widget.serviceLabel} '
+                                      'row${total == 1 ? '' : 's'} to '
+                                      'check',
+                              key: const ValueKey('manual-check-count'),
+                              style:
+                                  AppType.h2(color: cc.textPrimary)),
+                          Text(
+                              'Each row says why it is here and where '
+                              'it is posted. Sort it out here: confirm '
+                              'it is posted correctly, open the entry, '
+                              'or put it back to Unposted. Nothing '
+                              'moves until you choose.',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                        ]),
+                  ),
+                  IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close)),
+                ]),
+                if (_done.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('manual-check-done'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.success),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.check_circle, color: cc.success),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(_done)),
+                    ]),
+                  ),
+                ],
+                if (_error.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('manual-check-error'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.error),
+                    ),
+                    child: Text(_error),
+                  ),
+                ],
+                const SizedBox(height: AppSpace.md),
+                Expanded(
+                  child: total == 0
+                      ? Center(
+                          child: Text(
+                              'Nothing left to check. Every posted '
+                              'row is on its invoice.',
+                              style: AppType.body(
+                                  color: cc.textSecondary)))
+                      : ListView(children: [
+                          if (_manual.isNotEmpty) ...[
+                            Text(
+                                'Need a manual check '
+                                '(${_manual.length})',
+                                style: AppType.body(
+                                        color: cc.textPrimary)
+                                    .copyWith(
+                                        fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpace.sm),
+                            for (final r in _manual)
+                              _rowCard(r, manual: true),
+                          ],
+                          if (_stuck.isNotEmpty) ...[
+                            const SizedBox(height: AppSpace.sm),
+                            Text(
+                                'Taken off their invoice, still '
+                                'showing the old account '
+                                '(${_stuck.length})',
+                                style: AppType.body(
+                                        color: cc.textPrimary)
+                                    .copyWith(
+                                        fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpace.sm),
+                            for (final r in _stuck)
+                              _rowCard(r, manual: false),
+                          ],
+                        ]),
+                ),
+                const SizedBox(height: AppSpace.md),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close')),
+                  if (_stuck.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                        key: const ValueKey('posting-stuck-approve'),
+                        onPressed:
+                            _busyId.isEmpty ? _approveAllStuck : null,
+                        child: Text('Put ${_stuck.length} back to '
+                            'Unposted')),
+                  ],
+                ]),
+              ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The rows automatic sync already brought back Unposted, in one
+/// popup (owner, 22 Dec: See Unposted showed nothing up front).
+/// Each row says which invoice it came off and why; a click opens
+/// its card, ready to post to the right account. Saving there
+/// posts the row, shows the green confirmation here, and the row
+/// leaves this list with the count dropping at once (owner,
+/// 22 Dec: it stayed stuck with no sign anything had moved).
+class _ReturnedDialog extends StatefulWidget {
+  const _ReturnedDialog(
+      {required this.serviceLabel,
+      required this.board,
+      required this.api,
+      required this.travelApi,
+      required this.refresh});
+  final String serviceLabel;
+  final PostingBoard board;
+  final ServicePostingApi api;
+  final VisaTravelApi travelApi;
+
+  /// Reloads the board after a save and hands back the fresh one.
+  final Future<PostingBoard?> Function() refresh;
+
+  @override
+  State<_ReturnedDialog> createState() => _ReturnedDialogState();
+}
+
+class _ReturnedDialogState extends State<_ReturnedDialog> {
+  late PostingBoard _board = widget.board;
+  String _saved = '';
+
+  List<PostingRow> get _rows => [
+        for (final r in _board.rows)
+          if (!r.posted &&
+              r.reversals
+                  .any((x) => x.reason.contains('back to Unposted')))
+            r,
+      ];
+
+  Future<void> _open(PostingRow row) async {
+    final done = await showDialog<String>(
+        context: context,
+        builder: (_) => _EntryDialog(
+            row: row,
+            board: _board,
+            api: widget.api,
+            travelApi: widget.travelApi));
+    if (done == null || !mounted) return;
+    final fresh = await widget.refresh();
+    if (!mounted) return;
+    setState(() {
+      if (fresh != null) _board = fresh;
+      _saved = done;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final rows = _rows;
     return Dialog(
       key: const ValueKey('returned-dialog'),
       insetPadding: const EdgeInsets.all(24),
@@ -2258,7 +3408,7 @@ class _ReturnedDialog extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                              '${rows.length} $serviceLabel '
+                              '${rows.length} ${widget.serviceLabel} '
                               'row${rows.length == 1 ? '' : 's'} back '
                               'to Unposted',
                               key: const ValueKey('returned-count'),
@@ -2267,8 +3417,9 @@ class _ReturnedDialog extends StatelessWidget {
                           Text(
                               'Taken off an invoice or agent account, '
                               'so they came back by themselves. The '
-                              'selling amount is kept; click a row to '
-                              'open it and post it to the right account.',
+                              'selling amount is kept; click a row, '
+                              'choose the right account and save — it '
+                              'posts into that account at once.',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                         ]),
@@ -2278,79 +3429,109 @@ class _ReturnedDialog extends StatelessWidget {
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close)),
                 ]),
+                if (_saved.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.md),
+                  Container(
+                    key: const ValueKey('returned-saved'),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cc.success.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.success),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.check_circle,
+                          size: 20, color: cc.success),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(_saved,
+                            style: AppType.bodySmall(
+                                    color: cc.textPrimary)
+                                .copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: AppSpace.md),
                 Expanded(
-                  child: ListView.separated(
-                    key: const ValueKey('returned-list'),
-                    itemCount: rows.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: 10),
-                    itemBuilder: (context, i) {
-                      final r = rows[i];
-                      final back = r.reversals.lastWhere(
-                          (x) => x.reason.contains('back to Unposted'),
-                          orElse: () => r.reversals.last);
-                      return Material(
-                        color: cc.surface,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: InkWell(
-                          key: ValueKey('returned-row-${r.id}'),
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.md),
-                          onTap: () => showDialog<String>(
-                              context: context,
-                              builder: (_) => _EntryDialog(
-                                  row: r,
-                                  board: board,
-                                  api: api,
-                                  travelApi: travelApi)),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            decoration: BoxDecoration(
+                  child: rows.isEmpty
+                      ? Center(
+                          child: Text(
+                              'All posted. Nothing is waiting here.',
+                              style: AppType.body(
+                                  color: cc.textSecondary)))
+                      : ListView.separated(
+                          key: const ValueKey('returned-list'),
+                          itemCount: rows.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, i) {
+                            final r = rows[i];
+                            final back = r.reversals.lastWhere(
+                                (x) =>
+                                    x.reason.contains('back to Unposted'),
+                                orElse: () => r.reversals.last);
+                            return Material(
+                              color: cc.surface,
                               borderRadius:
                                   BorderRadius.circular(AppRadius.md),
-                              border: Border.all(color: cc.line),
-                            ),
-                            child: Row(children: [
-                              Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          r.text('name').isEmpty
-                                              ? 'Entry ${r.line}'
-                                              : r.text('name'),
-                                          style: AppType.body(
-                                                  color: cc.textPrimary)
-                                              .copyWith(
-                                                  fontWeight:
-                                                      FontWeight.w700)),
-                                      const SizedBox(height: 3),
-                                      Text(back.reason,
-                                          style: AppType.bodySmall(
-                                              color: cc.textSecondary)),
-                                    ]),
+                              child: InkWell(
+                                key: ValueKey('returned-row-${r.id}'),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                onTap: () => _open(r),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 14),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                        AppRadius.md),
+                                    border: Border.all(color: cc.line),
+                                  ),
+                                  child: Row(children: [
+                                    Expanded(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                r.text('name').isEmpty
+                                                    ? 'Entry ${r.line}'
+                                                    : r.text('name'),
+                                                style: AppType.body(
+                                                        color:
+                                                            cc.textPrimary)
+                                                    .copyWith(
+                                                        fontWeight:
+                                                            FontWeight
+                                                                .w700)),
+                                            const SizedBox(height: 3),
+                                            Text(back.reason,
+                                                style: AppType.bodySmall(
+                                                    color: cc
+                                                        .textSecondary)),
+                                          ]),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Text(
+                                        r.salePkr > 0
+                                            ? moneyPkr(r.salePkr)
+                                            : '',
+                                        style: AppType.bodySmall(
+                                                color: cc.textPrimary)
+                                            .copyWith(
+                                                fontWeight:
+                                                    FontWeight.w700)),
+                                    const SizedBox(width: 6),
+                                    Icon(Icons.chevron_right,
+                                        color: cc.textTertiary),
+                                  ]),
+                                ),
                               ),
-                              const SizedBox(width: 14),
-                              Text(
-                                  r.salePkr > 0
-                                      ? moneyPkr(r.salePkr)
-                                      : '',
-                                  style: AppType.bodySmall(
-                                          color: cc.textPrimary)
-                                      .copyWith(
-                                          fontWeight: FontWeight.w700)),
-                              const SizedBox(width: 6),
-                              Icon(Icons.chevron_right,
-                                  color: cc.textTertiary),
-                            ]),
-                          ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Align(

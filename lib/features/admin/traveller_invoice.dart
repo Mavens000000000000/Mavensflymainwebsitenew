@@ -426,7 +426,14 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   final basis = pricingBasis(f('sellBasis_basis'));
   final foreign = f('sellCurrency').isNotEmpty;
   final roe = num.tryParse(f('sellRate')) ?? 0;
-  final totalFx = num.tryParse(f('sellFx')) ?? 0;
+  final typedFx = num.tryParse(f('sellFx')) ?? 0;
+  // A rupee figure agreed by hand stands: the riyals follow it.
+  final totalFx = foreign &&
+          roe > 0 &&
+          c.sellPkr > 0 &&
+          (typedFx * roe - c.sellPkr).abs() >= 1
+      ? money2(c.sellPkr / roe)
+      : typedFx;
   final facts = bookingServiceFacts(c, day);
   // The name of the thing sold leads: "Hotel · Swissotel Makkah, Makkah".
   final named = [
@@ -523,10 +530,13 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
 
   final qty = int.tryParse(f('sellBasis_qty')) ?? 0;
   final rate = num.tryParse(f('sellBasis_rate').replaceAll(',', '')) ?? 0;
+  // A price agreed by hand is the price: the working only stands as
+  // units when it comes to the figure the booking sells for.
   final worked = basis.id != kPaxTypeBasis.id &&
       basis.factors.isNotEmpty &&
       qty > 0 &&
-      rate > 0;
+      rate > 0 &&
+      (qty * unit(rate) - c.sellPkr).abs() < 1;
   final counts = {
     for (final k in basis.factors) k: int.tryParse(f('sellBasis_$k')) ?? 0,
   };

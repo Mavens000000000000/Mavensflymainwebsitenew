@@ -46,6 +46,10 @@ PostingRow _row(int i) => PostingRow(
 );
 
 class _Api implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   _Api(this.rows);
   final List<PostingRow> rows;
   final calls = <String>[];
@@ -107,6 +111,11 @@ class _Api implements ServicePostingApi {
 
   @override
   Future<int> reconcileStuck(List<String> ids) async => 0;
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action) async =>
+      (name: '', agentName: '', invoice: '');
 
   @override
   Future<({String invoice, String agentName, num amountPkr, bool moved})>

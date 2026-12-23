@@ -286,7 +286,7 @@ enum VoucherType {
   payment('Vendor Payment', 'Money paid to a supplier'),
   expense('Expense', 'Office or operating expense paid'),
   transfer('Transfer', 'Cash/bank to cash/bank movement'),
-  journal('Journal', 'Manual double entry');
+  journal('Journal', 'General entry — any account: client, agent, vendor, bank, cash, expense');
 
   const VoucherType(this.label, this.hint);
   final String label;
@@ -310,6 +310,8 @@ class FinTxn {
     this.invoiceId,
     this.description = '',
     this.refNo = '',
+    this.replacesRef = '',
+    this.storedWithoutReplacesRef = false,
     this.currency = 'PKR',
     this.fxRate = 1,
     this.amountFx = 0,
@@ -326,6 +328,7 @@ class FinTxn {
     this.billId = '',
     this.payGroup = '',
     this.invoiceAllocations = const [],
+    this.offInvoice = '',
   });
 
   final String id;
@@ -344,6 +347,13 @@ class FinTxn {
 
   num get allocatedToInvoicesPkr => invoiceAllocations.fold<num>(
       0, (s, a) => s + a.amountPkr);
+
+  /// The invoice this money was received on, when the invoice went to
+  /// another account and the money stayed on this one as money on
+  /// account; '' on every other entry. Its number still has the shape
+  /// of that invoice's receipts, so whatever reads an invoice out of a
+  /// number asks this first.
+  final String offInvoice;
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;
@@ -376,6 +386,19 @@ class FinTxn {
   final List<({String l, String v})> details;
 
   final String refNo;
+
+  /// On a vendor cost that corrects another one: the reference of the bill
+  /// whose place it took. '' on every other entry, and on corrections made
+  /// before 22 Dec 2026.
+  final String replacesRef;
+
+  /// True when the stored entry has no replacesRef key at all. A vendor
+  /// bill written since release 23 always carries one ('' when the bill
+  /// takes no other bill's place); one without it was written before that,
+  /// or by the server. Only such a bill may be taken for a correction by the
+  /// moment it was written (cost_steps.dart). Not stored: read from the
+  /// document.
+  final bool storedWithoutReplacesRef;
 
   /// The currency the DOCUMENT behind this voucher was actually issued
   /// in. 'PKR' on everything the agency raises itself.
@@ -410,6 +433,16 @@ class FinTxn {
   /// firestore rule refuses to store one.
   num get impliedPkr => money2(amountFx * fxRate);
 
+  /// Whether the database takes a change to this voucher from the console:
+  /// a foreign one whose rupees are more than a rupee away from its amount
+  /// at its rate is refused (firestore.rules, fxAgrees). The sale of a
+  /// foreign invoice with tax is one: only the server writes it.
+  bool get agreesWithItsRate =>
+      currency == 'PKR' ||
+      (amountFx > 0 &&
+          fxRate > 0 &&
+          (amountPkr - amountFx * fxRate).abs() <= 1);
+
   final String createdBy;
   final DateTime? createdAt;
 
@@ -440,12 +473,16 @@ class FinTxn {
           'invoiceId': invoiceId,
         'description': description,
         'refNo': refNo,
+        if (replacesRef.isNotEmpty) 'replacesRef': replacesRef,
         // Written only when there is something to say. A PKR voucher
         // keeps the shape it has always had, so nothing that reads
         // finTxns has to learn three new keys to stay correct.
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
-        if (currency != 'PKR') 'amountFx': money2(amountFx),
+        // Four decimals, as amountInCurrency gives them: the database holds
+        // the riyals or dollars against the rupees to a rupee, and two
+        // decimals of a dollar at 281.35 were 1.11 rupees off.
+        if (currency != 'PKR') 'amountFx': (amountFx * 10000).round() / 10000,
         'createdBy': createdBy,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
@@ -459,6 +496,7 @@ class FinTxn {
             for (final a in invoiceAllocations)
               {'invoiceNumber': a.invoiceNumber, 'amountPkr': money2(a.amountPkr)},
           ],
+        if (offInvoice.isNotEmpty) 'offInvoice': offInvoice,
         if (billId.isNotEmpty) 'billId': billId,
         if (payGroup.isNotEmpty) 'payGroup': payGroup,
         if (service.isNotEmpty) 'service': service,
@@ -481,6 +519,8 @@ class FinTxn {
         invoiceId: m['invoiceId'] as String?,
         description: m['description'] as String? ?? '',
         refNo: m['refNo'] as String? ?? '',
+        replacesRef: m['replacesRef'] as String? ?? '',
+        storedWithoutReplacesRef: !m.containsKey('replacesRef'),
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: (m['fxRate'] as num?)?.toDouble() ?? 1,
         amountFx: (m['amountFx'] as num?) ?? 0,
@@ -501,6 +541,7 @@ class FinTxn {
                 amountPkr: (a['amountPkr'] as num?) ?? 0,
               ),
         ],
+        offInvoice: m['offInvoice'] as String? ?? '',
         billId: m['billId'] as String? ?? '',
         payGroup: m['payGroup'] as String? ?? '',
         details: [

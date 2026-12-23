@@ -17,8 +17,14 @@ const kPickerAddNew = '__add__';
 
 class PickOption {
   const PickOption(this.id, this.title,
-      {this.subtitle = '', this.tag = '', this.search = ''});
+      {this.subtitle = '',
+      this.tag = '',
+      this.search = '',
+      this.opensMore = false});
   final String id, title, subtitle, tag;
+
+  /// True for a row that is no account: it opens a longer list.
+  final bool opensMore;
 
   /// Extra words the search matches but the row does not show
   /// (a phone number, a city, another spelling).
@@ -102,7 +108,7 @@ class SearchPickerField extends StatelessWidget {
 
 /// Opens the big account popup card. Returns the chosen id, '' for the
 /// none choice, [kPickerAddNew] for add-new, or null when closed
-/// without choosing.
+/// without choosing. [onQuery] is told what is typed in the search.
 Future<String?> showSearchPicker(BuildContext context,
         {required List<PickOption> options,
         String selected = '',
@@ -110,6 +116,8 @@ Future<String?> showSearchPicker(BuildContext context,
         String searchHint = 'Type a name, code or phone',
         String? noneLabel,
         String? addLabel,
+        String initialQuery = '',
+        ValueChanged<String>? onQuery,
         IconData icon = Icons.person_outline}) =>
     showDialog<String>(
         context: context,
@@ -120,6 +128,8 @@ Future<String?> showSearchPicker(BuildContext context,
             noneLabel: noneLabel,
             addLabel: addLabel,
             searchHint: searchHint,
+            initialQuery: initialQuery,
+            onQuery: onQuery,
             icon: icon));
 
 class _Search extends StatefulWidget {
@@ -129,10 +139,13 @@ class _Search extends StatefulWidget {
       required this.title,
       required this.searchHint,
       required this.icon,
+      this.initialQuery = '',
+      this.onQuery,
       this.noneLabel,
       this.addLabel});
   final List<PickOption> options;
-  final String selected, title, searchHint;
+  final String selected, title, searchHint, initialQuery;
+  final ValueChanged<String>? onQuery;
   final String? noneLabel, addLabel;
   final IconData icon;
 
@@ -141,16 +154,33 @@ class _Search extends StatefulWidget {
 }
 
 class _SearchState extends State<_Search> {
-  final _query = TextEditingController();
+  late final _query = TextEditingController(text: widget.initialQuery);
   final _scroll = ScrollController();
-  int _at = 0;
+  late int _at = widget.initialQuery.trim().isEmpty ? _start() : 0;
+
+  /// The row marked when the card opens: the account already chosen, or
+  /// none, so Enter with nothing typed never changes the account.
+  int _start() {
+    if (widget.selected.isEmpty) return -1;
+    final n = widget.options.indexWhere((o) => o.id == widget.selected);
+    return n < 0
+        ? -1
+        : n + (widget.addLabel != null ? 1 : 0) + (widget.noneLabel != null ? 1 : 0);
+  }
 
   /// Search text of every option, worked out once: a list of
   /// thousands stays quick on every keystroke.
+  static final _number = RegExp(r'^[0-9+().-]+$');
   late final _hay = [for (final o in widget.options) o.haystack];
   late final _digits = [
     for (final h in _hay) h.replaceAll(RegExp(r'[^0-9]'), '')
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(() => widget.onQuery?.call(_query.text));
+  }
 
   @override
   void dispose() {
@@ -167,16 +197,30 @@ class _SearchState extends State<_Search> {
         .toList();
     bool hit(int i) => words.every((w) {
           if (_hay[i].contains(w)) return true;
+          // Only a number is looked for among the phone numbers: a code
+          // (CU-0001) names one account, not every account ending 0001.
+          if (!_number.hasMatch(w)) return false;
           final d = w.replaceAll(RegExp(r'[^0-9]'), '');
           return d.length >= 4 && _digits[i].contains(d);
         });
+    final hits = [
+      for (var i = 0; i < widget.options.length; i++)
+        if (hit(i)) widget.options[i],
+    ];
     return [
-      if (widget.addLabel != null && words.isEmpty)
+      // Also when nothing matches: that is when a new one is needed.
+      if (widget.addLabel != null && (words.isEmpty || hits.isEmpty))
         PickOption(kPickerAddNew, widget.addLabel!),
       if (widget.noneLabel != null && words.isEmpty)
         PickOption('', widget.noneLabel!),
-      for (var i = 0; i < widget.options.length; i++)
-        if (hit(i)) widget.options[i],
+      ...hits,
+      // Nothing matches but the way to a longer list: the one wanted is
+      // there, or it is new.
+      if (widget.addLabel != null &&
+          words.isNotEmpty &&
+          hits.isNotEmpty &&
+          hits.every((o) => o.opensMore))
+        PickOption(kPickerAddNew, widget.addLabel!),
     ];
   }
 
@@ -271,9 +315,12 @@ class _SearchState extends State<_Search> {
                 controller: _query,
                 autofocus: true,
                 textInputAction: TextInputAction.done,
-                onChanged: (_) => setState(() => _at = 0),
+                onChanged: (t) =>
+                    setState(() => _at = t.trim().isEmpty ? _start() : 0),
                 onSubmitted: (_) {
-                  if (shown.isNotEmpty) Navigator.pop(context, shown[_at].id);
+                  if (_at >= 0 && _at < shown.length) {
+                    Navigator.pop(context, shown[_at].id);
+                  }
                 },
                 decoration: InputDecoration(
                     hintText: widget.searchHint,
@@ -308,12 +355,15 @@ class _SearchState extends State<_Search> {
                         final adding = o.id == kPickerAddNew;
                         return Material(
                           color: i == _at ? cc.gold100 : Colors.transparent,
-                          child: InkWell(
+                          child: MouseRegion(
+                            onHover: (e) {
+                              if (e.delta != Offset.zero && _at != i) {
+                                setState(() => _at = i);
+                              }
+                            },
+                            child: InkWell(
                             key: ValueKey('picker-option-${o.id}'),
                             onTap: () => Navigator.pop(context, o.id),
-                            onHover: (h) {
-                              if (h && _at != i) setState(() => _at = i);
-                            },
                             child: Container(
                               constraints:
                                   const BoxConstraints(minHeight: 60),
@@ -388,7 +438,7 @@ class _SearchState extends State<_Search> {
                                 ],
                               ]),
                             ),
-                          ),
+                          )),
                         );
                       }),
             ),

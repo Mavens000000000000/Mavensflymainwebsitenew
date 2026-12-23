@@ -102,8 +102,8 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
       await downloadBytesFile(
           'MavensFLY-brochures-${picked.length}.zip', out, 'application/zip');
       if (!savesThroughSheet) {
-        showRootSnack('${picked.length} files are in your downloads as one '
-            'zip file.');
+        showRootSnack(
+            'Download started: one zip file with ${picked.length} files.');
       }
       if (mounted) setState(_marked.clear);
     } on BrochureFailure catch (e) {
@@ -172,7 +172,7 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
     final bytes = await _fetch(b);
     if (bytes == null) return;
     await downloadBytesFile(b.name, bytes, b.mime);
-    if (!savesThroughSheet) showRootSnack('${b.name} is in your downloads.');
+    if (!savesThroughSheet) showRootSnack('Download started: ${b.name}.');
   }
 
   Future<void> _share(Brochure b, {Uint8List? bytes}) async {
@@ -193,8 +193,8 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
     // This browser cannot hand a file to another app: save it, and open
     // WhatsApp with the words ready so the file is attached there.
     await downloadBytesFile(b.name, bytes, b.mime);
-    showRootSnack('${b.name} is in your downloads. Attach it in the '
-        'WhatsApp chat that is opening.');
+    showRootSnack('Download started: ${b.name}. Attach it from your '
+        'downloads in the WhatsApp chat that is opening.');
     await launchUrl(Uri.parse(quotationWhatsAppUrl(text: text)),
         mode: LaunchMode.externalApplication);
   }
@@ -448,6 +448,7 @@ class _BrochureLibraryState extends State<BrochureLibrary> {
                 : Image.memory(base64.decode(b.cover),
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
+                    errorBuilder: noPicture(),
                     gaplessPlayback: true),
           ),
         ),

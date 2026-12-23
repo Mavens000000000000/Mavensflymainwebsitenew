@@ -77,7 +77,8 @@ class SafeguardRefused implements Exception {
 }
 
 Future<Map<String, dynamic>> _call(String path,
-    {Map<String, dynamic>? body}) async {
+    {Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 60)}) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw const SafeguardRefused('You are signed out.');
   final headers = {
@@ -90,7 +91,7 @@ Future<Map<String, dynamic>> _call(String path,
     r = await (body == null
             ? http.get(uri, headers: headers)
             : http.post(uri, headers: headers, body: json.encode(body)))
-        .timeout(const Duration(seconds: 60));
+        .timeout(timeout);
   } catch (_) {
     throw const SafeguardRefused('The server could not be reached.');
   }
@@ -211,8 +212,9 @@ Future<Map<String, dynamic>> fetchOverdue() => _call('overdue');
 
 Future<Map<String, dynamic>> fetchBackups() => _call('backups');
 
-Future<Map<String, dynamic>> runBackupNow() =>
-    _call('backups/run', body: const {});
+/// Makes a copy of every record: minutes, not seconds.
+Future<Map<String, dynamic>> runBackupNow() => _call('backups/run',
+    body: const {}, timeout: const Duration(minutes: 10));
 
 /// Sends from the company number. Throws [SafeguardRefused]; status
 /// 503 means the number is not set up.
@@ -230,11 +232,14 @@ Future<void> sendWhatsappFromCompany(
       'filename': filename,
     });
 
-/// 0300-1234567 as 923001234567; '' when it is no phone number.
+/// 0300-1234567, 300 1234567 or 0092 300 1234567 as 923001234567; ''
+/// when it is no phone number.
 String whatsappNumber(String phone) {
   var d = phone.replaceAll(RegExp(r'\D'), '');
   if (d.startsWith('00')) d = d.substring(2);
   if (d.startsWith('0')) d = '92${d.substring(1)}';
+  // A mobile number typed without its 0.
+  if (RegExp(r'^3\d{9}$').hasMatch(d)) d = '92$d';
   return RegExp(r'^[1-9]\d{7,14}$').hasMatch(d) ? d : '';
 }
 

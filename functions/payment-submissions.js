@@ -11,6 +11,7 @@
  * number. One submission, one voucher.
  */
 const crypto = require("crypto");
+const { appliedByExcess } = require("./invoice-ledger.js");
 
 const METHODS = ["Bank Transfer", "Cash", "Card"];
 const MAX_FILE_BYTES = 700 * 1024;
@@ -147,13 +148,36 @@ function voucherFor(sub, txns) {
 
 const live = (t) => t.voided !== true;
 
+/** To the paisa: a sum of amounts is compared with a figure. */
+const paisa = (n) => Math.round(n * 100) / 100;
+
+/** What the invoice's own receipts brought, by its ledger rows. */
+const receiptsPkr = (txns) => paisa(txns
+  .filter((t) => live(t) && t.voucher === "receipt")
+  .reduce((a, t) => a + Number(t.amountPkr), 0));
+
+/**
+ * transactionStatus, with what Excess Amount applied to the invoice read
+ * from the database. That money is in the ledger under the vouchers of the
+ * customer's account, and finding it reads the whole account: only for an
+ * invoice whose own receipts do not come to its Paid, and only for a
+ * caller who is told what does not match.
+ */
+async function statusWithApplied(db, invoice, txns, subs, recon, see) {
+  const paid = paisa(Number(invoice.paidPkr) || 0);
+  const applied = see.finance && receiptsPkr(txns) !== paid
+    ? await appliedByExcess(db, invoice) : 0;
+  return transactionStatus(invoice, txns, subs, recon, see, applied);
+}
+
 /**
  * The state of one invoice's transaction, from its ledger rows, its
  * payment submissions and its reconciliation record. `see` says what
  * the caller may be told: costs (Accounts with costing, the CEO) and
- * finance (Accounts, the manager, the CEO).
+ * finance (Accounts, the manager, the CEO). `appliedPkr` is the money
+ * applied with Excess Amount (statusWithApplied).
  */
-function transactionStatus(invoice, txns, subs, recon, see) {
+function transactionStatus(invoice, txns, subs, recon, see, appliedPkr = 0) {
   const number = String(invoice.number || invoice.id || "");
   const total = invoiceTotal(invoice);
   const paid = Number(invoice.paidPkr) || 0;
@@ -185,10 +209,10 @@ function transactionStatus(invoice, txns, subs, recon, see) {
   if (!sale && invoice.status !== "cancelled") {
     problems.push("The sale is not posted to the ledger.");
   }
-  const receiptPkr = receipts.reduce((a, t) => a + Number(t.amountPkr), 0);
-  if (sale && receiptPkr !== paid) {
+  const heldPkr = paisa(receiptsPkr(txns) + appliedPkr);
+  if (sale && heldPkr !== paisa(paid)) {
     problems.push(`The invoice says Rs ${paid.toLocaleString("en-US")} ` +
-      `received; the ledger has Rs ${receiptPkr.toLocaleString("en-US")}.`);
+      `received; the ledger has Rs ${heldPkr.toLocaleString("en-US")}.`);
   }
   if (pending.length) {
     problems.push(`${pending.length} payment` +
@@ -259,5 +283,5 @@ function publicSubmission(id, s) {
 }
 
 module.exports = { METHODS, invoiceTotal, newSubmissionId, validateSubmission,
-  validateReceipt, decide, voucherFor, transactionStatus, publicSubmission,
-  clip };
+  validateReceipt, decide, voucherFor, transactionStatus, statusWithApplied,
+  publicSubmission, clip };

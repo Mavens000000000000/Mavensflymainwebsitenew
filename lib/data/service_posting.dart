@@ -403,10 +403,15 @@ class PostingBoard {
     required this.services,
     required this.canImport,
     required this.canPost,
+    this.canDelete = false,
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
   });
+
+  /// Delete (owner, 22 Dec): only the CEO removes traveller rows from
+  /// the Posting Center; everyone else can only set a row aside.
+  final bool canDelete;
 
   /// Direct customers (B2C / cash sale); empty for a login that may
   /// not post.
@@ -546,8 +551,11 @@ class StuckRow {
     required this.invoice,
     required this.paidPkr,
     required this.reason,
+    this.invoiceStatus = '',
+    this.reasonCode = '',
   });
   final String id, name, passport, agentName, invoice, reason;
+  final String invoiceStatus, reasonCode;
   final num amountPkr, paidPkr;
 
   factory StuckRow.fromJson(Map<String, dynamic> m) => StuckRow(
@@ -559,6 +567,8 @@ class StuckRow {
         invoice: '${m['invoice'] ?? ''}',
         paidPkr: (m['paidPkr'] as num?) ?? 0,
         reason: '${m['reason'] ?? ''}',
+        invoiceStatus: '${m['invoiceStatus'] ?? ''}',
+        reasonCode: '${m['reasonCode'] ?? ''}',
       );
 }
 
@@ -570,6 +580,11 @@ abstract class ServicePostingApi {
   Future<List<String>> update(String id, Map<String, String> fields);
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false});
+
+  /// Delete (owner, 22 Dec): removes the rows for good from the Posting
+  /// Center (the server keeps a copy in its bin). CEO only. Posted rows
+  /// are never removed: [posted] counts those among [ids] that stayed.
+  Future<({int done, int skipped, int posted})> delete(List<String> ids);
   Future<PostingOutcome> post(List<String> ids,
       {String agentId = '',
       Map<String, num> rates = const {},
@@ -607,6 +622,13 @@ abstract class ServicePostingApi {
   /// Puts the approved stuck rows back to Unposted — account
   /// cleared, selling amount retained. Returns how many went back.
   Future<int> reconcileStuck(List<String> ids);
+
+  /// Sort out one manual-check row inside the card (owner, 22 Dec):
+  /// 'confirm' it is posted correctly (leaves manual check until the
+  /// invoice changes) or 'unpost' it back to Unposted.
+  Future<({String name, String agentName, String invoice})> manualResolve(
+          String id, String action) =>
+      throw const PostingFailure('Not available here.');
 }
 
 /// A price typed in another currency and the ROE it was turned at.
@@ -697,6 +719,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       services: [for (final s in (m['services'] as List? ?? const [])) '$s'],
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
+      canDelete: m['canDelete'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',
@@ -745,6 +768,17 @@ class HttpServicePostingApi implements ServicePostingApi {
     final m = await _call('/admin/posting/allocate',
         body: {'ids': ids, 'agentId': agentId, if (reject) 'reject': true});
     return (done: _i(m['done']), skipped: _i(m['skipped']));
+  }
+
+  @override
+  Future<({int done, int skipped, int posted})> delete(
+      List<String> ids) async {
+    final m = await _call('/admin/posting/delete', body: {'ids': ids});
+    return (
+      done: _i(m['done']),
+      skipped: _i(m['skipped']),
+      posted: _i(m['posted'])
+    );
   }
 
   @override
@@ -863,6 +897,18 @@ class HttpServicePostingApi implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async {
     final m = await _call('/admin/posting/reconcile', body: {'ids': ids});
     return _i(m['unposted']);
+  }
+
+  @override
+  Future<({String name, String agentName, String invoice})> manualResolve(
+      String id, String action) async {
+    final m = await _call('/admin/posting/manual-resolve',
+        body: {'id': id, 'action': action});
+    return (
+      name: '${m['name'] ?? ''}',
+      agentName: '${m['agentName'] ?? ''}',
+      invoice: '${m['invoice'] ?? ''}',
+    );
   }
 }
 

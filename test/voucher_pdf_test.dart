@@ -41,6 +41,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/pdf_branding.dart';
 import 'package:mavensfly/core/utils/export/pdf_deliver.dart';
 import 'package:mavensfly/core/utils/export/voucher_pdf.dart';
+import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/models/finance_models.dart';
 
 bool _isPdf(Uint8List bytes) =>
@@ -568,6 +570,99 @@ void main() {
       expect(text, contains('900,000'));
       expect(text, contains('Foreign:'));
       expect(text, contains('Nine Lakh Rupees Only'));
+    });
+  });
+
+  // A line made from a quotation says what WE charge in its title, and a
+  // cost entry carries that title (review of 22 December, PP-8).
+  group('the Particulars of a vendor cost', () {
+    Future<String> paper(FinTxn txn) async => _pdfText(
+        await buildVoucherPdfBytes(
+            txn: txn,
+            debitAccount: 'Cost of Sales',
+            creditAccount: 'Accounts Payable',
+            compress: false));
+    FinTxn cost(String title, String then) => buildCostBill(
+        invoice: const InvoiceDoc(
+            id: 'inv-1',
+            number: 'MF-INV-1',
+            customerName: 'Sample Agency',
+            phone: '',
+            dept: 'umrah',
+            createdBy: 'acc@example.test',
+            items: []),
+        n: 1,
+        vendorId: 'VE-1',
+        vendorName: 'ZZ Test Desk',
+        service: 'visas',
+        amountPkr: 72380,
+        by: 'acc@example.test',
+        approved: true,
+        now: DateTime(2026, 12, 22),
+        note: '${costLineTag(0, title)} — $then');
+    const words = 'Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 1: ';
+
+    test('never say the rate we sell at, on the bill or its reversal',
+        () async {
+      const working = 'SAR 470 per person × 2 persons = SAR 940 at 77 '
+          '= PKR 72,380';
+      for (final (title, clean) in [
+        (
+          'Visa: Umrah visa - Adult x 2 @ SAR 555 (15 days)',
+          'Visa: Umrah visa - Adult x 2 (15 days)'
+        ),
+        (
+          'Hotel: Sample Hotel - 5 nights x 2 rooms @ PKR 66600.50 '
+              '+ 1 extra beds @ PKR 5100/night',
+          'Hotel: Sample Hotel - 5 nights x 2 rooms + 1 extra beds'
+        ),
+        // The route was typed with the dash that parts the entry.
+        (
+          'Transport: Transfer - JED — Makkah - GMC x 1 @ SAR 444',
+          'Transport: Transfer - JED — Makkah - GMC x 1'
+        ),
+      ]) {
+        // What staff wrote after the working is theirs, a rate too.
+        final bill = cost(title, '$working — Two urgent @ SAR 20');
+        final back = buildCostReversal(bill,
+            by: 'acc@example.test',
+            approved: true,
+            now: DateTime(2026, 12, 23),
+            reason: 'Entered twice');
+        for (final txn in [bill, back]) {
+          expect(await paper(txn),
+              contains('$words$clean — $working — Two urgent @ SAR 20'),
+              reason: txn.refNo);
+        }
+      }
+    });
+
+    test('of a bill from before the working was written', () async {
+      expect(
+          await paper(cost('Visa: Umrah visa - Adult x 2 @ SAR 555',
+              'Paid in cash @ SAR 470')),
+          contains('${words}Visa: Umrah visa - Adult x 2 '
+              '— Paid in cash @ SAR 470'));
+    });
+
+    test('and every other entry as it was written', () async {
+      for (final (type, ref, written) in [
+        (VoucherType.bill, 'MF-VCH-1', 'Three rooms @ SAR 200, room 12'),
+        (VoucherType.sale, 'MF-INV-1', 'Visa: Umrah visa x 2 @ SAR 555'),
+        // A cost whose narration staff wrote again themselves.
+        (VoucherType.bill, 'MF-INV-1-COST-1', 'Two visas @ SAR 470'),
+      ]) {
+        expect(
+            await paper(FinTxn(
+                voucher: type,
+                date: DateTime(2026, 12, 22),
+                debitAccountId: 'a',
+                creditAccountId: 'b',
+                amountPkr: 5000,
+                description: written,
+                refNo: ref)),
+            contains('Particulars $written Debit'));
+      }
     });
   });
 

@@ -13,11 +13,12 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_steps.dart' show costAwaitingRemovalOn;
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
-    show costUnitsOnInvoiceLine, isTransportLine;
+    show costUnitsOnInvoiceLine, isTransportLine, travellerNamesOnInvoiceLine;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/booking_costs.dart';
@@ -25,10 +26,12 @@ import '../../data/models/booking_crm.dart';
 import 'admin_providers.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
+import 'cost_register.dart' show groupRefusedWords, ledgerRefusedWords;
 import 'invoice_costs_dialog.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/fx_convert.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/vendor_field.dart' show vendorServiceOf;
 
 Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
     showDialog<void>(
@@ -39,7 +42,7 @@ Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
 
 class _Row {
   _Row(this.line, this.service, this.title, this.salePkr, this.units,
-      this.perVehicle);
+      this.perVehicle, this.travellers);
   final int line;
   final String service;
   final String title;
@@ -50,6 +53,7 @@ class _Row {
   /// units.
   final int units;
   final bool perVehicle;
+  final List<String> travellers;
   String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
@@ -83,6 +87,11 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   /// typed a second time, Accounts checks and posts.
   String _fromBooking = '';
 
+  /// Set instead when the booking has one cost for several lines (one
+  /// visa service, a line for each traveller): the figure is their
+  /// total, so it goes to "One bill total" and is shared out by hand.
+  String _oneCostNote = '';
+
   /// The vendor and purchase cost entered on the booking, put on the
   /// rows so Accounts posts what was entered instead of typing it
   /// again. Nothing is posted here.
@@ -92,33 +101,51 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       for (final p in ref.read(partiesProvider).value ?? const <Party>[])
         if (p.type == 'vendor' && p.enabled) p.id,
     };
-    final comps = booking.components;
-    // A service of the booking for each invoice line: in order when
-    // they are the same count, else the one service of a one-line sale.
-    BookingComponent? of(int line) => comps.length == inv.items.length
-        ? comps[line]
-        : comps.length == 1
-            ? comps.first
-            : null;
+    // A cancelled service was not sold: it has no line on the invoice.
+    final comps = [
+      for (final c in booking.components)
+        if (c.status != ComponentStatus.cancelled) c,
+    ];
+    if (comps.length == 1 && inv.items.length > 1) {
+      return _offerOneCost(booking, comps.first, costs, vendors);
+    }
+    // A service of the booking for each invoice line, in order, when
+    // they are the same count.
+    BookingComponent? of(int line) =>
+        comps.length == inv.items.length ? comps[line] : null;
+    // The line at the same place must be for that service. Billed by
+    // name for the visa, an invoice has two lines when the booking has
+    // a visa and a hotel: the hotel's cost is not the second
+    // traveller's visa. A package line is costed part by part and
+    // keeps its vendor as before.
+    bool fits(_Row r, BookingComponent c) =>
+        _rows.where((x) => x.line == r.line).length > 1 ||
+        r.service == vendorServiceOf(c.kind);
+    BookingComponent? match(_Row r) {
+      final c = of(r.line);
+      return c != null && fits(r, c) ? c : null;
+    }
+
+    final skipped = _rows.any((r) => of(r.line) != null && match(r) == null);
     final fx = {
       for (final r in _rows)
-        if (of(r.line) != null && costs.fx[of(r.line)!.id] != null)
-          costs.fx[of(r.line)!.id]!.currency,
+        if (match(r) != null && costs.fx[match(r)!.id] != null)
+          costs.fx[match(r)!.id]!.currency,
     };
     final priced = [
       for (final r in _rows)
-        if (of(r.line) != null && (costs.components[of(r.line)!.id] ?? 0) > 0)
+        if (match(r) != null && (costs.components[match(r)!.id] ?? 0) > 0)
           r,
     ];
     // One bill is in one currency: the foreign amounts are used only
     // when every cost on the booking was entered in the same one.
     final cur = fx.length == 1 &&
-            priced.every((r) => costs.fx[of(r.line)!.id] != null)
+            priced.every((r) => costs.fx[match(r)!.id] != null)
         ? fx.first
         : 'PKR';
     var filled = 0;
     for (final r in _rows) {
-      final c = of(r.line);
+      final c = match(r);
       if (c == null) continue;
       if (r.vendorId.isEmpty && vendors.contains(c.supplierId)) {
         r.vendorId = c.supplierId;
@@ -147,7 +174,46 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     if (filled == 0 || !mounted) return;
     setState(() {
       _currency = cur;
-      _fromBooking = booking.number;
+      // A line left out still needs typing: nothing says it does not.
+      _fromBooking = skipped ? '' : booking.number;
+    });
+  }
+
+  /// One service on the booking, several lines on the invoice. Its cost
+  /// is for all of them together. Written on every line it was posted
+  /// once for each: 30,000 for three travellers became 90,000.
+  void _offerOneCost(ConfirmedBooking booking, BookingComponent c,
+      BookingCosts costs, Set<String> vendors) {
+    final pkr = costs.components[c.id] ?? 0;
+    // Nothing entered, or it is a vendor bill already.
+    if (pkr <= 0 || costs.links.containsKey(c.id) || !mounted) return;
+    // Some lines are costed, or a package line is costed in parts: what
+    // is left of the figure for the others is not known.
+    if (_rows.length != widget.invoice.items.length ||
+        {for (final r in _rows) r.line}.length != _rows.length ||
+        _rows.any((r) => r.amount.text.trim().isNotEmpty)) {
+      return;
+    }
+    // The figure is this service's: it is shared over its own lines
+    // only. A line of another service (a hotel cancelled after the
+    // invoice was raised, which keeps its line until a credit note; a
+    // transport line typed by hand) takes none of it.
+    final service = vendorServiceOf(c.kind);
+    if (service.isEmpty || _rows.any((r) => r.service != service)) return;
+    final f = costs.fx[c.id];
+    final foreign = f == null ? 0 : (num.tryParse(f.amount) ?? 0);
+    final total = foreign > 0 ? foreign : pkr;
+    setState(() {
+      _currency = foreign > 0 ? f!.currency : 'PKR';
+      if (foreign > 0 && _rate.text.trim().isEmpty) _rate.text = f!.rate;
+      if (vendors.contains(c.supplierId)) _allVendor = c.supplierId;
+      _billTotal.text = total == total.roundToDouble()
+          ? total.toStringAsFixed(0)
+          : total.toStringAsFixed(2);
+      _oneCostNote = 'Booking ${booking.number} has one '
+          '${kCostServices[service]} cost for all these lines together: '
+          '$_currency ${MoneyFormat().format(total)}. It stands in "One '
+          'bill total". Press "Share it out", check each line, then post.';
     });
   }
 
@@ -195,7 +261,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             costUnitsOnInvoiceLine(inv.items[i]) < 1
                 ? 1
                 : costUnitsOnInvoiceLine(inv.items[i]),
-            isTransportLine(inv.items[i])));
+            isTransportLine(inv.items[i]),
+            travellerNamesOnInvoiceLine(inv.items[i])));
       }
     }
   }
@@ -241,6 +308,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       _currency = c;
       _rate.text = '';
       _error = null;
+      // The booking's figure was in its own currency: in another one
+      // it is not that cost, so it leaves the box with its note.
+      if (_oneCostNote.isNotEmpty) {
+        _oneCostNote = '';
+        _billTotal.clear();
+      }
     });
     if (c == 'PKR') return;
     try {
@@ -274,6 +347,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         rows[i].amount.text = '${money2(shares[i] / rows[i].units)}';
         if (_allVendor.isNotEmpty) rows[i].vendorId = _allVendor;
       }
+      // The box is per person, so a share over two persons is rounded
+      // to the paisa and the bills can miss the total by one. A line
+      // for one person takes the difference: what was typed is posted.
+      final drift = money2(total - rows.fold<num>(0, (a, r) => a + _billFx(r)));
+      final one = rows.where((r) => r.units == 1 && r.whole > 0).lastOrNull;
+      if (drift != 0 && one != null) {
+        one.amount.text = '${money2(one.whole + drift)}';
+      }
       _error = null;
     });
   }
@@ -296,13 +377,27 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     return null;
   }
 
+  static const _noAnswer =
+      'No answer came back, so this may have gone through already. Check '
+      'your connection and try again; nothing is entered twice.';
+
   Future<void> _postAll(List<Party> vendors) async {
     final inv = widget.invoice;
     final rows = _ticked;
     final perms = ref.read(finPermsProvider);
     final writer = ref.read(invoiceCostWriterProvider);
-    final first = nextCostNumber(
-        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    final txns = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+    String nameOf(String id) =>
+        vendors.where((v) => v.id == id).firstOrNull?.name ?? '';
+    // A cost sent from here, or from the costs window, without an answer
+    // may be in the ledger after all: that is said first, and nothing is
+    // posted again.
+    final unanswered =
+        ref.read(unansweredCostsProvider).putIfAbsent(inv.number, () => []);
+    final found = costFoundSince(inv.number, unanswered, txns, nameOf,
+        quietWhenThere: true);
+    if (found != null) return setState(() => _error = found);
+    final first = nextCostNumber(inv.number, txns);
     setState(() {
       _busy = true;
       _error = null;
@@ -312,18 +407,22 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       for (final r in rows) {
         // Re-check at post time: costed in another tab meanwhile is
         // not duplicated under the next COST number.
-        final standing = costingForLine(inv, r.line,
-            ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+        final now = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+        final standing = costingForLine(inv, r.line, now,
             service: r.service,
-            vendorNameOf: (id) =>
-                vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+            vendorNameOf: nameOf,
             personsOf: costUnitsOnInvoiceLine);
         if (standing != null) {
           throw CostPostRefused(
               'Costing already added for ${r.title}: '
               '${standing.summary}. Edit that costing instead.');
         }
-        final vendor = vendors.firstWhere((v) => v.id == r.vendorId);
+        final vendor = vendors.where((v) => v.id == r.vendorId).firstOrNull;
+        if (vendor == null) {
+          throw CostPostRefused(
+              'The vendor chosen for ${r.title} is no longer in the list. '
+              'Choose the vendor again.');
+        }
         final bill = buildCostBill(
           invoice: inv,
           n: first + done,
@@ -338,25 +437,46 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           currency: _currency,
           fxAmount: _billFx(r),
           fxRate: _fx,
+          // A line whose removal still waits: the new cost takes its place.
+          replacesRef:
+              costAwaitingRemovalOn(inv.number, r.line, r.service, now)
+                      ?.refNo ??
+                  '',
         );
-        await writer.post(bill,
-            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                '${vendor.name}');
+        // Noted before it goes out: the answer may be lost.
+        unanswered.add(bill);
+        try {
+          await writer.post(bill,
+              logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                  '${vendor.name}');
+        } catch (e) {
+          if (isCostPostRefusal(e)) unanswered.remove(bill);
+          rethrow;
+        }
+        unanswered.remove(bill);
         done++;
         r.on = false;
       }
     } on CostPostRefused catch (e) {
       _error = e.message;
-    } catch (_) {
-      _error = 'Check your connection and try again.';
+    } catch (e) {
+      // The ledger's rules refused it, or no answer came back.
+      _error = isCostPostRefusal(e)
+          ? ledgerRefusedWords(correction: false)
+          : _noAnswer;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _posted += done;
       if (_error != null) {
-        _error = '$done of ${rows.length} costs were posted, then: $_error '
-            'Post the rest again; nothing is entered twice.';
+        // Some of the group stand: that is said, and never "Nothing was
+        // changed" (release 23, round 3).
+        _error = done > 0 && _error == ledgerRefusedWords(correction: false)
+            ? groupRefusedWords(done, rows.length)
+            : '$done of ${rows.length} costs were posted, then: $_error'
+                '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
+                    'is entered twice.'}';
         _step = 1;
       } else {
         _step = 2;
@@ -548,6 +668,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodySmall(color: cc.textPrimary)
                               .copyWith(fontWeight: FontWeight.w600)),
+                      if (r.travellers.isNotEmpty)
+                        Text('Travellers: ${r.travellers.join(', ')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary)),
                       Text(
                           '${kCostServices[r.service]} · sold '
                           '${moneyPkr(r.salePkr)} · ${r.units} '
@@ -717,6 +843,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       'post: nothing needs typing again.',
                       key: const ValueKey('steps-from-booking'),
                       style: AppType.bodySmall(color: cc.success)),
+                ),
+              if (_oneCostNote.isNotEmpty && _step == 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(_oneCostNote,
+                      key: const ValueKey('steps-one-cost'),
+                      style: AppType.bodySmall(color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w600)),
                 ),
               if (_error != null)
                 Padding(

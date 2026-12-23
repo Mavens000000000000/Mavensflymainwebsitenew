@@ -156,9 +156,8 @@ class _PanelState extends ConsumerState<ManagementReportPanel> {
     try {
       final (name, csv) = await _api.export(_info.key,
           filters: _filters(), sortKey: _sortKey, ascending: _asc);
-      // The byte-order mark makes Excel read the file as UTF-8.
-      await downloadTextFile(name, '\uFEFF$csv', 'text/csv');
-      if (!savesThroughSheet) showRootSnack('Exported $name');
+      await downloadTextFile(name, csv, 'text/csv');
+      if (!savesThroughSheet) showRootSnack('Download started: $name.');
     } catch (e) {
       showRootSnack('$e');
     } finally {
@@ -196,7 +195,11 @@ class _PanelState extends ConsumerState<ManagementReportPanel> {
                           : (i == 0 ? 'TOTAL' : ''),
                   ],
               ]));
-      showRootSnack('Exported ${r.total} rows to Excel.');
+      // On a phone the "Your file is ready" sheet speaks.
+      if (!savesThroughSheet) {
+        showRootSnack(
+            'Download started: an Excel file with ${r.total} rows.');
+      }
     } catch (e) {
       showRootSnack('$e');
     } finally {

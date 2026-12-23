@@ -61,11 +61,13 @@ ServiceCostLink _link({num perPerson = 470, String vendor = 'VE-kashif'}) => (
       working: '',
     );
 
+/// As the real writer: a corrected cost goes in with the entry that takes
+/// the old one back.
 class _Writer implements InvoiceCostWriter {
   final posted = <FinTxn>[];
   @override
   Future<void> post(FinTxn txn, {required String logAs}) async =>
-      posted.add(txn);
+      posted.addAll([if (txn is CorrectedCost) txn.reversal, txn]);
 }
 
 Future<_Writer> _costed() async {

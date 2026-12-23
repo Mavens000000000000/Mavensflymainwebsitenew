@@ -13,6 +13,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/models/booking_crm.dart';
 import '../../../data/models/pilgrims.dart';
+import '../../../data/pricing_basis.dart' show nightsOf;
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 
@@ -174,14 +175,15 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
   ];
   if (pilgrims.isEmpty) {
     // No traveller list yet: the names typed on a service, once each.
-    final seen = <String>{};
-    for (final c in live) {
-      for (final line in _f(c, 'travellers').split(RegExp(r'[\n;]'))) {
-        final name = line.trim();
-        if (name.isNotEmpty && seen.add(name.toLowerCase())) {
-          pilgrims.add(UmrahPilgrimRow(name: name, pnr: pnr));
-        }
-      }
+    for (final p in pilgrimsFromTravellersText([
+      for (final c in live) _f(c, 'travellers').replaceAll(';', '\n'),
+    ])) {
+      pilgrims.add(UmrahPilgrimRow(
+          name: p.name,
+          passport: p.passportNumber,
+          passportExpiry: p.passportExpiry,
+          gender: p.gender,
+          pnr: pnr));
     }
   }
 
@@ -214,12 +216,7 @@ UmrahVoucherData umrahVoucherFrom(ConfirmedBooking b,
     infants = infants > 0 ? infants : _n(c, 'infants');
     switch (c.kind) {
       case 'hotel':
-        final nights = c.startAt != null && c.endAt != null
-            ? DateTime(c.endAt!.year, c.endAt!.month, c.endAt!.day)
-                .difference(
-                    DateTime(c.startAt!.year, c.startAt!.month, c.startAt!.day))
-                .inDays
-            : 0;
+        final nights = nightsOf(c.startAt?.toLocal(), c.endAt?.toLocal());
         stays.add(UmrahStayRow(
             hotel: _f(c, 'hotelName').isNotEmpty
                 ? _f(c, 'hotelName')

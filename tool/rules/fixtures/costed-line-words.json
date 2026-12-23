@@ -1,0 +1,1051 @@
+{
+ "about": "What a vendor may read of a costed invoice line. One table for the two places that build it: lib/data/invoice_costs.dart (vendor statement) and functions/booking-costs.js (Vendor bills sheet, Costing report). No passport, birth date, nationality, gender, CNIC, and never our own selling rate (@ SAR n). `above` are the lines that stand above it on the invoice. `typed` is what clerks type or paste into a box for travellers, and the names it gives, with a bar between two people. A test on each side reads this file, so the two cannot drift apart.",
+ "cases": [
+  {
+   "about": "Add travellers and Bill travellers",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One"
+    },
+    {
+     "l": "Passport no.",
+     "v": "ZZ1000001"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-01-01"
+    },
+    {
+     "l": "Gender",
+     "v": "Male"
+    },
+    {
+     "l": "Visa",
+     "v": "Not started"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "The same line without its facts",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Posting Center, Add entry, Visa",
+   "title": "Visa: Test Traveller Two, ZZ1000002, Pakistani, 2031-02-02",
+   "details": [
+    {
+     "l": "Traveller name",
+     "v": "Test Traveller Two"
+    },
+    {
+     "l": "Passport number",
+     "v": "ZZ1000002"
+    },
+    {
+     "l": "Nationality",
+     "v": "Pakistani"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-02-02"
+    },
+    {
+     "l": "Visa type",
+     "v": "Umrah visa"
+    },
+    {
+     "l": "Visa country",
+     "v": "Saudi Arabia"
+    }
+   ],
+   "clean": "Visa: Test Traveller Two",
+   "names": [
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Posting Center, Add entry, Air ticket",
+   "title": "Air ticket: Test Traveller Two, LHE Lahore, JED Jeddah, PK 741",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller Two"
+    },
+    {
+     "l": "From",
+     "v": "LHE Lahore"
+    },
+    {
+     "l": "To",
+     "v": "JED Jeddah"
+    },
+    {
+     "l": "Flight number",
+     "v": "PK 741"
+    },
+    {
+     "l": "Ticket number",
+     "v": "2141234567890"
+    }
+   ],
+   "clean": "Air ticket: Test Traveller Two, LHE Lahore, JED Jeddah, PK 741",
+   "names": [
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Quotation, visa",
+   "title": "Visa: Umrah visa - Adult x 2 @ SAR 555",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah visa"
+    },
+    {
+     "l": "Category",
+     "v": "Adult"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Calculation",
+     "v": "2 × PKR 42,735 per adult = PKR 85,470"
+    }
+   ],
+   "clean": "Visa: Umrah visa - Adult x 2",
+   "names": []
+  },
+  {
+   "about": "Quotation, visa with its duration",
+   "title": "Visa: Umrah visa - Adult x 2 @ SAR 1,555.50 (30 days)",
+   "details": [
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Duration",
+     "v": "30 days"
+    }
+   ],
+   "clean": "Visa: Umrah visa - Adult x 2 (30 days)",
+   "names": []
+  },
+  {
+   "about": "Quotation, hotel with extra beds",
+   "title": "Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms @ SAR 300 + 1 extra beds @ SAR 50/night",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Hotel"
+    },
+    {
+     "l": "City",
+     "v": "Makkah"
+    },
+    {
+     "l": "Guests",
+     "v": "4 adults (4 in all)"
+    }
+   ],
+   "clean": "Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms + 1 extra beds",
+   "names": []
+  },
+  {
+   "about": "Quotation, hotel in rupees",
+   "title": "Hotel: Sample Hotel (Madinah) - 4 nights x 3 pax @ PKR 45,000",
+   "details": [
+    {
+     "l": "Hotel name",
+     "v": "Sample Hotel"
+    }
+   ],
+   "clean": "Hotel: Sample Hotel (Madinah) - 4 nights x 3 pax",
+   "names": []
+  },
+  {
+   "about": "Quotation, transport",
+   "title": "Transport: Airport transfer - JED to Makkah - GMC x 1 @ SAR 450",
+   "details": [
+    {
+     "l": "Route",
+     "v": "JED to Makkah"
+    },
+    {
+     "l": "Vehicle",
+     "v": "GMC"
+    }
+   ],
+   "clean": "Transport: Airport transfer - JED to Makkah - GMC x 1",
+   "names": []
+  },
+  {
+   "about": "Quotation, other service",
+   "title": "Service: Guide - Makkah x 2 @ SAR 333",
+   "details": [],
+   "clean": "Service: Guide - Makkah x 2",
+   "names": []
+  },
+  {
+   "about": "Service form, package with two travellers",
+   "title": "Umrah package · Economy 14 days · 14 nights",
+   "details": [
+    {
+     "l": "Package",
+     "v": "Economy 14 days"
+    },
+    {
+     "l": "Nights",
+     "v": "14"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One · Passport ZZ1000001 · Male"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two · Passport ZZ1000002 · Female"
+    }
+   ],
+   "clean": "Umrah package · Economy 14 days · 14 nights",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Service form, visa",
+   "title": "Visa · Umrah Visa · Saudi Arabia",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah Visa"
+    },
+    {
+     "l": "Country",
+     "v": "Saudi Arabia"
+    },
+    {
+     "l": "Travellers",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Three · Passport ZZ1000003 · Male"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Four · Passport ZZ1000004 · Female"
+    }
+   ],
+   "clean": "Visa · Umrah Visa · Saudi Arabia",
+   "names": [
+    "Test Traveller Three",
+    "Test Traveller Four"
+   ]
+  },
+  {
+   "about": "Service form, hotel",
+   "title": "Hotel · Sample Hotel, Makkah · 4 guests · 24 Dec 2026 › 29 Dec 2026 · 5 nights × 2 rooms",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Hotel"
+    },
+    {
+     "l": "City",
+     "v": "Makkah"
+    },
+    {
+     "l": "Guests",
+     "v": "4"
+    },
+    {
+     "l": "Check-in",
+     "v": "24 Dec 2026"
+    },
+    {
+     "l": "Check-out",
+     "v": "29 Dec 2026"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Five · Passport ZZ1000005 · Male"
+    }
+   ],
+   "clean": "Hotel · Sample Hotel, Makkah · 4 guests · 24 Dec 2026 › 29 Dec 2026 · 5 nights × 2 rooms",
+   "names": [
+    "Test Traveller Five"
+   ]
+  },
+  {
+   "about": "Service form, transport with two passengers in one fact",
+   "title": "Transport · JED to Makkah · GMC",
+   "details": [
+    {
+     "l": "Route",
+     "v": "JED to Makkah"
+    },
+    {
+     "l": "Vehicle",
+     "v": "GMC"
+    },
+    {
+     "l": "Passengers",
+     "v": "Test Traveller Six · Passport ZZ1000006\nTest Traveller Seven · Passport ZZ1000007"
+    }
+   ],
+   "clean": "Transport · JED to Makkah · GMC",
+   "names": [
+    "Test Traveller Six",
+    "Test Traveller Seven"
+   ]
+  },
+  {
+   "about": "Names typed with the passport in other forms",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One - ZZ1000001"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two ZZ1000002"
+    },
+    {
+     "l": "Traveller 3",
+     "v": "Test Traveller Three, Passport ZZ1000003"
+    },
+    {
+     "l": "Traveller 4",
+     "v": "Test Traveller Four (ZZ1000004)"
+    },
+    {
+     "l": "Traveller 5",
+     "v": "Test Traveller Five Passport No: ZZ1000005"
+    },
+    {
+     "l": "Traveller 6",
+     "v": "Passport ZZ1000006"
+    },
+    {
+     "l": "Traveller 7",
+     "v": "Test Traveller-Eight"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three",
+    "Test Traveller Four",
+    "Test Traveller Five",
+    "Test Traveller-Eight"
+   ]
+  },
+  {
+   "about": "Typed names in one box",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller names",
+     "v": "Test Traveller One, ZZ1000001\nTest Traveller Two"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "Birth date and CNIC in the title",
+   "title": "Visa: Test Traveller Nine, 1990-01-31, 35202-0000000-1",
+   "details": [
+    {
+     "l": "Traveller name",
+     "v": "Test Traveller Nine"
+    },
+    {
+     "l": "Date of birth",
+     "v": "1990-01-31"
+    },
+    {
+     "l": "CNIC",
+     "v": "35202-0000000-1"
+    }
+   ],
+   "clean": "Visa: Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "A line typed by hand",
+   "title": "Umrah Visa",
+   "details": [],
+   "clean": "Umrah Visa",
+   "names": []
+  },
+  {
+   "about": "A name typed with its passport, in the title and in the facts",
+   "title": "Umrah visa · Test Traveller One - ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One - ZZ1000001"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "The same line without its facts, the passport in brackets",
+   "title": "Umrah visa · Test Traveller One (Passport no. ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Posting Center, Add entry, Visa, the facts dropped by the invoice editor",
+   "title": "Visa: Test Traveller Two, ZZ1000002, Pakistani, 2031-02-02",
+   "details": [],
+   "clean": "Visa: Test Traveller Two",
+   "names": []
+  },
+  {
+   "about": "Posting Center, import, Visa",
+   "title": "Umrah visa — Test Traveller Three",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller Three"
+    },
+    {
+     "l": "Passport number",
+     "v": "ZZ1000003"
+    },
+    {
+     "l": "Nationality",
+     "v": "Pakistani"
+    },
+    {
+     "l": "Passport expiry",
+     "v": "2031-02-02"
+    },
+    {
+     "l": "Visa type",
+     "v": "Umrah"
+    },
+    {
+     "l": "Visa country",
+     "v": "Saudi Arabia"
+    }
+   ],
+   "clean": "Umrah visa — Test Traveller Three",
+   "names": [
+    "Test Traveller Three"
+   ]
+  },
+  {
+   "about": "Typed by hand with a passport in it",
+   "title": "Umrah visa Test Traveller One ZZ1000001 18 days",
+   "details": [],
+   "clean": "Umrah visa Test Traveller One 18 days",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the passport in one bracket with the name",
+   "title": "Umrah visa (Test Traveller One, passport ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa (Test Traveller One)",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the passport alone in brackets after a comma",
+   "title": "Umrah visa · Test Traveller One, (ZZ1000001)",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "A PNR is no passport",
+   "title": "Air ticket · Test Traveller One · PNR X12345",
+   "details": [],
+   "clean": "Air ticket · Test Traveller One · PNR X12345",
+   "names": []
+  },
+  {
+   "about": "Names pasted as a numbered list",
+   "title": "Visa · Umrah Visa",
+   "details": [
+    {
+     "l": "Traveller names",
+     "v": "1. Test Traveller One - ZZ1000001\n2) Test Traveller Two ZZ1000002\n3.Test Traveller Three\n4 adults"
+    }
+   ],
+   "clean": "Visa · Umrah Visa",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three"
+   ]
+  },
+  {
+   "about": "A birth date typed after a name",
+   "title": "Umrah visa · Test Traveller One, 1990-01-31, ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One, 1990-01-31, ZZ1000001"
+    },
+    {
+     "l": "Traveller 2",
+     "v": "Test Traveller Two 31/01/1990 ZZ1000002"
+    },
+    {
+     "l": "Traveller 3",
+     "v": "Test Traveller Three DOB 31-Jan-1990"
+    },
+    {
+     "l": "Traveller 4",
+     "v": "Test Traveller Four (date of birth: 31 January 1990)"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two",
+    "Test Traveller Three",
+    "Test Traveller Four"
+   ]
+  },
+  {
+   "about": "Booking, visa priced by age: the child's line, its facts on the adults' line above",
+   "above": [
+    {
+     "title": "Visa · Umrah visa, Saudi Arabia, Pakistani · 10 Jan 2027 · 2 adults (per adult)",
+     "details": [
+      {
+       "l": "Visa type",
+       "v": "Umrah visa"
+      },
+      {
+       "l": "Visa country",
+       "v": "Saudi Arabia"
+      },
+      {
+       "l": "Nationality",
+       "v": "Pakistani"
+      },
+      {
+       "l": "Passport number",
+       "v": "ZZ1000004"
+      },
+      {
+       "l": "Submitted",
+       "v": "10 Jan 2027"
+      },
+      {
+       "l": "Travellers",
+       "v": "2 adults, 1 child (3 in all)"
+      },
+      {
+       "l": "Traveller 1",
+       "v": "Test Traveller Four · Passport ZZ1000004 · Male"
+      }
+     ]
+    }
+   ],
+   "title": "Visa · Umrah visa, Saudi Arabia, Pakistani · 10 Jan 2027 · 1 child (per child)",
+   "details": [],
+   "clean": "Visa · Umrah visa, Saudi Arabia · 10 Jan 2027 · 1 child (per child)",
+   "names": []
+  },
+  {
+   "about": "Bill travellers, the box filled from the Traveller Register",
+   "title": "Visa · Test Traveller Eight · Passport ZZ1000008 · Male · DOB 1990-02-03 · Pakistani · Passport expiry 2031-01-01",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Eight · Passport ZZ1000008 · Male · DOB 1990-02-03 · Pakistani · Passport expiry 2031-01-01"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Visa · Test Traveller Eight",
+   "names": [
+    "Test Traveller Eight"
+   ]
+  },
+  {
+   "about": "The same, and the register holds no gender",
+   "title": "Visa · Test Traveller Nine · Passport ZZ1000009 · Pakistani",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Nine · Passport ZZ1000009 · Pakistani"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "The same, the nationality written as a country",
+   "title": "Umrah visa · Test Traveller Nine · Passport ZZ1000009 · Female · United Kingdom",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller Nine · Passport ZZ1000009 · Female · United Kingdom"
+    },
+    {
+     "l": "Visa",
+     "v": "Not applied"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "The gender left in a title typed over, its facts gone",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001 · Male",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "The visa of the line said again behind a name stays in the title",
+   "title": "Visa · Umrah Visa · Saudi Arabia",
+   "details": [
+    {
+     "l": "Visa type",
+     "v": "Umrah Visa"
+    },
+    {
+     "l": "Country",
+     "v": "Saudi Arabia"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller One · Passport ZZ1000001 · Umrah Visa · Male"
+    }
+   ],
+   "clean": "Visa · Umrah Visa · Saudi Arabia",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "A traveller whose name begins with Male",
+   "title": "Umrah visa · Male Khan · Passport ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Male Khan"
+    },
+    {
+     "l": "Passport no.",
+     "v": "ZZ1000001"
+    },
+    {
+     "l": "Gender",
+     "v": "Male"
+    }
+   ],
+   "clean": "Umrah visa · Male Khan",
+   "names": [
+    "Male Khan"
+   ]
+  },
+  {
+   "about": "The whole register row left in a title typed over, its facts gone",
+   "title": "Umrah visa · Test Traveller Eight · Passport ZZ1000008 · Male · DOB 1990-02-03 · Pakistani · Passport expiry 2031-01-01",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller Eight",
+   "names": []
+  },
+  {
+   "about": "What a clerk adds behind the passport stays",
+   "title": "Umrah visa · Test Traveller One · Passport ZZ1000001 · Saudi Arabia · 18 days",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One · Saudi Arabia · 18 days",
+   "names": []
+  },
+  {
+   "about": "Posting Center, Add entry, Visa, the passport typed with a space, the facts dropped",
+   "title": "Visa: Test Traveller Two, ZZ 1000002, Pakistani, 2031-02-02",
+   "details": [],
+   "clean": "Visa: Test Traveller Two",
+   "names": []
+  },
+  {
+   "about": "The same with a dash",
+   "title": "Visa: Test Traveller Two, ZZ-1000002, Pakistani, 2031-02-02",
+   "details": [],
+   "clean": "Visa: Test Traveller Two",
+   "names": []
+  },
+  {
+   "about": "A passport typed apart with the name, in the title and in the facts",
+   "title": "Umrah visa · Test Traveller One ZZ 1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One ZZ 1000001"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "The same line without its facts, after PP#",
+   "title": "Umrah visa · Test Traveller One PP# ZZ 1000001",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "A gender and a nationality typed before the passport, no facts",
+   "title": "Umrah visa · Test Traveller One, Male, Pakistani, ZZ1000001",
+   "details": [],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Typed by hand with dashes, the nationality behind the passport",
+   "title": "Umrah visa - Test Traveller One - ZZ1000001 - Pakistani",
+   "details": [],
+   "clean": "Umrah visa - Test Traveller One",
+   "names": []
+  },
+  {
+   "about": "Typed by hand, the gender behind the passport",
+   "title": "Umrah visa Male Khan ZZ1000001 Male",
+   "details": [],
+   "clean": "Umrah visa Male Khan",
+   "names": []
+  },
+  {
+   "about": "The passport typed before the name",
+   "title": "Umrah visa · ZZ1000001 Test Traveller One",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "ZZ1000001 Test Traveller One"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "Two people typed on one row",
+   "title": "Umrah visa · Test Traveller One ZZ1000001 / Test Traveller Two ZZ1000002",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One ZZ1000001 / Test Traveller Two ZZ1000002"
+    }
+   ],
+   "clean": "Umrah visa · Test Traveller One / Test Traveller Two",
+   "names": [
+    "Test Traveller One",
+    "Test Traveller Two"
+   ]
+  },
+  {
+   "about": "A hotel confirmation number is no passport",
+   "title": "Hotel · Sample Hotel, conf no 1234567 · 5 nights",
+   "details": [],
+   "clean": "Hotel · Sample Hotel, conf no 1234567 · 5 nights",
+   "names": []
+  },
+  {
+   "about": "A hotel in Male, the capital of the Maldives",
+   "title": "Hotel · Sample Resort, Male · 2 guests · 10 Jan 2027 › 14 Jan 2027 · 4 nights × 1 room",
+   "details": [
+    {
+     "l": "Hotel",
+     "v": "Sample Resort"
+    },
+    {
+     "l": "City",
+     "v": "Male"
+    },
+    {
+     "l": "Guests",
+     "v": "2"
+    },
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Five · Passport ZZ1000005 · Male"
+    }
+   ],
+   "clean": "Hotel · Sample Resort, Male · 2 guests · 10 Jan 2027 › 14 Jan 2027 · 4 nights × 1 room",
+   "names": [
+    "Test Traveller Five"
+   ]
+  },
+  {
+   "about": "Posting Center, Add entry, Transport, picked up in Male",
+   "title": "Transport: Test Traveller One, Male, Sample Resort, Speedboat",
+   "details": [
+    {
+     "l": "Passenger name",
+     "v": "Test Traveller One"
+    },
+    {
+     "l": "Pickup",
+     "v": "Male"
+    },
+    {
+     "l": "Drop-off",
+     "v": "Sample Resort"
+    },
+    {
+     "l": "Vehicle",
+     "v": "Speedboat"
+    }
+   ],
+   "clean": "Transport: Test Traveller One, Male, Sample Resort, Speedboat",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "Typed by hand, a service that begins with the word passport",
+   "title": "Passport renewal 10 years, urgent · Test Traveller One - ZZ1000001",
+   "details": [
+    {
+     "l": "Traveller",
+     "v": "Test Traveller One - ZZ1000001"
+    }
+   ],
+   "clean": "Passport renewal 10 years, urgent · Test Traveller One",
+   "names": [
+    "Test Traveller One"
+   ]
+  },
+  {
+   "about": "Booking, other service, what was booked begins with CNIC",
+   "title": "Other service · CNIC attestation, urgent · 10 Jan 2027",
+   "details": [
+    {
+     "l": "What was booked",
+     "v": "CNIC attestation, urgent"
+    },
+    {
+     "l": "Travellers",
+     "v": "1"
+    }
+   ],
+   "clean": "Other service · CNIC attestation, urgent · 10 Jan 2027",
+   "names": []
+  },
+  {
+   "about": "The fact Details repeats a word of the title and makes it no less private",
+   "title": "Visa · Test Traveller Nine · Passport ZZ1000009 · Male · Pakistani",
+   "details": [
+    {
+     "l": "Traveller 1",
+     "v": "Test Traveller Nine · Passport ZZ1000009"
+    },
+    {
+     "l": "Details",
+     "v": "Pakistani"
+    }
+   ],
+   "clean": "Visa · Test Traveller Nine",
+   "names": [
+    "Test Traveller Nine"
+   ]
+  },
+  {
+   "about": "A title that begins with the passport itself",
+   "title": "Passport ZZ1000001, expiry 2031-02-02 · Test Traveller One",
+   "details": [],
+   "clean": "Test Traveller One",
+   "names": []
+  }
+ ],
+ "typed": {
+  "What stands before the name": {
+   "ZZ1000001 Test Traveller One": "Test Traveller One",
+   "ZZ1000001 - Test Traveller One": "Test Traveller One",
+   "ZZ1000001, Test Traveller One": "Test Traveller One",
+   "(ZZ1000001) Test Traveller One": "Test Traveller One",
+   "ZZ 1000001 Test Traveller One": "Test Traveller One",
+   "Passport no. ZZ1000001: Test Traveller One": "Test Traveller One",
+   "1. ZZ1000001 Test Traveller One": "Test Traveller One",
+   "ZZ1000001, Male, Test Traveller One": "Test Traveller One",
+   "ZZ1000001 1990-01-31 Test Traveller One": "Test Traveller One",
+   "31 Jan 1990 Test Traveller One": "Test Traveller One",
+   "31-01-1990 Test Traveller One": "Test Traveller One",
+   "35202-0000000-1 Test Traveller One": "Test Traveller One"
+  },
+  "A row of a pasted list": {
+   "3 Test Traveller Three": "Test Traveller Three",
+   "3. Test Traveller Three": "Test Traveller Three",
+   "3.Test Traveller Three": "Test Traveller Three",
+   "3) Test Traveller Three": "Test Traveller Three",
+   "3- Test Traveller Three": "Test Traveller Three",
+   "(3) Test Traveller Three": "Test Traveller Three",
+   "1 Test Traveller One\n2 Test Traveller Two": "Test Traveller One | Test Traveller Two",
+   "1. Test Traveller One ZZ1000001\n2. Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "2 Male Khan": "Male Khan",
+   "2. Ali 2": "Ali 2",
+   "3 محمد علی": "محمد علی",
+   "12 Test Traveller One ZZ1000001": "Test Traveller One"
+  },
+  "Two people on one row": {
+   "Test Traveller One ZZ1000001, Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001 / Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001; Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001 & Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001 and Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001, 2. Test Traveller Two ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One, ZZ1000001, Test Traveller Two, ZZ1000002": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One (ZZ1000001), Test Traveller Two (ZZ1000002)": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One - ZZ 1000001, Test Traveller Two - ZZ 1000002, Test Traveller Three - ZZ 1000003": "Test Traveller One | Test Traveller Two | Test Traveller Three",
+   "Test Traveller One ZZ1000001, Male, Test Traveller Two ZZ1000002, Female": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One 35202-0000000-1, Test Traveller Two 35202-0000000-2": "Test Traveller One | Test Traveller Two",
+   "Test Traveller One ZZ1000001, KHAN/ALI MR ZZ1000002": "Test Traveller One | KHAN/ALI MR",
+   "ZZ1000001 Test Traveller One, ZZ1000002 Test Traveller Two": "Test Traveller One | Test Traveller Two",
+   "ZZ1000001, Test Traveller One, ZZ1000002, Test Traveller Two": "Test Traveller One | Test Traveller Two",
+   "محمد علی ZZ1000001, فاطمہ ZZ1000002": "محمد علی | فاطمہ",
+   "Test Traveller One, Male, Test Traveller Two, Female": "Test Traveller One, Test Traveller Two"
+  },
+  "What stands behind the name": {
+   "Test Traveller One ZZ 1000001": "Test Traveller One",
+   "Test Traveller One ZZ-1000001": "Test Traveller One",
+   "Test Traveller One Passport ZZ 1000001": "Test Traveller One",
+   "Test Traveller One PP# ZZ1000001": "Test Traveller One",
+   "Test Traveller One PP #ZZ1000001": "Test Traveller One",
+   "Test Traveller One PP No. ZZ1000001": "Test Traveller One",
+   "Test Traveller One PPT ZZ1000001": "Test Traveller One",
+   "Test Traveller One, PPT: ZZ 1000001": "Test Traveller One",
+   "Test Traveller One, Male, ZZ1000001": "Test Traveller One",
+   "Test Traveller One Male ZZ1000001": "Test Traveller One",
+   "Test Traveller One (Male) ZZ1000001": "Test Traveller One",
+   "Test Traveller One - Male - ZZ1000001": "Test Traveller One",
+   "Test Traveller One/Male/ZZ1000001": "Test Traveller One",
+   "Test Traveller One\tMale\tZZ1000001": "Test Traveller One",
+   "Test Traveller One (M) ZZ1000001": "Test Traveller One",
+   "Test Traveller One, Female, 1990-01-31, ZZ1000001": "Test Traveller One",
+   "Test Traveller One, Male": "Test Traveller One",
+   "Test Traveller One (Female)": "Test Traveller One",
+   "Test Traveller One, Pakistani, ZZ1000001": "Test Traveller One",
+   "Test Traveller One Pakistani ZZ1000001": "Test Traveller One",
+   "Test Traveller One (Pakistani) ZZ1000001": "Test Traveller One",
+   "Test Traveller One, Pakistani, Male, ZZ1000001": "Test Traveller One",
+   "Test Traveller One, British, ZZ1000001": "Test Traveller One",
+   "Test Traveller One, Afghan, ZZ1000001": "Test Traveller One",
+   "Test Traveller One, Pakistani": "Test Traveller One",
+   "Test Traveller One, Gender: Male, Nationality: Pakistani, ZZ1000001": "Test Traveller One",
+   "Test Traveller One DOB 1990-02-03": "Test Traveller One",
+   "Test Traveller One DOB: 3/2/1990 ZZ1000001": "Test Traveller One",
+   "Test Traveller One 1990/02/03": "Test Traveller One",
+   "Test Traveller One CNIC 35202-0000000-1": "Test Traveller One",
+   "Test Traveller One 0300-0000000": "Test Traveller One",
+   "Test Traveller One | ZZ1000001 | Male": "Test Traveller One",
+   "Test Traveller One ZZ1000001, Male": "Test Traveller One",
+   "Test Traveller One ZZ1000001, Pakistani 35202-0000000-1": "Test Traveller One",
+   "Test Traveller One ZZ1000001, paid 45000": "Test Traveller One",
+   "Test Traveller One ZZ1000001, mobile 0300-0000000": "Test Traveller One",
+   "Test Traveller One ZZ1000001, visa no E1234567": "Test Traveller One",
+   "test traveller one zz 1000001": "test traveller one"
+  },
+  "A real name is never cut": {
+   "Male Khan": "Male Khan",
+   "Female Test": "Female Test",
+   "Khan Male Ali": "Khan Male Ali",
+   "Pakistani Begum": "Pakistani Begum",
+   "Ali 2": "Ali 2",
+   "PPTan": "PPTan",
+   "Test PP Khan": "Test PP Khan",
+   "Dob Khan": "Dob Khan",
+   "Jan Test": "Jan Test",
+   "Test May": "Test May",
+   "محمد علی": "محمد علی",
+   "Traveller, Test": "Traveller, Test",
+   "Test-Traveller One": "Test-Traveller One",
+   "Test O'Traveller": "Test O'Traveller",
+   "Mr. T. Traveller": "Mr. T. Traveller",
+   "Test Traveller Male": "Test Traveller Male",
+   "Test Irani": "Test Irani",
+   "Test Family (5 persons)": "Test Family (5 persons)",
+   "5 pax Test Family": "5 pax Test Family",
+   "Test Traveller One, Test Traveller Two": "Test Traveller One, Test Traveller Two",
+   "Male Khan ZZ1000001": "Male Khan",
+   "Male Khan, Male, ZZ1000001": "Male Khan",
+   "Pakistani Begum ZZ1000001": "Pakistani Begum",
+   "Pakistani Begum, Male, ZZ1000001": "Pakistani Begum",
+   "Ali 2 ZZ1000001": "Ali 2",
+   "Ali 2, Male, ZZ1000001": "Ali 2",
+   "PPTan ZZ1000001": "PPTan",
+   "PPTan, Male, ZZ1000001": "PPTan",
+   "محمد علی ZZ1000001": "محمد علی",
+   "محمد علی, Male, ZZ1000001": "محمد علی",
+   "Khan, Ali ZZ1000001": "Khan, Ali",
+   "Khan, Ali, Male, ZZ1000001": "Khan, Ali",
+   "UL HASSAN, MUHAMMAD ZZ1000001": "UL HASSAN, MUHAMMAD",
+   "UL HASSAN, MUHAMMAD, Male, ZZ1000001": "UL HASSAN, MUHAMMAD",
+   "KHAN/ALI MR ZZ1000001": "KHAN/ALI MR",
+   "KHAN/ALI MR, Male, ZZ1000001": "KHAN/ALI MR",
+   "Test Irani ZZ1000001": "Test Irani",
+   "Test Irani, Male, ZZ1000001": "Test Irani",
+   "ZZ1000001 Male Khan": "Male Khan",
+   "Test Bo 1000001": "Test Bo",
+   "محمد علی، ZZ1000001": "محمد علی"
+  },
+  "Nobody": {
+   "2": "",
+   "4 adults (4 in all)": "",
+   "2 adults, 1 child": "",
+   "2 Adults and 1 child": "",
+   "4 people": "",
+   "2 Male, 1 Female": "",
+   "Passport ZZ1000006": "",
+   "ZZ1000006": "",
+   "ZZ 1000006": "",
+   "123456789": "",
+   "ZZ1000001 Male": "",
+   "ZZ1000001, Pakistani": "",
+   "ZZ1000001 expiry 2031-01-01": "",
+   "Male": "",
+   "0300-0000000": "",
+   "35202-0000000-1": ""
+  }
+ }
+}

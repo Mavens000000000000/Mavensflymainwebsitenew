@@ -149,6 +149,7 @@ Future<FakeOpsWriter> _pump(
   OpsWriter Function(FakeOpsWriter fake)? writer,
   Stream<StaffMember?> Function()? self,
   OpsDay? pick,
+  bool cards = false,
 }) async {
   final clock = now ?? kHotelNow;
   final pane = _pane(w);
@@ -175,6 +176,21 @@ Future<FakeOpsWriter> _pump(
     child: _app(SizedBox(width: pane, child: const HotelCheckinsSection())),
   ));
   await _settle(t);
+  // The board opens as cards (owner, 22 Dec); the table tests below
+  // press Table first, exactly as staff would.
+  if (!cards &&
+      find.byType(StaysTable).evaluate().isEmpty &&
+      find.text('Table').evaluate().isNotEmpty) {
+    // Through the toggle's own callback: a tap would leave keyboard
+    // focus on the segment and disturb the focus tests.
+    t
+        .widget<SegmentedButton<bool>>(
+            find.byKey(const ValueKey('stays-view')))
+        .onSelectionChanged!({false});
+    await _settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await _settle(t);
+  }
   return fake;
 }
 
@@ -641,6 +657,22 @@ void main() {
     expect(kStayFootHint,
         'Press a stay to open it. No-show, Cancelled and Left early are '
         'chosen there.');
+  });
+
+  testWidgets(
+      'the board opens as cards; a checked-out stay stays as a card '
+      'with its tag (owner, 22 Dec)', (t) async {
+    await _pump(t, 1144, cards: true);
+    expect(find.byType(StayCard), findsWidgets);
+    expect(find.byType(StaysTable), findsNothing);
+    await _tapTab(t, 'Departures');
+    // Javed Iqbal checked in and checked out: his card is still
+    // there, tagged Checked out — the data did not disappear.
+    const javed = 'MF-BKG-261212-123492#c1';
+    expect(_stay(javed), findsOneWidget);
+    expect(
+        _inStay(javed, find.textContaining('CHECKED OUT', findRichText: true)),
+        findsWidgets);
   });
 
   // ── Every width, by day and at night ─────────────────────────────

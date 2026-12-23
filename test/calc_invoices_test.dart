@@ -791,5 +791,55 @@ void main() {
       expect(flat, contains('PKR 75,000'));
       expect(flat, isNot(contains('Rate of exchange')));
     });
+
+    // Release 24, papers review minor 20: the day the money came in is on
+    // the paper (a correction can move it), and the dollars of the total
+    // are the dollars of the line, not a second figure rounded to two.
+    test('a receipt prints the day the money came in, and its dollars once',
+        () async {
+      final doc = InvoiceDoc(
+        number: 'MF-RCP-261219-0001-P50000',
+        kind: 'receipt',
+        customerName: 'Bilal Ahmed',
+        phone: '',
+        dept: 'umrah',
+        currency: 'USD',
+        fxRate: '281.35',
+        totalFx: 177.7146,
+        items: const [
+          InvoiceItem(
+              title: 'Payment against MF-INV-261219-0001: USD 177.7146',
+              unitPkr: 50000),
+        ],
+        paidPkr: 50000,
+        status: 'paid',
+        paymentMethod: 'Bank Transfer',
+        relatedNumber: 'MF-INV-261219-0001',
+        paidAt: DateTime(2026, 12, 21),
+        createdAt: DateTime(2026, 12, 22),
+      );
+      final words = _words(await buildInvoicePdfBytes(doc, docSettings: const {}));
+      if (words == null) return markTestSkipped('pdftotext is not installed');
+      final flat = words.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains('Date: 22 December 2026'));
+      expect(flat, contains('Received on: 21 December 2026'));
+      expect(flat, contains('USD 177.7146 at 1 USD = PKR 281.35'));
+      expect(flat, isNot(contains('USD 177.71 ')));
+      // Whole dollars keep two decimals; two decimals stay two.
+      expect(fxTotalText(200), '200.00');
+      expect(fxTotalText(276.44), '276.44');
+      expect(fxTotalText(276.4439), '276.4439');
+      expect(fxTotalText(177.7), '177.70');
+      // An invoice (not a receipt) prints its date alone, as before.
+      final invoice = InvoiceDoc.fromMap('i', {
+        ...doc.toMap(),
+        'kind': 'invoice',
+        'number': 'MF-INV-261219-0001',
+      });
+      final again = _words(
+          await buildInvoicePdfBytes(invoice, docSettings: const {}));
+      expect(again!.replaceAll(RegExp(r'\s+'), ' '),
+          isNot(contains('Received on')));
+    });
   });
 }

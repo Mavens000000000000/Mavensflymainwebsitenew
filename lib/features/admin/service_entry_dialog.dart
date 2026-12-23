@@ -31,8 +31,10 @@ import 'combined_receipt_dialog.dart' show showCombinedReceipt;
 import '../../data/document_vault.dart';
 import 'admin_providers.dart';
 import 'documents/document_widgets.dart';
+import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
+import 'widgets/admin_ui.dart' show runGuarded;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -1962,6 +1964,8 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
   String _state = 'all';
 
   Future<void> _void(FinTxn t) async {
+    if (await refuseIfApplied(context, ref, [t])) return;
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1983,10 +1987,13 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
         ],
       ),
     );
-    if (ok != true) return;
-    await ref.read(adminRepoProvider).saveDoc('finTxns', t.id, {
-      'voided': true,
-    }, logAs: 'Entry ${t.refNo} voided');
+    if (ok != true || !mounted) return;
+    await runGuarded(
+      context,
+      () => ref.read(adminRepoProvider).saveDoc('finTxns', t.id, {
+        'voided': true,
+      }, logAs: 'Entry ${t.refNo} voided'),
+    );
   }
 
   Widget _row({
@@ -2269,7 +2276,11 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
                 : 'unpaid',
           ),
       for (final t in txns)
+        // A sale entered before entries had an invoice. A vendor's cost
+        // bill carries its service too (since 22 Dec, for the Vendor
+        // bills sheet): it is money owed, never a sale of this list.
         if (t.service.isNotEmpty &&
+            t.voucher == VoucherType.sale &&
             hit([
               t.serviceLabel,
               names[t.partyId] ?? '',

@@ -193,7 +193,11 @@ console.log('\n── 6. The proforma PDF: a real document, same secrecy ──'
   const pdf = await buildQuotationPdf(request, 175000, ticket);
   check('renders a real PDF', Buffer.isBuffer(pdf) &&
     pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 2000);
-  const text = pdf.toString('latin1');
+  // The document's own date stamp (D:YYYYMMDDHHmmSS) can hold any run of
+  // digits: on 22 December at 22:00 it reads "D:20261222220..." and would
+  // fail the poison check below for the hour. It is not a leak, so it is
+  // taken out of the bytes that are searched.
+  const text = pdf.toString('latin1').replace(/\(D:\d{14}[^)]*\)/g, '()');
   check('carries the reference and the airline (uncompressed text ' +
       'streams would show them; either way the poison test below is ' +
       'the binding one)', pdf.length > 0);

@@ -60,13 +60,33 @@ extension AdminResponsiveContext on BuildContext {
   bool get isCompact => MediaQuery.sizeOf(this).width < AdminBreakpoints.compact;
 }
 
+/// The console's Theme for the window it stands in: [consoleTheme], and
+/// on a phone dialogs that use the screen (the default 40 px side
+/// margins left forms a strip 300 px wide).
+///
+/// One function, because the tests that draw the console's windows use
+/// it too. They had margins of their own, so they passed an Add booking
+/// form that showed no dates on a real phone (22 Dec 2026).
+ThemeData consoleLook(BuildContext context) {
+  final theme = consoleTheme(cc, Theme.of(context));
+  if (MediaQuery.sizeOf(context).width >= 600) return theme;
+  return theme.copyWith(
+      dialogTheme: theme.dialogTheme.copyWith(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 16)));
+}
+
 /// A [Row] that becomes a [Column] below the narrow breakpoint.
 ///
-/// Children written for the Row keep working in the Column: [Expanded]
-/// and [Flexible] are unwrapped to their inner widgets (a stacked
+/// Children written for the Row keep working in the Column: there an
+/// [Expanded] or [Flexible] child takes its own height (a stacked
 /// Column in a page scroll has content-driven height, where flex
 /// would throw on unbounded constraints). Spacing is applied between
 /// children on both axes — do not add your own SizedBox gaps.
+///
+/// It is ONE [Flex] that turns, not a Row swapped for a Column: the
+/// swap built every child afresh, so somebody typing in a form who
+/// turned the phone lost the cursor and the keyboard closed.
 class AdaptiveRow extends StatelessWidget {
   const AdaptiveRow({
     super.key,
@@ -81,42 +101,32 @@ class AdaptiveRow extends StatelessWidget {
   final CrossAxisAlignment crossAxisAlignment;
   final MainAxisAlignment mainAxisAlignment;
 
-  List<Widget> _spaced(Axis axis, {bool unflex = false}) {
-    final out = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
-        out.add(axis == Axis.horizontal
-            ? SizedBox(width: spacing)
-            : SizedBox(height: spacing));
-      }
-      out.add(unflex ? _unflex(children[i]) : children[i]);
-    }
-    return out;
-  }
-
-  /// Flex only makes sense on the Row axis. In the stacked Column the
-  /// height is content-driven (often inside a page scroll), so an
-  /// [Expanded] child would throw on unbounded height — unwrap to the
-  /// inner widget, which then sizes naturally at full width.
-  static Widget _unflex(Widget w) {
-    if (w is Expanded) return _unflex(w.child);
-    if (w is Flexible) return _unflex(w.child);
-    return w;
-  }
+  /// The same widget on both axes, so what is typed in it keeps its
+  /// cursor: stacked, its flex is 0 and it takes its own height.
+  static Widget _child(Widget w, {required bool stacked}) => w is Flexible
+      ? Flexible(
+          key: w.key, flex: stacked ? 0 : w.flex, fit: w.fit, child: w.child)
+      : w;
 
   @override
   Widget build(BuildContext context) {
-    if (context.isNarrow) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _spaced(Axis.vertical, unflex: true),
-      );
-    }
-    return Row(
-      crossAxisAlignment: crossAxisAlignment,
-      mainAxisAlignment: mainAxisAlignment,
-      children: _spaced(Axis.horizontal),
+    final stacked = context.isNarrow;
+    return Flex(
+      direction: stacked ? Axis.vertical : Axis.horizontal,
+      mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisAlignment:
+          stacked ? MainAxisAlignment.start : mainAxisAlignment,
+      crossAxisAlignment:
+          stacked ? CrossAxisAlignment.stretch : crossAxisAlignment,
+      children: [
+        for (final (i, w) in children.indexed) ...[
+          if (i > 0)
+            SizedBox(
+                width: stacked ? null : spacing,
+                height: stacked ? spacing : null),
+          _child(w, stacked: stacked),
+        ],
+      ],
     );
   }
 }

@@ -256,6 +256,24 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
     }
   }
 
+  /// A card's heading, with its tag at the card's right edge; on a phone
+  /// that has no room for both, the tag goes under the heading. The
+  /// Wrap is given the card's width: by itself it is only as wide as its
+  /// words, and the tag stood right beside the heading.
+  Widget _cardHead(String heading, Widget tag) => SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          children: [
+            Text(heading, style: AppType.eyebrow(color: cc.textTertiary)),
+            tag,
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final settings =
@@ -416,14 +434,11 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Text('MAVENSFLY GMAIL (SECOND MAILBOX)',
-                        style: AppType.eyebrow(color: cc.textTertiary)),
-                    const Spacer(),
-                    gmailConfigured
-                        ? StatusChip.confirmed('Saved · $gmailUser')
-                        : const StatusChip.cancelled('Not saved'),
-                  ]),
+                  _cardHead(
+                      'MAVENSFLY GMAIL (SECOND MAILBOX)',
+                      gmailConfigured
+                          ? StatusChip.confirmed('Saved · $gmailUser')
+                          : const StatusChip.cancelled('Not saved')),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Staff can send invoices, receipts, statements, '
@@ -468,16 +483,11 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Text('AI TICKET EXTRACTION',
-                        style:
-                            AppType.eyebrow(color: cc.textTertiary)),
-                    const Spacer(),
-                    aiConfigured
-                        ? StatusChip.confirmed(
-                            'Key saved · $aiModel')
-                        : const StatusChip.draft('No key saved'),
-                  ]),
+                  _cardHead(
+                      'AI TICKET EXTRACTION',
+                      aiConfigured
+                          ? StatusChip.confirmed('Key saved · $aiModel')
+                          : const StatusChip.draft('No key saved')),
                   const SizedBox(height: AppSpace.sm),
                   Text(
                       'Reads vendor ticket screenshots on the '

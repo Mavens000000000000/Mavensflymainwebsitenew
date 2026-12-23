@@ -1,53 +1,33 @@
+/// Spreadsheet and text downloads. This file and csv_download_stub.dart
+/// share one body: the hand-over to the browser (or, off the web, to the
+/// platform's save sheet) lives in [fileHandOver], so neither file holds
+/// browser code of its own, and the "Your file is ready" path of 19 Dec
+/// for an iPhone or iPad is the same on both.
+library;
+
 import 'dart:async';
 import 'dart:convert';
-import 'dart:js_interop';
 import 'dart:typed_data';
-
-import 'package:web/web.dart' as web;
 
 import 'file_ready_sheet.dart';
 
-/// Triggers a browser download of [content] as [filename].
-Future<void> downloadTextFile(
-    String filename, String content, String mime) async {
-  // UTF-8 BOM so Excel renders Urdu/Arabic text correctly.
-  final bytes = [0xEF, 0xBB, 0xBF, ...utf8.encode(content)];
-  // iPhone/iPad: a download link does nothing once the tap is used up
-  // (and never from a Home Screen icon): hand it over from the sheet.
-  if (fileHandOver.needsFreshTap) {
-    unawaited(showFileReady(
-        bytes: Uint8List.fromList(bytes), name: filename, mime: mime));
-    return;
-  }
-  final blob = web.Blob(
-    [Uint8List.fromList(bytes).toJS].toJS,
-    web.BlobPropertyBag(type: mime),
-  );
-  final url = web.URL.createObjectURL(blob);
-  final anchor = web.HTMLAnchorElement()
-    ..href = url
-    ..download = filename;
-  anchor.click();
-  web.URL.revokeObjectURL(url);
+/// A text file (CSV) through the browser's download list, with one UTF-8
+/// byte-order mark in front so Excel reads Urdu and Arabic correctly. A
+/// mark the caller already put there is not doubled.
+Future<void> downloadTextFile(String filename, String content, String mime) {
+  final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
+  final bytes = Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(text)]);
+  return downloadBytesFile(filename, bytes, mime);
 }
 
-/// Triggers a browser download of raw [bytes] — an .xlsx is a zip, and
-/// a UTF-8 BOM in front of a zip makes it an unopenable file, so this
-/// deliberately does NOT reuse the text path.
+/// Raw bytes (an .xlsx is a zip: no byte-order mark) through the browser's
+/// download list; on an iPhone or iPad through the "Your file is ready"
+/// sheet, whose buttons are fresh taps.
 Future<void> downloadBytesFile(
     String filename, Uint8List bytes, String mime) async {
   if (fileHandOver.needsFreshTap) {
     unawaited(showFileReady(bytes: bytes, name: filename, mime: mime));
     return;
   }
-  final blob = web.Blob(
-    [bytes.toJS].toJS,
-    web.BlobPropertyBag(type: mime),
-  );
-  final url = web.URL.createObjectURL(blob);
-  final anchor = web.HTMLAnchorElement()
-    ..href = url
-    ..download = filename;
-  anchor.click();
-  web.URL.revokeObjectURL(url);
+  await fileHandOver.download(bytes, filename, mime);
 }

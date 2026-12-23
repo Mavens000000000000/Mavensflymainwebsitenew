@@ -261,18 +261,47 @@ class BookingDeadline {
     required this.at,
     this.tzLabel = 'PKT',
     this.note = '',
+    this.quoted = false,
   });
+
+  /// The clock face of [day] read in [tzLabel], kept as the real moment:
+  /// 23:59 in Saudi Arabia is 01:59 the next day in Lahore.
+  factory BookingDeadline.quotedAt(DateTime day,
+          {required DeadlineKind kind, required String tzLabel}) =>
+      BookingDeadline(
+        kind: kind,
+        at: DateTime.utc(day.year, day.month, day.day, day.hour, day.minute)
+            .subtract(Duration(hours: _clocks[tzLabel] ?? 5)),
+        tzLabel: tzLabel,
+        quoted: true,
+      );
+
+  /// Hours ahead of world time, for the clocks the desk can pick.
+  static const _clocks = {'PKT': 5, 'KSA': 3, 'UTC': 0};
 
   final DeadlineKind kind;
   final DateTime at;
   final String tzLabel;
   final String note;
 
+  /// [at] was worked out on the clock [tzLabel] names. A deadline kept
+  /// before this mark holds the desk's own hour whatever clock it names,
+  /// and goes on showing what it always showed.
+  final bool quoted;
+
+  /// The day and hour to show beside [tzLabel].
+  DateTime get shown {
+    if (!quoted) return at.toLocal();
+    final t = at.toUtc().add(Duration(hours: _clocks[tzLabel] ?? 5));
+    return DateTime(t.year, t.month, t.day, t.hour, t.minute);
+  }
+
   Map<String, dynamic> toMap() => {
         'kind': kind.id,
         'at': at.toUtc().toIso8601String(),
         'tzLabel': tzLabel,
         if (note.isNotEmpty) 'note': note,
+        if (quoted) 'quoted': true,
       };
 
   static BookingDeadline? fromMap(Map<dynamic, dynamic> m) {
@@ -283,6 +312,7 @@ class BookingDeadline {
       at: at.toUtc(),
       tzLabel: (m['tzLabel'] as String? ?? 'PKT').trim(),
       note: m['note'] as String? ?? '',
+      quoted: m['quoted'] == true,
     );
   }
 
@@ -922,8 +952,9 @@ class ConfirmedBooking {
 
   // ── Derived. Nothing below is stored. ──────────────────────────────
 
-  num get sellPkr =>
-      components.fold(0, (a, c) => a + c.sellPkr);
+  /// What the live services sell for; a cancelled one is not billed.
+  num get sellPkr => components.fold<num>(
+      0, (a, c) => a + (c.status == ComponentStatus.cancelled ? 0 : c.sellPkr));
   /// Everything this booking cost us: what each leg cost, plus the
   /// costs that belong to no leg.
   num get costPkr =>
@@ -935,7 +966,7 @@ class ConfirmedBooking {
   List<BookingComponent> get unconfirmed =>
       [
         for (final c in components)
-          if (c.status.isOpen && !statusPassed(c.id)) c,
+          if (stage.alertsLive && c.status.isOpen && !statusPassed(c.id)) c,
       ];
 
   /// Components claiming to be confirmed with nothing to prove it.
@@ -945,18 +976,31 @@ class ConfirmedBooking {
           if (c.confirmationUnproven && !statusPassed(c.id)) c,
       ];
 
+  /// Whether this work is still asked for: never of a cancelled service,
+  /// never on a booking that is cancelled, completed or on hold.
+  bool stillAsked(BookingTask t) => stage.alertsLive && !_ofCancelled(t);
+
+  bool _ofCancelled(BookingTask t) => components.any((c) =>
+      c.id == t.componentId && c.status == ComponentStatus.cancelled);
+
   List<BookingTask> get openTasks =>
-      [for (final t in tasks) if (t.isOpen) t];
+      [for (final t in tasks) if (t.isOpen && stillAsked(t)) t];
 
   List<BookingTask> overdueTasks(DateTime now) =>
-      [for (final t in tasks) if (t.isOverdue(now)) t];
+      [for (final t in tasks) if (t.isOverdue(now) && stillAsked(t)) t];
 
   /// Blocking work still outstanding. This — not a percentage — is what
   /// "ready for travel" means.
   List<BookingTask> get blockers =>
-      [for (final t in tasks) if (t.blocking && t.isOpen) t];
+      [for (final t in tasks) if (t.blocking && t.isOpen && stillAsked(t)) t];
 
-  bool get isTravelReady => blockers.isEmpty && unconfirmed.isEmpty;
+  /// Nothing blocking left and every service confirmed. On hold, nothing
+  /// is asked of the desk, but the open work still says "not ready"; a
+  /// cancelled booking never is.
+  bool get isTravelReady =>
+      stage != BookingStage.cancelled &&
+      !tasks.any((t) => t.blocking && t.isOpen && !_ofCancelled(t)) &&
+      !components.any((c) => c.status.isOpen && !statusPassed(c.id));
 
   /// Completion over the tasks that still count: waived ones leave the
   /// denominator rather than joining the numerator.
@@ -970,7 +1014,9 @@ class ConfirmedBooking {
   /// Every deadline across every component, plus the task due dates,
   /// as one list — what the alert engine and the calendar both read.
   List<BookingDeadline> allDeadlines() => [
-        for (final c in components) ...c.deadlines,
+        if (stage.alertsLive)
+          for (final c in components)
+            if (c.status != ComponentStatus.cancelled) ...c.deadlines,
       ];
 
   /// The loudest thing this booking is currently saying.
@@ -988,9 +1034,7 @@ class ConfirmedBooking {
     for (final d in allDeadlines()) {
       raise(d.tierAt(now));
     }
-    for (final t in tasks) {
-      if (t.isOverdue(now)) raise(AlertTier.critical);
-    }
+    if (overdueTasks(now).isNotEmpty) raise(AlertTier.critical);
     // Departing within two days with blocking work open is critical
     // whatever the individual deadlines say — this is the case the
     // whole module exists to catch.
@@ -1047,12 +1091,11 @@ class ConfirmedBooking {
         if (confirmedAt != null)
           'confirmedAt': confirmedAt!.toUtc().toIso8601String(),
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
-        if (travelStartAt != null)
-          'travelStartAt': travelStartAt!.toUtc().toIso8601String(),
-        if (travelEndAt != null)
-          'travelEndAt': travelEndAt!.toUtc().toIso8601String(),
-        if (nextDeadlineAt != null)
-          'nextDeadlineAt': nextDeadlineAt!.toUtc().toIso8601String(),
+        // Written empty too: the save merges, and a date left out would
+        // leave the old one standing.
+        'travelStartAt': travelStartAt?.toUtc().toIso8601String(),
+        'travelEndAt': travelEndAt?.toUtc().toIso8601String(),
+        'nextDeadlineAt': nextDeadlineAt?.toUtc().toIso8601String(),
       };
 
   factory ConfirmedBooking.fromMap(String id, Map<String, dynamic> m) =>

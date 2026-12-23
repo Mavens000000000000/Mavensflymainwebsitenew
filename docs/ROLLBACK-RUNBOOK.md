@@ -173,3 +173,84 @@ curl -sI https://mavensfly.web.app/this-page-does-not-exist | head -1  # 404
 - Escalate to the owner with: bad SHA, good SHA, which step failed,
   and the exact error. Do not improvise a third deploy path during
   an incident.
+
+## If the records are lost
+
+A rollback puts code back, never records. Records come back from a
+backup file: the CEO's "Download full backup" (Settings), or the nightly
+copy in the company Google Drive, folder "MavensFLY backups (private)".
+A server with a backup folder of its own keeps the last 30 copies there
+too (`BACKUP_DIR`, docs/COOLIFY_MIGRATION.md).
+
+Not in the file, and to be brought back in another way: the files kept in
+Documents (they stay in Google Drive, the backup has their description
+only), the database rules and indexes (step 4), the staff logins (step 7)
+and every password and key (step 8).
+
+All records in a copy are as they stood at one moment, the start of the
+copy, so an invoice and the ledger entry saved with it are both in it or
+both missing. When the database could not be read that way, the tool in
+step 1 says so, and records saved during the copy may be in it in part.
+
+1. Look at the file first. This reads the file and nothing else:
+   `node tool/backup/restore.mjs <file>`. It says when the copy was
+   made, whether it is whole, how many records of each kind it has, and
+   what was left out of it. An older file has no notes and no timelines
+   in it, and an older nightly one no receipts either; the tool says so
+   and still reads it.
+2. One record, or a few: open the file, find the record by its number
+   and put it right in the console. Each record is on a line of its own.
+   For everything, go on with step 3. A file that an editor has saved
+   can still be put back.
+3. Make a new, empty Firebase project. For its database choose
+   "production mode". Never "test mode": in test mode anybody on the
+   internet can read every passport number.
+4. Publish the rules and the indexes to the NEW project before any
+   record goes into it. Without them the console opens nothing. This
+   publishes the copy in this repository:
+
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes --project <NEW project id>
+   ```
+
+   If there is a saved copy of the rules that were live (Step 4 above
+   asks for one), use that instead: run the command with
+   `--only firestore:indexes`, then paste the saved rules into the new
+   project (Firestore Database, Rules) and publish them there.
+
+   AGENTS.md forbids publishing this repository's rules, and that stays
+   true for the LIVE project: its rules differ from the copy here. A new,
+   empty project is a different case, because it has no rules yet that
+   could be lost. Read the project id twice before you press Enter. It is
+   never `mavensfly`, the live project.
+5. Run `npm ci` in the folder `server` once: the tool uses the server's
+   packages. Set `GOOGLE_APPLICATION_CREDENTIALS` to the key file of the
+   new project and run
+   `node tool/backup/restore.mjs <file> --into <NEW project id>`. The tool
+   refuses a database that holds anything, so it cannot write over live
+   records. It counts every kind of record afterwards and says where they
+   went. The free Firebase plan takes 20,000 writes a day: for a larger
+   file, put the new project on the paid plan first. If it ends with
+   records that were not written, start again with another empty project.
+6. Point the server and the console at the new project: the server with
+   `FIREBASE_SERVICE_ACCOUNT` and `FIREBASE_PROJECT_ID`, the console with
+   the values in `lib/data/firebase/firebase_bootstrap.dart`.
+7. Make every login again: they live in Firebase Authentication, not in
+   the database. In the new project, under Authentication, switch on
+   sign-in with e-mail and password and add the CEO's own address. The
+   CEO sets a password with "Forgot password?" on the sign-in page (if
+   the console then says the login is not verified: "Send verification
+   email"). Then set a temporary password for every member of staff in
+   User Management, with the key button on each row. Their records,
+   departments and rights are back; only the passwords are not. Customers
+   with an account on the website sign up again.
+8. Type the passwords and keys in again:
+   - e-mail and the AI key: Email & AI Setup;
+   - WhatsApp: Twilio / WhatsApp Setup;
+   - the company Google Drive: Documents, Connect Google Drive;
+   - the Google Sheets key: Google Sheets, Add API key;
+   - the token of the Sheet Gateway: field `sheetToken` of
+     `settings/integrations`, the same value as `SHARED_TOKEN` in the
+     Gateway's script properties (docs/VENDOR-GATEWAY.md). The addresses
+     of the scripts are in the backup: they open nothing without the
+     token.

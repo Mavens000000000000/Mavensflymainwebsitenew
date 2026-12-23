@@ -1,6 +1,8 @@
 /// Receive a payment against one invoice: how much, into which cash
 /// or bank account, how it came, its reference number and its date.
-/// Nothing posts from here; the caller posts what this returns.
+/// The caller posts it, through [PostInvoicePayment], while the form is
+/// still open: a posting that is refused or fails keeps the form, with
+/// everything typed, and says why in the form's own message line.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,7 +17,9 @@ import '../../data/fx_api.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/document_vault.dart';
+import 'admin_providers.dart' show invoicesProvider;
 import 'documents/document_widgets.dart';
+import 'widgets/admin_ui.dart' show failureText;
 import 'widgets/entry_shell.dart';
 
 typedef InvoicePayment = ({
@@ -42,10 +46,26 @@ typedef InvoicePayment = ({
   double fxRate,
 });
 
-Future<InvoicePayment?> askInvoicePayment(
-        BuildContext context, InvoiceDoc doc) =>
+/// Posts one payment while the form that took it is still open, against
+/// [invoice] as the form knows it: as opened, or, after a refusal, as the
+/// list has it by then. What it throws keeps the form, with everything
+/// typed: a refusal in words (a [StateError]) is said as it is, anything
+/// else as "Payment not recorded." with the plain words for it
+/// ([failureText]). The form used to close before the posting, and a
+/// refusal left the clerk with a bare window and nothing of what was
+/// typed.
+typedef PostInvoicePayment = Future<void> Function(
+    InvoicePayment payment, InvoiceDoc invoice);
+
+/// Asks for a payment on [doc]. With [post], the form posts it before it
+/// closes and answers the payment only once it is posted; without, it
+/// answers what was typed and the caller posts.
+Future<InvoicePayment?> askInvoicePayment(BuildContext context, InvoiceDoc doc,
+        {PostInvoicePayment? post}) =>
     showDialog<InvoicePayment>(
-        context: context, builder: (_) => ReceivePaymentForm(invoice: doc));
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ReceivePaymentForm(invoice: doc, post: post));
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -53,8 +73,11 @@ const _months = [
 ];
 
 class ReceivePaymentForm extends ConsumerStatefulWidget {
-  const ReceivePaymentForm({super.key, required this.invoice});
+  const ReceivePaymentForm({super.key, required this.invoice, this.post});
   final InvoiceDoc invoice;
+
+  /// Posts the payment before the form closes; see [PostInvoicePayment].
+  final PostInvoicePayment? post;
 
   @override
   ConsumerState<ReceivePaymentForm> createState() => _ReceiveFormState();
@@ -72,7 +95,13 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   String _error = '';
   final _attachments = <PickedDoc>[];
 
-  InvoiceDoc get _doc => widget.invoice;
+  /// The invoice as the form knows it: as opened, and after a refused
+  /// posting as it stands by then (see [_invoiceNow]).
+  late InvoiceDoc _doc = widget.invoice;
+
+  /// True from Record payment until the posting answers: the buttons are
+  /// off, so a second press cannot post twice.
+  bool _posting = false;
 
   // Paid in SAR, USD or another currency: the amount is typed in it
   // and posted in rupees at the daily rate of the payment date.
@@ -118,8 +147,27 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     return _stamp?.value ?? 0;
   }
 
-  /// What is posted, in rupees.
-  num get _typed => _foreign ? money2(_units * _rateNow) : _units;
+  /// The rupees were typed, or taken with Full: they are what came in.
+  bool get _rupeesLead => _foreign && _lastEdited == 'pkr';
+
+  /// What is posted, in rupees. Rupees typed are posted as typed, never
+  /// worked out again from the rounded riyals beside them.
+  num get _typed => !_foreign
+      ? _units
+      : _rupeesLead
+          ? money2(parseAmount(_pkr.text) ?? 0)
+          : money2(_units * _rateNow);
+
+  /// The foreign amount kept beside them. The books take the two only
+  /// when they agree within a rupee: at a high rate two decimals are
+  /// worth more than that, so more of them are kept.
+  num get _unitsKept {
+    if (!_foreign) return 0;
+    if (!_rupeesLead || (_units * _rateNow - _typed).abs() < 0.9) {
+      return _units;
+    }
+    return (_typed / _rateNow * 10000).round() / 10000;
+  }
   String get _day => _paidAt.toIso8601String().substring(0, 10);
 
   Future<void> _loadRate() async {
@@ -193,7 +241,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       }
     }
     if (!mounted) return;
-    Navigator.pop<InvoicePayment>(context, (
+    final InvoicePayment payment = (
       amountPkr: _typed,
       method: _method,
       paidAt: _paidAt,
@@ -204,9 +252,47 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       remarks: _remarks.text.trim(),
       attachments: List.of(_attachments),
       currency: _currency,
-      amountFx: _foreign ? _units : 0,
+      amountFx: _unitsKept,
       fxRate: _foreign ? _rateNow : 0,
-    ));
+    );
+    final post = widget.post;
+    if (post == null) return Navigator.pop<InvoicePayment>(context, payment);
+    setState(() {
+      _posting = true;
+      _error = '';
+    });
+    try {
+      await post(payment, _doc);
+    } catch (e) {
+      if (!mounted) return;
+      // Refused or failed: the form stays, with everything typed, and the
+      // reason stands in its message line. The figures follow the invoice
+      // as it stands now, so what is typed is judged against them.
+      setState(() {
+        _posting = false;
+        _error = e is StateError
+            ? e.message
+            : 'Payment not recorded. ${failureText(e)}';
+        _doc = _invoiceNow() ?? _doc;
+      });
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pop<InvoicePayment>(context, payment);
+  }
+
+  /// The invoice as the list has it now, or null when the list cannot
+  /// say (not loaded, or the invoice is gone).
+  InvoiceDoc? _invoiceNow() {
+    try {
+      return ref
+          .read(invoicesProvider)
+          .value
+          ?.where((i) => i.id == _doc.id)
+          .firstOrNull;
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _figure(String label, num pkr, {Color? color}) => Column(
@@ -232,6 +318,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       title: 'Receive payment',
       subtitle: '${_doc.customerName}  ·  ${_doc.number}',
       maxWidth: 600,
+      canClose: !_posting,
       error: _error,
       info: Column(
         mainAxisSize: MainAxisSize.min,
@@ -248,13 +335,13 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _posting ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton.icon(
           key: const ValueKey('receive-save'),
-          onPressed: _submit,
+          onPressed: _posting ? null : _submit,
           icon: const Icon(Icons.check, size: 18),
-          label: const Text('Record payment'),
+          label: Text(_posting ? 'Recording…' : 'Record payment'),
         ),
       ],
       body: Theme(
@@ -265,8 +352,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 14),
-                      constraints:
-                          const BoxConstraints(minHeight: 48, maxHeight: 48),
+                      constraints: const BoxConstraints(minHeight: 48),
                     )),
         child: SingleChildScrollView(
           child: LayoutBuilder(builder: (context, box) {
@@ -318,11 +404,13 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                       suffixIcon: TextButton(
                         key: const ValueKey('receive-full'),
                         onPressed: () => setState(() {
-                          _amount.text = money(_foreign && _rateNow > 0
-                              ? (due / _rateNow * 100).floor() / 100
-                              : due);
-                          _lastEdited = 'fx';
-                          if (_foreign) _syncFromFx();
+                          if (_foreign) {
+                            _pkr.text = money(due);
+                            _lastEdited = 'pkr';
+                            _syncFromPkr();
+                          } else {
+                            _amount.text = money(due);
+                          }
                           _error = '';
                         }),
                         child: const Text('Full'),

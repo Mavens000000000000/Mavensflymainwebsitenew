@@ -22,6 +22,32 @@ import '../transaction_panel.dart' show showPaymentQueue;
 import '../uncosted_report.dart';
 import '../vendor_spend_report.dart';
 
+/// Raised by Refresh: the two waiting numbers are asked again.
+final accountsQueueAsk = ValueNotifier<int>(0);
+
+/// "… from the newest 250 papers", under figures that are counted from
+/// the invoices read so far. Nothing when every paper has been read.
+class NewestPapersNote extends ConsumerWidget {
+  const NewestPapersNote(this.counted, {super.key});
+
+  /// What is counted, as the start of the sentence.
+  final String counted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final window = ref.watch(invoicesWindowProvider);
+    final read = ref.watch(invoicesProvider).value?.length ?? 0;
+    if (read < window) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+          '$counted from the newest $window papers (invoices and receipts).',
+          key: const ValueKey('newest-papers-note'),
+          style: AppType.bodySmall(color: cc.textSecondary)),
+    );
+  }
+}
+
 class AccountsQueue extends ConsumerStatefulWidget {
   const AccountsQueue({super.key});
 
@@ -37,6 +63,13 @@ class _State extends ConsumerState<AccountsQueue> {
   void initState() {
     super.initState();
     _load();
+    accountsQueueAsk.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    accountsQueueAsk.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -136,8 +169,10 @@ class _State extends ConsumerState<AccountsQueue> {
               () async {
             await showDialog<void>(
                 context: context,
-                builder: (_) => const Dialog.fullscreen(
-                    child: Scaffold(body: ServicePostingScreen())));
+                builder: (_) => const AccountsQueueDialog(
+                    title: 'Unposted entries',
+                    fullscreen: true,
+                    child: ServicePostingScreen()));
             ref.invalidate(postingSummaryProvider);
           }),
           // Saved in Invoices or raised from a quotation, but not yet
@@ -149,12 +184,11 @@ class _State extends ConsumerState<AccountsQueue> {
               ref.watch(pendingLedgerInvoicesProvider).length,
               () => showDialog<void>(
                   context: context,
-                  builder: (_) => const Dialog(
-                      child: SizedBox(
-                          width: 980,
-                          child: SingleChildScrollView(
-                              padding: EdgeInsets.all(16),
-                              child: InvoicePostingQueue()))))),
+                  builder: (_) => const AccountsQueueDialog(
+                      title: 'Invoices not in the ledger',
+                      child: SingleChildScrollView(
+                          padding: EdgeInsets.all(16),
+                          child: InvoicePostingQueue())))),
           // Booked in Booking CRM and still without an invoice.
           _tile(
               'bookings',
@@ -163,19 +197,95 @@ class _State extends ConsumerState<AccountsQueue> {
               bookingsWaitingToPost(ref.watch(myBookingsProvider)).length,
               () => showDialog<void>(
                   context: context,
-                  builder: (_) => const Dialog(
-                      child: SizedBox(
-                          width: 980,
-                          height: 620,
-                          child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: WaitingBookingsPanel()))))),
+                  // In a scroll view: the panel is a plain list, and past
+                  // the window's edge its bookings could not be reached.
+                  builder: (_) => const AccountsQueueDialog(
+                      title: 'Bookings without an invoice',
+                      child: SingleChildScrollView(
+                          padding: EdgeInsets.all(16),
+                          child: WaitingBookingsPanel())))),
           _tile('uncosted', Icons.rule_outlined, 'Invoices not fully costed',
               uncosted, () => showUncostedReport(context)),
           _tile('spend', Icons.payments_outlined, 'Vendor spend', null,
               () => showVendorSpend(context)),
         ]),
+        const NewestPapersNote('Invoices not in the ledger and invoices not '
+            'fully costed are counted'),
       ],
     );
+  }
+}
+
+/// The frame of a queue opened from one of the tiles above: its name,
+/// a Close, and the queue itself under them. Before, two of the queues
+/// opened in a bare 980 px Dialog — the whole screen on a phone — that
+/// only the system back could close, and the Posting Center opened
+/// full screen with no way out of its own. The queues are unchanged.
+class AccountsQueueDialog extends StatelessWidget {
+  const AccountsQueueDialog({
+    super.key,
+    required this.title,
+    required this.child,
+    this.fullscreen = false,
+  });
+
+  final String title;
+
+  /// The queue. One that can grow past the window scrolls by itself.
+  final Widget child;
+
+  /// The whole screen, for the Posting Center.
+  final bool fullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg, AppSpace.sm, AppSpace.sm, AppSpace.sm),
+      child: Row(children: [
+        Expanded(child: Text(title, style: AppType.h2Page())),
+        IconButton(
+          key: const ValueKey('accounts-queue-close'),
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ]),
+    );
+    if (fullscreen) {
+      // A Scaffold of its own: the Posting Center says what a press did
+      // ("3 deleted.", a refusal) at the foot of the nearest one, and
+      // without this that was the dashboard's, behind this window.
+      return Dialog.fullscreen(
+        child: Scaffold(
+          body: Column(children: [
+            header,
+            const Divider(height: 1),
+            Expanded(child: child),
+          ]),
+        ),
+      );
+    }
+    return Stack(children: [
+      Dialog(
+        insetPadding: const EdgeInsets.all(AppSpace.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            header,
+            const Divider(height: 1),
+            Flexible(child: child),
+          ]),
+        ),
+      ),
+      // The same here, in front of the window: "Invoice … was NOT
+      // posted" stood on the dashboard, dimmed and under the window. An
+      // empty, see-through Scaffold that every touch goes through, to
+      // the window and to the page beside it (a tap there closes).
+      const Positioned.fill(
+        child: IgnorePointer(
+            child: Scaffold(backgroundColor: Colors.transparent)),
+      ),
+    ]);
   }
 }

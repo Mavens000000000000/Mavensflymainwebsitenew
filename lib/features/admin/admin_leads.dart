@@ -40,9 +40,18 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
+import 'widgets/file_viewer.dart' show noPicture;
 
 final _fmt = DateFormat('d MMM, h:mm a');
 String _when(DateTime? dt) => dt == null ? '—' : _fmt.format(dt);
+
+/// A follow-up is a day; the hour stands beside it only when one was
+/// chosen.
+String _followUpText(DateTime? dt) => dt == null
+    ? '—'
+    : dt.hour == 0 && dt.minute == 0
+        ? DateFormat('d MMM').format(dt)
+        : _fmt.format(dt);
 
 // What the status MEANS; the tone owns the colour (widgets/admin_ui).
 // `quoted` was ink800 here and `partial` was ink500 on the invoices
@@ -80,11 +89,8 @@ class AdminLeadsSection extends ConsumerStatefulWidget {
 List<AppColumn<Lead>> leadColumns(DateTime now, {bool manager = true}) {
   // An available lead's contact details are for whoever claims it.
   bool masked(Lead l) => !manager && l.owner.isEmpty;
-  bool overdue(Lead l) =>
-      l.followUpAt != null &&
-      l.followUpAt!.isBefore(now) &&
-      l.status != LeadStatus.won &&
-      l.status != LeadStatus.lost;
+  // The day that counts, as on the tiles above: today's is not late.
+  bool overdue(Lead l) => l.followUpOverdue(now);
 
   return [
     AppColumn(
@@ -108,8 +114,9 @@ List<AppColumn<Lead>> leadColumns(DateTime now, {bool manager = true}) {
       cell: (context, l) => Text(masked(l) ? 'Claim to view' : l.phone,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          style: AppType.body(
-              color: masked(l) ? cc.textTertiary : cc.textPrimary)),
+          style: AppType.bodySmall(
+              color: masked(l) ? cc.textTertiary : cc.textPrimary)
+              .copyWith(fontSize: 11.5)),
     ),
     AppColumn(
       id: 'service',
@@ -180,7 +187,7 @@ List<AppColumn<Lead>> leadColumns(DateTime now, {bool manager = true}) {
       width: 118,
       // The follow-up date IS the leads workflow — visible by
       // default (2026-12-06 sweep; was hidden).
-      text: (l) => _when(l.followUpAt),
+      text: (l) => _followUpText(l.followUpAt),
       sortKey: (l) => l.followUpAt?.millisecondsSinceEpoch ?? 1 << 62,
     ),
     AppColumn(
@@ -273,10 +280,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         'assigned' => l.owner.isNotEmpty && l.isOpen,
         'handling' =>
           l.owner.isNotEmpty && l.isOpen && l.status != LeadStatus.fresh,
-        'due' => l.isOpen &&
-            l.followUpAt != null &&
-            !l.followUpAt!.isBefore(now) &&
-            l.followUpAt!.isBefore(now.add(const Duration(days: 1))),
+        'due' => l.followUpToday(now),
         'overdue' => l.followUpOverdue(now),
         'converted' => l.stage == LeadStage.converted,
         'lost' => l.stage == LeadStage.lost,
@@ -732,7 +736,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           DetailRow('Value',
               l.valuePkr == 0 ? '—' : rs(l.valuePkr)),
           DetailRow('Owner', l.owner.isEmpty ? 'Available' : l.ownerName),
-          DetailRow('Follow-up', _when(l.followUpAt)),
+          DetailRow('Follow-up', _followUpText(l.followUpAt)),
           if (l.summary.isNotEmpty && (manager || l.owner.isNotEmpty)) ...[
             const SizedBox(height: AppSpace.sm),
             Text(l.summary, style: AppType.bodyDense()),
@@ -771,11 +775,18 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           final staff = ref.read(staffListProvider).value ?? const [];
           final email = await _pickStaff(context, staff);
           if (email == null || !context.mounted) return;
+          final name = staff
+              .where((s) => s.email == email && s.name.isNotEmpty)
+              .firstOrNull
+              ?.name;
+          final n = '${leads.length} lead${leads.length == 1 ? '' : 's'}';
           await runGuarded(
               context,
-              () => repo.bulkAssignLeads(leads, staffEmail: email),
-              success: '${leads.length} lead'
-                  '${leads.length == 1 ? '' : 's'} assigned to $email.');
+              () => repo.bulkAssignLeads(leads,
+                  staffEmail: email, staffName: name),
+              success: email.isEmpty
+                  ? '$n ${leads.length == 1 ? 'is' : 'are'} available again.'
+                  : '$n assigned to ${name ?? email}.');
         },
       ),
       AppBulkAction(
@@ -1267,6 +1278,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
       'Department', 'Assigned', 'Status', 'Payment', 'Docs', 'Follow-up',
       'Details'
     ];
+    // What the list hides as "Claim to view" stays hidden in the file.
+    final me = ref.read(staffSelfProvider).value;
+    bool masked(Lead l) => !isLeadManager(me) && l.owner.isEmpty;
     final rows = [
       for (final l in leads)
         [
@@ -1274,8 +1288,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           l.requestRef,
           l.kind.name,
           l.name,
-          l.phone,
-          l.email,
+          masked(l) ? 'Claim to view' : l.phone,
+          masked(l) ? '' : l.email,
           l.city,
           l.service,
           l.valuePkr == 0 ? '' : '${l.valuePkr}',
@@ -1287,8 +1301,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           l.status.label,
           l.paymentStatus,
           l.docsStatus,
-          _when(l.followUpAt),
-          l.summary,
+          _followUpText(l.followUpAt),
+          masked(l) ? '' : l.summary,
         ]
     ];
     if (pdf) {
@@ -1556,7 +1570,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                     icon: const Icon(Icons.alarm, size: 16),
                     label: Text(lead.followUpAt == null
                         ? 'Set follow-up'
-                        : 'Follow-up: ${_when(lead.followUpAt)}'),
+                        : 'Follow-up: ${_followUpText(lead.followUpAt)}'),
                     onPressed: () async {
                       final date = await showDatePicker(
                         context: context,
@@ -1671,7 +1685,9 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                           context: context,
                           builder: (_) => Dialog(
                             child: InteractiveViewer(
-                              child: Image.memory(bytes),
+                              child: Image.memory(bytes,
+                                  errorBuilder: noPicture(
+                                      name: 'receipt.jpg', bytes: bytes)),
                             ),
                           ),
                         );
@@ -2127,7 +2143,11 @@ void _showBookingDocuments(BuildContext context, String bookingId) {
                             context: context,
                             builder: (_) => Dialog(
                               child: InteractiveViewer(
-                                child: Image.memory(bytes),
+                                child: Image.memory(bytes,
+                                    errorBuilder: noPicture(
+                                        name: data['fileName'] as String? ??
+                                            'document.jpg',
+                                        bytes: bytes)),
                               ),
                             ),
                           );

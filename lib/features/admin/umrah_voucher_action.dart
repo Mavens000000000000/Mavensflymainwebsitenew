@@ -30,6 +30,7 @@ Future<void> showUmrahVoucher(BuildContext context, ConfirmedBooking b,
         void Function(String kind)? onAdd}) =>
     showDialog<void>(
         context: context,
+        barrierDismissible: false,
         builder: (_) =>
             _Dialog(booking: b, only: only, canSave: canSave, onAdd: onAdd));
 

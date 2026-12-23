@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show costReversalRef;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/vendor_payables.dart';
@@ -109,6 +110,41 @@ final vendorPaymentWriterProvider = Provider<VendorPaymentWriter>(
 String _day(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
+
+/// Rupees the statement has already taken off for bills that are not
+/// listed because they await approval: a payment approved on such a
+/// bill, earlier money counted on it, its reversal approved while it
+/// waits. The bills listed then come to more than the statement, and
+/// nothing is wrong.
+num _offStatementForWaiting(
+    List<VendorPayable> all, List<FinTxn> txns, String vendorId) {
+  num sum = 0;
+  for (final b in all) {
+    if (b.bill.approved) continue;
+    for (final p in b.shares) {
+      if (p.approved) sum += p.amountPkr;
+    }
+    sum += b.foreign ? b.earlier * b.bill.fxRate : b.earlier;
+  }
+  final reversalsOfWaiting = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.bill &&
+          !t.voided &&
+          !t.approved &&
+          t.partyId == vendorId)
+        costReversalRef(t.refNo),
+  };
+  for (final t in txns) {
+    if (t.voucher == VoucherType.journal &&
+        isLiveTxn(t) &&
+        t.partyId == vendorId &&
+        reversalsOfWaiting.contains(t.refNo)) {
+      sum += t.amountPkr;
+    }
+  }
+  return money2(sum);
+}
+
 num _num(String v) => parseAmount(v) ?? 0;
 String _amt(num v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
@@ -305,17 +341,27 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               if (!b.settled) b,
           ];
           final owed = open.fold<num>(0, (s, b) => s + b.outstandingPkr);
+          // The statement stands beside the bills when they differ:
+          // money of a gone bill, a bill or payment awaiting approval.
+          final owe = partyBalance(v, txns);
           return Material(
             color: Colors.transparent,
             child: ListTile(
               key: ValueKey('vpay-vendor-${v.id}'),
               dense: true,
               leading: const Icon(Icons.storefront_outlined, size: 20),
-              title: Text('${v.code.isEmpty ? '' : '${v.code} · '}${v.name}'),
-              subtitle: Text(open.isEmpty
-                  ? 'Nothing outstanding'
-                  : '${open.length} unpaid bill${open.length == 1 ? '' : 's'}'
-                      ' · ${moneyPkr(owed)} outstanding'),
+              title: Text('${v.code.isEmpty ? '' : '${v.code} · '}${v.name}'
+                  '${v.enabled ? '' : ' (disabled)'}'),
+              subtitle: Text((open.isEmpty
+                      ? 'Nothing outstanding'
+                      : '${open.length} unpaid bill${open.length == 1 ? '' : 's'}'
+                          ' · ${moneyPkr(owed)} outstanding') +
+                  ((owed - owe).abs() <= 1
+                      ? ''
+                      : owe < 0
+                          ? ' · ${moneyPkr(-owe)} '
+                              '${partyBalanceWords(false, owe)}'
+                          : ' · statement ${moneyPkr(owe)}')),
               trailing: const Icon(Icons.chevron_right, size: 20),
               onTap: () => setState(() {
                 _vendor = v.id;
@@ -330,11 +376,16 @@ class _State extends ConsumerState<VendorPaymentDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    // One that was switched off is still paid while a bill of his is open.
     final vendors = [
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-        if (p.type == 'vendor' && p.enabled) p,
+        if (p.type == 'vendor' &&
+            (p.enabled ||
+                p.id == _vendor ||
+                vendorPayables(txns, p.id).any((b) => !b.settled)))
+          p,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
     final vendor = vendors.where((v) => v.id == _vendor).firstOrNull;
     final all = vendor == null
         ? const <VendorPayable>[]
@@ -347,6 +398,41 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       for (final b in open)
         if (_picked.contains(b.bill.id)) b,
     ];
+    // Money paid for a bill that was voided or replaced later stands on
+    // the vendor's account and on no bill, so the bills can come to more
+    // than we owe. Say so before it is paid a second time.
+    final owe = vendor == null ? 0 : partyBalance(vendor, txns);
+    final listed = money2(open
+        .where((b) => b.bill.approved)
+        .fold<num>(0, (s, b) => s + b.outstandingPkr));
+    final offStatement =
+        vendor == null ? 0 : _offStatementForWaiting(all, txns, vendor.id);
+    final overList = vendor == null || listed <= owe + offStatement + 1
+        ? ''
+        : open.isEmpty
+            ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)} although no '
+                'bill is open. Look at its statement before paying.'
+            : owe > 0
+                ? 'We owe ${vendor.name} ${moneyPkr(owe)} in all. The bills '
+                    'below come to more. Look at its statement before paying.'
+                : owe < 0
+                    ? '${vendor.name} is paid ahead by ${moneyPkr(-owe)}, '
+                        'although bills are listed below. Look at its '
+                        'statement before paying.'
+                    : 'We owe ${vendor.name} nothing, although bills are '
+                        'listed below. Look at its statement before paying.';
+    final overLine = overList.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(overList,
+                  key: const ValueKey('vpay-owe-less'),
+                  style: AppType.body(color: cc.warning)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ),
+          );
     // One payment is in one currency: the first ticked bill sets it.
     final cur = ticked.isEmpty ? '' : ticked.first.currency;
     final foreign = ticked.isNotEmpty && ticked.first.foreign;
@@ -388,127 +474,155 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               ]),
         );
 
+    // The parts of one bill, laid out as a row on a laptop and as a card
+    // on a phone, where the row ran past the edge.
+    Widget tick(VendorPayable b) => SizedBox(
+          width: 40,
+          child: Checkbox(
+            key: ValueKey('vpay-tick-${b.bill.id}'),
+            value: _picked.contains(b.bill.id),
+            // Bills in another currency are paid separately.
+            onChanged: cur.isNotEmpty &&
+                    b.currency != cur &&
+                    !_picked.contains(b.bill.id)
+                ? null
+                : (v) => setState(() {
+                      _error = '';
+                      v == true
+                          ? _picked.add(b.bill.id)
+                          : _picked.remove(b.bill.id);
+                      if (v != true) _ctl(b.bill.id).clear();
+                      final now = [
+                        for (final x in open)
+                          if (_picked.contains(x.bill.id)) x,
+                      ];
+                      // Nothing typed yet: pay what is ticked in full.
+                      if (!_manual) {
+                        _amount.text = _amt(money2(
+                            now.fold<num>(0, (s, x) => s + x.outstanding)));
+                        if (now.isNotEmpty &&
+                            now.first.foreign &&
+                            _rate.text.trim().isEmpty) {
+                          _rate.text = '${now.first.bill.fxRate}';
+                        }
+                      }
+                      _spread(now);
+                    }),
+          ),
+        );
+    Widget words(VendorPayable b) => Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    b.invoiceNumber.isEmpty
+                        ? b.bill.refNo
+                        : '${b.invoiceNumber}  (${b.bill.refNo.substring(b.invoiceNumber.length + 1)})',
+                    style: tab.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                    [
+                      b.service,
+                      _day(b.bill.date),
+                      b.bill.description,
+                    ].where((x) => x.isNotEmpty).join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11.5)),
+                if (b.foreign)
+                  Text(
+                      'Booked at ROE ${b.bill.fxRate} = '
+                      '${moneyPkr(b.bill.amountPkr)}',
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+              ]),
+        );
+    Widget share(VendorPayable b) => SizedBox(
+          width: 118,
+          child: TextField(
+            key: ValueKey('vpay-share-${b.bill.id}'),
+            controller: _ctl(b.bill.id),
+            enabled: _picked.contains(b.bill.id),
+            textAlign: TextAlign.right,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            style: tab.copyWith(fontWeight: FontWeight.w700),
+            onChanged: (_) => setState(() => _error = ''),
+            decoration: const InputDecoration(isDense: true),
+          ),
+        );
+    Widget history(VendorPayable b) => SizedBox(
+          width: 36,
+          child: IconButton(
+            key: ValueKey('vpay-history-${b.bill.id}'),
+            tooltip: 'Payments on this bill',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+                _history == b.bill.id ? Icons.expand_less : Icons.history,
+                size: 18),
+            onPressed: () => setState(
+                () => _history = _history == b.bill.id ? '' : b.bill.id),
+          ),
+        );
+    final phone = MediaQuery.sizeOf(context).width < 600;
+
     final bills = Column(mainAxisSize: MainAxisSize.min, children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: DefaultTextStyle.merge(
-          style: AppType.eyebrow(color: cc.textTertiary),
-          child: Row(children: [
-            const SizedBox(width: 40),
-            cell('Invoice / bill · service · date'),
-            cell('Total', w: 96, right: true),
-            cell('Paid', w: 96, right: true),
-            cell('Outstanding', w: 104, right: true),
-            const SizedBox(width: 8),
-            const SizedBox(width: 118, child: Text('This payment')),
-            const SizedBox(width: 36),
-          ]),
+      ?overLine,
+      if (!phone)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: DefaultTextStyle.merge(
+            style: AppType.eyebrow(color: cc.textTertiary),
+            child: Row(children: [
+              const SizedBox(width: 40),
+              cell('Invoice / bill · service · date'),
+              cell('Total', w: 96, right: true),
+              cell('Paid', w: 96, right: true),
+              cell('Outstanding', w: 104, right: true),
+              const SizedBox(width: 8),
+              const SizedBox(width: 118, child: Text('This payment')),
+              const SizedBox(width: 36),
+            ]),
+          ),
         ),
-      ),
       for (final b in open) ...[
         Container(
           key: ValueKey('vpay-bill-${b.bill.id}'),
           decoration:
               BoxDecoration(border: Border(top: BorderSide(color: cc.line))),
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(children: [
-            SizedBox(
-              width: 40,
-              child: Checkbox(
-                key: ValueKey('vpay-tick-${b.bill.id}'),
-                value: _picked.contains(b.bill.id),
-                // Bills in another currency are paid separately.
-                onChanged: cur.isNotEmpty &&
-                        b.currency != cur &&
-                        !_picked.contains(b.bill.id)
-                    ? null
-                    : (v) => setState(() {
-                          _error = '';
-                          v == true
-                              ? _picked.add(b.bill.id)
-                              : _picked.remove(b.bill.id);
-                          if (v != true) _ctl(b.bill.id).clear();
-                          final now = [
-                            for (final x in open)
-                              if (_picked.contains(x.bill.id)) x,
-                          ];
-                          // Nothing typed yet: pay what is ticked in full.
-                          if (!_manual) {
-                            _amount.text = _amt(money2(now.fold<num>(
-                                0, (s, x) => s + x.outstanding)));
-                            if (now.isNotEmpty &&
-                                now.first.foreign &&
-                                _rate.text.trim().isEmpty) {
-                              _rate.text = '${now.first.bill.fxRate}';
-                            }
-                          }
-                          _spread(now);
-                        }),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        b.invoiceNumber.isEmpty
-                            ? b.bill.refNo
-                            : '${b.invoiceNumber}  (${b.bill.refNo.substring(b.invoiceNumber.length + 1)})',
-                        style:
-                            tab.copyWith(fontWeight: FontWeight.w700)),
-                    Text(
-                        [
-                          b.service,
-                          _day(b.bill.date),
-                          b.bill.description,
-                        ].where((x) => x.isNotEmpty).join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: cc.textTertiary)
-                            .copyWith(fontSize: 11.5)),
-                    if (b.foreign)
-                      Text(
-                          'Booked at ROE ${b.bill.fxRate} = '
-                          '${moneyPkr(b.bill.amountPkr)}',
-                          style: AppType.bodySmall(color: cc.textTertiary)
-                              .copyWith(fontSize: 11.5)),
+          child: phone
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [tick(b), words(b)]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(40, 4, 0, 4),
+                    child: Text(
+                        'Total ${b.currency} ${_amt(b.total)} · paid '
+                        '${_amt(b.paid)} · outstanding ${b.currency} '
+                        '${_amt(b.outstanding)}',
+                        style: tab.copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                  Row(children: [
+                    const SizedBox(width: 40),
+                    const Expanded(child: Text('This payment')),
+                    const SizedBox(width: 8),
+                    share(b),
+                    history(b),
                   ]),
-            ),
-            cell('${b.currency} ${_amt(b.total)}', w: 96, right: true),
-            cell(_amt(b.paid), w: 96, right: true),
-            cell('${b.currency} ${_amt(b.outstanding)}',
-                w: 104, right: true, bold: true),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 118,
-              child: TextField(
-                key: ValueKey('vpay-share-${b.bill.id}'),
-                controller: _ctl(b.bill.id),
-                enabled: _picked.contains(b.bill.id),
-                textAlign: TextAlign.right,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                style: tab.copyWith(fontWeight: FontWeight.w700),
-                onChanged: (_) => setState(() => _error = ''),
-                decoration: const InputDecoration(isDense: true),
-              ),
-            ),
-            SizedBox(
-              width: 36,
-              child: IconButton(
-                key: ValueKey('vpay-history-${b.bill.id}'),
-                tooltip: 'Payments on this bill',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                    _history == b.bill.id
-                        ? Icons.expand_less
-                        : Icons.history,
-                    size: 18),
-                onPressed: () => setState(() =>
-                    _history = _history == b.bill.id ? '' : b.bill.id),
-              ),
-            ),
-          ]),
+                ])
+              : Row(children: [
+                  tick(b),
+                  words(b),
+                  cell('${b.currency} ${_amt(b.total)}', w: 96, right: true),
+                  cell(_amt(b.paid), w: 96, right: true),
+                  cell('${b.currency} ${_amt(b.outstanding)}',
+                      w: 104, right: true, bold: true),
+                  const SizedBox(width: 8),
+                  share(b),
+                  history(b),
+                ]),
         ),
         if (_history == b.bill.id)
           Padding(
@@ -520,11 +634,17 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                     Text('No payment yet.',
                         style: AppType.bodySmall(color: cc.textTertiary)),
                   for (final p in b.shares)
+                    // Only what is known: an older payment may have no
+                    // number and no name, and "· · by" said nothing.
                     Text(
-                        '${_day(p.date)} · ${p.payGroup} · '
-                        '${b.foreign ? '${p.currency} ${_amt(p.amountFx)} at ROE ${p.fxRate} = ' : ''}'
-                        '${moneyPkr(p.amountPkr)} · by ${p.createdBy}'
-                        '${p.approved ? '' : ' · awaiting approval'}',
+                        [
+                          _day(p.date),
+                          p.payGroup,
+                          '${b.foreign ? '${p.currency} ${_amt(p.amountFx)} at ROE ${p.fxRate} = ' : ''}'
+                              '${moneyPkr(p.amountPkr)}',
+                          if (p.createdBy.isNotEmpty) 'by ${p.createdBy}',
+                          if (!p.approved) 'awaiting approval',
+                        ].where((x) => x.isNotEmpty).join(' · '),
                         style: AppType.bodySmall(color: cc.textSecondary)),
                   if (b.earlier > 0)
                     Text(
@@ -612,6 +732,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                              ?overLine,
                               Text(
                                   all.isEmpty
                                       ? '${vendor.name} has no bill yet.'

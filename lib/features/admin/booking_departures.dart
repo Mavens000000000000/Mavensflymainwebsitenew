@@ -249,6 +249,7 @@ Future<void> showBookingDepartures(BuildContext context) =>
                       ref.watch(staffSelfProvider).value, 'bookings.update')
                   ? (b, c) => showDialog<void>(
                         context: context,
+                        barrierDismissible: false,
                         builder: (_) =>
                             TicketIssueDialog(booking: b, component: c),
                       )

@@ -18,6 +18,8 @@ import '../../../data/invoice_costs.dart';
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/finance_models.dart';
 import '../admin_providers.dart';
+import '../widgets/admin_ui.dart' show AsyncSection;
+import 'accounts_queue.dart' show NewestPapersNote;
 
 /// A margin below this, on the sale before tax, is a weak deal.
 const kWeakMarginPercent = 5;
@@ -32,6 +34,7 @@ class CeoFigures {
     required List<FinAccount> accounts,
     required DateTime now,
     Map<String, Set<int>> linked = const {},
+    List<Party>? parties,
   }) {
     bool thisMonth(DateTime? d) =>
         d != null && d.year == now.year && d.month == now.month;
@@ -61,9 +64,13 @@ class CeoFigures {
     }
     weakDeals.sort((a, b) => a.pkr.compareTo(b.pkr));
     final cash = {for (final a in accounts) if (a.isCash) a.id};
+    // One voucher waits once, however many rows it has.
+    final waiting = <String>{};
     for (final t in txns) {
       if (t.voided) continue;
-      if (!t.approved) awaitingApproval++;
+      if (!t.approved && waiting.add(t.refNo.isEmpty ? t.id : t.refNo)) {
+        awaitingApproval++;
+      }
       if (t.approved &&
           t.voucher == VoucherType.receipt &&
           cash.contains(t.debitAccountId) &&
@@ -77,6 +84,15 @@ class CeoFigures {
         // A liability's ledger balance is negative when we owe.
         payablePkr += -accountLedgerBalance(a, txns);
       }
+    }
+    if (parties != null) {
+      // The Finance dashboard's own sum: every account's balance with its
+      // opening and the money on account, not only the newest papers.
+      num owed(bool receivable) => parties
+          .where((p) => p.enabled && p.isReceivable == receivable)
+          .fold<num>(0, (s, p) => s + partyBalance(p, txns));
+      receivablePkr = owed(true);
+      payablePkr = owed(false);
     }
   }
 
@@ -106,6 +122,25 @@ class CeoOverview extends ConsumerWidget {
     final invoices = ref.watch(invoicesProvider).value;
     final txns = ref.watch(finTxnsProvider).value;
     final accounts = ref.watch(finAccountsProvider).value;
+    // One failed read left the thin bar below for ever.
+    final failed = <AsyncValue<Object>>[
+      ref.watch(invoicesProvider),
+      ref.watch(finTxnsProvider),
+      ref.watch(finAccountsProvider),
+    ].where((read) => read.hasError && !read.hasValue).firstOrNull;
+    if (failed != null) {
+      return AsyncSection<Object>(
+        value: AsyncError(
+            failed.error!, failed.stackTrace ?? StackTrace.empty),
+        what: 'the company figures',
+        onRetry: () {
+          ref.invalidate(invoicesProvider);
+          ref.invalidate(finTxnsProvider);
+          ref.invalidate(finAccountsProvider);
+        },
+        builder: (_) => const SizedBox.shrink(),
+      );
+    }
     if (invoices == null || txns == null || accounts == null) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpace.md),
@@ -117,7 +152,22 @@ class CeoOverview extends ConsumerWidget {
         txns: txns,
         accounts: accounts,
         now: DateTime.now(),
+        parties: ref.watch(partiesProvider).value,
         linked: ref.watch(linkedInvoiceLinesProvider));
+
+    // One line in a box of that line's height, made smaller where the
+    // tile is too narrow, as StatCard does: "PKR 12,345,6…" is a wrong
+    // figure on a phone, and a label on two lines made its tile taller
+    // than the one beside it.
+    Widget whole(String text, TextStyle style) => SizedBox(
+          height: MediaQuery.textScalerOf(context)
+              .scale(style.fontSize! * style.height!),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(text, softWrap: false, style: style),
+          ),
+        );
 
     Widget tile(String label, num pkr,
             {String note = '', Color? color, String open = ''}) =>
@@ -127,9 +177,12 @@ class CeoOverview extends ConsumerWidget {
           onTap: open.isEmpty || onOpenSection == null
               ? null
               : () => onOpenSection!(open),
+          // The tile is as tall as its three lines (96 at the default
+          // text size). A fixed 96 was 2 px short of the note line in
+          // Inter, so every tile with a note wore overflow stripes.
           child: Container(
             width: double.infinity,
-            height: 96,
+            constraints: const BoxConstraints(minHeight: 96),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: cc.surface,
@@ -140,24 +193,23 @@ class CeoOverview extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label.toUpperCase(),
-                    style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 10.5)),
+                whole(
+                    label.toUpperCase(),
+                    AppType.eyebrow(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5, height: 1.3)),
                 const SizedBox(height: 6),
-                Text(moneyPkr(pkr),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.h3(color: color).copyWith(
+                whole(
+                    moneyPkr(pkr),
+                    AppType.h3(color: color).copyWith(
                         fontSize: 19,
                         fontFeatures: const [FontFeature.tabularFigures()])),
-                if (note.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(color: cc.textSecondary)
-                          .copyWith(fontSize: 11.5)),
-                ],
+                // Always drawn, blank when there is nothing to say, so
+                // the tiles of one row stay level.
+                const SizedBox(height: 2),
+                whole(
+                    note.isEmpty ? ' ' : note,
+                    AppType.bodySmall(color: cc.textSecondary)
+                        .copyWith(fontSize: 11.5)),
               ],
             ),
           ),
@@ -239,13 +291,15 @@ class CeoOverview extends ConsumerWidget {
             tile('Customers owe us', f.receivablePkr,
                 note: '${f.unpaidInvoices} unpaid invoices',
                 color: cc.warning,
-                open: 'Customers'),
-            tile('We owe vendors', f.payablePkr, open: 'Vendors'),
+                open: 'Statements'),
+            tile('We owe vendors', f.payablePkr, open: 'Statements'),
             tile('Cash and bank', f.cashPkr,
                 color: f.cashPkr < 0 ? cc.error : null, open: 'Bank & Cash'),
             ]) SizedBox(width: w, child: t),
           ]);
           }),
+          const NewestPapersNote('Sales, profit, unpaid invoices and missing '
+              'costs are counted'),
           const SizedBox(height: AppSpace.md),
           Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
             control(Icons.verified_outlined, 'entries awaiting approval',

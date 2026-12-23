@@ -47,7 +47,12 @@ Widget _premiumSection({
       border: Border.all(color: cc.line),
       boxShadow: AppShadows.e1,
     ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    // The switches are ListTiles, which paint their ink on the nearest
+    // Material; without one of its own inside the decorated box the
+    // framework asserts and the ink is hidden (the vendor row pattern).
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Container(
           width: 32,
@@ -74,7 +79,8 @@ Widget _premiumSection({
       ]),
       const SizedBox(height: AppSpace.smd),
       ...children,
-    ]),
+      ]),
+    ),
   );
 }
 

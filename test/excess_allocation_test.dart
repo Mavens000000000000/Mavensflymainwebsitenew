@@ -123,6 +123,65 @@ void main() {
     expect(statusAfterAllocation(after, 6040), 'paid');
   });
 
+  test('two accounts of one name: the invoice belongs to the account its '
+      'sale stands on (money review, finding 11)', () {
+    const first = Party(
+        id: 'CU1', name: 'Bilal Ahmed', type: 'customer', phone: '0301-1111111');
+    const second = Party(
+        id: 'CU2', name: 'Bilal Ahmed', type: 'customer', phone: '0302-2222222');
+    const invoice = InvoiceDoc(
+        id: 'inv2',
+        number: 'MF-INV-261222-0002',
+        partyType: 'b2c',
+        customerName: 'Bilal Ahmed',
+        phone: '0302-2222222',
+        dept: 'umrah',
+        items: [InvoiceItem(title: 'Umrah package', unitPkr: 200000)]);
+    final sale = FinTxn(
+        id: 'sale2',
+        voucher: VoucherType.sale,
+        date: DateTime(2026, 12, 22),
+        debitAccountId: 'ar',
+        creditAccountId: 'sales_umrah',
+        amountPkr: 200000,
+        partyId: 'CU2',
+        invoiceId: 'inv2',
+        refNo: 'MF-INV-261222-0002');
+    // By the name alone the first namesake was taken, and its money
+    // offered on the second one's invoice.
+    expect(partyForInvoice(invoice, [first, second])?.id, 'CU1');
+    // With the ledger, the sale decides.
+    expect(saleEntryOf(invoice, [sale])?.id, 'sale2');
+    expect(partyForInvoice(invoice, [first, second], txns: [sale])?.id, 'CU2');
+    // The sale stands on an account not in the list: nobody's money is
+    // offered rather than a namesake's.
+    expect(partyForInvoice(invoice, [first], txns: [sale]), isNull);
+    // A voided sale, or another invoice's, decides nothing; the name does.
+    final voided = FinTxn.fromMap('v', {...sale.toMap(), 'voided': true});
+    expect(
+        partyForInvoice(invoice, [first, second], txns: [voided])?.id, 'CU1');
+    final other = FinTxn.fromMap('o', {
+      ...sale.toMap(),
+      'invoiceId': 'inv9',
+      'refNo': 'MF-INV-261222-0009',
+    });
+    expect(
+        partyForInvoice(invoice, [first, second], txns: [other])?.id, 'CU1');
+    // An agent's invoice: its sale on the agent, as its agentId says too.
+    final agentSale = FinTxn.fromMap('s', {
+      ...sale.toMap(),
+      'partyId': 'gill',
+      'invoiceId': 'inv1',
+      'refNo': _invoice.number,
+    });
+    expect(
+        partyForInvoice(_invoice, const [_gill, _other], txns: [agentSale])?.id,
+        'gill');
+    // Without a sale in the ledger the saved agent account still decides.
+    expect(partyForInvoice(_invoice, const [_gill, _other], txns: const [])?.id,
+        'gill');
+  });
+
   testWidgets('Excess Amount dialog: only Gill, screenshot', (t) async {
     await t.runAsync(_loadFonts);
     t.view.physicalSize = const Size(1100, 850);

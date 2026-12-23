@@ -19,7 +19,11 @@ import 'package:mavensfly/features/admin/service_posting_screen.dart';
 
 import 'support/test_output.dart';
 
-PostingRow _row(int i, {bool returned = false, bool dated = false}) =>
+PostingRow _row(int i,
+        {bool returned = false,
+        bool dated = false,
+        String agent = 'Al Noor Travels',
+        String? invoice}) =>
     PostingRow(
       id: '$i',
       line: i,
@@ -35,11 +39,11 @@ PostingRow _row(int i, {bool returned = false, bool dated = false}) =>
       errors: const [],
       state: 'imported',
       agentId: returned ? '' : 'AG1',
-      agentName: returned ? '' : 'Al Noor Travels',
+      agentName: returned ? '' : agent,
       importedAt: '2026-12-20T08:00:00Z',
       source: 'visas.xlsx',
       postingRef: returned ? '' : 'MF-PST-20261220-0001',
-      invoice: returned ? '' : 'MF-INV-20261220-000$i',
+      invoice: returned ? '' : (invoice ?? 'MF-INV-20261220-000$i'),
       postedBy: returned ? '' : 'accounts@x',
       postedAt: returned ? '' : '2026-12-20T09:00:00Z',
       paidPkr: 0,
@@ -65,6 +69,10 @@ PostingRow _row(int i, {bool returned = false, bool dated = false}) =>
     );
 
 class _FakeApi implements ServicePostingApi {
+  @override
+  Future<({int done, int skipped, int posted})> delete(List<String> ids) async =>
+      (done: ids.length, skipped: 0, posted: 0);
+
   _FakeApi(this.rows);
   List<PostingRow> rows;
   final calls = <String>[];
@@ -126,7 +134,10 @@ class _FakeTravel implements VisaTravelApi {
     saved.add('$id $departure $returnDate');
     api.rows = [
       for (final r in api.rows)
-        r.id == id ? _row(int.parse(id), dated: true) : r,
+        r.id == id
+            ? _row(int.parse(id),
+                dated: true, agent: r.agentName, invoice: r.invoice)
+            : r,
     ];
     return VisaTraveller.fromMap(
         {'id': id, 'departure': departure, 'return': returnDate});
@@ -161,7 +172,7 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    testOutputFile('missing-dates-popup/$name')
+    testOutputFile('missing-dates-grouped/$name')
         .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
@@ -204,9 +215,12 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('45 posted visas with no travel dates'),
         findsOneWidget);
-    expect(find.byKey(const ValueKey('missing-dates-row-1')),
+    // Grouped: travel agents first, not 45 loose traveller rows.
+    expect(find.byKey(const ValueKey('missing-dates-agents')),
         findsOneWidget);
-    await _shot(t, '01-missing-dates-big-popup.png');
+    expect(find.text('Al Noor Travels'), findsWidgets);
+    expect(find.byKey(const ValueKey('missing-dates-row-1')), findsNothing);
+    await _shot(t, '01-missing-dates-agents.png');
     await t.enterText(
         find.byKey(const ValueKey('missing-dates-search')), 'Traveller 7');
     await t.pumpAndSettle();
@@ -215,6 +229,28 @@ void main() {
         find.byKey(const ValueKey('missing-dates-search')), '');
     await t.pumpAndSettle();
 
+    // Agent -> its invoices -> that invoice's travellers.
+    await t.tap(
+        find.byKey(const ValueKey('missing-dates-agent-Al Noor Travels')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-dates-invoices')),
+        findsOneWidget);
+    await _shot(t, '02-missing-dates-invoices.png');
+    await t.scrollUntilVisible(
+        find.byKey(
+            const ValueKey('missing-dates-invoice-MF-INV-20261220-0001')),
+        200,
+        scrollable: find.descendant(
+            of: find.byKey(const ValueKey('missing-dates-invoices')),
+            matching: find.byType(Scrollable)));
+    await t.ensureVisible(find.byKey(
+        const ValueKey('missing-dates-invoice-MF-INV-20261220-0001')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(
+        const ValueKey('missing-dates-invoice-MF-INV-20261220-0001')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-dates-apply-all')),
+        findsOneWidget);
     // Row click opens the card; Edit carries the travelling dates.
     await t.tap(find.byKey(const ValueKey('missing-dates-row-1')));
     await t.pumpAndSettle();
@@ -225,14 +261,14 @@ void main() {
     expect(find.byKey(const ValueKey('posting-entry-travel-dates')),
         findsOneWidget);
     expect(find.text('TRAVELLING DATES'), findsOneWidget);
-    await _shot(t, '02-edit-travelling-dates.png');
+    await _shot(t, '03-edit-travelling-dates.png');
 
     // Pick departure and return, save: alert clears, row leaves list.
-    await t.tap(find.byKey(const ValueKey('travel-departure')));
+    await t.tap(find.byKey(const ValueKey('travel-departure')).last);
     await t.pumpAndSettle();
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('travel-return')));
+    await t.tap(find.byKey(const ValueKey('travel-return')).last);
     await t.pumpAndSettle();
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
@@ -253,6 +289,82 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey('returned-row-101')), findsOneWidget);
     expect(find.textContaining('Removed from invoice'), findsWidgets);
-    await _shot(t, '03-returned-unposted-popup.png');
+    await _shot(t, '04-returned-unposted-popup.png');
+  });
+
+  testWidgets('100 on one invoice: Apply to all, plus one manual', (t) async {
+    await t.runAsync(_fonts);
+    t.view.physicalSize = const Size(1500, 1050);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _FakeApi([
+      for (var i = 1; i <= 100; i++)
+        _row(i, agent: 'Gill Travel', invoice: 'MF-INV-BIG-100'),
+      _row(201, agent: 'Gill Travel', invoice: 'MF-INV-SOLO-1'),
+    ]);
+    final travel = _FakeTravel(api);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        servicePostingApiProvider.overrideWithValue(api),
+        visaTravelApiProvider.overrideWithValue(travel),
+      ],
+      child: RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+          home: const Scaffold(body: ServicePostingScreen()),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('See Posted'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('101 posted visas with no travel dates'),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('missing-dates-agent-Gill Travel')));
+    await t.pumpAndSettle();
+    await t.tap(
+        find.byKey(const ValueKey('missing-dates-invoice-MF-INV-BIG-100')));
+    await t.pumpAndSettle();
+    expect(find.text('Apply to all 100'), findsOneWidget);
+    await _shot(t, '05-invoice-apply-to-all.png');
+    // Choose dates once, apply to the whole invoice.
+    await t.tap(find.byKey(const ValueKey('travel-departure')).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-return')).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('missing-dates-apply-all')));
+    await t.pumpAndSettle();
+    expect(travel.saved.length, 100);
+    expect(find.byKey(const ValueKey('missing-dates-saved')), findsOneWidget);
+    expect(find.textContaining('applied to 100 travellers'), findsOneWidget);
+    expect(find.textContaining('1 posted visa with no travel dates'),
+        findsOneWidget);
+    await _shot(t, '06-apply-all-saved-green.png');
+    // The solo traveller: manual dates on his own card.
+    await t.tap(
+        find.byKey(const ValueKey('missing-dates-invoice-MF-INV-SOLO-1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('missing-dates-row-201')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-departure')).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-return')).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('posting-entry-save')));
+    await t.pumpAndSettle();
+    expect(travel.saved.length, 101);
+    expect(find.byKey(const ValueKey('missing-dates-done')), findsOneWidget);
   });
 }

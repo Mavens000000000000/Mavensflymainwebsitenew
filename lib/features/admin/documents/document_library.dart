@@ -12,6 +12,7 @@ import '../../../core/design/typography.dart';
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/widgets/external_links.dart';
 import '../../../data/document_vault.dart';
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/report_filters.dart';
 import 'document_widgets.dart';
@@ -397,7 +398,9 @@ class _LibraryState extends ConsumerState<DocumentLibraryScreen> {
         for (final e in events)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Two 150 px columns left the words no width on a phone:
+            // there the time, the name and the words stack.
+            child: AdaptiveRow(spacing: 0, children: [
               SizedBox(
                   width: 150,
                   child: Text(docWhen(e.at),

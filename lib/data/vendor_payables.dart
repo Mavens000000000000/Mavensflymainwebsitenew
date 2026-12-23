@@ -48,7 +48,12 @@ class VendorPayable {
     return at > 0 ? bill.refNo.substring(0, at) : '';
   }
 
-  String get service => kCostServices[bill.dept] ?? (bill.dept ?? '');
+  /// What was bought, by the cost account it was booked to; the invoice's
+  /// department only when the account says nothing.
+  String get service =>
+      kCostServices[costServiceOf(bill)] ??
+      kCostServices[bill.dept] ??
+      (bill.dept ?? '');
 }
 
 /// Every standing bill of [vendorId] with what has been paid on it,
@@ -74,13 +79,14 @@ List<VendorPayable> vendorPayables(List<FinTxn> txns, String vendorId) {
       if (t.voucher == VoucherType.payment &&
           !t.voided &&
           t.partyId == vendorId &&
-          t.debitAccountId == kAccountsPayableId)
+          isPayableControl(t.debitAccountId))
         t,
   ]..sort((a, b) => a.date.compareTo(b.date));
-  final ids = {for (final b in bills) b.id};
-  // Rupees paid with no bill named (or naming one no longer standing).
+  // Rupees paid with no bill named. Money for a bill that was voided or
+  // replaced later stays on the account: it never pays another bill by
+  // itself, and the window says so.
   var loose = payments
-      .where((p) => !ids.contains(p.billId))
+      .where((p) => p.billId.isEmpty)
       .fold<num>(0, (s, p) => s + p.amountPkr);
   final out = <VendorPayable>[];
   for (final b in bills) {

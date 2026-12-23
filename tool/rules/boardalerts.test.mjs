@@ -1028,13 +1028,17 @@ test('the cron: the transfer sweep runs after the booking sweep, inside '
   'inside the same in-flight guard');
   assert.ok(nodeCron.validate('23 4-8 * * *'));
 
-  // Behaviour, not just text: the booking sweep's query comes first.
+  // Behaviour, not just text: the booking sweep's reads come first, every
+  // trip that is not over and then the newest 120 bookings (it read the
+  // newest alone until 22 December, and older trips got no reminder).
   const db = fakeDb([booking()]);
   const log = logger();
   await atClock(NOW, () => cronJobs(db, log).get('7-59/15 * * * *')());
-  assert.deepEqual(db.queries[0], [['orderBy', 'updatedAt', 'desc'],
-    ['limit', 120]], 'the booking sweep, untouched');
-  assert.ok(db.queries[1].some((c) => c[1] === 'travelEndAt'));
+  const byEnd = (calls) => calls.some((c) => c[1] === 'travelEndAt');
+  assert.ok(byEnd(db.queries[0]), 'the trips that are not over');
+  assert.deepEqual(db.queries[1], [['orderBy', 'updatedAt', 'desc'],
+    ['limit', 120]], 'and the newest bookings');
+  assert.ok(byEnd(db.queries[2]), 'the transfer sweep after them');
   assert.ok(log.lines.some((l) => l.level === 'info' &&
     l.msg === 'transfer alerts' && l.fields.raised === 2),
   JSON.stringify(log.lines).slice(0, 300));

@@ -12,6 +12,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/models/booking_crm.dart';
+import '../../data/models/booking_spec.dart';
 import '../../data/models/ticket_changes.dart';
 import '../../data/document_vault.dart' show DocLink;
 import 'documents/document_widgets.dart' show DocumentsIconButton;
@@ -126,12 +127,18 @@ final ticketChangeWriterProvider = Provider<TicketChangeWriter>((ref) =>
     FirestoreTicketChangeWriter(FirebaseFirestore.instance,
         ref.watch(staffSelfProvider).value?.email ?? ''));
 
+/// An air ticket or a group ticket, cancelled or not: a cancelled one is
+/// the one whose refund has to be written down.
+bool _isTicket(BookingComponent c) =>
+    c.kind == 'flight' || c.kind == 'groupTicket';
+
 /// True when the booking can have tickets to change.
 bool bookingHasTickets(ConfirmedBooking b) =>
     b.ticketChanges.isNotEmpty ||
     b.components.any((c) =>
-        const {'flight', 'umrah', 'hajj', 'tour'}.contains(c.kind) &&
-        c.status != ComponentStatus.cancelled);
+        _isTicket(c) ||
+        (const {'umrah', 'hajj', 'tour'}.contains(c.kind) &&
+            c.status != ComponentStatus.cancelled));
 
 class TicketChangesPanel extends ConsumerWidget {
   const TicketChangesPanel(
@@ -182,6 +189,7 @@ class TicketChangesPanel extends ConsumerWidget {
                     label: const Text('Record refund, reissue or date change'),
                     onPressed: () => showDialog<void>(
                       context: context,
+                      barrierDismissible: false,
                       builder: (_) => TicketChangeEditor(booking: booking),
                     ),
                   ),
@@ -302,9 +310,14 @@ class TicketChangeEditor extends ConsumerStatefulWidget {
 class _EditorState extends ConsumerState<TicketChangeEditor> {
   late final _flights = [
     for (final c in widget.booking.components)
-      if (c.kind == 'flight' && c.status != ComponentStatus.cancelled) c,
+      if (_isTicket(c)) c,
   ];
-  late String _componentId = _flights.isEmpty ? '' : _flights.first.id;
+  late String _componentId = (_flights
+              .where((c) => c.status != ComponentStatus.cancelled)
+              .firstOrNull ??
+          _flights.firstOrNull)
+      ?.id ??
+      '';
   var _kind = TicketChangeKind.refund;
   final _passenger = TextEditingController();
   final _fare = TextEditingController();
@@ -435,10 +448,14 @@ class _EditorState extends ConsumerState<TicketChangeEditor> {
                               value: f.id,
                               child: Text(
                                   [
+                                    if (f.kind != 'flight')
+                                      bookingSpecFor(f.kind).label,
                                     f.fields['airline'],
                                     if (f.supplierRef.isNotEmpty)
                                       'PNR ${f.supplierRef}',
                                     '${f.fields['from'] ?? ''}–${f.fields['to'] ?? ''}',
+                                    if (f.status == ComponentStatus.cancelled)
+                                      'cancelled',
                                   ].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '),
                                   overflow: TextOverflow.ellipsis)),
                       ],

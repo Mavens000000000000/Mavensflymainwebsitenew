@@ -18,7 +18,9 @@ import '../../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../../core/utils/export/csv_download_web.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../data/document_vault.dart';
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
+import '../widgets/file_viewer.dart' show noPicture;
 
 Color docStatusColor(String key) => switch (key) {
       'verified' => cc.success,
@@ -649,7 +651,10 @@ Future<void> openDocument(BuildContext context, DocumentVaultApi api,
               ),
               Flexible(
                   child: InteractiveViewer(
-                      child: Image.memory(bytes, fit: BoxFit.contain))),
+                      child: Image.memory(bytes,
+                          fit: BoxFit.contain,
+                          errorBuilder:
+                              noPicture(name: d.fileName, bytes: bytes)))),
             ]),
           ));
 }
@@ -689,7 +694,9 @@ class DocumentRow extends ConsumerWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(d.fileName,
-                maxLines: 1,
+                // The name is the record's identity: two lines on a
+                // phone rather than "passport-zz000000…".
+                maxLines: context.isNarrow ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.body(
                         color: old ? cc.textTertiary : cc.textPrimary)
@@ -704,7 +711,12 @@ class DocumentRow extends ConsumerWidget {
                   if (showLink) d.categoryLabel,
                   if (showLink && d.linkType != 'none')
                     '${d.linkType} ${d.linkLabel.isEmpty ? d.linkId : d.linkLabel}',
-                  if (showLink && d.partyName.isNotEmpty) d.partyName,
+                  // The link label usually ends with the party already
+                  // ("MF-INV-… · Name"): said once.
+                  if (showLink &&
+                      d.partyName.isNotEmpty &&
+                      !d.linkLabel.contains(d.partyName))
+                    d.partyName,
                 ].where((s) => s.isNotEmpty).join(' · '),
                 style: AppType.bodySmall(color: cc.textTertiary)),
             const SizedBox(height: 4),

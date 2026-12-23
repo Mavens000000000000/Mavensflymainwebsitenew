@@ -3,6 +3,8 @@
 /// invoice's rate comes to before anything is posted.
 library;
 
+import 'dart:math' show Random;
+
 import '../../core/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -61,6 +63,24 @@ class _State extends ConsumerState<_ForeignPayment> {
   }
 
   void _syncFx() => _lastEdited == 'pkr' ? _syncFromPkr() : _syncFromFx();
+
+  /// One press of Post payment, as the server knows it. The same payment
+  /// pressed again after a lost answer sends the same key, and the server
+  /// answers with the receipt it posted the first time instead of posting
+  /// a second one. A posted payment starts a new series, so another
+  /// payment of the same amount from this window is a new press.
+  String _series = _freshSeries();
+  static String _freshSeries() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+      '${Random().nextInt(1 << 30).toRadixString(36)}';
+  String _pressKey(num units) => [
+        _series,
+        '$units',
+        _method,
+        _accountId,
+        _rate.text.trim(),
+        _day,
+      ].join('|');
   String _method = 'Bank Transfer';
   String _accountId = kBankId;
   DateTime _paidOn = DateTime.now();
@@ -163,7 +183,11 @@ class _State extends ConsumerState<_ForeignPayment> {
             rate: _rate.text.trim(),
             reason: _reason.text.trim(),
             date: _day,
+            pressKey: _pressKey(units),
           );
+      // Posted (or answered with the receipt of this very press): the next
+      // press is a new payment.
+      _series = _freshSeries();
       final diff = (m['differencePkr'] as num?) ?? 0;
       final left = (m['remainingFx'] as num?) ?? 0;
       setState(

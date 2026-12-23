@@ -7,6 +7,8 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
+import 'invoice_service_lines.dart'
+    show HotelRateMode, isHotelLine, isTransportLine;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 
@@ -94,12 +96,45 @@ String costServiceForCategory(String category, String title) =>
       _ => _namedService(title) ?? '',
     };
 
-/// The service a posted cost was entered as, from its cost account.
+/// The service a posted cost was entered as, from its cost account
+/// (the credit side on its reversal). Never the invoice department:
+/// a Dubai-visa cost on a ticketing-department invoice is a visa
+/// cost, and every statement must say Visa, not Air ticket
+/// (owner, 22 Dec — Shah Sheraz DXB Visas).
 String costServiceOf(FinTxn bill) {
   for (final s in kCostServices.keys) {
-    if (cosAccountFor(s) == bill.debitAccountId) return s;
+    if (cosAccountFor(s) == bill.debitAccountId ||
+        cosAccountFor(s) == bill.creditAccountId) {
+      return s;
+    }
   }
   return '';
+}
+
+/// The service label a statement row carries: a cost bill or its
+/// reversal names its own service; anything else its department.
+String statementServiceOf(FinTxn t, String deptLabel) {
+  if (t.refNo.contains('-COST-')) {
+    final service = costServiceOf(t);
+    if (service.isNotEmpty) return kCostServices[service]!;
+  }
+  return deptLabel;
+}
+
+/// True for a cost bill that was reversed and for the reversal
+/// itself: the pair nets to nothing, so a vendor statement shows
+/// only the standing entries (the pair stays in the voucher
+/// register for audit). Balance is unchanged either way.
+///
+/// [reversalRefs] names the reversals whose pair is whole; never by
+/// the reference's look alone, for a reversal whose bill was voided
+/// still counts in the ledger.
+bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
+  if (t.voucher == VoucherType.journal) {
+    return reversalRefs.contains(t.refNo);
+  }
+  return t.voucher == VoucherType.bill &&
+      reversalRefs.contains(costReversalRef(t.refNo));
 }
 
 /// What a cost's note starts with when it is for line [index] (from 0)
@@ -122,40 +157,492 @@ List<int> costLineIndexesOf(String description) => [
         if (int.tryParse(m.group(1)!) case final int n when n >= 1) n - 1,
     ];
 
-/// The service detail a vendor's ledger / statement line carries for
-/// a cost bill (or its reversal): ONLY the costed service line(s),
-/// whole — hotel name, airline, visa type, travellers — never the
-/// invoice's other services and never a selling price. Empty for
-/// anything that is not a cost entry.
+/// The invoice a ledger entry belongs to: a sale's own invoice, a
+/// vendor bill's linked invoice (`<invoice>-COST-<n>`), or the
+/// invoice named by [FinTxn.invoiceId]. Every click door (statement,
+/// General Ledger, voucher popup, recent entries) resolves through
+/// this one rule, so a vendor bill never opens as a bare entry with
+/// only the selling side behind it (owner, 22 Dec).
+InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
+  for (final d in invoices) {
+    if (d.kind != 'invoice') continue;
+    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) return d;
+    if (d.number.isNotEmpty &&
+        (txn.refNo == d.number || txn.refNo.startsWith('${d.number}-COST-'))) {
+      return d;
+    }
+  }
+  return null;
+}
+
+// The words of an invoice line a vendor may read. A line's title is
+// written for our customer: "Umrah visa · <name> · Passport <number>",
+// "Visa: <name>, <passport>, <nationality>, <expiry>", "Visa: Umrah visa
+// - Adult x 2 @ SAR 555", where 555 is what WE charge. None of that may
+// stand on a vendor's paper. The stored titles stay as they are and the
+// words are cleaned as they print. functions/booking-costs.js cleans the
+// same words for the Vendor bills sheet and the Costing report; one
+// table, tool/rules/fixtures/costed-line-words.json, pins both.
+
+/// A fact whose value is private: it never stands in a title either.
+final _privateLabel = RegExp(
+    r'passport|national|birth|expiry|gender|\bsex\b|dob|cnic',
+    caseSensitive: false);
+
+/// A part of a title that says what it is: "Passport ZZ1000001", "Male".
+final _privatePart = _rule(
+    r'^(?:(?:passport|gender|dob|date of birth|nationality|cnic)\b'
+    r'|(?:fe)?male$)');
+
+/// A part that is nothing but a passport number.
+final _passportLike = _rule(r'^[a-z]{1,3}\d{5,}$');
+
+/// "Male" is a city too, and "Passport renewal" a service.
+final _cityOrService = _rule(
+    r'^(?:(?:fe)?male$|(?:passport|cnic|nationality|gender) [a-z])');
+
+/// The Posting Center's visa entry: "Visa: " and then the name, passport,
+/// nationality and expiry with commas between. Its order tells the parts
+/// when the facts are gone (the invoice editor drops them when a title is
+/// typed over).
+final _visaEntry = _rule(
+    r'^(Visa: [^,·]+), [a-z]{0,3}[ \-]?\d{5,}, [^,·]+, \d{4}-\d{2}-\d{2}\b');
+
+/// "ZZ 1000001": a passport's two letters typed apart from its seven digits.
+/// "Bo 1000001" is a name and a number, "conf no 1000001" is no passport.
+final _apart =
+    RegExp(r'\b(?!(?:no|NO|id|ID)\b)([A-Z]{2}|[a-z]{2})[ \-](\d{7})\b');
+
+String _together(String words) =>
+    words.replaceAllMapped(_apart, (m) => '${m[1]}${m[2]}');
+
+// The pieces of the rules below, word for word the same on both sides.
+
+/// "Passport no.", "PP#" and "PPT" before a number.
+const _word = r'\b(?:passport|ppt?|cnic)\b[\s.:#\-]*'
+    r'(?:(?:no|number)\b[\s.:#\-]*)?';
+
+/// A number typed with a name: a passport, a CNIC, a phone.
+const _number = '(?:$_word'
+    r'[a-z]*\d{4,}|\b(?:\d{4,5}-\d{7}(?:-\d)?|[a-z]{0,3}\d{5,})\b)';
+
+/// A passport by its letters. One letter and five digits is a PNR.
+const _lettered = r'\b(?:[a-z]\d{6,}|[a-z]{2,3}\d{5,})\b';
+
+/// A date typed with a name is a birth or an expiry date.
+const _date = r'(?:\b(?:dob|date of birth)\b[\s.:#\-]*)?'
+    r'\b(?:\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}'
+    r'|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}'
+    r'|\d{1,2}[\s\-]?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may'
+    r'|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?'
+    r'|dec(?:ember)?)[\s,.\-]*\d{2,4})\b';
+
+/// What a count counts.
+const _counted = 'adults?|child(?:ren)?|kids?|infants?|guests?|persons?'
+    '|people|pax|travell?ers?|passengers?|pilgrims?|members?|famil(?:y|ies)'
+    '|rooms?|beds?|seat(?:s|er)?|nights?|days?';
+
+/// The nationalities the desk meets, as a register writes them.
+const _nation = 'pakistani?|afghani?|indian|bangladeshi|iranian|irani|iraqi'
+    '|saudi|emirati|omani|qatari|kuwaiti|bahraini|yemeni|egyptian|sudanese'
+    '|somali|syrian|jordanian|lebanese|palestinian|turkish|british|irish'
+    '|american|canadian|australian|german|french|italian|spanish|dutch'
+    '|swedish|norwegian|danish|chinese|malaysian|indonesian|filipino'
+    '|sri lankan|nepali|uzbek|tajik|south african|kenyan|nigerian|moroccan';
+
+/// "Male", "Gender: Male", "Pakistani", "Nationality Pakistani".
+const _fact = r'(?:(?:gender|nationality)\b[\s.:\-]*)?'
+    '(?:(?:fe)?male|$_nation)';
+
+RegExp _rule(String words) => RegExp(words, caseSensitive: false);
+
+/// A passport typed inside a part, after a name: " - ZZ1000001",
+/// " (Passport no. ZZ1000001)".
+final _passportInside = _rule(r'[\s,\-–—(]*(?:(?:'
+    '$_word'
+    r')?\b\d{5}-\d{7}-\d\b|'
+    '$_word'
+    r'[a-z]*\d{5,}\b|'
+    '$_lettered'
+    r')\)?');
+
+/// What was typed before a name, and what after it, to the end.
+final _head = _rule(r'^[\s(]*(?:(?:'
+    '$_date|$_number'
+    r')[\s,;:|/)\-–—\u060C]*)+');
+final _tail = _rule(r'[\s,;:|/(\-–—\u060C]*(?:'
+    '$_date|$_number'
+    r').*$');
+
+/// The number of a row in a pasted list: "1. Name", "2) Name", "3 Name".
+final _rowNumber = _rule(r'^\(?\d{1,3}(?:\s*[.):\-]\s*|\s+)'
+    r'(?=[^\d\s]|\d{5}|\d{4}-)(?!(?:'
+    '$_counted'
+    r')\b)');
+
+/// A count and nothing else: "2", "4 adults (4 in all)".
+final _count = _rule(r'\d+\s*(?:(?:'
+    '$_counted'
+    r'|in all|(?:fe)?males?)\b)?|\band\b|[\s,;:.+&()/\-]');
+
+/// A gender or a nationality on its own beside a name: ", Male",
+/// " (Pakistani)". "Male Khan" and "Pakistani Begum" are names.
+final _facts = _rule(r'(?:\s*[,;|/(\t\u060C]|\s[\-–—])\s*(?:'
+    '$_fact'
+    r'|passport|gender|nationality|dob|cnic)'
+    r'(?:\)|(?=\s*(?:[,;|/)\t\u060C]|[\-–—]\s|$)))|\s*\([mf]\)');
+
+/// "Name Male ZZ1000001": the last word is a fact only where a number or a
+/// date stood behind it.
+final _lastFact = _rule(r'(?:(?:[\s,;|/(]|\s[\-–—])+'
+    r'(?:(?:gender|nationality)\b[\s.:\-]*)?(?:(?:fe)?male|pakistani))+$');
+final _nationality = _rule('^(?:$_nation)' r'$');
+final _onlyFacts = _rule(
+    r'^(?:(?:passport|gender|nationality|dob|cnic|expiry|exp|'
+    '$_fact'
+    r')\b[\s,;:.|/\-]*)+$');
+
+/// Two people on one row: "A ZZ1000001, B ZZ1000002", "ZZ1000001 A,
+/// ZZ1000002 B". A number alone makes no person: "A ZZ1000001, paid 45000".
+const _next = r'\s*(?:[,;&|]|\s/|\band\b)\s*';
+const _his = '(?:$_lettered'
+    r'|\b(?:[a-z]{2}[ \-]\d{7}|\d{5}-\d{7}-\d|\d{9})\b)';
+const _noName = '(?:(?:$_fact'
+    r'|passport|ppt?|cnic)\b[\s.:#,;\-]*'
+    '$_his'
+    r'|[^\d,;&|\n]*\b(?:visa|pnr|ticket|ref|phone|mobile|booking)\b)';
+final _nextName = _rule(r'(\d{5}[^\n]*?)'
+    '$_next(?!$_noName)'
+    r'(?=(?:\d{1,3}\s*[.)]\s*)?[^\s\d,;/&|()\n](?:[^\d,;/&|\n]|\b/\b)*'
+    r'(?:[,;]\s*(?:'
+    '$_word'
+    r')?)?'
+    '$_his)');
+final _nextNumber = _rule(r'([^\s,;/&|])'
+    '$_next(?=(?:$_word)?$_his'
+    r'[\s,;:)\-–—]*[^\s\d,;/&|()\n])');
+
+/// The rate we sell at, as every line of a quotation carries it:
+/// " @ SAR 555", " @ SAR 50/night".
+final _ourRate = RegExp(r'\s*@\s*[A-Z]{3}\s*[\d,.]+(?:/night)?');
+
+/// [item]'s title without what a vendor must not read: no passport,
+/// birth date, nationality, gender or CNIC, and never our selling rate.
+String costedLineWords(InvoiceItem item) {
+  Set<String> values(bool Function(String label) wanted) => {
+        for (final d in item.details)
+          if (wanted(d.label) && d.value.trim().isNotEmpty)
+            d.value.trim().toLowerCase(),
+      };
+  final private = values(_privateLabel.hasMatch);
+  var title = withoutOurRate(item.title)
+      .replaceFirstMapped(_visaEntry, (m) => m[1]!);
+  // What the line says openly: its other facts, and the title's first
+  // words, the service itself. "Details" only repeats the title.
+  final public = values((l) =>
+      !_privateLabel.hasMatch(l) &&
+      !_personLabel.hasMatch(l) &&
+      l.trim().toLowerCase() != 'details');
+  String first(String words) =>
+      words.split(RegExp(' · |, ')).first.trim().toLowerCase();
+  public.addAll([for (final words in public) first(words)]);
+  if (!_onlyFacts.hasMatch(first(title))) public.add(first(title));
+  // "<name> · Passport X · Male · DOB ... · Pakistani", a row picked from the
+  // register, is the whole title of a billed traveller: what follows the
+  // name is private too, unless another fact of the line says the same.
+  final behind = {
+    for (final row in _personRows(item))
+      for (final part in row.split(' · ').skip(1)) part.trim().toLowerCase(),
+  }.difference(public);
+  // The city of a hotel and the name of a service stay when the line says
+  // them openly and no number or date is in them.
+  bool hidden(String part) {
+    final p = part.trim().toLowerCase();
+    final stays = _cityOrService.hasMatch(p) &&
+        public.contains(first(p)) &&
+        !p.contains(RegExp(r'\d{3}')) &&
+        !_tail.hasMatch(p);
+    return private.contains(p) ||
+        _passportLike.hasMatch(p) ||
+        _privatePart.hasMatch(p) && !stays;
+  }
+
+  // With its facts gone a nationality is told by its place: beside a
+  // passport or after one. "Saudi" may be the visa's country elsewhere.
+  bool nation(String part) {
+    final p = part.trim().toLowerCase();
+    return _nationality.hasMatch(p) && !public.contains(p);
+  }
+
+  String open(String part) {
+    final cut = part.replaceAll(_passportInside, '');
+    return cut == part
+        ? part
+        : cut.replaceFirst(_lastFact, '').replaceFirst(RegExp(r'[\s:]+$'), '');
+  }
+
+  // The end of a bracket goes with the passport: "(<name>, passport X)".
+  String closed(String was, String now) {
+    int left(String s) => '('.allMatches(s).length - ')'.allMatches(s).length;
+    return left(now) > left(was) ? '$now)' : now;
+  }
+
+  // What was typed with a name stands the same way in the title: "Umrah
+  // visa · <name> - ZZ1000001".
+  for (final typed in _typedNames(item)) {
+    final name = _nameIn(typed);
+    if (name.isEmpty ? _tail.hasMatch(typed) : name != typed) {
+      title = title.replaceAll(typed, name);
+    }
+  }
+  var near = false;
+  final parts = <String>[];
+  for (final (i, part) in _together(title).split(' · ').indexed) {
+    // The first part is the service itself.
+    if (hidden(part) ||
+        near && nation(part) ||
+        i > 0 && behind.contains(part.trim().toLowerCase())) {
+      near = true;
+      continue;
+    }
+    final fields = part.split(', ');
+    near = near || fields.any((f) => hidden(f) || open(f) != f);
+    parts.add(closed(
+        part,
+        [
+          for (final f in fields)
+            if (!hidden(f) && !(near && nation(f))) open(f),
+        ].where((f) => f.trim().isNotEmpty).join(', ')));
+  }
+  return parts.where((part) => part.isNotEmpty).join(' · ').trim();
+}
+
+/// [words] of an invoice line without the rate we sell at.
+String withoutOurRate(String words) => words.replaceAll(_ourRate, '');
+
+/// True for a fact row of an invoice line that says what WE charge:
+/// "Rate: SAR 700 per person ...", "Priced at: SAR 650 at ROE 77". "Rate
+/// basis" and "Priced" say how a service is counted, not its price.
+bool saysOurPrice(String row) => _ourPriceRow.hasMatch(row);
+
+final _ourPriceRow = RegExp(
+    r'^(calculation|rate|roe|rate of exchange|priced at|priced in [a-z]{3}'
+    r'|additional charges|discount|rupee price[^:]*):',
+    caseSensitive: false);
+
+/// What a vendor's cost entry says of itself, for its voucher: as it was
+/// written, but for the rate we sell at, which stands in the title of a
+/// quotation's line ("Line 2: Visa: Umrah visa - Adult x 2 @ SAR 555").
+/// The working of his own cost and what staff wrote after it stay.
+String costEntryWords(FinTxn txn) {
+  final words = txn.description;
+  final tags = RegExp(r' — Line \d+: ').allMatches(words);
+  if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
+  // The title ends where the working starts.
+  final working = costWorkingWords(txn);
+  if (working.isNotEmpty) {
+    final end = words.indexOf(working);
+    return withoutOurRate(words.substring(0, end)) + words.substring(end);
+  }
+  // In a bill from before the working was written it ends at the next long
+  // dash, unless a route or a hotel was typed with one ("Jeddah — Makkah"):
+  // there our price is known by the words a quotation puts it in.
+  final end = words.indexOf(' — ', tags.last.end);
+  if (end < 0) return withoutOurRate(words);
+  return withoutOurRate(words.substring(0, end)) +
+      words.substring(end).replaceAllMapped(_quotedRate, (m) => m[1]!);
+}
+
+/// " x 1 @ SAR 444", " x 2 rooms @ SAR 300", "1 extra beds @ SAR 50/night".
+final _quotedRate = RegExp(r'( x \d+(?: rooms| pax)?|\d+ extra beds)'
+    r' @ [A-Z]{3} [\d,.]+(?:/night)?');
+
+/// A fact that says who a line is for.
+final _personLabel = RegExp(r'traveller|passenger|pilgrim|guest|^\s*name\s*$',
+    caseSensitive: false);
+
+/// What was typed or picked for each traveller of [item], a row for each (a
+/// transport line keeps all its passengers in one fact).
+List<String> _personRows(InvoiceItem item) => [
+      for (final d in item.details)
+        if (_personLabel.hasMatch(d.label))
+          for (final row in d.value.split('\n'))
+            ...row
+                .replaceAllMapped(
+                    _head.hasMatch(
+                            _together(row).replaceFirst(_rowNumber, ''))
+                        ? _nextNumber
+                        : _nextName,
+                    (m) => '${m[1]}\n')
+                .split('\n'),
+    ];
+
+/// The part of each row that holds the name: up to the first dot.
+List<String> _typedNames(InvoiceItem item) => [
+      for (final row in _personRows(item)) row.split(' · ').first.trim(),
+    ];
+
+/// The name in what was typed for a traveller; '' for a passport alone and
+/// for a count ("4 adults").
+String _nameIn(String typed) {
+  bool nobody(String words) => words.replaceAll(_count, '').isEmpty;
+  if (nobody(typed)) return '';
+  final text = _together(typed).replaceAll(_facts, '');
+  final told = _tail.hasMatch(text);
+  // "31 Jan 1990" is a date, not row 31.
+  final row =
+      _head.hasMatch(text) ? text : text.replaceFirst(_rowNumber, '');
+  final open = row.replaceFirst(_head, '');
+  if (open.toLowerCase().startsWith(RegExp(r'passport\b'))) return '';
+  final cut = open.replaceFirst(_tail, '');
+  final name = (told ? cut.replaceFirst(_lastFact, '') : cut).trim();
+  return nobody(name) ||
+          _gender.hasMatch(name) ||
+          open != row && _onlyFacts.hasMatch(name)
+      ? ''
+      : name;
+}
+
+final _gender = _rule(r'^(?:fe)?male$');
+
+/// Passenger names written on one invoice line, in entered order.
+/// A traveller fact is written "Name · Passport X · Gender" (the
+/// service form and the import both do), so only its first part is
+/// the name: a passport number or a gender is never a passenger, and
+/// neither belongs on a vendor's statement. A passport typed with the
+/// name in any other form is cut off as well; the name itself never is.
+List<String> passengerNamesOnLine(InvoiceItem item) {
+  final names = <String>[];
+  for (final typed in _typedNames(item)) {
+    final name = _nameIn(typed);
+    if (name.isNotEmpty && !names.contains(name)) names.add(name);
+  }
+  return names;
+}
+
+/// [costStatementDetails] for the windows of our own staff. Nothing while
+/// the bill's invoice is not loaded: they then show its own text, which
+/// names the customer, the booking and the traveller.
+List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
+    linkedInvoiceOf(txn, invoices) == null
+        ? const []
+        : costStatementDetails(txn, invoices);
+
+/// The clean vendor-statement narration of a cost bill (owner,
+/// 22 Dec): vendor bill number, linked invoice number, the costed
+/// service with its passengers, and the per-service per-pax costing
+/// in the vendor currency beside the actual PKR. Nothing else — no
+/// "Cost of invoice … vendor name … Line 4:" machinery, no other
+/// service of the invoice, no selling price.
+///
+/// The screens hold the newest 250 invoices and receipts. A cost bill of
+/// an older one is told from the bill alone (its number, the service of
+/// its cost account, the cost): its own text names our customer, and the
+/// line's title with a passport or the rate we sell at.
 List<String> costStatementDetails(
     FinTxn txn, Iterable<InvoiceDoc> invoices) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
-  InvoiceDoc? invoice;
-  for (final d in invoices) {
-    if (d.kind != 'invoice') continue;
-    if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
-      invoice = d;
-      break;
-    }
-    if (d.number.isNotEmpty && txn.refNo.startsWith('${d.number}-COST-')) {
-      invoice = d;
-      break;
-    }
-  }
-  if (invoice == null) return const [];
-  return [
-    'Against invoice ${invoice.number}'
-        '${invoice.customerName.isEmpty ? '' : ' · ${invoice.customerName}'}'
-        '${invoice.bookingNumber.isEmpty ? '' : ' · Booking ${invoice.bookingNumber}'}',
+  final invoice = linkedInvoiceOf(txn, invoices);
+  final costAt = txn.refNo.lastIndexOf('-COST-');
+  if (invoice == null && costAt <= 0) return const [];
+  final number = invoice?.number ?? txn.refNo.substring(0, costAt);
+  final items = invoice?.items ?? const <InvoiceItem>[];
+  final money = MoneyFormat();
+  final indexes = [
     for (final i in costLineIndexesOf(txn.description))
-      if (i < invoice.items.length) invoice.items[i].statementLine,
-    // The vendor ledger never shows a bare total: the per-pax (or
-    // per-vehicle / hotel-mode) working stands with the amount.
-    if (costWorkingWords(txn) case final String w when w.isNotEmpty)
-      'Cost: $w',
+      if (i < items.length) i,
   ];
+  final working = costWorkingWords(txn);
+  String costLine() {
+    if (working.isNotEmpty) return 'Cost: $working';
+    // An old total-only bill: derive the per-pax figure from the
+    // costed line so Riyal and PKR still stand together.
+    final persons = indexes.fold<int>(
+        0, (sum, i) => sum + _personsSharing(items[i]));
+    if (txn.currency != 'PKR' && txn.amountFx > 0) {
+      final per = persons > 1
+          ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
+              'per person × $persons persons = '
+          : '';
+      return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
+          'at ${costRateWords(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
+    }
+    final per = persons > 1
+        ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
+            '× $persons persons = '
+        : '';
+    return 'Cost: ${per}PKR ${money.format(txn.amountPkr)}';
+  }
+
+  final service = kCostServices[costServiceOf(txn)] ?? 'Service';
+  // The entry that takes a bill back is not a bill.
+  final entry = txn.refNo.endsWith('-REV')
+      ? 'Reversal of vendor bill '
+          '${txn.refNo.substring(0, txn.refNo.length - 4)}'
+      : 'Vendor bill ${txn.refNo}';
+  return [
+    '$entry · Against invoice $number',
+    if (indexes.isEmpty)
+      // A bill against the invoice as a whole: name its service
+      // from the cost account, passengers from every line.
+      '$service'
+          '${_namesSuffix([
+            for (final item in items) ...passengerNamesOnLine(item),
+          ])}'
+    else
+      for (final i in indexes) _costedServiceLine(items, i, service),
+    costLine(),
+  ];
+}
+
+/// One costed service as the vendor reads it: the line's name with
+/// what distinguishes it ("Visa — Umrah Visa · Saudia", "Hotel —
+/// Badar Al Maasa, Makkah · Double"), then the passengers it is for.
+/// The bare heading alone ("Visa") told a visa vendor nothing about
+/// which visa it was paid for. A title with nothing left to say reads
+/// as the [service] of the cost.
+String _costedServiceLine(List<InvoiceItem> items, int i, String service) {
+  final item = items[i];
+  final words = costedLineWords(InvoiceItem(
+      title: item.title, unitPkr: 0, details: _factsBehind(items, i)));
+  final label = words.isEmpty
+      ? service
+      : InvoiceItem(title: words, unitPkr: 0).calculationLabel;
+  final said = label.toLowerCase();
+  return '$label${_namesSuffix([
+    for (final n in passengerNamesOnLine(item))
+      if (!said.contains(n.toLowerCase())) n,
+  ])}';
+}
+
+/// The facts behind line [i]. A service priced by age is one line for the
+/// adults and one for the children, and only the first carries the facts.
+List<ItemDetail> _factsBehind(List<InvoiceItem> items, int i) {
+  String sold(InvoiceItem x) => x.title.split(' · ').take(2).join(' · ');
+  for (var k = i; k >= 0 && sold(items[k]) == sold(items[i]); k--) {
+    if (items[k].details.isNotEmpty) return items[k].details;
+  }
+  return const [];
+}
+
+/// The persons a cost posted as a total is shared over: the travellers
+/// [item] names, else its quantity. A transfer is charged for its vehicle
+/// and a hotel line's quantity is its room nights: 0, no share is told.
+int _personsSharing(InvoiceItem item) {
+  if (isTransportLine(item)) return 0;
+  final named = passengerNamesOnLine(item).length;
+  if (named > 0) return named;
+  return isHotelLine(item) ? 0 : item.qty;
+}
+
+String _namesSuffix(List<String> names) {
+  final unique = <String>[];
+  for (final n in names) {
+    if (!unique.contains(n)) unique.add(n);
+  }
+  return unique.isEmpty ? '' : ' — ${unique.join(', ')}';
 }
 
 /// The cost working written on a bill — `SAR 470 per person × 3
@@ -168,11 +655,53 @@ String costWorkingWords(FinTxn bill) {
     if (p.contains(' per person × ') ||
         p.contains(' per vehicle × ') ||
         p.contains(' per room per night × ') ||
+        _roomNights.hasMatch(p) ||
+        p.startsWith('Total for the stay') ||
         p.startsWith('Total cost')) {
       return p;
     }
   }
   return '';
+}
+
+/// The working [bill] was entered with, for its voucher. '' when it has
+/// none, and when the words no longer come to the rupees posted: the
+/// voucher editor changes the amount and leaves the words.
+String enteredCostWorking(FinTxn bill) {
+  final money = MoneyFormat();
+  // The Posting Center writes its figures without commas.
+  final words = costWorkingWords(bill).replaceAllMapped(
+      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
+      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+  final rupees = RegExp(r'PKR (\d[\d,]*(?:\.\d+)?)').allMatches(words);
+  if (rupees.isEmpty) return '';
+  final posts = num.parse(rupees.last[1]!.replaceAll(',', ''));
+  return (posts - bill.amountPkr).abs() < 1 ? words : '';
+}
+
+/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
+/// cost entered per room per night.
+final _roomNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
+
+final _personNights = RegExp(
+    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
+
+/// How a hotel cost was entered, read back from its bill; null for a
+/// total and for a bill from before the hotel ways.
+({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
+  for (final part in bill.description.split(' — ')) {
+    final p = part.trim();
+    for (final (mode, words) in [
+      (HotelRateMode.perRoomNight, _roomNights),
+      (HotelRateMode.perPerson, _personNights),
+    ]) {
+      final rate = num.tryParse(
+          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
+      if (rate != null) return (mode: mode, rate: rate);
+    }
+  }
+  return null;
 }
 
 /// The one costing of one service line, wherever it was entered:
@@ -253,8 +782,11 @@ LineCosting? costingForLine(
 }
 
 /// The vendors offered for a cost of [service]: those marked as
-/// supplying it. When none is marked yet, or [all] is asked for, every
-/// vendor. [keep] (the vendor already chosen) is never dropped.
+/// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
+/// must not show under Air Ticket, nor a ticket vendor under Visa).
+/// Every vendor is offered while none is marked for this service, so
+/// that the list is never a dead end, or when [all] is asked for.
+/// [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -333,6 +865,16 @@ typedef ServiceCostLink = ({
   String working,
 });
 
+/// A rate of exchange in the words of a bill. Cut to two decimals the
+/// working does not multiply out: SAR 32,000 "at 76.35" is not PKR
+/// 2,443,356.80. A rate with more decimals is written with all of them
+/// (six at most, as the server takes them); every other one reads as on
+/// the bills already posted.
+String costRateWords(num rate) {
+  final all = rate.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  return all.length - all.indexOf('.') > 3 ? all : MoneyFormat().format(rate);
+}
+
 /// The per-person cost working as it is written on the vendor bill:
 /// `SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570`.
 String perPersonCostWords({
@@ -351,7 +893,7 @@ String perPersonCostWords({
   }
   return '$currency ${money.format(perPersonFx)} per person × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// The per-vehicle cost working of a transport vendor bill:
@@ -373,7 +915,7 @@ String perVehicleCostWords({
   }
   return '$currency ${money.format(perVehicleFx)} per vehicle × $who '
       '= $currency ${money.format(fxAmount)} '
-      'at ${money.format(fxRate)} = PKR ${money.format(amountPkr)}';
+      'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
 /// Is [link]'s bill for line [lineIndex] already standing in [txns]?
@@ -429,7 +971,12 @@ List<InvoiceCostLine> invoiceCostLines(
           t.refNo.endsWith('-REV'))
         t.refNo: t,
   };
-  int n(FinTxn t) => int.tryParse(t.refNo.substring(prefix.length)) ?? 0;
+  // A posted entry whose cost was changed in the Posting Center has a
+  // new bill numbered by its moment, `…-COST-E…`: it comes after the
+  // numbered ones and counts like them.
+  int n(FinTxn t) => t.refNo.startsWith('${prefix}E')
+      ? 1 << 30
+      : int.tryParse(t.refNo.substring(prefix.length)) ?? 0;
   return [
     for (final t in txns)
       if (t.voucher == VoucherType.bill &&
@@ -592,10 +1139,14 @@ FinTxn buildCostBill({
   num fxAmount = 0,
   double fxRate = 1,
   String invoiceId = '',
+  String replacesRef = '',
 }) =>
     FinTxn(
       voucher: VoucherType.bill,
       date: now,
+      // Set when the cost takes the place of one whose removal still waits
+      // for an approver: the two are then settled together.
+      replacesRef: replacesRef,
       debitAccountId: cosAccountFor(service),
       creditAccountId: kAccountsPayableId,
       amountPkr: amountPkr,
@@ -603,6 +1154,8 @@ FinTxn buildCostBill({
       // The rules require a voucher tied to an invoice to carry that
       // invoice's department.
       dept: invoice.dept,
+      service: service,
+      serviceLabel: kCostServices[service] ?? '',
       invoiceId: invoiceId.isEmpty ? invoice.id : invoiceId,
       description: [
         'Cost of invoice ${invoice.number}',
@@ -620,35 +1173,120 @@ FinTxn buildCostBill({
 
 /// The entry that takes [bill] back out: Dr payable, Cr the same cost
 /// account, same vendor, same amount and currency.
-FinTxn buildCostReversal(FinTxn bill,
+CostReversal buildCostReversal(FinTxn bill,
         {required String by,
         required bool approved,
         required DateTime now,
         String reason = ''}) =>
-    FinTxn(
-      voucher: VoucherType.journal,
-      date: now,
-      debitAccountId: kAccountsPayableId,
-      creditAccountId: bill.debitAccountId,
-      amountPkr: bill.amountPkr,
-      partyId: bill.partyId,
-      dept: bill.dept,
-      invoiceId: bill.invoiceId,
-      // Carry the bill's own words (invoice, service, vendor, the
-      // entered line) so the reversal voucher shows what it reverses,
-      // not only the reference it takes back.
-      description: [
-        'Reversal of ${bill.refNo}',
-        if (bill.description.trim().isNotEmpty) bill.description.trim(),
-        if (reason.trim().isNotEmpty) reason.trim(),
-      ].join(' — '),
-      refNo: costReversalRef(bill.refNo),
-      currency: bill.currency,
-      fxRate: bill.fxRate,
-      amountFx: bill.amountFx,
-      createdBy: by,
+    CostReversal(bill, by: by, byApprover: approved, now: now, reason: reason);
+
+/// The entry that takes [bill] back out of the vendor ledger. It counts only
+/// beside a bill that counts: approved by itself it took 240,000 off a
+/// vendor who had never been owed them. The writer therefore approves a bill
+/// that still waits together with its reversal, when whoever takes it back
+/// may approve; else both wait.
+class CostReversal extends FinTxn {
+  CostReversal(this.bill,
+      {required String by,
+      required this.byApprover,
+      required DateTime now,
+      String reason = ''})
+      : super(
+          voucher: VoucherType.journal,
+          date: now,
+          debitAccountId: kAccountsPayableId,
+          creditAccountId: bill.debitAccountId,
+          amountPkr: bill.amountPkr,
+          partyId: bill.partyId,
+          dept: bill.dept,
+          invoiceId: bill.invoiceId,
+          // Carry the bill's own words (invoice, service, vendor, the
+          // entered line) so the reversal voucher shows what it reverses,
+          // not only the reference it takes back.
+          description: [
+            'Reversal of ${bill.refNo}',
+            if (bill.description.trim().isNotEmpty) bill.description.trim(),
+            if (reason.trim().isNotEmpty) reason.trim(),
+          ].join(' — '),
+          refNo: costReversalRef(bill.refNo),
+          currency: bill.currency,
+          fxRate: bill.fxRate,
+          amountFx: bill.amountFx,
+          createdBy: by,
+          approved: byApprover && bill.approved,
+        );
+
+  final FinTxn bill;
+
+  /// True when whoever takes the bill back may approve entries.
+  final bool byApprover;
+}
+
+/// A corrected cost in the place of [replaces], a bill in the ledger. The
+/// writer puts it in together with [reversal]: the old bill is out and the
+/// new one in, or nothing has changed. Two separate writes left the vendor
+/// with no bill at all when the second one was lost.
+class CorrectedCost extends FinTxn {
+  CorrectedCost(FinTxn bill,
+      {required this.replaces, this.reason = '', this.now})
+      : super(
+          voucher: bill.voucher,
+          date: bill.date,
+          debitAccountId: bill.debitAccountId,
+          creditAccountId: bill.creditAccountId,
+          amountPkr: bill.amountPkr,
+          partyId: bill.partyId,
+          dept: bill.dept,
+          service: bill.service,
+          serviceLabel: bill.serviceLabel,
+          invoiceId: bill.invoiceId,
+          description: bill.description,
+          refNo: bill.refNo,
+          replacesRef: replaces.refNo,
+          currency: bill.currency,
+          fxRate: bill.fxRate,
+          amountFx: bill.amountFx,
+          createdBy: bill.createdBy,
+          approved: bill.approved,
+        );
+
+  final FinTxn replaces;
+
+  /// Why, on the reversal; '' says nothing.
+  final String reason;
+  final DateTime? now;
+
+  /// Takes the old bill out, dated [now] or the moment it is asked for.
+  late final CostReversal reversal = buildCostReversal(replaces,
+      by: createdBy,
       approved: approved,
-    );
+      now: now ?? DateTime.now(),
+      reason: reason);
+}
+
+/// True when [a] and [b] are one and the same entry: all that was entered
+/// agrees, and the date to the moment. The moment tells a bill taken back
+/// here from the same bill taken back on another screen under the same
+/// login. Approving an entry does not make it another one, and neither does
+/// the server, which files it under its vendor's sub-head a moment after it
+/// was posted ('ap' becomes 'ap_vendors': functions/party-accounts.js).
+/// Voiding does, unless [orVoided].
+bool sameCostEntry(FinTxn a, FinTxn b, {bool orVoided = false}) =>
+    a.createdBy == b.createdBy &&
+    a.date.isAtSameMomentAs(b.date) &&
+    a.partyId == b.partyId &&
+    _sameAccount(a.debitAccountId, b.debitAccountId) &&
+    _sameAccount(a.creditAccountId, b.creditAccountId) &&
+    money2(a.amountPkr) == money2(b.amountPkr) &&
+    a.currency == b.currency &&
+    money2(a.amountFx) == money2(b.amountFx) &&
+    a.fxRate == b.fxRate &&
+    a.description == b.description &&
+    (orVoided || a.voided == b.voided);
+
+/// One account, or two of the payables: the general one and a sub-head.
+bool _sameAccount(String a, String b) =>
+    a == b || isPayableControl(a) && isPayableControl(b);
 
 /// PKR for a foreign amount at a rate, to the whole rupee.
 num pkrFor(num fxAmount, double fxRate) => money2(fxAmount * fxRate);

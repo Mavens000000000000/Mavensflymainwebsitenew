@@ -302,7 +302,8 @@ void main() {
       expect(_groups(stays, StayTab.departures, _today), {
         'Not marked from an earlier day': ['Kiran', 'Junaid'],
         'Leaving today': ['Nida', 'Iram'],
-        'Checked out': ['Laila', 'Mansoor'],
+        'Checked out': ['Laila'],
+        'Checked out — returned': ['Mansoor'],
       });
     });
     test('All today', () {
@@ -312,9 +313,22 @@ void main() {
         ],
         'Arriving': ['Bushra', 'Aamir', 'Rubina', 'Chand'],
         'In house': ['Haris'],
-        'Leaving': ['Iram', 'Laila', 'Mansoor'],
+        'Leaving': ['Iram', 'Laila'],
+        'Checked out — returned': ['Mansoor'],
         'Closed': ['Danish', 'Erum', 'Tania'],
       });
+    });
+    test('a returned stay never disappears from the board (owner, 22 Dec)',
+        () {
+      // Mansoor checked in, left early on 7 Dec and went back: on
+      // 8 Dec his card is still in Departures and in All, tagged.
+      final dep = _groups(stays, StayTab.departures, _today);
+      expect(dep['Checked out — returned'], ['Mansoor']);
+      final all = _groups(stays, StayTab.all, _today);
+      expect(all['Checked out — returned'], ['Mansoor']);
+      expect(_guest(stays, 'Mansoor').step, StayStep.leftEarly);
+      // Laila checked out today: still there, in Checked out.
+      expect(dep['Checked out'], ['Laila']);
     });
     test('another day: tomorrow', () {
       expect(_groups(stays, StayTab.arrivals, _tomorrow), {
@@ -353,8 +367,10 @@ void main() {
       expect(stayTabCounts(stays, day: _today, todayPk: _today), {
         StayTab.arrivals: 10,
         StayTab.inHouse: 5,
-        StayTab.departures: 6,
-        StayTab.all: 17,
+        // Mansoor returned yesterday: he stands under his own heading
+        // with its own number, and is no work of today.
+        StayTab.departures: 5,
+        StayTab.all: 16,
       });
     });
     test('order ignores case and goes city, hotel, guest', () {

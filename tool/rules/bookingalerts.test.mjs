@@ -20,6 +20,7 @@ import {
   bookingChangeEvents, bookingDueAlerts, raiseBookingAlerts,
   runBookingAlertSweep, dayKey,
 } from '../../functions/booking-alerts.js';
+import { memDb } from './mem-db.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const read = (p) => readFileSync(`${ROOT}/${p}`, 'utf8');
@@ -45,6 +46,16 @@ const booking = (over = {}) => ({
 });
 
 const ids = (list) => list.map((e) => e.event);
+
+/** A database that holds [list]: the sweep reads by date and by age. */
+const withBookings = async (list) => {
+  const db = memDb();
+  for (const b of list) {
+    await db.collection('confirmedBookings').doc(b.number).set(b);
+  }
+  return db;
+};
+const late = { code: 'a', title: 'late', state: 'pending', dueAt: hours(-2) };
 
 test('a new booking announces itself, and its assignee', () => {
   const out = bookingChangeEvents(null, booking());
@@ -276,11 +287,7 @@ test('a sweep that raised NOTHING because everything failed still speaks',
     const lines = [];
     // An OVERDUE task, so the sweep genuinely has something to raise —
     // the same shape the sweep test above uses.
-    const docs = [{ data: () => booking({ tasks: [{ code: 'a',
-      title: 'late', state: 'pending', dueAt: hours(-2) }] }) }];
-    // Same db shape the sweep test above uses — no `where`.
-    const db = { collection: () => ({ orderBy: () => ({ limit: () => ({
-      get: async () => ({ docs, size: docs.length }) }) }) }) };
+    const db = await withBookings([booking({ tasks: [late] })]);
     const r = await runBookingAlertSweep(db, {
       queue: async () => { throw new Error('Firestore is down'); },
       nowMs: NOW,
@@ -295,21 +302,62 @@ test('a sweep that raised NOTHING because everything failed still speaks',
 
 test('the sweep skips dormant bookings and raises the rest', async () => {
   const raised = [];
-  const docs = [
-    { data: () => booking({ tasks: [{ code: 'a', title: 'late',
-      state: 'pending', dueAt: hours(-2) }] }) },
-    { data: () => booking({ number: 'MF-BKG-2', stage: 'cancelled',
-      tasks: [{ code: 'a', title: 'late', state: 'pending',
-        dueAt: hours(-2) }] }) },
-  ];
-  const db = { collection: () => ({ orderBy: () => ({ limit: () => ({
-    get: async () => ({ docs, size: docs.length }) }) }) }) };
+  const db = await withBookings([
+    booking({ tasks: [late] }),
+    booking({ number: 'MF-BKG-2', stage: 'cancelled', tasks: [late] }),
+  ]);
   const r = await runBookingAlertSweep(db, {
     queue: async (_db, n) => { raised.push(n.event); },
     nowMs: NOW,
   });
   assert.equal(r.scanned, 1, 'the cancelled one is not scanned');
   assert.deepEqual(raised, ['task.overdue']);
+});
+
+test('a booking nobody touched for a month still gets its reminder',
+  async () => {
+    // The sweep read the 120 last changed bookings: with more than that on
+    // the books, the one confirmed in June and flying next week was never
+    // looked at again.
+    const others = Array.from({ length: 130 }, (_, i) => booking({
+      number: `MF-BKG-NEW-${i}`, updatedAt: hours(-1), travelStartAt: '' }));
+    const old = booking({ number: 'MF-BKG-OLD', tasks: [late],
+      updatedAt: days(-40), travelStartAt: days(9), travelEndAt: days(20) });
+    const raised = [];
+    const r = await runBookingAlertSweep(await withBookings([...others, old]),
+      { queue: async (_db, n) => { raised.push(n.title); }, nowMs: NOW });
+    assert.equal(r.scanned, 121, 'the newest 120 and the dated one, once each');
+    assert.equal(raised.length, 1);
+    assert.match(raised[0], /MF-BKG-OLD/);
+  });
+
+test('nothing is asked of a service that was cancelled', () => {
+  const gone = { id: 'f1', kind: 'flight', status: 'cancelled',
+    supplierRef: '', deadlines: [{ kind: 'ticketing', at: hours(2) }] };
+  const b = booking({ travelStartAt: days(1),
+    components: [gone, { id: 'v1', kind: 'visa', status: 'confirmed',
+      supplierRef: 'V-1', deadlines: [] }],
+    tasks: [{ code: 't', title: 'Ticket issued', state: 'pending',
+      blocking: true, dueAt: hours(-3), componentId: 'f1' }] });
+  assert.deepEqual(bookingDueAlerts(b, NOW), []);
+  // A service without an id must not silence the booking's own tasks.
+  const own = bookingDueAlerts({ ...b,
+    components: [{ ...gone, id: '' }],
+    tasks: [{ ...late, title: 'Balance collected' }] }, NOW);
+  assert.deepEqual(ids(own), ['task.overdue']);
+  assert.match(own[0].body, /Balance collected/);
+});
+
+test('a ticket that carries its numbers has no ticketing limit', () => {
+  const flight = (fields) => booking({ components: [{ id: 'f1',
+    kind: 'flight', status: 'confirmed', supplierRef: 'XKPQ7Z', fields,
+    deadlines: [{ kind: 'ticketing', at: hours(2) },
+      { kind: 'payment', at: hours(3) }] }] });
+  const named = (b) => bookingDueAlerts(b, NOW).map((e) => e.key);
+  assert.equal(named(flight({})).length, 2);
+  const left = named(flight({ ticketNumbers: '065 1234567890' }));
+  assert.equal(left.length, 1);
+  assert.match(left[0], /payment/, 'the other deadlines still speak');
 });
 
 test('and it is actually wired to a schedule', () => {

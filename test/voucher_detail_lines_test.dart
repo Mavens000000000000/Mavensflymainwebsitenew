@@ -8,13 +8,17 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/voucher_pdf.dart';
+import 'package:mavensfly/core/utils/format.dart';
 import 'package:mavensfly/data/finance_providers.dart'
     show kAccountsPayableId;
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show voucherDetailLines;
+import 'package:mavensfly/features/admin/invoice_costs_dialog.dart'
+    show InvoiceCostWriter, postServiceCostLinks;
 
 import 'support/test_output.dart';
 
@@ -68,6 +72,13 @@ const _invoice = InvoiceDoc(
 );
 
 final _now = DateTime.utc(2026, 12, 19, 2, 19);
+
+class _Ledger implements InvoiceCostWriter {
+  final posted = <FinTxn>[];
+  @override
+  Future<void> post(FinTxn txn, {required String logAs}) async =>
+      posted.add(txn);
+}
 
 FinTxn _bill() => buildCostBill(
       invoice: _invoice,
@@ -182,5 +193,182 @@ void main() {
     expect(rev.description, contains('Cost of invoice'));
     expect(rev.description, contains('Umrah Visa'));
     expect(rev.description, contains('kashif MTTL'));
+  });
+
+  // A bill entered as "SAR 160 × 2 rooms × 10 nights" printed "SAR 800
+  // per person × 4 persons", and a stay of SAR 3,200.50 printed "SAR
+  // 800.13 per person × 4 persons = SAR 3,200.50", which does not
+  // multiply out (review of 22 December, MONEY-12).
+  group('the Calculation is the working the cost was entered with', () {
+    final stay = InvoiceDoc(
+      id: 'inv-stay',
+      number: 'MF-INV-STAY',
+      customerName: 'Sample Agency',
+      phone: '',
+      dept: 'hotels',
+      createdBy: 'acc@example.test',
+      items: [
+        hotelLine(
+            hotel: 'Sample Hotel',
+            city: 'Makkah',
+            checkIn: DateTime(2027, 1, 10),
+            checkOut: DateTime(2027, 1, 20),
+            rooms: 2,
+            guests: 4,
+            ratePerNightPkr: 20000),
+      ],
+    );
+
+    /// The bill of a hotel cost, posted by the invoice form's own poster.
+    Future<FinTxn> bill(HotelRateMode mode, String currency, num rate,
+        [double roe = 1]) async {
+      final money = MoneyFormat();
+      final total =
+          hotelModeTotal(mode, rate, persons: 4, rooms: 2, nights: 10);
+      final pkr = money2(total * roe);
+      final working = hotelModeCalculation(mode, currency, rate,
+          persons: 4, rooms: 2, nights: 10);
+      final ledger = _Ledger();
+      await postServiceCostLinks(
+        writer: ledger,
+        invoice: stay,
+        invoiceId: stay.id,
+        costs: [
+          (
+            link: (
+              vendorId: 'VE-1',
+              vendorName: 'ZZ Test Desk',
+              service: 'hotels',
+              currency: currency,
+              fxAmount: currency == 'PKR' ? 0 : total,
+              fxRate: roe,
+              amountPkr: pkr,
+              persons: 4,
+              perPersonFx: rate,
+              perPersonPkr: money2(rate * roe),
+              perVehicle: false,
+              working: currency == 'PKR'
+                  ? working
+                  : '$working at ${money.format(roe)} = PKR '
+                      '${money.format(pkr)}',
+            ),
+            lineIndex: 0,
+          ),
+        ],
+        existingTxns: const [],
+        by: 'acc@example.test',
+        approved: true,
+        now: _now,
+      );
+      return ledger.posted.single;
+    }
+
+    String calculation(FinTxn txn, [List<FinTxn> txns = const []]) =>
+        voucherDetailLines(txn, [stay], txns: txns)
+            .singleWhere((l) => l.startsWith('Calculation: '));
+
+    test('per room, per person and night, or one total for the stay',
+        () async {
+      for (final (mode, currency, rate, roe, words) in [
+        (
+          HotelRateMode.perRoomNight, 'SAR', 160, 77.0,
+          'SAR 160 × 2 rooms × 10 nights = SAR 3,200 at 77 = PKR 246,400'
+        ),
+        (
+          HotelRateMode.perRoomNight, 'PKR', 9000, 1.0,
+          'PKR 9,000 × 2 rooms × 10 nights = PKR 180,000'
+        ),
+        (
+          HotelRateMode.perPerson, 'SAR', 80, 77.0,
+          'SAR 80 per person × 4 persons × 10 nights = SAR 3,200 at 77 '
+              '= PKR 246,400'
+        ),
+        (
+          HotelRateMode.total, 'SAR', 3200.5, 76.35,
+          'Total for the stay: SAR 3,200.50 (10 nights × 2 rooms, '
+              '4 persons) at 76.35 = PKR 244,358.18'
+        ),
+        (
+          HotelRateMode.total, 'PKR', 240000, 1.0,
+          'Total for the stay: PKR 240,000 (10 nights × 2 rooms, '
+              '4 persons)'
+        ),
+      ]) {
+        final b = await bill(mode, currency, rate, roe);
+        expect(calculation(b), 'Calculation: $words');
+        // The entry that takes it back, as it is written today and as it
+        // was before it carried the bill's words.
+        final back = buildCostReversal(b,
+            by: 'acc@example.test', approved: true, now: _now);
+        expect(calculation(back), 'Calculation: $words');
+        final old = FinTxn.fromMap('old',
+            {...back.toMap(), 'description': 'Reversal of ${b.refNo}'});
+        expect(calculation(old, [b, old]), 'Calculation: $words');
+      }
+    });
+
+    test('while it comes to what the bill posts', () async {
+      // The voucher editor changes the amount and leaves the words.
+      final b = await bill(HotelRateMode.perRoomNight, 'SAR', 160, 77);
+      final edited =
+          FinTxn.fromMap('edited', {...b.toMap(), 'amountPkr': 250000});
+      expect(
+          calculation(edited),
+          'Calculation: SAR 800 per person × 4 persons = SAR 3,200 at 77 '
+          '= PKR 250,000');
+      // Nor is a note of staff a working because it starts like one.
+      for (final note in [
+        'Total cost PKR , to be agreed',
+        'Total cost PKR 9,000 less than last year',
+      ]) {
+        final noted = FinTxn.fromMap('noted', {
+          ...b.toMap(),
+          'description': 'Cost of invoice MF-INV-STAY — Hotel — ZZ Test Desk '
+              '— Line 1: Hotel · Sample Hotel, Makkah — $note',
+        });
+        expect(
+            calculation(noted),
+            'Calculation: SAR 800 per person × 4 persons = SAR 3,200 at 77 '
+            '= PKR 246,400');
+      }
+    });
+
+    test('with its thousands parted, where the Posting Center left them out',
+        () {
+      const visa = InvoiceDoc(
+        id: 'inv-visa',
+        number: 'MF-INV-VISA',
+        customerName: 'Sample Agency',
+        phone: '',
+        dept: 'visas',
+        createdBy: 'acc@example.test',
+        items: [
+          InvoiceItem(
+              title: 'Umrah visa — Test Traveller One',
+              unitPkr: 50050,
+              details: [ItemDetail('Passenger name', 'Test Traveller One')]),
+        ],
+      );
+      final posted = FinTxn(
+        voucher: VoucherType.bill,
+        date: _now,
+        debitAccountId: 'cos_visas',
+        creditAccountId: kAccountsPayableId,
+        amountPkr: 36190,
+        partyId: 'VE-1',
+        invoiceId: visa.id,
+        description: 'Cost of invoice MF-INV-VISA — Line 1: Umrah visa — Test '
+            'Traveller One — ZZ Test Desk — SAR 470 per person × 1 person = '
+            'SAR 470 at 77 = PKR 36190 — Bill B-1',
+        refNo: 'MF-INV-VISA-COST-1',
+        currency: 'SAR',
+        fxRate: 77,
+        amountFx: 470,
+      );
+      expect(
+          voucherDetailLines(posted, const [visa]),
+          contains('Calculation: SAR 470 per person × 1 person = SAR 470 '
+              'at 77 = PKR 36,190'));
+    });
   });
 }

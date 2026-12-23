@@ -9,23 +9,38 @@
  * Yes-or-no answers and counts only. No name, address, number or amount
  * is read, and nothing in the database is changed. Records are counted
  * with count() queries, which cost one read per thousand records, so
- * the free daily quota does not notice.
+ * the free daily quota does not notice. The total is the figure the
+ * nightly copy compares with its limit (offsite-backup.js).
  */
+const { NESTED } = require("./backup-file.js");
 
-/** How many records each collection holds; -1 where it would not say. */
-async function countCollections(db) {
+/**
+ * How many records each collection holds; -1 where it would not say.
+ * `nested` names kinds of records kept inside other records: they are
+ * counted wherever they hang, as "nested.<kind>". With `strict` a count
+ * that fails is an error, not a -1.
+ */
+async function countCollections(db, { nested = [], strict = false } = {}) {
   const names = (await db.listCollections()).map((c) => c.id).sort();
   const counts = {};
   let total = 0;
-  for (const name of names) {
+  const add = async (key, query, elsewhere = 0) => {
     try {
-      // eslint-disable-next-line no-await-in-loop
-      const snap = await db.collection(name).count().get();
-      counts[name] = Number(snap.data().count) || 0;
-      total += counts[name];
-    } catch {
-      counts[name] = -1;
+      const snap = await query.count().get();
+      counts[key] = (Number(snap.data().count) || 0) - elsewhere;
+      total += counts[key];
+    } catch (e) {
+      if (strict) throw e;
+      counts[key] = -1;
     }
+  };
+  // eslint-disable-next-line no-await-in-loop
+  for (const name of names) await add(name, db.collection(name));
+  for (const kind of nested) {
+    // A group also holds the top-level collection of that name.
+    // eslint-disable-next-line no-await-in-loop
+    await add(`nested.${kind}`, db.collectionGroup(kind),
+      Math.max(0, counts[kind] || 0));
   }
   return { collections: names.length, total, counts };
 }
@@ -46,7 +61,8 @@ async function liveFacts(db, { driveState = async () => null,
     drive = { configured: null, connected: null, state: "error" };
   }
   return { documentDrive: drive, quotationDrive: !!quotationDrive,
-    backupFolder: !!backupFolder, records: await countCollections(db) };
+    backupFolder: !!backupFolder,
+    records: await countCollections(db, { nested: NESTED }) };
 }
 
 module.exports = { liveFacts, countCollections };

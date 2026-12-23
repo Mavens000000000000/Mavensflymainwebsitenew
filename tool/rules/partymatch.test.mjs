@@ -92,13 +92,26 @@ check('raw fields are still tried, for parties written before the keys',
   /where\('name', isEqualTo: n\)/.test(REPO),
   'the migration window would mint duplicates against legacy parties');
 {
-  // The create must be the LAST resort, after every lookup.
-  const fn = /Future<String\?> partyIdFor\([\s\S]*?\n  \}/.exec(REPO)[0];
-  const create = fn.indexOf('col.add(');
+  // The create must be the LAST resort, after every lookup. The lookups
+  // stand together in _findPartyId, which opens nothing (an invoice given to
+  // another account asks it too); partyIdFor opens one only when none was
+  // found.
+  const body = (name) => new RegExp(
+    `Future<String\\?> ${name}\\([\\s\\S]*?\\n  \\}`).exec(REPO)?.[0] ?? '';
+  const find = body('_findPartyId');
+  const fn = body('partyIdFor');
+  const looked = fn.indexOf('await _findPartyId(');
+  const create = fn.indexOf('.add(');
   check('creating is the last resort, after every lookup',
-    create > fn.lastIndexOf('isEqualTo: n)'),
+    looked > 0 && create > looked
+      && /if \(found != null\) return found;/.test(fn.slice(looked, create))
+      && !/isEqualTo:/.test(fn),
     'a lookup runs after the create — the order decides whether a '
     + 'duplicate is born');
+  check('every key is looked up before that, and looking opens nothing',
+    ['phoneKey', 'phone', 'nameKey', 'name']
+      .every((k) => find.includes(`where('${k}', isEqualTo:`))
+      && !/\.(add|set|update)\(/.test(find));
 }
 
 console.log('\nposting — search, not a scroll');

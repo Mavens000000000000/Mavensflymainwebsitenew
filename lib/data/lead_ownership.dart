@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
+import 'fx_api.dart' show pkDayOf;
 import 'models/cms_models.dart';
 import 'models/permissions.dart';
 
@@ -95,8 +96,15 @@ extension LeadOwnership on Lead {
       status == LeadStatus.quoted ||
       status == LeadStatus.won;
 
+  /// A follow-up is a DAY on Lahore's calendar: today's is due until
+  /// midnight, and only a day gone by is overdue.
   bool followUpOverdue(DateTime now) =>
-      isOpen && followUpAt != null && followUpAt!.isBefore(now);
+      isOpen &&
+      followUpAt != null &&
+      pkDayOf(followUpAt!).compareTo(pkDayOf(now)) < 0;
+
+  bool followUpToday(DateTime now) =>
+      isOpen && followUpAt != null && pkDayOf(followUpAt!) == pkDayOf(now);
 
   LeadStage get stage {
     if (status == LeadStatus.won) return LeadStage.converted;
@@ -130,11 +138,7 @@ class LeadCounts {
                 l.owner.isNotEmpty && l.isOpen && l.status != LeadStatus.fresh)
             .length,
         followUpsDue = leads
-            .where((l) =>
-                l.isOpen &&
-                l.followUpAt != null &&
-                !l.followUpAt!.isBefore(now) &&
-                l.followUpAt!.isBefore(now.add(const Duration(days: 1))))
+            .where((l) => l.followUpToday(now))
             .length,
         overdue = leads.where((l) => l.followUpOverdue(now)).length,
         converted = leads.where((l) => l.stage == LeadStage.converted).length,

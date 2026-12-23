@@ -85,7 +85,9 @@ class _HotelCheckinsSectionState extends ConsumerState<HotelCheckinsSection> {
   Timer? _tick;
 
   /// Cards instead of the table, on a window wide enough for either.
-  bool _asCards = false;
+  /// Cards are the board's shape (owner, 22 Dec): every stay, checked
+  /// in or checked out and returned, stays as a card with its tag.
+  bool _asCards = true;
 
   /// The List's cards stand in another kind of scroll view than the rest:
   /// this keeps the page where it is when the view changes.

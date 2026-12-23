@@ -81,6 +81,12 @@ Future<({String name, String dataUri})?> pickReceipt() async {
 mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   PaymentApi get payApi => ref.read(paymentApiProvider);
 
+  /// Says why something was not done where the person is looking: these
+  /// screens are windows, so a bar at the bottom of the page lay behind
+  /// them, unseen on a phone.
+  Future<void> _refused(String words) =>
+      showFailure(mounted ? context : null, words);
+
   Future<void> openReceipt(PaymentSubmission p) async {
     try {
       final got = await payApi.receipt(p.id);
@@ -88,9 +94,9 @@ mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           base64.decode(got.dataUri.substring(got.dataUri.indexOf(',') + 1));
       await downloadBytesFile(got.name, bytes, got.mime);
     } on PaymentFailure catch (e) {
-      showRootSnack(e.message, error: true);
+      await _refused(e.message);
     } catch (_) {
-      showRootSnack('The receipt could not be opened.', error: true);
+      await _refused('The receipt could not be opened.');
     }
   }
 
@@ -103,8 +109,13 @@ mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       var r = await payApi.decide(p.id, 'verify');
       if (r.verified) return true;
       if (invoice == null) {
-        showRootSnack('Open the invoice ${p.invoice} to verify this payment.',
-            error: true);
+        await _refused('Open the invoice ${p.invoice} to verify this payment.');
+        return false;
+      }
+      // The amount cannot be changed here, so a payment above what the
+      // invoice still owes has one way: a new submission.
+      if (p.amountPkr > invoice.balancePkr) {
+        await _refused(verifyTooMuchText(p.amountPkr, invoice));
         return false;
       }
       await ref.read(adminRepoProvider).recordInvoicePayment(
@@ -116,20 +127,21 @@ mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           );
       r = await payApi.decide(p.id, 'verify');
       if (!r.verified) {
-        showRootSnack('The receipt was posted but the payment is not marked '
-            'verified yet. Press Verify again.', error: true);
+        await _refused('The receipt was posted but the payment is not marked '
+            'verified yet. Press Verify again.');
       }
       return r.verified;
     } on PaymentFailure catch (e) {
-      showRootSnack(e.message, error: true);
+      await _refused(e.message);
     } on StateError catch (e) {
-      showRootSnack(e.message, error: true);
+      // A refusal says what to do next; the amount's way out is here.
+      await _refused(e.message.contains('Reduce the payment')
+          ? '${e.message} $rejectWay'
+          : e.message);
     } catch (e) {
-      showRootSnack(
-          '$e'.contains('permission-denied')
-              ? 'Your account cannot post to the ledger.'
-              : 'The payment was not verified. Try again.',
-          error: true);
+      await _refused('$e'.contains('permission-denied')
+          ? 'Your account cannot post to the ledger.'
+          : 'The payment was not verified. Try again.');
     }
     return false;
   }
@@ -144,11 +156,21 @@ mixin PaymentDeciding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       await payApi.decide(p.id, action, note: note);
       return true;
     } on PaymentFailure catch (e) {
-      showRootSnack(e.message, error: true);
+      await _refused(e.message);
       return false;
     }
   }
 }
+
+/// The way out of a submitted payment that cannot be posted as it is: the
+/// buttons here are Verify and post, Request evidence and Reject.
+const rejectWay =
+    'Reject it and ask for a new submission of the right amount.';
+
+/// Why a submitted payment above what [invoice] still owes is not posted.
+String verifyTooMuchText(num amountPkr, InvoiceDoc invoice) =>
+    '${rs(amountPkr)} is more than the ${rs(invoice.balancePkr)} still owed '
+    'on ${invoice.number}. Nothing was posted. $rejectWay';
 
 class _ReasonDialog extends StatefulWidget {
   const _ReasonDialog({required this.title, required this.label});

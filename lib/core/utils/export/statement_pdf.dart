@@ -122,12 +122,31 @@ class FxCarry {
     }
     return diff == null ? null : money2(diff);
   }
+
+  /// A bill reversed: its riyals leave at the rupees they came in at.
+  /// Nothing was settled, so nothing is gained or lost, but for what is
+  /// left over when no riyal stands open any more.
+  num? takeBack(num fx, num pkr) {
+    final units = money2(_owedFx - _advFx - fx.abs());
+    final left = _owedPkr - _advPkr - pkr;
+    _owedFx = units > 0 ? units : 0;
+    _owedPkr = units > 0 ? left : 0;
+    _advFx = units < 0 ? -units : 0;
+    _advPkr = units < 0 ? -left : 0;
+    return units == 0 && money2(left) != 0 ? money2(left) : null;
+  }
 }
 
 /// The riyal side of a vendor statement: what the vendor billed and
-/// what was paid, as recorded in that currency on each entry.
+/// what was paid, as recorded in that currency on each entry. `hiddenGain`
+/// is the difference that fell on a corrected bill, which is no line.
 class FxStatement {
-  FxStatement(this.currency, this.opening, List<StatementLine> lines) {
+  FxStatement(this.currency, this.opening, List<StatementLine> lines,
+      {this.otherEntries = 0,
+      this.otherPkr = 0,
+      this.otherOpeningPkr = 0,
+      num hiddenGain = 0}) {
+    gain += hiddenGain;
     for (final l in lines) {
       final v = l.fx;
       if (l.fxPosting) continue;
@@ -150,6 +169,19 @@ class FxStatement {
   num billed = 0, paid = 0, pkrOnlyPkr = 0;
   int pkrOnly = 0;
   num get closing => money2(opening + billed - paid);
+
+  /// What the account holds outside [currency] up to the end of the
+  /// period, whatever the statement shows of it: entries (and their
+  /// rupees), and an opening balance, which is kept in rupees only.
+  final int otherEntries;
+  final num otherPkr;
+  final num otherOpeningPkr;
+
+  /// True while the whole account is in [currency]. Only then can a
+  /// paper of the recorded amounts close as the books do: with one
+  /// rupee payment left out, a vendor paid in full read "SAR 220
+  /// payable" (22 Dec).
+  bool get whole => pkrOnly == 0 && otherEntries == 0 && otherOpeningPkr == 0;
 }
 
 // Statement-only extras on top of the shared mf* palette.
@@ -437,6 +469,118 @@ _ServiceGroup _parseService(String line) {
 /// 2026." Built from the same grouped services as the compact
 /// lines, so nothing identifying is dropped and no register noise
 /// (passport/gender/DOB) returns. Returns (title, body sentences).
+
+/// The narration a person actually wrote on the entry, if any.
+/// Owner, 22 Dec: a JV payment of 82,795 carried the written
+/// narration "refund processed into Gill Travel…" but the
+/// statement printed the auto sentence "a payment … was received
+/// and has been adjusted against the outstanding balance". What
+/// was written is what shows; the auto sentence is only for an
+/// entry whose narration was left empty. Auto-built descriptions
+/// (invoice heading, "Payment received — bank", cost lines, the
+/// voucher label itself) are not manual narration.
+String _manualNarration(String details, String voucherLabel,
+    {required bool hasServices}) {
+  final first = details.split('\n').first.trim();
+  if (first.isEmpty) return '';
+  // Posting description rides after the auto invoice heading:
+  // "Invoice MF-INV-… — Gill Travel (MF-POST-…) — <written>".
+  if (first.startsWith('Invoice ')) {
+    final parts = first.split(' — ');
+    return parts.length >= 3 ? parts.skip(2).join(' — ').trim() : '';
+  }
+  if (hasServices) return '';
+  final lower = first.toLowerCase();
+  const autoStarts = [
+    'payment received', 'cost of invoice', 'backend cost', 'tax on ',
+    'sale invoice', 'customer receipt', 'vendor bill', 'vendor payment',
+  ];
+  if (autoStarts.any(lower.startsWith)) return '';
+  if (lower == voucherLabel.trim().toLowerCase()) return '';
+  // Voucher form appends "· via <method> · Ref: <ref>"; the journal
+  // appends "— <party> (<account>) — Ref <ref> — (compound <ref>)".
+  // Strip those auto tails, keep the written words whole.
+  var core = first
+      .split(' · ')
+      .where((seg) =>
+          !seg.trim().toLowerCase().startsWith('via ') &&
+          !seg.trim().toLowerCase().startsWith('ref:'))
+      .join(' · ')
+      .trim();
+  final dash = core.split(' — ');
+  while (dash.length > 1 &&
+      (dash.last.trim().startsWith('(compound') ||
+          dash.last.trim().toLowerCase().startsWith('ref ') ||
+          (dash.last.contains('(') && dash.last.trim().endsWith(')')))) {
+    dash.removeLast();
+  }
+  core = dash.join(' — ').trim();
+  if (core.isEmpty || core.toLowerCase() == voucherLabel.trim().toLowerCase()) {
+    return '';
+  }
+  return core;
+}
+
+String _asSentence(String text) =>
+    text.endsWith('.') ? text : '$text.';
+
+/// Where a sentence ends and the next begins. The dot of "Mrs. Test" or
+/// "T. Test" is no end: her title stood at the end of the row before, as if
+/// it were the other traveller's.
+final _sentenceEnd =
+    RegExp(r'(?<=\.)(?<!\b(?:Mr|Mrs|Ms|Dr|Md|[A-Z])\.)\s+');
+
+/// The rows [sentence] takes on the paper. The end of a page never cuts a
+/// row, so one that names a whole group goes on in further rows, broken
+/// after a comma: a row of 150 names fitted on no page, and the whole
+/// statement failed.
+List<String> _rowsOf(String sentence) {
+  const width = 500;
+  if (sentence.length <= 2 * width) return [sentence];
+  final rows = <String>[];
+  var rest = sentence;
+  while (rest.length > width) {
+    var end = rest.lastIndexOf(', ', width);
+    if (end < 0) end = rest.lastIndexOf(' ', width);
+    // A word longer than a row is cut where the row ends.
+    end = end < 1 ? width : end + 1;
+    rows.add(rest.substring(0, end).trimRight());
+    rest = rest.substring(end).trimLeft();
+  }
+  return [...rows, if (rest.isNotEmpty) rest];
+}
+
+final _costBillHead = RegExp(
+    r'^(Reversal of vendor|Vendor) bill .+ · Against invoice ');
+
+/// A vendor's cost bill, told word for word as the screen and the Excel
+/// tell it (costStatementDetails): the service with its travellers, then
+/// the cost. Read as a line we sold, "Visa — Umrah Visa · Saudi Arabia —
+/// A, B" gave the visa type as the traveller, named nobody and counted one
+/// traveller for any number (22 Dec). Null for every other entry.
+(String, String)? _costBillNarrative(String details) {
+  final lines = [
+    for (final l in details.split('\n'))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+  if (lines.isEmpty || !_costBillHead.hasMatch(lines.first)) return null;
+  final reversed = lines.removeAt(0).startsWith('Reversal');
+  // "Visa — Umrah Visa · Saudi Arabia" and "Visa: Umrah visa - Adult x 2"
+  // are both headed "Visa"; a bill for two services names both.
+  final title = {
+    for (final l in lines)
+      if (!l.startsWith('Cost: ')) l.split(' — ').first.split(': ').first,
+  }.join(' · ');
+  if (title.isEmpty) return null;
+  return (
+    reversed ? 'Reversal — $title' : title,
+    [
+      for (final l in lines)
+        if (l != title) _asSentence(l),
+    ].join(' '),
+  );
+}
+
 (String, String) statementEntryNarrative(
   String details, {
   String voucherLabel = '',
@@ -444,8 +588,18 @@ _ServiceGroup _parseService(String line) {
   String currency = 'Rs',
   String partyName = '',
 }) {
+  if (_costBillNarrative(details) case final bill?) return bill;
   final (rawTitle, groups) = _compactGroups(details);
+  final manual = _manualNarration(details, voucherLabel,
+      hasServices: groups.isNotEmpty);
   if (groups.isEmpty) {
+    // Written narration wins over every auto sentence.
+    if (manual.isNotEmpty) {
+      return (
+        voucherLabel.isEmpty ? 'Entry' : voucherLabel,
+        _asSentence(manual),
+      );
+    }
     // A payment / receipt / journal line: one flowing sentence.
     final text = rawTitle.trim();
     final lower = voucherLabel.toLowerCase();
@@ -478,7 +632,10 @@ _ServiceGroup _parseService(String line) {
     final body = text.endsWith('.') ? text : '$text.';
     return (_entryTitle(text, groups), body);
   }
-  final sentences = [for (final g in groups) _groupSentence(g)];
+  final sentences = [
+    if (manual.isNotEmpty) _asSentence(manual),
+    for (final g in groups) _groupSentence(g),
+  ];
   return (_entryTitle(rawTitle, groups), sentences.join(' '));
 }
 
@@ -520,12 +677,18 @@ String _entryTitle(String rawTitle, List<_ServiceGroup> groups) {
     if (has('transport')) 'transport',
   ];
   if (kinds.length >= 3 && travellers > 0) {
-    return 'Complete Umrah package for ${_countWord(travellers)} travellers';
+    // Only call it an Umrah package when an Umrah visa was entered;
+    // a Dubai visit visa with hotel and ticket is not one.
+    final umrah = visa.any((g) => _visaName(g).toLowerCase().contains('umrah'));
+    return umrah
+        ? 'Complete Umrah package for ${_countWord(travellers)} travellers'
+        : 'Complete package for ${_countWord(travellers)} travellers';
   }
   if (kinds.length == 1 && kinds.single == 'visa' && travellers > 0) {
+    final name = _visaName(visa.first);
     return travellers == 1
-        ? 'Umrah visa for one traveller'
-        : 'Umrah visas for ${_countWord(travellers)} travellers';
+        ? '$name for one traveller'
+        : '${_pluralVisa(name)} for ${_countWord(travellers)} travellers';
   }
   if (has('hotel') && has('transport') && kinds.length == 2) {
     final hotel = groups.firstWhere(
@@ -586,6 +749,40 @@ String _longDate(String s) {
   return '${m.group(1)!.padLeft(2, '0')} $month ${m.group(3)}';
 }
 
+
+/// The visa as it was entered — "Dubai visa", "visit visa Dubai",
+/// "Umrah Visa" — never assumed. Owner, 22 Dec: a Dubai visa was
+/// narrated as "Umrah visas were issued" because the sentence was
+/// hardcoded. The entered heading wins, then the entered visa
+/// type, then the country; plain "Visa" when nothing was entered.
+String _visaName(_ServiceGroup g) {
+  final heading = g.heading.split(' — ').first.trim();
+  if (heading.toLowerCase() != 'visa' &&
+      heading.toLowerCase().contains('visa')) {
+    return heading;
+  }
+  final facts = _factMap(g);
+  final type = (facts['type'] ?? '').trim();
+  if (type.isNotEmpty) {
+    final named = type.toLowerCase().contains('visa') ? type : '$type visa';
+    return named[0].toUpperCase() + named.substring(1);
+  }
+  final country = (facts['country'] ?? '').trim();
+  if (country.isNotEmpty) return '$country visa';
+  return heading.isEmpty ? 'Visa' : heading;
+}
+
+String _pluralVisa(String name) {
+  final lower = name.toLowerCase();
+  if (lower.endsWith('visa')) {
+    return '${name.substring(0, name.length - 4)}visas';
+  }
+  // "visit visa Dubai" -> "visit visas Dubai".
+  final at = lower.indexOf(' visa ');
+  if (at >= 0) return '${name.substring(0, at + 5)}s${name.substring(at + 5)}';
+  return '${name}s';
+}
+
 String _groupSentence(_ServiceGroup g) {
   final heading = g.heading;
   final kind = heading.toLowerCase();
@@ -606,11 +803,19 @@ String _groupSentence(_ServiceGroup g) {
     final rate = g.calc.isEmpty
         ? ''
         : ' at ${g.calc.replaceAll('/person', ' per person')}';
+    final name = _visaName(g);
+    // The entered type is in the name now; do not say it twice.
+    final type = fact(['type']);
     final extra = [
-      if (fact(['type']).isNotEmpty) fact(['type']),
+      if (type.isNotEmpty &&
+          !name.toLowerCase().contains(type.toLowerCase()))
+        type,
       if (fact(['stay']).isNotEmpty) 'for ${fact(['stay'])}',
     ].join(' ');
-    return 'Umrah visas were issued for $who$names$rate'
+    final issued = n == 1
+        ? '$name was issued'
+        : '${_pluralVisa(name)} were issued';
+    return '$issued for $who$names$rate'
         '${extra.isEmpty ? '' : ', $extra'}.';
   }
   if (kind.contains('hotel')) {
@@ -683,6 +888,90 @@ String _groupSentence(_ServiceGroup g) {
   return parts.isEmpty ? '$head.' : '$head — ${parts.join(', ')}.';
 }
 
+
+/// The detail of an entry with every rupee figure taken out, for a
+/// statement printed in the currency the entry was recorded in: the
+/// SAR working stays ("SAR 310 x 2 = SAR 620"), the rupee equivalent
+/// and the rate it was converted at do not (owner, 22 Dec), nor what
+/// they leave behind: an "=", an empty bracket, "on account", a label
+/// with nothing after it. A part of the text that holds neither is not
+/// touched.
+String stripRupeeFigures(String details) => [
+      for (final line in details.split('\n')) ?_withoutRupees(line),
+    ].join('\n');
+
+/// One line of a detail, its own indent kept: that is how the compact
+/// lines know the facts of a service from the next service. Null when
+/// rupees were all it held.
+String? _withoutRupees(String line) {
+  final text = line.trimLeft();
+  final parts = [
+    for (final part in text.split(' · ')) ?_partWithoutRupees(part),
+  ];
+  return parts.isEmpty
+      ? null
+      : line.substring(0, line.length - text.length) + parts.join(' · ');
+}
+
+String? _partWithoutRupees(String part) {
+  if (_rateFact.hasMatch(part)) return null;
+  var s = part
+      .replaceAll(_rupeesPerUnit, '')
+      .replaceAll(_rupeesFirst, '')
+      .replaceAll(_rupees, '')
+      .replaceAllMapped(_amountAtRate, (m) => m[1]!)
+      .replaceAll(_rateAlone, '')
+      .replaceAllMapped(_invoiceRate, (m) => m[1]!);
+  if (s == part) return part;
+  s = s
+      .replaceAll(RegExp(r'\(\s*\)'), '')
+      .replaceAll(RegExp(r'\s*=(?=\s*(?:[).,;—]|$))'), '')
+      .replaceAll(RegExp(r'—\s*(?=—)|^[\s—/=]+|[\s—/=]+$'), '')
+      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+      .replaceAllMapped(RegExp(r' +([).,;])'), (m) => m[1]!)
+      .trim();
+  return s.isEmpty || RegExp(r'^[^:—]{1,40}:$').hasMatch(s) ? null : s;
+}
+
+const _figure = r'\d+(?:,\d+)*(?:\.\d+)?';
+const _rupeeFigure =
+    '\\b(?:[Pp][Kk][Rr]|[Rr][Ss]\\.?)\\s*$_figure(?:\\s?/-)?';
+
+/// After a rate the number has ended: "at 77 =" and "at 77, …" are
+/// rates; "at 10:30", "at 2 hotels" and "at 14%" are not.
+const _ends = r'(?!(?:[,.]?\d)*(?:\s*[A-Za-z:%]|[/-]))';
+
+/// "Rate of exchange: SAR 1 = PKR 77 (…)": a fact of its own.
+final _rateFact = RegExp(
+    r'^\s*(?:ROE|(?:rate of )?exchange(?: rate)?)\s*:',
+    caseSensitive: false);
+
+/// "at Rs 77 per SAR 1", "1 SAR = PKR 77".
+final _rupeesPerUnit = RegExp('(?:\\bat\\s+)?(?:'
+    '$_rupeeFigure\\s*(?:per|/)\\s*(?:1\\s*)?[A-Z]{3}\\b'
+    '(?:\\s*1(?![\\d,.]))?(?!\\s*\\d)'
+    '|\\b(?:1\\s*[A-Z]{3}|[A-Z]{3}\\s*1)\\s*=\\s*$_rupeeFigure)');
+
+/// "PKR 45,000 = SAR 584.42": the riyals stay.
+final _rupeesFirst = RegExp('$_rupeeFigure\\s*=\\s*(?=[A-Z]{3}\\s*\\d)');
+
+/// "PKR 47,740", "PKR 47,740 @ 77", "at Rs 77", "PKR 93,960 on account".
+final _rupees = RegExp('(?:\\bat\\s+|@\\s*)?$_rupeeFigure'
+    '(?:\\s*(?:@|\\bat\\b)\\s*(?:ROE\\s*)?$_figure$_ends)?'
+    '(?:\\s+on account\\b(?! of))?');
+
+/// "SAR 620 at 77", "SAR 400 at ROE 77.5", "SAR 100 received at 77".
+final _amountAtRate = RegExp(
+    '(\\b[A-Z]{3}\\s?$_figure(?:\\s+(?:received|paid|billed|booked))?)\\s+at\\s+'
+    '(?:(?:the\\s+)?(?:ROE|rate)(?:\\s+of)?\\s+)?$_figure$_ends');
+
+/// "at ROE 77", "ROE 77", "@ 77", wherever they stand.
+final _rateAlone =
+    RegExp('(?:\\bat\\s+)?\\bROE\\s*:?\\s*$_figure|@\\s*$_figure$_ends');
+
+/// "cleared at the invoice rate 75".
+final _invoiceRate = RegExp('(\\binvoice rate)\\s+$_figure');
+
 Future<Uint8List> buildPartyStatementPdfBytes({
   required Party party,
   required DateTime from,
@@ -697,10 +986,21 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   String printCurrency = 'PKR',
   double printRate = 0,
 }) async {
-  // Printed in another currency: every rupee figure is divided by the
-  // rate the operator gave. The ledger is untouched; this is a print.
+  // Printed in another currency at a rate the operator gave: every
+  // rupee figure is divided by it, so the paper closes as the books do.
+  // The ledger is untouched; this is a print, and the note under the
+  // heading says the rate.
   final converted = printCurrency != 'PKR' && printRate > 0;
-  final cur = converted ? printCurrency : 'Rs';
+  // Printed as recorded, with no rate (owner, 22 Dec): a SAR statement
+  // shows the actual SAR amount of every SAR entry, opening to closing,
+  // and no rupee figure anywhere. Only while that is the whole account:
+  // what such a paper leaves out would still be owed or paid.
+  final nativeFx = !converted &&
+      printCurrency != 'PKR' &&
+      fx != null &&
+      fx.currency == printCurrency &&
+      fx.whole;
+  final cur = converted || nativeFx ? printCurrency : 'Rs';
   if (converted) {
     num c(num v) => money2(v / printRate);
     opening = c(opening);
@@ -720,6 +1020,27 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           service: l.service,
           payRef: l.payRef,
         ),
+    ];
+    fx = null;
+  } else if (nativeFx) {
+    opening = fx.opening;
+    var bal = opening;
+    lines = [
+      for (final l in lines)
+        if (l.fx != null && !l.fxPosting)
+          StatementLine(
+            date: l.date,
+            voucherLabel: l.voucherLabel,
+            ref: l.ref,
+            details: stripRupeeFigures(l.details),
+            debit: l.fx! > 0 ? l.fx! : 0,
+            credit: l.fx! < 0 ? -l.fx! : 0,
+            balance: bal += l.fx!,
+            invoiceNo: l.invoiceNo,
+            passenger: l.passenger,
+            service: l.service,
+            payRef: l.payRef,
+          ),
     ];
     fx = null;
   }
@@ -759,10 +1080,11 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   pw.Widget goldRule() => pw.Container(height: 0.9, color: gold);
 
   pw.Widget summaryStrip(List<(String, String)> items) => pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           for (final (l, v) in items)
-            pw.Column(
+            pw.Expanded(
+              child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(l, style: labelStyle()),
@@ -776,6 +1098,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
               ],
+              ),
             ),
         ],
       );
@@ -793,21 +1116,23 @@ Future<Uint8List> buildPartyStatementPdfBytes({
       currency: cur,
       partyName: party.name,
     );
-    final sentences = body.isEmpty
-        ? const <String>[]
-        : body.split(RegExp(r'(?<=\.)\s+'));
-    pw.Widget cell(pw.Widget w, {double top = 0, double bottom = 0}) =>
+    final sentences = [
+      if (body.isNotEmpty)
+        for (final s in body.split(_sentenceEnd)) ..._rowsOf(s),
+    ];
+    pw.Widget cell(pw.Widget w,
+            {double top = 0, double bottom = 0, double right = 0}) =>
         pw.Padding(
-          padding: pw.EdgeInsets.only(top: top, bottom: bottom),
+          padding: pw.EdgeInsets.only(top: top, bottom: bottom, right: right),
           child: w,
         );
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 7.5),
       child: pw.Table(
         columnWidths: const {
-          0: pw.FixedColumnWidth(86),
+          0: pw.FixedColumnWidth(88),
           1: pw.FlexColumnWidth(),
-          2: pw.FixedColumnWidth(108),
+          2: pw.FixedColumnWidth(118),
         },
         children: [
           pw.TableRow(children: [
@@ -831,6 +1156,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ],
               ),
+              right: 10,
             ),
             cell(
               pw.Column(
@@ -858,6 +1184,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 ],
               ),
               bottom: 1.5,
+              right: 12,
             ),
             cell(
               pw.Column(
@@ -882,11 +1209,42 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                       textAlign: pw.TextAlign.right,
                       style: pw.TextStyle(fontSize: 7.8, color: _grey),
                     ),
+                  // Running balance with EVERY entry, right under its
+                  // amount (owner, 22 Dec). It used to sit beside the
+                  // second sentence, so one-sentence entries — most
+                  // payments — showed no balance at all, and the rest
+                  // looked overwritten by the narration.
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Balance',
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      fontSize: 6.8,
+                      color: gold,
+                      letterSpacing: 1.2,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(
+                    '$cur ${_rs(l.balance)}',
+                    textAlign: pw.TextAlign.right,
+                    style: pw.TextStyle(
+                      fontSize: 9.5,
+                      color: mfNavy,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  if (fx != null && l.fxBalance != null)
+                    pw.Text(
+                      '${fx.currency} ${_rs(l.fxBalance!)}',
+                      textAlign: pw.TextAlign.right,
+                      style: pw.TextStyle(fontSize: 7.8, color: _grey),
+                    ),
                 ],
               ),
             ),
           ]),
-          for (final (i, sentence) in sentences.skip(1).indexed)
+          for (final sentence in sentences.skip(1))
             pw.TableRow(children: [
               pw.SizedBox(),
               cell(
@@ -899,17 +1257,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
                 bottom: 1.5,
+                right: 12,
               ),
-              cell(
-                i == 0
-                    ? pw.Text(
-                        'Balance\n$cur ${_rs(l.balance)}'
-                        '${fx != null && l.fxBalance != null ? '\n${fx.currency} ${_rs(l.fxBalance!)}' : ''}',
-                        textAlign: pw.TextAlign.right,
-                        style: pw.TextStyle(fontSize: 7.8, color: _grey),
-                      )
-                    : pw.SizedBox(),
-              ),
+              pw.SizedBox(),
             ]),
         ],
       ),
@@ -1067,11 +1417,14 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ),
-        if (converted) ...[
+        if (converted || nativeFx) ...[
           pw.SizedBox(height: 6),
           pw.Text(
-            'All amounts are shown in $printCurrency, converted from '
-            'Pakistani rupees at Rs ${printRate == printRate.roundToDouble() ? printRate.toStringAsFixed(0) : printRate} per $printCurrency 1.',
+            nativeFx
+                ? 'All amounts are in $printCurrency, exactly as recorded '
+                    'on each entry.'
+                : 'All amounts are shown in $printCurrency, converted from '
+                    'Pakistani rupees at Rs ${printRate == printRate.roundToDouble() ? printRate.toStringAsFixed(0) : printRate} per $printCurrency 1.',
             style: pw.TextStyle(fontSize: 8, color: _grey),
           ),
         ],
@@ -1145,6 +1498,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ),
           ],
         ),
+        if (!nativeFx) ...[
         pw.SizedBox(height: 12),
         // Aging strip (receivables view of the closing balance).
         pw.Text(
@@ -1199,6 +1553,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               ),
           ],
         ),
+        ],
         pw.SizedBox(height: 10),
         // Terms + signature.
         pw.Row(

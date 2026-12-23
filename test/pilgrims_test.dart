@@ -209,6 +209,37 @@ void main() {
           ['Ali Raza', 'Sara Raza', 'Omar Raza']);
     });
 
+    // Audit 29, BOOKINGS-E10: a name picked from the Traveller Register
+    // stood on the list with its passport and nationality in the name.
+    test('a register line comes back in its parts', () {
+      final p = pilgrimFromLine('Test Traveller One · Passport ZZ1000001 · '
+          'Male · 1990-04-18 · Pakistani · Passport expiry 2031-04-18');
+      expect(p.name, 'Test Traveller One');
+      expect(p.passportNumber, 'ZZ1000001');
+      expect(p.passportExpiry, '2031-04-18');
+      expect(p.gender, 'Male');
+      expect(pilgrimFromLine('Test Traveller One').passportNumber, isEmpty);
+    });
+
+    test('the same person comes over once, with the passport', () {
+      final people = pilgrimsFromTravellersText([
+        'Test Traveller One\nTest Traveller Two',
+        'Test Traveller One · Passport ZZ1000001 · Male',
+      ]);
+      expect([for (final p in people) p.name],
+          ['Test Traveller One', 'Test Traveller Two']);
+      expect(people.first.passportNumber, 'ZZ1000001');
+    });
+
+    test('two people of one name with two passports stay two', () {
+      const line = 'Test Traveller One · Passport ';
+      final people = pilgrimsFromTravellersText(
+          ['${line}ZZ1000001\n${line}ZZ1000002\n${line}ZZ1000001']);
+      expect([for (final p in people) p.passportNumber],
+          ['ZZ1000001', 'ZZ1000002']);
+      expect(mergePilgrims(people, people), hasLength(2));
+    });
+
   });
 
   for (final dark in [false, true]) {

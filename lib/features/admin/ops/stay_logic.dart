@@ -470,6 +470,10 @@ StayFlags stayFlags(StayView s,
 /// The four lists of the Hotel board.
 enum StayTab { arrivals, inHouse, departures, all }
 
+/// The heading of the guests who left on an earlier day and stay on the
+/// board with their tag.
+const kReturnedGroup = 'Checked out — returned';
+
 /// A titled group of stays inside a list.
 @immutable
 class StayGroup {
@@ -479,6 +483,20 @@ class StayGroup {
 }
 
 bool _closed(StayView s) => s.step.isClosed;
+
+/// A stay that checked in and has gone back: checked out, or left
+/// early. Its card stays on the board with its tag (owner, 22 Dec) —
+/// a status update must never make the stay disappear.
+bool _returned(StayView s) =>
+    s.step == StayStep.checkedOut || s.step == StayStep.leftEarly;
+
+/// The day a returned stay actually left.
+OpsDay _leftDay(StayView s) => s.ops.leftOn ?? s.checkOut ?? s.checkIn;
+
+int _byLeftDay(StayView a, StayView b) {
+  final r = _leftDay(b).compareTo(_leftDay(a)); // most recent first
+  return r != 0 ? r : _byPlace(a, b);
+}
 
 bool _touches(StayView s, OpsDay d) {
   final out = s.checkOut;
@@ -637,19 +655,33 @@ List<StayGroup> stayGroups(List<StayView> stays, StayTab tab,
               (s.step.notMarked || s.step == StayStep.checkedIn)),
               _byLeaving));
       add('Checked out',
-          sorted(stays.where((s) =>
-              s.checkOut == day &&
-              (s.step == StayStep.checkedOut || s.step == StayStep.leftEarly)),
+          sorted(
+              stays.where((s) => _returned(s) && _leftDay(s) == day),
               _byPlace));
+      // Returned on an earlier day: still on the board as cards with
+      // their Checked out / Left early tag, never gone (owner, 22 Dec).
+      if (day <= todayPk) {
+        add(kReturnedGroup,
+            sorted(
+                stays.where((s) => _returned(s) && _leftDay(s) < day),
+                _byLeftDay));
+      }
     case StayTab.all:
       final notMarked = <StayView>[];
       final arriving = <StayView>[];
       final inHouse = <StayView>[];
       final leaving = <StayView>[];
       final closed = <StayView>[];
+      final returned = <StayView>[];
       for (final s in stays) {
         final flaggedToday = isToday &&
             (_notMarkedArrival(s, todayPk) || _notMarkedDeparture(s, todayPk));
+        // A returned stay stays in All with its tag even after its
+        // check-out day has passed (owner, 22 Dec).
+        if (day <= todayPk && _returned(s) && _leftDay(s) < day) {
+          returned.add(s);
+          continue;
+        }
         if (!flaggedToday && !_touches(s, day)) continue;
         final out = s.checkOut;
         if (flaggedToday) {
@@ -675,17 +707,20 @@ List<StayGroup> stayGroups(List<StayView> stays, StayTab tab,
       add('Arriving', sorted(arriving, _byArriving));
       add('In house', sorted(inHouse, _byPlace));
       add('Leaving', sorted(leaving, _byPlace));
+      add(kReturnedGroup, sorted(returned, _byLeftDay));
       add('Closed', sorted(closed, _byPlace));
   }
   return groups;
 }
 
-/// How many stays each list holds, all groups included.
+/// The day's work in each list. Guests returned on an earlier day stand
+/// under their own heading, which carries its own number.
 Map<StayTab, int> stayTabCounts(List<StayView> stays,
         {required OpsDay day, required OpsDay todayPk}) =>
     {
       for (final tab in StayTab.values)
         tab: stayGroups(stays, tab, day: day, todayPk: todayPk)
+            .where((g) => g.title != kReturnedGroup)
             .fold<int>(0, (n, g) => n + g.stays.length),
     };
 
@@ -725,7 +760,7 @@ List<OpsFigure> stayFigures(List<StayView> stays,
 
   final all = [
     for (final g in stayGroups(stays, StayTab.all, day: day, todayPk: todayPk))
-      ...g.stays,
+      if (g.title != kReturnedGroup) ...g.stays,
   ];
   var a = 0, b = 0, c = 0;
   for (final s in all) {

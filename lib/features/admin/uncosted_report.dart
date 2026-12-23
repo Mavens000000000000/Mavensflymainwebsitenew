@@ -140,7 +140,11 @@ class UncostedReportDialog extends ConsumerWidget {
               rows == null
                   ? 'Loading…'
                   : rows.isEmpty
-                      ? 'Every service on every invoice has a vendor cost.'
+                      ? invoices!.length >= ref.watch(invoicesWindowProvider)
+                          ? 'No missing cost in the newest '
+                              '${invoices.length} invoices and receipts. '
+                              'Older ones were not looked at.'
+                          : 'Every service on every invoice has a vendor cost.'
                       : '${rows.length} invoice${rows.length == 1 ? '' : 's'}, '
                           '${moneyPkr(total)} of sales with no cost '
                           'against them. Profit on these is not known.',

@@ -117,6 +117,15 @@ class StatCard extends StatelessWidget {
         maxLines: textLines,
         overflow: TextOverflow.ellipsis,
         style: multi ? multiLabelStyle : labelStyle);
+    // One long word has no space to break at: on two lines it read
+    // "OUTSTANDIN" over a lone "G" at 360 px. It keeps to one line and
+    // is made smaller where the tile is too narrow for it.
+    final labelInBox = label.trim().contains(' ')
+        ? labelText
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topLeft,
+            child: labelText);
     // The boxes of fixed height stop growing at one and a half times
     // the text size; so does the text inside them, or its second line
     // would paint over the figure below.
@@ -143,7 +152,7 @@ class StatCard extends StatelessWidget {
         child: multi
             ? SizedBox(
                 height: grown(10.5 * 1.3 * textLines),
-                child: clamped(labelText))
+                child: clamped(labelInBox))
             : labelText,
       ),
     ]);
@@ -483,6 +492,10 @@ class SectionToolbar extends StatelessWidget {
         Row(children: [
           Flexible(
               child: Text(title,
+                  // Two lines on a phone: with ellipsis alone the
+                  // engine keeps ONE line, and "Visa Travel & Return
+                  // Tracking" ended in dots at 390.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   // h2 is 32px — a hero size, and it sat at the top of
                   // every section in the console pushing the first row
@@ -991,7 +1004,12 @@ class AdminPanel extends StatelessWidget {
         // the table card. `rest` is the public site's shadow.
         boxShadow: AppShadows.e1,
       ),
-      child: child,
+      // The panel's own Material: a ListTile or an InkWell inside the
+      // panel paints its hover and pressed ink on the nearest Material,
+      // and without this that was the page under the panel's white, so
+      // a row looked dead under the pointer on every screen that lists
+      // rows in a panel (console polish audit, 22 Dec 2026).
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
@@ -1004,11 +1022,20 @@ class AdminPanel extends StatelessWidget {
 /// icon, non-destructive = accent FilledButton + help icon.
 /// Cancel stays a TextButton; the two actions are the only
 /// primaries in the region. API and return value unchanged.
+///
+/// [maxWidth] keeps a [message] of several sentences from making the
+/// dialog as wide as the screen. [cancelLabel] is the first button: where
+/// the question is asked by a Cancel button, "Cancel" would be two things.
+/// [note] is one sentence in bold under the message: what stays behind
+/// after a deletion, which must not be read over.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
+    String? note,
     String confirmLabel = 'Delete',
-    bool destructive = true}) async {
+    String cancelLabel = 'Cancel',
+    bool destructive = true,
+    double maxWidth = double.infinity}) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -1031,11 +1058,30 @@ Future<bool> confirmDialog(BuildContext context,
         const SizedBox(width: AppSpace.sm),
         Expanded(child: Text(title)),
       ]),
-      content: Text(message, style: AppType.body()),
+      // A long question scrolls; it used to be cut without a sign.
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message, style: AppType.body()),
+              if (note != null) ...[
+                const SizedBox(height: 8),
+                Text(note,
+                    key: const ValueKey('confirm-note'),
+                    style: AppType.body()
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ],
+          ),
+        ),
+      ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+            child: Text(cancelLabel)),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
@@ -1054,9 +1100,112 @@ Future<bool> confirmDialog(BuildContext context,
   return ok ?? false;
 }
 
+/// A refusal that says what to do next, in a window that stays until it
+/// has been read: it may give amounts to type somewhere else.
+Future<void> showRefusal(BuildContext context,
+        {required String title, required String message}) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('refusal'),
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(child: Text(message)),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+
+/// What a denial by the database means to the person.
+const deniedWords = 'Your account does not have permission for this action. '
+    'Ask an admin to grant it under User Management.';
+
+/// What went wrong, as the operator reads it: a denial by the database as
+/// what to do about it, a refusal in its own words without Dart's "Bad
+/// state: " before it, a lost connection in plain words, and anything else
+/// as it came. The database's own text ("[cloud_firestore/…]") never
+/// reaches a window.
+String failureText(Object e, {String? denied}) {
+  final raw = e.toString();
+  if (raw.contains('permission-denied')) return denied ?? deniedWords;
+  if (e is StateError) return e.message;
+  if (e is TimeoutException ||
+      raw.contains('unavailable') ||
+      raw.contains('deadline-exceeded') ||
+      raw.contains('SocketException') ||
+      raw.contains('Failed host lookup')) {
+    return 'The connection failed. Check the connection, then look whether '
+        'the change went through before trying again.';
+  }
+  return raw;
+}
+
+/// How long a failure stays on the screen: a refusal says what to do next,
+/// and it takes time to read.
+Duration failureTime(Object e) => Duration(seconds: e is StateError ? 10 : 4);
+
+/// The red bar at the bottom of the page, with letters that read on it
+/// by day and at night ([ConsolePalette.onAlert]).
+SnackBar failureBar(String message, {Duration? duration}) => SnackBar(
+      backgroundColor: cc.error,
+      duration: duration ?? const Duration(seconds: 10),
+      content: Text(message, style: TextStyle(color: cc.onAlert)),
+    );
+
+/// The green bar, the same way.
+SnackBar successBar(String message, {Duration? duration}) => SnackBar(
+      backgroundColor: cc.success,
+      duration: duration ?? const Duration(seconds: 4),
+      content: Text(message, style: TextStyle(color: cc.onAlert)),
+    );
+
+/// True inside a window (a dialog or any other route that pops up over
+/// the page): a bar at the bottom of the page would lie behind it.
+bool inWindow(BuildContext context) => ModalRoute.of(context) is PopupRoute;
+
+/// Says why something was not done, where the person is looking. Inside a
+/// window the words come in a small window on top, with one OK button:
+/// the bar at the bottom of the page lay behind the open window, unseen
+/// on a phone and dimmed on a laptop. On a page they are the red bar, as
+/// before. [context] may be gone by now (a window that closed mid-write):
+/// then the bar, through [messenger].
+Future<void> showFailure(BuildContext? context, String message,
+    {ScaffoldMessengerState? messenger, Duration? duration}) async {
+  if (context != null && context.mounted && inWindow(context)) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('refusal'),
+        title: const Text('Not done'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(child: Text(message)),
+        ),
+        actions: [
+          FilledButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+  final m = messenger ??
+      (context != null && context.mounted
+          ? ScaffoldMessenger.maybeOf(context)
+          : null);
+  m?.showSnackBar(failureBar(message, duration: duration));
+}
+
 /// Runs a write with honest feedback: success is quiet, a permission
 /// denial names the missing right in plain words, and any other
-/// failure surfaces instead of dying as an unhandled async exception.
+/// failure surfaces instead of dying as an unhandled async exception,
+/// where the person is looking ([showFailure]).
 /// Returns whether the write went through, so callers can skip their
 /// optimistic follow-ups when it did not.
 Future<bool> runGuarded(
@@ -1077,17 +1226,15 @@ Future<bool> runGuarded(
     }
     return true;
   } catch (e) {
-    final m = to();
-    if (m != null) {
-      final isDenied = e.toString().contains('permission-denied');
-      m.showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        content: Text(isDenied
-            ? (denied ??
-                'Your account does not have permission for this action. '
-                'Ask an admin to grant it under User Management.')
-            : 'Failed: $e'),
-      ));
+    final words = failureText(e, denied: denied);
+    if (context.mounted && inWindow(context)) {
+      await showFailure(context, words);
+    } else {
+      // On a page the bar keeps its words. A denial is said as it is, as
+      // it always was: its sentence already says what did not happen.
+      final denial = '$e'.contains('permission-denied');
+      to()?.showSnackBar(failureBar(denial ? words : 'Failed: $words',
+          duration: failureTime(e)));
     }
     return false;
   }
@@ -1118,29 +1265,53 @@ class InfoHint extends StatelessWidget {
 
 /// Label/value pair used in detail dialogs.
 class DetailRow extends StatelessWidget {
-  const DetailRow(this.label, this.value, {super.key});
+  const DetailRow(this.label, this.value, {super.key, this.valueStyle});
 
   final String label;
   final String value;
 
+  /// Laid over the value's own style (an amber "None yet").
+  final TextStyle? valueStyle;
+
   @override
   Widget build(BuildContext context) {
     if (value.trim().isEmpty) return const SizedBox.shrink();
+    // The label column takes 150 px on a laptop and in the desktop
+    // quick-view panel. On a phone (the window under
+    // AdminBreakpoints.compact, 420) that left a dialog's value 110 px
+    // and broke an invoice number in two, so the label narrows to 96;
+    // on the smallest phones (under 300) it sits above the value. The
+    // WINDOW is read, not the box: a LayoutBuilder here would have no
+    // intrinsic size, and this row lives inside IntrinsicWidth dialogs.
+    final window = MediaQuery.sizeOf(context).width;
+    final labelStyle =
+        AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 11.5);
+    final valueStyle = AppType.bodySmall()
+        .copyWith(color: cc.textPrimary)
+        .merge(this.valueStyle);
+    if (window < 300) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: labelStyle),
+            SelectableText(value, style: valueStyle),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 150,
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11.5)),
+            width: window < 420 ? 96 : 150,
+            child: Text(label, style: labelStyle),
           ),
-          Expanded(
-              child: SelectableText(value,
-                  style: AppType.bodySmall()
-                      .copyWith(color: cc.textPrimary))),
+          Expanded(child: SelectableText(value, style: valueStyle)),
         ],
       ),
     );

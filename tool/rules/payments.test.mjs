@@ -196,6 +196,58 @@ check('the badge reads Reconciled, with who and when', r.body.status.badges.reco
 await db.doc(`invoices/${INV}`).set({ paidPkr: 250000 }, { merge: true });
 r = await call(ACC, `/admin/transaction-status?invoice=${INV}`);
 check('an invoice figure the ledger does not hold is reported', r.body.status.problems.some((p) => /ledger has/.test(p)));
+
+console.log('\n4. Money applied with Excess Amount is money the ledger has');
+{
+  // The audit's invoice: Rs 100,000 received on it, and Rs 150,000 of the
+  // agent's money on account applied to it.
+  const GILL = 'MF-INV-261219-0001';
+  await db.doc('parties/AG1').set({ name: 'Gill Travel', type: 'agent', nameKey: 'gill travel' });
+  await db.doc('quotations/MF-QT-7').set({ customer: 'Gill Travel', preparedBy: 'Sana Khalid', status: 'approved' });
+  await db.doc(`invoices/${GILL}`).set({ number: GILL, kind: 'invoice', partyType: 'b2b', agentId: 'AG1',
+    customerName: 'Gill Travel', totalPkr: 300000, paidPkr: 250000, status: 'partial', createdBy: SALES,
+    quotationNumber: 'MF-QT-7' });
+  await db.doc('finTxns/g1').set({ voucher: 'sale', invoiceId: GILL, refNo: GILL, partyId: 'AG1', amountPkr: 300000 });
+  await db.doc('finTxns/g2').set({ voucher: 'receipt', invoiceId: GILL, refNo: 'MF-RCP-261219-0001-P100000',
+    partyId: 'AG1', amountPkr: 100000 });
+  await db.doc('finTxns/g3').set({ voucher: 'bill', invoiceId: GILL, refNo: `${GILL}-COST-1`, amountPkr: 200000, partyId: 'V1' });
+  const onAccount = db.doc('finTxns/onacc1');
+  await onAccount.set({ voucher: 'receipt', refNo: 'MF-VCH-261220-000077', partyId: 'AG1', amountPkr: 150000,
+    invoiceAllocations: [{ invoiceNumber: GILL, amountPkr: 150000 }] });
+  const paid = (paidPkr) => db.doc(`invoices/${GILL}`).set({ paidPkr }, { merge: true });
+  const problems = async (as = ACC) =>
+    (await call(as, `/admin/transaction-status?invoice=${GILL}`)).body.status.problems;
+  const quoted = async () => (await call(ACC, '/admin/quotation-detail?number=MF-QT-7')).body.invoices[0].status.problems;
+  const nothing = (p) => Array.isArray(p) && p.length === 0;
+
+  check('the panel has nothing to put right', nothing(await problems()), JSON.stringify(await problems()));
+  check('nor has the quotation it came from', nothing(await quoted()), JSON.stringify(await quoted()));
+  r = await call(ACC, '/admin/transaction-reconcile', { invoice: GILL, action: 'reconcile' });
+  check('and Accounts reconciles it', r.status === 200, JSON.stringify(r.body));
+  await onAccount.set({ voided: true }, { merge: true });
+  check('money of a voucher voided since still counts: it is on the invoice until it is taken off',
+    nothing(await problems()));
+  await onAccount.set({ voided: false }, { merge: true });
+
+  await paid(270000);
+  const more = ['The invoice says Rs 270,000 received; the ledger has Rs 250,000.'];
+  check('what neither the receipts nor the applied money bring is reported, in both places',
+    JSON.stringify(await problems()) === JSON.stringify(more) && JSON.stringify(await quoted()) === JSON.stringify(more),
+    JSON.stringify([await problems(), await quoted()]));
+  r = await call(ACC, '/admin/transaction-reconcile', { invoice: GILL, action: 'reconcile' });
+  check('and it cannot be reconciled', r.status === 400 && r.body.error === `Cannot reconcile yet. ${more[0]}`, JSON.stringify(r.body));
+
+  await paid(100000);
+  check('an invoice whose Paid was typed down by hand, before there was Take off, has nothing to put right',
+    nothing(await problems()), JSON.stringify(await problems()));
+  await db.doc('finTxns/g2').set({ amountPkr: 100000.1 }, { merge: true });
+  await onAccount.set({ amountPkr: 150000.2, invoiceAllocations: [{ invoiceNumber: GILL, amountPkr: 150000.2 }] }, { merge: true });
+  await db.doc('finTxns/g4').set({ voucher: 'receipt', invoiceId: GILL, refNo: 'MF-RCP-261219-0001-P250000.6',
+    partyId: 'AG1', amountPkr: 0.3 });
+  await paid(250000.6);
+  check('paisa add up to the paisa', nothing(await problems()), JSON.stringify(await problems()));
+  check('a selling desk is told of none of it', (await problems(SALES)) === undefined);
+}
 {
   const bells = (await db.collection('notifications').get()).docs.map((d) => d.data())
     .filter((n) => n.event !== 'payment.submitted');
