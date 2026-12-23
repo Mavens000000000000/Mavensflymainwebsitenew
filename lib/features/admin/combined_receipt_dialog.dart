@@ -1,11 +1,13 @@
-/// One payment received for several invoices of the same agent or
-/// customer: choose the account, tick its outstanding invoices, write
-/// the one amount, and it is shared oldest invoice first (each share
-/// can be changed). One receipt number covers the whole payment.
+/// One payment received from an agent or a customer: choose the account,
+/// tick the invoices it is for, write the one amount, and it is shared
+/// oldest invoice first (each share can be changed). What is not shared
+/// stays on the account, an advance: all of it when the account has no
+/// unpaid invoice or the money is not for them. One receipt number covers
+/// the whole payment.
 ///
-/// The shares are posted one after another. When that stops half-way, the
+/// The parts are posted one after another. When that stops half-way, the
 /// window keeps the payment exactly as it was asked and Post payment sends
-/// it again: the repository knows the shares it has already. Shared out
+/// it again: the repository knows the parts it has already. Shared out
 /// afresh over the invoices that still owe, its money would be posted twice.
 library;
 
@@ -22,7 +24,6 @@ import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/safeguards_api.dart' show monthKey, monthName;
-import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 import 'excess_allocation_dialog.dart' show booksFetchProvider;
 import 'widgets/admin_responsive.dart';
@@ -57,11 +58,17 @@ List<num> shareOldestFirst(num amountPkr, List<num> dues) {
   ];
 }
 
-/// The combined receipt as one printable document: a line per invoice.
-InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> shares) {
-  final first = shares.first;
+/// The whole payment as one printable document: a line per invoice, and one
+/// for what stays on the account. A payment that is all on account is its own
+/// receipt already.
+///
+/// It carries the payment's number [group], or that of its part on account
+/// when another desk's payment of the same second holds the first.
+InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
+  if (parts.length == 1 && parts.single.onAccount) return parts.single;
+  final first = parts.first;
   return InvoiceDoc(
-    number: group,
+    number: parts.where((r) => r.onAccount).firstOrNull?.number ?? group,
     kind: 'receipt',
     partyType: first.partyType,
     customerName: first.customerName,
@@ -71,20 +78,54 @@ InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> shares) {
     dept: first.dept,
     serviceCategory: first.serviceCategory,
     items: [
-      for (final r in shares)
+      for (final r in parts)
         InvoiceItem(
-            title: 'Payment against ${r.relatedNumber ?? ''}',
+            title: r.onAccount
+                ? kOnAccountLine
+                : r.moneyOnAccount
+                    ? 'Payment on account'
+                    : 'Payment against ${r.relatedNumber ?? ''}',
             unitPkr: r.paidPkr),
     ],
-    paidPkr: shares.fold(0, (a, r) => a + r.paidPkr),
+    paidPkr: parts.fold(0, (a, r) => a + r.paidPkr),
     status: 'paid',
     notes: first.notes.replaceFirst('Combined receipt $group · ', ''),
     createdBy: first.createdBy,
+    createdAt: first.createdAt,
     paidAt: first.paidAt,
     paymentMethod: first.paymentMethod,
-    relatedNumber: [for (final r in shares) r.relatedNumber ?? ''].join(', '),
+    relatedNumber: [
+      for (final r in parts)
+        if (!r.moneyOnAccount) r.relatedNumber ?? '',
+    ].join(', '),
     payerName: first.payerName,
   );
+}
+
+/// What is printed and sent for [receipt] from a list. The part of a payment
+/// that stays on the account has the payment's own number, the one on the
+/// paper that was given for all of it: that paper is made again, with a line
+/// for each invoice, so that one number has one paper. Every other receipt is
+/// its own paper.
+///
+/// [all] is what the list has, [voided] the numbers whose entry was voided.
+InvoiceDoc receiptPaper(InvoiceDoc receipt, Iterable<InvoiceDoc> all,
+    {Set<String> voided = const {}}) {
+  if (!receipt.onAccount || receipt.status == 'cancelled') return receipt;
+  final beside = [
+    for (final d in all)
+      if (d.kind == 'receipt' &&
+          !d.onAccount &&
+          d.receiptGroup == receipt.receiptGroup &&
+          d.receiptGroup.isNotEmpty &&
+          d.createdBy == receipt.createdBy &&
+          d.status != 'cancelled' &&
+          !voided.contains(d.number))
+        d,
+  ]..sort((a, b) => a.againstText.compareTo(b.againstText));
+  return beside.isEmpty
+      ? receipt
+      : combinedReceiptDoc(receipt.receiptGroup, [...beside, receipt]);
 }
 
 const _months = [
@@ -102,10 +143,20 @@ String _list(List<String> parts) => parts.length < 2
 
 String _capital(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+String _lower(String s) =>
+    s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';
 
-/// The reason a posting gives, without the steps it adds for a payment on
-/// one invoice ("close this window … record the payment once more"): this
-/// window says its own, and those would have the money posted twice.
+/// What the part of a payment that is on no invoice is called here.
+const _onAccount = 'On account (advance)';
+
+/// Said of an account with nothing to share a payment over. Its SAR or USD
+/// invoices are unpaid all the same.
+String _noInvoice(_Account a) =>
+    a.foreign.isEmpty ? 'No unpaid invoice' : 'No unpaid invoice in rupees';
+
+/// The reason a posting gives, without the steps it adds for a payment that
+/// is recorded alone ("close this window … record the payment once more"):
+/// this window says its own, and those would have the money posted twice.
 ///
 /// A posting that stopped half-way says "… is not posted yet: [why]. Press
 /// Post payment again …"; the why is taken out of it. Anything else is the
@@ -120,6 +171,8 @@ String combinedReasonText(Object e) {
   for (final tail in [
     ' Close this window, open the invoice again and record the payment '
         'once more.',
+    ' Close this window, open it again and record the payment once more.',
+    ' Close this window, open it again and choose the account.',
     ' Nothing was posted.',
   ]) {
     if (words.endsWith(tail)) {
@@ -130,14 +183,16 @@ String combinedReasonText(Object e) {
 }
 
 /// The words of a refusal that posted nothing, for the foot of the window:
-/// the repository's own sentence, with the way out of this window (Share
-/// again, then Post payment) in place of the one that closed it, and
-/// "Nothing was posted" said once.
+/// the repository's own sentence, and "Nothing was posted" said once. Where
+/// Paid on an invoice has moved ([paidMovedText]), the way out of this window
+/// (Share again, then Post payment) stands in place of the one that closed
+/// it; money that is in the books already under this payment's number does
+/// leave no other way than to close it.
 String combinedRefusalWords(Object e) {
   var words = failureText(e);
   const oldWay = ' Close this window, open it again and post only what '
       'is not posted yet.';
-  if (words.endsWith(oldWay)) {
+  if (words.startsWith('Paid on ') && words.endsWith(oldWay)) {
     words = '${words.substring(0, words.length - oldWay.length)} Press '
         'Share again, then Post payment.';
   }
@@ -146,19 +201,21 @@ String combinedRefusalWords(Object e) {
       : 'Nothing was posted. $words';
 }
 
-/// What the window says when some shares are in the ledger and one stopped:
-/// `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted: [reason].
-/// Press Post payment again to post only what is not posted yet.`
+/// What the window says when some shares are in the ledger and one part
+/// stopped: `Rs 50,000 is posted on MF-INV-…0001. Rs 60,000 is not posted:
+/// [reason]. Press Post payment again to post only what is not posted yet.`
+/// [onAccountPkr] is the part on no invoice, which is posted last.
 String stoppedHalfWayText(
     {required List<InvoiceDoc> posted,
     required List<({InvoiceDoc invoice, num amountPkr})> shares,
+    num onAccountPkr = 0,
     required String reason}) {
   final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
-  final total = shares.fold<num>(0, (s, x) => s + x.amountPkr);
+  final total = shares.fold<num>(onAccountPkr, (s, x) => s + x.amountPkr);
   return '${rs(done)} is posted on '
       '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')}. '
-      '${rs(money2(total - done))} is not posted: $reason. Press Post '
-      'payment again to post only what is not posted yet.';
+      '${partOnAccount(money2(total - done), onAccountPkr)} is not posted: '
+      '$reason. Press Post payment again to post only what is not posted yet.';
 }
 
 /// What the window says when the second press could not post the rest
@@ -168,26 +225,34 @@ String stoppedHalfWayText(
 String nothingThisTimeText(
     {required List<InvoiceDoc> posted,
     required List<({InvoiceDoc invoice, num amountPkr})> shares,
+    num onAccountPkr = 0,
     required String reason}) {
   final done = posted.fold<num>(0, (s, r) => s + r.paidPkr);
   final numbers = {for (final r in posted) r.relatedNumber};
-  final left = [
+  final shared = [
     for (final s in shares)
       if (!numbers.contains(s.invoice.number)) s,
   ];
-  final leftPkr = money2(left.fold<num>(0, (a, s) => a + s.amountPkr));
+  final left = [
+    for (final s in shared) '${rs(s.amountPkr)} for ${s.invoice.number}',
+    if (onAccountPkr > 0) '${rs(onAccountPkr)} on account',
+  ];
+  final leftPkr =
+      money2(shared.fold<num>(onAccountPkr, (a, s) => a + s.amountPkr));
   return 'Nothing was posted this time. ${rs(done)} stays posted on '
       '${[for (final r in posted) r.relatedNumber ?? ''].join(', ')}. '
-      '${_list([for (final s in left) '${rs(s.amountPkr)} for ${s.invoice.number}'])} '
-      '${left.length == 1 ? 'was' : 'were'} not posted: $reason. Record only '
-      'that ${rs(leftPkr)} later.';
+      '${_list(left)} ${left.length == 1 ? 'was' : 'were'} not posted: '
+      '$reason. Record only that ${rs(leftPkr)} later.';
 }
 
-/// One payment as it was asked for.
+/// One payment as it was asked for: who paid, its shares, and what of it is
+/// on no invoice.
 typedef _Payment = ({
   String group,
+  Party from,
   num amountPkr,
   List<({InvoiceDoc invoice, num amountPkr})> shares,
+  num onAccountPkr,
   FinAccount account,
   String method,
   DateTime paidAt,
@@ -197,6 +262,108 @@ typedef _Payment = ({
   String currency,
   double fxRate,
 });
+
+/// An account of the list: an agent or customer of the master, or the
+/// account of an invoice that is in none (its [party] then has no id, or that
+/// of an account that is switched off).
+typedef _Account = ({
+  /// The name of its row.
+  String key,
+  Party party,
+
+  /// What its invoices go by ([receiptAccountKey]).
+  Set<String> keys,
+
+  /// Its unpaid rupee invoices, oldest first, and those in SAR or USD.
+  List<InvoiceDoc> invoices,
+  List<InvoiceDoc> foreign,
+});
+
+/// The accounts of one kind, and which of them an invoice is on.
+class _Masters {
+  _Masters(Iterable<Party> parties, this.type)
+      : accounts = [
+          for (final p in parties)
+            if (p.enabled && p.type == (type == 'b2b' ? 'agent' : 'customer'))
+              p,
+        ] {
+    for (final p in [...accounts]..sort((a, b) => a.id.compareTo(b.id))) {
+      _byId[p.id] = p;
+      if (p.phoneKey.isNotEmpty) _byPhone.putIfAbsent(p.phoneKey, () => p);
+      _byName.putIfAbsent(p.nameKey, () => p);
+    }
+  }
+
+  /// b2b or b2c.
+  final String type;
+  final List<Party> accounts;
+  final _byId = <String, Party>{};
+  final _byPhone = <String, Party>{};
+  final _byName = <String, Party>{};
+
+  /// The account a payment on [d] is posted to: its saved agent, else by
+  /// phone, else by name, as the books look for it. Two customers of one
+  /// name are two accounts, and what stays on account must be on the one its
+  /// shares are on.
+  Party? of(InvoiceDoc d) => d.agentId.isNotEmpty
+      ? _byId[d.agentId]
+      : _byPhone[Party.normalisePhone(d.phone)] ??
+          _byName[Party.normaliseName(d.customerName)];
+
+  /// Every account, with its unpaid invoices among [all]; then the account of
+  /// any invoice that is in no master. An agent is never listed under B2C.
+  List<_Account> withInvoices(Iterable<InvoiceDoc> all) {
+    final byAccount = <String, List<InvoiceDoc>>{};
+    for (final d in all) {
+      if (d.kind != 'invoice' ||
+          d.status == 'cancelled' ||
+          d.balancePkr <= 0 ||
+          d.partyType != type) {
+        continue;
+      }
+      final p = of(d);
+      (byAccount[p == null ? receiptAccountKey(d) : 'p:${p.id}'] ??= []).add(d);
+    }
+    _Account row(Party party, List<InvoiceDoc> its) {
+      its.sort((a, b) => (a.createdAt ?? DateTime(2000))
+          .compareTo(b.createdAt ?? DateTime(2000)));
+      // A SAR or USD invoice is paid in its own currency, with Receive
+      // payment (SAR) on the invoice: the receivable is cleared at the
+      // invoice's rate and the exchange gain or loss is posted. Rupees
+      // shared out here could never clear it (audit INV-2).
+      final open = [
+        for (final d in its)
+          if (!d.isForeign) d,
+      ];
+      final names = [for (final d in open) receiptAccountKey(d)];
+      return (
+        key: names.where((k) => k.startsWith('a:')).firstOrNull ??
+            names.firstOrNull ??
+            (party.id.isEmpty ? receiptAccountKey(its.first) : 'p:${party.id}'),
+        party: party,
+        keys: {for (final d in its) receiptAccountKey(d)},
+        invoices: open,
+        foreign: [
+          for (final d in its)
+            if (d.isForeign) d,
+        ],
+      );
+    }
+
+    return [
+      for (final p in accounts) row(p, byAccount.remove('p:${p.id}') ?? []),
+      for (final its in byAccount.values) row(partyOfInvoice(its.first), its),
+    ];
+  }
+}
+
+/// Who an invoice says it is for, as an account.
+Party partyOfInvoice(InvoiceDoc d) => Party(
+    id: d.agentId,
+    name: d.customerName,
+    type: d.isB2b ? 'agent' : 'customer',
+    phone: d.phone,
+    email: d.email);
 
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
   const CombinedReceiptDialog({super.key, this.startWith});
@@ -210,7 +377,11 @@ class CombinedReceiptDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<CombinedReceiptDialog> {
   String _type = 'b2b';
-  String _account = '';
+
+  /// The account that was chosen, as its row last said it; null while the
+  /// list is open. It stays chosen when the last of its open invoices is paid
+  /// by somebody else meanwhile, and its row changes or is gone.
+  _Account? _chosen;
   String _q = '';
   final _picked = <String>{};
   final _share = <String, TextEditingController>{};
@@ -238,9 +409,15 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   _Payment? _halfPosted;
   List<InvoiceDoc> _posted = const [];
 
-  /// The rest was refused on a later press: its shares are not posted, and
+  /// The rest was refused on a later press: its parts are not posted, and
   /// not "yet".
   bool _refused = false;
+
+  /// The number of the payment of this window, made at the first press of
+  /// Post payment and kept until the window closes. A press whose answer was
+  /// lost may be in the books: sent again under the same number, whatever was
+  /// changed in the form, it is found there and not posted a second time.
+  String _group = '';
 
   @override
   void initState() {
@@ -248,7 +425,13 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     final s = widget.startWith;
     if (s != null) {
       _type = s.partyType;
-      _account = receiptAccountKey(s);
+      _chosen = (
+        key: receiptAccountKey(s),
+        party: partyOfInvoice(s),
+        keys: {receiptAccountKey(s)},
+        invoices: const [],
+        foreign: const [],
+      );
       _picked.add(s.id);
     }
   }
@@ -264,10 +447,56 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   TextEditingController _ctl(String id) =>
       _share.putIfAbsent(id, TextEditingController.new);
 
-  /// Shares the amount over the ticked invoices, oldest first.
   /// Paid in another currency: what was handed over and its rate.
   FxPrice? _fx;
 
+  /// The accounts of the kind on show, and the rows of the list; worked out
+  /// again when the books or the kind change, not at every key pressed.
+  _Masters _masters = _Masters(const [], '');
+  List<_Account> _rows = const [];
+  Object? _rowsOf;
+
+  void _readRows(List<InvoiceDoc> invoices, List<Party> parties) {
+    final of = (invoices, parties, _type);
+    if (_rowsOf == of) return;
+    _rowsOf = of;
+    _masters = _Masters(parties, _type);
+    _rows = _masters.withInvoices(invoices);
+    final chosen = _chosen;
+    if (chosen == null) return;
+    bool same(_Account r) => r.party.id.isNotEmpty && chosen.party.id.isNotEmpty
+        ? r.party.id == chosen.party.id
+        : r.keys.intersection(chosen.keys).isNotEmpty;
+    _chosen = _rows.where(same).firstOrNull ??
+        (
+          key: chosen.key,
+          party: chosen.party,
+          keys: chosen.keys,
+          invoices: const [],
+          foreign: const [],
+        );
+  }
+
+  /// The ticked ones among the open invoices of the chosen account.
+  List<InvoiceDoc> get _ticked => [
+        for (final d in _chosen?.invoices ?? const <InvoiceDoc>[])
+          if (_picked.contains(d.id)) d,
+      ];
+
+  /// Opens the form of [account] with all its invoices ticked, or the list.
+  void _choose(_Account? account) => setState(() {
+        _chosen = account;
+        _picked
+          ..clear()
+          ..addAll([
+            for (final d in account?.invoices ?? const <InvoiceDoc>[]) d.id,
+          ]);
+        _error = '';
+        // An amount typed before the account was changed is shared here too.
+        _spread(_ticked);
+      });
+
+  /// Shares the amount over the ticked invoices, oldest first.
   void _spread(List<InvoiceDoc> ticked) {
     final parts =
         shareOldestFirst(_pkr(_amount.text), [for (final d in ticked) d.balancePkr]);
@@ -277,45 +506,49 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     _manual = false;
   }
 
-  Future<void> _post(List<InvoiceDoc> ticked) async {
+  Future<void> _post(_Account from) async {
     final amount = _pkr(_amount.text);
     final shares = [
-      for (final d in ticked) (invoice: d, amountPkr: _pkr(_ctl(d.id).text)),
+      for (final d in _ticked) (invoice: d, amountPkr: _pkr(_ctl(d.id).text)),
     ];
-    final allocated = shares.fold<num>(0, (a, s) => a + s.amountPkr);
+    final allocated =
+        money2(shares.fold<num>(0, (a, s) => a + s.amountPkr));
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final account = accounts.where((a) => a.id == _accountId).firstOrNull;
     final over = shares
         .where((s) => s.amountPkr > s.invoice.balancePkr)
         .map((s) => s.invoice.number)
         .firstOrNull;
-    final problem = ticked.isEmpty
-        ? 'Tick the invoices this payment is for.'
-        : amount <= 0
-            ? 'Write the amount received.'
-            : over != null
-                ? '$over: the share is more than the invoice still owes.'
-                : allocated != amount
-                    ? 'The shares add up to ${moneyPkr(allocated)} but '
-                        '${moneyPkr(amount)} was received. Change the shares '
-                        'or press Share again.'
-                    : account == null
-                        ? 'Choose the cash or bank account the money went into.'
-                        : _method != 'Cash' && _reference.text.trim().isEmpty
-                            ? 'Write the reference number: the bank reference, '
-                                'transaction ID or cheque number.'
-                            : null;
+    final problem = amount <= 0
+        ? 'Write the amount received.'
+        : over != null
+            ? '$over: the share is more than the invoice still owes.'
+            : allocated > amount
+                ? 'The shares add up to ${rs(allocated)} but only '
+                    '${rs(amount)} was received. Change the shares or press '
+                    'Share again.'
+                : account == null
+                    ? 'Choose the cash or bank account the money went into.'
+                    : _method != 'Cash' && _reference.text.trim().isEmpty
+                        ? 'Write the reference number: the bank reference, '
+                            'transaction ID or cheque number.'
+                        : null;
     if (problem != null) return setState(() => _error = problem);
-    final now = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
+    if (_group.isEmpty) {
+      final now = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      _group = 'MF-CRV-${two(now.year % 100)}${two(now.month)}${two(now.day)}'
+          '-${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    }
     final _Payment payment = (
-      group: 'MF-CRV-${two(now.year % 100)}${two(now.month)}${two(now.day)}'
-          '-${two(now.hour)}${two(now.minute)}${two(now.second)}',
+      group: _group,
+      from: from.party,
       amountPkr: amount,
       shares: [
         for (final s in shares)
           if (s.amountPkr > 0) s,
       ],
+      onAccountPkr: money2(amount - allocated),
       account: account!,
       method: _method,
       paidAt: _paidAt,
@@ -386,18 +619,21 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             currency: p.currency,
             fxRate: p.fxRate,
             receivedPkr: p.amountPkr,
+            onAccount: p.onAccountPkr > 0
+                ? (account: p.from, amountPkr: p.onAccountPkr)
+                : null,
           );
+      final waits = !ref.read(adminRepoProvider).canApprovePostings;
       if (!mounted) return;
-      Navigator.pop(context);
+      Navigator.pop(context, true);
+      final paper = combinedReceiptDoc(p.group, receipts);
       messenger.showSnackBar(SnackBar(
         duration: const Duration(seconds: 10),
         content: Text('${moneyPkr(p.amountPkr)} received into '
-            '${p.account.name} and shared over ${_invoices(receipts.length)}. '
-            'Receipt ${p.group}.'),
+            '${p.account.name}${_wentWhere(p)}. Receipt ${paper.number}.'
+            '${waits ? ' It counts in the balance once it is approved.' : ''}'),
         action: SnackBarAction(
-            label: 'Print receipt',
-            onPressed: () =>
-                printInvoicePdf(combinedReceiptDoc(p.group, receipts))),
+            label: 'Print receipt', onPressed: () => printInvoicePdf(paper)),
       ));
     } catch (e) {
       final words = await _notPostedWords(p, e);
@@ -422,11 +658,17 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     final reason = combinedReasonText(e);
     if (e is CombinedPaymentStopped && e.posted.isNotEmpty) {
       return stoppedHalfWayText(
-          posted: e.posted, shares: p.shares, reason: reason);
+          posted: e.posted,
+          shares: p.shares,
+          onAccountPkr: p.onAccountPkr,
+          reason: reason);
     }
     if (_halfPosted != null) {
       return nothingThisTimeText(
-          posted: _posted, shares: p.shares, reason: reason);
+          posted: _posted,
+          shares: p.shares,
+          onAccountPkr: p.onAccountPkr,
+          reason: reason);
     }
     return _refusedWords(p, reason, e);
   }
@@ -459,6 +701,19 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
 
   static String _invoices(int n) => '$n invoice${n == 1 ? '' : 's'}';
 
+  /// Who paid, as the invoices say it.
+  static String _name(_Payment p) =>
+      p.shares.firstOrNull?.invoice.customerName ?? p.from.name;
+
+  /// Where a payment went, after "… received into Bank Account".
+  static String _wentWhere(_Payment p) => p.onAccountPkr <= 0
+      ? ' and shared over ${_invoices(p.shares.length)}'
+      : p.shares.isEmpty
+          ? ' and kept on account of ${_name(p)}'
+          : ': ${moneyPkr(money2(p.amountPkr - p.onAccountPkr))} on '
+              '${_invoices(p.shares.length)} and '
+              '${moneyPkr(p.onAccountPkr)} on account';
+
   /// The receipts of the same account that look like [p], from what the
   /// console has loaded. A voided one holds no money.
   List<InvoiceDoc> _receiptsLike(_Payment p) {
@@ -469,67 +724,87 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             in container.read(finTxnsProvider).value ?? const <FinTxn>[])
           if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
     };
-    final accounts = {for (final s in p.shares) receiptAccountKey(s.invoice)};
+    final accounts = {
+      ...?_chosen?.keys,
+      for (final s in p.shares) receiptAccountKey(s.invoice),
+    };
+    bool his(InvoiceDoc d) =>
+        accounts.contains(receiptAccountKey(d)) ||
+        d.partyType == _type &&
+            p.from.id.isNotEmpty &&
+            (_masters.of(d)?.id ?? d.agentId) == p.from.id;
     return receiptsLike([
       for (final d in ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
-        if (d.kind == 'receipt' &&
-            !voided.contains(d.number) &&
-            accounts.contains(receiptAccountKey(d)))
-          d,
+        if (d.kind == 'receipt' && !voided.contains(d.number) && his(d)) d,
     ], reference: p.reference, method: p.method, paidAt: p.paidAt);
   }
 
   /// What is posted, or about to be: the payment in a sentence and a line
-  /// for each share. Half posted, each line says whether it is in the
+  /// for each part of it. Half posted, each line says whether it is in the
   /// ledger.
   Widget _paymentInWords(_Payment p) {
     final posted = {for (final r in _posted) r.relatedNumber};
+    final parts = [
+      for (final (:invoice, :amountPkr) in p.shares)
+        (
+          key: 'combined-share-of-${invoice.id}',
+          what: invoice.number,
+          amountPkr: amountPkr,
+          posted: posted.contains(invoice.number),
+        ),
+      // The last one to be posted: while the window holds the payment, it is
+      // not in the ledger.
+      if (p.onAccountPkr > 0)
+        (
+          key: 'combined-share-on-account',
+          what: _onAccount,
+          amountPkr: p.onAccountPkr,
+          posted: false,
+        ),
+    ];
     return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-              '${moneyPkr(p.amountPkr)} from '
-              '${p.shares.first.invoice.customerName} by ${p.method} into '
-              '${p.account.name} on ${_day(p.paidAt)}. One receipt, shared '
-              'over ${_invoices(p.shares.length)}:',
+              '${moneyPkr(p.amountPkr)} from ${_name(p)} by ${p.method} into '
+              '${p.account.name} on ${_day(p.paidAt)}. One receipt, '
+              '${p.shares.isEmpty ? 'all of it on account' : 'shared over ${_invoices(p.shares.length)}'
+                  '${p.onAccountPkr > 0 ? ', the rest on account' : ''}'}:',
               style: AppType.bodySmall(color: cc.textSecondary)),
           const SizedBox(height: 10),
-          for (final (:invoice, :amountPkr) in p.shares)
+          for (final part in parts)
             Padding(
-              key: ValueKey('combined-share-of-${invoice.id}'),
+              key: ValueKey(part.key),
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(children: [
                 if (_halfPosted != null) ...[
                   Icon(
-                      posted.contains(invoice.number)
+                      part.posted
                           ? Icons.check_circle_outline
                           : Icons.schedule,
                       size: 17,
-                      color: posted.contains(invoice.number)
-                          ? cc.success
-                          : cc.warning),
+                      color: part.posted ? cc.success : cc.warning),
                   const SizedBox(width: 8),
                 ],
                 Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(invoice.number, style: AppType.bodySmall()),
+                        Text(part.what, style: AppType.bodySmall()),
                         if (_halfPosted != null)
                           Text(
-                              posted.contains(invoice.number)
+                              part.posted
                                   ? 'Posted'
                                   : _refused
                                       ? 'Not posted'
                                       : 'Not posted yet',
                               style: AppType.bodySmall(
-                                  color: posted.contains(invoice.number)
-                                      ? cc.success
-                                      : cc.warning)),
+                                  color:
+                                      part.posted ? cc.success : cc.warning)),
                       ]),
                 ),
-                Text(moneyPkr(amountPkr),
+                Text(moneyPkr(part.amountPkr),
                     style: AppType.bodySmall().copyWith(
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()])),
@@ -545,11 +820,15 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     final sure = await confirmDialog(context,
         title: 'Close before all of it is posted?',
         message: leaveHalfPostedText(
-            group: p.group, posted: _posted, receivedPkr: p.amountPkr),
+            group: p.group,
+            posted: _posted,
+            receivedPkr: p.amountPkr,
+            onAccountPkr: p.onAccountPkr),
         cancelLabel: 'Stay here',
         confirmLabel: 'Close window',
         maxWidth: 420);
-    if (sure && mounted) Navigator.pop(context);
+    // Part of it is posted: whoever opened the window is told so.
+    if (sure && mounted) Navigator.pop(context, true);
   }
 
   @override
@@ -565,8 +844,8 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           : EntryDialogShell(
               icon: Icons.payments_outlined,
               title: 'Receive payment',
-              subtitle: '${half.shares.first.invoice.customerName}  ·  '
-                  '${_posted.length} of ${_invoices(half.shares.length)} '
+              subtitle: '${_name(half)}  ·  ${_posted.length} of '
+                  '${half.onAccountPkr > 0 ? '${half.shares.length + 1} parts' : _invoices(half.shares.length)} '
                   'posted',
               maxWidth: 760,
               error: _error,
@@ -591,102 +870,28 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
   }
 
   Widget _form(BuildContext context) {
-    final unpaid = [
-      for (final d
-          in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
-        if (d.kind == 'invoice' && d.status != 'cancelled' && d.balancePkr > 0)
-          d,
-    ];
-    // A SAR or USD invoice is paid in its own currency, with Receive
-    // payment (SAR) on the invoice: the receivable is cleared at the
-    // invoice's rate and the exchange gain or loss is posted. Rupees
-    // shared out here could never clear it (audit INV-2).
-    final open = [
-      for (final d in unpaid)
-        if (!d.isForeign) d,
-    ]..sort((a, b) => (a.createdAt ?? DateTime(2000))
-        .compareTo(b.createdAt ?? DateTime(2000)));
-    final foreignLeft = [
-      for (final d in unpaid)
-        if (d.isForeign && d.partyType == _type) d,
-    ];
-    final byAccount = <String, List<InvoiceDoc>>{};
-    for (final d in open) {
-      if (d.partyType == _type) {
-        (byAccount[receiptAccountKey(d)] ??= []).add(d);
-      }
-    }
-    // Every account of the chosen kind from the Agent or Customer
-    // Master, with its unpaid invoices; then any invoice whose account
-    // is not in the master. An agent is never listed under B2C.
-    final masters = [
-      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-        if (p.enabled && p.type == (_type == 'b2b' ? 'agent' : 'customer')) p,
-    ];
-    final rows = <({
-      String key,
-      String name,
-      String code,
-      String phone,
-      String partyId,
-      List<String> keys,
-      List<InvoiceDoc> invoices
-    })>[];
-    final used = <String>{};
-    for (final p in masters) {
-      final keys = <String>[];
-      if (_type == 'b2b') {
-        keys.add('a:${p.id}');
-      }
-      keys.addAll([
-        for (final k in byAccount.keys)
-          if (k.startsWith('c:$_type:${p.name.trim().toLowerCase()}:')) k,
-      ]);
-      final found = [
-        for (final k in keys)
-          if (byAccount.containsKey(k) && used.add(k)) k,
-      ];
-      rows.add((
-        key: found.isEmpty ? 'p:${p.id}' : found.first,
-        name: p.name,
-        code: p.code,
-        phone: p.phone,
-        partyId: p.id,
-        keys: found,
-        invoices: [for (final k in found) ...byAccount[k]!]
-          ..sort((x, y) => (x.createdAt ?? DateTime(2000))
-              .compareTo(y.createdAt ?? DateTime(2000))),
-      ));
-    }
-    for (final e in byAccount.entries) {
-      if (used.contains(e.key)) continue;
-      rows.add((
-        key: e.key,
-        name: e.value.first.customerName,
-        code: '',
-        phone: e.value.first.phone,
-        partyId: '',
-        keys: [e.key],
-        invoices: e.value,
-      ));
-    }
-
-    final mine = rows
-            .where((r) => r.keys.contains(_account))
-            .firstOrNull
-            ?.invoices ??
-        const <InvoiceDoc>[];
+    _readRows(ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[],
+        ref.watch(partiesProvider).value ?? const <Party>[]);
+    // An invoice of this account was paid, or raised, by somebody else: the
+    // shares follow, as when the amount is typed, unless they were changed by
+    // hand. The money of an invoice that is paid now does not slip on account
+    // while another ticked one still owes.
+    ref.listen(invoicesProvider, (_, _) {
+      if (_chosen == null || _manual) return;
+      setState(() {
+        _readRows(ref.read(invoicesProvider).value ?? const <InvoiceDoc>[],
+            ref.read(partiesProvider).value ?? const <Party>[]);
+        _spread(_ticked);
+      });
+    });
+    final account = _chosen;
+    final mine = account?.invoices ?? const <InvoiceDoc>[];
     // The SAR invoices left out: all of this kind while choosing the
     // account, the chosen account's own once it is chosen.
-    final accountKeys =
-        rows.where((r) => r.keys.contains(_account)).firstOrNull?.keys ??
-            [_account];
-    final fxLeft = _account.isEmpty
-        ? foreignLeft
-        : [
-            for (final d in foreignLeft)
-              if (accountKeys.contains(receiptAccountKey(d))) d,
-          ];
+    final fxLeft = account?.foreign ??
+        [
+          for (final r in _rows) ...r.foreign,
+        ];
     Widget fxNote() {
       final curs = {for (final d in fxLeft) d.currency}.toList()..sort();
       final n = fxLeft.length;
@@ -707,14 +912,15 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             style: AppType.bodySmall(color: cc.textPrimary)),
       );
     }
-    final ticked = [
-      for (final d in mine)
-        if (_picked.contains(d.id)) d,
-    ];
+
+    final ticked = _ticked;
     final amount = _pkr(_amount.text);
     final allocated =
-        ticked.fold<num>(0, (a, d) => a + _pkr(_ctl(d.id).text));
+        money2(ticked.fold<num>(0, (a, d) => a + _pkr(_ctl(d.id).text)));
     final due = ticked.fold<num>(0, (a, d) => a + d.balancePkr);
+    // What is not shared over the invoices. Never typed.
+    final onAccount = allocated > amount ? 0 : money2(amount - allocated);
+    final name = mine.firstOrNull?.customerName ?? account?.party.name ?? '';
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
     final tab = AppType.bodySmall().copyWith(
         fontFeatures: const [FontFeature.tabularFigures()]);
@@ -722,12 +928,12 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     Widget accountList() {
       final q = _q.trim().toLowerCase();
       final shown = [
-        for (final r in rows)
+        for (final r in _rows)
           if (q.isEmpty ||
               [
-                r.name,
-                r.code,
-                r.phone,
+                r.party.name,
+                r.party.code,
+                r.party.phone,
                 for (final d in r.invoices) ...[d.number, d.agencyName],
               ].join(' ').toLowerCase().contains(q))
             r,
@@ -735,7 +941,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           if (a.invoices.isEmpty != b.invoices.isEmpty) {
             return a.invoices.isEmpty ? 1 : -1;
           }
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return a.party.name
+              .toLowerCase()
+              .compareTo(b.party.name.toLowerCase());
         });
       return Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
@@ -753,7 +961,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-                rows.isEmpty
+                _rows.isEmpty
                     ? _type == 'b2b'
                         ? 'No travel agent is saved yet. Add one under '
                             'Travel Agents.'
@@ -773,15 +981,17 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                 size: 20,
                 color: cc.textSecondary),
             title: Text(
-                r.code.isEmpty ? r.name : '${r.name}  ·  ${r.code}',
+                r.party.code.isEmpty
+                    ? r.party.name
+                    : '${r.party.name}  ·  ${r.party.code}',
                 style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
             subtitle: Text(
                 [
                   r.invoices.isEmpty
-                      ? 'No unpaid invoice · receive as an advance on account'
+                      ? '${_noInvoice(r)} · the payment stays on the account'
                       : '${r.invoices.length} unpaid invoice'
                           '${r.invoices.length == 1 ? '' : 's'}',
-                  if (r.phone.isNotEmpty) r.phone,
+                  if (r.party.phone.isNotEmpty) r.party.phone,
                 ].join(' · '),
                 style: AppType.bodySmall(color: cc.textTertiary)),
             trailing: Text(
@@ -792,24 +1002,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                 style: tab.copyWith(
                     fontWeight: FontWeight.w700,
                     color: r.invoices.isEmpty ? cc.textTertiary : cc.warning)),
-            onTap: () {
-              if (r.invoices.isEmpty) {
-                final root =
-                    Navigator.of(context, rootNavigator: true).context;
-                Navigator.pop(context);
-                showVoucherDialog(root, VoucherType.receipt,
-                    partyType: _type == 'b2b' ? 'agent' : 'customer',
-                    partyId: r.partyId);
-                return;
-              }
-              setState(() {
-                _account = r.key;
-                _picked
-                  ..clear()
-                  ..addAll(r.invoices.map((d) => d.id));
-                _error = '';
-              });
-            },
+            onTap: () => _choose(r),
           ),
       ]);
     }
@@ -851,12 +1044,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                     v == true ? _picked.add(d.id) : _picked.remove(d.id);
                     if (v != true) _ctl(d.id).clear();
                     _error = '';
-                    if (!_manual) {
-                      _spread([
-                        for (final x in mine)
-                          if (_picked.contains(x.id)) x,
-                      ]);
-                    }
+                    if (!_manual) _spread(_ticked);
                   }),
                 ),
                 Expanded(
@@ -889,58 +1077,128 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             ),
         ]);
 
+    // What stays on the account: under the invoices, or alone when there is
+    // none to pay.
+    Widget onAccountBox() => Container(
+          key: const ValueKey('combined-on-account'),
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: cc.line),
+          ),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Icon(Icons.account_balance_wallet_outlined,
+                      size: 18, color: cc.accentStrong),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_onAccount,
+                        style: AppType.body()
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(rs(onAccount),
+                      key: const ValueKey('combined-on-account-amount'),
+                      style: AppType.body().copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()])),
+                ]),
+                const SizedBox(height: 4),
+                Text(
+                    mine.isEmpty
+                        ? '$name has ${_lower(_noInvoice(account!))}. The '
+                            'whole payment stays on the account and can be '
+                            'applied to an invoice later with Excess Amount.'
+                        : 'What is not shared over the invoices stays on the '
+                            'account. It can be applied to an invoice later '
+                            'with Excess Amount.',
+                    style: AppType.bodySmall(color: cc.textSecondary)),
+                if (mine.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: const ValueKey('combined-keep-on-account'),
+                    style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4)),
+                    onPressed: () => setState(() {
+                      _error = '';
+                      if (ticked.isEmpty) {
+                        _picked.addAll([for (final d in mine) d.id]);
+                      } else {
+                        _picked.clear();
+                        for (final d in mine) {
+                          _ctl(d.id).clear();
+                        }
+                      }
+                      _spread(_ticked);
+                    }),
+                    child: Text(ticked.isEmpty
+                        ? 'Share over the invoices'
+                        : 'Keep all on account'),
+                  ),
+                ],
+              ]),
+        );
+
     return EntryDialogShell(
       icon: Icons.payments_outlined,
       title: 'Receive payment',
-      subtitle: _account.isEmpty || mine.isEmpty
+      subtitle: account == null
           ? 'Choose B2B or B2C, then the account that paid.'
-          : '${mine.first.customerName}  ·  ${mine.length} unpaid '
-              'invoice${mine.length == 1 ? '' : 's'}',
+          : mine.isEmpty
+              ? '$name  ·  ${_lower(_noInvoice(account))}'
+              : '$name  ·  ${mine.length} unpaid '
+                  'invoice${mine.length == 1 ? '' : 's'}',
       maxWidth: 760,
       error: _error,
       canClose: !_busy,
-      info: _account.isEmpty
+      info: account == null
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Shared ${money(allocated)} of ${money(amount)}',
+                Text(
+                    'On invoices ${rs(allocated)} · On account '
+                    '${rs(onAccount)}',
                     key: const ValueKey('combined-allocated'),
-                    style: AppType.body().copyWith(
+                    // One line on a phone too, up to the usual amounts.
+                    style: (narrow ? AppType.bodySmall() : AppType.body())
+                        .copyWith(
                         fontWeight: FontWeight.w700,
-                        color: allocated == amount && amount > 0
+                        color: amount > 0 && allocated <= amount
                             ? cc.success
                             : cc.warning,
                         fontFeatures: const [FontFeature.tabularFigures()])),
-                Text('Still owed after this: ${moneyPkr(due - allocated)}',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
+                if (mine.isNotEmpty)
+                  Text(
+                      'Still owed after this: '
+                      '${rs(money2(mine.fold<num>(0, (a, d) => a + d.balancePkr) - allocated))}',
+                      style: AppType.bodySmall(color: cc.textSecondary)),
               ],
             ),
       actions: [
-        if (_account.isNotEmpty && widget.startWith == null)
+        if (account != null && widget.startWith == null)
           TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                        _account = '';
-                        _picked.clear();
-                        _error = '';
-                      }),
+              onPressed: _busy ? null : () => _choose(null),
               child: const Text('Change account')),
         TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
-        if (_account.isNotEmpty)
+        if (account != null)
           FilledButton.icon(
             key: const ValueKey('combined-post'),
-            onPressed: _busy ? null : () => _post(ticked),
+            onPressed: _busy ? null : () => _post(account),
             icon: const Icon(Icons.check, size: 18),
             label: Text(_busy ? 'Posting…' : 'Post payment'),
           ),
       ],
       body: SingleChildScrollView(
-        child: _account.isEmpty || mine.isEmpty
+        child: account == null
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 SegmentedButton<String>(
                   key: const ValueKey('combined-type'),
@@ -1002,15 +1260,19 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                         decoration: InputDecoration(
                           labelText: 'Amount received *',
                           prefixText: 'PKR  ',
-                          suffixIcon: TextButton(
-                            key: const ValueKey('combined-full'),
-                            onPressed: () => setState(() {
-                              _amount.text = money(due);
-                              _error = '';
-                              _spread(ticked);
-                            }),
-                            child: const Text('Full'),
-                          ),
+                          // What the ticked invoices owe: nothing to fill in
+                          // when the payment is for none of them.
+                          suffixIcon: ticked.isEmpty
+                              ? null
+                              : TextButton(
+                                  key: const ValueKey('combined-full'),
+                                  onPressed: () => setState(() {
+                                    _amount.text = money(due);
+                                    _error = '';
+                                    _spread(ticked);
+                                  }),
+                                  child: const Text('Full'),
+                                ),
                         ),
                       )),
                       cell(InkWell(
@@ -1034,32 +1296,40 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                       )),
                     ]),
                   ),
-                  EntrySection(
-                    'INVOICES THIS PAYMENT IS FOR',
-                    Icons.receipt_long_outlined,
-                    Column(mainAxisSize: MainAxisSize.min, children: [
-                      if (fxLeft.isNotEmpty) fxNote(),
-                      invoiceRows(),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                          child: Text(
-                              _manual
-                                  ? 'Shares changed by hand.'
-                                  : 'Shared oldest invoice first. Each '
-                                      'share can be changed.',
-                              style:
-                                  AppType.bodySmall(color: cc.textTertiary)),
-                        ),
-                        TextButton.icon(
-                          key: const ValueKey('combined-respread'),
-                          onPressed: () => setState(() => _spread(ticked)),
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('Share again'),
-                        ),
+                  if (mine.isEmpty) ...[
+                    if (fxLeft.isNotEmpty) fxNote(),
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: onAccountBox()),
+                  ] else
+                    EntrySection(
+                      'INVOICES THIS PAYMENT IS FOR',
+                      Icons.receipt_long_outlined,
+                      Column(mainAxisSize: MainAxisSize.min, children: [
+                        if (fxLeft.isNotEmpty) fxNote(),
+                        invoiceRows(),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                                _manual
+                                    ? 'Shares changed by hand.'
+                                    : 'Shared oldest invoice first. Each '
+                                        'share can be changed.',
+                                style:
+                                    AppType.bodySmall(color: cc.textTertiary)),
+                          ),
+                          TextButton.icon(
+                            key: const ValueKey('combined-respread'),
+                            onPressed: () => setState(() => _spread(ticked)),
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('Share again'),
+                          ),
+                        ]),
+                        const SizedBox(height: 8),
+                        onAccountBox(),
                       ]),
-                    ]),
-                  ),
+                    ),
                   EntrySection(
                     'WHERE THE MONEY WENT',
                     Icons.account_balance_outlined,
@@ -1105,8 +1375,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                         key: const ValueKey('combined-payer'),
                         controller: _payer,
                         decoration: InputDecoration(
-                            labelText: 'Paid by (optional)',
-                            hintText: mine.first.customerName),
+                            labelText: 'Paid by (optional)', hintText: name),
                       )),
                       SizedBox(
                         width: inner,
