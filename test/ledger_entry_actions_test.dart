@@ -1505,6 +1505,9 @@ void main() {
   // ── (4) Phone ──────────────────────────────────────────────────────
 
   group('on a phone', () {
+    // Five debits (1, 3, 5, 7, 9 thousand) and five credits of the same
+    // amounts: a journal balances through its clearing account, as the
+    // window writes it, and R-1 reads it as one entry only when it does.
     List<FinTxn> tenLines() => [
       for (var i = 1; i <= 10; i++)
         row(
@@ -1513,7 +1516,7 @@ void main() {
           kJv,
           dr: i.isOdd ? 'rent' : 'jclear',
           cr: i.isOdd ? 'jclear' : 'bank',
-          amountPkr: 1000 * i,
+          amountPkr: 1000 * (i.isOdd ? i : i - 1),
           party: i.isOdd ? 'AG9' : null,
         ),
     ];
@@ -1544,7 +1547,7 @@ void main() {
               i.isOdd
                   ? '• Dr Office Rent Rs ${i == 1 ? '1,000' : '$i,000'} '
                         '(Sample Agency)'
-                  : '• Cr Bank Account Rs ${i == 10 ? '10,000' : '$i,000'}',
+                  : '• Cr Bank Account Rs ${i - 1},000',
             ),
             reason: 'line $i',
           );
