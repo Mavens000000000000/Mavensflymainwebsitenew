@@ -10,6 +10,7 @@
  * Nothing is written but the one notification, and the day's document
  * id makes it once a day however often this runs.
  */
+const { copyForDesk } = require("./desk-notices.js");
 const PK_OFFSET_MS = 5 * 3600 * 1000;
 /** Not before 09:00 in Pakistan. */
 const REMIND_FROM_HOUR = 9;
@@ -97,9 +98,11 @@ async function runUncostedReminder(db, { now = new Date() } = {}) {
     tx.docs.map((d) => d.data() || {}));
   const text = reminderText(rows, today);
   if (!text) return { sent: false, count: 0 };
-  await ref.set({ ...text, type: "general", dept: "accounts", toEmail: "",
+  const notice = { ...text, type: "general", dept: "accounts", toEmail: "",
     byEmail: "", at: now.toISOString(), readBy: [],
-    refPath: "reports/uncosted" });
+    refPath: "reports/uncosted" };
+  await ref.set(notice);
+  await copyForDesk(db, ref.id, notice);
   return { sent: true, count: rows.length };
 }
 

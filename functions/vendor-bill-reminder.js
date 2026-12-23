@@ -5,6 +5,7 @@
  * but the one notification; the day's document id makes it once a day.
  */
 const bc = require("./booking-costs.js");
+const { copyForDesk } = require("./desk-notices.js");
 
 const PK_OFFSET_MS = 5 * 3600 * 1000;
 const REMIND_FROM_HOUR = 9;
@@ -34,9 +35,11 @@ async function runVendorBillReminder(db, { now = new Date() } = {}) {
     .filter((b) => b.posted);
   const text = reminderText(bills);
   if (!text) return { sent: false, count: 0 };
-  await ref.set({ ...text, type: "general", dept: "accounts", toEmail: "",
+  const notice = { ...text, type: "general", dept: "accounts", toEmail: "",
     byEmail: "", at: now.toISOString(), readBy: [],
-    refPath: "vendor-bills/unallocated" });
+    refPath: "vendor-bills/unallocated" };
+  await ref.set(notice);
+  await copyForDesk(db, ref.id, notice);
   return { sent: true, count: bills.length };
 }
 

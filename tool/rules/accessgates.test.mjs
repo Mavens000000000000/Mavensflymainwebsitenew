@@ -16,6 +16,8 @@ const require = createRequire(import.meta.url);
 const { createApp } = require('../../server/app.js');
 const { SUPER_ADMINS } = require('../../functions/staff-scope.js');
 const access = require('../../functions/access.js');
+const events = require('../../functions/notify-events.js');
+const outbox = require('../../functions/notify-outbox.js');
 
 for (const k of ['META_WHATSAPP_PHONE_NUMBER_ID', 'META_WHATSAPP_ACCESS_TOKEN']) delete process.env[k];
 
@@ -339,7 +341,37 @@ console.log('\n11. a statement by e-mail and on WhatsApp');
   check('WhatsApp: an invoice goes as before', (await wa(none, { label: 'Invoice MF-INV-1' })).status === 503 && (await wa(SELLER, { label: 'Invoice MF-INV-1' })).status === 503);
 }
 
-console.log('\n12. what stays open when every finance window is hidden');
+console.log('\n12. messages for Accounts');
+{
+  const people = [{ email: 'a@example.test', department: 'accounts', enabled: true }, { email: 'd@example.test', department: 'sales', enabled: true, perms: { 'accounts.desk': true } },
+    { email: 's@example.test', department: 'sales', enabled: true, perms: { 'accounts.view': true } }, { email: 'off@example.test', department: 'sales', enabled: false, perms: { 'accounts.desk': true } }];
+  const to = (id, ctx) => events.resolveRecipients(id, people, ctx).map((p) => p.email).join(' ');
+  const accountsEvent = events.EVENTS.find((e) => e.audience === events.AUDIENCE.ACCOUNTS);
+  check('an Accounts event reaches the department and the desk by name', to(accountsEvent.id, {}) === 'a@example.test d@example.test', to(accountsEvent.id, {}));
+  check('so does a message to the department Accounts', to('general', { dept: 'accounts' }) === 'a@example.test d@example.test', to('general', { dept: 'accounts' }));
+  check('a message by name goes to that person only', to('general', { dept: 'accounts', toEmail: 's@example.test' }) === 's@example.test');
+  const bells = (mail) => [...db.store.entries()].filter(([k, v]) => k.startsWith('notifications/') && v.toEmail === mail);
+  // As the server does: the message is queued, and the listener delivers it.
+  const tell = async (n) => {
+    await outbox.queueStaffNotification(db, n);
+    const ref = db.doc(`notificationOutbox/${n.key}`);
+    await outbox.deliverOutbox(db, null, (await ref.get()).data(), ref, { sendWhatsApp: async () => ({ ok: true }), twilioConfig: async () => ({}) });
+  };
+  await tell({ title: 'Bill due', body: 'x', dept: 'accounts', key: 'acc_1' });
+  check('the bell: a copy by name for the desk outside Accounts, because the database shows others only their own department', bells(DESK).length === 1
+    && bells(DESK)[0]?.[1].title === 'Bill due' && bells(DESK)[0]?.[1].dept === 'accounts', JSON.stringify(bells(DESK)));
+  check('and for nobody else', bells(ACC).length === 0 && bells(LEFTOVER).length === 0 && bells(MANAGER).length === 0);
+  await tell({ title: 'Bill due', body: 'x', dept: 'accounts', key: 'acc_1' });
+  check('the same news is not copied twice', bells(DESK).length === 1);
+  await tell({ title: 'To the hotels desk', body: 'x', dept: 'hotels', key: 'h_1' });
+  await tell({ title: 'For Accounts by name', body: 'x', dept: 'accounts', toEmail: ACC, key: 'n_1' });
+  check('another department\'s message is not copied, nor one with a name on it', bells(DESK).length === 1);
+  // The morning reminders write straight into the bell.
+  const roe = await require('../../functions/roe-reminder.js').runRoeReminder(db, { now: new Date(`${day(1)}T07:00:00Z`) });
+  check('a morning reminder to Accounts reaches the desk too', roe.sent === true && bells(DESK).length === 2, JSON.stringify([roe, bells(DESK).length]));
+}
+
+console.log('\n13. what stays open when every finance window is hidden');
 {
   const bare = await login('sales', [V2, ...SALES_TICKS]); // no new option at all
   await invoice('MF-INV-20261218-0009', 'AG1', 'Al Noor Travels', 'sales', bare, 30000);
@@ -354,7 +386,7 @@ console.log('\n12. what stays open when every finance window is hidden');
   check('Operations too gets the rate and the approvals of its forms', (await call(OPS, '/admin/fx/overview')).status === 200 && (await call(OPS, `/admin/fx/rate?currency=SAR&date=${day(0)}`)).status === 200);
 }
 
-console.log('\n13. logins saved before the module');
+console.log('\n14. logins saved before the module');
 {
   check('a seller: his statements, his hand-in, his names', (await accountsOf(SELLER)) === 'Al Noor Travels, Bilal Hussain'
     && (await call(SELLER, '/admin/payments/submit', pay())).status === 200 && (await call(SELLER, '/admin/posting/import', { service: 'visa', source: 'x', table: TABLE, dryRun: true })).status === 200);
