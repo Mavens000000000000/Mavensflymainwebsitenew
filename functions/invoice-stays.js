@@ -695,7 +695,7 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const follow = (c, x, old) => {
     const says = {}; const now = said(x.s); const base = seen(c.id);
     const inWork = !!work(c.id); const before = (links[c.id] || {}).says || {};
-    const hotelWas = read(c, "hotelName");
+    const hotelWas = read(c, "hotelName"); const guestsWas = read(c, "travellers");
     for (const k of FIELDS) {
       const v = now[k] || ""; const cur = read(c, k);
       if (PEOPLE.includes(k) || v === cur) continue;
@@ -707,16 +707,16 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       else if (cur === (base[k] || "") && !(inWork && BOOKED.has(k))) change(c, k, v);
       else says[k] = v;
     }
-    // A confirmation number is the first hotel's, and the first guests': it
-    // goes with them when the stay becomes another hotel's, or comes back for
-    // other guests. A title alone never says a number: there only a name that
-    // is surely another hotel's counts.
-    const moved = (x.s.lost ? otherHotel : (a, b) => !sameHotel(a, b))(
-      hotelWas, read(c, "hotelName"));
-    if (old && !now.hcn && read(c, "hcn") && ((hotelWas && moved) ||
-        (old.gone && guestsAlike(x.s.travellers, base.travellers) < 0))) {
-      change(c, "hcn", "");
-    }
+    // A confirmation number is one hotel's, and one party's: it goes when the
+    // stay becomes another hotel's or other guests'. A title alone never says a
+    // number, so there only a name that is surely another hotel's counts. A
+    // posted row stays the same sale, whoever's name is corrected on it.
+    const hotelIs = read(c, "hotelName");
+    const moved = hotelWas !== "" &&
+      (x.s.lost ? otherHotel(hotelWas, hotelIs) : !sameHotel(hotelWas, hotelIs));
+    const others = guestsAlike(x.s.travellers, base.travellers) < 0 &&
+      guestsAlike(x.s.travellers, guestsWas) < 0 && !(x.row && x.row === old.row);
+    if (!now.hcn && read(c, "hcn") && (moved || others)) change(c, "hcn", "");
     // The guests are counted as one fact: "3" after "4 adults, 1 child"
     // takes the child away as well.
     const [want, have, was] = [people((k) => now[k]), people((k) => read(c, k)),

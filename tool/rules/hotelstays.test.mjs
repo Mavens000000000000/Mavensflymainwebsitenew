@@ -1411,10 +1411,11 @@ test('a confirmation number is its hotel’s and its guests’: it does not stay
     }
   }
   // The guest left and another one is sold his room: the hotel has not confirmed him.
-  const d = desk([hotelLine({ guests: ['Adeel Sample'], hcn: 'H-A' })]);
-  d.save([]);
-  d.save([hotelLine({ guests: ['Bilal Example'] })]);
-  assert.deepEqual(d.stays.map((c) => [told(c).guests, told(c).hcn]), [['Bilal Example', '']]);
+  for (const saves of [[[], ['Bilal Example']], [['Bilal Example']]]) {
+    const d = desk([hotelLine({ guests: ['Adeel Sample'], hcn: 'H-A' })]);
+    for (const guests of saves) d.save(guests.length ? [hotelLine({ guests })] : []);
+    assert.deepEqual(d.stays.map((c) => [told(c).guests, told(c).hcn]), [['Bilal Example', '']]);
+  }
 });
 
 test('a confirmation number stays while the hotel does: the number left out, the name written longer, a guest in the house', () => {
@@ -1431,6 +1432,12 @@ test('a confirmation number stays while the hotel does: the number left out, the
     d.save([now]);
     assert.deepEqual(d.stays.map((c) => told(c).hcn), [want], why);
   }
+  // Somebody of the party stays, the desk had changed the guest itself, or the name on a posted row was wrong: one party.
+  const party = (names, now, change = () => {}, row = '') => { const line = (guests, hcn) => ({ ...hotelLine({ guests, hcn }), ...(row ? { postingRowId: row } : {}) });
+    const d = desk([line(names, 'HCN-7')]); change(d.stay('inv1')); d.save([line(now, '')]); return d.stays.map((c) => [told(c).guests, told(c).hcn]); };
+  assert.deepEqual(party(['Adeel Sample', 'Sana Tester'], ['Sana Tester', 'Omar Fiction']), [['Sana Tester\nOmar Fiction', 'HCN-7']]);
+  assert.deepEqual(party(['Adeel Sample'], ['Bilal Example'], (c) => { c.fields.travellers = 'Bilal Example'; }), [['Bilal Example', 'HCN-7']]);
+  assert.deepEqual(party(['Adil Smaple'], ['Adeel Sample'], () => {}, 'r1'), [['Adeel Sample', 'HCN-7']]);
   // The guest is in the first hotel: the invoice's new hotel is only said, and the number is still his.
   const d = desk([old]);
   d.checkIn('inv1');
