@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
+import 'package:mavensfly/core/utils/export/statement_pdf.dart'
+    show StatementLine;
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -547,5 +549,51 @@ void main() {
     expect(text, contains('Accounts Receivable'));
     expect(text, contains('Cash in Hand'));
     expect(text, isNot(contains('Visa Sales')));
+  });
+
+  // Release 3 (P12; screens review SCR-2): "Debit on statement", "Credit on
+  // statement" and "Balance after" are the party's rows; a line that moves
+  // nothing of the party (a journal's bank side, opened whole from the
+  // General Ledger) has none to show.
+  testWidgets('the statement rows show only for a line that moves the '
+      'party\'s account', (t) async {
+    Widget opener(FinTxn txn) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showStatementEntry(
+              context,
+              party: _agent,
+              txn: txn,
+              line: StatementLine(
+                date: txn.date,
+                voucherLabel: 'Journal',
+                ref: txn.refNo,
+                details: txn.description,
+                debit: 0,
+                credit: 0,
+                balance: 113190,
+              ),
+              canEdit: false,
+            ),
+            child: const Text('open'),
+          ),
+        );
+    // t4: Dr Visa Sales / Cr Cash in Hand, the journal's other line.
+    await _pump(t, opener(_txns[3]), me: _ceo, fin: _finManager);
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('statement-entry-dialog')),
+        findsOneWidget);
+    expect(find.text('Debit on statement'), findsNothing);
+    expect(find.text('Credit on statement'), findsNothing);
+    expect(find.text('Balance after'), findsNothing);
+    await t.tap(find.text('Close').last);
+    await t.pumpAndSettle();
+    // t2, the receipt: the party's own row, with its three figures.
+    await _pump(t, opener(_txns[1]), me: _ceo, fin: _finManager);
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(find.text('Debit on statement'), findsOneWidget);
+    expect(find.text('Credit on statement'), findsOneWidget);
+    expect(find.text('Balance after'), findsOneWidget);
   });
 }

@@ -2358,11 +2358,16 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('In ${txn.currency}',
                     '${txn.currency} ${n.format(txn.amountFx)} '
                     'at ${txn.fxRate} = ${rs(txn.amountPkr)}'),
-              DetailRow('Debit on statement',
-                  line.debit == 0 ? '—' : rs(line.debit)),
-              DetailRow('Credit on statement',
-                  line.credit == 0 ? '—' : rs(line.credit)),
-              DetailRow('Balance after', rs(line.balance)),
+              // Release 3 (P12; SCR-2): the party's own statement rows only
+              // when this line moves the party's account; a line that does
+              // not has no debit, credit or balance of the party to show.
+              if (partySignedAmount(party, txn) != 0) ...[
+                DetailRow('Debit on statement',
+                    line.debit == 0 ? '—' : rs(line.debit)),
+                DetailRow('Credit on statement',
+                    line.credit == 0 ? '—' : rs(line.credit)),
+                DetailRow('Balance after', rs(line.balance)),
+              ],
               if (line.payRef.isNotEmpty)
                 DetailRow('Payment ref', line.payRef),
               if (txn.billId.isNotEmpty)
