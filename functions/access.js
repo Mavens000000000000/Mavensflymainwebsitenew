@@ -301,7 +301,6 @@ function holdsCost(staff, action) {
   const own = staff.costAccess || {};
   if (own[action] === true) return true;
   return own.custom !== true && (isAccounts(staff) ||
-    ["super", "superAdmin"].includes(staff.department) ||
     permsOf(staff)["accounts.costing"] === true);
 }
 

@@ -28,7 +28,7 @@
  *   - Quotations: a non-admin staffer sees only rows whose
  *     `preparedBy` equals their staff display name — the exact string
  *     the builder stamps from `viewer.name` at save time. Admins
- *     (super-admin email, `super` department, or `systemAdmin` role)
+ *     (a listed super-admin email or the `systemAdmin` role)
  *     see all. A row with an empty `preparedBy` is visible to admins
  *     only (fail-closed, same as the Dart filter).
  *   - Leads: a non-overseer staffer sees their departments' queue
@@ -77,8 +77,10 @@ function viewerScope({ email = "", staff = null } = {}) {
   const s = staff || {};
   const department = String(s.department || "");
   const role = String(s.role || "staff");
-  const isAdmin = SUPER_ADMINS.includes(mail) ||
-    department === "super" || role === "systemAdmin";
+  // The CEO is a listed login and nothing else: a record's own word
+  // ("super") can be written by whoever may open a record.
+  const isOwner = SUPER_ADMINS.includes(mail);
+  const isAdmin = isOwner || role === "systemAdmin";
   return {
     email: mail,
     name: String(s.name || mail),
@@ -86,8 +88,7 @@ function viewerScope({ email = "", staff = null } = {}) {
     // Every department this login works in, the main one first.
     departments: access.departmentsOf(s),
     role,
-    // The CEO: a listed owner login, or the owner's own department.
-    isOwner: SUPER_ADMINS.includes(mail) || department === "super",
+    isOwner,
     isAdmin,
     // Leads only: accounts work every department's money (Dart
     // `_isOverseer` in admin_leads.dart).

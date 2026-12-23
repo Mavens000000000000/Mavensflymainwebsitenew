@@ -52,7 +52,6 @@ const costAccessOf = (staff, owner) => {
   // Switched by hand by the CEO: exactly what is on, nothing by default.
   const custom = live && (staff.costAccess || {}).custom === true;
   const full = owner === true || (live && !custom && (worksAccounts(staff) ||
-    ["super", "superAdmin"].includes(staff.department) ||
     (staff.perms || {})["accounts.costing"] === true));
   const g = (live && staff.costAccess) || {};
   return Object.fromEntries(
@@ -1553,7 +1552,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const staff = ((await db.collection("staff").doc(gate.email).get())
         .data()) || {};
-      const all = staff.department === "superAdmin" || worksAccounts(staff)
+      const all = SUPER_ADMINS.includes(gate.email) || worksAccounts(staff)
         || staff.role === "systemAdmin";
       // eslint-disable-next-line global-require
       const { postInvoiceSale } = require("../functions/invoice-ledger.js");
@@ -1859,8 +1858,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const types = ["agent", "customer"].filter((t) => holds(`statements.${t}`));
     // Who may read the chart of accounts: a ledger head on the paper.
     const chart = !staff || staff.role === "systemAdmin" ||
-      worksAccounts(staff) ||
-      ["super", "superAdmin"].includes(staff.department);
+      worksAccounts(staff);
     if (holds("statements.every") || (chart && staff.role !== "systemAdmin")) {
       return { st, types, chart, allowed: null };
     }
@@ -2048,8 +2046,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const staff = SUPER_ADMINS.includes(gate.email) ? null
         : (await db.collection("staff").doc(gate.email).get()).data();
-      if (staff && staff.role !== "systemAdmin" &&
-        !["super", "superAdmin"].includes(staff.department)) {
+      if (staff && staff.role !== "systemAdmin") {
         res.status(403).json({ error:
           "Only the CEO or the Admin (Manager) can pass a missing document." });
         return;
@@ -2110,8 +2107,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const staff = SUPER_ADMINS.includes(gate.email) ? null
         : (await db.collection("staff").doc(gate.email).get()).data();
-      if (staff && staff.role !== "systemAdmin" &&
-        !["super", "superAdmin"].includes(staff.department)) {
+      if (staff && staff.role !== "systemAdmin") {
         res.status(403).json({ error:
           "Only the CEO or the Admin (Manager) can pass a status." });
         return;
@@ -2209,8 +2205,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       const staff = SUPER_ADMINS.includes(gate.email) ? null
         : (await db.collection("staff").doc(gate.email).get()).data();
-      if (staff && staff.role !== "systemAdmin" &&
-        !["super", "superAdmin"].includes(staff.department)) {
+      if (staff && staff.role !== "systemAdmin") {
         res.status(403).json({ error:
           "Only the CEO or the Admin (Manager) can delete a booking." });
         return;
@@ -5135,8 +5130,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       snap.docs.forEach((d) => {
         const doc = d.data() || {};
         const pub = who.sc.publicView(d.id, doc, today, { sourcing:
-          who.desk || ["accounts", "super", "superAdmin"]
-            .some((x) => who.departments.includes(x)) });
+          who.desk || who.departments.includes("accounts") });
         if (pub) items.push(pub);
         if (who.desk) desk.push(who.sc.deskView(d.id, doc, today));
       });

@@ -84,8 +84,10 @@ console.log('── 1. viewerScope resolution ──');
     email: 'boss@example.com',
     staff: { name: 'Boss', department: 'super', role: 'staff' },
   });
-  check('super department is admin (Dart _isAdmin mirror)',
-    superDept.isAdmin === true);
+  // The CEO is a listed login. The database lets an Admin (Manager) open a
+  // record with any department on it, so the word on the record is not enough.
+  check('a record that calls itself "super" is not the owner',
+    superDept.isAdmin === false && superDept.isOwner === false);
 
   const accounts = viewerScope({
     email: 'acc@example.com',

@@ -15,7 +15,7 @@ const check = (name, cond, detail = '') => {
   if (cond) { console.log(`  ok    ${name}`); pass++; }
   else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
 };
-const scope = (o = {}) => ({ email: 'ceo@mf.dev', name: 'CEO', department: 'super', isAdmin: true, hasIdentity: true, ...o });
+const scope = (o = {}) => ({ email: 'ceo@mf.dev', name: 'CEO', department: 'super', isOwner: !o.department, isAdmin: true, hasIdentity: true, ...o });
 const sana = scope({ email: 'sana@mf.dev', name: 'Sana', department: 'sales', isAdmin: false });
 const salesPerms = { 'quotations.view': true };
 const q = (number, o = {}) => ({ number, date: '2026-12-05', customer: 'Ali', type: 'UMR', clientType: 'B2C', totalPax: 2, netTotalPkr: 100000, status: 'Sent', preparedBy: 'Sana', createdBy: 'sana@mf.dev', quotation: {}, ...o });
@@ -67,6 +67,8 @@ console.log('\n2. who may run what');
   check('Accounts reads every invoice and the collections', mr.run('invoices', data, acc, {}, { today: T }).total === 2 && mr.run('collections', data, acc, {}, { today: T }).ok);
   // The register of invoices and what is outstanding are the Accounts
   // desk's (owner, 23 Dec); by name ("Financial reports") on own records.
+  const claims = scope({ email: 'claims@mf.dev', name: 'Claims', department: 'super', isAdmin: false });
+  check('a record that only calls itself the owner opens nothing', mr.catalog(claims, {}).length === 0 && mr.run('vendorPayments', data, claims, {}, {}).status === 403);
   const boss = scope({ email: 'boss@mf.dev', name: 'Boss', department: 'operations' });
   check('invoices alone do not open the register or the receivables', ['invoices', 'receivables'].every((k) => mr.run(k, data, sana, { 'invoices.view': true }, { today: T }).status === 403));
   check('nor does the role Admin (Manager), nor the company\'s money', ['invoices', 'receivables', 'collections', 'vendorPayments'].every((k) => mr.run(k, data, boss, {}, { today: T }).status === 403)

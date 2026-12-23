@@ -41,7 +41,7 @@ function millisOf(v) {
 function leadCaller(email, staff) {
   const mail = lower(email);
   const s = staff || {};
-  const manager = SUPER_ADMINS.includes(mail) || s.department === "super" ||
+  const manager = SUPER_ADMINS.includes(mail) ||
     s.role === "systemAdmin" || (s.perms || {})["leads.manage"] === true;
   return { email: mail, name: clip(s.name, 80) || mail,
     dept: String(s.department || ""), depts: departmentsOf(s), manager };

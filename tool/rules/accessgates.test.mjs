@@ -454,6 +454,34 @@ console.log('\n14. logins saved before the module');
     && inWords(await call(viewer, '/admin/posting/rows?service=visa')));
 }
 
+console.log('\n15. only a listed owner login is the CEO, whatever a record says of itself');
+{
+  // The database lets the Admin (Manager) open a record with any department on it, so the server does not believe that word.
+  const lo = require('../../functions/lead-ownership.js');
+  const { viewerScope } = require('../../functions/staff-scope.js');
+  for (const department of ['super', 'superAdmin']) {
+    const bare = await login(department, {}), busy = await login(department, ['bookings.view', 'bookings.update', 'quotations.view', 'invoices.view', 'invoices.create']);
+    for (const report of ['vendorPayments', 'collections', 'invoices']) {
+      const r = await call(busy, '/admin/reports/run', { report });
+      check(`a record "${department}": the report ${report} is refused in words`, inWords(r), say(r));
+    }
+    check('purchase costs and vendors stay closed', (await call(busy, '/admin/quotation-vendors')).status === 403 && !access.holds(db.store.get(`staff/${busy}`), 'costs.view'));
+    check('statements: the accounts he invoiced himself, none', (await accountsOf(busy)) === '', await accountsOf(busy));
+    for (const [what, path, body] of [['passing a paper', '/admin/bookings/doc-pass', { number: 'x', keys: ['a'], pass: true }], ['passing a status', '/admin/bookings/status-pass', { number: 'x' }],
+      ['deleting a booking', '/admin/bookings/delete', { numbers: ['x'] }]]) {
+      const r = await call(busy, path, body);
+      check(`${what} is refused in words`, inWords(r, 'Only the CEO'), say(r));
+    }
+    check('a colleague\'s sale is not his to post', (await call(busy, '/admin/invoice-ledger', { id: 'MF-INV-20261218-0003' })).status !== 200);
+    const staff = db.store.get(`staff/${busy}`), scope = viewerScope({ email: busy, staff });
+    check('no colleague\'s quotation or lead opens', !scope.isAdmin && !scope.isOwner && !lo.leadCaller(busy, staff).manager);
+    check('and no message to another department', events.resolveRecipients('general', [{ email: busy, ...staff }], { dept: 'hotels' }).length === 0);
+  }
+  check('the listed login keeps all of it', (await call(CEO, '/admin/reports/run', { report: 'vendorPayments' })).status === 200 && (await call(CEO, '/admin/quotation-vendors')).status === 200
+    && (await accountsOf(CEO)).split(', ').length === 4 && (await call(CEO, '/admin/invoice-ledger', { id: 'MF-INV-20261218-0003' })).status === 200);
+  check('and hears every message, whatever his own record says', events.resolveRecipients('general', [{ email: CEO, department: 'sales', enabled: true }], { dept: 'hotels' }).length === 1);
+}
+
 srv.close();
 console.log(`\naccessgates: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

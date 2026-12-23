@@ -30,6 +30,7 @@
 "use strict";
 
 const { isAccounts, worksIn } = require("./access.js");
+const { SUPER_ADMINS } = require("./staff-scope.js");
 
 /** Loudest first. The order matters: it is the comparison. */
 const PRIORITIES = ["urgent", "high", "normal", "low"];
@@ -356,7 +357,7 @@ function resolveRecipients(eventId, staff, context = {}) {
   const people = (staff || []).filter((s) =>
     s && s.enabled !== false && s.isTestAccount !== true);
   const isAdmin = (s) => s.role === "systemAdmin" ||
-    String(s.department || "") === "super";
+    SUPER_ADMINS.includes(String(s.email || "").toLowerCase());
 
   // An explicitly addressed notification goes to that person and the
   // people who see everything — not to their whole department. A

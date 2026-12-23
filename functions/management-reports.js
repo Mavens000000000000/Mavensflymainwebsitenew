@@ -161,7 +161,7 @@ function canOpen(access, scope, perms = {}) {
   if (!scope || !scope.hasIdentity) return false;
   // The books are the CEO's and the Accounts desk's (owner, 23 Dec). Not
   // the Admin (Manager)'s: the database keeps the ledger from him too.
-  const books = scope.isOwner === true || scope.department === "super" ||
+  const books = scope.isOwner === true ||
     scope.worksAccounts === true || scope.department === "accounts";
   if (books) return true;
   if (access === "finance") return false;
