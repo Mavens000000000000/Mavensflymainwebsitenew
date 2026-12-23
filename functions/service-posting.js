@@ -1342,8 +1342,9 @@ function stillAsChecked(confirmed, invoice) {
  * Returns [{ id, action, amountPkr, paidPkr, reason, line, open, named }]
  * with action one of "keep", "amount" (sync the selling amount),
  * "unpost", "manual"; and with `account` { id, name } when the invoice now
- * belongs to another agent than the row. `line` is the index of the row's own
- * line; without one, `open` are the lines with room for it and `named` those
+ * belongs to another account than the row (`opts.account`, see [holderOf];
+ * without it, the agent the invoice names). `line` is the index of the row's
+ * own line; without one, `open` are the lines with room for it and `named` those
  * that carry its name, each { line, title, amountPkr, room, single }: `single`
  * when it is for one entry, so that a person can say it is this one's.
  */
@@ -1540,13 +1541,15 @@ function syncDecisions(rows, invoice, opts) {
       if (n != null) claim(x, n);
     }
   }
-  // The invoice moved to another agent: the decision about a row that is
-  // certainly on it names the new account beside the action.
-  const follow = (x, d) => inv.agentId && x.row.agentId &&
-    inv.agentId !== x.row.agentId
-    ? { ...d, account: { id: inv.agentId,
-      name: String(inv.agencyName || inv.customerName || "").trim() } }
-    : d;
+  // The invoice moved to another account: the decision about a row that is
+  // certainly on it names the new one beside the action. A traveller added on
+  // a customer's invoice keeps the agent he goes back to.
+  const account = opts && opts.account !== undefined ? opts.account
+    : inv.agentId ? { id: inv.agentId,
+      name: String(inv.agencyName || inv.customerName || "").trim() } : null;
+  const follow = (x, d) => (account && x.row.agentId &&
+    account.id !== x.row.agentId &&
+    (inv.agentId || x.row.posting.via !== "invoice") ? { ...d, account } : d);
 
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
@@ -1724,6 +1727,25 @@ async function vendorBillOf(db, get, billId, books) {
       ({ id: d.id, ...(d.data() || {}) })),
     isClosed(books, bill.date) ? monthLabel(monthOf(bill.date)) : "",
     false) };
+}
+
+/**
+ * Whose the invoice [inv] is by now, { id, name } as the list of accounts has
+ * him: the agent chosen on it or, for a direct customer, the account its sale
+ * entry is on. null when nobody in the book is that. [get] as above.
+ */
+async function holderOf(db, get, number, inv) {
+  let id = clip((inv || {}).agentId, 80);
+  if (inv && !id) {
+    const sale = await get(db.collection("finTxns").doc(`sale_${number}`));
+    const t = sale.exists ? sale.data() || {} : {};
+    id = t.voided !== true && String(t.invoiceId || number) === number
+      ? clip(t.partyId, 80) : "";
+  }
+  const party = id ? await get(db.collection("parties").doc(id)) : null;
+  const name = party && party.exists
+    ? String((party.data() || {}).name || "").trim() : "";
+  return name ? { id, name } : null;
 }
 
 /**
@@ -2088,7 +2110,7 @@ module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
-  stampedFor, billHold, vendorBillOf, costsOf, taxEntriesOf, billPlaces,
+  stampedFor, billHold, vendorBillOf, holderOf, costsOf, taxEntriesOf, billPlaces,
   laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
   sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,

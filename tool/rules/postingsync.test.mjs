@@ -610,5 +610,89 @@ console.log('\n10. an old entry with next to nothing on it');
   w.close();
 }
 
+console.log('\n11. the invoice went to another account in the invoice form (money 16)');
+{
+  const N = 'MF-INV-261220-0007';
+  /** Two visas posted to Test Agent One; [change] is what the form saved since. */
+  const given = async (change, rows = {}) => {
+    const w = await postingWorld();
+    const posting = { ref: 'MF-PST-7', invoice: N, amountPkr: 45000, by: ACCOUNTS, at: '2026-12-20T10:00:00.000Z' };
+    w.put('postingRows/row-one', posted(ONE, '', { cost: null, posting, ...rows.one }));
+    w.put('postingRows/row-two', posted(TWO, '', { cost: null, posting, ...rows.two }));
+    w.put(`invoices/${N}`, { number: N, kind: 'invoice', partyType: 'b2b', agentId: 'AG1', customerName: 'Test Agent One', agencyName: '', status: 'unpaid', paidPkr: 0,
+      items: [line(ONE, 45000, 'row-one'), line(TWO, 45000, 'row-two')], ...change });
+    w.put(`finTxns/sale_${N}`, { voucher: 'sale', refNo: N, invoiceId: N, date: '2026-12-20T10:00:00.000Z', debitAccountId: 'ar', creditAccountId: 'sales_visas', amountPkr: 90000,
+      partyId: change.agentId === undefined ? 'AG1' : change.agentId || 'CU1', description: `Invoice ${N}`, voided: false, approved: true });
+    return w;
+  };
+  const sync = (w, body = {}) => w.call(SALES, '/admin/posting/sync-invoice', { number: N, ...body });
+  const whose = (w, id) => { const r = w.get(`postingRows/${id}`); return [r.agentId, r.agentName]; };
+  const two = { agentId: 'AG2', customerName: 'Test Agent Two', agencyName: 'Two Travels (Pvt) Ltd' };
+  {
+    const w = await given(two);
+    const books = () => JSON.stringify([w.get(`invoices/${N}`), w.get(`finTxns/sale_${N}`)]);
+    const [before, posting] = [books(), w.get('postingRows/row-one').posting];
+    const r = await sync(w), row = w.get('postingRows/row-one');
+    check('its entries follow, under the name the account has in the list', r.status === 200 && same(r.body.accountSynced, ['row-one', 'row-two']) && r.body.kept === 0 && same([whose(w, 'row-one'), whose(w, 'row-two')], [['AG2', 'Test Agent Two'], ['AG2', 'Test Agent Two']]),
+      JSON.stringify([r.body, whose(w, 'row-one')]));
+    check('and say in their history who saved the invoice then, whose they were and whose they are', (row.edits || []).length === 1 && same({ ...row.edits[0], at: '' }, { by: SALES, byName: 'Test Sales', at: '', reason: `Account synced from invoice ${N} by Test Sales.`, changed: ['Account'],
+      from: { agentId: 'AG1', agentName: 'Test Agent One', invoice: N, amountPkr: 45000 }, to: { agentId: 'AG2', agentName: 'Test Agent Two', invoice: N, amountPkr: 45000 } }), JSON.stringify(row.edits));
+    check('nothing else moves: not the posting, not the invoice, not the ledger', same(row.posting, posting) && books() === before && row.fields.salePkr === 45000);
+    const twice = await sync(w);
+    check('saved once more, there is nothing to say', same(twice.body.accountSynced, []) && twice.body.kept === 2 && w.get('postingRows/row-one').edits.length === 1, JSON.stringify(twice.body));
+    const later = await w.call(ACCOUNTS, '/admin/posting/edit-posted', { id: 'row-two', fields: { salePkr: '46000' } });
+    check('a rate corrected after that is answered with the right account, and moves nothing', later.status === 200 && later.body.agentName === 'Test Agent Two' && later.body.moved === false && w.get(`finTxns/sale_${N}`).partyId === 'AG2' && w.get(`finTxns/sale_${N}`).amountPkr === 91000,
+      JSON.stringify(later.body));
+    w.close();
+  }
+  {
+    const w = await given({ ...two, items: [line(ONE, 47000, 'row-one'), line(TWO, 45000, 'row-two')] });
+    const r = await sync(w), row = w.get('postingRows/row-one');
+    check('a new price and a new account are one line in the history', same([r.body.amountSynced, r.body.accountSynced], [['row-one'], ['row-one', 'row-two']]) && same(whose(w, 'row-one'), ['AG2', 'Test Agent Two']) && row.posting.amountPkr === 47000 && row.edits.length === 1
+      && same(row.edits[0].changed, ['Sale amount (PKR)', 'Account']) && row.edits[0].reason === `Selling amount and account synced from invoice ${N} by Test Sales.`
+      && same([row.edits[0].from, row.edits[0].to], [{ agentId: 'AG1', agentName: 'Test Agent One', invoice: N, amountPkr: 45000 }, { agentId: 'AG2', agentName: 'Test Agent Two', invoice: N, amountPkr: 47000 }]), JSON.stringify([r.body, row.edits]));
+    w.close();
+  }
+  {
+    // A direct customer has no agent on the invoice; his account is on its sale entry.
+    const w = await given({ agentId: '', partyType: 'b2c', customerName: 'Test Customer' });
+    const r = await sync(w);
+    check('to a direct customer: the account its sale entry is on', same(r.body.accountSynced, ['row-one', 'row-two']) && same(whose(w, 'row-one'), ['CU1', 'Test Customer']), JSON.stringify([r.body, whose(w, 'row-one')]));
+    w.close();
+  }
+  for (const [what, change, rows, prepare] of [
+    ['an account that is not in the book any more', { ...two, agentId: 'GONE' }, {}],
+    ['a customer whose sale entry is voided', { agentId: '', partyType: 'b2c', customerName: 'Test Customer' }, {}, (w) => w.put(`finTxns/sale_${N}`, { ...w.get(`finTxns/sale_${N}`), voided: true })],
+    ['the old number\'s sale entry of another invoice', { agentId: '', partyType: 'b2c', customerName: 'Test Customer' }, {}, (w) => w.put(`finTxns/sale_${N}`, { ...w.get(`finTxns/sale_${N}`), invoiceId: 'another' })],
+  ]) {
+    const w = await given(change, rows);
+    if (prepare) prepare(w);
+    const r = await sync(w);
+    check(`left as it is: ${what}`, r.status === 200 && same(r.body.accountSynced, []) && r.body.kept === 2 && same(whose(w, 'row-one'), ['AG1', 'Test Agent One']) && !w.get('postingRows/row-one').edits, JSON.stringify([r.body, whose(w, 'row-one')]));
+    w.close();
+  }
+  {
+    // One a person has to look at, one whose line is gone, and one that a customer's invoice only names.
+    let w = await given({ ...two, items: [{ title: 'Umrah visa for Mr One', qty: 1, unitPkr: 45000 }, line(TWO, 45000, 'row-two')] });
+    let r = await sync(w);
+    check('an entry whose line is not certain waits for a person with the account it had', same(r.body.manual, ['row-one']) && same(r.body.accountSynced, ['row-two']) && same(whose(w, 'row-one'), ['AG1', 'Test Agent One']), JSON.stringify(r.body));
+    w.close();
+    w = await given({ ...two, items: [line(TWO, 45000, 'row-two')] });
+    r = await sync(w);
+    check('one that was taken off comes back without an account, and its history names the one it had', same(r.body.unposted, ['row-one']) && same(r.body.accountSynced, ['row-two']) && same(whose(w, 'row-one'), ['', '']) && w.get('postingRows/row-one').edits[0].from.agentName === 'Test Agent One', JSON.stringify(r.body));
+    w.close();
+    const listed = { ref: '', invoice: N, via: 'invoice', account: 'customer', amountPkr: 45000, by: SALES, at: '2026-12-20T10:00:00.000Z', prevAgentId: 'AG1', prevAgentName: 'Test Agent One' };
+    w = await given({ agentId: '', partyType: 'b2c', customerName: 'Test Customer' }, { one: { posting: listed, customer: 'Test Customer' } });
+    r = await sync(w);
+    check('a traveller added on a customer\'s invoice keeps the agent he goes back to', same(r.body.accountSynced, ['row-two']) && same(whose(w, 'row-one'), ['AG1', 'Test Agent One']), JSON.stringify(r.body));
+    w.close();
+    // Accounts approves in Review that a row goes back: nothing but that is done.
+    w = await given({ ...two, items: [line(TWO, 45000, 'row-two')] });
+    r = await w.call(ACCOUNTS, '/admin/posting/reconcile', { ids: ['row-one'] });
+    check('what is approved in Review moves no account', r.status === 200 && r.body.unposted === 1 && same(whose(w, 'row-two'), ['AG1', 'Test Agent One']), JSON.stringify(r.body));
+    w.close();
+  }
+}
+
 console.log(`\npostingsync: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -4818,7 +4818,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * agent cleared, selling amount retained, vendor bill voided,
    * history written — ready to repost to the right account. A line
    * whose amount changed syncs the row amount, and the words of its
-   * old price are taken off it. Identity is never
+   * old price are taken off it. When the whole invoice was given to
+   * another account, its rows say that account. Identity is never
    * guessed (functions/service-posting.js syncDecisions): an
    * uncertain row is left exactly as it is. The invoice and its sale
    * were already corrected by the edit; the one entry voided here is
@@ -4840,8 +4841,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const rowSnap = await db.collection("postingRows")
       .where("posting.invoice", "==", number).get();
     if (!rowSnap.docs.length) {
-      return { unposted: [], amountSynced: [], manual: [], accounts: [],
-        kept: 0 };
+      return { unposted: [], amountSynced: [], accountSynced: [], manual: [],
+        accounts: [], kept: 0 };
     }
     // eslint-disable-next-line global-require
     const books = await require("../functions/safeguards.js").readBooks(db);
@@ -4858,7 +4859,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
           fresh.push({ id: d.id, row });
         }
       }
-      const decisions = sp.syncDecisions(fresh, inv, opts);
+      // Given to another account in the invoice form: its rows follow.
+      const account = onlyIds ? null
+        : await sp.holderOf(db, (r) => tx.get(r), number, inv);
+      const decisions = sp.syncDecisions(fresh, inv, { ...opts, account });
       const approved = (d) => !onlyIds || onlyIds.includes(d.id);
       // The vendor bill of every row about to go back, read before the
       // first write.
@@ -4870,14 +4874,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
         bills.set(d.id, await sp.vendorBillOf(db, (r) => tx.get(r),
           (row.cost || {}).bill, books));
       }
-      const out = { unposted: [], amountSynced: [], manual: [], accounts: [],
-        kept: 0 };
+      const out = { unposted: [], amountSynced: [], accountSynced: [],
+        manual: [], accounts: [], kept: 0 };
       const items = inv && Array.isArray(inv.items) ? [...inv.items] : [];
       let reworded = false;
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
         if (d.action === "manual") { out.manual.push(d.id); continue; }
-        if (d.action === "keep" || !approved(d) ||
+        if ((d.action === "keep" && !d.account) || !approved(d) ||
             (onlyIds && d.action !== "unpost")) { out.kept++; continue; }
         const bill = bills.get(d.id);
         if (bill && bill.hold) {
@@ -4898,21 +4902,32 @@ function createApp(db, { log, auth = null, FieldValue = null,
             "Accounts must move it to the right account — sync did " +
             "not move that receipt."
           : "";
-        if (d.action === "amount") {
-          const reason = `Selling amount synced from invoice ${number} ` +
-            `by ${who.name}.${paidNote}`;
+        if (d.action === "amount" || d.account) {
+          const priced = d.action === "amount";
+          const was = { agentId: row.agentId || "", agentName: wasAgent };
+          const now = d.account ? { agentId: d.account.id,
+            agentName: d.account.name } : was;
+          const reason = (!priced ? "Account" : d.account
+            ? "Selling amount and account" : "Selling amount") +
+            ` synced from invoice ${number} by ${who.name}.` +
+            `${priced ? paidNote : ""}`;
           tx.update(db.collection("postingRows").doc(d.id), {
-            fields: { ...(row.fields || {}), salePkr: d.amountPkr },
-            // The old sum goes with the old amount.
-            pricedAt: null, ...(row.pricing ? { pricing: null } : {}),
-            posting: { ...row.posting, amountPkr: d.amountPkr },
+            ...(priced ? {
+              fields: { ...(row.fields || {}), salePkr: d.amountPkr },
+              // The old sum goes with the old amount.
+              pricedAt: null, ...(row.pricing ? { pricing: null } : {}),
+              posting: { ...row.posting, amountPkr: d.amountPkr } } : {}),
+            ...(d.account ? { ...now, allocatedBy: who.email,
+              allocatedAt: at } : {}),
             edits: [...(Array.isArray(row.edits) ? row.edits : []),
               { by: who.email, byName: who.name, at, reason,
-                changed: ["Sale amount (PKR)"],
-                from: { agentId: row.agentId || "", agentName: wasAgent,
-                  invoice: number, amountPkr: wasAmount },
-                to: { agentId: row.agentId || "", agentName: wasAgent,
-                  invoice: number, amountPkr: d.amountPkr } }] });
+                changed: [...(priced ? ["Sale amount (PKR)"] : []),
+                  ...(d.account ? ["Account"] : [])],
+                from: { ...was, invoice: number, amountPkr: wasAmount },
+                to: { ...now, invoice: number,
+                  amountPkr: priced ? d.amountPkr : wasAmount } }] });
+          if (d.account) out.accountSynced.push(d.id);
+          if (!priced) continue;
           // The words of the old price, which Post wrote on its line, go
           // too. Not on a line made in the invoice editor, nor on one that
           // several entries share.
