@@ -67,6 +67,30 @@ String _words(Paper p) {
   return lines.join('\n');
 }
 
+/// [d] with other lines, payments or rate, and nothing taken off.
+QuotationDraft _with(
+  QuotationDraft d, {
+  List<HotelLine>? hotels,
+  List<ServiceLine>? services,
+  List<QuotationPayment> payments = const [],
+  double? roe,
+}) => QuotationDraft(
+  type: d.type,
+  clientType: d.clientType,
+  header: d.header,
+  hotels: hotels ?? d.hotels,
+  visas: d.visas,
+  transport: d.transport,
+  services: services ?? d.services,
+  payments: payments,
+  roe: roe ?? d.roe,
+  discountType: DiscountType.none,
+  discountValue: null,
+  theme: d.theme,
+  language: d.language,
+  preparedBy: d.preparedBy,
+);
+
 /// The one word on the paper that is [text]: the figure is said once.
 PaperWord _once(Paper p, String text) {
   final found = [
@@ -331,6 +355,107 @@ void main() {
     }
   });
 
+  // The total is made of lines, and each of them stands on the paper. The
+  // Simple format in Urdu had two fixed pages: what found no room on the
+  // first (the transport, the tickets) was not printed at all, and its price
+  // was in the total.
+  for (final theme in DocumentTheme.values) {
+    for (final language in DocumentLanguage.values) {
+      test('${theme.label}, ${language.label}: every service that is in the '
+          'total stands on the paper with its price', () async {
+        final p = await _paper(
+          quotationOf(
+            'Riyals and rupees on one quotation',
+            theme: theme,
+            language: language,
+          ),
+        );
+        final said = {for (final w in p.words) w.text};
+        expect(
+          said,
+          containsAll([
+            ...['Makkah', '7,440.00', 'Madinah', '3,840.00'],
+            ...['Visa', '3,100.00', 'transport,', '1,750.00'],
+            ...['Ziyarat', '450.00', 'Air,', '590,000'],
+          ]),
+        );
+      });
+    }
+  }
+
+  test('Simple: under the riyals of a line priced in rupees stand its rupees, '
+      'not the same riyals a second time', () async {
+    final p = await _paper(
+      quotationOf(
+        'Riyals and rupees on one quotation',
+        theme: DocumentTheme.simple,
+      ),
+    );
+    expect(p.words.where((w) => w.text == '7763.16'), isEmpty);
+    final riyals = p.words.firstWhere((w) => w.text == '7,763.16');
+    final under = [
+      for (final w in p.words)
+        if (w.page == riyals.page &&
+            w.text == '590,000' &&
+            w.y < riyals.y &&
+            w.y > riyals.y - 20)
+          w,
+    ];
+    expect(under, hasLength(1));
+    expect(under.single.right, closeTo(riyals.right, 1.2));
+  });
+
+  // A table taller than a page was never finished: the paper of a large
+  // group did not come out at all.
+  for (final language in DocumentLanguage.values) {
+    test('Simple, ${language.label}: thirty tickets and fifteen payments, '
+        'every one on the paper, and the Summary after them', () async {
+      final p = await _paper(
+        _with(
+          quotationOf(
+            'Air tickets priced in rupees only: no riyals, no rate',
+            theme: DocumentTheme.simple,
+            language: language,
+          ),
+          services: [
+            for (var i = 0; i < 30; i++)
+              ServiceLine(
+                service: 'Imaginary Air S$i',
+                route: 'LHE - JED - LHE',
+                travelClass: 'Economy',
+                basis: RateBasis.perTicket,
+                qty: 5,
+                rate: 1000.0 + i,
+                currency: 'PKR',
+              ),
+          ],
+          payments: [
+            for (var i = 0; i < 15; i++)
+              QuotationPayment(
+                date: DateTime(2026, 12, 20),
+                method: 'Bank',
+                reference: 'TRX-$i',
+                amountPkr: 2100.0 + i,
+              ),
+          ],
+        ),
+      );
+      final said = {for (final w in p.words) w.text};
+      expect(
+        said,
+        containsAll([
+          for (var i = 0; i < 30; i++) 'S$i',
+          for (var i = 0; i < 15; i++) '2,${100 + i}',
+        ]),
+      );
+      // 5 × (30 × 1,000 + 435) = PKR 152,175, shared by five.
+      final last = p.words.map((w) => w.page).reduce((a, b) => a > b ? a : b);
+      expect(last, greaterThan(0));
+      expect(_once(p, '152,175').page, last);
+      expect(_once(p, '30,435').page, last);
+    });
+  }
+
   test('a quotation of one service is one page', () async {
     final d = quotationOf(
       'Air tickets priced in rupees only: no riyals, no rate',
@@ -362,22 +487,15 @@ void main() {
     test('crores and a long label, ${language.label}: every figure whole, on '
         'one line, inside the page', () async {
       const inf = 'An infant nobody charges is not counted';
-      final small = quotationOf(inf, language: language);
-      final d = QuotationDraft(
-        type: small.type,
-        clientType: small.clientType,
-        header: small.header,
-        hotels: [for (final h in small.hotels) h.copyWith(rateSar: 25000000)],
-        visas: small.visas,
-        transport: small.transport,
-        services: small.services,
-        payments: const [],
-        roe: 77,
-        discountType: DiscountType.none,
-        discountValue: null,
+      final small = quotationOf(
+        inf,
         theme: DocumentTheme.premium,
         language: language,
-        preparedBy: small.preparedBy,
+      );
+      final d = _with(
+        small,
+        hotels: [for (final h in small.hotels) h.copyWith(rateSar: 25000000)],
+        roe: 77,
       );
       // 100,000,000 + 1,000 riyals at 77.
       final p = await _paper(d);

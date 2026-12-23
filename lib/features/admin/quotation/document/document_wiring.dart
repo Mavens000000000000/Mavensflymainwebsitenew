@@ -348,7 +348,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(h.rateSar)} @ ${_fmt(roe)}'
               : 'SAR ${_fmt(h.rateSar)}',
-          amountNote: pkr ? 'SAR ${_fmt(total)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(own)}' : '',
           amountSar: total,
           cardNote: [
             h.city,
@@ -444,7 +444,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(t.rate)} @ ${_fmt(roe)}'
               : 'SAR ${_fmtG(t.rate)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(total)}' : '',
           amountSar: sar,
         ),
       );
@@ -493,7 +493,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(s.rate)} @ ${_fmt(roe)}'
               : '${s.currency} ${_fmtG(s.rate)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(total)}' : '',
           amountSar: sar,
           cardNote: flight
               ? s.service

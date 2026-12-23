@@ -472,6 +472,28 @@ pw.Widget serviceTable(
   bool priceFree = false,
   bool dense = false,
   String amountHeader = 'AMOUNT',
+}) => pw.Column(
+  crossAxisAlignment: l.rtl
+      ? pw.CrossAxisAlignment.end
+      : pw.CrossAxisAlignment.start,
+  children: serviceTableParts(
+    section,
+    l,
+    priceFree: priceFree,
+    dense: dense,
+    amountHeader: amountHeader,
+  ),
+);
+
+/// The pieces of [serviceTable], for a list that may be longer than a page:
+/// given to the page one by one, the table goes over it row by row. Inside a
+/// column it cannot: a column is only broken between its children.
+List<pw.Widget> serviceTableParts(
+  DocumentSection section,
+  DocStrings l, {
+  bool priceFree = false,
+  bool dense = false,
+  String amountHeader = 'AMOUNT',
 }) {
   final headSize = dense ? 7.5 : 8.0;
   final bodySize = dense ? 8.5 : 9.5;
@@ -870,7 +892,7 @@ pw.Widget serviceTable(
     );
   }
 
-  return pw.Column(crossAxisAlignment: crossLead, children: parts);
+  return parts;
 }
 
 /// Navy section bar (simple theme): sampled vertical gradient + Montserrat.
