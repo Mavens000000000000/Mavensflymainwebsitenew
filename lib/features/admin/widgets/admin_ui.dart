@@ -1047,18 +1047,36 @@ Widget entryDialogTitle(String title) => Builder(
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final p in parts) Text(p)],
+          children: [
+            for (final p in parts)
+              if (isEntryReference(p))
+                // A reference longer than its line (a receipt number with
+                // its instalment, large letters) shrinks to fit the line
+                // rather than break inside the number.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(p),
+                )
+              else
+                Text(p),
+          ],
         );
       },
     );
 
-/// [title] cut around its first reference (MF-RCP-…, JV-…, FXD-…): the
-/// words before it, the reference with its punctuation, the words after.
-/// Null when the title holds no reference, or nothing but one.
+final _entryReference = RegExp(r'^[A-Z]{2,4}-[A-Z0-9][A-Za-z0-9-]*[?:.,]?$');
+
+/// Whether [word] is an entry's reference (MF-RCP-…, JV-…, FXD-…), with or
+/// without the punctuation a title puts after it.
+bool isEntryReference(String word) => _entryReference.hasMatch(word);
+
+/// [title] cut around its first reference: the words before it, the
+/// reference with its punctuation, the words after. Null when the title
+/// holds no reference, or nothing but one.
 List<String>? splitTitleAtReference(String title) {
   final words = title.split(' ');
-  final ref = RegExp(r'^[A-Z]{2,4}-[A-Z0-9][A-Za-z0-9-]*[?:.,]?$');
-  final at = words.indexWhere(ref.hasMatch);
+  final at = words.indexWhere(isEntryReference);
   if (at < 0 || words.length == 1) return null;
   return [
     if (at > 0) words.sublist(0, at).join(' '),
