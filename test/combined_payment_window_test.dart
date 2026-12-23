@@ -191,9 +191,9 @@ void main() {
         expect(inv(first).status, 'paid');
         expect(
             words(t, 'entry-shell-error'),
-            'Rs 50,000 is posted on $kInv. Rs 60,000 is not posted: the '
-            'connection failed at $_second. Press Post payment again to post '
-            'only what is not posted yet.');
+            'Rs 50,000 is posted on $kInv. The connection failed, so it is '
+            'not known whether the other Rs 60,000 was posted. Press Post '
+            'payment again; what is posted is not posted twice.');
         final painted = t.renderObject<RenderParagraph>(find.descendant(
             of: key('entry-shell-error'), matching: find.byType(RichText)));
         expect(painted.didExceedMaxLines, isFalse);
@@ -208,7 +208,7 @@ void main() {
         expect(
             find.descendant(
                 of: key('combined-share-of-$second'),
-                matching: find.text('Not posted yet')),
+                matching: find.text('No answer yet')),
             findsOneWidget);
         expect(find.text('Gill Travel  ·  1 of 2 invoices posted'),
             findsOneWidget);
@@ -220,7 +220,8 @@ void main() {
         // It fails again: nothing more is posted, and it says the same.
         await press(t, key('combined-post'));
         expect(bank(), 300000);
-        expect(words(t, 'entry-shell-error'), contains('Rs 60,000 is not'));
+        expect(words(t, 'entry-shell-error'),
+            contains('not known whether the other Rs 60,000 was posted'));
 
         store.writeFails = null;
         await press(t, key('combined-post'));
@@ -257,8 +258,9 @@ void main() {
       expect(key('combined-amount'), findsOneWidget);
       expect(
           words(t, 'entry-shell-error'),
-          'Nothing was posted. The connection failed. Check the connection '
-          'and press Post payment again.');
+          'The connection failed, so it is not known whether Rs 110,000 was '
+          'posted. Press Post payment again; what is posted is not posted '
+          'twice.');
       store.writeFails = null;
       await post(t);
       expect(bank(), 360000);
@@ -305,8 +307,9 @@ void main() {
       store.writeFails = null;
       final group = groups().single;
       final asks = 'Rs 50,000 is posted on $kInv (receipt $group) and stays '
-          'there. Rs 60,000 is not posted yet: record only that Rs 60,000 '
-          'later, not the whole Rs 110,000.';
+          'there. It is not known whether Rs 60,000 was posted: the '
+          'connection failed. Look on the account first, and record it later '
+          'only when it is not there.';
 
       // The cross, the Cancel button and the browser's Back all ask.
       await press(t, find.byTooltip('Close'));

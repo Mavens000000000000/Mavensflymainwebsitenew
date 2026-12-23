@@ -178,8 +178,9 @@ void main() {
         await post(t);
         expect(
           error(t),
-          'Nothing was posted. The connection failed. Check the connection '
-          'and press Post payment again.',
+          'The connection failed, so it is not known whether Rs 110,000 was '
+          'posted. Press Post payment again; what is posted is not posted '
+          'twice.',
         );
         expect(typed(t, 'combined-amount'), '110000');
         expect(bank(), 250000);
@@ -351,6 +352,23 @@ void main() {
         'MF-INV-261219-0001. Rs 60,000 for $_two was not posted: $_two is '
         'on Noor Tours now: it was changed after this window was opened. '
         'Record only that Rs 60,000 later.',
+      );
+    });
+
+    test('a line that broke: neither that the rest is posted nor that it is '
+        'not', () {
+      const reason = 'the connection failed at $_two';
+      expect(
+        stoppedHalfWayText(posted: posted, shares: shares, reason: reason),
+        'Rs 50,000 is posted on MF-INV-261219-0001. The connection failed, so '
+        'it is not known whether the other Rs 60,000 was posted. Press Post '
+        'payment again; what is posted is not posted twice.',
+      );
+      expect(
+        nothingThisTimeText(posted: posted, shares: shares, reason: reason),
+        'Rs 50,000 is posted on MF-INV-261219-0001. The connection failed, so '
+        'it is not known whether Rs 60,000 for $_two was posted. Press Post '
+        'payment again; what is posted is not posted twice.',
       );
     });
 
