@@ -335,9 +335,32 @@ void main() {
 
     test('a pressed line without a party (the bank side of a JV) finds the '
         'whole entry, and the entry is the same from every line', () {
-      final a = row('a', VoucherType.journal, 'JV-1', party: 'agent-1');
-      final b = row('b', VoucherType.journal, 'JV-1', dr: 'jclear', cr: 'bank');
-      final c = row('c', VoucherType.journal, 'JV-1', dr: 'jclear', cr: 'cash');
+      // Rs 50,000 through the clearing account against the bank and cash:
+      // the rows balance, as every journal the screen posts does (M3: rows
+      // under one number that do not balance are not one journal).
+      final a = row(
+        'a',
+        VoucherType.journal,
+        'JV-1',
+        party: 'agent-1',
+        amountPkr: 50000,
+      );
+      final b = row(
+        'b',
+        VoucherType.journal,
+        'JV-1',
+        dr: 'jclear',
+        cr: 'bank',
+        amountPkr: 20000,
+      );
+      final c = row(
+        'c',
+        VoucherType.journal,
+        'JV-1',
+        dr: 'jclear',
+        cr: 'cash',
+        amountPkr: 30000,
+      );
       for (final pressed in [a, b, c]) {
         final e = ledgerEntryOf(pressed, [c, b, a], const []);
         expect(e.kind, EntryKind.journalVoucher, reason: pressed.id);

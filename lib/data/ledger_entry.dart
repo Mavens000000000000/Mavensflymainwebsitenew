@@ -484,7 +484,8 @@ LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
           x,
     ];
     if (group.length > 1) {
-      if (_sharedAccount(group) == null) {
+      final clearing = _sharedAccount(group);
+      if (clearing == null || !_journalBalances(group, clearing)) {
         alone();
       } else {
         kind = EntryKind.journalVoucher;
@@ -498,7 +499,10 @@ LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
     ref = t.refNo;
     lines = [t];
   }
-  lines = _sortedLines(lines);
+  lines = _sortedLines(
+    lines,
+    clearing: kind == EntryKind.journalVoucher ? _sharedAccount(lines) : null,
+  );
 
   // The receipt document and the claim.
   final receiptLine = kind == EntryKind.combinedReceipt
@@ -543,6 +547,25 @@ bool _agreesOnInvoice(FinTxn a, FinTxn b) {
 bool _withinWindow(DateTime? a, DateTime? b) =>
     a == null || b == null || a.difference(b).abs() <= kJournalEntryWindow;
 
+/// Rule 2's second belt (money review M3): the rows of one journal balance
+/// through their clearing account, voided rows counted too (a journal
+/// half-voided by the old one-line Void is still one journal). Two one-row
+/// vouchers that drew one old number minutes apart and were both paid from
+/// the bank share an account but do not balance through it: debits on one
+/// side, nothing on the other. They stay apart.
+bool _journalBalances(List<FinTxn> group, String clearing) {
+  num debit = 0;
+  num credit = 0;
+  for (final t in group) {
+    if (t.creditAccountId == clearing) {
+      debit += t.amountPkr;
+    } else if (t.debitAccountId == clearing) {
+      credit += t.amountPkr;
+    }
+  }
+  return money2(debit) == money2(credit);
+}
+
 /// Rule 5: the combined receipt's group a receipt line belongs to, from
 /// its receipt document or the mark in its description; '' when none.
 String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) {
@@ -560,10 +583,24 @@ String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) {
 /// shares before `-FX`.
 int _lineRank(FinTxn t) => t.voucher == VoucherType.journal ? 1 : 0;
 
-List<FinTxn> _sortedLines(List<FinTxn> lines) => [...lines]
+/// A journal's debit lines (the ones crediting the clearing account) come
+/// before its credit lines, as a clerk reads a journal and as the printed
+/// voucher lists it (screens review SCR-3): the journal screen stamps each
+/// line's `createdAt` a millisecond apart in the order they were typed,
+/// which interleaved the sides.
+int _sideRank(FinTxn t, String clearing) =>
+    t.creditAccountId == clearing ? 0 : 1;
+
+/// Date, then (for a journal, [clearing] given) the side, then `createdAt`,
+/// then the main line before the journal lines, then id.
+List<FinTxn> _sortedLines(List<FinTxn> lines, {String? clearing}) => [...lines]
   ..sort((a, b) {
     final byDate = a.date.compareTo(b.date);
     if (byDate != 0) return byDate;
+    if (clearing != null) {
+      final bySide = _sideRank(a, clearing).compareTo(_sideRank(b, clearing));
+      if (bySide != 0) return bySide;
+    }
     final ca = a.createdAt;
     final cb = b.createdAt;
     if (ca != null && cb != null) {

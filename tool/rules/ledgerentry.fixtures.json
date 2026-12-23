@@ -150,6 +150,24 @@
       "expect": {"kind": "single", "lines": ["vch-j1"], "sharedNumber": true, "takenOff": [], "claim": null}
     },
     {
+      "name": "two one-row vouchers that drew one old MF-VCH number minutes apart and were both paid from the bank share an account but do not balance through it: the pressed row alone, number shared (M3, probe T6a)",
+      "rows": [
+        {"id": "vch-k1", "voucher": "journal", "refNo": "MF-VCH-261120-000044", "date": "2026-11-20T09:15:30Z", "createdAt": "2026-11-20T09:15:30Z", "debitAccountId": "rent", "creditAccountId": "bank", "amountPkr": 50000, "partyId": null, "description": "Office rent"},
+        {"id": "vch-k2", "voucher": "journal", "refNo": "MF-VCH-261120-000044", "date": "2026-11-20T09:18:00Z", "createdAt": "2026-11-20T09:18:00Z", "debitAccountId": "fuel", "creditAccountId": "bank", "amountPkr": 7000, "partyId": null, "description": "Fuel"}
+      ],
+      "pressed": "vch-k1",
+      "expect": {"kind": "single", "lines": ["vch-k1"], "sharedNumber": true, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "a journal's lines come debits first whatever their ids or the millisecond each was written (SCR-3)",
+      "rows": [
+        {"id": "jv-ord-a", "voucher": "journal", "refNo": "JV-261222-000031", "date": "2026-12-22T05:00:00Z", "createdAt": "2026-12-22T05:00:00.001Z", "debitAccountId": "jclear", "creditAccountId": "bank", "amountPkr": 60000, "partyId": null, "description": "Rent paid (compound JV-261222-000031)"},
+        {"id": "jv-ord-b", "voucher": "journal", "refNo": "JV-261222-000031", "date": "2026-12-22T05:00:00Z", "createdAt": "2026-12-22T05:00:00.002Z", "debitAccountId": "rent", "creditAccountId": "jclear", "amountPkr": 60000, "partyId": null, "description": "Rent paid (compound JV-261222-000031)"}
+      ],
+      "pressed": "jv-ord-a",
+      "expect": {"kind": "journalVoucher", "lines": ["jv-ord-b", "jv-ord-a"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
       "name": "a journal with one leg a person voided is still one entry of two lines (the half state the old one-line Void left)",
       "rows": [
         {"id": "half-a", "voucher": "journal", "refNo": "JV-261216-000002", "date": "2026-12-16T05:00:00Z", "createdAt": "2026-12-16T05:00:00Z", "debitAccountId": "cos_hotels", "creditAccountId": "jclear", "amountPkr": 50000, "partyId": null, "description": "Hotel deposit — Ref JV-261216-000002"},
