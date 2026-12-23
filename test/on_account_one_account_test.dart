@@ -63,8 +63,7 @@ List<String> _receipts() => [
       '${t.amountPkr} ${t.partyId}${t.onAccount ? ' +' : ''}',
 ]..sort();
 
-num _owes(String party) =>
-    partyBalance(Party(id: party, name: 'x'), txns());
+num _owes(String party) => partyBalance(Party(id: party, name: 'x'), txns());
 
 void main() {
   setUpAll(() async {
@@ -166,7 +165,9 @@ void main() {
 
       // Excess Amount takes it to his next invoice, and the statements are
       // right: 90,000 sold, 30,000 of it in.
-      final next = (await t.runAsync(() => _raise('MF-INV-261220-0006', 90000)))!;
+      final next = (await t.runAsync(
+        () => _raise('MF-INV-261220-0006', 90000),
+      ))!;
       await t.runAsync(
         () => repo.allocateExcessAmount(
           txn: txns().firstWhere((x) => x.onAccount),
@@ -198,6 +199,35 @@ void main() {
       );
     });
   }
+
+  testWidgets('two customers with the phone of one agent: each has his own '
+      'line, and his payment is shared over his own invoice', (t) async {
+    await onBooks(
+      t,
+      prepare: () async {
+        _party(agent);
+        await _raise('MF-INV-261219-0004', 70000, name: 'Bilal Ahmed');
+        await _raise(_first, 50000);
+      },
+      () async {
+        expect(_saleOn('MF-INV-261219-0004'), 'AG0');
+        expect(_saleOn(_first), 'AG0');
+        expect(find.textContaining('1 unpaid invoice'), findsNWidgets(2));
+        await press(t, find.text(_name).first);
+        // Asked for by the phone, both invoices are found; his alone is his.
+        expect(find.byType(Checkbox), findsOneWidget);
+        await type(t, '80000');
+        await post(t);
+        expect(_receipts(), ['30000 AG0 +', '50000 AG0']);
+        final paid = {
+          for (final e in store.col('invoices'))
+            if (e.value['kind'] == 'invoice')
+              '${e.value['number']}': e.value['paidPkr'],
+        };
+        expect(paid, {'MF-INV-261219-0004': 0, _first: 50000});
+      },
+    );
+  });
 
   testWidgets('his own account, which owes nothing: it is said where the '
       'invoice with his phone stands', (t) async {
@@ -306,50 +336,59 @@ void main() {
       expect(_receipts(), ['10000 AG1', '50000 CU1']);
     });
 
-    test('an agent\'s invoice whose sale was left on the agent before: both '
-        'halves are on the agent the invoice names, as its own payments are', (
-    ) async {
-      seed();
-      _party(noorTours);
-      final id = await secondInvoice();
-      expect(_saleOn('MF-INV-261220-0002'), 'AG1');
-      // A selling desk changed the agent; the server kept the sale.
-      store.docs['invoices/$id']!.addAll({
-        'agentId': 'AG2',
-        'customerName': 'Noor Tours',
-        'agencyName': 'Noor Tours',
-        'phone': noorTours.phone,
-      });
-      await pay([(id, 300000)], 20000, account: noorTours);
-      expect(_receipts(), ['20000 AG2 +', '300000 AG2']);
-    });
+    test(
+      'an agent\'s invoice whose sale was left on the agent before: both '
+      'halves are on the agent the invoice names, as its own payments are',
+      () async {
+        seed();
+        _party(noorTours);
+        final id = await secondInvoice();
+        expect(_saleOn('MF-INV-261220-0002'), 'AG1');
+        // A selling desk changed the agent; the server kept the sale.
+        store.docs['invoices/$id']!.addAll({
+          'agentId': 'AG2',
+          'customerName': 'Noor Tours',
+          'agencyName': 'Noor Tours',
+          'phone': noorTours.phone,
+        });
+        await pay([(id, 300000)], 20000, account: noorTours);
+        expect(_receipts(), ['20000 AG2 +', '300000 AG2']);
+      },
+    );
 
-    test('a customer nobody has an account for yet gets one, not two', () async {
-      seed();
-      final before = store.col('parties').length;
-      // Written by the server or an older console: no sale in the ledger yet.
-      store.docs['invoices/late'] = InvoiceDoc(
-        number: 'MF-INV-261221-0009',
-        partyType: 'b2c',
-        customerName: 'Bilal Ahmed',
-        phone: '0333-1111111',
-        dept: 'umrah',
-        items: const [InvoiceItem(title: 'Visa', unitPkr: 50000)],
-        createdAt: DateTime.utc(2026, 12, 21),
-      ).toMap();
-      await pay(
-        [('late', 50000)],
-        30000,
-        account: const Party(id: '', name: 'Bilal Ahmed', phone: '0333-1111111'),
-      );
-      expect(store.col('parties'), hasLength(before + 1));
-      final id = store
-          .col('parties')
-          .firstWhere((e) => e.value['name'] == 'Bilal Ahmed')
-          .key
-          .split('/')
-          .last;
-      expect(_receipts(), ['30000 $id +', '50000 $id']);
-    });
+    test(
+      'a customer nobody has an account for yet gets one, not two',
+      () async {
+        seed();
+        final before = store.col('parties').length;
+        // Written by the server or an older console: no sale in the ledger yet.
+        store.docs['invoices/late'] = InvoiceDoc(
+          number: 'MF-INV-261221-0009',
+          partyType: 'b2c',
+          customerName: 'Bilal Ahmed',
+          phone: '0333-1111111',
+          dept: 'umrah',
+          items: const [InvoiceItem(title: 'Visa', unitPkr: 50000)],
+          createdAt: DateTime.utc(2026, 12, 21),
+        ).toMap();
+        await pay(
+          [('late', 50000)],
+          30000,
+          account: const Party(
+            id: '',
+            name: 'Bilal Ahmed',
+            phone: '0333-1111111',
+          ),
+        );
+        expect(store.col('parties'), hasLength(before + 1));
+        final id = store
+            .col('parties')
+            .firstWhere((e) => e.value['name'] == 'Bilal Ahmed')
+            .key
+            .split('/')
+            .last;
+        expect(_receipts(), ['30000 $id +', '50000 $id']);
+      },
+    );
   });
 }

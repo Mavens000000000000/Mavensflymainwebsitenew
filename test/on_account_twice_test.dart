@@ -303,34 +303,39 @@ void main() {
       ]);
     });
 
-    test('cash of the same sum from a neighbour is never answered as mine', (
-    ) async {
-      seed();
-      final one = await secondInvoice(number: kInv, unitPkr: 50000);
-      final two = await secondInvoice(unitPkr: 200000);
-      final copies = <(InvoiceDoc, num)>[(inv(one), 50000), (inv(two), 20000)];
-      store.writeFails = (p) =>
-          p.startsWith('invoices/MF-RCP-261220-0002') ? offline(p) : false;
-      await expectLater(
-        pay(repo, copies),
-        throwsA(isA<CombinedPaymentStopped>()),
-      );
-      _heal();
-      await pay(_nida, [(inv(two), 20000)]);
-      inOrder();
-      // My Rs 20,000 is not in the books, and it is said so.
-      await expectLater(
-        pay(repo, copies),
-        throwsA(
-          isA<StateError>().having(
-            (e) => e.message,
-            'message',
-            contains('Nothing was posted this time'),
+    test(
+      'cash of the same sum from a neighbour is never answered as mine',
+      () async {
+        seed();
+        final one = await secondInvoice(number: kInv, unitPkr: 50000);
+        final two = await secondInvoice(unitPkr: 200000);
+        final copies = <(InvoiceDoc, num)>[
+          (inv(one), 50000),
+          (inv(two), 20000),
+        ];
+        store.writeFails = (p) =>
+            p.startsWith('invoices/MF-RCP-261220-0002') ? offline(p) : false;
+        await expectLater(
+          pay(repo, copies),
+          throwsA(isA<CombinedPaymentStopped>()),
+        );
+        _heal();
+        await pay(_nida, [(inv(two), 20000)]);
+        inOrder();
+        // My Rs 20,000 is not in the books, and it is said so.
+        await expectLater(
+          pay(repo, copies),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('Nothing was posted this time'),
+            ),
           ),
-        ),
-      );
-      expect(_received(), 70000);
-    });
+        );
+        expect(_received(), 70000);
+      },
+    );
 
     test('a part of a payment is known by the whole of its number', () {
       expect(saysPartOf('AUTO · Payment $kInv · Receipt $g', g), isTrue);
@@ -350,11 +355,10 @@ void main() {
       'MF-CRV-261223-10150738',
     );
     // As the statement and the ledger read it.
+    expect(RegExp(r'^MF-CRV-[0-9-]+$').hasMatch(newPaymentNumber(at)), isTrue);
     expect(
-      RegExp(r'^MF-CRV-[0-9-]+$').hasMatch(newPaymentNumber(at)),
+      isNumberOfPayment('${newPaymentNumber(at)}-2', newPaymentNumber(at)),
       isTrue,
     );
-    expect(isNumberOfPayment('${newPaymentNumber(at)}-2', newPaymentNumber(at)),
-        isTrue);
   });
 }

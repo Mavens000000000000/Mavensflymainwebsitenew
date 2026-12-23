@@ -841,30 +841,25 @@ void main() {
 
   testWidgets('one part in Vouchers: its window says that it is a part, and '
       'the question before Void what stays and what else to void', (t) async {
-    await onScreen(
-      t,
-      laptop,
-      const VouchersScreen(),
-      () async {
-        await t.enterText(
-          find.widgetWithText(TextField, 'Search ref / party / amount…'),
-          _mixed,
-        );
-        await settle(t);
-        await press(t, find.byTooltip('View voucher details').last);
-        expect(wordsOf(t, key('voucher-detail-part-of')), '$_part.');
-        await press(t, key('voucher-detail-void'));
-        expect(
-          t.widget<Text>(key('confirm-note')).data,
-          '$_part and stays there. If the whole payment did not come, void '
-          'those receipts too.',
-        );
-        await press(t, find.widgetWithText(FilledButton, 'Void entry'));
-        await settle(t, 20);
-        expect(live(_mixed), isEmpty);
-        expect(bank(), 430000);
-      },
-    );
+    await onScreen(t, laptop, const VouchersScreen(), () async {
+      await t.enterText(
+        find.widgetWithText(TextField, 'Search ref / party / amount…'),
+        _mixed,
+      );
+      await settle(t);
+      await press(t, find.byTooltip('View voucher details').last);
+      expect(wordsOf(t, key('voucher-detail-part-of')), '$_part.');
+      await press(t, key('voucher-detail-void'));
+      expect(
+        t.widget<Text>(key('confirm-note')).data,
+        '$_part and stays there. If the whole payment did not come, void '
+        'those receipts too.',
+      );
+      await press(t, find.widgetWithText(FilledButton, 'Void entry'));
+      await settle(t, 20);
+      expect(live(_mixed), isEmpty);
+      expect(bank(), 430000);
+    });
   });
 
   testWidgets('voided and brought back in Vouchers: off the account and on it '

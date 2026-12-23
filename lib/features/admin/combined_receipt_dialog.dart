@@ -457,10 +457,14 @@ class _Masters {
           _byPhone[Party.normalisePhone(d.phone)] ??
           _byName[Party.normaliseName(d.customerName)];
 
+  /// Whether [p] is a line of the list by itself.
+  bool lists(Party p) => p.enabled && p.type == kindOf(type);
+
   /// Every account, with its unpaid invoices among [all]; then the account of
   /// any invoice that is in no master, or on an account that is not listed
-  /// here. It goes by the name on the invoice: an agent is never listed under
-  /// B2C.
+  /// here: an agent is never listed under B2C. Those go by the name and phone
+  /// on the invoice, each customer by himself. Several of them may have the
+  /// phone of one agent, and nobody's payment is offered to another's invoice.
   List<_Account> withInvoices(Iterable<InvoiceDoc> all) {
     final byAccount = <String, List<InvoiceDoc>>{};
     for (final d in all) {
@@ -471,7 +475,9 @@ class _Masters {
         continue;
       }
       final p = of(d);
-      (byAccount[p == null ? receiptAccountKey(d) : 'p:${p.id}'] ??= []).add(d);
+      (byAccount[p != null && lists(p) ? 'p:${p.id}' : receiptAccountKey(d)] ??=
+              [])
+          .add(d);
     }
     _Account row(Party party, List<InvoiceDoc> its, {bool listed = true}) {
       its.sort((a, b) => (a.createdAt ?? DateTime(2000))
@@ -700,7 +706,11 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     ]);
     final chosen = _chosen;
     if (chosen == null) return;
-    bool same(_Account r) => r.party.id.isNotEmpty && chosen.party.id.isNotEmpty
+    // An account of the list by its id; a customer on an account of another
+    // kind is one of several there, and goes by his name and phone.
+    bool same(_Account r) => _masters.lists(chosen.party) &&
+            r.party.id.isNotEmpty &&
+            chosen.party.id.isNotEmpty
         ? r.party.id == chosen.party.id
         : r.keys.intersection(chosen.keys).isNotEmpty;
     // The invoice the window was opened on is on the account it stands on.

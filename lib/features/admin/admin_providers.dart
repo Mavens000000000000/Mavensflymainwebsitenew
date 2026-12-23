@@ -5981,10 +5981,11 @@ class AdminRepo {
     final on = await Future.wait([for (final i in invoices) _standsOn(i)]);
     final ids = {...on.nonNulls};
     if (ids.length > 1) {
-      final names = await Future.wait([for (final id in on) _partyName(id!)]);
+      final names = {for (final id in ids) id: await _partyName(id)};
       throw StateError(severalAccountsText([
         for (final (i, d) in invoices.indexed)
-          '${d.number} is on the account of ${names[i]}',
+          if (on[i] case final id?)
+            '${d.number} is on the account of ${names[id]}',
       ]));
     }
     final id = ids.firstOrNull;
