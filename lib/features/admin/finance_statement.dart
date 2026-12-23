@@ -1522,7 +1522,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 // On a phone's card a column has half of the line, too short
                 // for a number with its amount; here is the whole of it.
                 if (l.tags.isNotEmpty && appTableOnPhone(ctx))
-                  SizedBox(width: double.infinity, child: tagsOf(l)),
+                  Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: tagsOf(l)),
                 IconButton(
                   key: ValueKey('statement-open-${l.ref}'),
                   iconSize: 17,
