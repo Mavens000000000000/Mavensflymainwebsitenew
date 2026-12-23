@@ -1263,6 +1263,56 @@ class InfoHint extends StatelessWidget {
   }
 }
 
+/// A sum of money on one line, at the right of the place it has. Where
+/// large letters make it too long it is drawn smaller: cut off, "PKR
+/// 20,041,9" is a wrong figure.
+class WholeFigure extends StatelessWidget {
+  const WholeFigure(this.figure,
+      {super.key, this.style, this.alignment = Alignment.centerRight});
+
+  final String figure;
+  final TextStyle? style;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: alignment,
+        heightFactor: 1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(figure, softWrap: false, style: style),
+        ),
+      );
+}
+
+/// [window] as it is; on a low window (a small phone, a phone held
+/// sideways, large letters) all of it in one scroll, the buttons with the
+/// content. Held at the bottom, the buttons and totals of a window that has
+/// many left the content no height at all: nobody could reach it.
+Widget inOneScrollWhenLow(BuildContext context, AlertDialog window) {
+  final size = MediaQuery.sizeOf(context);
+  final height = size.height / MediaQuery.textScalerOf(context).scale(1);
+  if (height >= (size.width < 600 ? 700 : 480)) return window;
+  return AlertDialog(
+    key: window.key,
+    scrollable: true,
+    title: window.title,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?window.content,
+        const SizedBox(height: AppSpace.sm),
+        OverflowBar(
+          alignment: MainAxisAlignment.end,
+          overflowAlignment: OverflowBarAlignment.end,
+          children: window.actions ?? const [],
+        ),
+      ],
+    ),
+  );
+}
+
 /// An invoice line in a window: its title, and beside it what it comes to.
 /// On a phone the sum stands under the title: side by side the title was
 /// left a strip of 60 px, a few letters to the line.
