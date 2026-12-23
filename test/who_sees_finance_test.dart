@@ -14,8 +14,10 @@ import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/notifications.dart';
 import 'package:mavensfly/data/safeguards_api.dart';
+import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/safeguards.dart';
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
 import 'support/console_as.dart';
 import 'support/mem_firestore.dart';
@@ -92,6 +94,18 @@ const _status = {
   'can': {'verify': false},
 };
 
+/// An imported visa, complete, with its account and its rate.
+PostingRow _sheetRow({String agentId = ''}) => PostingRow.fromJson({
+  'id': 'r1',
+  'service': 'visa',
+  'fields': {'name': 'Bilal Aslam', 'salePkr': 45000},
+  'state': 'imported',
+  'block': agentId.isEmpty ? 'Agent not selected' : '',
+  'agentId': agentId,
+  'agentName': agentId.isEmpty ? '' : 'Al Noor Travels',
+  'errors': const <Object>[],
+});
+
 void main() {
   late MemStore store;
   setUpAll(() async {
@@ -110,6 +124,7 @@ void main() {
     Map<String, Map<String, dynamic>> answers = const {},
     List<AppNotification> bell = const [],
     List<FinTxn> alsoInLedger = const [],
+    ServicePostingApi? sheets,
   }) {
     final server = FakeServer({
       '/admin/approvals': {'ok': true, 'approvals': approvals},
@@ -123,6 +138,7 @@ void main() {
         size: size,
         bell: bell,
         alsoInLedger: alsoInLedger,
+        sheets: sheets,
       );
       await body(server);
       await leaveConsole(t);
@@ -435,5 +451,79 @@ void main() {
         expect(t.widget<Text>(k('invoice-fx-note')).data, contains('77.5'));
       },
     );
+  });
+
+  group('Import & Posting', () {
+    const sheet = 'Import & Posting';
+
+    testWidgets('the Manager imports and allocates; Accounts posts', (t) async {
+      // The server itself would let him post: it says canPost.
+      final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);
+      await console(t, managerLogin, door: Workspace.admin, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, sheet);
+        for (final gone in [
+          'posting-post', 'posting-stuck-rows', //
+        ]) {
+          expect(k(gone), findsNothing, reason: gone);
+        }
+        expect(find.text('Accounts posts allocated rows.'), findsOneWidget);
+        for (final stays in [
+          'posting-template', 'posting-import', 'posting-agent', //
+          'posting-allocate', 'posting-reject',
+        ]) {
+          expect(k(stays), findsOneWidget, reason: stays);
+        }
+        expect(find.text('1 ready for Accounts'), findsOneWidget);
+        expect(find.textContaining('Next: post'), findsNothing);
+        await t.tap(k('posting-view-more'));
+        await settle(t);
+        expect(k('posting-full-post'), findsNothing);
+        expect(k('posting-full-costing'), findsNothing);
+        expect(k('posting-full-allocate'), findsOneWidget);
+      });
+    });
+
+    testWidgets('his Save keeps the account and posts nothing', (t) async {
+      final server = SheetServer(rows: [_sheetRow()]);
+      await console(t, managerLogin, door: Workspace.admin, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, sheet);
+        await t.tap(k('posting-view-r1'));
+        await settle(t);
+        await t.tap(k('posting-entry-edit'));
+        await settle(t);
+        t.widget<SearchPickerField>(k('posting-entry-agent')).onChanged!('AG7');
+        await settle(t);
+        final save = k('posting-entry-save');
+        expect(
+          find.descendant(of: save, matching: find.text('Save changes')),
+          findsOneWidget,
+        );
+        await t.tap(save);
+        await settle(t);
+        expect(server.asked, ['save r1', 'allocate r1 to AG7']);
+        expect(
+          find.text('Saved. Al Noor Travels is chosen; Accounts posts it.'),
+          findsOneWidget,
+        );
+      });
+    });
+
+    testWidgets('Accounts posts from the Posting Center as before', (t) async {
+      final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);
+      await console(t, accountsLogin, door: Workspace.finance, sheets: server, (
+        _,
+      ) async {
+        await openSection(t, 'Posting Center');
+        await t.tap(k('posting-tab-bulk'));
+        await settle(t);
+        expect(k('posting-post'), findsOneWidget);
+        expect(k('posting-stuck-rows'), findsOneWidget);
+        expect(find.text('Next: post 1 ready'), findsOneWidget);
+      });
+    });
   });
 }

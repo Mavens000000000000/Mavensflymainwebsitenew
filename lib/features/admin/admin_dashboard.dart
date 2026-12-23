@@ -18,6 +18,7 @@ import '../../core/design/typography.dart';
 import 'firestore_health.dart';
 import 'portal/department_portal.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_access.dart';
 import '../../data/models/permissions.dart';
 import '../../data/notifications.dart';
 import 'admin_crm_insights.dart';
@@ -849,6 +850,15 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               () => ServiceCostingScreen(onOpenSection: (l) {
                     if (canOpenSection(l)) openSection(l);
                   }),
+              s.allowed,
+              group: s.group)
+        // A desk imports and allocates; Accounts posts.
+        else if (s.label == 'Import & Posting')
+          _Section(
+              s.icon,
+              s.label,
+              () => ServicePostingScreen(
+                  mayPost: showsFinance(me, FinanceOption.postSheets)),
               s.allowed,
               group: s.group)
         else
