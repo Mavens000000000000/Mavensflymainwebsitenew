@@ -31,7 +31,8 @@ import '../../data/invoice_costs.dart'
         statementServiceOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
-import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
+import '../../data/invoice_payment.dart'
+    show invoiceNumberFromReceipt, otherPartsOf, partOfPaymentText;
 import '../../data/models/cms_models.dart'
     show
         Department,
@@ -2379,13 +2380,21 @@ class _StatementEntryDialog extends ConsumerWidget {
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
         p.id: p.name,
     };
+    final voided = {
+      for (final t in allTxns)
+        if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+    };
     // Money on account that was part of a payment prints the whole of it.
-    final paper = doc == null
-        ? null
-        : receiptPaper(doc, docs, voided: {
-            for (final t in allTxns)
-              if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
-          });
+    final paper = doc == null ? null : receiptPaper(doc, docs, voided: voided);
+    // The name of the entry, and its number. On a phone the number stands
+    // whole on a line of its own: it was broken in two at a hyphen.
+    final (named, number) = doc == null
+        ? (line.voucherLabel, txn.refNo)
+        : doc.kind == 'receipt'
+            ? ('Receipt', doc.number)
+            : costBill
+                ? ('Vendor bill', txn.refNo)
+                : ('Invoice', doc.number);
 
     return AlertDialog(
       key: const ValueKey('statement-entry-dialog'),
@@ -2395,15 +2404,18 @@ class _StatementEntryDialog extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                  doc != null
-                      ? (doc.kind == 'receipt'
-                          ? 'Receipt ${doc.number}'
-                          : costBill
-                              ? 'Vendor bill ${txn.refNo}'
-                              : 'Invoice ${doc.number}')
-                      : '${line.voucherLabel} ${txn.refNo}',
-                  style: AppType.h2Page()),
+              if (!context.isNarrow)
+                Text('$named $number', style: AppType.h2Page())
+              else ...[
+                Text(named, style: AppType.h2Page()),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(number,
+                      key: const ValueKey('statement-entry-number'),
+                      softWrap: false,
+                      style: AppType.h2Page()),
+                ),
+              ],
               Text(
                   '${party.name}  ·  ${d.format(txn.date)}'
                   '${doc != null && costBill ? '  ·  Against invoice ${doc.number}' : ''}'
@@ -2431,6 +2443,11 @@ class _StatementEntryDialog extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (doc != null && doc.kind == 'receipt' && !txn.voided)
+                ReadFirst(
+                    partOfPaymentText(
+                        doc, otherPartsOf(doc, docs, voided: voided)),
+                    key: const ValueKey('statement-entry-part-of')),
               // Owner, 20 Dec: click par popup mein poori detail —
               // Vendor side first (owner, 22 Dec): clicking a vendor
               // bill shows what the vendor is to be paid — bill

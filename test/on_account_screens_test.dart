@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/invoice_pdf.dart';
@@ -50,6 +51,21 @@ const _ahmed = Party(id: 'CU1', name: 'Ahmed Khan', phone: '0301-5550101');
 final _day = DateTime.now().subtract(const Duration(days: 3));
 
 final _ceo = AdminRepo(ceo);
+
+/// The company's manager, outside Accounts: he sees every paper, and not the
+/// ledger.
+const _companyManager = StaffMember(
+  email: 'manager@example.test',
+  name: 'Sample Manager',
+  department: Department.operations,
+  role: 'systemAdmin',
+  enabled: true,
+);
+
+/// What is said of the Rs 50,000 that stayed of Rs 400,000.
+const _part =
+    'Part of one payment of Rs 400,000 (receipt $_mixed). The other '
+    'Rs 350,000 is on $kInv and $_two';
 
 /// The invoices of Gill Travel, by id.
 late String _first, _second;
@@ -140,11 +156,14 @@ void main() {
     WidgetTester t,
     Size size,
     Widget child,
-    Future<void> Function() body,
-  ) async {
+    Future<void> Function() body, {
+    StaffMember me = ceo,
+  }) async {
     windowSize(t, size);
     await FakeServer().run(() async {
-      await t.pumpWidget(consoleWindows(child, me: ceo, writer: _ceo));
+      await t.pumpWidget(
+        consoleWindows(child, me: me, writer: me == ceo ? _ceo : AdminRepo(me)),
+      );
       await settle(t);
       await body();
       await t.pump(const Duration(seconds: 11));
@@ -236,6 +255,135 @@ void main() {
         });
       });
     }
+
+    for (final (where, size) in [('phone', phone), ('laptop', laptop)]) {
+      Future<void> search(WidgetTester t, String words) async {
+        await t.enterText(
+          find.widgetWithText(TextField, 'Search number / name / phone…'),
+          words,
+        );
+        await settle(t);
+      }
+
+      testWidgets('$where: the number on the paper finds the whole payment, '
+          'and the part on account says that it is a part', (t) async {
+        await onScreen(t, size, const AdminInvoicesSection(), () async {
+          await search(t, _mixed);
+          // Its shares are inside the rows of their invoices.
+          expect(find.text(kInv), findsWidgets);
+          expect(find.text(_two), findsWidgets);
+          expect(find.text(_alone), findsNothing);
+          // (The box says the whole number too: a part of it is enough.)
+          await search(t, '261222-1015');
+          await openReceipt(t, _mixed);
+          expect(wordsOf(t, key('receipt-part-of')), '$_part.');
+          await press(t, find.text('Close').last);
+
+          // By itself each part is a receipt of its own.
+          await press(t, key('invoice-type-filter'));
+          await press(t, find.text('Receipts').last);
+          // (A phone builds the cards on the screen only.)
+          if (size == laptop) {
+            for (final n in [
+              'MF-RCP-261219-0001-P50000',
+              'MF-RCP-261220-0002-P300000',
+              _mixed,
+            ]) {
+              expect(find.text(n), findsWidgets, reason: n);
+            }
+          }
+          await search(t, '0001-P50000');
+          await openReceipt(t, 'MF-RCP-261219-0001-P50000');
+          expect(
+            wordsOf(t, key('receipt-part-of')),
+            'Part of one payment of Rs 400,000 (receipt $_mixed). The other '
+            'Rs 350,000 is on $_two and on account.',
+          );
+          await press(t, find.text('Close').last);
+          // A payment that is all on account is no part of anything.
+          await search(t, '261222-1130');
+          await openReceipt(t, _alone);
+          expect(find.textContaining('Part of one payment'), findsNothing);
+          expect(t.takeException(), isNull);
+        });
+      });
+
+      testWidgets('$where: the cheque came back: the question says what stays, '
+          'and what else to delete', (t) async {
+        await onScreen(t, size, const AdminInvoicesSection(), () async {
+          expect(bank(), 480000);
+          await openReceipt(t, _mixed);
+          await press(t, find.widgetWithText(TextButton, 'Delete').last);
+          expect(
+            t.widget<Text>(key('confirm-note')).data,
+            '$_part and stays there. If the whole payment did not come, '
+            'delete those receipts too.',
+          );
+          await press(t, find.widgetWithText(FilledButton, 'Delete').last);
+          await settle(t, 20);
+          expect(bank(), 430000);
+          expect(store.docs.containsKey('invoices/$_mixed'), isFalse);
+          // Its shares are the payment that is left.
+          final left = [
+            for (final d in _documents())
+              if (d.receiptGroup == _mixed) d.paidPkr,
+          ]..sort();
+          expect(left, [50000, 300000]);
+        });
+      });
+
+      testWidgets('$where: corrected: the box says which amount it is, and the '
+          'amount of the whole paper is asked about', (t) async {
+        await onScreen(t, size, const AdminInvoicesSection(), () async {
+          await openReceipt(t, _mixed);
+          await press(t, key('receipt-detail-edit'));
+          expect(
+            wordsOf(t, key('receipt-edit-part-of')),
+            '$_part and is not changed here.',
+          );
+          expect(
+            t
+                .widget<TextField>(key('receipt-edit-amount'))
+                .decoration!
+                .labelText,
+            'Amount on account (PKR)',
+          );
+          await t.enterText(key('receipt-edit-amount'), '400000');
+          await settle(t);
+          await press(t, key('receipt-edit-save'));
+          expect(
+            wordsOf(t, find.byType(AlertDialog).last),
+            'Save Rs 400,000 on this part? | The whole payment was '
+            'Rs 400,000. Rs 350,000 of it is on $kInv and $_two already, so '
+            'this part is Rs 50,000. Saved with Rs 400,000, Rs 350,000 more '
+            'is booked as received. | Go back | Save Rs 400,000',
+          );
+          await press(t, find.text('Go back'));
+          expect(bank(), 480000);
+          expect(live(_mixed).single.amountPkr, 50000);
+
+          // A correction of the part itself asks nothing.
+          await t.enterText(key('receipt-edit-amount'), '60000');
+          await settle(t);
+          await press(t, key('receipt-edit-save'));
+          await settle(t, 20);
+          expect(key('receipt-edit-save'), findsNothing);
+          expect(live(_mixed).single.amountPkr, 60000);
+          expect(bank(), 490000);
+        });
+      });
+    }
+
+    testWidgets('the door is called after what it does, for an advance too', (
+      t,
+    ) async {
+      await onScreen(t, laptop, const AdminInvoicesSection(), () async {
+        expect(wordsOf(t, key('invoices-combined-receipt')), 'Receive payment');
+        await press(t, key('invoices-combined-receipt'));
+        expect(find.byType(CombinedReceiptDialog), findsOneWidget);
+        await press(t, find.text('Cancel').last);
+      });
+    });
 
     testWidgets('its side panel names it On account too', (t) async {
       await onScreen(
@@ -341,6 +489,81 @@ void main() {
         expect(stat(t, 'Collected'), 'PKR 480,000');
         expect(pill(), contains('RECEIPT'));
       });
+    });
+
+    testWidgets('the company\'s manager, who may not read the ledger: '
+        'Collected is what the invoices got, says what it leaves out, and '
+        'never counts it twice', (t) async {
+      const leaves = 'without money on account, which Accounts sees';
+      await onScreen(
+        t,
+        laptop,
+        const AdminInvoicesSection(),
+        me: _companyManager,
+        () async {
+          expect(stat(t, 'Collected'), 'PKR 350,000');
+          expect(find.text(leaves), findsOneWidget);
+          late String id;
+          await t.runAsync(() async {
+            id = await _raise(_ahmed, 'MF-INV-261221-0003', 100000);
+            await apply(_alone, id, 80000);
+          });
+          await settle(t);
+          // Ahmed's Rs 80,000 is on his invoice now. It read 560,000 here.
+          expect(inv(id).paidPkr, 80000);
+          expect(stat(t, 'Collected'), 'PKR 430,000');
+        },
+      );
+    });
+
+    testWidgets('and a receipt on account that was voided says VOID to him, '
+        'and counts nowhere', (t) async {
+      await onScreen(
+        t,
+        laptop,
+        const AdminInvoicesSection(),
+        me: _companyManager,
+        () async {
+          String pill() => wordsOf(
+            t,
+            find.ancestor(
+              of: find.text(_alone),
+              matching: find.byType(InkWell),
+            ),
+          );
+          expect(pill(), contains('RECEIPT'));
+          final id = live(_alone).single.id;
+          await t.runAsync(() => repo.saveDoc('finTxns', id, {'voided': true}));
+          await settle(t);
+          expect(inv(_alone).status, 'cancelled');
+          expect(pill(), allOf(contains('VOID'), isNot(contains('RECEIPT'))));
+          expect(stat(t, 'Collected'), 'PKR 350,000');
+          await t.runAsync(
+            () => repo.saveDoc('finTxns', id, {'voided': false}),
+          );
+          await settle(t);
+          expect(inv(_alone).status, 'paid');
+          expect(pill(), contains('RECEIPT'));
+        },
+      );
+    });
+
+    test('a login that may void and not change papers voids the entry alone, '
+        'as before', () async {
+      final id = live(_alone).single.id;
+      store.denied = (p) => p == 'invoices/$_alone';
+      await repo.saveDoc('finTxns', id, {'voided': true});
+      store.denied = null;
+      expect(live(_alone), isEmpty);
+      expect(inv(_alone).status, 'paid');
+      // Read by who sees the ledger, it is void all the same.
+      expect(
+        withVoidedOnAccount(
+          _documents(),
+          txns(),
+        ).firstWhere((d) => d.number == _alone).status,
+        'cancelled',
+      );
     });
 
     test('what of Paid has a receipt of its own already', () {
@@ -567,6 +790,51 @@ void main() {
       expect(words, isNot(contains('in favour')));
     });
 
+    testWidgets('the line of a part opens and says that it is one, its number '
+        'whole on a phone too', (t) async {
+      for (final width in [390.0, 1500.0]) {
+        await pumpStatement(
+          t,
+          gill,
+          txns(),
+          invoices: _documents(),
+          width: width,
+        );
+        final line = find.textContaining('Payment on account').first;
+        await t.ensureVisible(line);
+        await t.pumpAndSettle();
+        await t.tap(line);
+        await t.pumpAndSettle();
+        expect(wordsOf(t, key('statement-entry-part-of')), '$_part.');
+        final said = width < 600
+            ? find.descendant(
+                of: key('statement-entry-number'),
+                matching: find.byType(RichText),
+              )
+            : find.descendant(
+                of: find.text('Receipt $_mixed'),
+                matching: find.byType(RichText),
+              );
+        final title = t.renderObject<RenderParagraph>(said);
+        final words = title.text.toPlainText();
+        expect(words, endsWith(_mixed));
+        expect(
+          title
+              .getBoxesForSelection(
+                TextSelection(
+                  baseOffset: words.length - _mixed.length,
+                  extentOffset: words.length,
+                ),
+              )
+              .map((b) => b.top)
+              .toSet(),
+          hasLength(1),
+          reason: 'the number stands on one line at $width',
+        );
+        expect(t.takeException(), isNull);
+      }
+    });
+
     testWidgets('its line opens and says On account', (t) async {
       await pumpStatement(t, _ahmed, txns(), invoices: _documents());
       await t.tap(find.textContaining('Payment on account').first);
@@ -574,6 +842,29 @@ void main() {
       expect(key('statement-entry-dialog'), findsOneWidget);
       expect(detail(t, 'Reference'), _alone);
       expect(detail(t, 'Against invoice'), 'On account');
+    });
+  });
+
+  testWidgets('one part in Vouchers: its window says that it is a part, and '
+      'the question before Void what stays and what else to void', (t) async {
+    await onScreen(t, laptop, const VouchersScreen(), () async {
+      await t.enterText(
+        find.widgetWithText(TextField, 'Search ref / party / amount…'),
+        _mixed,
+      );
+      await settle(t);
+      await press(t, find.byTooltip('View voucher details').last);
+      expect(wordsOf(t, key('voucher-detail-part-of')), '$_part.');
+      await press(t, key('voucher-detail-void'));
+      expect(
+        t.widget<Text>(key('confirm-note')).data,
+        '$_part and stays there. If the whole payment did not come, void '
+        'those receipts too.',
+      );
+      await press(t, find.widgetWithText(FilledButton, 'Void entry'));
+      await settle(t, 20);
+      expect(live(_mixed), isEmpty);
+      expect(bank(), 430000);
     });
   });
 
