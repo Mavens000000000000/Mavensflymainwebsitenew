@@ -49,4 +49,23 @@ async function copyForDesk(db, id, notice) {
   return written;
 }
 
-module.exports = { copyForDesk };
+/**
+ * The notice of payment [sub] handed in, in the words the route that took
+ * it in rings the department with (/admin/payments/submit).
+ */
+const paymentNotice = (sub) => ({ title: "Payment waiting to verify",
+  body: `PKR ${Number(sub.amountPkr).toLocaleString("en-PK")} on ` +
+    `${sub.invoice} (${String(sub.customer || "")}), submitted by ` +
+    `${sub.submittedByName}.`,
+  type: "payment", event: "payment.submitted", priority: "high",
+  dept: "accounts", byEmail: String(sub.submittedBy || ""),
+  at: String(sub.submittedAt || ""), refPath: `invoices/${sub.invoice}` });
+
+/** Rings the desk for submission [id], unless it was handed in long ago. */
+async function ringForPayment(db, id, sub, now = Date.now()) {
+  const age = now - Date.parse(String((sub || {}).submittedAt || ""));
+  return age < 24 * 3600 * 1000
+    ? copyForDesk(db, `pay_${id}`, paymentNotice(sub)) : 0;
+}
+
+module.exports = { copyForDesk, paymentNotice, ringForPayment };

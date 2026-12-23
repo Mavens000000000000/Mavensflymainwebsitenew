@@ -54,6 +54,7 @@ const { notifyCustomer, notifyCustomerWhatsApp } =
 const { extractTicket } = require("../functions/ticket-extract");
 const { extractDocument } = require("../functions/document-extract");
 const { deliverOutbox } = require("../functions/notify-outbox");
+const { ringForPayment } = require("../functions/desk-notices");
 const { deliverVendorMessage } = require("../functions/vendor-message");
 const { twilioConfig, sendWhatsApp } = require("../functions/twilio");
 
@@ -229,6 +230,24 @@ function startListeners(db, { messaging = null, FieldValue, log,
           });
         }
       }, (e) => log.error("outbox listener error", { error: String(e) }))
+  );
+
+  // ── paymentSubmissions → the bell of the Accounts desk by name ─────────
+  // The route that takes a payment in rings the department; the database
+  // shows that notice to Accounts only. Watched is what still waits, so a
+  // restart replays little, and a copy that is there is left as it is.
+  unsubs.push(
+    db.collection("paymentSubmissions")
+      .where("status", "==", "pending")
+      .onSnapshot((snap) => {
+        for (const change of snap.docChanges()) {
+          if (change.type !== "added") continue;
+          const doc = change.doc;
+          withGuard(`payment:${doc.id}`,
+            () => ringForPayment(db, doc.id, doc.data()));
+        }
+      }, (e) => log.error("paymentSubmissions listener error",
+        { error: String(e) }))
   );
 
   // ── request collections: fan-out + resend + customer email ────────────

@@ -392,6 +392,15 @@ console.log('\n12. messages for Accounts');
   check('a morning reminder to Accounts reaches the desk too', roe.sent === true && bells(DESK).length === 2, JSON.stringify([roe, bells(DESK).length]));
 }
 
+{
+  // The route rings the department; the listener copies it for the desk (desknotices.test.mjs).
+  const { paymentNotice } = require('../../functions/desk-notices.js');
+  const done = await call(SELLER, '/admin/payments/submit', pay({ amountPkr: 1250 }));
+  const rung = [...db.store.values()].find((v) => v && v.event === 'payment.submitted' && /1,250/.test(v.body));
+  const copy = paymentNotice(db.store.get(`paymentSubmissions/${done.body.id}`));
+  check('"Payment waiting to verify": the copy for the desk says what the department reads', !!rung && Object.entries(copy).every(([k, v]) => rung[k] === v), `${JSON.stringify(rung)} ${JSON.stringify(copy)}`);
+}
+
 console.log('\n13. what stays open when every finance window is hidden');
 {
   const bare = await login('sales', [V2, ...SALES_TICKS]); // no new option at all
