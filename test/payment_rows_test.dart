@@ -186,6 +186,22 @@ void main() {
     expect(paymentTagsInShort(const []), '');
   });
 
+  test('a list that names an account says it of the whole line: a part that is '
+      'on another one since is a line of its own', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    final moved = FinTxn.fromMap(b.id, {
+      ...b.toMap(),
+      'creditAccountId': 'ar_agents',
+    });
+    List<num> lines({String Function(FinTxn)? side}) => [
+      for (final r in ledgerRows([a, moved, c], side: side)) r.amountPkr,
+    ];
+    expect(lines(), [200000]);
+    expect(lines(side: (t) => t.debitAccountId), [200000]);
+    expect(lines(side: (t) => t.creditAccountId), [89120, 110880]);
+  });
+
   test('the words of a payment say how it came', () async {
     await _pay();
     const said = (

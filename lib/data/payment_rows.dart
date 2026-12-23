@@ -42,7 +42,7 @@ String moneyAccountOf(FinTxn t) =>
 /// payments. An invoice that went to another account took its part of the
 /// money along: each account's statement shows its own part ([byParty]), the
 /// bank still the one deposit.
-String _keyOf(FinTxn t, {required bool byParty}) {
+String _keyOf(FinTxn t, {required bool byParty, required String side}) {
   final number = paymentNumberOf(t);
   if (number.isEmpty) return '';
   final d = t.date.toLocal();
@@ -56,6 +56,7 @@ String _keyOf(FinTxn t, {required bool byParty}) {
     t.voided,
     t.approved,
     if (byParty) t.partyId ?? '',
+    side,
   ].join('|');
 }
 
@@ -90,11 +91,19 @@ class LedgerRow {
 /// the place of its first part, everything else as it is. [byParty] for the
 /// list of one account of ours with a customer, an agent or a vendor; without
 /// it for the list of a bank or cash account.
-List<LedgerRow> ledgerRows(Iterable<FinTxn> txns, {bool byParty = true}) {
+///
+/// [side] is what the list says of a line beside its money: the accounts it
+/// names, or whether the money came in or went out. Parts that are not on one
+/// side (one was filed under another account since) are lines of their own.
+List<LedgerRow> ledgerRows(
+  Iterable<FinTxn> txns, {
+  bool byParty = true,
+  String Function(FinTxn)? side,
+}) {
   final rows = <LedgerRow>[];
   final byKey = <String, LedgerRow>{};
   for (final t in txns) {
-    final key = _keyOf(t, byParty: byParty);
+    final key = _keyOf(t, byParty: byParty, side: side?.call(t) ?? '');
     final there = key.isEmpty ? null : byKey[key];
     if (there != null) {
       there.txns.add(t);
