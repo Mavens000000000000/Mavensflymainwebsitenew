@@ -130,6 +130,8 @@ void main() {
         'the cost all the same', (t) => edit(t, visaAndHotel, (d) async {
           await d.tap(box);
           expect(offered(d), ['none', 'V1', 'more']);
+          expect(find.text('1 account · search by name, code or phone'),
+              findsOneWidget);
           await d.press('Show every vendor');
           expect(offered(d), ['none', 'V1', 'V2']);
           expect(find.text('OTHER SERVICE'), findsOneWidget);

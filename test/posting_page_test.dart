@@ -1330,8 +1330,11 @@ void main() {
   });
 
   group('an entry that somebody posted meanwhile', () {
-    // As the server refuses it; the words send to the window he is in.
-    const refused = PostingFailure('That row is posted. Open View on the row '
+    // As the server refuses it, and as it did until the import; the words
+    // send to the window he is in.
+    const refused = PostingFailure('This row is posted (MF-INV-2). Open the '
+        'row and press Edit, so that the invoice and the ledger move with it.');
+    const before = PostingFailure('That row is posted. Open View on the row '
         'and edit it there.');
     const says = 'Somebody posted this entry meanwhile. Close this window and '
         'open it again.';
@@ -1351,9 +1354,11 @@ void main() {
           await desk.tap(k);
         }
         await desk.text(box, 'Tourist');
-        desk.server.breakSave = refused;
-        await desk.tap(save);
-        expect(desk.say(error), says);
+        for (final words in [before, refused]) {
+          desk.server.breakSave = words;
+          await desk.tap(save);
+          expect(desk.say(error), says);
+        }
         // It is posted, and the page did not know.
         desk.server.rows['2'] =
             visaRow('2', 'Test Traveller Two', dates: (_d, _r));

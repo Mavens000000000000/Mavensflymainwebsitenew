@@ -6112,10 +6112,11 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
 const _anotherBooking = 'A different booking';
 
 /// Why a save was refused, for the window it is read in. A row that was
-/// posted meanwhile is answered with "Open View on the row and edit it
-/// there": he is in that window, and it shows what was before.
+/// posted meanwhile is answered with the way to its Edit, and until the import
+/// with "Open View on the row and edit it there": he is in that window, and it
+/// shows what was before.
 String _refusal(PostingFailure e) =>
-    e.message.contains('Open View on the row')
+    e.message.contains(RegExp('press Edit|Open View on the row'))
         ? 'Somebody posted this entry meanwhile. Close this window and open '
             'it again.'
         : e.message;
