@@ -746,7 +746,9 @@ void main() {
         approved: true,
         now: DateTime(2026, 12, 11),
         note: '${costLineTag(0, group.items.first.title)} — 4521');
-    expect(_reads(bill, [group]), endsWith('Umrah visa — Group 45012\nBill 4521'));
+    // Without a working the paper carries the figure our screen derives.
+    expect(_reads(bill, [group]),
+        endsWith('Umrah visa — Group 45012\nCost: PKR 38,500\nBill 4521'));
   });
 
   test('a traveller picked from the register: his name goes out, and nothing '

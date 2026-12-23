@@ -7,10 +7,10 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/format.dart';
 import '../../../data/finance_providers.dart';
-import '../../../data/invoice_costs.dart'
-    show costStatementDetails, linkedInvoiceOf;
+import '../../../data/invoice_costs.dart' show linkedInvoiceOf;
 import '../../../data/models/cms_models.dart'
     show Department, InvoiceDoc, StaffMember;
+import '../../../data/vendor_paper.dart' show VendorBook;
 import '../../../data/models/finance_models.dart';
 import '../admin_finance.dart'
     show
@@ -137,6 +137,9 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       finance: perms,
     );
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    // A vendor bill's words are read with the other costs of its
+    // invoice, as the statement reads them.
+    final book = VendorBook(docs, txns);
     final d = DateFormat('d MMM, h:mm a');
     final open = _open ??= MediaQuery.sizeOf(context).height >= 900;
     final last = recent.isEmpty ? null : recent.first;
@@ -188,7 +191,7 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (final (i, e) in recent.indexed)
-                        _row(context, i, e, docs, d,
+                        _row(context, i, e, docs, book, d,
                             canEdit: canEdit, perms: perms, me: me),
                     ]),
               ),
@@ -199,7 +202,7 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
   }
 
   Widget _row(BuildContext context, int i, RecentEntry e,
-      List<InvoiceDoc> docs, DateFormat d,
+      List<InvoiceDoc> docs, VendorBook book, DateFormat d,
       {required bool canEdit,
       required FinanceUser perms,
       required StaffMember? me}) {
@@ -220,8 +223,8 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
               // A vendor bill reads clean here too: bill,
               // invoice, passengers, per-pax costing — not
               // the raw posted description.
-              costStatementDetails(e.first, docs).isNotEmpty
-                  ? costStatementDetails(e.first, docs).join(' · ')
+              book.screenWords(e.first).isNotEmpty
+                  ? book.screenWords(e.first).join(' · ')
                   : [
                       if (e.ref.isNotEmpty) e.ref,
                       if (e.detail.isNotEmpty) e.detail,

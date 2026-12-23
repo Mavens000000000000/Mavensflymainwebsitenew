@@ -23,10 +23,11 @@ import '../../data/invoice_costs.dart'
     show
         costLineIndexesOf,
         costStatementDetails,
+        isReversedCostPair,
         linkedInvoiceOf,
-        passengerNamesOnLine;
+        passengerNamesOnLine,
+        statementServiceOf;
 import '../../data/vendor_paper.dart' show VendorBook;
-import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/cms_models.dart'
     show
@@ -239,35 +240,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // "not in ledger yet" and both post (audit H-14).
   bool _importing = false;
 
-  /// The currency the statement is printed in, and rupees per one of
-  /// it. PKR prints the ledger as it is.
+  /// The currency the statement is printed in: PKR, or the currency
+  /// this party's entries were recorded in (SAR for a Saudi vendor).
+  /// A SAR print shows the actual SAR amount of every SAR entry and
+  /// no rupee figure; nothing is converted at a typed rate (owner,
+  /// 22 Dec — the "PKR per 1 SAR" option is gone).
   String _printCur = 'PKR';
-  final _printRate = TextEditingController();
-  double get _printRateValue =>
-      _printCur == 'PKR' ? 0 : (double.tryParse(_printRate.text.trim()) ?? 0);
-
-  @override
-  void dispose() {
-    _printRate.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickPrintCurrency(String cur) async {
-    setState(() {
-      _printCur = cur;
-      _printRate.text = '';
-    });
-    if (cur == 'PKR') return;
-    try {
-      final stamp = await ref.read(fxApiProvider).rate(cur);
-      if (!mounted || _printCur != cur || _printRate.text.isNotEmpty) return;
-      if (!stamp.missing && stamp.value > 0) {
-        setState(() => _printRate.text = stamp.rate);
-      }
-    } catch (_) {
-      // No daily rate to offer: the operator types one.
-    }
-  }
 
   static final _d = DateFormat('d MMM yy');
   static final _n = MoneyFormat();
@@ -530,10 +508,22 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             .first
             .key;
       }
+      // A reversed cost pair (old combined bill + its reversal)
+      // nets to nothing: the vendor statement shows only the
+      // standing entries, balance unchanged (owner, 22 Dec).
+      final reversalRefs = {
+        for (final t in mine)
+          if (t.voucher == VoucherType.journal &&
+              t.refNo.endsWith('-REV') &&
+              t.refNo.contains('-COST-') &&
+              t.date.isBefore(rangeEnd))
+            t.refNo,
+      };
       var bal = opening;
       num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
+        if (isReversedCostPair(t, reversalRefs)) continue;
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
         final fx = t.currency == stmtCur && t.amountFx > 0
@@ -593,8 +583,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           invoiceNo: statementInvoiceNo(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
-              : costPassengerNames(t, invoicesList),
-          service: t.dept == null ? '' : serviceCategoryLabel(t.dept),
+              : book?.passengers(t) ?? costPassengerNames(t, invoicesList),
+          service: statementServiceOf(
+              t, t.dept == null ? '' : serviceCategoryLabel(t.dept)),
           payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
@@ -640,6 +631,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     // What we gained or lost on the rate is ours to know: a vendor's file
     // goes to the vendor.
     final gainInFile = party?.type != 'vendor';
+    // Only a currency this party actually has entries in can be
+    // printed; anything else falls back to PKR rather than offering
+    // a conversion.
+    final printCur =
+        _printCur != 'PKR' && fx != null && fx.currency == _printCur
+            ? _printCur
+            : 'PKR';
     // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
     // change an entry from the statement; every other reader opens
     // and downloads only.
@@ -796,8 +794,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -827,8 +824,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                 ),
                 icon: const Icon(Icons.chat_outlined, size: 16),
@@ -855,8 +851,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                   label: 'statement PDF',
                 ),
@@ -878,8 +873,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     docSettings:
                         ref.read(docSettingsProvider).value,
                     fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    printCurrency: printCur,
                   ),
                   label: 'statement PDF',
                 ),
@@ -954,42 +948,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ),
               ),
             ],
-            // Print in rupees, or in another currency at a typed rate.
-            SizedBox(
-              width: 130,
-              child: DropdownButtonFormField<String>(
-                key: const ValueKey('statement-print-currency'),
-                initialValue: _printCur,
-                decoration: const InputDecoration(
-                    labelText: 'Print in', isDense: true),
-                items: [
-                  for (final c in <String>{
-                    'PKR',
-                    for (final c
-                        in ref.watch(fxCurrenciesProvider).value ??
-                            const <FxCurrency>[])
-                      c.code,
-                    'SAR', 'USD', 'AED',
-                  })
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) => _pickPrintCurrency(v ?? 'PKR'),
-              ),
-            ),
-            if (_printCur != 'PKR')
+            // Print in rupees, or in the currency the entries were
+            // recorded in — actual amounts, never a conversion.
+            if (fx != null)
               SizedBox(
-                width: 190,
-                child: TextField(
-                  key: const ValueKey('statement-print-rate'),
-                  controller: _printRate,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    labelText: 'ROE (PKR per 1 $_printCur)',
-                    errorText: _printRateValue > 0 ? null : 'Enter the rate',
-                  ),
+                width: 130,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('statement-print-currency'),
+                  initialValue: printCur,
+                  decoration: const InputDecoration(
+                      labelText: 'Print in', isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: 'PKR', child: Text('PKR')),
+                    DropdownMenuItem(
+                        value: fx.currency, child: Text(fx.currency)),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _printCur = v ?? 'PKR'),
                 ),
               ),
             SizedBox(
@@ -1966,10 +1941,14 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   };
   final signed = partySignedAmount(party, txn);
   var balance = party.openingPkr;
+  final all = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
   final mine = [
-    for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+    for (final t in all)
       if (t.partyId == party.id && isLiveTxn(t)) t,
   ]..sort(byEntryOrder);
+  // The Passenger cell of a vendor's entry reads the lines the bill was
+  // entered for, as the statement's does.
+  final book = party.type == 'vendor' ? VendorBook(docs, all) : null;
   for (final t in mine) {
     balance += partySignedAmount(party, t);
     if (t.id == txn.id) break;
@@ -1995,7 +1974,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
       invoiceNo: statementInvoiceNo(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
-          : costPassengerNames(txn, docs),
+          : book?.passengers(txn) ?? costPassengerNames(txn, docs),
       service: txn.dept == null ? '' : serviceCategoryLabel(txn.dept),
       payRef:
           txn.voucher == VoucherType.sale ? '' : statementPayRef(txn),
@@ -2446,6 +2425,8 @@ class _StatementEntryDialog extends ConsumerWidget {
             FilledButton.icon(
               key: const ValueKey('statement-entry-download'),
               icon: const Icon(Icons.download_outlined, size: 16),
+              // The owner-approved words (8b73a488): the buttons download
+              // or share, as every other button of the console says.
               label: Text(doc.kind == 'receipt'
                   ? 'Download receipt'
                   : 'Download invoice'),

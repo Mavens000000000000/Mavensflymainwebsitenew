@@ -427,7 +427,10 @@ void main() {
     expect(ids('hotels'), ['A']);
     expect(ids('hotels', keep: 'B'), ['A', 'B']);
     expect(ids('hotels', all: true), ['A', 'B']);
-    expect(ids('visas'), ['A', 'B']); // nobody marked for visas yet
+    // Nobody marked for visas: no vendor is offered there (owner,
+    // 22 Dec — a vendor shows only in its own service; add/mark one
+    // in the Vendor Master instead of borrowing another service's).
+    expect(ids('visas'), isEmpty);
     expect(Party.fromMap('A', vs.first.toMap()).services, ['hotels']);
     final hotelCost = FinTxn(
         id: 'MF-INV-8-COST-1',

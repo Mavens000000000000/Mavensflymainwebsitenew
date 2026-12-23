@@ -7,7 +7,6 @@ library;
 
 import '../core/utils/format.dart';
 import 'finance_providers.dart';
-import 'invoice_service_lines.dart' show HotelRateMode;
 import 'models/cms_models.dart';
 import 'models/finance_models.dart';
 import 'vendor_paper.dart' show billedLines, travellersOf, vendorScreenLine;
@@ -96,12 +95,42 @@ String costServiceForCategory(String category, String title) =>
       _ => _namedService(title) ?? '',
     };
 
-/// The service a posted cost was entered as, from its cost account.
+/// The service a posted cost was entered as, from its cost account
+/// (the credit side on its reversal). Never the invoice department:
+/// a Dubai-visa cost on a ticketing-department invoice is a visa
+/// cost, and every statement must say Visa, not Air ticket
+/// (owner, 22 Dec — Shah Sheraz DXB Visas).
 String costServiceOf(FinTxn bill) {
   for (final s in kCostServices.keys) {
-    if (cosAccountFor(s) == bill.debitAccountId) return s;
+    if (cosAccountFor(s) == bill.debitAccountId ||
+        cosAccountFor(s) == bill.creditAccountId) {
+      return s;
+    }
   }
   return '';
+}
+
+/// The service label a statement row carries: a cost bill or its
+/// reversal names its own service; anything else its department.
+String statementServiceOf(FinTxn t, String deptLabel) {
+  if (t.refNo.contains('-COST-')) {
+    final service = costServiceOf(t);
+    if (service.isNotEmpty) return kCostServices[service]!;
+  }
+  return deptLabel;
+}
+
+/// True for a cost bill that was reversed and for the reversal
+/// itself: the pair nets to nothing, so a vendor statement shows
+/// only the standing entries (the pair stays in the voucher
+/// register for audit). Balance is unchanged either way.
+bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
+  if (t.voucher == VoucherType.journal && t.refNo.endsWith('-REV') &&
+      t.refNo.contains('-COST-')) {
+    return true;
+  }
+  return t.voucher == VoucherType.bill &&
+      reversalRefs.contains(costReversalRef(t.refNo));
 }
 
 /// What a cost's note starts with when it is for line [index] (from 0)
@@ -201,7 +230,6 @@ List<String> costStatementDetails(
   }
   final invoice = invoiceOfCost(txn, invoices);
   if (invoice == null) return const [];
-  final money = MoneyFormat();
   // The lines the bill was entered for: by number, by title and by the
   // travellers it keeps (`billedFor`), so that once a line was taken off
   // the invoice nobody else's service is printed.
@@ -209,31 +237,8 @@ List<String> costStatementDetails(
   final working = costWorkingWords(txn);
   // The vendor ledger never shows a bare total: the per-pax (or
   // per-vehicle / hotel-mode) working stands with the amount.
-  String costLine() {
-    if (working.isNotEmpty) return 'Cost: $working';
-    // An old total-only bill: derive the per-pax figure from the
-    // costed line so Riyal and PKR still stand together.
-    final persons = lines.fold<int>(
-        0,
-        (sum, item) =>
-            sum +
-            (passengerNamesOnLine(item).isNotEmpty
-                ? passengerNamesOnLine(item).length
-                : item.qty));
-    if (txn.currency != 'PKR' && txn.amountFx > 0) {
-      final per = persons > 1
-          ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
-              'per person × $persons persons = '
-          : '';
-      return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
-          'at ${money.format(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
-    }
-    final per = persons > 1
-        ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
-            '× $persons persons = '
-        : '';
-    return 'Cost: ${per}PKR ${money.format(txn.amountPkr)}';
-  }
+  String costLine() =>
+      'Cost: ${working.isNotEmpty ? working : derivedCostWorking(txn, lines)}';
 
   return [
     // Our own screen keeps the customer and the booking; the paper that
@@ -252,6 +257,34 @@ List<String> costStatementDetails(
       for (final item in lines) _costedServiceLine(item),
     costLine(),
   ];
+}
+
+/// The working of a bill that carries none (an old total-only bill, a
+/// Posting Center bill): the per-pax figure derived from the amount and
+/// the persons of the costed [lines], so Riyal and PKR still stand
+/// together. One wording for our screen and for the vendor's paper.
+String derivedCostWorking(FinTxn txn, Iterable<InvoiceItem> lines) {
+  final money = MoneyFormat();
+  final persons = lines.fold<int>(
+      0,
+      (sum, item) =>
+          sum +
+          (passengerNamesOnLine(item).isNotEmpty
+              ? passengerNamesOnLine(item).length
+              : item.qty));
+  if (txn.currency != 'PKR' && txn.amountFx > 0) {
+    final per = persons > 1
+        ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
+            'per person × $persons persons = '
+        : '';
+    return '$per${txn.currency} ${money.format(txn.amountFx)} '
+        'at ${money.format(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
+  }
+  final per = persons > 1
+      ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
+          '× $persons persons = '
+      : '';
+  return '${per}PKR ${money.format(txn.amountPkr)}';
 }
 
 /// One costed service as it stands on our screen: the line's name with
@@ -273,13 +306,15 @@ String _namesSuffix(List<String> names) {
 
 /// True for the part of a cost's note that says how the vendor's cost
 /// was worked out: `SAR 470 per person × 3 persons = …`, `SAR 500 × 2
-/// rooms × 4 nights = …`, `Total cost for the stay: …`. The invoice
-/// line's own title ("Line 1: …") is never one: a price typed in it with
-/// the same words is what WE sell for.
+/// rooms × 4 nights = …`, `Total cost for the stay: SAR 2,000 (…)`. The
+/// invoice line's own title ("Line 1: …") is never one: a price typed in
+/// it with the same words is what WE sell for. Nor is a note the desk
+/// typed behind the working ("Total cost agreed with the vendor on the
+/// phone"): a total is a working only with its currency and amount.
 bool isCostWorking(String part) => _working.hasMatch(part.trim());
 
 final _working = RegExp(
-    r'^(?:Total (?:cost|for the stay)|'
+    r'^(?:Total (?:cost|for the stay)\b.*?\b[A-Z]{3} \d[\d,.]*|'
     r'[A-Z]{3} [\d,.]+ (?:per [a-z ]+ )?× \d+ [^=]*= )');
 
 /// The cost working written on a bill — `SAR 470 per person × 3
@@ -293,31 +328,6 @@ String costWorkingWords(FinTxn bill) => bill.description
     .split(' — ')
     .lastWhere(isCostWorking, orElse: () => '')
     .trim();
-
-/// `PKR 9,000 × 1 room × 4 nights = `, as "Costs and vendors" writes a
-/// cost entered per room per night.
-final _roomNights = RegExp(
-    r'^[A-Z]{3} ([\d,.]+) × \d+ rooms? × \d+ nights? = ');
-
-final _personNights = RegExp(
-    r'^[A-Z]{3} ([\d,.]+) per person × \d+ persons? × \d+ nights? = ');
-
-/// How a hotel cost was entered, read back from its bill; null for a
-/// total and for a bill from before the hotel ways.
-({HotelRateMode mode, num rate})? hotelEntryOf(FinTxn bill) {
-  for (final part in bill.description.split(' — ')) {
-    final p = part.trim();
-    for (final (mode, words) in [
-      (HotelRateMode.perRoomNight, _roomNights),
-      (HotelRateMode.perPerson, _personNights),
-    ]) {
-      final rate = num.tryParse(
-          words.firstMatch(p)?.group(1)?.replaceAll(',', '') ?? '');
-      if (rate != null) return (mode: mode, rate: rate);
-    }
-  }
-  return null;
-}
 
 /// The one costing of one service line, wherever it was entered:
 /// the standing vendor bill tagged for that line and service. Every
@@ -397,8 +407,11 @@ LineCosting? costingForLine(
 }
 
 /// The vendors offered for a cost of [service]: those marked as
-/// supplying it. When none is marked yet, or [all] is asked for, every
-/// vendor. [keep] (the vendor already chosen) is never dropped.
+/// supplying it, and only those (owner, 22 Dec: a Dubai-visa vendor
+/// must not show under Air Ticket, nor a ticket vendor under Visa).
+/// Every vendor is offered only while NO vendor is marked for any
+/// service yet (the master is still unmarked), or when [all] is
+/// asked for. [keep] (the vendor already chosen) is never dropped.
 List<T> vendorsForService<T>(List<T> vendors, String service,
     {required List<String> Function(T) servicesOf,
     bool all = false,
@@ -408,7 +421,7 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
     for (final v in vendors)
       if (servicesOf(v).contains(service) || (keep?.call(v) ?? false)) v,
   ];
-  return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
+  return vendors.any((v) => servicesOf(v).isNotEmpty) ? marked : vendors;
 }
 
 /// How many lines of [invoice] have a cost still standing, of how many.
@@ -747,6 +760,8 @@ FinTxn buildCostBill({
       // The rules require a voucher tied to an invoice to carry that
       // invoice's department.
       dept: invoice.dept,
+      service: service,
+      serviceLabel: kCostServices[service] ?? '',
       invoiceId: invoiceId.isEmpty ? invoice.id : invoiceId,
       description: [
         'Cost of invoice ${invoice.number}',

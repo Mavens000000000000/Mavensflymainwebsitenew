@@ -24,10 +24,12 @@ import 'invoice_costs.dart'
         costReversalRef,
         costStatementDetails,
         costWorkingWords,
+        derivedCostWorking,
         invoiceOfCost,
         isCostWorking,
         kCostServices,
-        kPackageParts;
+        kPackageParts,
+        passengerNamesOnLine;
 import 'models/cms_models.dart' show InvoiceDoc, InvoiceItem, ItemDetail;
 import 'models/finance_models.dart';
 import 'vendor_words.dart';
@@ -493,8 +495,7 @@ class _Note {
     final start = parts.indexWhere((p) => p.startsWith('Cost of invoice ')) + 1;
     if (start < 1) return;
     final work = parts.lastIndexWhere(isCostWorking);
-    final console =
-        start < parts.length && kCostServices.containsValue(parts[start]);
+    console = start < parts.length && kCostServices.containsValue(parts[start]);
     final tag = RegExp(r'^Line (\d+): ');
     final tags = [
       for (var i = start; i < parts.length; i++)
@@ -522,6 +523,10 @@ class _Note {
   }
 
   final List<String> parts;
+
+  /// True when the console wrote the note (the service stands before the
+  /// vendor); the Posting Center's and a correction's notes are otherwise.
+  bool console = false;
 
   /// The lines of the invoice the bill names, line 0 when it gives no
   /// number.
@@ -595,15 +600,37 @@ String _own(String title) {
   final pieces = title.split(RegExp(r' · | — '));
   if (pieces.length < 2) return '';
   final own = pieces[1].trim().toLowerCase();
-  const sort = {
-    'umrah', 'hajj', 'visa', 'visit', 'work', 'family', 'business',
-    'student', 'tourist', 'transit', 'package', 'adult', 'adults', 'child',
-    'children', 'infant', 'infants', 'day', 'days', 'night', 'nights', //
-    'single', 'multiple', 'entry', 'saudi', 'arabia', 'uae', 'dubai',
-  };
-  return _wordsOf(own).any((w) => !sort.contains(w) && !RegExp(r'^\d+$').hasMatch(w))
-      ? own
-      : '';
+  return _wordsOf(own).any(_tells) ? own : '';
+}
+
+/// Words that say only the sort of a service, never which one.
+const _sort = {
+  'umrah', 'hajj', 'visa', 'visit', 'work', 'family', 'business',
+  'student', 'tourist', 'transit', 'package', 'adult', 'adults', 'child',
+  'children', 'infant', 'infants', 'day', 'days', 'night', 'nights', //
+  'single', 'multiple', 'entry', 'saudi', 'arabia', 'uae', 'dubai',
+};
+
+bool _tells(String w) => !_sort.contains(w) && !RegExp(r'^\d+$').hasMatch(w);
+
+/// True when two names of a hotel, a traveller or a route are one: the
+/// same, or one the start of the other ("sample inn" and "sample inn
+/// makkah"). "sample traveller one" and "sample traveller nine" are two,
+/// and so are "sample inn makkah" and "other inn makkah".
+bool _sameOwn(String a, String b) =>
+    a.isNotEmpty &&
+    b.isNotEmpty &&
+    (a == b || a.startsWith('$b ') || b.startsWith('$a '));
+
+/// The persons a title says are paid for: "3 adults + infant" pays for
+/// three, the infant travels free; "2 adults, 1 child" for three. Null
+/// when the title gives no count.
+int? _payingIn(String title) {
+  final low = title.toLowerCase();
+  final adults = RegExp(r'(\d+)\s*adults?\b').firstMatch(low);
+  if (adults == null) return null;
+  final children = RegExp(r'(\d+)\s*child(?:ren)?\b').firstMatch(low);
+  return int.parse(adults[1]!) + int.parse(children?[1] ?? '0');
 }
 
 InvoiceItem? _lineOf(
@@ -637,19 +664,29 @@ InvoiceItem? _lineOf(
         .reduce((a, b) => a > b ? a : b);
     same.removeWhere((i) => i.title.length < longest);
     if (_claims(t, said, costs) > same.length) return null;
+    // One bill for several lines of the same words ("Line 1: Visa · Umrah
+    // Visa — Line 2: Visa · Umrah Visa — PKR 10,000 per person × 4
+    // persons"): its count is the lines' together.
+    final named =
+        _Note.of(t).titles.where((x) => x.text == said.text).length;
+    final together =
+        named > 1 && named == same.length ? same : const <InvoiceItem>[];
     // "Visa · Umrah Visa · 15 Days" is another family's as well; a title
     // that names its traveller finds its line wherever it stands now.
     if (at != null && same.contains(at)) {
-      return _namesNoOther(at) || _sameSize(t, at) ? at : null;
+      return _namesNoOther(at) || _sameSize(t, at, together: together)
+          ? at
+          : null;
     }
     return same.length == 1 && _namesNoOther(same.single) ? same.single : null;
   }
   // The title was corrected after the cost was entered: still this line
-  // when it names the same hotel, traveller or route.
+  // when it names the same hotel, traveller or route ("Sample Inn" was
+  // completed to "Sample Inn Makkah").
   final own = _own(said.text);
   if (at == null || own.isEmpty) return null;
   return _kind(at.title) == _kind(said.text) &&
-          _own(at.title) == own &&
+          _sameOwn(_own(at.title), own) &&
           (_namesNoOther(at) || _sameSize(t, at)) &&
           !_standing(t, costs)
               .any((c) => _Note.of(c).titles.any((x) => x.text == at.title))
@@ -666,12 +703,28 @@ bool _namesNoOther(InvoiceItem i) {
 }
 
 /// False when the cost was worked out for more or fewer persons than [i]
-/// has: then it is another family's line with the same wording.
-bool _sameSize(FinTxn t, InvoiceItem i) {
+/// has: then it is another family's line with the same wording. The
+/// persons the title says are paid for count too ("3 adults + infant":
+/// the infant travels free), and, for one bill of several lines of the
+/// same words, the lines [together].
+bool _sameSize(FinTxn t, InvoiceItem i,
+    {Iterable<InvoiceItem> together = const []}) {
   final n = RegExp(r' per (?:person|vehicle) × (\d+) ')
       .firstMatch(costWorkingWords(t))?[1];
-  final units = costUnitsOnInvoiceLine(i);
-  return n == null || int.parse(n) == (units < 1 ? 1 : units);
+  if (n == null) return true;
+  // The Posting Center writes "× 1 person" for every cost, whatever the
+  // line's persons: it says nothing of the size. The console's count is
+  // real.
+  if (n == '1' && !_Note.of(t).console) return true;
+  final count = int.parse(n);
+  int units(InvoiceItem x) {
+    final u = costUnitsOnInvoiceLine(x);
+    return u < 1 ? 1 : u;
+  }
+
+  if (count == units(i) || count == _payingIn(i.title)) return true;
+  return together.length > 1 &&
+      count == together.fold<int>(0, (s, x) => s + units(x));
 }
 
 /// The bills of the same service that still stand, without [t] itself.
@@ -778,6 +831,36 @@ class VendorBook {
       t, [if (invoiceOf(t) case final InvoiceDoc d) d],
       costs: _costs[_key(t)] ?? const []);
 
+  /// Our own screen's Passenger column of a cost entry: the travellers
+  /// of the lines the bill was entered for, read as the details are
+  /// (`billedLines`), never by the line's number alone — once a line was
+  /// taken off the invoice the number points at another family.
+  String passengers(FinTxn t) {
+    if (!isCostEntry(t)) return '';
+    final names = <String>[];
+    void add(String n) {
+      final name = n.trim();
+      if (name.isNotEmpty && !names.contains(name)) names.add(name);
+    }
+
+    final invoice = invoiceOf(t);
+    final lines = billedLinesOf(t, invoice, costs: _costs[_key(t)] ?? const []);
+    if (lines.isEmpty) {
+      // A bill against the invoice as a whole: everybody on it.
+      for (final i in invoice?.items ?? const <InvoiceItem>[]) {
+        passengerNamesOnLine(i).forEach(add);
+      }
+    }
+    for (final l in lines) {
+      if (l.sure) {
+        passengerNamesOnLine(l.item).forEach(add);
+      } else {
+        t.billedFor.split(', ').forEach(add);
+      }
+    }
+    return names.join(', ');
+  }
+
   /// The paper that leaves the office.
   String paperWords(Party vendor, FinTxn t) => vendorPaperDetails(
         t,
@@ -809,7 +892,7 @@ String vendorPaperDetails(
       VoucherType.bill => _typedBill(t, voucherLabel, vendor, ourNames),
       VoucherType.payment ||
       VoucherType.receipt =>
-        _payment(t, voucherLabel, vendor),
+        _payment(t, voucherLabel, vendor, ourNames),
       _ => _journal(t, voucherLabel),
     };
   }
@@ -819,7 +902,14 @@ String vendorPaperDetails(
       t.refNo.split('-COST-').first;
   final service = _serviceOf(t);
   final lines = billedLinesOf(t, invoice, costs: costs);
-  final working = costWorkingWords(t);
+  // Without a working on the bill (a Posting Center bill, an old total)
+  // the vendor reads the per-person figure our own screen derives, once
+  // every line it stands on is sure.
+  final working = costWorkingWords(t).isNotEmpty
+      ? costWorkingWords(t)
+      : lines.isNotEmpty && lines.every((l) => l.sure)
+          ? derivedCostWorking(t, [for (final l in lines) l.item])
+          : '';
   final bill = _billNumber(t, invoice, lines);
   return [
     voucherLabel,
@@ -903,7 +993,8 @@ String _refOf(String text) {
 
 /// A payment to the vendor, or money back from him: which bill, how
 /// much, how and under what reference. The remark typed with it is ours.
-String _payment(FinTxn t, String label, String vendor) {
+String _payment(
+    FinTxn t, String label, String vendor, Iterable<String> ourNames) {
   final money = MoneyFormat();
   String amount(String s) =>
       money.format(num.tryParse(s.replaceAll(',', '')) ?? 0);
@@ -920,11 +1011,7 @@ String _payment(FinTxn t, String label, String vendor) {
     } else if (RegExp(r'^([A-Z]{3}) ([\d.,]+) still outstanding$').firstMatch(p)
         case final RegExpMatch m) {
       said.add('${m[1]} ${amount(m[2]!)} still outstanding');
-    } else if (p == 'settled' ||
-        RegExp(r'^via (?:cash|bank(?: transfer)?|cheque|online(?: / ibft)?|'
-                r'ibft|card)$',
-                caseSensitive: false)
-            .hasMatch(p)) {
+    } else if (p == 'settled' || _isMethod(p, ourNames)) {
       said.add(p);
     } else if (p.startsWith(RegExp(r'Ref(?:erence)?\b'))) {
       if (_refOf(p) case final String r when r.isNotEmpty) said.add(r);
@@ -933,6 +1020,17 @@ String _payment(FinTxn t, String label, String vendor) {
   final rest = {...said}.join(' · ');
   if (head.isNotEmpty) return [head, if (rest.isNotEmpty) rest].join(' · ');
   return [label, if (rest.isNotEmpty) rest].join('\n');
+}
+
+/// `via …`: how the vendor was paid, whatever the words (Bank transfer,
+/// JazzCash, a bank's name), as long as they hold no number (an
+/// account or a cheque number is ours) and none of our customers' names.
+bool _isMethod(String p, Iterable<String> ourNames) {
+  if (!RegExp(r'^via \S', caseSensitive: false).hasMatch(p)) return false;
+  if (RegExp(r'\d').hasMatch(p)) return false;
+  final low = p.toLowerCase();
+  return !ourNames.any(
+      (n) => n.trim().isNotEmpty && low.contains(n.trim().toLowerCase()));
 }
 
 /// A journal on the vendor's account: its kind, its number and its

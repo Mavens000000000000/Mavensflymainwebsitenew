@@ -72,6 +72,40 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
     await _load();
   }
 
+  /// Proper delete (owner, 22 Dec): the rate itself goes, after a
+  /// plain confirm. Archive and Switch off stay separate choices.
+  Future<void> _delete(List<Map<String, dynamic>> chosen) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(chosen.length == 1
+            ? 'Delete ${chosen.first['name'] ?? 'this rate'}?'
+            : 'Delete ${chosen.length} rates?'),
+        content: const Text(
+            'The rate is removed for good and will not show in '
+            'quotations or invoices. This is not archive. '
+            'Quotations already saved keep their price.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('rate-delete-confirm'),
+            style: FilledButton.styleFrom(backgroundColor: cc.error),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(() async {
+      for (final r in chosen) {
+        await _api.setState(_cat.kind, '${r['id']}', 'delete');
+      }
+    }, '${chosen.length} rate${chosen.length == 1 ? '' : 's'} deleted.');
+  }
+
   Future<void> _edit([Map<String, dynamic>? row]) async {
     final sheet = _sheet!;
     final ctrls = {
@@ -274,7 +308,8 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                       lines: lines,
                       mode: mode,
                       dryRun: dryRun,
-                      fileName: file.name);
+                      fileName: file.name,
+                      category: _cat.category ?? '');
                   if (!dryRun) {
                     if (c.mounted) Navigator.pop(c);
                     showRootSnack('${r['added']} added, ${r['updated']} '
@@ -545,9 +580,13 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                 ? const []
                 : [
                     AppBulkAction(
-                        label: 'Delete (archive)',
-                        icon: Icons.delete_outline,
+                        label: 'Archive',
+                        icon: Icons.archive_outlined,
                         onRun: (c) => many(c, 'archive')),
+                    AppBulkAction(
+                        label: 'Delete permanently',
+                        icon: Icons.delete_forever_outlined,
+                        onRun: (c) => _delete(c)),
                     AppBulkAction(
                         label: 'Renew dates',
                         icon: Icons.event_repeat_outlined,
@@ -577,11 +616,11 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                               'valid until $day.');
                         }),
                     AppBulkAction(
-                        label: 'Switch off',
+                        label: 'Disable (inactive)',
                         icon: Icons.toggle_off_outlined,
                         onRun: (c) => many(c, 'deactivate')),
                     AppBulkAction(
-                        label: 'Switch on',
+                        label: 'Enable (active)',
                         icon: Icons.toggle_on_outlined,
                         onRun: (c) => many(c, 'activate')),
                     AppBulkAction(
@@ -630,14 +669,13 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                                   key: ValueKey('rate-delete-${r['id']}'),
                                   tooltip: r['archived'] == true
                                       ? 'Restore rate'
-                                      : 'Delete rate (kept in the archive)',
+                                      : 'Delete rate permanently',
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(
                                       minWidth: 34, minHeight: 34),
-                                  onPressed: () => many([r],
-                                      r['archived'] == true
-                                          ? 'restore'
-                                          : 'archive'),
+                                  onPressed: () => r['archived'] == true
+                                      ? many([r], 'restore')
+                                      : _delete([r]),
                                   icon: Icon(
                                       r['archived'] == true
                                           ? Icons.restore
@@ -739,9 +777,12 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                       PopupMenuButton<String>(
                         tooltip: 'More',
                         icon: const Icon(Icons.more_vert, size: 18),
-                        onSelected: (op) => _run(
-                            () => _api.setState(_cat.kind, '${r['id']}', op),
-                            'Done.'),
+                        onSelected: (op) => op == 'delete'
+                            ? _delete([r])
+                            : _run(
+                                () => _api.setState(
+                                    _cat.kind, '${r['id']}', op),
+                                'Done.'),
                         itemBuilder: (_) => [
                           if (r['archived'] == true)
                             const PopupMenuItem(
@@ -752,11 +793,14 @@ class _RatesState extends ConsumerState<ServiceRateManagementScreen> {
                                     ? 'activate'
                                     : 'deactivate',
                                 child: Text(r['active'] == false
-                                    ? 'Switch on'
-                                    : 'Switch off')),
+                                    ? 'Enable (active)'
+                                    : 'Disable (inactive)')),
                             const PopupMenuItem(
                                 value: 'archive', child: Text('Archive')),
                           ],
+                          const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete permanently')),
                         ],
                       ),
                     ],

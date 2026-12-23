@@ -1312,12 +1312,20 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                     totalDebit: r.debit,
                     totalCredit: r.credit,
                     closing: r.closing,
-                    printedBy: ref.read(staffSelfProvider).value?.name ?? '',
+                    // The staff member's name stays in the house on a
+                    // vendor's file.
+                    printedBy: vendor == null
+                        ? ref.read(staffSelfProvider).value?.name ?? ''
+                        : '',
                     lines: [
                       for (final l in r.lines)
                         LedgerPdfLine(
                           date: l.txn.date,
-                          type: l.txn.voucher.label,
+                          // A vendor reads the statement's word for the
+                          // entry: his refund is no "Customer Receipt".
+                          type: vendor == null
+                              ? l.txn.voucher.label
+                              : statementVoucherLabel(vendor, l.txn),
                           ref: l.txn.refNo,
                           account: acctName(l.accountId),
                           // The vendor's own name stands in each row.
@@ -1411,7 +1419,9 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                           for (final l in r.lines)
                             [
                               _d(l.txn.date),
-                              l.txn.voucher.label,
+                              vendor == null
+                                  ? l.txn.voucher.label
+                                  : statementVoucherLabel(vendor, l.txn),
                               l.txn.refNo,
                               acctName(l.accountId),
                               parties[l.txn.partyId] ?? '',
