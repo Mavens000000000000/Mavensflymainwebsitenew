@@ -142,7 +142,7 @@ enum EntryKind {
   vendorPayment('payment', 'Pay a vendor'),
   saleWithTax('sale', 'Edit invoice'),
   receiptWithExchange('receipt', 'Edit receipt'),
-  combinedReceipt('combined receipt', 'Receive payment');
+  combinedReceipt('payment', 'Receive payment');
 
   const EntryKind(this.noun, this.screen);
 
@@ -2567,7 +2567,24 @@ abstract final class EntryWords {
       '${rs(amountPkr)} is off the account.';
 
   // Combined receipt (L-1).
-  static String combinedTitle(String group) => 'Void combined receipt $group?';
+  static String combinedTitle(String group) => 'Void payment $group?';
+
+  // The window of a payment of several parts, and its line in a list.
+  static const String voidPaymentButton = 'Void payment';
+  static const String unvoidPaymentButton = 'Un-void payment';
+  static const String editPaymentButton = 'Edit payment';
+
+  /// Asked before Edit when a payment has several parts: each stands in the
+  /// books by itself, and is corrected there.
+  static String editWhich(EntryKind kind) =>
+      'Which part is wrong? The others stay as they are.\n\nIf it is the whole '
+      'payment, another day or another bank, void it and record it again in '
+      '${kind.screen}.';
+
+  static String paymentIsVoid({required bool canUnvoid}) =>
+      'This payment is VOID: it counts in no balance, statement or report.'
+      '${canUnvoid ? ' Un-void below brings all of it back exactly as '
+                'posted.' : ''}';
 
   /// One share's line in the combined confirm.
   static String shareLine(String invoice, num paidPkr, num newPaidPkr) =>

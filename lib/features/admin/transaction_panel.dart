@@ -602,7 +602,7 @@ class _TransactionState extends ConsumerState<TransactionDialog>
                         key: const ValueKey('payment-submit'),
                         onPressed: _busy ? null : _submit,
                         icon: const Icon(Icons.payments_outlined, size: 18),
-                        label: const Text('Submit payment received')),
+                        label: const Text('Submit a payment')),
                   if (_canVerify &&
                       s.badges['reconciliation'] != 'Reconciled') ...[
                     OutlinedButton.icon(
@@ -705,7 +705,7 @@ class _SubmitState extends State<SubmitPaymentDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Submit payment received'),
+        title: const Text('Submit a payment'),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart'
+    show FirebaseException, FirebaseFirestore;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,10 +9,15 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/models/cms_models.dart' show InvoiceDoc;
 import '../../data/models/finance_models.dart';
+import '../../data/payment_rows.dart';
 import 'admin_providers.dart';
+import 'payment_entry.dart' show openPaidNumber, tagsOfPayment;
 import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart' show looksLikeCash;
+import 'widgets/payment_tags.dart';
+import 'widgets/posting_ui.dart' show LineWithBelow;
 import 'widgets/search_picker.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -19,7 +26,57 @@ import 'widgets/search_picker.dart';
 /// statement. Cleared balance updates live; the goal is DIFFERENCE = 0.
 /// Ticks persist on the vouchers, so a reconciliation can be resumed
 /// any time.
+///
+/// A payment that was shared over several invoices is one line and one
+/// tick: the bank's statement has one deposit of it (owner, 23 Dec 2026).
 /// ─────────────────────────────────────────────────────────────────────────
+
+/// How many parts of a payment the database takes in one write whatever it
+/// counts: it looks up the invoice of each, and refuses a write that needs
+/// more than twenty look-ups.
+const _partsPerStep = 7;
+
+/// Ticks a line against the bank's statement, or takes its tick off: a payment
+/// with all its parts in one write, so that it is ticked or it is not. Only
+/// one over more invoices than the database looks up at once goes in steps;
+/// when the connection goes in between, it stands half ticked and says so.
+Future<void> _tick(AdminRepo repo, LedgerRow row, bool on) async {
+  final t = row.first;
+  if (!row.isShared) {
+    return repo.saveDoc('finTxns', t.id, {'reconciled': on},
+        logAs: 'Reconcile ${t.refNo.isEmpty ? t.id : t.refNo}');
+  }
+  final db = FirebaseFirestore.instance;
+  Future<void> write(Iterable<String> parts) {
+    final batch = db.batch();
+    for (final id in parts) {
+      batch.update(db.collection('finTxns').doc(id), {'reconciled': on});
+    }
+    return batch.commit();
+  }
+
+  final parts = [
+    for (final t in row.txns)
+      if (t.reconciled != on) t.id,
+  ];
+  try {
+    await write(parts);
+  } on FirebaseException catch (e) {
+    if (e.code != 'permission-denied' || parts.length <= _partsPerStep) {
+      rethrow;
+    }
+    for (var i = 0; i < parts.length; i += _partsPerStep) {
+      await write(parts.skip(i).take(_partsPerStep));
+    }
+  }
+  // The ticks are in. A note that cannot be written does not undo them.
+  try {
+    await repo.logChange(
+        action: 'save',
+        summary: 'Reconcile ${row.number} '
+            '(${parts.length} ${parts.length == 1 ? 'entry' : 'entries'})');
+  } catch (_) {/* only the note is missing */}
+}
 
 class BankReconcileScreen extends ConsumerStatefulWidget {
   const BankReconcileScreen({super.key});
@@ -83,6 +140,20 @@ class _BankReconcileScreenState
                     t.creditAccountId == account.id)
                 .toList()
           ..sort((a, b) => b.date.compareTo(a.date)));
+
+    // One line for a payment, as the bank has one deposit of it. The figures
+    // below go through the entries one by one.
+    final lines = account == null
+        ? const <LedgerRow>[]
+        : ledgerRows(rows,
+            byParty: false,
+            side: (t) => '${t.debitAccountId == account.id}');
+    final invoices = {
+      for (final d in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+        if (d.kind == 'invoice') d.number: d,
+    };
+    // The window of an invoice reads from here whose it is.
+    ref.watch(partiesProvider);
 
     num signed(FinTxn t) =>
         t.debitAccountId == account!.id ? t.amountPkr : -t.amountPkr;
@@ -256,7 +327,7 @@ class _BankReconcileScreenState
           ],
           const SizedBox(height: AppSpace.md),
           Expanded(
-            child: rows.isEmpty
+            child: lines.isEmpty
                 ? const EmptyState.noneExist(
                     icon: Icons.fact_check_outlined,
                     title: 'No entries on this account yet',
@@ -264,54 +335,87 @@ class _BankReconcileScreenState
                         'appear here to tick against the statement.',
                   )
                 : ListView.separated(
-                    itemCount: rows.length,
+                    itemCount: lines.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
-                      final t = rows[i];
+                      final row = lines[i];
+                      final t = row.first;
                       final isIn = t.debitAccountId == account.id;
-                      return CheckboxListTile(
-                        value: t.reconciled,
+                      final ticked = money2(row.txns
+                          .where((t) => t.reconciled)
+                          .fold<num>(0, (s, t) => s + t.amountPkr));
+                      // Parts that were ticked one by one, before a
+                      // payment was one line.
+                      final half = !row.reconciled && ticked != 0;
+                      final tags = tagsOfPayment(row, invoices);
+                      final narrow = MediaQuery.sizeOf(context).width < 600;
+                      final small =
+                          AppType.bodySmall().copyWith(fontSize: 11.5);
+                      // Awaited through runGuarded: the old
+                      // fire-and-forget write meant a failed tick
+                      // silently didn't stick — the operator
+                      // ticked 40 lines and some never saved
+                      // (audit H-9). The checkbox reads from the
+                      // stream, so a failure now says so and the
+                      // tick visibly stays off.
+                      Future<void> tick() => runGuarded(
+                          context,
+                          () => _tick(ref.read(adminRepoProvider), row,
+                              !row.reconciled));
+                      return LineWithBelow(
+                        key: ValueKey('reconcile-$i'),
+                        onTap: canTick ? tick : null,
+                        indent: 64,
+                        below: tags.isEmpty
+                            ? null
+                            : PaymentTags(tags,
+                                most: 3,
+                                onOpen: (number) =>
+                                    openPaidNumber(context, ref, number)),
+                        line: CheckboxListTile(
+                        value: half ? null : row.reconciled,
+                        tristate: true,
                         dense: true,
                         controlAffinity:
                             ListTileControlAffinity.leading,
-                        // Awaited through runGuarded: the old
-                        // fire-and-forget write meant a failed tick
-                        // silently didn't stick — the operator
-                        // ticked 40 lines and some never saved
-                        // (audit H-9). The checkbox reads from the
-                        // stream, so a failure now says so and the
-                        // tick visibly stays off.
-                        onChanged: !canTick
-                            ? null
-                            : (v) async {
-                          await runGuarded(
-                              context,
-                              () => ref
-                                  .read(adminRepoProvider)
-                                  .saveDoc('finTxns', t.id,
-                                      {'reconciled': v ?? false},
-                                      logAs:
-                                          'Reconcile ${t.refNo.isEmpty ? t.id : t.refNo}'));
-                        },
+                        onChanged: canTick ? (_) => tick() : null,
+                        // On a phone the number has a line of its own: it
+                        // is read against the bank's paper, whole.
                         title: Text(
-                            '${DateFormat('d MMM yy').format(t.date)} · '
-                            '${t.voucher.label}'
-                            '${t.refNo.isEmpty ? '' : ' · ${t.refNo}'}',
+                            [
+                              '${DateFormat('d MMM yy').format(t.date)} · '
+                                  '${t.voucher.label}',
+                              if (row.number.isNotEmpty) row.number,
+                            ].join(narrow ? '\n' : ' · '),
                             style:
                                 AppType.h3().copyWith(fontSize: 13.5)),
-                        subtitle: Text(t.description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.bodySmall()
-                                .copyWith(fontSize: 11.5)),
+                        subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                  row.isShared
+                                      ? paymentWords(row)
+                                      : t.description,
+                                  maxLines: row.isShared ? 3 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: small),
+                              if (half)
+                                Text(
+                                    'Ticked so far: ${_rs(ticked)} of '
+                                    '${_rs(row.amountPkr)}.'
+                                    '${canTick ? ' Press to tick the rest.' : ''}',
+                                    style: small.copyWith(
+                                        color: cc.warning,
+                                        fontWeight: FontWeight.w600)),
+                            ]),
                         secondary: Text(
-                            '${isIn ? '+' : '−'}${_rs(t.amountPkr)}',
+                            '${isIn ? '+' : '−'}${_rs(row.amountPkr)}',
                             style: AppType.price(
                                     color: isIn
                                         ? cc.success
                                         : cc.error)
                                 .copyWith(fontSize: 14)),
-                      );
+                      ));
                     },
                   ),
           ),

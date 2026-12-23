@@ -65,6 +65,7 @@ import 'package:mavensfly/features/admin/widgets/admin_sidebar.dart';
 import 'package:mavensfly/features/admin/widgets/admin_topbar.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart';
 import 'package:mavensfly/features/admin/widgets/console_components.dart';
+import 'package:mavensfly/features/admin/widgets/unsaved_work.dart';
 import 'package:mavensfly/features/procurement/desk_metrics.dart';
 
 import 'support/console_look.dart';
@@ -594,11 +595,6 @@ Future<void> _openFromMenu(WidgetTester t, String label,
   await _settle(t);
 }
 
-/// The Journal Entry page's narration box.
-Finder get _narration => find.byWidgetPredicate((w) =>
-    w is TextField &&
-    (w.decoration?.labelText ?? '').startsWith('Narration'));
-
 /// The title the top bar shows: the open screen's name.
 String _pageTitle(WidgetTester t) =>
     t.widget<AdminTopBar>(find.byType(AdminTopBar)).title;
@@ -895,72 +891,66 @@ void main() {
       });
     }
 
-    // Release 23 review, major 1: on a phone the menu was dead once a
-    // narration was typed in Journal Entry, because the close meant for
-    // the drawer closed "Leave without saving?" in the same moment it
-    // opened. The drawer closes first now and the question stands:
-    // Cancel keeps the page and the text, Leave goes. "Switch
-    // department" in the same menu asks too. On a laptop the fixed
-    // menu behaves the same.
+    // Release 23 review, major 1: on a phone the menu was dead once
+    // something was typed on the page behind it, because the close meant
+    // for the drawer closed "Leave without saving?" in the same moment it
+    // opened. The drawer closes first now and the question stands: Cancel
+    // keeps the page, Leave goes. "Switch department" in the same menu
+    // asks too. On a laptop the fixed menu behaves the same.
+    //
+    // The page that held typed work was the journal. It is a window now
+    // (journal_one_door_test asks there), so a holder stands in for the
+    // next page that will.
     for (final w in [390.0, 1366.0]) {
-      testWidgets('a typed Journal Entry asks before the menu leaves it, '
-          'and before Switch department, at $w', (t) async {
+      testWidgets('typed work asks before the menu leaves it, and before '
+          'Switch department, at $w', (t) async {
         _window(t, w, w > 600 ? 650 : 664);
         portalWorkspace.value = Workspace.finance;
         await t.pumpWidget(_app(const AdminDashboard()));
         await _settle(t);
-        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
-        expect(_narration, findsOneWidget);
-
-        Future<void> type() async {
-          await t.ensureVisible(_narration);
-          await t.enterText(_narration, 'ZZ rent of December');
-          await _settle(t);
-        }
+        await _openFromMenu(t, 'General Ledger', group: 'FINANCE');
+        var typed = true;
+        final page = Object();
+        holdTypedWork(page, () => typed);
+        addTearDown(() => releaseTypedWork(page));
 
         // The question comes, and stays until it is answered.
-        await type();
         await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
         expect(find.text('Leave without saving?'), findsOneWidget);
         expect(find.byType(Drawer), findsNothing,
             reason: 'the drawer is closed before the question is asked');
-        await _shot(t, 'journal-leave-question', w);
-        // Cancel: the page and the typed text are still there.
+        await _shot(t, 'typed-leave-question', w);
+        // Cancel: the page is still there.
         await t.tap(find.widgetWithText(TextButton, 'Cancel'));
         await _settle(t);
         expect(find.text('Leave without saving?'), findsNothing);
-        expect(find.text('ZZ rent of December'), findsOneWidget);
-        expect(_pageTitle(t), 'Journal Entry');
-        // Leave: Vouchers opens and the text is gone.
+        expect(_pageTitle(t), 'General Ledger');
+        // Leave: Vouchers opens.
         await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
         expect(find.text('Leave without saving?'), findsOneWidget);
         await t.tap(find.widgetWithText(FilledButton, 'Leave'));
         await _settle(t);
         expect(find.text('Leave without saving?'), findsNothing);
         expect(_pageTitle(t), 'Vouchers');
-        expect(find.text('ZZ rent of December'), findsNothing);
-        // An untouched journal goes without a question.
-        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
-        expect(_pageTitle(t), 'Journal Entry');
-        await _openFromMenu(t, 'Vouchers', group: 'FINANCE');
+        // With nothing typed it goes without a question.
+        typed = false;
+        await _openFromMenu(t, 'General Ledger', group: 'FINANCE');
         expect(find.text('Leave without saving?'), findsNothing);
-        expect(_pageTitle(t), 'Vouchers');
+        expect(_pageTitle(t), 'General Ledger');
 
         // Switch department asks the same question.
-        await _openFromMenu(t, 'Journal Entry', group: 'FINANCE');
-        await type();
+        typed = true;
         await _openFromMenu(t, 'Switch department');
         expect(find.text('Leave without saving?'), findsOneWidget);
         await t.tap(find.widgetWithText(TextButton, 'Cancel'));
         await _settle(t);
         expect(find.byType(DepartmentChooser), findsNothing);
-        expect(find.text('ZZ rent of December'), findsOneWidget);
+        expect(_pageTitle(t), 'General Ledger');
         await _openFromMenu(t, 'Switch department');
         await t.tap(find.widgetWithText(FilledButton, 'Leave'));
         await _settle(t);
         expect(find.byType(DepartmentChooser), findsOneWidget);
-        expect(find.text('ZZ rent of December'), findsNothing);
-        _check(t, 'journal-leave-$w');
+        _check(t, 'typed-leave-$w');
       });
     }
   });

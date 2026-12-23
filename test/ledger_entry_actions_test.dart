@@ -2342,7 +2342,7 @@ void main() {
       );
       await goInWindow(t);
       final words = dialogWords(t);
-      expect(words, contains('Void combined receipt $group?'));
+      expect(words, contains('Void payment $group?'));
       expect(words, contains('MF-INV-261201-0003: paid Rs 40,000 › Rs 0'));
       expect(words, contains('MF-INV-261201-0004: paid Rs 30,000 › Rs 0'));
       expect(words, contains('MF-INV-261201-0005: paid Rs 20,000 › Rs 0'));

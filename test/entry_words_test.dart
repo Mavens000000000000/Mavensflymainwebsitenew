@@ -42,6 +42,33 @@ void main() {
       EntryWords.combinedTooMany('MF-CRV-261222-000001', 30, const [
         'MF-INV-1',
       ]),
+      // A payment of which a part stays on the account (23 Dec).
+      EntryWords.receiptVoidOnAccount(150000),
+      EntryWords.receiptVoidOnAccount(150000, party: 'Sample Agency'),
+      EntryWords.onAccountLine(150000, party: 'Sample Agency'),
+      EntryWords.onAccountVoidedBefore('MF-CRV-261222-000001'),
+      EntryWords.combinedVoid(
+        2,
+        [EntryWords.onAccountLine(150000)],
+        before: 1,
+        onAccount: 1,
+        amountPkr: 150000,
+      ),
+      EntryWords.combinedTooMany('MF-CRV-261222-000001', 30, [
+        EntryWords.onAccountShare('MF-CRV-261222-000001'),
+      ], onAccount: true),
+      EntryWords.voidSharesButton(3, onAccount: true),
+      EntryWords.unvoidOnAccount(150000, party: 'Sample Agency'),
+      EntryWords.onAccountVoided('MF-CRV-261222-000001', 150000),
+      EntryWords.nowPaid(invoice, 150000),
+      // The window of the payment, and its line in a list.
+      EntryWords.voidPaymentButton,
+      EntryWords.unvoidPaymentButton,
+      EntryWords.editPaymentButton,
+      EntryWords.editWhich(EntryKind.combinedReceipt),
+      EntryWords.editWhich(EntryKind.vendorPayment),
+      EntryWords.paymentIsVoid(canUnvoid: true),
+      EntryWords.paymentIsVoid(canUnvoid: false),
       EntryWords.cannotVoidHereTitle('$invoice-ADV'),
       EntryWords.advanceRefused(invoice),
       EntryWords.advanceAppliedExtra(invoice),

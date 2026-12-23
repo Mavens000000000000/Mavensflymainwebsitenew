@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_base.dart';
+import 'payment_rows.dart' show PaymentTag;
 
 class StatementAccount {
   const StatementAccount(
@@ -50,20 +51,37 @@ class AgentStatementLine {
       required this.type,
       required this.ref,
       this.service = '',
+      this.services = const [],
       this.details = const [],
+      this.parts = const [],
+      this.partOf = 0,
       required this.debit,
       required this.credit,
       required this.balance});
 
+  /// A server from before 23 Dec 2026 sends no parts, and a line for each
+  /// invoice of a payment: those lines are shown as they come.
   factory AgentStatementLine.fromMap(Map<String, dynamic> m) =>
       AgentStatementLine(
           date: '${m['date'] ?? ''}',
           type: '${m['type'] ?? ''}',
           ref: '${m['ref'] ?? ''}',
           service: '${m['service'] ?? ''}',
+          services: [
+            for (final v in (m['services'] as List? ?? const [])) '$v',
+          ],
           details: [
             for (final d in (m['details'] as List? ?? const [])) '$d',
           ],
+          parts: [
+            for (final p in (m['parts'] as List? ?? const []))
+              if (p is Map)
+                (
+                  number: '${p['invoice'] ?? ''}',
+                  amountPkr: (p['amount'] as num?) ?? 0,
+                ),
+          ],
+          partOf: (m['partOf'] as num?) ?? 0,
           debit: (m['debit'] as num?) ?? 0,
           credit: (m['credit'] as num?) ?? 0,
           balance: (m['balance'] as num?) ?? 0);
@@ -78,9 +96,32 @@ class AgentStatementLine {
   /// The department the entry was posted under, or empty.
   final String service;
 
+  /// The services of a payment that was for more than one of them; [service]
+  /// is then ''.
+  final List<String> services;
+
   /// What the entry is for: each service with its traveller, passport,
   /// sector and dates; a receipt's invoice and method.
   final List<String> details;
+
+  /// Money received: the invoices it went on and how much each took, '' for
+  /// what stays on the account. One payment is one line, however many invoices
+  /// it was shared over.
+  final List<PaymentTag> parts;
+
+  /// The whole payment, where the statement of one service has only the part
+  /// of it that is of that service; 0 when the line is all of it.
+  final num partOf;
+
+  /// [details] without what [parts] and [partOf] say.
+  List<String> get otherDetails => parts.isEmpty
+      ? details
+      : [
+          for (final d in details)
+            if (!_saidByParts.hasMatch(d)) d,
+        ];
+  static final _saidByParts = RegExp(
+      r'^(?:Against invoice |On account(?::|$)|Part of a payment of )');
   final num debit;
   final num credit;
   final num balance;
