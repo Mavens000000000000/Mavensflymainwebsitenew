@@ -27,7 +27,7 @@ import 'admin_providers.dart' show invoicesProvider;
 import 'combined_receipt_dialog.dart'
     show newPaymentNumber, showCombinedReceipt;
 import 'documents/document_widgets.dart';
-import 'widgets/admin_ui.dart' show failureText;
+import 'widgets/admin_ui.dart' show failureText, rs;
 import 'widgets/entry_shell.dart';
 
 typedef InvoicePayment = ({
@@ -386,7 +386,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
               style: AppType.bodySmall(color: cc.textTertiary)
                   .copyWith(fontSize: 11.5)),
           const SizedBox(height: 2),
-          Text(moneyPkr(pkr),
+          Text(rs(pkr),
               style: AppType.body(color: color).copyWith(
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()])),
@@ -418,7 +418,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
         children: [
           Text('Balance after this payment',
               style: AppType.bodySmall(color: cc.textSecondary)),
-          Text(_typed > 0 && after >= 0 ? moneyPkr(after) : 'PKR —',
+          Text(_typed > 0 && after >= 0 ? rs(after) : 'Rs —',
               key: const ValueKey('receive-balance-after'),
               style: AppType.body().copyWith(
                   fontWeight: FontWeight.w700,
@@ -488,10 +488,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                         fontFeatures: const [FontFeature.tabularFigures()]),
                     decoration: InputDecoration(
                       labelText: 'Amount received *',
-                      prefixText: '$_currency  ',
+                      prefixText: '${_foreign ? _currency : 'Rs'}  ',
                       helperText: _foreign && _units > 0 && _rateNow > 0
-                          ? '= ${moneyPkr(_typed)} at 1 $_currency = '
-                              'PKR $_rateNow'
+                          ? '= ${rs(_typed)} at 1 $_currency = '
+                              'Rs $_rateNow'
                           : null,
                       suffixIcon: TextButton(
                         key: const ValueKey('receive-full'),

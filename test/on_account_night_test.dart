@@ -215,7 +215,7 @@ void main() {
           'the question',
           find.descendant(
             of: find.byType(AlertDialog),
-            matching: find.textContaining('PKR '),
+            matching: find.textContaining('Rs '),
           ),
         );
         await press(t, find.text('Go back'));

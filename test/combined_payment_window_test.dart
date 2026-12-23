@@ -232,9 +232,10 @@ void main() {
             [for (final r in receiptsOf(kInv)) r.amountPkr], [100000, 50000]);
         expect(groups(), hasLength(1));
         expect(
-            find.text('PKR 110,000 received into Bank Account and shared over '
-                '2 invoices. Receipt ${groups().single}.'),
+            find.text('Rs 110,000 received into Bank Account and shared over '
+                '2 invoices.'),
             findsOneWidget);
+        expect(find.text('Receipt ${groups().single}.'), findsOneWidget);
         // And the statement: 600,000 sold, 100,000 + 150,000 + 110,000 in.
         expect(statement(), 240000);
       });

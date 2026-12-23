@@ -255,8 +255,8 @@ void main() {
         expect(
           bar(t),
           startsWith(
-            'PKR 80,000 received into Bank Account: PKR 50,000 on 1 invoice '
-            'and PKR 30,000 on account.',
+            'Rs 80,000 received into Bank Account: Rs 50,000 on 1 invoice '
+            'and Rs 30,000 on account.',
           ),
         );
         expect(t.takeException(), isNull);

@@ -285,6 +285,47 @@ String nothingThisTimeText(
       '$reason. Record only that ${rs(leftPkr)} later.';
 }
 
+/// What the bar at the foot of the page says of a payment that is posted. Its
+/// words take the whole bar and the receipt's number stands in one piece. The
+/// button is beside them where there is room, else under them: a bar's own
+/// button leaves two fifths of it empty on a phone.
+class _PostedWords extends StatelessWidget {
+  const _PostedWords(
+      {required this.went,
+      required this.number,
+      required this.waits,
+      required this.onPrint});
+  final String went, number, waits;
+  final VoidCallback onPrint;
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, bar) {
+        final beside = bar.maxWidth >= 560;
+        final words = Padding(
+          padding: EdgeInsets.fromLTRB(0, 14, 8, beside ? 14 : 0),
+          child: Wrap(spacing: 4, children: [
+            Text(went),
+            FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Receipt $number.', softWrap: false)),
+            if (waits.isNotEmpty) Text(waits),
+          ]),
+        );
+        final button =
+            SnackBarAction(label: 'Print receipt', onPressed: onPrint);
+        return beside
+            ? Row(children: [Expanded(child: words), button])
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                    words,
+                    Align(alignment: Alignment.centerRight, child: button),
+                  ]);
+      });
+}
+
 /// One payment as it was asked for: who paid, its shares, and what of it is
 /// on no invoice.
 typedef _Payment = ({
@@ -814,14 +855,19 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       if (!mounted) return;
       Navigator.pop(context, receipts);
       final paper = combinedReceiptDoc(_numberOf(receipts, p), receipts);
-      messenger.showSnackBar(SnackBar(
-        duration: const Duration(seconds: 10),
-        content: Text('${moneyPkr(p.amountPkr)} received into '
-            '${p.account.name}${_wentWhere(p)}. Receipt ${paper.number}.'
-            '${waits ? ' $_waitsText' : ''}'),
-        action: SnackBarAction(
-            label: 'Print receipt', onPressed: () => printInvoicePdf(paper)),
-      ));
+      messenger
+        // In place of the last payment's, whose button prints that one.
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          duration: const Duration(seconds: 10),
+          padding: const EdgeInsets.only(left: 16, right: 8),
+          content: _PostedWords(
+              went: '${rs(p.amountPkr)} received into '
+                  '${p.account.name}${_wentWhere(p)}.',
+              number: paper.number,
+              waits: waits ? _waitsText : '',
+              onPrint: () => printInvoicePdf(paper)),
+        ));
     } catch (e) {
       final words = await _notPostedWords(p, e);
       if (!mounted) return;
@@ -913,9 +959,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       ? ' and shared over ${_invoices(p.shares.length)}'
       : p.shares.isEmpty
           ? ' and kept on account of ${_name(p)}'
-          : ': ${moneyPkr(money2(p.amountPkr - p.onAccountPkr))} on '
+          : ': ${rs(money2(p.amountPkr - p.onAccountPkr))} on '
               '${_invoices(p.shares.length)} and '
-              '${moneyPkr(p.onAccountPkr)} on account';
+              '${rs(p.onAccountPkr)} on account';
 
   /// The receipts of the same account that look like [p], from what the
   /// console has loaded, and the vouchers of money received that have no
@@ -986,7 +1032,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-              '${moneyPkr(p.amountPkr)} from ${_name(p)} by ${p.method} into '
+              '${rs(p.amountPkr)} from ${_name(p)} by ${p.method} into '
               '${p.account.name} on ${_day(p.paidAt)}. One receipt, '
               '${p.shares.isEmpty ? 'all of it on account' : 'shared over ${_invoices(p.shares.length)}'
                   '${p.onAccountPkr > 0 ? ', the rest on account' : ''}'}:',
@@ -1023,7 +1069,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                                       part.posted ? cc.success : cc.warning)),
                       ]),
                 ),
-                Text(moneyPkr(part.amountPkr),
+                Text(rs(part.amountPkr),
                     style: AppType.bodySmall().copyWith(
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()])),
@@ -1231,7 +1277,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
             trailing: Text(
                 r.invoices.isEmpty
                     ? 'Advance'
-                    : moneyPkr(
+                    : rs(
                         r.invoices.fold<num>(0, (a, d) => a + d.balancePkr)),
                 style: tab.copyWith(
                     fontWeight: FontWeight.w700,
@@ -1367,7 +1413,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                             [
                               _day(d.createdAt),
                               serviceCategoryLabel(d.dept),
-                              'owes ${moneyPkr(d.balancePkr)} of '
+                              'owes ${rs(d.balancePkr)} of '
                                   '${money(d.totalPkr)}',
                             ].where((x) => x.isNotEmpty).join(' · '),
                             style: AppType.bodySmall(color: cc.textTertiary)
@@ -1578,7 +1624,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                             ]),
                         decoration: InputDecoration(
                           labelText: 'Amount received *',
-                          prefixText: 'PKR  ',
+                          prefixText: 'Rs  ',
                           // What the ticked invoices owe: nothing to fill in
                           // when the payment is for none of them.
                           suffixIcon: ticked.isEmpty

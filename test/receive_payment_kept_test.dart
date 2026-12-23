@@ -185,7 +185,7 @@ void main() {
             await typeAPayment(t, size);
             // The figures as the form was opened.
             expect(
-              find.descendant(of: form, matching: find.text('PKR 250,000')),
+              find.descendant(of: form, matching: find.text('Rs 250,000')),
               findsOneWidget,
             );
             // Money goes off the invoice in the meantime: Paid 250,000
@@ -205,7 +205,7 @@ void main() {
             // The figures follow the books: received 100,000, owing
             // 200,000. (The balance after this payment stands where the
             // reason is said now, and comes back once a field is touched.)
-            for (final figure in ['PKR 100,000', 'PKR 200,000']) {
+            for (final figure in ['Rs 100,000', 'Rs 200,000']) {
               expect(
                 find.descendant(of: form, matching: find.text(figure)),
                 findsOneWidget,

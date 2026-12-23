@@ -182,7 +182,7 @@ void main() {
         await press(t, key('combined-post'));
         expect(
           wordsOf(t, key('combined-share-on-account')),
-          'On account (advance) | PKR 80,000',
+          'On account (advance) | Rs 80,000',
         );
         await press(t, key('combined-confirm'));
         expect(find.byType(CombinedReceiptDialog), findsNothing);
@@ -191,8 +191,8 @@ void main() {
         expect(papers().single.paidPkr, 80000);
         expect(
           bar(t),
-          'PKR 80,000 received into Bank Account and kept on account of Gill '
-          'Travel. Receipt ${group()}. | Print receipt',
+          'Rs 80,000 received into Bank Account and kept on account of Gill '
+          'Travel. | Receipt ${group()}. | Print receipt',
         );
       });
     });
@@ -231,9 +231,9 @@ void main() {
                 ),
             ],
             [
-              '$kInv | PKR 50,000',
-              '$_two | PKR 300,000',
-              'On account (advance) | PKR 50,000',
+              '$kInv | Rs 50,000',
+              '$_two | Rs 300,000',
+              'On account (advance) | Rs 50,000',
             ],
           );
           await press(t, key('combined-confirm'));
@@ -242,9 +242,8 @@ void main() {
           expect(onAccountEntries(), [(50000, 'AG1')]);
           expect(
             bar(t),
-            'PKR 400,000 received into Bank Account: PKR 350,000 on 2 '
-            'invoices and PKR 50,000 on account. Receipt ${group()}. | Print '
-            'receipt',
+            'Rs 400,000 received into Bank Account: Rs 350,000 on 2 invoices '
+            'and Rs 50,000 on account. | Receipt ${group()}. | Print receipt',
           );
         },
       );
@@ -331,11 +330,11 @@ void main() {
           );
           expect(
             wordsOf(t, key('combined-share-of-$one')),
-            '$kInv | Posted | PKR 50,000',
+            '$kInv | Posted | Rs 50,000',
           );
           expect(
             wordsOf(t, key('combined-share-on-account')),
-            'On account (advance) | Not posted yet | PKR 30,000',
+            'On account (advance) | Not posted yet | Rs 30,000',
           );
           expect(key('combined-amount'), findsNothing);
           expect(bank(), 50000);
@@ -386,8 +385,8 @@ void main() {
         expect(
           bar(t),
           startsWith(
-            'PKR 70,000 received into Bank Account: PKR 50,000 on 1 invoice '
-            'and PKR 20,000 on account. Receipt ',
+            'Rs 70,000 received into Bank Account: Rs 50,000 on 1 invoice '
+            'and Rs 20,000 on account. | Receipt ',
           ),
         );
       },
@@ -549,7 +548,7 @@ void main() {
         expect(
           bar(t),
           endsWith(
-            'Receipt ${group()}. It waits for approval. It counts in the '
+            'Receipt ${group()}. | It waits for approval. It counts in the '
             'balance once it is approved. | Print receipt',
           ),
         );
