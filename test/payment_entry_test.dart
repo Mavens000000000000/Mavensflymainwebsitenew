@@ -1,6 +1,7 @@
 // The window of one payment, whole (owner, 23 December 2026): all of its
 // money, how it came, the invoices it went on, and one receipt for the whole
-// of it. Each part still opens its own entry, where it is edited and voided.
+// of it. Each part still opens its own entry. What its Void, Un-void and Edit
+// do is in entry_payment_test.dart.
 //
 // The owner's own example, over the console's real repository on the
 // in-memory database.
@@ -187,12 +188,12 @@ void main() {
       expect(key('statement-entry-dialog'), findsOneWidget);
       expect(
         wordsOf(t, key('statement-entry-dialog')),
-        startsWith('Invoice $kNoorB'),
+        startsWith('Invoice · $kNoorB'),
       );
       await press(t, find.text('Close').last);
       await press(t, key('payment-part-entry-1'));
       final words = wordsOf(t, key('statement-entry-dialog'));
-      expect(words, startsWith('Receipt MF-RCP-261220-0002-P110880'));
+      expect(words, startsWith('Receipt · MF-RCP-261220-0002-P110880'));
       for (final button in [
         'View PDF',
         'Download receipt',

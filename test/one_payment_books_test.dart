@@ -505,7 +505,9 @@ void main() {
         expect(
           wordsOf(t, find.byType(AlertDialog)),
           // On a phone the number stands on a line of its own.
-          startsWith(size == phone ? 'Invoice | $kNoorB' : 'Invoice $kNoorB'),
+          startsWith(
+            size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB',
+          ),
         );
         await press(t, find.text('Close').last);
         await t.tapAt(t.getTopLeft(_line(0)) + const Offset(30, 12));
