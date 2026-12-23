@@ -67,7 +67,9 @@ class _State extends State<ImportedTravellerPicker> {
   List<ImportedTraveller>? _all;
   String? _error;
   String _q = '';
-  late String _service = widget.service;
+  // An invoice with no sheet service opens on every service, as the
+  // filter says ('*'), not on saved lists alone.
+  late String _service = widget.service.isEmpty ? '*' : widget.service;
   String _status = '';
   final _ticked = <String>{};
   bool _review = false;
@@ -126,9 +128,13 @@ class _State extends State<ImportedTravellerPicker> {
     final q = _q.trim().toLowerCase();
     final shown = [
       for (final t in all)
-        if ((_service == '*' ||
-                t.service == _service ||
-                (_service == 'list' && t.source == 'list')) &&
+        // A saved-list traveller serves any service, as in the
+        // register; 'list' shows saved lists alone.
+        if ((_service == 'list'
+                ? t.source == 'list'
+                : _service == '*' ||
+                    t.service == _service ||
+                    t.source == 'list') &&
             (_status.isEmpty || t.status == _status) &&
             (q.isEmpty ||
                 '${t.name} ${t.passport} ${t.batch} ${t.account} ${t.type}'
@@ -293,7 +299,7 @@ class _State extends State<ImportedTravellerPicker> {
                                 ),
                                 FilterDropdown<String>(
                                   label: 'Service',
-                                  value: _service.isEmpty ? '*' : _service,
+                                  value: _service,
                                   items: services.keys.toList(),
                                   display: (k) => services[k] ?? k,
                                   onChanged: (v) =>

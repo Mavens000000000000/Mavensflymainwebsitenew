@@ -716,6 +716,35 @@ class ItemDetail {
   final String value;
 }
 
+/// One traveller an invoice line bills: the person in the Traveller
+/// Register ([key], `P:<passport>`, `R:…` or `L:…`) and the register
+/// record the line uses ([ref], `row:…` or `list:…`). The record is the
+/// one the register already holds; a line never makes a new one.
+class LineTraveller {
+  const LineTraveller({this.key = '', this.ref = '', this.name = ''});
+
+  factory LineTraveller.fromMap(Map<String, dynamic> m) => LineTraveller(
+      key: '${m['key'] ?? ''}',
+      ref: '${m['ref'] ?? ''}',
+      name: '${m['name'] ?? ''}');
+
+  final String key;
+  final String ref;
+
+  /// The name as the register gave it, so a reopened invoice can say
+  /// who is on a line without asking the register again.
+  final String name;
+
+  /// The person: the register key, else the record.
+  String get who => key.isNotEmpty ? key : ref;
+
+  Map<String, dynamic> toMap() => {
+        'key': key,
+        'ref': ref,
+        if (name.isNotEmpty) 'name': name,
+      };
+}
+
 class InvoiceItem {
   const InvoiceItem(
       {required this.title,
@@ -723,11 +752,33 @@ class InvoiceItem {
       required this.unitPkr,
       this.unitFx = 0,
       this.details = const [],
-      this.rowId = ''});
+      this.rowId = '',
+      this.travellers = const []});
 
   /// The imported traveller record this line bills (`row:…` from an
-  /// imported sheet, `list:…` from a saved list); '' when typed.
+  /// imported sheet, `list:…` from a saved list); '' when typed. Kept
+  /// for older readers; [travellers] is the full list.
   final String rowId;
+
+  /// The travellers this line bills, each with the register record it
+  /// uses. A line read from before lines carried travellers has its
+  /// single [rowId] here.
+  final List<LineTraveller> travellers;
+
+  /// [travellers], or the single [rowId] of a line made without them.
+  List<LineTraveller> get allTravellers => travellers.isNotEmpty
+      ? travellers
+      : rowId.isEmpty
+          ? const []
+          : [LineTraveller(ref: rowId)];
+
+  /// The register records this line bills, each once.
+  List<String> get travellerRefs => [
+        ...{
+          for (final t in allTravellers)
+            if (t.ref.isNotEmpty) t.ref,
+        },
+      ];
   final String title;
   final int qty;
   final num unitPkr;
@@ -799,24 +850,45 @@ class InvoiceItem {
           .map((s) => withCityNames(s.trim()))
           .toList();
 
+  /// The `rowId` written: the record when the line bills exactly one,
+  /// so the readers that know only `rowId` keep working.
+  String get _rowIdOut => travellers.isEmpty
+      ? rowId
+      : travellers.length == 1
+          ? travellers.single.ref
+          : '';
+
   Map<String, dynamic> toMap() => {
         'title': title,
         'qty': qty,
         'unitPkr': money2(unitPkr),
         if (unitFx > 0) 'unitFx': money2(unitFx),
-        if (rowId.isNotEmpty) 'rowId': rowId,
+        if (_rowIdOut.isNotEmpty) 'rowId': _rowIdOut,
+        if (travellers.isNotEmpty)
+          'travellers': [for (final t in travellers) t.toMap()],
         if (details.isNotEmpty)
           'details': [
             for (final d in details) {'l': d.label, 'v': d.value},
           ],
       };
 
+  /// A line saved before lines carried travellers reads its `rowId` as
+  /// its one traveller; saved again, it writes both.
   factory InvoiceItem.fromMap(Map<String, dynamic> m) => InvoiceItem(
         title: m['title'] as String? ?? '',
         qty: (m['qty'] as num?)?.toInt() ?? 1,
         unitPkr: (m['unitPkr'] as num?) ?? 0,
         unitFx: (m['unitFx'] as num?) ?? 0,
         rowId: '${m['rowId'] ?? ''}',
+        travellers: m['travellers'] is List
+            ? [
+                for (final t in m['travellers'] as List)
+                  if (t is Map)
+                    LineTraveller.fromMap(Map<String, dynamic>.from(t)),
+              ]
+            : '${m['rowId'] ?? ''}'.isEmpty
+                ? const []
+                : [LineTraveller(ref: '${m['rowId']}')],
         details: [
           for (final d in (m['details'] as List? ?? const []))
             if (d is Map && '${d['v'] ?? ''}'.trim().isNotEmpty)

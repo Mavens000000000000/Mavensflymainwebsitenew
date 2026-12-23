@@ -22,6 +22,7 @@ import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/models/permissions.dart' show StaffRole, staffCan;
 import '../../data/rate_table_repo.dart';
 import '../../data/service_entry_types.dart';
 import 'admin_finance.dart' show showPartyDialog;
@@ -32,6 +33,13 @@ import 'admin_providers.dart';
 import 'documents/document_widgets.dart';
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
+import '../../data/service_posting.dart'
+    show LinkLine, PostingFailure, TravellerLinkCall, linkInvoiceTravellers,
+        linkLinesOf;
+import '../../data/traveller_lists.dart' show serviceKeyOf;
+import 'invoice_travellers.dart'
+    show InvoicePerson, askAllowTwice, pickRefFor;
+import 'traveller_register.dart' show showTravellerPicker;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -246,7 +254,13 @@ class ServiceEntryDialog extends ConsumerStatefulWidget {
     this.initialService = 'ticket',
     this.airports,
     this.vendorId = '',
+    this.linkTravellers = linkInvoiceTravellers,
   });
+
+  /// Takes the travellers picked from the register for the invoice, in
+  /// the server's one transaction, before the invoice is saved (tests
+  /// pass a stand-in).
+  final TravellerLinkCall linkTravellers;
 
   /// The vendor whose invoice this is; it cannot be changed here.
   final String vendorId;
@@ -274,6 +288,14 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
 
   /// Services already added to this sale; the form holds one more.
   final List<_Line> _lines = [];
+
+  /// Who the service in the form is for, picked from the Traveller
+  /// Register, kept per service as the form's boxes are: its line links
+  /// each one's record (nothing is typed twice or copied).
+  final _travellersBy = <String, List<LineTraveller>>{};
+  List<LineTraveller> get _travellers =>
+      _travellersBy[_service] ?? const [];
+  set _travellers(List<LineTraveller> v) => _travellersBy[_service] = v;
   DateTime _date = DateTime.now();
   bool _agent = false;
   List<Airport> _airports = const [];
@@ -439,6 +461,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
         item: InvoiceItem(
           title: entrySummary(type, values),
           unitPkr: amount,
+          travellers: _travellers,
           details: [
             for (final d in entryDetails(type, values)) ItemDetail(d.l, d.v),
             // Kept only while it still comes to the rupees saved.
@@ -480,6 +503,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     setState(() {
       _lines.add(line);
       _error = '';
+      _travellers = const [];
       for (final f in type.fields) {
         _ctl(f.key).clear();
       }
@@ -590,9 +614,42 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       final number =
           await nextInvoiceNumber(b2b: _agent) ??
           docNumber('MF-INV${_agent ? '-B2B' : ''}');
+      // The travellers picked from the register are taken for this
+      // invoice first, in the server's one transaction: one another
+      // invoice holds stops the save and says who has them.
+      final links = linkLinesOf([for (final l in lines) l.item],
+          serviceKey: serviceKeyOf(lines.first.type.dept),
+          // Each line's service is its entry type's, never guessed from
+          // its words ("Transport: …, Jeddah airport, flight SV701").
+          serviceOf: (n) => _serviceKeyOf(lines[n].type));
+      if (links.isNotEmpty) {
+        final why = await _link(number, name, links, lines);
+        if (why != null) {
+          if (!mounted) return;
+          return setState(() {
+            _saving = false;
+            _error = 'Not saved. $why';
+          });
+        }
+      }
       // ONE posting: the invoice, whose save puts the sale on the
       // customer's account. Nothing else records this sale.
-      final saved = await repo.saveInvoice(invoice(number));
+      final InvoiceSaveResult saved;
+      try {
+        saved = await repo.saveInvoice(invoice(number));
+      } catch (_) {
+        // Nothing was saved: the travellers go back.
+        if (links.isNotEmpty) {
+          widget
+              .linkTravellers(
+                  number: number,
+                  ids: const [],
+                  partyType: _agent ? 'b2b' : 'b2c')
+              .catchError((_) {})
+              .ignore();
+        }
+        rethrow;
+      }
       var said = 'Invoice $number saved: ${moneyPkr(total)} on $name.';
       if (!saved.ledgerPosted) said = saved.reason;
       // Each service's cost goes to its own vendor's account.
@@ -656,6 +713,140 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       });
     }
   }
+
+  /// Links [links] to invoice [number] for [name]. Accounts may let one
+  /// person stand on a second invoice for the same service, with the
+  /// reason kept (owner decision D1); anyone else is told who has them.
+  /// Null when linked; else what stopped it.
+  Future<String?> _link(String number, String name, List<LinkLine> links,
+      List<_Line> lines) async {
+    final agent = _agent
+        ? (ref.read(partiesProvider).value ?? const <Party>[])
+            .where((p) =>
+                p.type == 'agent' &&
+                p.name.toLowerCase() == name.toLowerCase())
+            .firstOrNull
+        : null;
+    var reason = '';
+    while (true) {
+      try {
+        await widget.linkTravellers(
+            number: number,
+            lines: links,
+            partyType: _agent ? 'b2b' : 'b2c',
+            agentId: agent?.id ?? '',
+            agentName: name,
+            customerName: name,
+            service: lines.first.type.label,
+            allowReason: reason);
+        return null;
+      } on PostingFailure catch (e) {
+        if (reason.isNotEmpty || !_mayAllowTwice || !e.allowable || !mounted) {
+          return e.message;
+        }
+        final why = await askAllowTwice(context, e.message);
+        if (why == null) return e.message;
+        reason = why;
+      } catch (e) {
+        return '$e';
+      }
+    }
+  }
+
+  /// Accounts (and the CEO), who may allow one person on a second
+  /// invoice for the same service.
+  bool get _mayAllowTwice {
+    final me = ref.read(staffSelfProvider).value;
+    return me != null &&
+        (me.department == Department.superAdmin ||
+            me.worksAccounts ||
+            me.role == StaffRole.systemAdmin.id) &&
+        staffCan(me, 'accounts.post');
+  }
+
+  /// The service a type of entry is for, as the register says it.
+  String _serviceKeyOf(EntryType type) =>
+      serviceKeyOf(type.dept.isNotEmpty ? type.dept : type.id);
+
+  /// Picks who the service in the form is for from the Traveller
+  /// Register: their names go in the name box, a single traveller's
+  /// passport in its boxes, and the line links each one's record.
+  Future<void> _pickTravellers(EntryType type) async {
+    final key = _serviceKeyOf(type);
+    final picked = await showTravellerPicker(context,
+        pickFor: 'this ${type.label.toLowerCase()}',
+        serviceKey: key,
+        account: _customer.text.trim(),
+        already: {for (final t in _travellers) t.key},
+        mayAllowTwice: _mayAllowTwice);
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      _travellers = [
+        ..._travellers,
+        for (final t in picked)
+          if (!_travellers.any((x) => x.key == t.key))
+            LineTraveller(
+                key: t.key,
+                ref: pickRefFor(InvoicePerson.fromRegister(t), key),
+                name: t.name),
+      ];
+      _ctl('name').text = [for (final t in _travellers) t.name].join(', ');
+      if (_travellers.length == 1 && picked.length == 1) {
+        final t = picked.single;
+        void put(String k, String v) {
+          if (v.isNotEmpty && type.fields.any((f) => f.key == k)) {
+            _ctl(k).text = v;
+          }
+        }
+
+        put('passport', t.passportNumber);
+        put('passportExpiry', t.passportExpiry);
+        put('nationality', t.nationality);
+      }
+    });
+  }
+
+  /// Under the traveller's name: the register button, and who the line
+  /// will link (each can be taken off).
+  Widget _travellerPick(EntryType type) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TextButton.icon(
+        key: const ValueKey('entry-pick-traveller'),
+        icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+        label: Text(_travellers.isEmpty
+            ? 'Pick from Traveller Register'
+            : 'Pick another traveller'),
+        onPressed: () => _pickTravellers(type),
+      ),
+      if (_travellers.isNotEmpty)
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final t in _travellers)
+              InputChip(
+                key: ValueKey('entry-traveller-${t.who}'),
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.link, size: 14),
+                label: Text(
+                  t.key.startsWith('P:')
+                      ? '${t.name} · ${t.key.substring(2)}'
+                      : t.name,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                tooltip: 'Linked to the Traveller Register',
+                deleteButtonTooltipMessage: 'Take off this entry',
+                onDeleted: () => setState(() => _travellers = [
+                  for (final x in _travellers)
+                    if (x.who != t.who) x,
+                ]),
+              ),
+          ],
+        ),
+    ],
+  );
 
   Future<void> _addVendor(String service) async {
     final id = await showPartyDialog(
@@ -855,7 +1046,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     ),
   );
 
-  Widget _field(EntryField f, List<String> visaTypes) {
+  Widget _field(EntryField f, List<String> visaTypes, {EntryType? type}) {
     final c = _ctl(f.key);
     final label = '${f.label}${f.required ? ' *' : ''}';
     final key = ValueKey('entry-${f.key}');
@@ -936,11 +1127,19 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           ),
         );
       default:
-        return TextField(
+        final box = TextField(
           key: key,
           controller: c,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(labelText: label),
+        );
+        // The traveller's name: picked from the register, never only
+        // typed onto the sale.
+        if (f.key != 'name' || type == null) return box;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [box, _travellerPick(type)],
         );
     }
   }
@@ -1273,7 +1472,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         key: ValueKey(
                                           'cell-$_service-${f.key}',
                                         ),
-                                        child: _field(f, book.visaTypes),
+                                        child: _field(f, book.visaTypes,
+                                            type: type),
                                       ),
                                     ),
                                 ]),

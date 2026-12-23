@@ -48,6 +48,7 @@ import 'booking_providers.dart';
 import '../../data/admin_api.dart';
 import 'booking_repo.dart';
 import '../../data/models/pilgrims.dart';
+import '../../data/traveller_lists.dart' show serviceKeyOf;
 import 'pilgrims_panel.dart';
 import 'ticket_changes_panel.dart';
 import 'traveller_invoice.dart';
@@ -801,6 +802,17 @@ class BookingDetailDialog extends ConsumerWidget {
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
         flightNumbers: flightNumberChoices(b),
+        booking: b.number,
+        account: b.customerName,
+        // Travellers picked from the register go on the booking's
+        // traveller list with the record each came from, once the
+        // service is saved.
+        keepTravellers: ref == null
+            ? null
+            : (picked) => ref.read(pilgrimWriterProvider).importInto(
+                b.number,
+                travellers: picked,
+                from: 'the Traveller Register'),
         onSave: (saved) async {
           // The cost goes to the server's costing record, never onto
           // the booking the desks read: in rupees, and as typed in
@@ -1373,7 +1385,18 @@ class _ComponentEditor extends StatefulWidget {
       this.flightNumbers = const [],
       this.initialKind = 'flight',
       this.b2b = false,
+      this.booking = '',
+      this.account = '',
+      this.keepTravellers,
       required this.onSave});
+
+  /// The booking and its customer or agent, for the register picker.
+  final String booking;
+  final String account;
+
+  /// Puts the travellers picked from the register (still named in the
+  /// Travellers box) on the booking's traveller list, after the save.
+  final Future<void> Function(List<Pilgrim> picked)? keepTravellers;
 
   /// An agent's booking: the rate picker opens on the B2B rate.
   final bool b2b;
@@ -1406,6 +1429,10 @@ class _ComponentEditor extends StatefulWidget {
 
 class _ComponentEditorState extends State<_ComponentEditor> {
   late String _kind = widget.existing?.kind ?? widget.initialKind;
+
+  /// Picked from the Traveller Register into the Travellers box, each
+  /// with the record they came from.
+  var _picked = <Pilgrim>[];
   late String _supplierId = widget.existing?.supplierId ?? '';
   String _sellProblem = '';
   String _costProblem = '';
@@ -1730,7 +1757,18 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           input,
           RegisterNamesButton(
               names: _fields[f.key]!,
+              pickFor: '${bookingSpecFor(_kind).label} of ${widget.booking}',
+              serviceKey: serviceKeyOf(bookingSpecFor(_kind).label),
+              booking: widget.booking,
+              account: widget.account,
               onPicked: (picked) => setState(() {
+                    _picked = mergePilgrims(_picked, [
+                      for (final t in picked)
+                        t.toPilgrim(
+                            serviceKey:
+                                serviceKeyOf(bookingSpecFor(_kind).label),
+                            booking: widget.booking),
+                    ]);
                     void put(String key, String v) {
                       final c = _fields[key];
                       if (c != null && c.text.trim().isEmpty && v.isNotEmpty) {
@@ -2077,6 +2115,31 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       setState(() => _saving = false);
       _showError('Not saved — nothing was written. $e');
       return;
+    }
+    // The service is saved; the travellers picked from the register
+    // join the booking's traveller list. A failure here is said, and
+    // never undoes or repeats the save.
+    final named = {
+      for (final n in namesFromTravellersText([_fields['travellers']?.text]))
+        n.toLowerCase(),
+    };
+    final keep = [
+      for (final p in _picked)
+        if (named.contains(p.name.trim().toLowerCase())) p,
+    ];
+    if (keep.isNotEmpty && widget.keepTravellers != null && mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await widget.keepTravellers!(keep);
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            duration: const Duration(seconds: 10),
+            content: Text('The service is saved, but its travellers were '
+                'not put on the booking\'s traveller list. '
+                '${e is BookingSaveRefused ? e.message : 'Add them with '
+                    'Pick from Traveller Register on the traveller list.'}')));
+      }
     }
     if (mounted) Navigator.pop(context);
   }

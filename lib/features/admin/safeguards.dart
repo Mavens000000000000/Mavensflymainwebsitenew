@@ -2,7 +2,9 @@
 /// invoices, the month-end lock with its settings, and WhatsApp.
 library;
 
-import '../../data/service_posting.dart' show linkInvoiceTravellers;
+import '../../data/service_posting.dart'
+    show linkInvoiceTravellers, linkLinesOf;
+import '../../data/traveller_lists.dart' show serviceKeyOf;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -265,22 +267,17 @@ Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
   if ('${a['type']}' == 'discount' && held is Map && held['doc'] is Map) {
     final d = InvoiceDoc.fromMap(
         '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
-    final rowIds = [
-      for (final i in d.items)
-        if (i.rowId.isNotEmpty) i.rowId,
-    ];
-    if (rowIds.isNotEmpty) {
+    // Every record any line bills: a line may bill several travellers.
+    final lines = linkLinesOf(d.items, serviceKey: serviceKeyOf(d.dept));
+    if (lines.isNotEmpty) {
       await linkInvoiceTravellers(
           number: d.number,
-          ids: rowIds,
+          lines: lines,
           partyType: d.partyType,
           agentId: d.agentId,
           agentName: d.customerName,
           customerName: d.customerName,
-          amounts: {
-            for (final i in d.items)
-              if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
-          });
+          service: serviceCategoryLabel(d.dept));
     }
   }
   final p = await takeApproval('${a['id']}');

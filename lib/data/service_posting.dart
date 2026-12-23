@@ -11,7 +11,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/utils/format.dart' show money2;
 import 'api_base.dart';
+import 'models/cms_models.dart' show InvoiceItem;
+import 'traveller_lists.dart' show serviceKeyOf;
 
 const kPostingServices = <String, String>{
   'visa': 'Visa',
@@ -127,12 +130,43 @@ Future<List<ImportedTraveller>> fetchEligibleTravellers() async {
   ];
 }
 
-/// Makes [ids] the imported travellers of invoice [number]; any it held
-/// before and no longer lists are freed. Throws when one was taken by
-/// another invoice in the meantime.
+/// One register record an invoice takes: the record, the service it is
+/// taken for and what the invoice bills for it.
+typedef LinkLine = ({String ref, String serviceKey, num amountPkr});
+
+/// The records [items] bill, each once per service, with its amount:
+/// a line billing several travellers is shared equally among them, and
+/// a record on several lines of one service gets the sum. A line whose
+/// words name no service is taken for [serviceKey], the invoice's own.
+/// [serviceOf]: the service of each line when the screen knows it (Add
+/// entry's service type), not read from its words.
+List<LinkLine> linkLinesOf(List<InvoiceItem> items,
+    {String serviceKey = '', String Function(int line)? serviceOf}) {
+  final sums = <(String, String), num>{};
+  for (final (n, i) in items.indexed) {
+    final refs = i.travellerRefs;
+    if (refs.isEmpty) continue;
+    var key = serviceOf?.call(n) ?? serviceKeyOf(i.heading);
+    if (key == 'other' && serviceKey.isNotEmpty) key = serviceKey;
+    final share = money2(i.totalPkr / refs.length);
+    for (final r in refs) {
+      sums.update((r, key), (v) => money2(v + share), ifAbsent: () => share);
+    }
+  }
+  return [
+    for (final e in sums.entries)
+      (ref: e.key.$1, serviceKey: e.key.$2, amountPkr: e.value),
+  ];
+}
+
+/// Makes the records of [lines] (or, from older callers, [ids]) the
+/// imported travellers of invoice [number]; any it held before and no
+/// longer lists are freed. Throws when one was taken by another invoice
+/// in the meantime, naming the traveller, the invoice and its party.
 Future<void> linkInvoiceTravellers({
   required String number,
-  required List<String> ids,
+  List<String> ids = const [],
+  List<LinkLine> lines = const [],
   required String partyType,
   String agentId = '',
   String agentName = '',
@@ -142,18 +176,144 @@ Future<void> linkInvoiceTravellers({
 
   /// Held for an invoice waiting for discount approval, not yet saved.
   bool reserve = false,
+
+  /// The booking the invoice is raised from: its own travellers are
+  /// taken over from it (owner decision D3).
+  String booking = '',
+
+  /// Accounts letting one person stand on a second live invoice for the
+  /// same service, and why (owner decision D1); kept on the link.
+  String allowReason = '',
 }) =>
-    const HttpServicePostingApi()._call('/admin/posting/link-invoice', body: {
-      'number': number,
-      'kind': reserve ? 'draft' : 'invoice',
-      'ids': ids,
-      'partyType': partyType,
-      'agentId': agentId,
-      'agentName': agentName,
-      'customerName': customerName,
-      'service': service,
-      'amounts': amounts,
-    });
+    const HttpServicePostingApi()._call('/admin/posting/link-invoice',
+        body: linkInvoiceBody(
+            number: number,
+            ids: ids,
+            lines: lines,
+            partyType: partyType,
+            agentId: agentId,
+            agentName: agentName,
+            customerName: customerName,
+            service: service,
+            amounts: amounts,
+            reserve: reserve,
+            booking: booking,
+            allowReason: allowReason));
+
+/// The call that links an invoice's travellers: [linkInvoiceTravellers],
+/// or a stand-in a test gives a screen.
+typedef TravellerLinkCall = Future<void> Function({
+  required String number,
+  List<String> ids,
+  List<LinkLine> lines,
+  required String partyType,
+  String agentId,
+  String agentName,
+  String customerName,
+  String service,
+  Map<String, num> amounts,
+  bool reserve,
+  String booking,
+  String allowReason,
+});
+
+/// What [linkInvoiceTravellers] sends. A server from before lines could
+/// bill several travellers reads `ids` and `amounts`: both are sent with
+/// `lines`, the amounts summed per record so no line's total is lost.
+Map<String, dynamic> linkInvoiceBody({
+  required String number,
+  List<String> ids = const [],
+  List<LinkLine> lines = const [],
+  required String partyType,
+  String agentId = '',
+  String agentName = '',
+  String customerName = '',
+  String service = '',
+  Map<String, num> amounts = const {},
+  bool reserve = false,
+  String booking = '',
+  String allowReason = '',
+}) {
+  final perRef = <String, num>{};
+  if (lines.isEmpty) {
+    perRef.addAll(amounts);
+  } else {
+    for (final l in lines) {
+      perRef.update(l.ref, (v) => money2(v + l.amountPkr),
+          ifAbsent: () => l.amountPkr);
+    }
+  }
+  return {
+    'number': number,
+    'kind': reserve ? 'draft' : 'invoice',
+    'ids': lines.isEmpty ? ids : perRef.keys.toList(),
+    'lines': [
+      for (final l in lines)
+        {'ref': l.ref, 'serviceKey': l.serviceKey, 'amountPkr': l.amountPkr},
+    ],
+    'partyType': partyType,
+    'agentId': agentId,
+    'agentName': agentName,
+    'customerName': customerName,
+    'service': service,
+    'amounts': perRef,
+    if (booking.isNotEmpty) 'booking': booking,
+    if (allowReason.trim().isNotEmpty) 'allowReason': allowReason.trim(),
+  };
+}
+
+/// Frees every traveller a cancelled or deleted invoice still holds,
+/// with [reason] kept on each. Answers how many were freed. The server
+/// refuses an invoice posted from Posting Center: that one is reversed
+/// there (owner decision D4).
+Future<int> releaseInvoiceTravellers(
+    {required String number, String reason = ''}) async {
+  final m = await const HttpServicePostingApi()._call(
+      '/admin/posting/release-invoice',
+      body: {'number': number, 'reason': reason});
+  return (m['freed'] as num?)?.toInt() ?? 0;
+}
+
+/// Called right after an invoice is cancelled or deleted: its travellers
+/// are freed at once. Best effort: a failure leaves them to the
+/// server's own sweep and never undoes the cancel. [release] is the
+/// call itself, replaced in tests.
+Future<void> afterInvoiceGone(String number,
+    {required String reason,
+    Future<int> Function({required String number, String reason})?
+        release}) async {
+  if (number.trim().isEmpty) return;
+  try {
+    await (release ?? invoiceTravellerRelease)(number: number, reason: reason);
+  } catch (_) {}
+}
+
+/// The release call [afterInvoiceGone] makes; a test puts a fake here.
+Future<int> Function({required String number, String reason})
+    invoiceTravellerRelease = releaseInvoiceTravellers;
+
+/// Owner decision D4: an invoice posted from Posting Center (it carries
+/// the posting's own MF-PST reference) is corrected only by the reversal
+/// there, which voids its sale and frees its travellers. Cancel and
+/// Delete in Invoices & Receipts refuse it with this.
+class PostedFromPostingCenter implements Exception {
+  const PostedFromPostingCenter(this.number, this.ref);
+  final String number;
+  final String ref;
+
+  String get message =>
+      '$number was posted from Posting Center ($ref). Reverse it there '
+      '(Posting Center › Reverse posting): its sale is voided and its '
+      'travellers are freed. Nothing was changed here.';
+
+  @override
+  String toString() => message;
+}
+
+/// The Posting Center reference an invoice document carries ([data] as
+/// stored); '' for an invoice made in the editor.
+String postingCenterRefOf(Map<String, dynamic>? data) =>
+    '${data?['postingRef'] ?? ''}'.trim();
 
 /// One imported row with its four separate statuses.
 class PostingRow {
@@ -443,8 +603,27 @@ final postingSummaryProvider = FutureProvider.autoDispose<PostingSummary>(
     (ref) => ref.watch(servicePostingApiProvider).summary());
 
 class PostingFailure implements Exception {
-  const PostingFailure(this.message);
+  const PostingFailure(this.message, {this.status = 0, this.taken = const []});
   final String message;
+
+  /// The server's answer (0 when it was not reached) and, for a 409 of
+  /// the travellers' link, who is held and where.
+  final int status;
+  final List<Map<String, dynamic>> taken;
+
+  /// A refusal Accounts may lift with a reason (owner decision D1): each
+  /// traveller named is held for the same service through another record
+  /// of theirs, through a saved-list entry, or is twice on this invoice.
+  /// A sheet row another invoice holds, or a record gone, never is.
+  bool get allowable =>
+      status == 409 &&
+      taken.isNotEmpty &&
+      taken.every((t) =>
+          t['samePerson'] == true ||
+          ('${t['id'] ?? ''}'.startsWith('list:') &&
+              ('${t['invoice'] ?? ''}'.isNotEmpty ||
+                  '${t['booking'] ?? ''}'.isNotEmpty)));
+
   @override
   String toString() => message;
 }
@@ -512,15 +691,21 @@ class HttpServicePostingApi implements ServicePostingApi {
     if (r.statusCode == 200 && map['ok'] == true) return map;
     final said = '${map['error'] ?? ''}';
     noteGatewayStatus(r.statusCode);
-    throw PostingFailure(switch (r.statusCode) {
-      401 => 'Sign in again.',
-      403 when said.isNotEmpty && said != 'not authorised' => said,
-      403 => 'Your login is not allowed to do this.',
-      404 => 'This needs the latest server. Ask for the API to be deployed.',
-      413 => 'The file is too large. Split it and upload each part.',
-      400 || 409 when said.isNotEmpty => said,
-      _ => 'That did not work. Try again.',
-    });
+    throw PostingFailure(
+        switch (r.statusCode) {
+          401 => 'Sign in again.',
+          403 when said.isNotEmpty && said != 'not authorised' => said,
+          403 => 'Your login is not allowed to do this.',
+          404 => 'This needs the latest server. Ask for the API to be deployed.',
+          413 => 'The file is too large. Split it and upload each part.',
+          400 || 409 when said.isNotEmpty => said,
+          _ => 'That did not work. Try again.',
+        },
+        status: r.statusCode,
+        taken: [
+          for (final t in (map['taken'] as List? ?? const []))
+            if (t is Map) Map<String, dynamic>.from(t),
+        ]);
   }
 
   @override

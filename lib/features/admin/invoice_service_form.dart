@@ -3,6 +3,7 @@
 /// tickets) instead of the desk typing it.
 library;
 
+import 'invoice_travellers.dart';
 import 'traveller_register.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -14,7 +15,6 @@ import '../../core/utils/format.dart';
 import '../../data/invoice_service_lines.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/travel_package.dart';
-import '../../data/traveller_lists.dart';
 import 'widgets/admin_ui.dart' show dialogWidth;
 import 'widgets/console_components.dart';
 
@@ -43,6 +43,16 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
   /// used to turn a rupee cost or a rupee package price into [currency].
   String currency = 'PKR',
   double rate = 0,
+
+  /// The invoice's travellers: offered first, with nothing loaded. Those
+  /// not on a line of this service yet ([billed] holds the others) start
+  /// in the form. Null when the form is opened outside an invoice.
+  InvoiceTravellerSet? travellers,
+  Set<String> billed = const {},
+
+  /// Opens the register for a traveller who is not chosen yet; answers
+  /// who joined the invoice.
+  Future<List<InvoicePerson>?> Function()? pickMore,
 }) =>
     showDialog<List<InvoiceItem>>(
       context: context,
@@ -53,7 +63,10 @@ Future<List<InvoiceItem>?> showInvoiceServiceForm(
           customerName: customerName,
           costing: costing,
           currency: currency,
-          rate: rate),
+          rate: rate,
+          travellers: travellers,
+          billed: billed,
+          pickMore: pickMore),
     );
 
 class _ServiceForm extends StatefulWidget {
@@ -64,8 +77,14 @@ class _ServiceForm extends StatefulWidget {
       this.customerName = '',
       this.costing = false,
       this.currency = 'PKR',
-      this.rate = 0});
+      this.rate = 0,
+      this.travellers,
+      this.billed = const {},
+      this.pickMore});
 
+  final InvoiceTravellerSet? travellers;
+  final Set<String> billed;
+  final Future<List<InvoicePerson>?> Function()? pickMore;
   final bool costing;
   final String currency;
   final double rate;
@@ -81,6 +100,8 @@ class _ServiceForm extends StatefulWidget {
 }
 
 class _Passenger {
+  /// The register key of the passenger, when chosen from it.
+  String key = '';
   final name = TextEditingController();
   final passport = TextEditingController();
   final ticket = TextEditingController();
@@ -103,9 +124,41 @@ class _ServiceFormState extends State<_ServiceForm> {
   String get _cur => widget.currency;
   bool get _foreign => _cur != 'PKR';
 
+  /// The invoice's travellers put in this form, by register key.
+  final _chosen = <String, InvoicePerson>{};
+
+  /// The box the travellers' names go in, and its head count.
+  (String, String?)? get _namesBox => switch (widget.service) {
+        InvoiceService.visa => ('names', 'travellers'),
+        InvoiceService.umrahPackage => ('names', 'travellers'),
+        InvoiceService.hotel => ('names', 'guests'),
+        _ => null,
+      };
+
   @override
   void initState() {
     super.initState();
+    // The invoice's travellers start here, unless already billed for
+    // this service: nothing is asked of the register.
+    final set = widget.travellers;
+    if (set != null && !set.isEmpty) {
+      final start = [
+        for (final p in set.people)
+          if (!widget.billed.contains(p.key)) p,
+      ];
+      if (widget.service == InvoiceService.airTicket && start.isNotEmpty) {
+        for (final p in _passengers) {
+          p.name.dispose();
+          p.passport.dispose();
+          p.ticket.dispose();
+          p.fare.dispose();
+        }
+        _passengers.clear();
+        _putPassengers(start);
+      } else if (_namesBox != null) {
+        _putNames(start, _namesBox!.$1, countKey: _namesBox!.$2);
+      }
+    }
     if (widget.service == InvoiceService.airTicket) {
       if (widget.airports != null) {
         _airports = widget.airports!;
@@ -256,15 +309,155 @@ class _ServiceFormState extends State<_ServiceForm> {
     );
   }
 
-  /// The saved traveller lists, to tick names from. Null when closed
-  /// without choosing.
-  Future<List<ListedTraveller>?> _pickTravellers() async {
-    // The whole register: saved lists and imported sheets together.
-    final picked = await showTravellerRegister(context,
-        pickFor: 'this ${widget.service.label.toLowerCase()}',
-        account: widget.customerName);
-    if (picked == null || picked.isEmpty) return null;
-    return picked;
+  /// The travellers to put in the form. On an invoice: its own
+  /// travellers, ticked here with nothing loaded, and "Another
+  /// traveller…" for one not chosen yet. Outside an invoice: the whole
+  /// register. Null when closed without choosing.
+  Future<List<InvoicePerson>?> _pickTravellers() async {
+    final set = widget.travellers;
+    if (set == null || (set.isEmpty && widget.pickMore == null)) {
+      // The whole register: saved lists and imported sheets together.
+      final picked = await showTravellerRegister(context,
+          pickFor: 'this ${widget.service.label.toLowerCase()}',
+          account: widget.customerName);
+      if (picked == null || picked.isEmpty) return null;
+      return [
+        for (final t in picked)
+          InvoicePerson(
+              key: '', name: t.name, passport: t.passportNumber),
+      ];
+    }
+    if (set.isEmpty) {
+      // None chosen yet: the register opens, and those ticked join the
+      // invoice as well as this form.
+      final more = await widget.pickMore!();
+      return more == null || more.isEmpty ? null : more;
+    }
+    final ticked = <String>{
+      for (final p in set.people)
+        if (!_chosen.containsKey(p.key) && !widget.billed.contains(p.key))
+          p.key,
+    };
+    final got = await showDialog<List<InvoicePerson>>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          key: const ValueKey('svc-invoice-travellers'),
+          title: const Text('Travellers on this invoice'),
+          content: SizedBox(
+            width: 440,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final p in set.people)
+                CheckboxListTile(
+                  key: ValueKey('svc-traveller-${p.key}'),
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _chosen.containsKey(p.key) || ticked.contains(p.key),
+                  onChanged: _chosen.containsKey(p.key)
+                      ? null
+                      : (v) => setD(() =>
+                          v == true ? ticked.add(p.key) : ticked.remove(p.key)),
+                  title: Text(p.passport.isEmpty
+                      ? p.name
+                      : '${p.name} · ${p.passport}'),
+                  subtitle: _chosen.containsKey(p.key)
+                      ? const Text('Already in this form')
+                      : widget.billed.contains(p.key)
+                          ? Text('Already on a '
+                              '${widget.service.label.toLowerCase()} line')
+                          : null,
+                ),
+              if (widget.pickMore != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('svc-another-traveller'),
+                    icon: const Icon(Icons.person_search_outlined, size: 16),
+                    label: const Text('Another traveller…'),
+                    onPressed: () async {
+                      final more = await widget.pickMore!();
+                      if (more == null || more.isEmpty) return;
+                      setD(() => ticked.addAll([for (final p in more) p.key]));
+                    },
+                  ),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(d),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('svc-travellers-use'),
+              onPressed: () => Navigator.pop(d, [
+                for (final p in set.people)
+                  if (ticked.contains(p.key)) p,
+              ]),
+              child: const Text('Add to the form'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (got == null || got.isEmpty) return null;
+    return got;
+  }
+
+  /// [people] as passengers, name and passport filled.
+  void _putPassengers(List<InvoicePerson> people, {String fare = ''}) {
+    for (final p in people) {
+      if (p.key.isNotEmpty) _chosen[p.key] = p;
+      _passengers.add(_Passenger()
+        ..key = p.key
+        ..name.text = p.name
+        ..passport.text = p.passport
+        ..fare.text = fare);
+    }
+  }
+
+  /// [people] added to the names box, one per line; the head count
+  /// follows when it was lower.
+  void _putNames(List<InvoicePerson> people, String key, {String? countKey}) {
+    final box = _ctrl(key);
+    final lines = [
+      ...box.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty),
+      for (final p in people)
+        if (!_chosen.containsKey(p.key) || p.key.isEmpty)
+          p.passport.isEmpty ? p.name : '${p.name} · ${p.passport}',
+    ];
+    for (final p in people) {
+      if (p.key.isNotEmpty) _chosen[p.key] = p;
+    }
+    box.text = lines.join('\n');
+    if (countKey != null &&
+        (int.tryParse(_ctrl(countKey).text.trim()) ?? 0) < lines.length) {
+      _ctrl(countKey).text = '${lines.length}';
+    }
+  }
+
+  /// The invoice's travellers still named in box [key]: a name taken
+  /// out of the box takes the traveller off the line.
+  List<LineTraveller> _namedIn(String key) {
+    final lines = [
+      for (final l in _ctrl(key).text.split('\n'))
+        if (l.trim().isNotEmpty) l.trim().toLowerCase(),
+    ];
+    return [
+      for (final p in _chosen.values)
+        if (lines.any((l) =>
+            l.startsWith(p.name.toLowerCase()) ||
+            (p.passport.isNotEmpty && l.contains(p.passport.toLowerCase()))))
+          p.line(),
+    ];
+  }
+
+  /// The passenger's traveller, while the name is still theirs.
+  LineTraveller? _passengerOf(_Passenger p) {
+    final who = _chosen[p.key];
+    if (who == null) return null;
+    return p.name.text.trim().toLowerCase() == who.name.toLowerCase()
+        ? who.line()
+        : null;
   }
 
   Widget _pickButton(VoidCallback onPressed) => Align(
@@ -272,7 +465,9 @@ class _ServiceFormState extends State<_ServiceForm> {
         child: TextButton.icon(
           key: const ValueKey('svc-pick-travellers'),
           icon: const Icon(Icons.groups_outlined, size: 16),
-          label: const Text('Choose from traveller list'),
+          label: Text(widget.travellers == null || widget.travellers!.isEmpty
+              ? 'Choose from traveller list'
+              : 'Travellers on this invoice'),
           onPressed: onPressed,
         ),
       );
@@ -282,15 +477,11 @@ class _ServiceFormState extends State<_ServiceForm> {
     final list = await _pickTravellers();
     if (list == null || !mounted) return;
     setState(() {
-      final fare = _passengers.last.fare.text;
+      final fare = _passengers.isEmpty ? '' : _passengers.last.fare.text;
       // Rows left empty give way to the chosen names.
       _passengers.removeWhere((p) => p.name.text.trim().isEmpty);
-      for (final t in list) {
-        _passengers.add(_Passenger()
-          ..name.text = t.name
-          ..passport.text = t.passportNumber
-          ..fare.text = fare);
-      }
+      _putPassengers(list, fare: fare);
+      if (_passengers.isEmpty) _passengers.add(_Passenger());
     });
   }
 
@@ -299,19 +490,7 @@ class _ServiceFormState extends State<_ServiceForm> {
   Future<void> _pickNames(String key, {String? countKey}) async {
     final list = await _pickTravellers();
     if (list == null || !mounted) return;
-    setState(() {
-      final box = _ctrl(key);
-      final lines = [
-        ...box.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty),
-        for (final t in list)
-          t.passportNumber.isEmpty ? t.name : '${t.name} · ${t.passportNumber}',
-      ];
-      box.text = lines.join('\n');
-      if (countKey != null &&
-          (int.tryParse(_ctrl(countKey).text.trim()) ?? 0) < lines.length) {
-        _ctrl(countKey).text = '${lines.length}';
-      }
-    });
+    setState(() => _putNames(list, key, countKey: countKey));
   }
 
   /// Names with passport numbers, one traveller per line.
@@ -787,7 +966,8 @@ class _ServiceFormState extends State<_ServiceForm> {
               bookingClass: t('class'),
               baggage: t('baggage'),
               onward: onward,
-              farePkr: fare));
+              farePkr: fare,
+              traveller: _passengerOf(p)));
         }
         return (lines: lines, problem: null);
       case InvoiceService.hotel:
@@ -816,7 +996,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                 guestNames: t('names'),
                 confirmationNo: t('hcn'),
                 ratePerNightPkr: rate,
-                currency: _cur)
+                currency: _cur,
+                lineTravellers: _namedIn('names'))
           ],
           problem: null
         );
@@ -832,7 +1013,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                   country: t('country'),
                   duration: t('duration'),
                   travellerNames: t('names'),
-                  feePkr: 0),
+                  feePkr: 0,
+                  lineTravellers: _namedIn('names')),
               'fee');
         }
         if (_count('travellers') < 1) return no('Write how many travellers.');
@@ -845,7 +1027,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                 duration: t('duration'),
                 travellers: _count('travellers'),
                 travellerNames: t('names'),
-                feePkr: fee)
+                feePkr: fee,
+                lineTravellers: _namedIn('names'))
           ],
           problem: null
         );
@@ -862,7 +1045,11 @@ class _ServiceFormState extends State<_ServiceForm> {
                 date: _dates['date'],
                 vehicles: _count('vehicles'),
                 passengers: t('passengers'),
-                ratePkr: rate)
+                ratePkr: rate,
+                // No names are asked for: the line bills everyone on
+                // the invoice, like any new line.
+                lineTravellers:
+                    widget.travellers?.defaultTravellers() ?? const [])
           ],
           problem: null
         );
@@ -878,7 +1065,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                   makkahHotel: p?.makkahHotel ?? '',
                   madinahHotel: p?.madinahHotel ?? '',
                   travellerNames: t('names'),
-                  pricePerPersonPkr: 0),
+                  pricePerPersonPkr: 0,
+                  lineTravellers: _namedIn('names')),
               'price');
         }
         if (_count('travellers') < 1) return no('Write how many travellers.');
@@ -892,7 +1080,8 @@ class _ServiceFormState extends State<_ServiceForm> {
                 madinahHotel: p?.madinahHotel ?? '',
                 travellers: _count('travellers'),
                 travellerNames: t('names'),
-                pricePerPersonPkr: price)
+                pricePerPersonPkr: price,
+                lineTravellers: _namedIn('names'))
           ],
           problem: null
         );

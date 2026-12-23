@@ -19,6 +19,8 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/models/booking_spec.dart';
+import '../../data/models/pilgrims.dart';
+import '../../data/traveller_lists.dart' show serviceKeyOf;
 import 'traveller_register.dart';
 
 /// Holds a text controller per field and the chosen value per dropdown.
@@ -33,6 +35,23 @@ class BookingFieldInputs {
   BookingSpec spec;
   final _text = <String, TextEditingController>{};
   final _choices = <String, String>{};
+
+  /// People picked from the Traveller Register into the Travellers box,
+  /// each with the record they came from.
+  var picked = <Pilgrim>[];
+
+  /// Those of [picked] still named in the Travellers box: they go on the
+  /// booking's traveller list once it is saved.
+  List<Pilgrim> pickedTravellers() {
+    final named = {
+      for (final n in namesFromTravellersText([_text['travellers']?.text]))
+        n.toLowerCase(),
+    };
+    return [
+      for (final p in picked)
+        if (named.contains(p.name.trim().toLowerCase())) p,
+    ];
+  }
 
   /// Fills the inputs from a map, for "duplicate this record". Values
   /// the current spec does not have a field for are ignored — a hotel's
@@ -104,8 +123,13 @@ class BookingFieldInputs {
             RegisterNamesButton(
                 names: _text[f.key]!,
                 pickFor: spec.label,
-                onPicked: (picked) {
-                  _fillFrom(picked.first);
+                serviceKey: serviceKeyOf(spec.label),
+                onPicked: (got) {
+                  _fillFrom(got.first);
+                  picked = mergePilgrims(picked, [
+                    for (final t in got)
+                      t.toPilgrim(serviceKey: serviceKeyOf(spec.label)),
+                  ]);
                   onChanged();
                 }),
         ],

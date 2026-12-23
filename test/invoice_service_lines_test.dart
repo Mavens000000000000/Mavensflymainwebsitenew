@@ -363,8 +363,8 @@ void main() {
           overrides: [
             travellerListApiProvider.overrideWithValue(_Travellers()),
             // The picker is the whole Traveller Register now.
-            travellerRegisterLoaderProvider.overrideWithValue(() async =>
-                const [
+            travellerRegisterLoaderProvider.overrideWithValue((_) async =>
+                const RegisterPage(travellers: [
                   RegisterTraveller(
                       key: 't1',
                       name: 'Ali Raza',
@@ -375,7 +375,7 @@ void main() {
                       name: 'Sara Raza',
                       passportNumber: 'CD7654321',
                       account: 'Al Noor Travels'),
-                ]),
+                ], total: 2)),
           ],
           child: MaterialApp(
             home: Scaffold(

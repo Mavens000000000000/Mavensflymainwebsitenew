@@ -43,6 +43,7 @@ import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'booking_repo.dart';
 import 'booking_service_form.dart';
+import 'pilgrims_panel.dart' show pilgrimWriterProvider;
 import 'quotation/quotation_agent_picker.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
@@ -1194,7 +1195,28 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         confirmedAt: now,
         createdAt: now,
       );
+      final messenger = ScaffoldMessenger.of(context);
       final result = await repo.create(draft);
+      // Travellers picked from the Traveller Register go on the new
+      // booking's traveller list with the record each came from.
+      final picked = _inputs.pickedTravellers();
+      if (!result.alreadyExisted && picked.isNotEmpty) {
+        try {
+          await ref.read(pilgrimWriterProvider).importInto(
+              result.booking.number,
+              travellers: picked,
+              from: 'the Traveller Register');
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(
+              backgroundColor: cc.error,
+              duration: const Duration(seconds: 10),
+              content: Text('Booking ${result.booking.number} is saved, but '
+                  'its travellers were not put on its traveller list. '
+                  '${e is BookingSaveRefused ? e.message : 'Open the '
+                      'booking and add them with Pick from Traveller '
+                      'Register.'}')));
+        }
+      }
       // The purchase cost goes to the costing record, with the
       // currency and rate it was typed in.
       final costPkr = parseMoneyInput(_cost.text).value ?? 0;

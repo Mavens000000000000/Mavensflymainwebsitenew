@@ -435,17 +435,33 @@ function invoiceTotal(inv) {
 /**
  * The four facts of a row as badges. [invoice] is the row's invoice
  * document (or null) and [submittedPkr] what waits there for Accounts.
+ * [sale] is the invoice's sale entry when the caller read the ledger;
+ * left out, the stored facts stand in (traveller-register.js).
+ *
+ * The posting badge comes from the Traveller Register's own state
+ * (`state`, one of the owner's seven words), in this screen's words:
+ * only a live sale on a live invoice reads "Posted to ... Account", B2B
+ * or B2C as the invoice says; a hold for an invoice waiting for
+ * approval is not posted and has no payment yet.
  */
-function statuses(row, invoice, submittedPkr) {
+function statuses(row, invoice, submittedPkr, sale) {
+  // Required here: traveller-register.js is plain and requires nothing.
+  // eslint-disable-next-line global-require
+  const tr = require("./traveller-register.js");
   const failed = row.state === "failed" || row.state === "rejected";
-  const posted = !!(row.posting && row.posting.invoice);
+  const link = tr.rowLink(row);
+  const st = tr.rowState(row, invoice || null, sale);
+  const state = st.state;
+  const posted = state === "Posted to Agent" ||
+    state === "Posted to B2C Customer";
+  const onInvoice = posted || state === "Allocated to Invoice";
+  const inv = invoice || {};
   let payment = "";
-  if (posted) {
-    const inv = invoice || {};
+  if (link && inv.status === "cancelled") payment = "Invoice cancelled";
+  else if (onInvoice) {
     const total = invoiceTotal(inv);
     const paid = Number(inv.paidPkr) || 0;
-    if (inv.status === "cancelled") payment = "Invoice cancelled";
-    else if (inv.status === "paid" || (total > 0 && paid >= total)) payment = "Fully Paid";
+    if (inv.status === "paid" || (total > 0 && paid >= total)) payment = "Fully Paid";
     else if (paid > 0) payment = "Partially Paid";
     else if ((Number(submittedPkr) || 0) > 0) payment = "Payment Submitted";
     else payment = "Payment Pending";
@@ -455,14 +471,15 @@ function statuses(row, invoice, submittedPkr) {
       : failed ? "Failed" : "Imported",
     allocation: failed ? ""
       : row.agentId || row.customer ? "Allocated" : "Not Allocated",
-    posting: failed ? "" : !posted ? "Not Posted to Agent Account"
-      : row.posting.via === "invoice" && row.posting.reserved
-        ? "Reserved, awaiting approval"
-        : row.posting.account === "customer" ? "Posted to Customer Account"
-          : "Posted to Agent Account",
+    posting: failed ? "" : posted
+      ? (state === "Posted to B2C Customer" ? "Posted to Customer Account"
+        : "Posted to Agent Account")
+      : st.live && link.reserved ? "Reserved, awaiting approval"
+        : "Not Posted to Agent Account",
+    state: failed ? "" : state,
     payment,
     paymentPosted: payment === "Fully Paid" || payment === "Partially Paid",
-    submitted: posted && (Number(submittedPkr) || 0) > 0,
+    submitted: onInvoice && (Number(submittedPkr) || 0) > 0,
   };
 }
 
@@ -533,19 +550,43 @@ function withOverrides(row, { agent, ratePkr, cost, saleFx } = {}) {
  * vendor cost") counts unposted rows with no cost amount, vendor chosen
  * or not.
  */
-function summarise(rows) {
+function summarise(rows, { invoices } = {}) {
+  // eslint-disable-next-line global-require
+  const tr = require("./traveller-register.js");
   const z = () => ({ total: 0, posted: 0, unposted: 0, ready: 0,
     incomplete: 0, noAgent: 0, noRate: 0, noVendor: 0, noCost: 0,
-    invalid: 0, failed: 0 });
+    invalid: 0, failed: 0, draft: 0, allocated: 0 });
   const by = {};
   const all = z();
+  // Where a linked row stands. Posted only when it is posted (a live
+  // sale, or a Posting Center posting); a hold for an invoice waiting
+  // for discount approval is Selected in Draft, and one on a saved
+  // invoice not yet in the ledger is Allocated to Invoice: neither is
+  // counted as posted, nor as waiting to be posted. Without [invoices]
+  // (number -> invoice) an invoice link is read from what it stores.
+  const where = (r) => {
+    const link = tr.rowLink(r);
+    if (!link) return "";
+    if (!invoices) {
+      return link.via === "invoice" && link.reserved ? "draft" : "posted";
+    }
+    const inv = (invoices instanceof Map ? invoices.get(link.invoice)
+      : invoices[link.invoice]) || null;
+    const st = tr.rowState(r, inv, undefined);
+    if (st.state === "Posted to Agent" ||
+        st.state === "Posted to B2C Customer") return "posted";
+    if (st.state === "Selected in Draft") return "draft";
+    if (st.state === "Allocated to Invoice") return "allocated";
+    return "";
+  };
   for (const r of rows) {
     if (r.state === "rejected" || !serviceOf(r.service)) continue;
     const c = by[r.service] || (by[r.service] = z());
+    const at = where(r);
     for (const t of [c, all]) {
       t.total++;
-      if (r.posting && r.posting.invoice) {
-        t.posted++;
+      if (at) {
+        t[at]++;
         continue;
       }
       t.unposted++;
@@ -578,8 +619,11 @@ function invoiceItem(service, row) {
     details };
 }
 
-/** What the console is shown of one stored row. */
-function publicRow(id, d, invoice, submittedPkr) {
+/**
+ * What the console is shown of one stored row. [sale]: the invoice's
+ * sale entry when the caller read the ledger (see statuses).
+ */
+function publicRow(id, d, invoice, submittedPkr, sale) {
   const r = d || {};
   return {
     id, service: r.service || "", batch: r.batch || "", line: r.line || 0,
@@ -606,7 +650,7 @@ function publicRow(id, d, invoice, submittedPkr) {
       costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "" } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
     invoiceTotalPkr: invoice ? invoiceTotal(invoice) : 0,
-    status: statuses(r, invoice, submittedPkr),
+    status: statuses(r, invoice, submittedPkr, sale),
     block: postBlock(r),
   };
 }

@@ -129,6 +129,106 @@ void main() {
       expect(travellerOnInvoice(null, 'Air ticket', _ali), isFalse);
     });
 
+    test('P5 inverted: a line billed from the booking links the record '
+        'the traveller came from', () {
+      final lines = travellerInvoiceLines('Visa', [
+        for (var i = 0; i < 150; i++)
+          Pilgrim(
+              name: 'Pilgrim $i',
+              passportNumber: 'ZX${100000 + i}',
+              ref: 'list:l$i',
+              key: 'P:ZX${100000 + i}'),
+      ]);
+      expect(lines, hasLength(150));
+      expect(lines.every((l) => l.rowId.startsWith('list:')), isTrue);
+      final m = lines.first.toMap();
+      expect(m['rowId'], 'list:l0');
+      expect(m['travellers'], [
+        {'key': 'P:ZX100000', 'ref': 'list:l0', 'name': 'Pilgrim 0'}
+      ]);
+      // A name typed on the booking has no record: the line is as before.
+      final typed = travellerInvoiceLines('Visa', const [_omar]).single;
+      expect(typed.rowId, isEmpty);
+      expect(typed.travellers, isEmpty);
+      expect(typed.toMap().containsKey('travellers'), isFalse);
+    });
+
+    test('P6 inverted: another person of the same name is not billed', () {
+      const inv = InvoiceDoc(
+          number: 'MF-INV-7',
+          customerName: 'Al Noor Travels',
+          phone: '',
+          dept: 'sales',
+          items: [
+            InvoiceItem(
+                title: 'Visa · Ali Raza · Passport AB1111111', unitPkr: 1)
+          ]);
+      const otherAli = Pilgrim(name: 'Ali Raza', passportNumber: 'ZZ9999999');
+      expect(travellerOnInvoice(inv, 'Visa', otherAli), isFalse);
+      expect(
+          travellerOnInvoice(
+              inv, 'Visa', const Pilgrim(name: 'Ali Raza', passportNumber: 'AB1111111')),
+          isTrue);
+      // A line linked to a record answers by the record.
+      const linked = InvoiceDoc(
+          number: 'MF-INV-8',
+          customerName: 'Al Noor Travels',
+          phone: '',
+          dept: 'sales',
+          items: [
+            InvoiceItem(
+                title: 'Visa · Ali Raza · Passport AB1111111',
+                unitPkr: 1,
+                travellers: [
+                  LineTraveller(key: 'P:AB1111111', ref: 'list:a1'),
+                ]),
+          ]);
+      expect(
+          travellerOnInvoice(linked, 'Visa',
+              const Pilgrim(name: 'Ali Raza', ref: 'list:a1')),
+          isTrue);
+      expect(
+          travellerOnInvoice(linked, 'Visa',
+              const Pilgrim(name: 'Ali Raza', ref: 'list:a2', key: 'L:a2')),
+          isFalse);
+      // The same person for another service is not billed.
+      expect(
+          travellerOnInvoice(linked, 'Hotel',
+              const Pilgrim(name: 'Ali Raza', ref: 'list:a1')),
+          isFalse);
+    });
+
+    test('P7 inverted: two people of one name on a service are both offered; '
+        'one from the register is preferred to one typed', () {
+      final b = ConfirmedBooking(
+          number: 'MF-BKG-2',
+          customerName: 'X',
+          components: const [
+            BookingComponent(
+                id: 'c1', kind: 'flight', fields: {'travellers': 'Ali Raza'})
+          ],
+          pilgrims: const [
+            Pilgrim(name: 'Ali Raza', passportNumber: 'AB1111111'),
+            Pilgrim(name: 'Ali Raza', passportNumber: 'ZZ9999999'),
+          ]);
+      final s = billSources(b);
+      expect([for (final p in s.first.travellers) p.passportNumber],
+          ['AB1111111', 'ZZ9999999']);
+      final linked = ConfirmedBooking(
+          number: 'MF-BKG-3',
+          customerName: 'X',
+          components: const [
+            BookingComponent(
+                id: 'c1', kind: 'flight', fields: {'travellers': 'Ali Raza'})
+          ],
+          pilgrims: const [
+            Pilgrim(name: 'Ali Raza'),
+            Pilgrim(name: 'Ali Raza', passportNumber: 'AB1', ref: 'list:a1'),
+          ]);
+      expect([for (final p in billSources(linked).first.travellers) p.ref],
+          ['list:a1']);
+    });
+
     test('the invoice a booking is billed on', () {
       expect(liveInvoiceOf(_booking, const [_invoice])?.number, 'MF-INV-7');
       expect(liveInvoiceOf(_booking, const []), isNull);
@@ -260,6 +360,42 @@ void main() {
     expect(find.byKey(const ValueKey('pilgrims-bill')), findsNothing);
   });
 
+  testWidgets('two travellers of one name can each be ticked', (t) async {
+    final b = ConfirmedBooking(
+        number: 'MF-BKG-2',
+        customerName: 'X',
+        components: const [
+          BookingComponent(
+              id: 'c1', kind: 'flight', fields: {'travellers': 'Ali Raza'})
+        ],
+        pilgrims: const [
+          Pilgrim(name: 'Ali Raza', passportNumber: 'AB1111111', ref: 'list:a1'),
+          Pilgrim(name: 'Ali Raza', passportNumber: 'ZZ9999999', ref: 'list:a2'),
+        ]);
+    BillPick? picked;
+    await _pump(
+        t,
+        Builder(
+            builder: (c) => TextButton(
+                onPressed: () async => picked = await showDialog<BillPick>(
+                    context: c,
+                    builder: (_) =>
+                        BillTravellersDialog(booking: b, invoice: null)),
+                child: const Text('go'))));
+    await t.tap(find.text('go'));
+    await _settle(t);
+    expect(t.takeException(), isNull);
+    expect(find.text('2 lines. You type each price on the invoice.'),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('bill-tick-Ali Raza-ZZ9999999')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('bill-continue')));
+    await _settle(t);
+    expect([for (final l in picked!.lines) l.rowId], ['list:a1']);
+    expect(picked!.lines.single.title,
+        'Air ticket · Ali Raza · Passport AB1111111');
+  });
+
   testWidgets('the invoice opens with its own lines kept and the traveller '
       'lines added; a line without a price cannot be saved', (t) async {
     t.view.physicalSize = const Size(1280, 2600);
@@ -304,5 +440,61 @@ void main() {
             'CD7654321") needs a price'),
         findsOneWidget);
     expect(saved, isEmpty);
+  });
+
+  testWidgets('an appended line keeps its facts and the record it bills',
+      (t) async {
+    t.view.physicalSize = const Size(1280, 2600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    final container = ProviderContainer(overrides: [
+      staffSelfProvider.overrideWith((ref) => Stream.value(_sales)),
+      partiesProvider.overrideWith((ref) => Stream.value(const <Party>[])),
+      docSettingsProvider.overrideWith((ref) => Stream.value(null)),
+      paymentSettingsProvider.overrideWith((ref) => Stream.value(null)),
+    ]);
+    addTearDown(container.dispose);
+    container.listen(staffSelfProvider, (_, _) {});
+    const linkedSara = Pilgrim(
+        name: 'Sara Raza',
+        passportNumber: 'CD7654321',
+        ref: 'list:t2',
+        key: 'P:CD7654321');
+    await t.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showInvoiceEditor(context, container,
+                  existing: _invoice,
+                  appendItems: travellerInvoiceLines('Air ticket', const [linkedSara],
+                      unitPkr: 185000)),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.pump();
+    await t.tap(find.text('open'));
+    await _settle(t);
+    // The appended line bills Sara by her record: her chip shows her name.
+    expect(find.text('Air ticket · Sara Raza · Passport CD7654321'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('invoice-traveller-P:CD7654321')),
+        findsOneWidget);
+    // Line 3 (the appended one) bills her; the invoice's own lines bill
+    // nobody, as saved.
+    String chip(int i) => t
+        .widgetList<Text>(find.descendant(
+            of: find.byKey(ValueKey('line-travellers-$i')),
+            matching: find.byType(Text)))
+        .first
+        .data!;
+    expect(chip(2), 'Sara Raza');
+    expect(chip(0), 'No traveller');
+    expect(chip(1), 'No traveller');
   });
 }

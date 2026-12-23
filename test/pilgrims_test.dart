@@ -9,9 +9,12 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/pilgrims.dart';
+import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/features/admin/booking_repo.dart'
     show BookingSaveRefused;
 import 'package:mavensfly/features/admin/pilgrims_panel.dart';
+
+import 'traveller_register_fixtures.dart';
 
 class _FakeWriter implements PilgrimWriter {
   final saves = <({String number, List<Pilgrim> base, List<Pilgrim> next})>[];
@@ -74,7 +77,10 @@ Future<void> _settle(WidgetTester t) async {
 }
 
 Future<_FakeWriter> _pump(WidgetTester t, ConfirmedBooking b,
-    {double width = 1144, bool dark = false, bool canManage = true}) async {
+    {double width = 1144,
+    bool dark = false,
+    bool canManage = true,
+    FakeRegister? reg}) async {
   t.view.physicalSize = Size(width, 2400);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -84,7 +90,10 @@ Future<_FakeWriter> _pump(WidgetTester t, ConfirmedBooking b,
   }
   final writer = _FakeWriter();
   await t.pumpWidget(ProviderScope(
-    overrides: [pilgrimWriterProvider.overrideWithValue(writer)],
+    overrides: [
+      pilgrimWriterProvider.overrideWithValue(writer),
+      if (reg != null) travellerRegisterLoaderProvider.overrideWithValue(reg.call),
+    ],
     child: MaterialApp(
       theme: consoleTheme(cc, AppTheme.console),
       home: Scaffold(
@@ -286,6 +295,91 @@ void main() {
     expect(save.next[0].room, '1');
     expect(find.byType(PilgrimsEditor), findsNothing);
     expect(find.text('Traveller list saved, 2 on the list'), findsOneWidget);
+  });
+
+  test('a pilgrim keeps the register record it came from; an old one has '
+      'none and reads as before', () {
+    const p = Pilgrim(
+        name: 'Ali Raza', passportNumber: 'AB1', ref: 'row:r1', key: 'P:AB1');
+    final back = pilgrimsFromRaw([p.toMap()]).single;
+    expect(back.ref, 'row:r1');
+    expect(back.key, 'P:AB1');
+    expect(_ali.toMap().containsKey('ref'), isFalse);
+    expect(pilgrimsFromRaw([_ali.toMap()]).single.toMap(), _ali.toMap());
+    expect(p.withRecord(ref: 'list:l1', key: 'P:AB1').ref, 'list:l1');
+  });
+
+  testWidgets('Pick from Traveller Register keeps each traveller\'s record; '
+      'a second person of the same name is kept, and one another invoice '
+      'holds cannot be ticked', (t) async {
+    final reg = FakeRegister(const [kAli, kOmar, kBilal]);
+    final writer = await _pump(
+        t, _booking(const [Pilgrim(name: 'Ali Raza', room: '2')]),
+        reg: reg);
+    await t.tap(find.text('Edit list'));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('pilgrims-from-register')));
+    await _settle(t);
+    expect(find.byKey(const ValueKey('traveller-register')), findsOneWidget);
+    // Bilal's only record is on another invoice: named, not tickable.
+    expect(
+        t
+            .widget<Checkbox>(
+                find.byKey(const ValueKey('register-tick-P:AB1000004')))
+            .onChanged,
+        isNull);
+    expect(find.byKey(const ValueKey('register-warning-P:AB1000004')),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('register-row-P:AB1000001')));
+    await t.tap(find.byKey(const ValueKey('register-row-L:l9')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('register-use')));
+    await _settle(t);
+    expect(find.text('TRAVELLER 3'), findsOneWidget);
+    await t.tap(find.text('Save list'));
+    await _settle(t);
+    final next = writer.saves.single.next;
+    expect([for (final p in next) '${p.name}/${p.passportNumber}/${p.ref}'], [
+      'Ali Raza//',
+      'Ali Raza/AB1000001/list:l1',
+      'Omar Farooq//list:l9',
+    ]);
+    expect(next[1].key, 'P:AB1000001');
+    expect(next[2].key, 'L:l9');
+    // The register was asked once, in pick mode.
+    expect(reg.loads, 1);
+    expect(reg.queries.single.pick, isTrue);
+  });
+
+  testWidgets('the record stays with a traveller through edits, and one typed '
+      'before is linked when picked', (t) async {
+    final reg = FakeRegister(const [kSara]);
+    final writer = await _pump(
+        t,
+        _booking(const [
+          Pilgrim(name: 'Sara Raza', passportNumber: 'AB1000002', room: '3'),
+          Pilgrim(
+              name: 'Omar Farooq', ref: 'list:l9', key: 'L:l9', room: '1'),
+        ]),
+        reg: reg);
+    await t.tap(find.text('Edit list'));
+    await _settle(t);
+    await t.enterText(find.byKey(const ValueKey('pilgrim-room-1')), '5');
+    await t.tap(find.byKey(const ValueKey('pilgrims-from-register')));
+    await _settle(t);
+    await t.tap(find.byKey(const ValueKey('register-row-P:AB1000002')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('register-use')));
+    await _settle(t);
+    // Sara was typed with her passport: she is linked, not added again.
+    expect(find.text('TRAVELLER 3'), findsNothing);
+    await t.tap(find.text('Save list'));
+    await _settle(t);
+    final next = writer.saves.single.next;
+    expect([for (final p in next) '${p.name}/${p.room}/${p.ref}/${p.key}'], [
+      'Sara Raza/3/row:r2/P:AB1000002',
+      'Omar Farooq/5/list:l9/L:l9',
+    ]);
   });
 
   testWidgets('nothing is saved with a missing name, a wrong date or the '

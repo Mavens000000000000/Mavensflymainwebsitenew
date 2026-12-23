@@ -51,6 +51,8 @@ class Pilgrim {
     this.gender = '',
     this.ageGroup = '',
     this.bed = '',
+    this.ref = '',
+    this.key = '',
   });
 
   factory Pilgrim.fromMap(Map<String, dynamic> m) => Pilgrim(
@@ -63,6 +65,8 @@ class Pilgrim {
         gender: _oneOf(m['gender'], kPilgrimGenders),
         ageGroup: _oneOf(m['ageGroup'], kPilgrimAgeGroups),
         bed: _oneOf(m['bed'], kPilgrimBeds),
+        ref: '${m['ref'] ?? ''}'.trim(),
+        key: '${m['key'] ?? ''}'.trim(),
       );
 
   final String name;
@@ -82,6 +86,28 @@ class Pilgrim {
   final String ageGroup;
   final String bed;
 
+  /// The Traveller Register record this pilgrim came from (`list:…` or
+  /// `row:…`), and the register's key for the person (`P:<passport>`,
+  /// `L:…`, `R:…`). Empty for a name typed on the booking. An invoice
+  /// raised for the booking links the same record; nothing is copied.
+  final String ref;
+  final String key;
+
+  /// This pilgrim, now known as the register's [ref] and [key].
+  Pilgrim withRecord({required String ref, String key = ''}) => Pilgrim(
+        name: name,
+        passportNumber: passportNumber,
+        passportExpiry: passportExpiry,
+        visa: visa,
+        ticket: ticket,
+        room: room,
+        gender: gender,
+        ageGroup: ageGroup,
+        bed: bed,
+        ref: ref,
+        key: key,
+      );
+
   Map<String, dynamic> toMap() => {
         'name': name,
         if (passportNumber.isNotEmpty) 'passportNumber': passportNumber,
@@ -92,6 +118,8 @@ class Pilgrim {
         if (gender.isNotEmpty) 'gender': gender,
         if (ageGroup.isNotEmpty) 'ageGroup': ageGroup,
         if (bed.isNotEmpty) 'bed': bed,
+        if (ref.isNotEmpty) 'ref': ref,
+        if (key.isNotEmpty) 'key': key,
       };
 
   DateTime? get expiryDate => parsePilgrimDate(passportExpiry);
@@ -230,16 +258,41 @@ List<String> namesFromTravellersText(Iterable<Object?> texts) {
   ];
 }
 
-/// [stored] plus those of [incoming] not already on it: the same
-/// passport number, or the same name when either has no passport.
+/// Where [n] already is on [list]: the same register record, else the
+/// same passport number, else (only when neither of the two has a record
+/// or a passport) the same name. -1 when nowhere. Two people of one name
+/// are never taken for one person when either has a passport or record.
+int samePilgrimAt(List<Pilgrim> list, Pilgrim n) {
+  String pp(String x) => x.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+  String nm(String x) => x.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (n.ref.isNotEmpty) {
+    final at = list.indexWhere((p) => p.ref == n.ref);
+    if (at >= 0) return at;
+  }
+  final passport = pp(n.passportNumber);
+  if (passport.isNotEmpty) {
+    return list.indexWhere((p) => pp(p.passportNumber) == passport);
+  }
+  if (n.ref.isNotEmpty) return -1;
+  return list.indexWhere((p) =>
+      p.ref.isEmpty &&
+      pp(p.passportNumber).isEmpty &&
+      nm(p.name) == nm(n.name));
+}
+
+/// [stored] plus those of [incoming] not already on it ([samePilgrimAt]).
+/// What was typed on the booking stays as it was; one stored without a
+/// register record takes the record of the same person coming in.
 List<Pilgrim> mergePilgrims(List<Pilgrim> stored, List<Pilgrim> incoming) {
   final out = [...stored];
   for (final n in incoming) {
-    final same = out.any((p) =>
-        p.passportNumber.isNotEmpty && n.passportNumber.isNotEmpty
-            ? p.passportNumber == n.passportNumber
-            : p.name.toLowerCase() == n.name.toLowerCase());
-    if (!same && n.name.isNotEmpty) out.add(n);
+    if (n.name.isEmpty) continue;
+    final at = samePilgrimAt(out, n);
+    if (at < 0) {
+      out.add(n);
+    } else if (out[at].ref.isEmpty && n.ref.isNotEmpty) {
+      out[at] = out[at].withRecord(ref: n.ref, key: n.key);
+    }
   }
   return out;
 }

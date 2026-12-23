@@ -10,8 +10,8 @@ import '../../core/utils/format.dart';
 import 'daily_roe.dart';
 import '../../data/fx_api.dart';
 import 'fx_payment_dialog.dart';
-import '../../data/traveller_lists.dart' show ListedTraveller;
-import 'traveller_register.dart';
+import '../../data/traveller_lists.dart' show serviceKeyOf, TravellerListFailure;
+import 'invoice_travellers.dart';
 import '../../data/safeguards_api.dart';
 import '../../data/airports.dart';
 import '../../data/document_vault.dart';
@@ -63,7 +63,13 @@ import 'invoice_travel_details.dart';
 import 'service_rate_picker.dart';
 import '../../data/pricing_basis.dart';
 import '../../data/service_posting.dart'
-    show ImportedTraveller, linkInvoiceTravellers;
+    show
+        ImportedTraveller,
+        LinkLine,
+        PostedFromPostingCenter,
+        PostingFailure,
+        linkInvoiceTravellers,
+        linkLinesOf;
 import 'quotation/quotation_profit.dart';
 import 'transaction_panel.dart';
 import 'invoice_service_form.dart';
@@ -770,6 +776,10 @@ class _AdminInvoicesSectionState
         ) ??
         false;
     if (!ok || !context.mounted) return;
+    if (await refusedForPostingCenter(
+        context, ref.read(adminRepoProvider), doc)) {
+      return;
+    }
     try {
       final vouchers =
           await ref.read(adminRepoProvider).deleteInvoiceDoc(doc);
@@ -777,6 +787,11 @@ class _AdminInvoicesSectionState
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('Deleted ${doc.number} and $vouchers auto '
                 'ledger entr${vouchers == 1 ? 'y' : 'ies'}.')));
+      }
+    } on PostedFromPostingCenter catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error, content: Text(e.message)));
       }
     } catch (e) {
       // /invoices and /finTxns allow deletes for the Super Admin only.
@@ -1710,6 +1725,12 @@ class _InvoiceDetailDialogState
             label: Text('Cancel invoice',
                 style: TextStyle(color: cc.error)),
             onPressed: () async {
+              // Owner decision D4: a Posting Center invoice is corrected
+              // by the reversal there, never cancelled here.
+              if (await refusedForPostingCenter(context, repo, doc) ||
+                  !context.mounted) {
+                return;
+              }
               final refundable = doc.paidPkr > 0;
               final ok = await confirmDialog(context,
                   title: 'Cancel ${doc.number}?',
@@ -1786,6 +1807,10 @@ class _InvoiceDetailDialogState
                             'permanently removes the document AND '
                             'its auto-posted ledger vouchers.');
                     if (!ok || !context.mounted) return;
+                    if (await refusedForPostingCenter(context, repo, doc) ||
+                        !context.mounted) {
+                      return;
+                    }
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
                     // deleteInvoice(id) here removed only the document and
@@ -1804,6 +1829,10 @@ class _InvoiceDetailDialogState
                               '$vouchers auto ledger '
                               'entr${vouchers == 1 ? 'y' : 'ies'}.')));
                       if (context.mounted) Navigator.pop(context);
+                    } on PostedFromPostingCenter catch (e) {
+                      messenger.showSnackBar(SnackBar(
+                          backgroundColor: cc.error,
+                          content: Text(e.message)));
                     } catch (e) {
                       // /invoices and /finTxns allow deletes for the
                       // Super Admin only. Naming the signed-in
@@ -1928,6 +1957,27 @@ Future<void> receivePaymentOn(
 /// READS providers (staff self, repo), and the quotation screens
 /// that now open it are plain StatefulWidgets with no WidgetRef of
 /// their own — they pass `ProviderScope.containerOf(context)`.
+/// One line of the invoice editor, laid out by the width it is given and
+/// repainted on its own as it is typed in ([setLine]): with a hundred
+/// lines, a keystroke no longer repaints every line (plan P2.5).
+class _InvoiceLine extends StatefulWidget {
+  const _InvoiceLine({required this.builder});
+  final Widget Function(
+      BuildContext context, BoxConstraints box, StateSetter setLine) builder;
+
+  @override
+  State<_InvoiceLine> createState() => _InvoiceLineState();
+}
+
+class _InvoiceLineState extends State<_InvoiceLine> {
+  // Painted on its own layer too: a keystroke repaints this line, and
+  // the others are drawn from what they last painted.
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+      child: LayoutBuilder(
+          builder: (context, box) => widget.builder(context, box, setState)));
+}
+
 Future<void> showInvoiceEditor(
     BuildContext context, ProviderContainer container,
     {InvoiceDoc? existing,
@@ -2045,6 +2095,13 @@ Future<void> showInvoiceEditor(
   final items = <(TextEditingController, TextEditingController,
       TextEditingController)>[];
 
+  // The invoice's travellers, chosen once from the Traveller Register,
+  // and who each line bills (by the line's description box). A new
+  // line bills everyone chosen; lines as saved keep what they had.
+  final people = InvoiceTravellerSet();
+  final lineTravellers = <TextEditingController, List<LineTraveller>>{};
+  final savedLines = <TextEditingController>{};
+
   // The facts a service form gave for a line, kept while its wording
   // is as the form wrote it; a line reworded by hand prints as typed.
   final lineDetails = <TextEditingController, (String, List<ItemDetail>)>{};
@@ -2106,11 +2163,81 @@ Future<void> showInvoiceEditor(
   } else {
     addItem(title: prefillItem);
   }
-  // Lines added to an EXISTING invoice (travellers billed by name).
+  // Lines added to an EXISTING invoice (travellers billed from a
+  // booking), with their facts and the register records they bill.
   // Nothing is saved until the operator presses Save invoice.
   for (final i in appendItems ?? const <InvoiceItem>[]) {
-    addItem(title: i.title, qty: i.qty, unit: i.unitPkr == 0 ? null : i.unitPkr);
+    addItem(
+        title: i.title,
+        qty: i.qty,
+        unit: i.unitPkr == 0 ? null : i.unitPkr,
+        details: i.details,
+        rowId: i.rowId);
+    if (i.allTravellers.isNotEmpty) {
+      lineTravellers[items.last.$1] = i.allTravellers;
+    }
   }
+  // The travellers of the lines it came with, line by line, and the
+  // invoice's traveller set from them: nothing is asked of the register.
+  final seededFrom = existing != null && existing.items.isNotEmpty
+      ? existing.items
+      : prefillItems ?? const <InvoiceItem>[];
+  for (final (k, i) in seededFrom.indexed) {
+    if (k >= items.length) break;
+    if (existing != null) savedLines.add(items[k].$1);
+    if (i.allTravellers.isNotEmpty) {
+      lineTravellers[items[k].$1] = i.allTravellers;
+    }
+  }
+  people.seed([...seededFrom, ...?appendItems]);
+  // The lines that bill the whole invoice, so a traveller chosen later
+  // joins them: a new invoice's lines that bill nobody yet (its empty
+  // first line, a booking's or a quotation's lines), and every line
+  // "Add line" makes. A saved invoice's lines keep who they bill, and a
+  // line made for one traveller stays theirs.
+  final followAll = <TextEditingController>{
+    if (existing == null)
+      for (final (k, r) in items.indexed)
+        if (k < (seededFrom.isEmpty ? 1 : seededFrom.length) &&
+            (lineTravellers[r.$1] ?? const []).isEmpty)
+          r.$1,
+  };
+  // Accounts (and the CEO) may let one person stand on a second invoice
+  // for the same service, with the reason kept (owner decision D1); the
+  // server checks the same.
+  final mayAllowTwice = me != null &&
+      (me.department == Department.superAdmin ||
+          me.worksAccounts ||
+          me.role == StaffRole.systemAdmin.id) &&
+      staffCan(me, 'accounts.post');
+
+  /// The service a line is for: its words, else the invoice's own.
+  String lineService(TextEditingController title) {
+    final k = serviceKeyOf(title.text.split(' · ').first);
+    return k == 'other' ? serviceKeyOf(dept) : k;
+  }
+
+  /// A line's travellers, each with the register record it bills.
+  List<LineTraveller> travellersOf(TextEditingController title) =>
+      people.resolve(lineTravellers[title] ?? const [], lineService(title),
+          invoice: docNumber, booking: bookingNumber);
+
+  /// The lines as [travellerAlreadyBilled] reads them: those whose
+  /// words name their service (an empty line names none).
+  List<({String title, List<String> keys, String serviceKey})>
+      billedLines() => [
+            for (final r in items)
+              if (r.$1.text.trim().isNotEmpty)
+                (
+                  title: r.$1.text,
+                  keys: [
+                    for (final t
+                        in lineTravellers[r.$1] ?? const <LineTraveller>[])
+                      people.keyOf(t),
+                  ],
+                  serviceKey: serviceKeyOf(r.$1.text.split(' · ').first),
+                ),
+          ];
 
 
   // Double-submit guard: "Save invoice" awaits a network write, and a
@@ -2189,47 +2316,203 @@ Future<void> showInvoiceEditor(
     return fxStamp?.value ?? 0;
   }
 
-  // One line for each traveller; a name already on the invoice is
-  // left out and said, so nobody is billed twice.
+  // Travellers chosen for the invoice, from the Traveller Register, once.
+  // A line typed before lines carried travellers that names one of them
+  // bills that traveller now; the others get one priced line each, as
+  // the console has always made them (the rate asked once, an imported
+  // sheet's own sale amount offered); and every line that bills the
+  // whole invoice, and every line added after, bills them too. Nobody
+  // goes on a line by name alone, and nobody is chosen twice.
   Future<void> addTravellers(BuildContext context, StateSetter setLocal,
-      List<({String name, String passport})> people) async {
+      Future<List<InvoicePerson>?> Function() choose) async {
     final messenger = ScaffoldMessenger.of(context);
-    final ask = await askTravellerLineRate(context,
-        count: people.length,
-        service: serviceCategoryLabel(dept),
-        currency: currency);
-    if (ask == null) return;
-    var skipped = 0;
-    setLocal(() {
-      if (items.length == 1 &&
-          items.first.$1.text.trim().isEmpty &&
-          items.first.$3.text.trim().isEmpty) {
-        items.clear();
+    final List<InvoicePerson>? added;
+    try {
+      added = await choose();
+    } on TravellerListFailure catch (e) {
+      messenger.showSnackBar(
+          SnackBar(backgroundColor: cc.error, content: Text(e.message)));
+      return;
+    }
+    if (added == null) return;
+    if (added.isEmpty) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Already chosen for this invoice.')));
+      return;
+    }
+    final List<InvoicePerson> chosen = added;
+    final svc = serviceKeyOf(dept);
+    // A reopened invoice: its lines typed before lines carried
+    // travellers bill the traveller they name (passport, or the one
+    // name), so saving links the people it already bills.
+    final relink = <TextEditingController, InvoicePerson>{};
+    for (final r in items) {
+      if ((lineTravellers[r.$1] ?? const []).isNotEmpty ||
+          followAll.contains(r.$1)) {
+        continue;
       }
-      for (final t in people) {
-        if (travellerAlreadyBilled(
-            [for (final r in items) r.$1.text], t.name, t.passport)) {
-          skipped++;
-          continue;
+      final p = personNamedBy(
+          r.$1.text, lineDetails[r.$1]?.$2 ?? const [], added);
+      if (p != null) relink[r.$1] = p;
+    }
+    final named = {for (final p in relink.values) p.key};
+    // The others get a line each when they come priced from an imported
+    // sheet of this service, or the invoice has no line of it yet.
+    // Someone already on a line of this service (chosen again for the
+    // whole invoice after one line) gets no second line.
+    final onLine = {
+      for (final r in items)
+        if (r.$1.text.trim().isNotEmpty && lineService(r.$1) == svc)
+          for (final t in lineTravellers[r.$1] ?? const <LineTraveller>[])
+            people.keyOf(t),
+    };
+    final rest = [
+      for (final p in added)
+        if (!named.contains(p.key) && !onLine.contains(p.key)) p,
+    ];
+    num saleOf(InvoicePerson p) {
+      for (final r in p.records) {
+        if (r.source == 'sheet' && r.serviceKey == svc && r.salePkr > 0) {
+          return r.salePkr;
         }
-        addItem(
-            title: travellerLineTitle(ask.service, t.name, t.passport),
-            unit: ask.ratePkr == 0 ? null : ask.ratePkr,
-            details: [
-              ItemDetail('Traveller', t.name),
-              if (t.passport.isNotEmpty) ItemDetail('Passport', t.passport),
-            ]);
       }
-      if (items.isEmpty) addItem();
+      return 0;
+    }
+
+    num inCurrency(num pkr) => !foreign()
+        ? pkr
+        : fxRateNow() > 0
+            ? money2(pkr / fxRateNow())
+            : 0;
+    final fromSheet = rest.any((p) => p.records
+        .any((r) => r.source == 'sheet' && r.serviceKey == svc));
+    final hasLine = items.any((r) =>
+        r.$1.text.trim().isNotEmpty && lineService(r.$1) == svc);
+    ({String service, num ratePkr})? ask;
+    if (rest.isNotEmpty && (fromSheet || !hasLine) && context.mounted) {
+      final rates = {for (final p in rest) inCurrency(saleOf(p))};
+      ask = await askTravellerLineRate(context,
+          count: rest.length,
+          service: serviceCategoryLabel(dept),
+          currency: currency,
+          ratePkr: rates.length == 1 ? rates.single : 0);
+    }
+    var made = 0;
+    setLocal(() {
+      for (final e in relink.entries) {
+        lineTravellers[e.key] = [e.value.line()];
+        savedLines.remove(e.key);
+      }
+      final lines = ask;
+      if (lines != null) {
+        // The empty first line gives way to the travellers' lines.
+        if (items.length == 1 &&
+            items.first.$1.text.trim().isEmpty &&
+            items.first.$3.text.trim().isEmpty) {
+          followAll.remove(items.first.$1);
+          lineTravellers.remove(items.first.$1);
+          items.clear();
+        }
+        for (final p in rest) {
+          final rate = lines.ratePkr > 0 ? lines.ratePkr : inCurrency(saleOf(p));
+          addItem(
+              title: travellerLineTitle(lines.service, p.name, p.passport),
+              unit: rate == 0 ? null : rate,
+              details: [
+                ItemDetail('Traveller', p.name),
+                if (p.passport.isNotEmpty) ItemDetail('Passport', p.passport),
+              ]);
+          lineTravellers[items.last.$1] = [p.line()];
+          made++;
+        }
+        if (items.isEmpty) {
+          addItem();
+          followAll.add(items.last.$1);
+        }
+      }
+      spreadTravellers(people, lineTravellers,
+          [for (final r in items) if (followAll.contains(r.$1)) r.$1], chosen);
     });
-    final added = people.length - skipped;
+    final n = added.length;
+    final kept = [
+      for (final r in items)
+        if (savedLines.contains(r.$1)) r,
+    ].length;
+    String s(int x, String one, String many) => x == 1 ? one : many;
     messenger.showSnackBar(SnackBar(
-        content: Text('$added traveller${added == 1 ? '' : 's'} added'
-            '${skipped > 0 ? ', $skipped already on this invoice' : ''}.')));
+        content: Text([
+      '$n traveller${s(n, '', 's')} chosen for this invoice.',
+      if (made > 0) '$made line${s(made, '', 's')} added, one for each.',
+      if (relink.isNotEmpty)
+        '${relink.length} saved line${s(relink.length, ' that names', 's that name')} '
+            'them now bill${s(relink.length, 's', '')} them.',
+      'Every new line bills them; a line can be changed with its '
+          'traveller button.',
+      if (kept > 0)
+        'The other $kept saved line${s(kept, '', 's')} keep${s(kept, 's', '')} '
+            'who ${s(kept, 'it bills', 'they bill')}.',
+    ].join(' '))));
   }
+
+  /// Saving's link of the travellers to this invoice, in one server
+  /// transaction. When another invoice holds a traveller for the same
+  /// service, Accounts is asked whether to allow it, with the reason
+  /// kept on the link (owner decision D1); anyone else is told who has
+  /// them. Null when linked; else what stopped it.
+  Future<String?> linkTravellers(
+      BuildContext context, InvoiceDoc doc, List<LinkLine> links,
+      {bool reserve = false}) async {
+    var reason = '';
+    while (true) {
+      try {
+        await linkInvoiceTravellers(
+            number: docNumber,
+            lines: links,
+            partyType: doc.partyType,
+            agentId: doc.agentId,
+            agentName: doc.customerName,
+            customerName: doc.customerName,
+            service: serviceCategoryLabel(doc.dept),
+            booking: bookingNumber,
+            reserve: reserve,
+            allowReason: reason);
+        return null;
+      } on PostingFailure catch (e) {
+        if (reason.isNotEmpty ||
+            !mayAllowTwice ||
+            !e.allowable ||
+            !context.mounted) {
+          return e.message;
+        }
+        final why = await askAllowTwice(context, e.message);
+        if (why == null) return e.message;
+        reason = why;
+      } catch (e) {
+        return '$e';
+      }
+    }
+  }
+
+  /// The register opened for this invoice; who is ticked joins it. For
+  /// one line ([lineOnly]: its "Another traveller…", a service form's),
+  /// held people are judged by that line's service ([serviceKey]).
+  Future<List<InvoicePerson>?> chooseFor(BuildContext context,
+          {String serviceKey = '', bool lineOnly = false}) =>
+      chooseInvoiceTravellers(context, people,
+          serviceKey: serviceKey.isEmpty ? serviceKeyOf(dept) : serviceKey,
+          invoice: docNumber,
+          booking: bookingNumber,
+          lineOnly: lineOnly,
+          mayAllowTwice: mayAllowTwice,
+          account: agency.text.trim().isNotEmpty
+              ? agency.text.trim()
+              : name.text.trim());
 
   // Imported travellers no invoice holds yet: each becomes a line that
   // carries its record, so saving links the same record to this invoice.
+  // Its button now opens the Traveller Register ("Choose travellers");
+  // kept until the rate and quantity work on this file is merged.
+  // ignore: unused_element
   Future<void> addImported(BuildContext context, StateSetter setLocal) async {
     final messenger = ScaffoldMessenger.of(context);
     final on = {
@@ -2379,7 +2662,14 @@ Future<void> showInvoiceEditor(
   // below the form scroll (above the dialog actions) instead of at
   // the scroll's bottom, so Total moves in view while the first
   // line is being typed. Same computation, new position.
-  Widget liveTotalsBar() => Builder(builder: (context) {
+  Widget liveTotalsBar() => ListenableBuilder(
+      // Repainted by the boxes it adds up as they are typed in, not by
+      // a repaint of the whole form (plan P2.5).
+      listenable: Listenable.merge([
+        for (final r in items) ...[r.$1, r.$2, r.$3],
+        discountPct, discount, margin, tax, paid, fxRateBox,
+      ]),
+      builder: (context, _) {
         num liveMoney(TextEditingController c) =>
             parseMoneyInput(c.text).value ?? 0;
         final liveSubtotal = items.fold<num>(0, (s, row) {
@@ -3008,7 +3298,26 @@ Future<void> showInvoiceEditor(
                                     canSeeProfit(me),
                                 customerName: agency.text.trim().isNotEmpty
                                     ? agency.text.trim()
-                                    : name.text.trim());
+                                    : name.text.trim(),
+                                // The invoice's travellers, with nothing
+                                // loaded; those on a line of this service
+                                // already are not put in again.
+                                travellers: people,
+                                billed: {
+                                  for (final p in people.people)
+                                    if (travellerAlreadyBilled(billedLines(),
+                                        key: p.key,
+                                        name: p.name,
+                                        passport: p.passport,
+                                        serviceKey: serviceKeyOf(s.category)))
+                                      p.key,
+                                },
+                                // Judged by the form's service; once the
+                                // invoice has travellers, one added here
+                                // is for this service's line only.
+                                pickMore: () => chooseFor(context,
+                                    serviceKey: serviceKeyOf(s.category),
+                                    lineOnly: !people.isEmpty));
                             if (lines == null || lines.isEmpty) return;
                             setLocal(() {
                               // The empty first row gives way.
@@ -3022,6 +3331,20 @@ Future<void> showInvoiceEditor(
                                     // Already in the invoice's currency.
                                     unit: l.unitPkr,
                                     details: l.details);
+                                lineTravellers[items.last.$1] = l.travellers;
+                                // A transport line bills everyone (no
+                                // names asked): it keeps billing whoever
+                                // joins later.
+                                final on = {
+                                  for (final t in l.travellers)
+                                    people.keyOf(t),
+                                };
+                                if (s == InvoiceService.transport &&
+                                    on.isNotEmpty &&
+                                    on.length == people.defaultKeys.length &&
+                                    on.containsAll(people.defaultKeys)) {
+                                  followAll.add(items.last.$1);
+                                }
                               }
                               if (category.text.trim().isEmpty) {
                                 category.text = s.category;
@@ -3041,23 +3364,73 @@ Future<void> showInvoiceEditor(
                 const SizedBox(height: AppSpace.sm),
                 for (final (i, row) in items.indexed)
                   Padding(
+                    // The line's own boxes name it: removing a line above
+                    // never hands this one another line's state.
+                    key: ObjectKey(row.$1),
                     padding: const EdgeInsets.only(bottom: AppSpace.sm),
                     // Layout restructure (§2.4): below ~520px of
                     // dialog width the qty/price stack under the
                     // description instead of squeezing into it.
                     // Same controllers, same keys, same handlers.
-                    child: LayoutBuilder(builder: (context, box) {
+                    child: _InvoiceLine(builder: (context, box, setLine) {
+                      // Typing repaints this line alone; the totals bar
+                      // listens to the boxes itself. The whole form
+                      // repaints when the line's price comes or goes,
+                      // as the currency locks once a line has a price.
+                      // A hundred lines then cost about what one does
+                      // (plan P2.5).
+                      bool hasPrice() =>
+                          (parseMoneyInput(row.$3.text).value ?? 0) > 0;
+                      final priced = hasPrice();
+                      void typed() => hasPrice() == priced
+                          ? setLine(() {})
+                          : setLocal(() {});
                       final desc = TextField(
                           controller: row.$1,
                           // Feeds the live totals (M-5).
-                          onChanged: (_) => setLocal(() {}),
+                          onChanged: (_) => typed(),
                           decoration: InputDecoration(
                               labelText: 'Item ${i + 1} description',
                               isDense: true));
+                      // Who the line bills, from the invoice's travellers.
+                      final line = people.isEmpty &&
+                              (lineTravellers[row.$1] ?? const []).isEmpty
+                          ? desc
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                desc,
+                                LineTravellersChip(
+                                  key: ValueKey('line-travellers-$i'),
+                                  set: people,
+                                  value: lineTravellers[row.$1] ?? const [],
+                                  onChanged: (v) => setLocal(() {
+                                    lineTravellers[row.$1] = v;
+                                    lineRows.remove(row.$1);
+                                    savedLines.remove(row.$1);
+                                    // Back to everyone: it follows the
+                                    // invoice again; narrowed, it stays.
+                                    final on = {
+                                      for (final t in v) people.keyOf(t),
+                                    };
+                                    if (on.containsAll(people.defaultKeys) &&
+                                        people.defaultKeys.isNotEmpty) {
+                                      followAll.add(row.$1);
+                                    } else {
+                                      followAll.remove(row.$1);
+                                    }
+                                  }),
+                                  // For this line only, judged by its
+                                  // own service.
+                                  another: () => chooseFor(context,
+                                      serviceKey: lineService(row.$1),
+                                      lineOnly: true),
+                                ),
+                              ]);
                       final qty = TextField(
                           controller: row.$2,
                           keyboardType: TextInputType.number,
-                          onChanged: (_) => setLocal(() {}),
+                          onChanged: (_) => typed(),
                           decoration: const InputDecoration(
                               labelText: 'Qty', isDense: true));
                       // The shared money field: "250,000" parses as
@@ -3083,7 +3456,7 @@ Future<void> showInvoiceEditor(
                         }(),
                         controller: row.$3,
                         hintText: 'e.g. 250,000',
-                        onChanged: (_) => setLocal(() {}),
+                        onChanged: (_) => typed(),
                       );
                       final remove = IconButton(
                         onPressed: items.length == 1
@@ -3095,7 +3468,7 @@ Future<void> showInvoiceEditor(
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            desc,
+                            line,
                             const SizedBox(height: AppSpace.sm),
                             Row(children: [
                               SizedBox(width: 62, child: qty),
@@ -3107,7 +3480,7 @@ Future<void> showInvoiceEditor(
                         );
                       }
                       return Row(children: [
-                        Expanded(flex: 4, child: desc),
+                        Expanded(flex: 4, child: line),
                         const SizedBox(width: 8),
                         SizedBox(width: 62, child: qty),
                         const SizedBox(width: 8),
@@ -3120,7 +3493,14 @@ Future<void> showInvoiceEditor(
                   alignment: Alignment.centerLeft,
                   child: Wrap(spacing: 4, children: [
                     TextButton.icon(
-                      onPressed: () => setLocal(addItem),
+                      // The new line bills the invoice's travellers:
+                      // nobody is asked for again.
+                      onPressed: () => setLocal(() {
+                        addItem();
+                        lineTravellers[items.last.$1] =
+                            people.defaultTravellers();
+                        followAll.add(items.last.$1);
+                      }),
                       icon: const Icon(Icons.add, size: 16),
                       label: const Text('Add line'),
                     ),
@@ -3145,74 +3525,61 @@ Future<void> showInvoiceEditor(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text('ADD TRAVELLERS',
+                    Text('TRAVELLERS ON THIS INVOICE',
                         style: AppType.eyebrow(color: cc.textTertiary)),
                     const SizedBox(height: 6),
+                    InvoiceTravellersSummary(set: people),
+                    const SizedBox(height: 6),
                     Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
+                    // Chosen once from the one register (saved lists and
+                    // imported sheets): every line bills them.
                     FilledButton.tonalIcon(
-                      key: const ValueKey('invoice-pick-imported'),
-                      icon: const Icon(Icons.playlist_add_check, size: 16),
-                      label: const Text('Select imported travellers'),
-                      onPressed: () => addImported(context, setLocal),
+                      key: const ValueKey('invoice-choose-travellers'),
+                      icon: const Icon(Icons.how_to_reg_outlined, size: 16),
+                      label: Text(people.isEmpty
+                          ? 'Choose travellers'
+                          : 'Choose more travellers'),
+                      onPressed: () => addTravellers(
+                          context, setLocal, () => chooseFor(context)),
                     ),
+                    // Someone in no list yet: saved in the register
+                    // once, then chosen.
                     OutlinedButton.icon(
                       key: const ValueKey('invoice-type-travellers'),
                       icon: const Icon(Icons.edit_outlined, size: 16),
                       label: const Text('Add manually'),
-                      onPressed: () async {
-                        final typed = await askTypedTravellers(context);
-                        if (typed == null || typed.isEmpty ||
-                            !context.mounted) {
-                          return;
-                        }
-                        await addTravellers(context, setLocal, typed);
-                      },
+                      onPressed: () => addTravellers(
+                          context,
+                          setLocal,
+                          () => typeInvoiceTraveller(context, people,
+                              account: agency.text.trim().isNotEmpty
+                                  ? agency.text.trim()
+                                  : name.text.trim())),
                     ),
-                    for (final import in [false, true])
                     OutlinedButton.icon(
-                      key: ValueKey(import
-                          ? 'invoice-import-travellers'
-                          : 'invoice-add-travellers'),
-                      onPressed: () async {
-                        // Existing travellers come from the one
-                        // register (saved lists and imported sheets);
-                        // a new file goes through the list importer.
-                        List<ListedTraveller>? chosen;
-                        if (import) {
-                          final picked = await showDialog<TravellerPick>(
-                            context: context,
-                            builder: (_) => TravellerListDialog(
-                              canManage: true,
-                              pickFor: 'this invoice',
-                              initialAccountName: name.text.trim(),
-                              importFirst: true,
-                            ),
-                          );
-                          chosen = picked?.travellers;
-                        } else {
-                          chosen = await showTravellerRegister(context,
-                              pickFor: 'this invoice',
-                              account: name.text.trim(),
-                              canManage: true);
-                        }
-                        if (chosen == null ||
-                            chosen.isEmpty ||
-                            !context.mounted) {
-                          return;
-                        }
-                        await addTravellers(context, setLocal, [
-                          for (final t in chosen)
-                            (name: t.name, passport: t.passportNumber),
+                      key: const ValueKey('invoice-import-travellers'),
+                      icon: const Icon(Icons.upload_file_outlined, size: 16),
+                      label: const Text('Import a new list'),
+                      onPressed: () => addTravellers(context, setLocal,
+                          () async {
+                        // A new file goes through the list importer; the
+                        // saved entries are the records the lines link.
+                        final picked = await showDialog<TravellerPick>(
+                          context: context,
+                          builder: (_) => TravellerListDialog(
+                            canManage: true,
+                            pickFor: 'this invoice',
+                            initialAccountName: name.text.trim(),
+                            importFirst: true,
+                          ),
+                        );
+                        if (picked == null) return null;
+                        people.forget();
+                        return people.add([
+                          for (final t in picked.travellers)
+                            personFromList(t),
                         ]);
-                      },
-                      icon: Icon(
-                          import
-                              ? Icons.upload_file_outlined
-                              : Icons.group_add_outlined,
-                          size: 16),
-                      label: Text(import
-                          ? 'Import a new list'
-                          : 'Traveller Register'),
+                      }),
                     ),
                     ]),
                   ]),
@@ -3354,6 +3721,20 @@ Future<void> showInvoiceEditor(
                       'Line ${i + 1} price: ${priceP.error}'));
                   return;
                 }
+                // Every traveller on the line bills a record of their own
+                // that no other invoice holds; one who has none is named
+                // here, never linked to someone else's record.
+                final billed = travellersOf(row.$1);
+                for (final t in billed) {
+                  if (t.ref.isNotEmpty) continue;
+                  final p = people[people.keyOf(t)];
+                  setLocal(() => showFormError('Line ${i + 1}: ${p == null
+                      ? '${t.name.isEmpty ? t.who : t.name} is not in the '
+                          'Traveller Register. Take them off the line.'
+                      : unbillableWhy(p, lineService(row.$1),
+                          invoice: docNumber, booking: bookingNumber)}'));
+                  return;
+                }
                 final kept = lineDetails[row.$1];
                 parsedItems.add(InvoiceItem(
                   title: row.$1.text.trim(),
@@ -3367,12 +3748,30 @@ Future<void> showInvoiceEditor(
                       ? kept.$2
                       : const [],
                   rowId: lineRows[row.$1] ?? '',
+                  travellers: billed,
                 ));
               }
               if (parsedItems.isEmpty) {
                 setLocal(() => showFormError(
                     'Add at least one line item with a description '
                     'and a price.'));
+                return;
+              }
+              // Each traveller's name is kept once, on the first line
+              // that bills them; and the lines must fit in one invoice.
+              final once = namesOncePerInvoice(parsedItems);
+              parsedItems
+                ..clear()
+                ..addAll(once);
+              final lineBytes = invoiceLinesBytes(parsedItems);
+              if (lineBytes > kInvoiceLinesMaxBytes) {
+                setLocal(() => showFormError(
+                    'This invoice is too large to save: its lines and '
+                    'their travellers come to about '
+                    '${(lineBytes / 1000000).toStringAsFixed(1)} MB, and '
+                    'one invoice holds about 0.9 MB of lines. Split it '
+                    'into two invoices, or bill the group on fewer '
+                    'lines.'));
                 return;
               }
               // Empty means "none" for the optional money fields, as
@@ -3522,7 +3921,8 @@ Future<void> showInvoiceEditor(
                         unitPkr: money2(i.unitPkr * rate),
                         unitFx: i.unitPkr,
                         details: i.details,
-                        rowId: i.rowId),
+                        rowId: i.rowId,
+                        travellers: i.travellers),
                 ];
                 saveDiscount = money2(discountAmount * rate);
                 saveTotalFx = totalPkr;
@@ -3632,25 +4032,17 @@ Future<void> showInvoiceEditor(
               // Over the limit the invoice waits for approval: its
               // imported travellers are held for it meanwhile, so no
               // other invoice can take them.
-              final heldRows = [
-                for (final i in doc.items)
-                  if (i.rowId.isNotEmpty) i.rowId,
-              ];
-              if (books.needsApproval(discountNow) && heldRows.isNotEmpty) {
-                try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: heldRows,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      reserve: true);
-                } catch (e) {
+              // Every record any line bills (a line may bill several
+              // travellers), with what the invoice bills for each.
+              final links =
+                  linkLinesOf(doc.items, serviceKey: serviceKeyOf(doc.dept));
+              if (books.needsApproval(discountNow) && links.isNotEmpty) {
+                final why = await linkTravellers(context, doc, links,
+                    reserve: true);
+                if (why != null) {
                   setLocal(() {
                     saving = false;
-                    showFormError('Not sent for approval. $e');
+                    showFormError('Not sent for approval. $why');
                   });
                   return;
                 }
@@ -3685,32 +4077,18 @@ Future<void> showInvoiceEditor(
                 setLocal(() => saving = false);
                 return;
               }
-              // The imported travellers on the lines are taken for this
-              // invoice first: one another invoice took stops the save.
-              final rowIds = [
-                for (final i in doc.items)
-                  if (i.rowId.isNotEmpty) i.rowId,
-              ];
-              final hadRows =
-                  existing?.items.any((i) => i.rowId.isNotEmpty) ?? false;
-              if (rowIds.isNotEmpty || hadRows) {
-                try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: rowIds,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      amounts: {
-                        for (final i in doc.items)
-                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
-                      });
-                } catch (e) {
+              // The travellers on the lines are taken for this invoice
+              // first, in one server transaction: one another invoice
+              // took stops the save, and says who has them.
+              final hadRows = existing?.items
+                      .any((i) => i.travellerRefs.isNotEmpty) ??
+                  false;
+              if (links.isNotEmpty || hadRows) {
+                final why = await linkTravellers(context, doc, links);
+                if (why != null) {
                   setLocal(() {
                     saving = false;
-                    showFormError('Not saved. $e');
+                    showFormError('Not saved. $why');
                   });
                   return;
                 }
@@ -3754,7 +4132,7 @@ Future<void> showInvoiceEditor(
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
                 setLocal(() => saving = false);
-                if (existing == null && rowIds.isNotEmpty) {
+                if (existing == null && links.isNotEmpty) {
                   // Nothing was saved: the travellers go back.
                   unawaited(linkInvoiceTravellers(
                           number: docNumber,
@@ -3908,16 +4286,45 @@ class InvoiceEditorSection extends StatelessWidget {
       );
 }
 
-/// True when one of [titles] already bills this traveller: the same
-/// passport, or the same name when no passport is known.
+/// Owner decision D4: true, and says so, when [doc] was posted from
+/// Posting Center, so it is corrected by the reversal there (its sale
+/// voided, its travellers freed), not cancelled or deleted here.
+Future<bool> refusedForPostingCenter(
+    BuildContext context, AdminRepo repo, InvoiceDoc doc) async {
+  String ref;
+  try {
+    ref = await repo.postingCenterRef(doc);
+  } catch (_) {
+    // The cancel or delete itself reads it again and refuses.
+    ref = '';
+  }
+  if (ref.isEmpty || !context.mounted) return false;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: cc.error,
+      duration: const Duration(seconds: 10),
+      content: Text(PostedFromPostingCenter(doc.number, ref).message)));
+  return true;
+}
+
+/// True when a line of service [serviceKey] already bills this
+/// traveller: by their Traveller Register [key] on a line that carries
+/// travellers; on a line typed before lines carried them, by the same
+/// passport, or the same name when no passport is known. The same
+/// person on another service is not billed twice (owner decision D1).
 bool travellerAlreadyBilled(
-    List<String> titles, String name, String passport) {
+    List<({String title, List<String> keys, String serviceKey})> lines,
+    {required String key,
+    String name = '',
+    String passport = '',
+    String serviceKey = ''}) {
   final n = name.trim().toLowerCase();
   final p = passport.trim().toLowerCase();
-  if (n.isEmpty) return false;
-  return titles.any((raw) {
-    final t = raw.toLowerCase();
+  return lines.any((l) {
+    if (serviceKey.isNotEmpty && l.serviceKey != serviceKey) return false;
+    if (l.keys.isNotEmpty) return key.isNotEmpty && l.keys.contains(key);
+    final t = l.title.toLowerCase();
     if (p.isNotEmpty && t.contains('passport $p')) return true;
+    if (n.isEmpty) return false;
     final parts = [for (final x in t.split(' · ')) x.trim()];
     return parts.contains(n) &&
         (p.isEmpty || !parts.any((x) => x.startsWith('passport ')));

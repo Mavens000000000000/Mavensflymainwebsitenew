@@ -49,7 +49,11 @@ Future<void> showTravellerLists(BuildContext context,
     );
 
 /// Ticks travellers off an account's list into [booking], and onto
-/// [component] when one is given, then tags them as posted.
+/// [component] when one is given. The server holds them for the booking
+/// first (Selected in Draft for that service, owner decision D3; refused,
+/// naming who has them, when another booking or invoice holds them for
+/// the same service); only then are they put on the booking, each with
+/// the record they came from.
 Future<void> importFromTravellerList(
     BuildContext context, WidgetRef ref, ConfirmedBooking booking,
     {BookingComponent? component}) async {
@@ -75,29 +79,32 @@ Future<void> importFromTravellerList(
       backgroundColor: bad ? cc.error : null, content: Text(text)));
   final n = picked.travellers.length;
   try {
+    await api.post([for (final t in picked.travellers) t.id],
+        booking: booking.number,
+        componentId: component?.id ?? '',
+        service: service);
+  } on TravellerListFailure catch (e) {
+    return say('Nothing was added to this booking. ${e.message}', bad: true);
+  }
+  final what = '$n traveller${n == 1 ? '' : 's'} added to '
+      '${component == null ? 'this booking' : service}';
+  try {
     await writer.importInto(booking.number,
         travellers: [for (final t in picked.travellers) t.toPilgrim()],
         componentId: component?.id ?? '',
         from: picked.account.name);
   } on BookingSaveRefused catch (e) {
-    return say(e.message, bad: true);
+    return say(
+        'Held for this booking, but not added to it. ${e.message}',
+        bad: true);
   } catch (_) {
-    return say('Nothing was saved. Check your connection and try again.',
+    return say(
+        'Held for this booking, but not added to it. Check your '
+        'connection and import them again.',
         bad: true);
   }
-  final what = '$n traveller${n == 1 ? '' : 's'} added to '
-      '${component == null ? 'this booking' : service}';
-  try {
-    final invoice = await api.post([for (final t in picked.travellers) t.id],
-        booking: booking.number,
-        componentId: component?.id ?? '',
-        service: service);
-    say('$what and tagged Posted · '
-        '${invoice.isEmpty ? 'no invoice on this booking yet' : 'Invoice $invoice'}'
-        ' · ${picked.account.name}');
-  } on TravellerListFailure catch (e) {
-    say('$what, but the Posted tag was not saved. ${e.message}', bad: true);
-  }
+  say('$what from ${picked.account.name}. Held for this booking '
+      '(Selected in Draft) until its invoice is saved.');
 }
 
 class TravellerListDialog extends ConsumerStatefulWidget {

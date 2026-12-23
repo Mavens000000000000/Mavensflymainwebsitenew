@@ -37,21 +37,46 @@ class BillSource {
 }
 
 /// Every place on [b] that has names: each live service with names
-/// (their passports looked up on the traveller list), then the list.
+/// (each looked up on the traveller list), then the list.
 List<BillSource> billSources(ConfirmedBooking b) {
-  Pilgrim known(String name) => b.pilgrims.firstWhere(
-      (p) => p.name.toLowerCase() == name.toLowerCase(),
-      orElse: () => Pilgrim(name: name));
+  String norm(String x) =>
+      x.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  // The traveller list's people of that name. One linked to the Traveller
+  // Register is preferred to one typed; two different people of one name
+  // are both offered, never the first taken for the other.
+  List<Pilgrim> known(String name) {
+    final same = [
+      for (final p in b.pilgrims)
+        if (norm(p.name) == norm(name)) p,
+    ];
+    final linked = [
+      for (final p in same)
+        if (p.ref.isNotEmpty) p,
+    ];
+    if (linked.isNotEmpty) return linked;
+    return same.isEmpty ? [Pilgrim(name: name)] : same;
+  }
+
   return [
     for (final c in b.components)
       if (c.status != ComponentStatus.cancelled)
         if (namesFromTravellersText([c.fields['travellers']])
             case final names when names.isNotEmpty)
           BillSource(c.id, bookingSpecFor(c.kind).label,
-              [for (final n in names) known(n)]),
+              [for (final n in names) ...known(n)]),
     if (b.pilgrims.isNotEmpty) BillSource('', 'Travel', b.pilgrims),
   ];
 }
+
+/// How the bill dialog tells two pilgrims apart: the register record,
+/// else the person, else the passport, else the name.
+String billTickId(Pilgrim p) => p.ref.isNotEmpty
+    ? p.ref
+    : p.key.isNotEmpty
+        ? p.key
+        : p.passportNumber.isNotEmpty
+            ? 'P:${p.passportNumber.toUpperCase()}'
+            : 'N:${p.name.trim().toLowerCase()}';
 
 String _lineStart(String label, String name) => '$label · $name';
 
@@ -61,18 +86,34 @@ String travellerLineTitle(String label, Pilgrim p) => [
       if (p.passportNumber.isNotEmpty) 'Passport ${p.passportNumber}',
     ].join(' · ');
 
-/// True when [invoice] already bills [p] for [label].
+/// True when [invoice] already bills [p] for [label]: a line of that
+/// service linked to the same register record or person, or (a line
+/// with no traveller linked, as lines were made before) one whose words
+/// name them, with their passport when they have one. Another person of
+/// the same name is not billed.
 bool travellerOnInvoice(InvoiceDoc? invoice, String label, Pilgrim p) {
   if (invoice == null) return false;
   final start = _lineStart(label, p.name).toLowerCase();
+  final own = travellerLineTitle(label, p).toLowerCase();
+  final service = '${label.toLowerCase()} · ';
   return invoice.items.any((i) {
     final t = i.title.toLowerCase();
+    final linked = i.allTravellers;
+    if (linked.isNotEmpty && (p.ref.isNotEmpty || p.key.isNotEmpty)) {
+      return t.startsWith(service) &&
+          linked.any((x) =>
+              (p.ref.isNotEmpty && x.ref == p.ref) ||
+              (p.key.isNotEmpty && x.key == p.key));
+    }
+    if (p.passportNumber.isNotEmpty) return t == own || t.startsWith('$own · ');
     return t == start || t.startsWith('$start · ');
   });
 }
 
-/// One line per traveller. A price of 0 means "not typed yet": the
-/// invoice editor leaves it blank and will not save without one.
+/// One line per traveller, linked to the register record the traveller
+/// came from (none for a name typed on the booking). A price of 0 means
+/// "not typed yet": the invoice editor leaves it blank and will not save
+/// without one.
 List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
         {num unitPkr = 0}) =>
     [
@@ -80,6 +121,11 @@ List<InvoiceItem> travellerInvoiceLines(String label, List<Pilgrim> travellers,
         InvoiceItem(
             title: travellerLineTitle(label, p),
             unitPkr: unitPkr,
+            rowId: p.ref,
+            travellers: [
+              if (p.ref.isNotEmpty)
+                LineTraveller(key: p.key, ref: p.ref, name: p.name),
+            ],
             details: [
               ItemDetail('Traveller', p.name),
               if (p.passportNumber.isNotEmpty)
@@ -143,8 +189,21 @@ class _BillState extends State<BillTravellersDialog> {
 
   Set<String> _fresh() => {
         for (final p in _source.travellers)
-          if (!_billed(p)) p.name,
+          if (!_billed(p)) billTickId(p),
       };
+
+  /// The tick box's key: the name, and the passport when another
+  /// traveller of the same name is on the list too.
+  String _tickKey(Pilgrim p) {
+    final twins = _source.travellers
+        .where((x) =>
+            x.name.trim().toLowerCase() == p.name.trim().toLowerCase())
+        .length;
+    if (twins < 2) return 'bill-tick-${p.name}';
+    final k = _source.travellers.indexOf(p);
+    return 'bill-tick-${p.name}-'
+        '${p.passportNumber.isNotEmpty ? p.passportNumber : '$k'}';
+  }
 
   @override
   void dispose() {
@@ -231,14 +290,14 @@ class _BillState extends State<BillTravellersDialog> {
               child: ListView(children: [
                 for (final p in _source.travellers)
                   CheckboxListTile(
-                    key: ValueKey('bill-tick-${p.name}'),
+                    key: ValueKey(_tickKey(p)),
                     dense: true,
                     controlAffinity: ListTileControlAffinity.leading,
                     contentPadding: EdgeInsets.zero,
-                    value: _ticked.contains(p.name),
+                    value: _ticked.contains(billTickId(p)),
                     onChanged: (v) => setState(() => v == true
-                        ? _ticked.add(p.name)
-                        : _ticked.remove(p.name)),
+                        ? _ticked.add(billTickId(p))
+                        : _ticked.remove(billTickId(p))),
                     title: Text(p.name,
                         style: AppType.bodySmall(color: cc.textPrimary)),
                     subtitle: Text(
@@ -284,7 +343,7 @@ class _BillState extends State<BillTravellersDialog> {
                         _source.label,
                         [
                           for (final p in _source.travellers)
-                            if (_ticked.contains(p.name)) p,
+                            if (_ticked.contains(billTickId(p))) p,
                         ],
                         unitPkr: unit),
                   )),

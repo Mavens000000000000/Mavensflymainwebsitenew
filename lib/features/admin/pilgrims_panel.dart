@@ -311,11 +311,16 @@ class _Row {
         ticket = p.ticket,
         gender = p.gender,
         ageGroup = p.ageGroup,
-        bed = p.bed;
+        bed = p.bed,
+        ref = p.ref,
+        key = p.key;
   final TextEditingController name, passport, expiry, room;
   PilgrimVisa visa;
   PilgrimTicket ticket;
   String gender, ageGroup, bed;
+
+  /// The register record the traveller came from, kept through edits.
+  String ref, key;
 
   bool get blank =>
       name.text.trim().isEmpty &&
@@ -333,6 +338,8 @@ class _Row {
         gender: gender,
         ageGroup: ageGroup,
         bed: bed,
+        ref: ref,
+        key: key,
       );
 
   void dispose() {
@@ -485,21 +492,35 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
                 key: const ValueKey('pilgrims-from-register'),
                 icon: const Icon(Icons.how_to_reg_outlined, size: 16),
                 label: const Text('Pick from Traveller Register'),
+                // The one register picker: someone another booking or
+                // invoice holds is named; each picked traveller keeps
+                // the record they came from.
                 onPressed: () async {
-                  final picked = await showTravellerRegister(context,
-                      pickFor: 'this booking');
+                  final b = widget.booking;
+                  final picked = await showTravellerPicker(context,
+                      pickFor: 'this booking',
+                      booking: b.number,
+                      account: b.customerName,
+                      already: {
+                        for (final r in _rows)
+                          if (r.key.isNotEmpty) r.key,
+                      });
                   if (picked == null || !mounted) return;
-                  final have = {
-                    for (final r in _rows) r.name.text.trim().toLowerCase()
-                  };
-                  setState(() => _rows.addAll([
-                        for (final t in picked)
-                          if (have.add(t.name.trim().toLowerCase()))
-                            _Row(Pilgrim(
-                                name: t.name,
-                                passportNumber: t.passportNumber,
-                                passportExpiry: t.passportExpiry)),
-                      ]));
+                  setState(() {
+                    for (final t in picked) {
+                      final p = t.toPilgrim(booking: b.number);
+                      final at = samePilgrimAt(
+                          [for (final r in _rows) r.value], p);
+                      if (at < 0) {
+                        _rows.add(_Row(p));
+                      } else if (_rows[at].ref.isEmpty) {
+                        // The same person typed before: now linked.
+                        _rows[at]
+                          ..ref = p.ref
+                          ..key = p.key;
+                      }
+                    }
+                  });
                 },
               ),
               if (names.isNotEmpty) ...[

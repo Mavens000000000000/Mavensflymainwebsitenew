@@ -183,8 +183,12 @@ InvoiceItem airTicketLine({
   List<FlightLeg> onward = const [],
   String passport = '',
   required num farePkr,
+
+  /// The passenger in the Traveller Register, when chosen from it.
+  LineTraveller? traveller,
 }) =>
     InvoiceItem(
+      travellers: [?traveller],
       details: _facts([
         ('Passenger', passenger),
         ('Passport no.', passport.toUpperCase()),
@@ -311,10 +315,14 @@ InvoiceItem hotelLine({
 
   /// The currency [ratePerNightPkr] is in: the invoice's own.
   String currency = 'PKR',
+
+  /// The guests in the Traveller Register.
+  List<LineTraveller> lineTravellers = const [],
 }) {
   final nights = hotelNights(checkIn, checkOut);
   final r = rooms < 1 ? 1 : rooms;
   return InvoiceItem(
+    travellers: lineTravellers,
     details: _facts([
       ('Hotel', hotel),
       ('City', city),
@@ -366,8 +374,10 @@ InvoiceItem visaLine({
   int travellers = 1,
   String travellerNames = '',
   required num feePkr,
+  List<LineTraveller> lineTravellers = const [],
 }) =>
     InvoiceItem(
+      travellers: lineTravellers,
       details: _facts([
         ('Visa type', visaType),
         ('Country', country),
@@ -387,8 +397,10 @@ InvoiceItem transportLine({
   int vehicles = 1,
   String passengers = '',
   required num ratePkr,
+  List<LineTraveller> lineTravellers = const [],
 }) =>
     InvoiceItem(
+      travellers: lineTravellers,
       details: _facts([
         ('Route', route),
         ('Vehicle', vehicle),
@@ -415,8 +427,10 @@ InvoiceItem packageLine({
   int travellers = 1,
   String travellerNames = '',
   required num pricePerPersonPkr,
+  List<LineTraveller> lineTravellers = const [],
 }) =>
     InvoiceItem(
+      travellers: lineTravellers,
       details: _facts([
         ('Package', title),
         ('Nights', nights > 0 ? '$nights' : ''),
@@ -465,6 +479,9 @@ List<InvoiceItem> byAgeLines(
       title: '${base.title} · $n ${n == 1 ? one : many} (per $one)',
       qty: n,
       unitPkr: price,
+      // Every age line bills the same travellers: their amounts are
+      // added up per traveller when the invoice is saved.
+      travellers: base.travellers,
       details: out.isNotEmpty
           ? const []
           : [

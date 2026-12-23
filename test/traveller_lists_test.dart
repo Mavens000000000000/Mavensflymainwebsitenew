@@ -355,9 +355,108 @@ void main() {
         Pilgrim(name: 'omar raza', passportNumber: 'XY9'),
         Pilgrim(name: 'Sara Raza', passportNumber: 'CD2'),
       ]);
-      expect(merged.map((p) => p.name), ['Ali Raza', 'Omar Raza', 'Sara Raza']);
+      // Changed on purpose (phase 2, P2.1): a name alone never makes two
+      // people one when either has a passport, so the Omar with passport
+      // XY9 is kept beside the Omar typed with none.
+      expect(merged.map((p) => p.name),
+          ['Ali Raza', 'Omar Raza', 'omar raza', 'Sara Raza']);
       // What was typed on the booking stays as it was.
       expect(merged.first.room, '1');
+    });
+
+    test('P4 inverted: two people of one name are both kept', () {
+      const ali1 = Pilgrim(name: 'Ali Raza', passportNumber: 'AB1111111');
+      const ali2 = Pilgrim(name: 'Ali Raza'); // a second Ali, no passport
+      const ali3 = Pilgrim(name: 'Ali Raza', passportNumber: 'ZZ9999999');
+      final merged = mergePilgrims([ali1], [ali2, ali3]);
+      expect([for (final p in merged) '${p.name}/${p.passportNumber}'],
+          ['Ali Raza/AB1111111', 'Ali Raza/', 'Ali Raza/ZZ9999999']);
+      // Two typed with neither a passport nor a record are one name.
+      expect(mergePilgrims(const [Pilgrim(name: 'Omar Raza')],
+              const [Pilgrim(name: ' omar  raza ')]),
+          hasLength(1));
+    });
+
+    test('the same register record is one person; one typed without a '
+        'record takes it', () {
+      const typed = Pilgrim(name: 'Sara Raza', passportNumber: 'CD2', room: '4');
+      const listed = Pilgrim(
+          name: 'Sara R.', passportNumber: 'cd 2', ref: 'list:t2', key: 'P:CD2');
+      final merged = mergePilgrims(const [typed], const [listed]);
+      expect(merged, hasLength(1));
+      expect(merged.single.room, '4');
+      expect(merged.single.ref, 'list:t2');
+      expect(merged.single.key, 'P:CD2');
+      // By record, whatever the name says.
+      expect(
+          mergePilgrims(const [Pilgrim(name: 'Omar', ref: 'list:t3')],
+              const [Pilgrim(name: 'Omar Raza', ref: 'list:t3')]),
+          hasLength(1));
+    });
+
+    test('a list entry on a booking keeps its record; an old map has none',
+        () {
+      const t = ListedTraveller(
+          id: 'abc123listid', name: 'Ayesha Khan', passportNumber: 'ab 1234567');
+      final p = t.toPilgrim();
+      expect(p.ref, 'list:abc123listid');
+      expect(p.key, 'P:AB1234567');
+      final m = p.toMap();
+      expect(m['ref'], 'list:abc123listid');
+      expect(Pilgrim.fromMap(m).ref, 'list:abc123listid');
+      expect(Pilgrim.fromMap(m).key, 'P:AB1234567');
+      // No passport: the entry is the person.
+      expect(const ListedTraveller(id: 't3', name: 'Omar Raza').toPilgrim().key,
+          'L:t3');
+      // A register person handed on as a list entry keeps its ref as is.
+      expect(const ListedTraveller(id: 'row:r1', name: 'X').toPilgrim().ref,
+          'row:r1');
+      // A pilgrim saved before records were kept reads and writes as before.
+      const old = {
+        'name': 'Ali Raza',
+        'passportNumber': 'AB1',
+        'visa': 'issued',
+        'ticket': 'notIssued',
+      };
+      expect(Pilgrim.fromMap(old).ref, '');
+      expect(Pilgrim.fromMap(old).toMap(), old);
+    });
+
+    test('planTravellerImport keeps each traveller\'s record (P3 inverted)',
+        () {
+      final fresh = ConfirmedBooking(
+          number: 'MF-BKG-1',
+          customerName: 'Al Noor Travels',
+          components: const [BookingComponent(id: 'c1', kind: 'visa')]);
+      const t = ListedTraveller(
+          id: 'abc123listid', name: 'Ayesha Khan', passportNumber: 'AB1234567');
+      final plan =
+          planTravellerImport(fresh, [t.toPilgrim()], componentId: 'c1');
+      final pilgrims = plan.data['pilgrims'] as List;
+      expect((pilgrims.single as Map)['ref'], 'list:abc123listid');
+      // The service keeps names only, for its voucher.
+      final comps = plan.data['components'] as List;
+      expect((comps.first as Map)['fields'], {'travellers': 'Ayesha Khan'});
+    });
+
+    test('a register person on a booking takes the record for its service',
+        () {
+      const ali = RegisterTraveller(
+        key: 'P:AB1000001',
+        name: 'Ali Raza',
+        passportNumber: 'AB1000001',
+        records: [
+          RegisterRecord(
+              ref: 'row:r1', source: 'sheet', serviceKey: 'visa',
+              state: 'Unposted'),
+          RegisterRecord(ref: 'list:l1', source: 'list', state: 'Unposted'),
+        ],
+      );
+      expect(ali.toPilgrim(serviceKey: 'visa').ref, 'row:r1');
+      expect(ali.toPilgrim(serviceKey: 'hotel').ref, 'list:l1');
+      // The booking's whole list: the saved-list entry.
+      expect(ali.toPilgrim().ref, 'list:l1');
+      expect(ali.toPilgrim().key, 'P:AB1000001');
     });
 
     test('onto a service: its names, the booking list, nothing else lost',
@@ -515,8 +614,8 @@ void main() {
     expect(find.byKey(const ValueKey('traveller-remove-t2')), findsNothing);
   });
 
-  testWidgets('a service: tick names, they go on the service and the booking, '
-      'and are tagged Posted with the invoice', (t) async {
+  testWidgets('a service: tick names, they are held for the booking, then '
+      'go on the service and the booking with their records', (t) async {
     final f = await _pump(
         t,
         (c, ref) => TextButton(
@@ -540,14 +639,20 @@ void main() {
     expect(w.from, 'Al Noor Travels');
     expect(w.travellers.map((p) => '${p.name}/${p.passportNumber}'),
         ['Sara Raza/CD7654321', 'Omar Raza/']);
+    // Each keeps the record it came from (P1 inverted).
+    expect(w.travellers.map((p) => p.ref), ['list:t2', 'list:t3']);
+    expect(w.travellers.map((p) => p.key), ['P:CD7654321', 'L:t3']);
     final p = f.api.posts.single;
     expect(p.ids, ['t2', 't3']);
     expect(p.booking, 'MF-BKG-1');
     expect(p.componentId, 'c1');
     expect(p.service, 'Air ticket');
+    // Changed on purpose (owner decision D3): held for the booking, not
+    // "Posted".
     expect(
-        find.text('2 travellers added to Air ticket and tagged Posted · '
-            'Invoice MF-INV-7 · Al Noor Travels'),
+        find.text('2 travellers added to Air ticket from Al Noor Travels. '
+            'Held for this booking (Selected in Draft) until its invoice is '
+            'saved.'),
         findsOneWidget);
   });
 
@@ -568,7 +673,10 @@ void main() {
     expect(f.api.posts.single.ids, ['t1', 't2', 't3']);
   });
 
-  testWidgets('a refused save tags nobody', (t) async {
+  // Changed on purpose (phase 2, P2.1): the server holds the travellers
+  // for the booking first; the booking's list is written only after.
+  testWidgets('a booking that refuses the list keeps the hold and says so',
+      (t) async {
     final f = await _pump(
         t,
         (c, ref) => TextButton(
@@ -582,28 +690,35 @@ void main() {
     await _settle(t);
     await t.tap(find.text('Add 1 to booking MF-BKG-1'));
     await _settle(t);
-    expect(find.text('This booking was cancelled. Nothing was saved.'),
+    expect(f.api.posts, hasLength(1));
+    expect(f.writer.imports, isEmpty);
+    expect(
+        find.text('Held for this booking, but not added to it. This booking '
+            'was cancelled. Nothing was saved.'),
         findsOneWidget);
-    expect(f.api.posts, isEmpty);
   });
 
-  testWidgets('a failed tag says the names are on the booking', (t) async {
+  testWidgets('a traveller someone else holds is named, and nothing is added',
+      (t) async {
     final f = await _pump(
         t,
         (c, ref) => TextButton(
             onPressed: () => importFromTravellerList(c, ref, _booking),
             child: const Text('go')));
-    f.api.failPost = const TravellerListFailure('Sign in again.');
+    f.api.failPost = const TravellerListFailure(
+        'Sara Raza is already on booking MF-BKG-2 for Karwan Travels '
+        '(Air ticket). Nothing was tagged.');
     await t.tap(find.text('go'));
     await _settle(t);
     await t.tap(find.byKey(const ValueKey('traveller-tick-t2')));
     await _settle(t);
     await t.tap(find.text('Add 1 to booking MF-BKG-1'));
     await _settle(t);
-    expect(f.writer.imports, hasLength(1));
+    expect(f.writer.imports, isEmpty);
     expect(
-        find.text('1 traveller added to this booking, but the Posted tag was '
-            'not saved. Sign in again.'),
+        find.text('Nothing was added to this booking. Sara Raza is already on '
+            'booking MF-BKG-2 for Karwan Travels (Air ticket). Nothing was '
+            'tagged.'),
         findsOneWidget);
   });
 }

@@ -13,15 +13,44 @@ void main() {
         ['Ali Raza|AB1234567', 'Sara Raza|']);
   });
 
-  test('a traveller already on the invoice is recognised', () {
-    final titles = [
-      travellerLineTitle('Umrah visa', 'Ali Raza', 'AB1234567'),
-      travellerLineTitle('Umrah visa', 'Sara Raza', ''),
+  test('a traveller already on the invoice is recognised by person and '
+      'service', () {
+    // Lines typed before lines carried travellers: their words.
+    final typed = [
+      (
+        title: travellerLineTitle('Umrah visa', 'Ali Raza', 'AB1234567'),
+        keys: <String>[],
+        serviceKey: 'visa'
+      ),
+      (
+        title: travellerLineTitle('Umrah visa', 'Sara Raza', ''),
+        keys: <String>[],
+        serviceKey: 'visa'
+      ),
     ];
-    expect(travellerAlreadyBilled(titles, 'Someone Else', 'ab1234567'), isTrue);
-    expect(travellerAlreadyBilled(titles, 'sara raza', ''), isTrue);
-    expect(travellerAlreadyBilled(titles, 'Ali Raza', 'ZZ999'), isFalse);
-    expect(travellerAlreadyBilled(titles, 'Omar Raza', ''), isFalse);
+    bool billed(List<({String title, List<String> keys, String serviceKey})> l,
+            String key, String name, String passport, String service) =>
+        travellerAlreadyBilled(l,
+            key: key, name: name, passport: passport, serviceKey: service);
+    expect(billed(typed, '', 'Someone Else', 'ab1234567', 'visa'), isTrue);
+    expect(billed(typed, '', 'sara raza', '', 'visa'), isTrue);
+    expect(billed(typed, '', 'Ali Raza', 'ZZ999', 'visa'), isFalse);
+    expect(billed(typed, '', 'Omar Raza', '', 'visa'), isFalse);
+    // The same person on another service is a new line, not a repeat.
+    expect(billed(typed, '', 'Ali Raza', 'AB1234567', 'hotel'), isFalse);
+    // Lines that carry travellers: by the register key, never by words.
+    final linked = [
+      (
+        title: 'Visa · Umrah · Saudi Arabia',
+        keys: ['P:AB1234567', 'P:CD7654321'],
+        serviceKey: 'visa'
+      ),
+    ];
+    expect(billed(linked, 'P:AB1234567', 'Ali Raza', 'AB1234567', 'visa'),
+        isTrue);
+    expect(billed(linked, 'P:AB1234567', 'Ali Raza', 'AB1234567', 'hotel'),
+        isFalse);
+    expect(billed(linked, 'P:EF0000001', 'Visa', '', 'visa'), isFalse);
   });
 
   test('a booking gives one priced line per live service', () {

@@ -16,14 +16,113 @@ const num = (v) => (Number.isFinite(Number(v))
 const bookingNumberOf = (number) =>
   String(number).replace(/^MF-INV/, "MF-BKG");
 
-/** The booking a live invoice stands for, or null when it stands for none. */
-function bookingOf(inv, at) {
+/** The register records a line bills: its `travellers`, else its `rowId`. */
+const lineTravellers = (it) => {
+  const list = Array.isArray(it && it.travellers) ? it.travellers
+    .filter((t) => t && (text(t.ref, 80) || text(t.key, 80))) : [];
+  if (list.length) return list;
+  return text(it && it.rowId, 80) ? [{ ref: text(it.rowId, 80), key: "" }] : [];
+};
+
+/** A fact of a line, by its label ("Passport no.", "Traveller"). */
+const factOf = (it, re) => text(((Array.isArray(it && it.details)
+  ? it.details : []).find((d) => d && re.test(String(d.l || ""))) || {}).v, 120);
+
+/**
+ * The invoice's register travellers as the booking's pilgrims, each once,
+ * with the record it is: [people] maps a record (`row:…`, `list:…`) to
+ * what the register holds of it ({name, passportNumber, passportExpiry}).
+ * Without it, a line's own facts name its one traveller.
+ */
+function pilgrimsOf(items, people = new Map()) {
+  const out = [];
+  const seen = new Set();
+  for (const it of items) {
+    const list = lineTravellers(it);
+    for (const t of list) {
+      const ref = text(t.ref, 80);
+      const key = text(t.key, 80);
+      const id = key || ref;
+      if (seen.has(id)) continue;
+      const p = people.get(ref) || {};
+      const passport = text(p.passportNumber, 40) ||
+        (key.startsWith("P:") ? key.slice(2) : "") ||
+        (list.length === 1 ? factOf(it, /^Passport/i).toUpperCase() : "");
+      const name = text(p.name, 120) || text(t.name, 120) ||
+        (list.length === 1 ? factOf(it,
+          /^(Traveller|Passenger|Guest|Pilgrim)( name)?$/i) : "");
+      if (!name) continue;
+      seen.add(id);
+      out.push({ name,
+        ...(passport ? { passportNumber: passport } : {}),
+        ...(text(p.passportExpiry, 20)
+          ? { passportExpiry: text(p.passportExpiry, 20) } : {}),
+        visa: "notApplied", ticket: "notIssued",
+        ...(ref ? { ref } : {}), ...(key ? { key } : {}) });
+    }
+  }
+  return out;
+}
+
+/** One booking service for one invoice line. */
+const componentOf = (dept) => (it, i) => ({
+  id: `inv${i + 1}`,
+  kind: KIND[dept] || "other",
+  status: "draft",
+  supplierId: "", supplierName: "",
+  // eslint-disable-next-line global-require
+  supplierRef: require("./hcn-link.js").hcnOfItem(it),
+  tzLabel: "PKT",
+  pax: Math.max(1, num(it && it.qty)),
+  sellPkr: num(it && it.unitPkr) * Math.max(1, num(it && it.qty)),
+  deadlines: [],
+  fields: { title: text(it && it.title, 200) },
+});
+
+/**
+ * The booking services of an invoice: one a line, as always, for an
+ * invoice of up to 40 lines. A longer one (100 travellers on 100 visa
+ * lines) gets one service for each service it bills, with the lines'
+ * people and amounts added up, so no line is left off the booking.
+ */
+function componentsOf(items, dept) {
+  if (items.length <= 40) return items.map(componentOf(dept));
+  // eslint-disable-next-line global-require
+  const { serviceKeyOf } = require("./traveller-register.js");
+  const groups = new Map();
+  for (const it of items.slice(0, 500)) {
+    const head = text(String((it && it.title) || "").split(/ · | — /)[0],
+      120) || "Service";
+    const k = serviceKeyOf(head) || head;
+    const g = groups.get(k) || { head, lines: 0, pax: 0, sellPkr: 0, hcn: "" };
+    g.lines++;
+    g.pax += Math.max(1, num(it && it.qty));
+    g.sellPkr = num(g.sellPkr + num(it && it.unitPkr) *
+      Math.max(1, num(it && it.qty)));
+    // eslint-disable-next-line global-require
+    g.hcn = g.hcn || require("./hcn-link.js").hcnOfItem(it);
+    groups.set(k, g);
+  }
+  return [...groups.values()].map((g, i) => ({
+    id: `inv${i + 1}`, kind: KIND[dept] || "other", status: "draft",
+    supplierId: "", supplierName: "", supplierRef: g.hcn, tzLabel: "PKT",
+    pax: g.pax, sellPkr: g.sellPkr, deadlines: [],
+    fields: { title: `${g.head} (${g.lines} lines)` },
+  }));
+}
+
+/**
+ * The booking a live invoice stands for, or null when it stands for none.
+ * [people]: what the register holds of the records its lines bill.
+ */
+function bookingOf(inv, at, people) {
   const number = text(inv.number, 60);
   if (inv.kind !== "invoice" || inv.status === "cancelled" ||
       !/^MF-INV-/.test(number)) return null;
   const dept = text(inv.dept, 30);
   const by = text(inv.createdBy, 120);
   const items = Array.isArray(inv.items) ? inv.items : [];
+  const pilgrims = pilgrimsOf(items, people);
   return {
     number: bookingNumberOf(number),
     stage: "confirmed",
@@ -36,19 +135,9 @@ function bookingOf(inv, at) {
     invoiceNumber: number,
     partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
     agentId: text(inv.agentId, 80),
-    components: items.slice(0, 40).map((it, i) => ({
-      id: `inv${i + 1}`,
-      kind: KIND[dept] || "other",
-      status: "draft",
-      supplierId: "", supplierName: "",
-      // eslint-disable-next-line global-require
-      supplierRef: require("./hcn-link.js").hcnOfItem(it),
-      tzLabel: "PKT",
-      pax: Math.max(1, num(it && it.qty)),
-      sellPkr: num(it && it.unitPkr) * Math.max(1, num(it && it.qty)),
-      deadlines: [],
-      fields: { title: text(it && it.title, 200) },
-    })),
+    components: componentsOf(items, dept),
+    // The invoice's register travellers, each with its record.
+    ...(pilgrims.length ? { pilgrims } : {}),
     tasks: [],
     notes: `Created from invoice ${number}.`,
     createdBy: by,
@@ -59,13 +148,35 @@ function bookingOf(inv, at) {
   };
 }
 
+/**
+ * What the register holds of the records [items] bill (name, passport,
+ * expiry), read together; nothing is read for an invoice without them.
+ */
+async function registerPeople(db, items) {
+  const refs = [...new Set(items.flatMap((it) => lineTravellers(it)
+    .map((t) => text(t.ref, 80)).filter(Boolean)))].slice(0, 500);
+  const out = new Map();
+  const snaps = await Promise.all(refs.map((r) => (r.startsWith("list:")
+    ? db.collection("accountTravellers").doc(r.slice(5))
+    : db.collection("postingRows").doc(r.replace(/^row:/, ""))).get()
+    .catch(() => null)));
+  snaps.forEach((s, i) => {
+    if (!s || !s.exists) return;
+    const d = s.data() || {};
+    const f = refs[i].startsWith("list:") ? d : d.fields || {};
+    out.set(refs[i], { name: text(f.name || f.passenger || f.guest, 120),
+      passportNumber: text(f.passportNumber || f.passport, 40),
+      passportExpiry: text(f.passportExpiry || f.expiry, 20) });
+  });
+  return out;
+}
+
 /** Puts the invoice on the Booking CRM unless it is there already. */
 async function ensureInvoiceBooking(db, id, now = new Date()) {
   const snap = await db.collection("invoices").doc(String(id || "x")).get();
   if (!snap.exists) return { created: false };
   const inv = snap.data() || {};
-  const booking = bookingOf(inv, now.toISOString());
-  if (!booking) return { created: false };
+  if (!bookingOf(inv, now.toISOString())) return { created: false };
   const col = db.collection("confirmedBookings");
   // Raised FROM a booking: that booking is the record; none is made.
   const from = text(inv.bookingNumber, 60);
@@ -73,8 +184,10 @@ async function ensureInvoiceBooking(db, id, now = new Date()) {
     return { created: false, number: from };
   }
   const linked = await col.where("invoiceNumber", "==",
-    booking.invoiceNumber).limit(1).get();
+    text(inv.number, 60)).limit(1).get();
   if (!linked.empty) return { created: false, number: linked.docs[0].id };
+  const booking = bookingOf(inv, now.toISOString(),
+    await registerPeople(db, Array.isArray(inv.items) ? inv.items : []));
   try {
     await col.doc(booking.number).create(booking);
   } catch (e) {
@@ -205,5 +318,5 @@ async function runInvoiceBookingSweep(db, { limit = 500, log } = {}) {
 }
 
 module.exports = { bookingOf, bookingNumberOf, ensureInvoiceBooking,
-  travelComponents, syncInvoiceTravel,
+  travelComponents, syncInvoiceTravel, pilgrimsOf,
   runInvoiceBookingSweep };

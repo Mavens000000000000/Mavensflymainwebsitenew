@@ -36,8 +36,53 @@ function isoDay(v) {
   return Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? "" : s;
 }
 
+/**
+ * The travellers a line bills, in words: "Travellers: Ali One
+ * (AB1000001), Sara Two". A name comes from the line itself or, written
+ * once per invoice, from [names] (register key -> name); the passport
+ * from a `P:` key. Those the line's words already name are left out;
+ * past [max], "and N more".
+ */
+function travellerWords(item, names = new Map(), max = 12) {
+  const list = Array.isArray(item && item.travellers) ? item.travellers : [];
+  if (!list.length) return "";
+  const said = String((item && item.title) || "").toLowerCase();
+  const out = [];
+  const seen = new Set();
+  for (const t of list) {
+    if (!t) continue;
+    const key = String(t.key || "").trim();
+    const who = key || String(t.ref || "").trim();
+    if (!who || seen.has(who)) continue;
+    seen.add(who);
+    const name = String(t.name || names.get(key) || "").trim();
+    const pp = key.startsWith("P:") ? key.slice(2) : "";
+    if (!name && !pp) continue;
+    if ((name && said.includes(name.toLowerCase())) ||
+        (!name && pp && said.includes(pp.toLowerCase()))) continue;
+    out.push(name ? `${name}${pp ? ` (${pp})` : ""}` : `Passport ${pp}`);
+  }
+  if (!out.length) return "";
+  const shown = out.slice(0, max);
+  return `Travellers: ${shown.join(", ")}` +
+    `${out.length > max ? ` and ${out.length - max} more` : ""}`;
+}
+
+/** The names an invoice's lines carry, by register key (once each). */
+function travellerNames(items) {
+  const names = new Map();
+  for (const i of Array.isArray(items) ? items : []) {
+    for (const t of Array.isArray(i && i.travellers) ? i.travellers : []) {
+      const key = String((t && t.key) || "").trim();
+      const name = String((t && t.name) || "").trim();
+      if (key && name && !names.has(key)) names.set(key, name);
+    }
+  }
+  return names;
+}
+
 /** One invoice line in words: the service, then every fact of it. */
-function itemWords(item) {
+function itemWords(item, names) {
   const title = String((item && item.title) || "").trim();
   const qty = Math.round(Number(item && item.qty) || 1);
   // A word said twice running is said once ("Umrah Visa visa"), and a
@@ -49,13 +94,16 @@ function itemWords(item) {
     .filter((d) => d && String(d.v || "").trim() &&
       !said.includes(String(d.v).trim().toLowerCase()))
     .map((d) => `${String(d.l || "").trim()}: ${String(d.v).trim()}`) : [];
-  // A line that bills an imported traveller names the traveller in its
-  // description, which the desk may have added to: keep it whole.
-  const linked = !!(item && item.rowId);
+  // A line that bills a register traveller (one `rowId`, or a list of
+  // `travellers`) names the traveller in its description, which the
+  // desk may have added to: keep it whole.
+  const linked = !!(item && (item.rowId ||
+    (Array.isArray(item.travellers) && item.travellers.length)));
   const rest = linked ? facts.filter((f) =>
     !/^(Traveller|Passport|Passenger name|Guest name|Passport number):/
       .test(f)) : facts;
-  const text = linked ? [title, ...rest].join(" · ")
+  const who = travellerWords(item, names instanceof Map ? names : undefined);
+  const text = linked ? [title, ...rest, who].filter(Boolean).join(" · ")
     : facts.length ? `${head} - ${facts.join(" · ")}` : title;
   return (qty > 1 ? `${qty} x ${text}` : text).slice(0, 900);
 }
@@ -73,10 +121,13 @@ function documentDetails(doc) {
       .filter(Boolean);
   }
   const traveller = /Traveller: ([^.\n]{1,80})/.exec(String(doc.notes || ""));
+  const items = Array.isArray(doc.items) ? doc.items : [];
+  const names = travellerNames(items);
   return [
     ...(traveller ? [`Traveller: ${traveller[1].trim()}`] : []),
-    ...(Array.isArray(doc.items) ? doc.items : []).slice(0, 40)
-      .map(itemWords).filter(Boolean),
+    // Every line, so an invoice of 100 or more travellers names each
+    // one on the agent's statement (500 at most, a sheet's own limit).
+    ...items.slice(0, 500).map((i) => itemWords(i, names)).filter(Boolean),
   ];
 }
 

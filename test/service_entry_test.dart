@@ -8,8 +8,65 @@ import 'package:mavensfly/data/service_entry_types.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
 import 'package:mavensfly/data/rate_table_repo.dart';
+import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/traveller_lists.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/service_entry_dialog.dart';
+
+import 'traveller_register_fixtures.dart';
+
+/// Keeps what the entry saves; nothing reaches a database.
+class _Repo extends AdminRepo {
+  _Repo() : super(null);
+  final saved = <InvoiceDoc>[];
+  Object? fail;
+
+  @override
+  Future<InvoiceSaveResult> saveInvoice(InvoiceDoc doc,
+      {String? existingId}) async {
+    if (fail != null) throw fail!;
+    saved.add(doc);
+    return const InvoiceSaveResult(id: 'inv-1', ledgerPosted: true);
+  }
+}
+
+/// The server's link of an invoice's travellers, as the entry calls it.
+class _Links {
+  final calls = <({
+    String number,
+    List<String> ids,
+    List<LinkLine> lines,
+    String partyType,
+    String agentId,
+    String customerName,
+  })>[];
+  Object? fail;
+
+  Future<void> call({
+    required String number,
+    List<String> ids = const [],
+    List<LinkLine> lines = const [],
+    required String partyType,
+    String agentId = '',
+    String agentName = '',
+    String customerName = '',
+    String service = '',
+    Map<String, num> amounts = const {},
+    bool reserve = false,
+    String booking = '',
+    String allowReason = '',
+  }) async {
+    calls.add((
+      number: number,
+      ids: ids,
+      lines: lines,
+      partyType: partyType,
+      agentId: agentId,
+      customerName: customerName,
+    ));
+    if (fail != null && lines.isNotEmpty) throw fail!;
+  }
+}
 
 const _airports = [
   Airport('LHE', 'Lahore', 'Allama Iqbal International Airport', 'PK'),
@@ -319,5 +376,173 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('entry-line-0')), findsNothing);
     expect(t.takeException(), isNull);
+  });
+
+  test('an entry line is linked for its own service, whatever its words say',
+      () {
+    const items = [
+      InvoiceItem(
+          title: 'Transport: Ali Raza, Jeddah airport, flight SV701',
+          unitPkr: 9000,
+          travellers: [LineTraveller(key: 'P:AB1000001', ref: 'list:l1')]),
+    ];
+    // Read from the words alone, "flight" would file it as a ticket.
+    expect(linkLinesOf(items).single.serviceKey, 'ticket');
+    expect(linkLinesOf(items, serviceOf: (_) => 'transport').single.serviceKey,
+        'transport');
+  });
+
+  group('passengers from the Traveller Register (P2.3)', () {
+    Future<({_Repo repo, _Links links, FakeRegister reg})> open(
+        WidgetTester t) async {
+      t.view.physicalSize = const Size(1400, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final repo = _Repo();
+      final links = _Links();
+      final reg = FakeRegister(const [kAli, kBilal]);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          entryTypeBookProvider
+              .overrideWith((ref) => Stream.value(const EntryTypeBook())),
+          partiesProvider.overrideWith((ref) => Stream.value(const <Party>[
+                Party(id: 'AG1', name: 'Al Noor Travels', type: 'agent'),
+              ])),
+          staffSelfProvider.overrideWith((ref) => Stream.value(null)),
+          invoicesProvider
+              .overrideWith((ref) => Stream.value(const <InvoiceDoc>[])),
+          rateTableProvider
+              .overrideWith((ref) => Stream.value(RateTable.empty)),
+          travellerRegisterLoaderProvider.overrideWithValue(reg.call),
+          adminRepoProvider.overrideWithValue(repo),
+          finPermsProvider.overrideWithValue(
+              const FinanceUser(email: 'accounts@example.test')),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (c) => TextButton(
+                onPressed: () => showDialog<void>(
+                    context: c,
+                    builder: (_) => ServiceEntryDialog(
+                        initialService: 'tour',
+                        airports: _airports,
+                        linkTravellers: links.call)),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      return (repo: repo, links: links, reg: reg);
+    }
+
+    Finder field(String k) => find.descendant(
+        of: find.byKey(ValueKey(k)), matching: find.byType(TextField));
+
+    Future<void> pickAli(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('entry-pick-traveller')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('traveller-register')), findsOneWidget);
+      // Bilal's only record is on another invoice: named, not tickable.
+      expect(
+          t
+              .widget<Checkbox>(
+                  find.byKey(const ValueKey('register-tick-P:AB1000004')))
+              .onChanged,
+          isNull);
+      await t.tap(find.byKey(const ValueKey('register-row-P:AB1000001')));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('register-use')));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> fillAndSave(WidgetTester t) async {
+      await t.enterText(find.byKey(const ValueKey('entry-destination')), 'Baku');
+      await t.enterText(find.byKey(const ValueKey('entry-amount')), '100000');
+      await t.pump();
+      await t.tap(field('entry-customer-').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Al Noor Travels').hitTestable().last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('entry-save')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('the passenger is picked, not typed, and the saved line '
+        'links their record for the agent', (t) async {
+      final f = await open(t);
+      await pickAli(t);
+      expect(t.widget<TextField>(find.byKey(const ValueKey('entry-name')))
+              .controller!
+              .text,
+          'Ali Raza');
+      expect(find.byKey(const ValueKey('entry-traveller-P:AB1000001')),
+          findsOneWidget);
+      expect(f.reg.queries.single.pick, isTrue);
+      await fillAndSave(t);
+      expect(t.takeException(), isNull);
+      // Linked first, in the server's transaction, for the agent's account.
+      final link = f.links.calls.single;
+      expect(link.partyType, 'b2b');
+      expect(link.agentId, 'AG1');
+      expect(link.customerName, 'Al Noor Travels');
+      expect([for (final l in link.lines) '${l.ref}/${l.serviceKey}/${l.amountPkr}'],
+          ['list:l1/tour/100000']);
+      // Then the invoice, whose line carries the traveller.
+      final doc = f.repo.saved.single;
+      expect(doc.number, link.number);
+      final item = doc.items.single;
+      expect(item.title, 'International tour: Ali Raza, Baku');
+      expect(item.travellers.single.key, 'P:AB1000001');
+      expect(item.travellers.single.ref, 'list:l1');
+      expect(item.toMap()['rowId'], 'list:l1');
+    });
+
+    testWidgets('a traveller another invoice took meanwhile stops the save, '
+        'named; nothing is saved', (t) async {
+      final f = await open(t);
+      f.links.fail = const PostingFailure(
+          'Ali Raza is already on MF-INV-20261219-0003 for Karwan Travels '
+          '(Tour)',
+          status: 409,
+          taken: [
+            {'id': 'row:r1', 'samePerson': false, 'invoice': 'MF-INV-20261219-0003'},
+          ]);
+      await pickAli(t);
+      await fillAndSave(t);
+      expect(f.repo.saved, isEmpty);
+      expect(
+          find.text('Not saved. Ali Raza is already on MF-INV-20261219-0003 '
+              'for Karwan Travels (Tour)'),
+          findsOneWidget);
+    });
+
+    testWidgets('an invoice that does not save gives its travellers back',
+        (t) async {
+      final f = await open(t);
+      f.repo.fail = StateError('offline');
+      await pickAli(t);
+      await fillAndSave(t);
+      expect(f.repo.saved, isEmpty);
+      expect(f.links.calls, hasLength(2));
+      expect(f.links.calls.last.lines, isEmpty);
+      expect(f.links.calls.last.ids, isEmpty);
+      expect(f.links.calls.last.number, f.links.calls.first.number);
+    });
+
+    testWidgets('a traveller taken off the entry is not linked', (t) async {
+      final f = await open(t);
+      await pickAli(t);
+      await t.tap(find.byTooltip('Take off this entry'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('entry-traveller-P:AB1000001')),
+          findsNothing);
+      await fillAndSave(t);
+      expect(f.links.calls, isEmpty);
+      expect(f.repo.saved.single.items.single.travellers, isEmpty);
+    });
   });
 }

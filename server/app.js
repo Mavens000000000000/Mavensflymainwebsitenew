@@ -2652,39 +2652,204 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /** The Traveller Register: every traveller held, one line a person. */
+  /**
+   * Who sees which traveller: one rule for the register, the timeline
+   * and the invoice picker. Browsing, a login reads the saved lists
+   * behind its department wall and the sheet rows of its own desk.
+   * Picking (`pick`; owner decision D2, 19 Dec 2026), whoever may raise
+   * invoices or post (invoices.create or accounts.post) searches every
+   * traveller, and a person outside their own department shows name,
+   * passport and status only. Pick mode needs the request [req].
+   * `services` and `sees` are what the invoice picker's eligible() reads.
+   */
+  const TRAVELLER_DESKS = { visas: "visa", ticketing: "ticket",
+    hotels: "hotel", transport: "transport", umrah: "umrah", tours: "tour" };
+  const travellerScope = async (gate, { pick = false, req = null } = {}) => {
+    const wall = await travellerWall(gate.email);
+    const desk = TRAVELLER_DESKS[wall.department];
+    let wide = false;
+    if (pick && !wall.all) {
+      if (!req) throw new Error("travellerScope: picking needs the request.");
+      wide = (await requireStaffAny(req, ["invoices.create", "accounts.post"]))
+        .ok;
+    }
+    const browsesRow = (r) => wall.all || !desk || r.service === desk;
+    return { pick: !!pick, wide, department: wall.department,
+      services: wall.all || wide || !desk
+        ? Object.values(TRAVELLER_DESKS) : [desk],
+      browses: wall.sees, browsesRow,
+      sees: async (t) => wide || wall.sees(t),
+      seesRow: (r) => wide || browsesRow(r) };
+  };
+
+  /**
+   * The traveller records [scope] may see, each with its `id`, and the
+   * parties. `browsed`: the refs the login sees when browsing. [fresh]
+   * reads past the shared scan (picking: a traveller saved a moment
+   * ago is there).
+   */
+  const travellerRecords = async (scope, { fresh = false } = {}) => {
+    const read = fresh ? (n) => db.collection(n).get() : sharedScan;
+    const [listSnap, partySnap, rowSnap] = await Promise.all([
+      read("accountTravellers"), read("parties"), read("postingRows")]);
+    const listed = [];
+    const rows = [];
+    const browsed = new Set();
+    for (const d of listSnap.docs) {
+      const t = d.data() || {};
+      // eslint-disable-next-line no-await-in-loop
+      if (await scope.browses(t)) browsed.add(`list:${d.id}`);
+      // eslint-disable-next-line no-await-in-loop
+      else if (!(await scope.sees(t))) continue;
+      listed.push({ ...t, id: d.id });
+    }
+    for (const d of rowSnap.docs) {
+      const r = d.data() || {};
+      if (scope.browsesRow(r)) browsed.add(`row:${d.id}`);
+      else if (!scope.seesRow(r)) continue;
+      rows.push({ ...r, id: d.id });
+    }
+    const accounts = {};
+    for (const d of partySnap.docs) accounts[d.id] = d.data() || {};
+    accounts.cash = accounts.cash || { name: "Walk-in / cash customer",
+      type: "customer" };
+    return { listed, rows, accounts, browsed };
+  };
+
+  /**
+   * What the links of [rows]/[listed] name, read fresh, so a cancelled
+   * invoice or a voided sale shows at once: the invoices (`number in`,
+   * 30 a query), their sales in the ledger (`refNo in`; voucher sale)
+   * and the booking of each booking tag. [also]: more numbers.
+   */
+  const travellerLinkFacts = async (rows, listed, also = []) => {
+    // eslint-disable-next-line global-require
+    const tr = require("../functions/traveller-register.js");
+    const numbers = new Set(also.filter(Boolean));
+    const reserved = new Set();
+    const bookingIds = new Set();
+    for (const r of rows) {
+      const l = tr.rowLink(r);
+      if (l) numbers.add(l.invoice);
+      if (l && l.reserved) reserved.add(l.invoice);
+    }
+    for (const t of listed) {
+      for (const l of tr.listLinks(t)) {
+        if (l.invoice) numbers.add(l.invoice);
+        if (l.reserved) reserved.add(l.invoice);
+        if (l.via === "booking" && l.booking) bookingIds.add(l.booking);
+      }
+    }
+    const thirties = (list) => {
+      const out = [];
+      for (let i = 0; i < list.length; i += 30) out.push(list.slice(i, i + 30));
+      return out;
+    };
+    const chunks = thirties([...numbers]);
+    const [invSnaps, saleSnaps, bookingSnaps, approvalSnaps] = await Promise.all([
+      Promise.all(chunks.map((c) => db.collection("invoices")
+        .where("number", "in", c).get())),
+      Promise.all(chunks.map((c) => db.collection("finTxns")
+        .where("refNo", "in", c).get())),
+      Promise.all([...bookingIds].map((id) => db.collection("confirmedBookings")
+        .doc(id).get())),
+      // A reservation holds while its discount request is open or
+      // approved (traveller-allocation.js dead()).
+      Promise.all(thirties([...reserved]).map((c) => db.collection("approvals")
+        .where("number", "in", c).get()))]);
+    const held = new Set();
+    for (const s of approvalSnaps) {
+      for (const d of s.docs) {
+        const a = d.data() || {};
+        if (["pending", "approved"].includes(a.status)) {
+          held.add(String(a.number || ""));
+        }
+      }
+    }
+    const invoices = new Map();
+    for (const s of invSnaps) {
+      for (const d of s.docs) {
+        const x = { ...(d.data() || {}), id: d.id };
+        const n = String(x.number || "");
+        const cur = invoices.get(n);
+        // Two documents with one number (old numbering): the live invoice.
+        if (!cur || (cur.kind !== "invoice" && x.kind === "invoice") ||
+            (cur.status === "cancelled" && x.status !== "cancelled" &&
+              x.kind === "invoice")) invoices.set(n, x);
+      }
+    }
+    const sales = new Map();
+    for (const s of saleSnaps) {
+      for (const d of s.docs) {
+        const x = { ...(d.data() || {}), id: d.id };
+        if (x.voucher !== "sale") continue;
+        const n = String(x.refNo || "");
+        const inv = invoices.get(n);
+        // Another invoice's sale under the same number is not this one's.
+        if (x.invoiceId && inv && x.invoiceId !== inv.id && x.invoiceId !== n) {
+          continue;
+        }
+        const cur = sales.get(n);
+        if (!cur || (cur.voided === true && x.voided !== true)) sales.set(n, x);
+      }
+    }
+    const bookings = new Map();
+    for (const d of bookingSnaps) {
+      if (d.exists) bookings.set(d.id, d.data() || {});
+    }
+    return { invoices, sales, bookings, held, now: Date.now() };
+  };
+
+  /**
+   * The Traveller Register: every traveller held, one line a person,
+   * each with its records, its status in the owner's seven words and a
+   * warning naming whoever holds them. `q`, `status`, `service`,
+   * `account`, `limit` and `after` search and page on the server; with
+   * no `limit` every line comes back (older consoles). `pick=1`: the
+   * invoice and booking pickers (see travellerScope).
+   */
   app.get("/admin/traveller-register", async (req, res, next) => {
     try {
       const gate = await travellerGate(req, res, "bookings.view");
       if (!gate.ok) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const wall = await travellerWall(gate.email);
-      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
-      const [listSnap, partySnap, rowSnap] = await Promise.all([
-        sharedScan("accountTravellers"),
-        sharedScan("parties"),
-        sharedScan("postingRows")]);
-      const listed = [];
-      for (const d of listSnap.docs) {
-        // eslint-disable-next-line no-await-in-loop
-        if (await wall.sees(d.data() || {})) listed.push(d.data() || {});
-      }
-      const accounts = {};
-      for (const d of partySnap.docs) accounts[d.id] = d.data() || {};
-      accounts.cash = accounts.cash || { name: "Walk-in / cash customer",
-        type: "customer" };
-      const labels = {};
-      for (const k of ["visa", "ticket", "hotel", "transport", "umrah", "tour"]) {
-        try { labels[k] = sp.serviceOf(k).label; } catch (_) { labels[k] = k; }
-      }
-      const rows = rowSnap.docs.map((d) => d.data() || {})
-        .filter((r) => wall.all || !desk || r.service === desk);
       // eslint-disable-next-line global-require
-      const travellers = require("../functions/traveller-register.js")
-        .buildRegister({ listed, accounts, rows, labels });
-      res.status(200).json({ ok: true, travellers });
+      const tr = require("../functions/traveller-register.js");
+      const qy = req.query || {};
+      const one = (v) => String(Array.isArray(v) ? v[0] : v == null ? "" : v);
+      const pick = one(qy.pick) === "1";
+      const scope = await travellerScope(gate, { pick, req });
+      // A picker opening: holds whose invoice was cancelled, deleted,
+      // never saved or refused its discount are freed first (the sweep
+      // the old picker ran), so what is shown is what a save would find.
+      if (pick && !one(qy.q) && !one(qy.after)) {
+        // eslint-disable-next-line global-require
+        const ta = require("../functions/traveller-allocation.js");
+        if (await ta.releaseStale(db, FieldValue)) {
+          dropScan("postingRows");
+          dropScan("accountTravellers");
+        }
+      }
+      const { listed, rows, accounts, browsed } =
+        await travellerRecords(scope, { fresh: pick });
+      const labels = Object.fromEntries(Object.entries(sp.SERVICES)
+        .map(([k, v]) => [k, v.label]));
+      const facts = await travellerLinkFacts(rows, listed);
+      let travellers = tr.buildRegister({ listed, accounts, rows, labels,
+        ...facts });
+      if (scope.wide) {
+        travellers = travellers.map((t) => (t.records.some((r) =>
+          browsed.has(r.ref)) ? t
+          : { ...t, passportExpiry: "", dateOfBirth: "", nationality: "" }));
+      }
+      const matched = tr.filterRegister(travellers, { q: one(qy.q),
+        status: one(qy.status), service: one(qy.service),
+        account: one(qy.account) });
+      const page = tr.pageRegister(matched, { limit: one(qy.limit),
+        after: one(qy.after) });
+      res.status(200).json({ ok: true, total: matched.length, next: page.next,
+        travellers: page.lines });
     } catch (e) {
       next(e);
     }
@@ -2706,38 +2871,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const tt = require("../functions/traveller-timeline.js");
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
-      const wall = await travellerWall(gate.email);
-      const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-        transport: "transport", umrah: "umrah", tours: "tour" }[wall.department];
-      const [listSnap, partySnap, rowSnap] = await Promise.all([
-        sharedScan("accountTravellers"), sharedScan("parties"),
-        sharedScan("postingRows")]);
-      const listed = [];
-      for (const d of listSnap.docs) {
-        // eslint-disable-next-line no-await-in-loop
-        if (await wall.sees(d.data() || {})) listed.push(d.data() || {});
-      }
-      const accounts = {};
-      for (const d of partySnap.docs) accounts[d.id] = d.data() || {};
-      accounts.cash = accounts.cash || { name: "Walk-in / cash customer",
-        type: "customer" };
+      const scope = await travellerScope(gate);
+      // One person, opened on demand: read afresh, so a step taken a
+      // moment ago (a cancel, a release) is in the history.
+      const { listed, rows, accounts } =
+        await travellerRecords(scope, { fresh: true });
       const labels = Object.fromEntries(Object.entries(sp.SERVICES)
         .map(([k, v]) => [k, v.label]));
-      const rows = rowSnap.docs.map((d) => d.data() || {})
-        .filter((r) => wall.all || !desk || r.service === desk);
-      const args = { key, rows, listed, accounts, labels,
-        today: vt.companyToday() };
-      // First pass names the invoices; then their documents and receipts.
-      const numbers = tt.buildTimeline(args).invoices.slice(0, 30);
-      const invoices = new Map();
+      // This traveller's records only; then what they name, read fresh:
+      // the invoices, their sales, the bookings and the receipts.
+      const mine = tt.recordsOf({ key, rows, listed, accounts });
+      const numbers = tt.numbersOf(mine);
+      const facts = await travellerLinkFacts(mine.rows, mine.listed, numbers);
       const receipts = new Map();
-      if (numbers.length) {
-        const [inv, rcp] = await Promise.all([
-          db.collection("invoices").where("number", "in", numbers).get(),
-          db.collection("invoices").where("relatedNumber", "in", numbers).get()]);
-        for (const d of inv.docs) {
-          invoices.set(String((d.data() || {}).number), d.data() || {});
-        }
+      const chunks = [];
+      for (let i = 0; i < numbers.length; i += 30) {
+        chunks.push(numbers.slice(i, i + 30));
+      }
+      for (const rcp of await Promise.all(chunks.map((c) => db
+        .collection("invoices").where("relatedNumber", "in", c).get()))) {
         for (const d of rcp.docs) {
           const x = d.data() || {};
           if ((x.kind || "") !== "receipt") continue;
@@ -2745,7 +2897,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           receipts.set(n, [...(receipts.get(n) || []), x]);
         }
       }
-      const t = tt.buildTimeline({ ...args, invoices, receipts });
+      const t = tt.buildTimeline({ key, rows: mine.rows, listed: mine.listed,
+        accounts, labels, ...facts, receipts, today: vt.companyToday() });
       delete t.invoices;
       res.status(200).json({ ok: true, ...t });
     } catch (e) {
@@ -2853,13 +3006,21 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /** Tags the ticked travellers as posted to a booking and its invoice. */
+  /**
+   * Tags the ticked travellers to a booking (Selected in Draft for that
+   * booking's service, owner decision D3) until its own invoice takes
+   * them or the booking is cancelled. One transaction: a traveller held
+   * by another booking or invoice for the same service refuses the
+   * whole press, naming it, and nothing is tagged.
+   */
   app.post("/admin/travellers/post", async (req, res, next) => {
     try {
       const gate = await travellerGate(req, res, "bookings.update");
       if (!gate.ok) return;
       // eslint-disable-next-line global-require
       const tl = require("../functions/traveller-lists.js");
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
       const checked = tl.validatePost(req.body);
       if (!checked.ok) {
         res.status(400).json({ error: checked.error });
@@ -2875,28 +3036,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
         res.status(400).json({ error: "That booking no longer exists." });
         return;
       }
-      const invoice = String((bSnap.data() || {}).invoiceNumber || "");
-      const at = new Date().toISOString();
       const wall = await travellerWall(gate.email);
-      let posted = 0;
-      for (const id of v.ids) {
-        const ref = db.collection("accountTravellers").doc(id);
-        // eslint-disable-next-line no-await-in-loop
-        const snap = await ref.get();
-        // eslint-disable-next-line no-await-in-loop
-        if (!snap.exists || !(await wall.sees(snap.data() || {}))) continue;
-        const list = Array.isArray((snap.data() || {}).posted)
-          ? snap.data().posted : [];
-        if (!list.some((p) => p.booking === v.booking &&
-            (p.componentId || "") === v.componentId)) {
-          // eslint-disable-next-line no-await-in-loop
-          await ref.update({ posted: [...list, { booking: v.booking,
-            componentId: v.componentId, service: v.service, invoice,
-            by: gate.email, at }] });
-        }
-        posted++;
+      const r = await ta.tagBooking(db, { ...v, bookingDoc: bSnap.data() || {},
+        sees: wall.sees, by: gate.email });
+      if (r.status === 409) {
+        res.status(409).json({ taken: r.taken, error:
+          `${r.taken.map(ta.heldWords).join(". ")}. Nothing was tagged.` });
+        return;
       }
-      res.status(200).json({ ok: true, posted, invoice });
+      dropScan("accountTravellers");
+      res.status(200).json({ ok: true, posted: r.posted, invoice: r.invoice });
     } catch (e) {
       next(e);
     }
@@ -2989,7 +3138,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const rows = (await db.collection("postingRows").get()).docs
         .map((d) => d.data() || {})
         .filter((r) => who.services.includes(r.service));
-      const sum = sp.summarise(rows);
+      // The invoices the editor linked rows to, so a row on a saved
+      // invoice not yet in the ledger is not counted as posted.
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const invoices = await ta.invoicesByNumber(db, rows
+        .map((r) => (r.posting && r.posting.via === "invoice"
+          ? String(r.posting.invoice || "") : ""))
+        .filter(Boolean));
+      const sum = sp.summarise(rows, { invoices });
       res.status(200).json({ ok: true, ...sum,
         labels: Object.fromEntries(who.services.map(
           (k) => [k, sp.serviceOf(k).label])),
@@ -3055,7 +3212,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           type: f.type, required: f.required,
           need: s.need.includes(f.key) })),
         template: sp.template(service), rows, agents, customers, vendors, batches,
-        reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
+        reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {}),
+          { invoices }).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost });
     } catch (e) {
@@ -3576,18 +3734,38 @@ function createApp(db, { log, auth = null, FieldValue = null,
             nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
           // eslint-disable-next-line no-await-in-loop
           const result = await db.runTransaction(async (tx) => {
-            const fresh = [];
-            for (const id of groupIds) {
-              // eslint-disable-next-line no-await-in-loop
-              const snap = await tx.get(col.doc(id));
+            const ready = [];
+            const snapsTx = await Promise.all(groupIds.map((id) =>
+              tx.get(col.doc(id))));
+            for (const [n, snap] of snapsTx.entries()) {
+              const id = groupIds[n];
               const stored = snap.exists ? snap.data() || {} : null;
               if (!stored || (stored.posting && stored.posting.invoice)) continue;
               const row = sp.withOverrides(stored, overridesOf(id));
               if (row.agentId === agentId && !sp.postBlock(row)) {
-                fresh.push({ id, row });
+                ready.push({ id, row });
               }
             }
-            if (!fresh.length) return null;
+            // The same passport on another live invoice or booking for
+            // this service is named and left unposted (owner decision
+            // D1); read in this transaction, so an invoice saved at the
+            // same moment cannot slip past.
+            // eslint-disable-next-line global-require
+            const ta = require("../functions/traveller-allocation.js");
+            const holds = await ta.personHolds(tx, db, ready);
+            const held = [];
+            const fresh = [];
+            for (const r of ready) {
+              const h = holds.get(r.id);
+              if (!h) {
+                fresh.push(r);
+                continue;
+              }
+              held.push({ id: r.id, line: r.row.line, name: h.name,
+                reason: `${ta.heldWords(h)}.${h.own ? ""
+                  : " Cancel or reverse that first."}` });
+            }
+            if (!fresh.length) return held.length ? { held } : null;
             // The number must be free: no invoice and no sale entry
             // may carry it. Nothing is ever written over.
             const invRef = db.collection("invoices").doc(number);
@@ -3668,6 +3846,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 })() : {}),
                 posting: { ref, invoice: number, txn: `sale_${number}`,
                   amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
+                  // Whose account it went to: an agent (B2B) or a
+                  // direct customer (B2C), so it is never read as an
+                  // agent's when it is a customer's.
+                  account: agent.b2c ? "customer" : "agent",
+                  partyId: agentId, partyName: agent.name,
                   by: who.email, byName: who.name, at } });
             }
             tx.set(db.collection("activity").doc(), { user: who.email,
@@ -3675,10 +3858,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
               detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})${costRows ? `; ${costRows} vendor cost(s), PKR ${costPkr}` : ""}`,
               at, module: "posting" });
             return { ref, invoice: number, agent: agent.name, service,
-              rows: fresh.length, totalPkr: total, costPkr, costRows };
+              rows: fresh.length, totalPkr: total, costPkr, costRows, held };
           });
-          if (result) postings.push(result);
-          else already += groupIds.length;
+          if (result && result.held.length) blocked.push(...result.held);
+          if (result && result.invoice) {
+            delete result.held;
+            postings.push(result);
+          } else if (!result) {
+            already += groupIds.length;
+          }
         } catch (e) {
           // Nothing of this group was written (one transaction). The
           // rows stay unposted and say why.
@@ -3691,6 +3879,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           }
         }
       }
+      if (postings.length) dropScan("postingRows");
       res.status(200).json({ ok: true, postings, already, blocked, failed });
     } catch (e) {
       next(e);
@@ -3765,7 +3954,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * reversal (who, when, why) in its history. Refused once money has
    * been received or is waiting to be verified on the invoice.
    */
-  /** Imported travellers no invoice holds yet, for the invoice editor. */
+  /**
+   * Travellers no invoice holds yet, for an older console's invoice
+   * picker: the register's own records, scope (pick mode) and states.
+   */
   app.get("/admin/posting/eligible", async (req, res, next) => {
     try {
       const gate = await travellerGate(req, res, "bookings.view");
@@ -3774,9 +3966,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const ta = require("../functions/traveller-allocation.js");
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const wall = await travellerWall(gate.email);
-      const travellers = await ta.eligible(db, FieldValue, {
-        services: Object.keys(sp.SERVICES), sees: wall.sees });
+      // eslint-disable-next-line global-require
+      const tr = require("../functions/traveller-register.js");
+      if (await ta.releaseStale(db, FieldValue)) {
+        dropScan("postingRows");
+        dropScan("accountTravellers");
+      }
+      const scope = await travellerScope(gate, { pick: true, req });
+      const { listed, rows, accounts, browsed } =
+        await travellerRecords(scope, { fresh: true });
+      const labels = Object.fromEntries(Object.entries(sp.SERVICES)
+        .map(([k, v]) => [k, v.label]));
+      const lines = tr.buildRegister({ listed, accounts, rows, labels,
+        ...await travellerLinkFacts(rows, listed) });
+      const travellers = ta.eligible({ lines, rows, listed, browsed });
       res.status(200).json({ ok: true, travellers,
         labels: Object.fromEntries(Object.entries(sp.SERVICES)
           .map(([k, v]) => [k, v.label])) });
@@ -3785,41 +3988,126 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /** Links the travellers on an invoice to it, and frees the ones taken off. */
+  /**
+   * Links the travellers on an invoice to it, and frees the ones taken
+   * off. Whoever may save the invoice: it is part of saving it. Body:
+   * `lines` [{ref, serviceKey, amountPkr}] (an older console sends
+   * `ids` and `amounts`); `booking`, the booking the invoice is raised
+   * from; `allowReason`, Accounts letting the same person stand on a
+   * second live invoice for the same service (owner decision D1).
+   */
   app.post("/admin/posting/link-invoice", async (req, res, next) => {
     try {
-      const gate = await travellerGate(req, res, "bookings.update");
-      if (!gate.ok) return;
+      const gate = await requireStaffAny(req, ["bookings.update",
+        "invoices.create", "invoices.edit", "accounts.post"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
       const b = req.body || {};
-      const staff = (await db.collection("staff").doc(gate.email).get())
-        .data() || {};
+      const owner = SUPER_ADMINS.includes(gate.email);
+      const staff = owner ? { name: "CEO" }
+        : (await db.collection("staff").doc(gate.email).get()).data() || {};
+      const allowReason = String(b.allowReason || "").trim().slice(0, 300);
+      if (allowReason) {
+        const finance = owner || worksAccounts(staff) ||
+          staff.role === "systemAdmin";
+        if (!finance || !(await requireStaff(req, "accounts.post")).ok) {
+          res.status(403).json({ error: "Only Accounts can allow a " +
+            "traveller on two invoices for the same service." });
+          return;
+        }
+        if (allowReason.length < 4) {
+          res.status(400).json({ error: "Write the reason for allowing it." });
+          return;
+        }
+      }
       const r = await ta.link(db, FieldValue, {
         number: b.number, kind: b.kind === "invoice" ? "invoice" : "draft",
         partyType: b.partyType === "b2b" ? "b2b" : "b2c",
         agentId: b.agentId, agentName: b.agentName,
-        customerName: b.customerName, service: b.service, ids: b.ids,
+        customerName: b.customerName, service: b.service,
+        lines: Array.isArray(b.lines) ? b.lines : [], ids: b.ids,
         amounts: b.amounts && typeof b.amounts === "object" ? b.amounts : {},
+        booking: b.booking, allow: allowReason ? { reason: allowReason } : null,
         by: gate.email, byName: String(staff.name || gate.email) });
       if (r.status === 409) {
         res.status(409).json({ taken: r.taken, error:
-          r.taken.map((t) => `${t.name} ${t.invoice
-            ? `is already on ${t.invoice}` : t.reason}`).join(". ") +
-          ". Take them off this invoice; nothing was saved." });
+          `${r.taken.map(ta.heldWords).join(". ")}. ` +
+          "Take them off this invoice; nothing was saved." });
         return;
       }
       if (r.status !== 200) {
         res.status(r.status).json({ error: r.error });
         return;
       }
+      dropScan("postingRows");
+      dropScan("accountTravellers");
       if (r.linked > 0) {
         await db.collection("activity").add({ user: gate.email,
           action: "travellers linked to invoice", module: "invoices",
-          detail: `${r.linked} imported travellers on ${String(b.number)}`,
+          detail: `${r.linked} imported travellers on ${String(b.number)}` +
+            `${allowReason ? `; allowed twice for one service: ${allowReason}` : ""}`,
           at: new Date().toISOString() });
       }
       res.status(200).json({ ok: true, linked: r.linked });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Frees the travellers of an invoice the moment it is cancelled or
+   * deleted: the console calls it right after. Only who may cancel or
+   * delete an invoice: the CEO, and Accounts with the right to void
+   * entries (as the Cancel button). A Posting Center invoice is
+   * reversed there instead; an invoice still standing is refused.
+   */
+  app.post("/admin/posting/release-invoice", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req, ["accounts.view",
+        "accounts.post", "invoices.edit", "invoices.view"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const owner = SUPER_ADMINS.includes(gate.email);
+      const staff = owner ? { name: "CEO" }
+        : (await db.collection("staff").doc(gate.email).get()).data() || {};
+      let may = owner || String(staff.department || "") === "super";
+      if (!may && worksAccounts(staff)) {
+        const fu = await db.collection("financeUsers").doc(gate.email).get();
+        const f = fu.exists ? fu.data() || {} : null;
+        // No finance record yet reads as full Accounts access, as in
+        // the console (finPermsProvider).
+        may = !f || f.admin === true || (f.perms || {}).void === true;
+      }
+      if (!may) {
+        res.status(403).json({ error: "Only Accounts or the CEO cancel " +
+          "invoices, so only they free an invoice's travellers." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const b = req.body || {};
+      const r = await ta.releaseInvoice(db, FieldValue, { number: b.number,
+        reason: b.reason, by: gate.email,
+        byName: String(staff.name || gate.email) });
+      if (r.status !== 200) {
+        res.status(r.status).json({ error: r.error });
+        return;
+      }
+      dropScan("postingRows");
+      dropScan("accountTravellers");
+      if (r.freed > 0) {
+        await db.collection("activity").add({ user: gate.email,
+          action: "travellers freed from invoice", module: "invoices",
+          detail: `${r.freed} travellers freed from ${String(b.number)}`,
+          at: new Date().toISOString() });
+      }
+      res.status(200).json({ ok: true, freed: r.freed });
     } catch (e) {
       next(e);
     }
@@ -3855,7 +4143,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           "they are free again." });
         return;
       }
-      if (!invSnap.exists || !rowSnap.docs.length) {
+      if (!rowSnap.docs.length) {
         res.status(404).json({ error: "No posting was found for that invoice." });
         return;
       }
@@ -3865,10 +4153,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
           "A payment on this invoice is waiting to be verified. Verify or reject it first." });
         return;
       }
+      // An invoice deleted outside the reversal still has its rows and
+      // its sale: both are undone here. Its money is then read from the
+      // receipts that name it, since the invoice is gone.
+      if (!invSnap.exists && (await db.collection("invoices")
+        .where("relatedNumber", "==", number).get()).docs.some((d) => {
+        const x = d.data() || {};
+        return (x.kind || "") === "receipt" && x.status !== "cancelled";
+      })) {
+        res.status(400).json({ error:
+          "Money has been received on this invoice. Refund or reverse the receipt first." });
+        return;
+      }
       const at = new Date().toISOString();
       const result = await db.runTransaction(async (tx) => {
-        const inv = (await tx.get(invRef)).data() || {};
-        if ((Number(inv.paidPkr) || 0) > 0) return { paid: true };
+        const invTx = await tx.get(invRef);
+        const inv = invTx.exists ? invTx.data() || {} : null;
+        if (inv && (Number(inv.paidPkr) || 0) > 0) return { paid: true };
         const fresh = [];
         for (const d of rowSnap.docs) {
           // eslint-disable-next-line no-await-in-loop
@@ -3888,8 +4189,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
-        tx.update(invRef, { status: "cancelled", cancelReason: reason,
-          cancelledBy: who.email, cancelledAt: at });
+        if (inv) {
+          tx.update(invRef, { status: "cancelled", cancelReason: reason,
+            cancelledBy: who.email, cancelledAt: at });
+        }
         if (hasTxn) {
           tx.update(txnRef, { voided: true,
             voidReason: `Posting reversed: ${reason}`,
@@ -3928,6 +4231,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           "Money has been received on this invoice. Refund or reverse the receipt first." });
         return;
       }
+      dropScan("postingRows");
       res.status(200).json({ ok: true, invoice: number, ...result });
     } catch (e) {
       next(e);
@@ -4962,6 +5266,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     scans.set(name, { at: Date.now(), promise });
     promise.catch(() => scans.delete(name));
     return promise;
+  };
+  /**
+   * Forgets the shared read of [name]: called right after a write to it
+   * (`accountTravellers`, `postingRows`), so the next screen reads
+   * afresh and a traveller saved a moment ago is listed.
+   */
+  const dropScan = (name) => {
+    scans.delete(name);
   };
 
   const linkCaller = async (req, res, perms) => {

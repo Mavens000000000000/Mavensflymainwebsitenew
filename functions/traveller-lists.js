@@ -59,7 +59,10 @@ function validateImport(body) {
     }
     out.push({
       name,
-      passportNumber: clip(r.passportNumber, 20).toUpperCase(),
+      // Stored as compared everywhere else (a sheet row, the register,
+      // the same-person check): "sp 100 0001" is SP1000001.
+      passportNumber: clip(r.passportNumber, 20).toUpperCase()
+        .replace(/[^A-Z0-9]/g, ""),
       passportExpiry: isoDate(r.passportExpiry),
       dateOfBirth: isoDate(r.dateOfBirth),
       nationality: clip(r.nationality, 40),

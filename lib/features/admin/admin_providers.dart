@@ -26,6 +26,8 @@ import '../../data/models/inquiry.dart';
 import '../../data/models/marketing_page.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
+import '../../data/service_posting.dart'
+    show afterInvoiceGone, postingCenterRefOf, PostedFromPostingCenter;
 
 const kSuperAdminEmails = [
   'm.mukhtar.ali445@gmail.com',
@@ -2104,6 +2106,7 @@ class AdminRepo {
   /// that is its own row with its own delete — this one names it in the
   /// returned note so the operator knows it exists.
   Future<int> deleteInvoiceDoc(InvoiceDoc doc) async {
+    await _refusePostingCenter(doc);
     final txns = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
@@ -2119,6 +2122,7 @@ class AdminRepo {
     }
     batch.delete(_db.collection('invoices').doc(doc.id));
     await batch.commit();
+    if (doc.kind == 'invoice') unawaited(afterInvoiceGone(doc.number, reason: 'Invoice deleted'));
     await _log('delete',
         '${doc.kind == 'receipt' ? 'Receipt' : 'Invoice'} ${doc.number} '
         'deleted with $vouchers auto ledger entr'
@@ -2145,8 +2149,25 @@ class AdminRepo {
         note: refund ? 'Refund of Rs $refundPkr posted' : ''));
   }
 
+  /// The Posting Center reference of invoice [doc], read as stored now;
+  /// '' for an invoice made in the editor.
+  Future<String> postingCenterRef(InvoiceDoc doc) async {
+    if (doc.kind != 'invoice' || doc.id.isEmpty) return '';
+    final d = await _db.collection('invoices').doc(doc.id).get();
+    return postingCenterRefOf(d.data());
+  }
+
+  /// Owner decision D4: an invoice posted from Posting Center is
+  /// corrected only by the reversal there (its sale voided, its
+  /// travellers freed); Cancel and Delete here refuse it.
+  Future<void> _refusePostingCenter(InvoiceDoc doc) async {
+    final ref = await postingCenterRef(doc);
+    if (ref.isNotEmpty) throw PostedFromPostingCenter(doc.number, ref);
+  }
+
   Future<void> _cancelInvoiceDoc(InvoiceDoc doc,
       {bool refund = false, num refundPkr = 0}) async {
+    await _refusePostingCenter(doc);
     final txns = await _db
         .collection('finTxns')
         .where('refNo', isGreaterThanOrEqualTo: doc.number)
@@ -2237,6 +2258,7 @@ class AdminRepo {
     batch.update(_db.collection('invoices').doc(doc.id),
         {'status': 'cancelled'});
     await batch.commit();
+    if (doc.kind == 'invoice') unawaited(afterInvoiceGone(doc.number, reason: 'Invoice cancelled'));
     await _log(
         'cancel',
         'Invoice ${doc.number} cancelled ($voided voucher'
