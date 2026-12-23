@@ -4355,6 +4355,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
           ? !hp.samePrice(sp.sellingPricing(row), price.pricing)
           : !!hp.pricingFor(row);
         const pricing = repriced || hp.pricingFor(row) ? price.pricing : null;
+        const changed = s.fields.filter((f) =>
+          (dates && ["travelDate", "returnDate"].includes(f.key)
+            ? dates.changed.includes(f.key)
+            : String((row.fields || {})[f.key] ?? "") !==
+              String(fields[f.key] ?? "")));
         const key = s.key(fields);
         // The same booking as another entry, until somebody says that it is
         // a different one (`different`: the ids of those he was shown).
@@ -4451,6 +4456,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         // On another account now, and others stay on this invoice.
         const leaves = move && items.length > 1;
+        // An invoice in riyals has riyals on every line and in its total,
+        // and those are worked out in the invoice form alone. A line written
+        // anew here, or taken off, would leave the old riyals on the paper.
+        const inCurrency = String(inv.currency || "PKR").toUpperCase();
+        if (inCurrency !== "PKR" && (leaves || changed.length || repriced)) {
+          return no(leaves
+            ? `Invoice ${invoice} is in ${inCurrency}, so its lines cannot ` +
+              "be moved from here. Take the line off in Invoices & " +
+              "Receipts: the entry comes back to Unposted and can be " +
+              "posted to the right account. Nothing was saved."
+            : `Invoice ${invoice} is in ${inCurrency}. Change this entry on ` +
+              "the invoice itself, in Invoices & Receipts. Nothing was saved.");
+        }
 
         // 3. The vendor bills. The entry's own is voided and raised anew
         //    when the cost changed, and when its line leaves the invoice.
@@ -4546,11 +4564,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // 4. Nothing stands in the way: write. First the invoice it stood
         //    on, with the corrected line or without it, and its sale. The
         //    sale is without the tax, which has an entry of its own.
-        const changed = s.fields.filter((f) =>
-          (dates && ["travelDate", "returnDate"].includes(f.key)
-            ? dates.changed.includes(f.key)
-            : String((row.fields || {})[f.key] ?? "") !==
-              String(fields[f.key] ?? "")));
         // Its price in another currency stays while it comes to the rate;
         // posted before it was kept on the entry, the line still says it.
         const pricedAt = price.pricedAt || (repriced || pricing ? null

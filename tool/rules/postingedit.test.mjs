@@ -609,6 +609,55 @@ for (const [what, bill] of [
   done(w, what);
 }
 
+console.log('\n5c. an invoice in riyals (money finding 3)');
+/** The invoice form turns a posting's invoice into riyals at 77: every line has its own riyals, and so has the total. */
+const inRiyals = async (people) => {
+  const w = await posting(people);
+  const n = Object.keys(people).length;
+  w.put(`invoices/${w.invoice}`, { ...w.inv(), currency: 'SAR', fxRate: 77, totalFx: Math.round(584.42 * n * 100) / 100, rateSource: 'manual',
+    items: w.inv().items.map(({ postingRowId, ...i }) => ({ ...i, unitFx: 584.42, unitPkr: 584.42 * 77 })) });
+  w.put(`finTxns/sale_${w.invoice}`, { ...w.sale(), amountPkr: total(w.inv()) });
+  await w.call(SALES, '/admin/posting/sync-invoice', { number: w.invoice });
+  w.updates.length = 0;
+  return w;
+};
+{
+  const w = await inRiyals({ one: [45000, 30000], two: [45000, 0] });
+  const N = w.invoice;
+  const now = () => JSON.stringify([w.inv(), w.sale(), w.row('one'), w.row('two'), w.bills(), w.numbers()]);
+  const before = now();
+  const here = `Invoice ${N} is in SAR. Change this entry on the invoice itself, in Invoices & Receipts. Nothing was saved.`;
+  let r = await w.edit('two', { fields: { salePkr: '52000' } });
+  check('a new rate would leave the old riyals on the paper: refused, and says where', r.status === 400
+    && r.body.error === here && now() === before && w.updates.length === 0, JSON.stringify(r.body));
+  r = await w.edit('two', { fields: { name: 'Test Traveller Two Khan' } });
+  check('so would a name, whose line is written anew without its riyals', r.status === 400 && r.body.error === here
+    && now() === before, JSON.stringify(r.body));
+  r = await w.edit('two', { agentId: 'AG2' });
+  check('a line cannot leave it from here either: the way that works is said, and no number is taken', r.status === 400
+    && r.body.error === `Invoice ${N} is in SAR, so its lines cannot be moved from here. Take the line off in Invoices & Receipts: the entry `
+      + 'comes back to Unposted and can be posted to the right account. Nothing was saved.' && now() === before, JSON.stringify(r.body));
+  r = await w.edit('one', { cost: { vendorId: 'V1', costPkr: '31000' }, costFx: null });
+  check('the vendor cost alone is saved: it is on no line of the customer', r.status === 200 && w.row('one').cost.costPkr === 31000
+    && JSON.stringify(w.inv().items.map((i) => [i.unitFx, i.unitPkr])) === JSON.stringify([[584.42, 584.42 * 77], [584.42, 584.42 * 77]])
+    && w.inv().totalFx === 1168.84 && w.sale().amountPkr === total(w.inv()), JSON.stringify([r.body, w.inv()]));
+  // The way out that was said.
+  w.put(`invoices/${N}`, { ...w.inv(), items: w.inv().items.slice(0, 1), totalFx: 584.42 });
+  const out = await w.call(SALES, '/admin/posting/sync-invoice', { number: N });
+  check('and the way out works: taken off there, the entry is free for the right account', same(out.body.unposted, ['two'])
+    && w.row('two').posting === null, JSON.stringify(out.body));
+  done(w, 'riyals');
+}
+{
+  const w = await inRiyals({ one: [45000, 0] });
+  const items = JSON.stringify(w.inv().items.map(({ postingRowId, ...i }) => i));
+  const r = await w.edit('one', { agentId: 'AG2' });
+  check('alone on it, the invoice changes account as it stands: its line and its riyals stay', r.status === 200
+    && w.inv().agentId === 'AG2' && w.sale().partyId === 'AG2' && w.inv().currency === 'SAR' && w.inv().totalFx === 584.42
+    && JSON.stringify(w.inv().items.map(({ postingRowId, ...i }) => i)) === items, JSON.stringify([r.body, w.inv()]));
+  done(w, 'riyals, alone');
+}
+
 console.log('\n6. another account');
 {
   const w = await posting({ one: [45000, 0], two: [45000, 0], three: [38000, 0] },
