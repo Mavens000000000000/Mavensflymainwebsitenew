@@ -1,0 +1,327 @@
+{
+  "about": "Shared cases for which ledger entries are one payment, and what its money went on. The bank has one deposit of Rs 200,000 however many invoices it was shared over, and so must every list a person reads. The console (lib/data/payment_rows.dart, ledgerRows and paymentTags) and the server (functions/payment-rows.js, paymentRows and paymentParts) must say the same. Read by test/payment_rows_test.dart and tool/rules/agentstatement.test.mjs. Change every implementation together; both suites must pass. An entry leaves out what is usual: voucher receipt, into the bank, from account AG1, by acc@example.test, on 2026-12-23. rows: the lines in order, each with its number, its amount and its parts; invoice is empty for money that stays on the account.",
+  "usual": {
+    "voucher": "receipt",
+    "date": "2026-12-23T07:00:00.000Z",
+    "debitAccountId": "bank",
+    "creditAccountId": "ar",
+    "partyId": "AG1",
+    "createdBy": "acc@example.test"
+  },
+  "cases": [
+    {
+      "name": "the owner's example: Rs 200,000 shared over three invoices",
+      "entries": [
+        {"refNo": "MF-RCP-261220-0001-P15250", "amountPkr": 15250, "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment MF-INV-261220-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821"},
+        {"refNo": "MF-RCP-261220-0002-P110880", "amountPkr": 110880, "createdAt": "2026-12-23T15:15:46.200Z", "description": "Payment MF-INV-261220-0002 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821"},
+        {"refNo": "MF-RCP-261221-0001-P73870", "amountPkr": 73870, "createdAt": "2026-12-23T15:15:46.300Z", "description": "Payment MF-INV-261221-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 200000, "parts": [
+          {"invoice": "MF-INV-261220-0001", "amount": 15250},
+          {"invoice": "MF-INV-261220-0002", "amount": 110880},
+          {"invoice": "MF-INV-261221-0001", "amount": 73870}
+        ]}
+      ]
+    },
+    {
+      "name": "the order they were posted in, whatever the order the database gives",
+      "entries": [
+        {"refNo": "MF-RCP-261220-0002-P2", "amountPkr": 2, "createdAt": "2026-12-23T15:15:46.200Z", "description": "Payment MF-INV-261220-0002 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-261220-0001-P1", "amountPkr": 1, "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment MF-INV-261220-0001 — X via Cash · Receipt MF-CRV-261223-201546"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 3, "parts": [
+          {"invoice": "MF-INV-261220-0001", "amount": 1},
+          {"invoice": "MF-INV-261220-0002", "amount": 2}
+        ]}
+      ]
+    },
+    {
+      "name": "what is over stays on the account, and what of it went on an invoice since counts there",
+      "entries": [
+        {"refNo": "MF-RCP-261220-0001-P15250", "amountPkr": 15250, "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment MF-INV-261220-0001 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-CRV-261223-201546", "amountPkr": 84750, "onAccount": true, "createdAt": "2026-12-23T15:15:46.200Z", "description": "Payment on account — X via Cash · Receipt MF-CRV-261223-201546",
+         "invoiceAllocations": [{"invoiceNumber": "MF-INV-261222-0009", "amountPkr": 50000}]}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 100000, "parts": [
+          {"invoice": "MF-INV-261220-0001", "amount": 15250},
+          {"invoice": "MF-INV-261222-0009", "amount": 50000},
+          {"invoice": "", "amount": 34750}
+        ]}
+      ]
+    },
+    {
+      "name": "an invoice that went to another account left its money: it names no invoice",
+      "entries": [
+        {"refNo": "MF-RCP-261220-0001-P100", "amountPkr": 100, "offInvoice": "MF-INV-261220-0001", "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment on account — X via Cash · Receipt MF-CRV-261223-201546 · was on MF-INV-261220-0001"},
+        {"refNo": "MF-RCP-261220-0002-P200", "amountPkr": 200, "createdAt": "2026-12-23T15:15:46.200Z", "description": "Payment MF-INV-261220-0002 — X via Cash · Receipt MF-CRV-261223-201546"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 300, "parts": [
+          {"invoice": "MF-INV-261220-0002", "amount": 200},
+          {"invoice": "", "amount": 100}
+        ]}
+      ]
+    },
+    {
+      "name": "one number, and another day, bank account, currency, login, account or standing: each stands apart",
+      "entries": [
+        {"refNo": "MF-RCP-1", "amountPkr": 1, "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment MF-INV-1 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-2", "amountPkr": 2, "date": "2026-12-22T07:00:00.000Z", "description": "Payment MF-INV-2 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-3", "amountPkr": 3, "debitAccountId": "cash", "description": "Payment MF-INV-3 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-4", "amountPkr": 4, "currency": "SAR", "amountFx": 0.05, "fxRate": 76, "description": "Payment MF-INV-4 — X via Cash · SAR 0.05 at 76 · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-5", "amountPkr": 5, "createdBy": "other@example.test", "description": "Payment MF-INV-5 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-6", "amountPkr": 6, "partyId": "AG2", "description": "Payment MF-INV-6 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-7", "amountPkr": 7, "voided": true, "description": "Payment MF-INV-7 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-8", "amountPkr": 8, "approved": false, "description": "Payment MF-INV-8 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-9", "amountPkr": 9, "createdAt": "2026-12-23T15:15:46.900Z", "description": "Payment MF-INV-9 — X via Cash · Receipt MF-CRV-261223-201546"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 10, "parts": [{"invoice": "MF-INV-1", "amount": 1}, {"invoice": "MF-INV-9", "amount": 9}]},
+        {"number": "MF-RCP-2", "amount": 2, "parts": [{"invoice": "MF-INV-2", "amount": 2}]},
+        {"number": "MF-RCP-3", "amount": 3, "parts": [{"invoice": "MF-INV-3", "amount": 3}]},
+        {"number": "MF-RCP-4", "amount": 4, "parts": [{"invoice": "MF-INV-4", "amount": 4}]},
+        {"number": "MF-RCP-5", "amount": 5, "parts": [{"invoice": "MF-INV-5", "amount": 5}]},
+        {"number": "MF-RCP-6", "amount": 6, "parts": [{"invoice": "MF-INV-6", "amount": 6}]},
+        {"number": "MF-RCP-7", "amount": 7, "parts": [{"invoice": "MF-INV-7", "amount": 7}]},
+        {"number": "MF-RCP-8", "amount": 8, "parts": [{"invoice": "MF-INV-8", "amount": 8}]}
+      ]
+    },
+    {
+      "name": "two payments of one day, a receipt of its own and a sale between the parts: the payment stands at its first part",
+      "entries": [
+        {"refNo": "MF-RCP-1", "amountPkr": 100, "createdAt": "2026-12-23T10:00:00.100Z", "description": "Payment MF-INV-1 — X via Cash · Receipt MF-CRV-261223-150000"},
+        {"refNo": "MF-INV-7", "voucher": "sale", "amountPkr": 5000, "debitAccountId": "ar", "creditAccountId": "sales_umrah", "description": "Invoice MF-INV-7 — X"},
+        {"refNo": "MF-RCP-2", "amountPkr": 300, "createdAt": "2026-12-23T11:00:00.100Z", "description": "Payment MF-INV-2 — X via Cash · Receipt MF-CRV-261223-160000"},
+        {"refNo": "MF-RCP-3", "amountPkr": 50.5, "createdAt": "2026-12-23T10:00:00.200Z", "description": "Payment MF-INV-3 — X via Cash · Receipt MF-CRV-261223-150000"},
+        {"refNo": "MF-VCH-261223-000001", "amountPkr": 70, "description": "Deposit · via Cash · Ref: 12"},
+        {"refNo": "MF-RCP-4", "amountPkr": 400, "createdAt": "2026-12-23T11:00:00.200Z", "description": "Payment MF-INV-4 — X via Cash · Receipt MF-CRV-261223-160000"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-150000", "amount": 150.5, "parts": [{"invoice": "MF-INV-1", "amount": 100}, {"invoice": "MF-INV-3", "amount": 50.5}]},
+        {"number": "MF-INV-7", "amount": 5000},
+        {"number": "MF-CRV-261223-160000", "amount": 700, "parts": [{"invoice": "MF-INV-2", "amount": 300}, {"invoice": "MF-INV-4", "amount": 400}]},
+        {"number": "MF-VCH-261223-000001", "amount": 70, "parts": [{"invoice": "", "amount": 70}]}
+      ]
+    },
+    {
+      "name": "one payment to a vendor over two bills; its exchange line stands for itself",
+      "entries": [
+        {"refNo": "MF-VPV-261223-180000", "payGroup": "MF-VPV-261223-180000", "voucher": "payment", "debitAccountId": "ap", "creditAccountId": "bank", "amountPkr": 7600, "createdAt": "2026-12-23T13:00:00.100Z", "description": "Payment to Makkah Rooms against MF-VCH-261201-000001 · settled · via Cash"},
+        {"refNo": "FXD-MF-VPV-261223-180000-1", "payGroup": "MF-VPV-261223-180000", "voucher": "journal", "debitAccountId": "fx_loss", "creditAccountId": "ap", "amountPkr": 100, "createdAt": "2026-12-23T13:00:00.100Z", "description": "Exchange loss on MF-VPV-261223-180000"},
+        {"refNo": "MF-VPV-261223-180000", "payGroup": "MF-VPV-261223-180000", "voucher": "payment", "debitAccountId": "ap", "creditAccountId": "bank", "amountPkr": 2400, "createdAt": "2026-12-23T13:00:00.200Z", "description": "Payment to Makkah Rooms against MF-VCH-261201-000002 · PKR 500 still outstanding · via Cash"}
+      ],
+      "rows": [
+        {"number": "MF-VPV-261223-180000", "amount": 10000},
+        {"number": "FXD-MF-VPV-261223-180000-1", "amount": 100}
+      ]
+    }
+  ],
+  "statement": {
+    "about": "The selling desks' statement of the owner's example, as the server answers it (functions/agent-statement.js, buildStatement). The rig holds the server to it, and test/agent_statement_payment_test.dart shows it on the console's screen, paper and sheet.",
+    "today": "2026-12-24",
+    "entries": [
+      {
+        "voucher": "sale",
+        "refNo": "MF-INV-261220-0001",
+        "amountPkr": 15250,
+        "date": "2026-12-20T05:00:00.000Z",
+        "dept": "umrah",
+        "debitAccountId": "ar",
+        "creditAccountId": "sales_umrah",
+        "description": "Invoice MF-INV-261220-0001 — Al Noor Travels"
+      },
+      {
+        "voucher": "sale",
+        "refNo": "MF-INV-261220-0002",
+        "amountPkr": 110880,
+        "date": "2026-12-20T05:00:00.000Z",
+        "dept": "umrah",
+        "debitAccountId": "ar",
+        "creditAccountId": "sales_umrah",
+        "description": "Invoice MF-INV-261220-0002 — Al Noor Travels"
+      },
+      {
+        "voucher": "sale",
+        "refNo": "MF-INV-261221-0001",
+        "amountPkr": 90000,
+        "date": "2026-12-21T05:00:00.000Z",
+        "dept": "ticketing",
+        "debitAccountId": "ar",
+        "creditAccountId": "sales_ticketing",
+        "description": "Invoice MF-INV-261221-0001 — Al Noor Travels"
+      },
+      {
+        "refNo": "MF-RCP-261220-0001-P15250",
+        "amountPkr": 15250,
+        "createdAt": "2026-12-23T15:15:46.100Z",
+        "description": "Payment MF-INV-261220-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821",
+        "dept": "umrah"
+      },
+      {
+        "refNo": "MF-RCP-261220-0002-P110880",
+        "amountPkr": 110880,
+        "createdAt": "2026-12-23T15:15:46.200Z",
+        "description": "Payment MF-INV-261220-0002 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821",
+        "dept": "umrah"
+      },
+      {
+        "refNo": "MF-RCP-261221-0001-P73870",
+        "amountPkr": 73870,
+        "createdAt": "2026-12-23T15:15:46.300Z",
+        "description": "Payment MF-INV-261221-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821",
+        "dept": "ticketing"
+      }
+    ],
+    "papers": [
+      {
+        "kind": "receipt",
+        "number": "MF-RCP-261220-0001-P15250",
+        "paymentMethod": "Bank Transfer",
+        "relatedNumber": "MF-INV-261220-0001"
+      },
+      {
+        "kind": "receipt",
+        "number": "MF-RCP-261220-0002-P110880",
+        "paymentMethod": "Bank Transfer",
+        "relatedNumber": "MF-INV-261220-0002"
+      },
+      {
+        "kind": "receipt",
+        "number": "MF-RCP-261221-0001-P73870",
+        "paymentMethod": "Bank Transfer",
+        "relatedNumber": "MF-INV-261221-0001"
+      }
+    ],
+    "answer": {
+      "opening": 0,
+      "invoiced": 216130,
+      "received": 200000,
+      "balance": 16130,
+      "lines": [
+        {
+          "date": "2026-12-20",
+          "type": "Invoice",
+          "ref": "MF-INV-261220-0001",
+          "service": "umrah",
+          "details": [],
+          "debit": 15250,
+          "credit": 0,
+          "balance": 15250
+        },
+        {
+          "date": "2026-12-20",
+          "type": "Invoice",
+          "ref": "MF-INV-261220-0002",
+          "service": "umrah",
+          "details": [],
+          "debit": 110880,
+          "credit": 0,
+          "balance": 126130
+        },
+        {
+          "date": "2026-12-21",
+          "type": "Invoice",
+          "ref": "MF-INV-261221-0001",
+          "service": "ticketing",
+          "details": [],
+          "debit": 90000,
+          "credit": 0,
+          "balance": 216130
+        },
+        {
+          "date": "2026-12-23",
+          "type": "Receipt",
+          "ref": "MF-CRV-261223-201546",
+          "service": "",
+          "details": [
+            "Against invoice MF-INV-261220-0001: Rs 15,250",
+            "Against invoice MF-INV-261220-0002: Rs 110,880",
+            "Against invoice MF-INV-261221-0001: Rs 73,870",
+            "Method: Bank Transfer"
+          ],
+          "debit": 0,
+          "credit": 200000,
+          "balance": 16130,
+          "parts": [
+            {
+              "invoice": "MF-INV-261220-0001",
+              "amount": 15250
+            },
+            {
+              "invoice": "MF-INV-261220-0002",
+              "amount": 110880
+            },
+            {
+              "invoice": "MF-INV-261221-0001",
+              "amount": 73870
+            }
+          ]
+        }
+      ],
+      "aging": [
+        16130,
+        0,
+        0,
+        0
+      ],
+      "services": [
+        "ticketing",
+        "umrah"
+      ],
+      "service": ""
+    },
+    "answerForTicketing": {
+      "opening": 0,
+      "invoiced": 90000,
+      "received": 73870,
+      "balance": 16130,
+      "lines": [
+        {
+          "date": "2026-12-21",
+          "type": "Invoice",
+          "ref": "MF-INV-261221-0001",
+          "service": "ticketing",
+          "details": [],
+          "debit": 90000,
+          "credit": 0,
+          "balance": 90000
+        },
+        {
+          "date": "2026-12-23",
+          "type": "Receipt",
+          "ref": "MF-CRV-261223-201546",
+          "service": "ticketing",
+          "details": [
+            "Against invoice MF-INV-261221-0001: Rs 73,870",
+            "Part of a payment of Rs 200,000",
+            "Method: Bank Transfer"
+          ],
+          "debit": 0,
+          "credit": 73870,
+          "balance": 16130,
+          "parts": [
+            {
+              "invoice": "MF-INV-261221-0001",
+              "amount": 73870
+            }
+          ],
+          "partOf": 200000
+        }
+      ],
+      "aging": [
+        16130,
+        0,
+        0,
+        0
+      ],
+      "services": [
+        "ticketing",
+        "umrah"
+      ],
+      "service": "ticketing"
+    }
+  }
+}

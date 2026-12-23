@@ -4,6 +4,9 @@
 //
 // The rule by itself (lib/data/payment_rows.dart), on the entries that the
 // console's real repository writes on the in-memory database.
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_payment.dart'
@@ -168,7 +171,7 @@ void main() {
         (number: '', amountPkr: 30400),
       ]);
       expect(paymentTagsFx(row, invoiceOf: _invoiceOf), [200, 1000, 400, 400]);
-      expect(paymentWords(row), contains('SAR 2000 at 76'));
+      expect(paymentWords(row), contains('SAR 2,000 at 76 · '));
     },
   );
 
@@ -192,24 +195,55 @@ void main() {
       method: 'Bank Transfer',
       reference: '554821',
       payer: 'Kamran',
+      inCurrency: '',
+      more: '',
     );
     expect(paymentFacts(paymentWords(ledgerRows(_receipts()).single)), said);
     expect(paymentFacts(_receipts().first.narration), said);
-    expect(
-      paymentFacts(
+    for (final (words, method, reference, inCurrency, more) in [
+      (
         'Payment $_a — Umrah via Lahore via Cash: SAR 400 received at 76, '
-        'cleared at the invoice rate 75',
+            'cleared at the invoice rate 75',
+        'Cash',
+        '',
+        '',
+        '',
       ),
-      (method: 'Cash', reference: '', payer: ''),
-    );
-    expect(
-      paymentFacts('Payment to Makkah Rooms · via Cash · Ref: 9 · rooms'),
-      (method: 'Cash', reference: '9', payer: ''),
-    );
-    expect(paymentFacts('Umrah\nAgainst invoice $_a\nMethod: Cheque'), (
-      method: 'Cheque',
-      reference: '',
-      payer: '',
+      // What somebody typed on a payment to a vendor stays.
+      (
+        'Payment to Makkah Rooms · SAR 40 at ROE 76 · via Cash · Ref: 9 · for '
+            'Ramadan',
+        'Cash',
+        '9',
+        'SAR 40 at 76',
+        'for Ramadan',
+      ),
+      ('Umrah\nAgainst invoice $_a\nMethod: Cheque', 'Cheque', '', '', ''),
+    ]) {
+      expect(paymentFacts(words), (
+        method: method,
+        reference: reference,
+        payer: '',
+        inCurrency: inCurrency,
+        more: more,
+      ));
+    }
+  });
+
+  test('a part whose invoice went to another account does not speak for all of '
+      'the payment', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    final left = FinTxn.fromMap(a.id, {
+      ...a.toMap(),
+      'offInvoice': _a,
+      'description': '${a.description} · was on $_a',
+    });
+    final row = ledgerRows([left, b, c]).single;
+    expect(paymentWords(row), isNot(contains('was on')));
+    expect(paymentTags(row, invoiceOf: _invoiceOf).last, (
+      number: '',
+      amountPkr: 15250,
     ));
   });
 
@@ -288,4 +322,43 @@ void main() {
       partyBalance(gill, all),
     );
   });
+
+  // The server gathers the same entries for the selling desks' statement
+  // (functions/payment-rows.js), and is held to the same cases.
+  final shared =
+      jsonDecode(
+            File('tool/rules/paymentrows.fixtures.json').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  for (final c in (shared['cases'] as List).cast<Map<String, dynamic>>()) {
+    test('shared case: ${c['name']}', () {
+      final rows = ledgerRows([
+        for (final (i, e) in (c['entries'] as List).indexed)
+          FinTxn.fromMap('$i', {
+            ...shared['usual'] as Map<String, dynamic>,
+            ...e as Map<String, dynamic>,
+          }),
+      ]);
+      final wanted = (c['rows'] as List).cast<Map<String, dynamic>>();
+      expect(
+        [for (final r in rows) (r.number, r.amountPkr)],
+        [for (final w in wanted) (w['number'], w['amount'])],
+      );
+      for (final (i, w) in wanted.indexed) {
+        if (w['parts'] == null) continue;
+        expect(
+          paymentTags(
+            rows[i],
+            invoiceOf: (t) =>
+                RegExp(r'MF-INV-[\d-]*\d').firstMatch(t.description)?[0] ?? '',
+          ),
+          [
+            for (final p in w['parts'] as List)
+              (number: p['invoice'], amountPkr: p['amount']),
+          ],
+          reason: '${w['number']}',
+        );
+      }
+    });
+  }
 }

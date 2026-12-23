@@ -205,24 +205,45 @@ String paymentTagsInShort(List<PaymentTag> tags, {String what = 'invoice'}) {
 }
 
 /// What the words of a payment say of how it came: `Bank Transfer`, `554821`,
-/// `Kamran`, and '' for what they do not say. [words] are those of an entry or
-/// [paymentWords].
-({String method, String reference, String payer}) paymentFacts(String words) {
-  var method = '', reference = '', payer = '';
-  for (final p in words.split(RegExp(r' · |\n'))) {
-    if (method.isEmpty && p.startsWith('Method: ')) method = p.substring(8);
-    if (method.isEmpty && p.startsWith('via ')) method = p.substring(4);
-    if (method.isEmpty && p.contains(' via ')) {
+/// `Kamran`, `SAR 2,000 at 76`, and '' for what they do not say; `more` is what
+/// somebody wrote besides. [words] are those of an entry or [paymentWords].
+({
+  String method,
+  String reference,
+  String payer,
+  String inCurrency,
+  String more,
+})
+paymentFacts(String words) {
+  var method = '', reference = '', payer = '', inCurrency = '';
+  final more = <String>[];
+  for (final (i, p) in words.split(RegExp(r' · |\n')).indexed) {
+    if (p.startsWith('Method: ')) {
+      method = p.substring(8);
+    } else if (method.isEmpty && p.startsWith('via ')) {
+      method = p.substring(4);
+    } else if (method.isEmpty && p.contains(' via ')) {
       // The server writes the riyals after it: `via Cash: SAR 400 received`.
       method = p.substring(p.lastIndexOf(' via ') + 5).split(': ').first;
+    } else if (reference.isEmpty && p.startsWith('Ref: ')) {
+      reference = p.substring(5);
+    } else if (payer.isEmpty && p.startsWith('Paid by ')) {
+      payer = p.substring(8);
+    } else if (_riyals.hasMatch(p)) {
+      inCurrency = p.replaceFirst(' at ROE ', ' at ');
+    } else if (i > 0 &&
+        !_ofOneShare.hasMatch(p) &&
+        !_ofOneBill.hasMatch(p) &&
+        !p.startsWith('Against invoice ')) {
+      more.add(p);
     }
-    if (reference.isEmpty && p.startsWith('Ref: ')) reference = p.substring(5);
-    if (payer.isEmpty && p.startsWith('Paid by ')) payer = p.substring(8);
   }
   return (
     method: method.trim(),
     reference: reference.trim(),
     payer: payer.trim(),
+    inCurrency: inCurrency.trim(),
+    more: more.join(' · ').trim(),
   );
 }
 
@@ -254,11 +275,19 @@ String paymentWords(LedgerRow row) {
 }
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${_plain(row.amountFx)} at ${row.first.fxRate}';
+    '${row.first.currency} ${money(row.amountFx)} at '
+    '${_plain(row.first.fxRate)}';
 
-/// What only one share says: its part in riyals, and the number of the whole
-/// payment, which the line carries in its own column.
-final _ofOneShare = RegExp(r'^(?:[A-Z]{3} [\d.,]+ at [\d.]+|Receipt MF-CRV-)');
+/// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
+/// `SAR 2,000` on a paper that shows no rupees.
+final _riyals = RegExp(r'^[A-Z]{3} [\d.,]+(?: at (?:ROE )?[\d.]+)?$');
+
+/// What only one share says: its part in riyals, the invoice its money was
+/// left by, and the number of the whole payment, which the line carries in its
+/// own column.
+final _ofOneShare = RegExp(
+  r'^(?:[A-Z]{3} [\d.,]+ at [\d.]+|Receipt MF-CRV-|was on MF-INV-)',
+);
 
 /// What only one bill's part says: its riyals, and what is left of that bill.
 final _ofOneBill = RegExp(

@@ -253,6 +253,22 @@ class _PaymentEntryDialog extends ConsumerWidget {
     final balance = several ? null : _balanceAfter(ledger, party, row);
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final kind = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: cc.ink100,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text(
+        party == null
+            ? first.voucher.label
+            : statementVoucherLabel(party, first),
+        style: AppType.bodySmall(
+          color: cc.ink800,
+        ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+      ),
+    );
 
     return AlertDialog(
       key: const ValueKey('payment-entry-dialog'),
@@ -263,7 +279,14 @@ class _PaymentEntryDialog extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Payment ${row.number}', style: AppType.h2Page()),
+                // A number stands in one piece, on a phone on its own line.
+                Wrap(
+                  spacing: AppSpace.xs2,
+                  children: [
+                    Text('Payment', style: AppType.h2Page()),
+                    _whole(row.number, AppType.h2Page()),
+                  ],
+                ),
                 Text(
                   [
                     if (party != null && !several) party.name,
@@ -272,24 +295,11 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   ].join('  ·  '),
                   style: AppType.bodySmall(color: cc.textSecondary),
                 ),
+                if (narrow) ...[const SizedBox(height: AppSpace.sm), kind],
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: cc.ink100,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Text(
-              party == null
-                  ? first.voucher.label
-                  : statementVoucherLabel(party, first),
-              style: AppType.bodySmall(
-                color: cc.ink800,
-              ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
-            ),
-          ),
+          if (!narrow) kind,
         ],
       ),
       content: SizedBox(
@@ -484,9 +494,13 @@ class _PaymentEntryDialog extends ConsumerWidget {
               : paymentTagsInShort(tags, what: vendor ? 'bill' : 'invoice'),
           style: style,
         ),
+        // A vendor's parts all have the number of the payment.
+        if (!vendor && t.refNo != opened.number)
+          _whole(
+            'Receipt ${t.refNo}',
+            AppType.bodySmall(color: cc.textSecondary),
+          ),
         for (final s in [
-          // A vendor's parts all have the number of the payment.
-          if (!vendor && t.refNo != opened.number) 'Receipt ${t.refNo}',
           if (account.isNotEmpty) account,
           if (numbers.isEmpty && !faded && !vendor)
             'On no invoice yet. Excess Amount puts it on one.',
@@ -572,6 +586,13 @@ class _PaymentEntryDialog extends ConsumerWidget {
     return null;
   }
 }
+
+/// A number in one piece, in smaller letters where its line is short.
+Widget _whole(String number, TextStyle style) => FittedBox(
+  fit: BoxFit.scaleDown,
+  alignment: Alignment.centerLeft,
+  child: Text(number, softWrap: false, style: style),
+);
 
 Widget _section(String label) => Padding(
   padding: const EdgeInsets.only(top: AppSpace.lg, bottom: AppSpace.sm),

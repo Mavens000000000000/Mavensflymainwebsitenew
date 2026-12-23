@@ -30,16 +30,17 @@ class StatementLine {
     this.passenger = '',
     this.service = '',
     this.payRef = '',
-    this.parts = 1,
+    this.payment = false,
     this.tags = const [],
     this.tagsFx = const [],
     this.wholePkr = 0,
     this.wholeFx = 0,
   });
 
-  /// How many entries stand behind this line: a payment is one line however
-  /// many invoices it was shared over (lib/data/payment_rows.dart).
-  final int parts;
+  /// A payment, whose paper says it in one plain sentence ([paymentNarrative])
+  /// and not in the words of its entry: one line, however many invoices it was
+  /// shared over (lib/data/payment_rows.dart).
+  final bool payment;
 
   /// The invoices a payment went on, and how much of it each took; [tagsFx]
   /// the same in the currency it came in, empty for rupees.
@@ -684,8 +685,9 @@ final _costBillHead = RegExp(
   return (_entryTitle(rawTitle, groups), sentences.join(' '));
 }
 
-/// A payment as one plain sentence: all of its money, how it came and its
-/// reference. The invoices it went on stand under it as tags.
+/// A payment as one plain sentence: all of its money, how it came, its
+/// reference and who paid; then what somebody wrote besides. The invoices it
+/// went on stand under it as tags.
 (String, String) paymentNarrative(
   StatementLine l, {
   required String currency,
@@ -696,11 +698,15 @@ final _costBillHead = RegExp(
   final part = l.partOfWords(currency);
   return (
     received ? 'Payment received' : 'Payment made',
-    '$currency ${_rs(amount)} was ${received ? 'received' : 'paid'}'
+    '$currency ${_rs(amount)}'
+        // A paper in rupees also says the riyals that came.
+        '${said.inCurrency.isEmpty || said.inCurrency.startsWith(currency) ? '' : ' (${said.inCurrency})'}'
+        ' was ${received ? 'received' : 'paid'}'
         '${said.method.isEmpty ? '' : ' by ${said.method}'}'
         '${said.reference.isEmpty ? '' : ', reference ${said.reference}'}'
         '${said.payer.isEmpty ? '' : ', paid by ${said.payer}'}.'
-        '${part.isEmpty ? '' : ' $part.'}',
+        '${part.isEmpty ? '' : ' $part.'}'
+        '${said.more.isEmpty ? '' : ' ${_asSentence(said.more)}'}',
   );
 }
 
@@ -1113,7 +1119,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           passenger: l.passenger,
           service: l.service,
           payRef: l.payRef,
-          parts: l.parts,
+          payment: l.payment,
           tags: [
             for (final t in l.tags)
               (number: t.number, amountPkr: c(t.amountPkr)),
@@ -1140,7 +1146,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             passenger: l.passenger,
             service: l.service,
             payRef: l.payRef,
-            parts: l.parts,
+            payment: l.payment,
             tags: [
               for (final (i, t) in l.tags.indexed)
                 if (i < l.tagsFx.length)
@@ -1217,7 +1223,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   // tables keep layout linear (20 Dec speed fix).
   pw.Widget entryTable(StatementLine l) {
     final amount = l.credit != 0 ? -l.credit : l.debit;
-    final (title, body) = l.parts > 1 || l.wholePkr != 0
+    final (title, body) = l.payment
         ? paymentNarrative(l, currency: cur, received: party.isReceivable)
         : statementEntryNarrative(
             l.details,

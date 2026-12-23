@@ -102,7 +102,7 @@ void main() {
         await open(t, size);
         expect(key('payment-entry-dialog'), findsOneWidget);
         final words = wordsOf(t, key('payment-entry-dialog'));
-        expect(words, startsWith('Payment $kNoorPaid | Al Noor Travels'));
+        expect(words, startsWith('Payment | $kNoorPaid | Al Noor Travels'));
         expect(
           words,
           contains(

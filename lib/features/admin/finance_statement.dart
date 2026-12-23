@@ -743,7 +743,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxRate: fx == null ? 0 : t.fxRate,
           fxDiff: fxDiff,
           fxPosting: shown[t]!.fxPosting,
-          parts: row.txns.length,
+          payment: all.isShared ||
+              tags.isNotEmpty &&
+                  party.isReceivable &&
+                  _ownWords.hasMatch(t.narration),
           tags: tags,
           tagsFx: tags.isEmpty || fx == null
               ? const []
@@ -1561,6 +1564,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   id: 'passenger',
                   label: 'Passenger / details',
                   flex: 3,
+                  // Room for a tag: an invoice's number with its amount. With
+                  // it the table still fits a laptop's whole window.
+                  minWidth: 244,
                   phoneWide: true,
                   // The search finds a payment by each of its invoices.
                   text: (l) => l.passenger.isEmpty
@@ -1638,8 +1644,14 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 AppColumn<StatementLine>(
                   id: 'payref',
                   label: 'Payment ref',
-                  width: 200,
+                  width: 168,
                   text: (l) => l.payRef,
+                  // The bank's reference goes under the number: on one line
+                  // it was cut, and it is what a payment is looked up by.
+                  cell: (ctx, l) => Text(l.payRef,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodyDense(color: cc.textPrimary)),
                 ),
                 AppColumn<StatementLine>(
                   id: 'balance',
@@ -2180,6 +2192,11 @@ String _travelText(Object? value) {
   }
   return '$value';
 }
+
+/// The words the console itself writes on money received. Their paper says the
+/// same in a sentence, with the bank's reference, which these words lost on
+/// paper; what somebody typed on a voucher is printed as it was typed.
+final _ownWords = RegExp(r'^Payment (?:MF-INV-\S+|on account) — ');
 
 /// Whether [t] is money that came in on a customer's or an agent's account,
 /// or went out on a vendor's. The other way round it is a refund.
