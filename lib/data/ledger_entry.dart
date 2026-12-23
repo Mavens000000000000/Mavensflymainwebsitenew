@@ -2156,7 +2156,8 @@ typedef EntryBalance = ({bool balances, num debit, num credit, String why});
 /// is it, credit the live lines whose debit account is it. Any other kind
 /// (and an old journal whose lines share no account, J3) balances when it is
 /// wholly live or wholly void. Lines the system took off never count: a sale
-/// whose tax was reduced to zero balances.
+/// whose tax was reduced to zero balances. A wholly void entry shows what it
+/// came to, each of its lines marked VOID.
 EntryBalance entryBalance(LedgerEntry e) {
   final counted = [
     for (final t in e.lines)
@@ -2167,13 +2168,14 @@ EntryBalance entryBalance(LedgerEntry e) {
       if (!t.voided) t,
   ];
   final gone = counted.length - live.length;
+  final shown = live.isEmpty ? counted : live;
   final clearing = e.kind == EntryKind.journalVoucher && counted.length > 1
       ? _sharedAccount(counted)
       : null;
   if (clearing != null) {
     num debit = 0;
     num credit = 0;
-    for (final t in live) {
+    for (final t in shown) {
       if (t.creditAccountId == clearing) {
         debit += t.amountPkr;
       } else if (t.debitAccountId == clearing) {
@@ -2182,7 +2184,7 @@ EntryBalance entryBalance(LedgerEntry e) {
     }
     debit = money2(debit);
     credit = money2(credit);
-    if (debit == credit) {
+    if (debit == credit || live.isEmpty) {
       return (balances: true, debit: debit, credit: credit, why: '');
     }
     return (
@@ -2194,7 +2196,7 @@ EntryBalance entryBalance(LedgerEntry e) {
           : EntryWords.outOfBalance(debit, credit),
     );
   }
-  final total = money2(live.fold<num>(0, (s, t) => s + t.amountPkr));
+  final total = money2(shown.fold<num>(0, (s, t) => s + t.amountPkr));
   if (gone == 0 || live.isEmpty) {
     return (balances: true, debit: total, credit: total, why: '');
   }
@@ -2700,7 +2702,11 @@ abstract final class EntryWords {
   // The voucher window (C-3, P10).
   static const String correctionOfRow = 'Correction of';
   static const String correctedByRow = 'Corrected by';
-  static const String totalBalances = 'Total — entry balances';
+  static const String totalBalances = 'Total of all lines — entry balances';
+
+  /// Over it the window has a total of the line that was pressed, when the
+  /// entry has several.
+  static const String totalOfThisLine = 'Total of this line';
 
   static String outOfBalanceVoid(int k, int n) =>
       'Out of balance: $k of $n ${_lines(n)} ${k == 1 ? 'is' : 'are'} void';

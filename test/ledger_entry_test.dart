@@ -842,6 +842,20 @@ void main() {
         ]),
       );
       expect(r.balances, isTrue);
+      // What it came to, not Rs 0; its lines are marked VOID.
+      expect((r.debit, r.credit), (50000, 50000));
+    });
+    test('a wholly voided sale with its tax shows what it came to', () {
+      final e = LedgerEntry(
+        kind: EntryKind.saleWithTax,
+        ref: 'MF-INV-1',
+        pressed: txn(id: 's', amountPkr: 60000, voided: true),
+        lines: [
+          txn(id: 's', amountPkr: 60000, voided: true),
+          txn(id: 't', amountPkr: 3000, voided: true),
+        ],
+      );
+      expect((entryBalance(e).balances, entryBalance(e).debit), (true, 63000));
     });
     test('a sale whose tax the system took off balances', () {
       final sale = txn(
