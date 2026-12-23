@@ -1,8 +1,12 @@
 /// The one door every Release 3 action writes through, and the one it reads
 /// an invoice through: interfaces, so the planners in ledger_entry.dart and
-/// the widget tests see a fake, while `FirestoreLedgerEntryWriter` in
-/// lib/features/admin/ledger_entry_actions.dart runs the real transaction
-/// (brief P4, design R-7, the Paid writes of L-1).
+/// the widget tests see a fake, and [FirestoreLedgerEntryWriter], which
+/// runs the real transaction (brief P4, design R-7, the Paid writes of L-1).
+/// [FirestoreEntryInvoiceReader] is the real reader and [resolveEntryDocs]
+/// the one call that reads everything an entry's plan needs outside the
+/// console's 250-document window (R-2 step two, G3). The screens' actions
+/// file (lib/features/admin/ledger_entry_actions.dart) only wires these to
+/// the buttons and the signed-in member.
 ///
 /// One write, or nothing. The real writer runs `runTransaction`, does
 /// `tx.get` of every planned line and checks it is still in the state it
@@ -22,9 +26,20 @@
 /// `booksOpen` as a whole if a stale screen gets that far.
 library;
 
-import 'ledger_entry.dart' show InvoiceClaim, ReceiptPaidChange;
-import 'models/cms_models.dart' show InvoiceDoc;
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../core/utils/format.dart' show money2;
+import 'invoice_allocation.dart'
+    show
+        OpenAllocation,
+        allocationsUnreadText,
+        amountLockText,
+        openAllocationsOf,
+        voidLockText;
+import 'ledger_entry.dart';
+import 'models/cms_models.dart' show ActivityEntry, InvoiceDoc;
 import 'models/finance_models.dart' show FinTxn;
+import 'safeguards_api.dart' show monthKey, monthName;
 
 /// What the actions write. [logAs] is the activity-log summary of the plan
 /// ([EntryGo.activity] with the opener's suffix).
@@ -165,4 +180,469 @@ Future<InvoiceLookup?> _invoicesNumbered(
   if (found.isEmpty) return null;
   if (found.length > 1) return const InvoiceLookup(doubled: true);
   return InvoiceLookup(invoice: found.single);
+}
+
+/// The real reader: `invoices/<id>` and `invoices.where('number' == N)
+/// .limit(2)`, the single-field reads `receiptInLedger` makes today (no new
+/// index). A failed read throws, and [resolveEntryInvoice] says so.
+class FirestoreEntryInvoiceReader implements EntryInvoiceReader {
+  FirestoreEntryInvoiceReader(this._db);
+
+  final FirebaseFirestore _db;
+
+  @override
+  Future<InvoiceDoc?> byId(String id) async {
+    final d = await _db.collection('invoices').doc(id).get();
+    return d.exists ? InvoiceDoc.fromMap(d.id, d.data()!) : null;
+  }
+
+  @override
+  Future<List<InvoiceDoc>> byNumber(String number) async {
+    final s = await _db
+        .collection('invoices')
+        .where('number', isEqualTo: number)
+        .limit(2)
+        .get();
+    return [for (final d in s.docs) InvoiceDoc.fromMap(d.id, d.data())];
+  }
+}
+
+/// What the direct reads of an entry found: the entry with its invoice and
+/// receipt document resolved, the other shares' documents for a combined
+/// receipt ([ShareDocs], by line id), or [failed] when any read failed, in
+/// which case nothing may be decided and the action refuses with
+/// [EntryWords.invoiceUnreadable].
+class EntryDocs {
+  const EntryDocs({
+    required this.entry,
+    this.shares = const {},
+    this.failed = false,
+  });
+
+  final LedgerEntry entry;
+  final Map<String, ShareDocs> shares;
+  final bool failed;
+}
+
+/// R-2 step two for a whole entry, before planning (C-2 step 2, G3): the
+/// claimed invoice when the loaded list did not resolve it; the entry's
+/// receipt document when the claim names one the list did not hold (the
+/// void marks it); and, for a combined receipt, every other share's receipt
+/// document and invoice. One or two small reads per press on older
+/// entries; none for an entry whose documents the list already had.
+Future<EntryDocs> resolveEntryDocs(
+  LedgerEntry e,
+  EntryInvoiceReader reader,
+) async {
+  var entry = e;
+  try {
+    final claim = e.invoiceClaim;
+    if (claim != null && !e.invoiceResolved) {
+      final look = await resolveEntryInvoice(claim, reader);
+      if (look.failed) return EntryDocs(entry: e, failed: true);
+      var doc = look.receiptDoc ?? e.receiptDoc;
+      if (doc == null && claim.receiptNumber.isNotEmpty) {
+        doc = await reader.byId(claim.receiptNumber);
+      }
+      entry = withInvoice(
+        e,
+        look.invoice,
+        receiptDoc: doc,
+        doubled: look.doubled,
+      );
+    } else if (claim != null &&
+        e.receiptDoc == null &&
+        claim.receiptNumber.isNotEmpty) {
+      final doc = await reader.byId(claim.receiptNumber);
+      if (doc != null) {
+        entry = withInvoice(
+          e,
+          e.invoice,
+          receiptDoc: doc,
+          doubled: e.invoiceDoubled,
+        );
+      }
+    }
+    final shares = <String, ShareDocs>{};
+    if (entry.kind == EntryKind.combinedReceipt) {
+      for (final t in entry.receiptLines) {
+        if (t.id == entry.pressed.id) continue;
+        final doc = await reader.byId(t.refNo);
+        final c = entryInvoiceOf([t], receiptDoc: doc);
+        if (c == null) {
+          shares[t.id] = ShareDocs(receiptDoc: doc);
+          continue;
+        }
+        final look = await resolveEntryInvoice(c, reader);
+        if (look.failed) return EntryDocs(entry: entry, failed: true);
+        shares[t.id] = ShareDocs(
+          invoice: look.invoice,
+          receiptDoc: doc ?? look.receiptDoc,
+          doubled: look.doubled,
+        );
+      }
+    }
+    return EntryDocs(entry: entry, shares: shares);
+  } catch (_) {
+    return EntryDocs(entry: e, failed: true);
+  }
+}
+
+/// The real writer: one `runTransaction` per action, every planned line
+/// re-read and held against its planned state, the receipt documents and
+/// invoices of [ReceiptPaidChange] re-read and held against the figures
+/// shown, `settings/books` re-read for the closed month, the invoices an
+/// allocation names re-read for D6 (found by number before the
+/// transaction, read again by id inside it), then every write and ONE
+/// activity document. Any difference throws a [StateError] with the words
+/// of [EntryWords.changedWhileOpen] (or Release 2's lock words), as it was
+/// thrown: the web SDK would otherwise hand back a boxed error without
+/// them.
+class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
+  FirestoreLedgerEntryWriter(this._db, {required this.byEmail, this.dept = ''});
+
+  final FirebaseFirestore _db;
+
+  /// The signed-in address, written to `voidedBy` and the activity line.
+  final String byEmail;
+  final String dept;
+
+  CollectionReference<Map<String, dynamic>> get _txns =>
+      _db.collection('finTxns');
+  CollectionReference<Map<String, dynamic>> get _invoices =>
+      _db.collection('invoices');
+  DocumentReference<Map<String, dynamic>> get _books =>
+      _db.doc('settings/books');
+
+  @override
+  Future<void> setVoided(
+    List<FinTxn> lines, {
+    required bool voided,
+    List<ReceiptPaidChange> receipts = const [],
+    required String logAs,
+  }) async {
+    if (lines.isEmpty) return;
+    final action = voided ? EntryAction.voidEntry : EntryAction.unvoidEntry;
+    final List<DocumentReference<Map<String, dynamic>>> allocated = voided
+        ? await _allocatedInvoiceRefs(lines)
+        : const [];
+    final byLine = {for (final c in receipts) c.lineId: c};
+    await _run((tx) async {
+      final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
+      final books = await tx.get(_books);
+      final allocSnaps = await _getAll(tx, allocated);
+      final invoiceSnaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      final docSnaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      for (final c in receipts) {
+        if (c.invoiceId.isNotEmpty && !invoiceSnaps.containsKey(c.invoiceId)) {
+          invoiceSnaps[c.invoiceId] = await tx.get(_invoices.doc(c.invoiceId));
+        }
+        if (c.receiptNumber.isNotEmpty &&
+            !docSnaps.containsKey(c.receiptNumber)) {
+          docSnaps[c.receiptNumber] = await tx.get(
+            _invoices.doc(c.receiptNumber),
+          );
+        }
+      }
+      final now = [for (final (i, d) in snaps.indexed) _held(d, lines[i])];
+      _refuseClosed(books, snaps, lines, action);
+      if (voided) _refuseApplied(now, allocSnaps, lock: voidLockText);
+      for (final c in receipts) {
+        final inv = invoiceSnaps[c.invoiceId];
+        if (inv != null) {
+          if (!inv.exists) {
+            throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
+          }
+          final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
+          if (money2(live.paidPkr) != money2(c.paidBefore) ||
+              live.status != c.statusBefore) {
+            throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
+          }
+        }
+        final paper = docSnaps[c.receiptNumber];
+        if (paper != null) {
+          if (!paper.exists) {
+            throw StateError(EntryWords.changedWhileOpen(c.receiptNumber));
+          }
+          final status = '${paper.data()!['status'] ?? ''}';
+          if ((status == 'cancelled') == voided) {
+            throw StateError(EntryWords.changedWhileOpen(c.receiptNumber));
+          }
+        }
+      }
+      final at = DateTime.now().toUtc().toIso8601String();
+      for (final t in lines) {
+        final c = byLine[t.id];
+        // An un-void clears who and when with nulls, not FieldValue.delete():
+        // FinTxn.fromMap reads both as "none", and a null stays visible to
+        // the books check and the in-memory store of the tests.
+        tx.update(
+          _txns.doc(t.id),
+          voided
+              ? {
+                  'voided': true,
+                  'voidedBy': byEmail,
+                  'voidedAt': at,
+                  if (c != null && c.markPkr != null)
+                    'paidLoweredPkr': c.markPkr,
+                }
+              : {
+                  'voided': false,
+                  'voidedBy': null,
+                  'voidedAt': null,
+                  if (c != null) 'paidLoweredPkr': null,
+                },
+        );
+      }
+      for (final c in receipts) {
+        if (c.receiptNumber.isNotEmpty) {
+          tx.update(_invoices.doc(c.receiptNumber), {
+            'status': c.documentStatus,
+          });
+        }
+        if (c.invoiceId.isNotEmpty &&
+            (money2(c.paidAfter) != money2(c.paidBefore) ||
+                c.statusAfter != c.statusBefore)) {
+          tx.update(_invoices.doc(c.invoiceId), {
+            'paidPkr': money2(c.paidAfter),
+            'status': c.statusAfter,
+          });
+        }
+      }
+      _logActivity(tx, logAs);
+    });
+  }
+
+  @override
+  Future<void> approve(List<FinTxn> lines, {required String logAs}) async {
+    if (lines.isEmpty) return;
+    await _run((tx) async {
+      final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
+      final books = await tx.get(_books);
+      for (final (i, d) in snaps.indexed) {
+        final now = _held(d, lines[i]);
+        if (now.voided || now.approved) {
+          throw StateError(EntryWords.changedWhileOpen(now.refNo));
+        }
+      }
+      _refuseClosed(books, snaps, lines, EntryAction.approveEntry);
+      for (final t in lines) {
+        tx.update(_txns.doc(t.id), {'approved': true});
+      }
+      _logActivity(tx, logAs);
+    });
+  }
+
+  @override
+  Future<void> setDetails({
+    required FinTxn line,
+    DateTime? date,
+    required String description,
+    required String logAs,
+  }) async {
+    await _run((tx) async {
+      final snap = await tx.get(_txns.doc(line.id));
+      final books = await tx.get(_books);
+      final now = _held(snap, line);
+      if (now.voided) throw StateError(EntryWords.changedWhileOpen(now.refNo));
+      _refuseClosed(books, [snap], [line], EntryAction.editDetails);
+      if (date != null) _refuseNewDate(books, date);
+      tx.update(_txns.doc(line.id), {
+        'description': description,
+        if (date != null) 'date': date.toUtc().toIso8601String(),
+      });
+      _logActivity(tx, logAs);
+    });
+  }
+
+  @override
+  Future<void> correct({
+    required FinTxn old,
+    required String newRef,
+    required Map<String, dynamic> copy,
+    Map<String, dynamic>? blob,
+    required String logAs,
+  }) async {
+    final allocated = await _allocatedInvoiceRefs([old]);
+    final oldRef = _txns.doc(old.id);
+    final copyRef = _txns.doc(correctionDocId(old.id));
+    await _run((tx) async {
+      final oldSnap = await tx.get(oldRef);
+      final copySnap = await tx.get(copyRef);
+      final oldBlob = await tx.get(oldRef.collection('blob').doc('main'));
+      final books = await tx.get(_books);
+      final allocSnaps = await _getAll(tx, allocated);
+      if (copySnap.exists) {
+        throw StateError(
+          EntryWords.alreadyCorrected(
+            old.refNo,
+            '${copySnap.data()!['refNo'] ?? newRef}',
+          ),
+        );
+      }
+      final now = _held(oldSnap, old);
+      if (now.voided) throw StateError(EntryWords.changedWhileOpen(now.refNo));
+      _refuseClosed(books, [oldSnap], [old], EntryAction.correct);
+      final copyDate = DateTime.tryParse('${copy['date'] ?? ''}');
+      if (copyDate != null) _refuseNewDate(books, copyDate);
+      _refuseApplied([now], allocSnaps, lock: amountLockText);
+      tx.update(oldRef, {
+        'voided': true,
+        'voidedBy': byEmail,
+        'voidedAt': DateTime.now().toUtc().toIso8601String(),
+        'voidReason': EntryWords.correctedByReason(newRef),
+        'invoiceAllocations': <Map<String, dynamic>>[],
+      });
+      tx.set(copyRef, {...copy, 'refNo': newRef});
+      final paper = oldBlob.exists ? oldBlob.data() : blob;
+      if (paper != null) {
+        tx.set(copyRef.collection('blob').doc('main'), paper);
+      }
+      _logActivity(tx, logAs);
+    });
+  }
+
+  // ── Inside the transaction ──────────────────────────────────────────
+
+  /// The invoices the allocations of [lines] name, found by number here so
+  /// the transaction can read them by id (a client transaction cannot run
+  /// a query). Receipt documents under a number are not invoices.
+  Future<List<DocumentReference<Map<String, dynamic>>>> _allocatedInvoiceRefs(
+    Iterable<FinTxn> lines,
+  ) async {
+    final numbers = {
+      for (final t in lines)
+        for (final a in t.invoiceAllocations)
+          if (a.invoiceNumber.isNotEmpty) a.invoiceNumber,
+    };
+    if (numbers.isEmpty) return const [];
+    try {
+      final found = await Future.wait([
+        for (final n in numbers) _invoices.where('number', isEqualTo: n).get(),
+      ]);
+      return [
+        for (final s in found)
+          for (final d in s.docs)
+            if (d.data()['kind'] != 'receipt') d.reference,
+      ];
+    } catch (_) {
+      throw StateError(
+        allocationsUnreadText(
+          lines.firstWhere((t) => t.invoiceAllocations.isNotEmpty),
+        ),
+      );
+    }
+  }
+
+  Future<List<DocumentSnapshot<Map<String, dynamic>>>> _getAll(
+    Transaction tx,
+    Iterable<DocumentReference<Map<String, dynamic>>> refs,
+  ) async => [for (final r in refs) await tx.get(r)];
+
+  /// The line as it stands, held against the state it was planned in
+  /// (R-7): voided, approved, amount, date, reason and the number of
+  /// allocations. Any difference refuses in words.
+  FinTxn _held(DocumentSnapshot<Map<String, dynamic>> d, FinTxn planned) {
+    if (!d.exists) throw StateError(EntryWords.changedWhileOpen(planned.refNo));
+    final now = FinTxn.fromMap(d.id, d.data()!);
+    if (now.voided != planned.voided ||
+        now.approved != planned.approved ||
+        money2(now.amountPkr) != money2(planned.amountPkr) ||
+        !now.date.isAtSameMomentAs(planned.date) ||
+        now.voidReason != planned.voidReason ||
+        now.invoiceAllocations.length != planned.invoiceAllocations.length) {
+      throw StateError(EntryWords.changedWhileOpen(planned.refNo));
+    }
+    return now;
+  }
+
+  /// D6 inside the transaction: the allocated invoices as they stand now.
+  void _refuseApplied(
+    List<FinTxn> lines,
+    List<DocumentSnapshot<Map<String, dynamic>>> allocSnaps, {
+    required String Function(FinTxn, List<OpenAllocation>) lock,
+  }) {
+    if (allocSnaps.isEmpty) return;
+    final invoices = [
+      for (final d in allocSnaps)
+        if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
+    ];
+    final open = openAllocationsOf(lines, invoices);
+    if (open.isEmpty) return;
+    final carrier = lines.firstWhere(
+      (t) => t.invoiceAllocations.isNotEmpty,
+      orElse: () => lines.first,
+    );
+    throw StateError(lock(carrier, open));
+  }
+
+  /// The closed month, as the database rule `booksOpen` compares it: the
+  /// line's stored date against `settings/books.closedUntilIso`. The
+  /// planner said it first; a stale screen gets the same words here.
+  void _refuseClosed(
+    DocumentSnapshot<Map<String, dynamic>> books,
+    List<DocumentSnapshot<Map<String, dynamic>>> snaps,
+    List<FinTxn> lines,
+    EntryAction action,
+  ) {
+    final until = '${books.data()?['closedUntilIso'] ?? ''}';
+    if (until.isEmpty) return;
+    for (final (i, d) in snaps.indexed) {
+      final stored = '${d.data()?['date'] ?? ''}';
+      if (stored.isNotEmpty && stored.compareTo(until) < 0) {
+        final month = monthName(monthKey(lines[i].date));
+        throw StateError(
+          EntryWords.closedMonth(
+            month,
+            lines[i].refNo,
+            EntryWords.verb(action),
+          ),
+        );
+      }
+    }
+  }
+
+  void _refuseNewDate(
+    DocumentSnapshot<Map<String, dynamic>> books,
+    DateTime date,
+  ) {
+    final until = '${books.data()?['closedUntilIso'] ?? ''}';
+    if (until.isEmpty) return;
+    if (date.toUtc().toIso8601String().compareTo(until) < 0) {
+      throw StateError(EntryWords.newDateClosed(monthName(monthKey(date))));
+    }
+  }
+
+  void _logActivity(Transaction tx, String summary) {
+    tx.set(
+      _db.collection('activity').doc(),
+      ActivityEntry(
+        byEmail: byEmail,
+        dept: dept,
+        action: 'finance',
+        summary: summary,
+      ).toMap(),
+    );
+  }
+
+  /// A transaction whose body may refuse in words. On the web the error
+  /// comes back boxed without its type and words, so it is thrown again
+  /// here as it was (the repository's `_inTransaction`).
+  Future<T> _run<T>(Future<T> Function(Transaction tx) body) async {
+    (Object, StackTrace)? thrown;
+    try {
+      return await _db.runTransaction((tx) async {
+        thrown = null;
+        try {
+          return await body(tx);
+        } catch (e, at) {
+          thrown = (e, at);
+          rethrow;
+        }
+      });
+    } catch (_) {
+      if (thrown case (final e, final at)) Error.throwWithStackTrace(e, at);
+      rethrow;
+    }
+  }
 }
