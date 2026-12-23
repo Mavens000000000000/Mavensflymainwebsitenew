@@ -13,6 +13,7 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/voucher_party.dart' show partyPostingProblem;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
@@ -35,7 +36,9 @@ import 'widgets/posting_ui.dart';
 /// on a receivable or payable account must name the customer, agent or
 /// vendor it is for, filed under that account: a line naming nobody
 /// moved the trial balance and the balance sheet but no statement, so
-/// the books and the party balances disagreed.
+/// the books and the party balances disagreed. A disabled party, or
+/// one whose sub-head is switched off or gone, is refused as the
+/// Journal voucher refuses it ([partyPostingProblem]).
 String? journalPartyProblem(
   List<({String? accountId, String? partyId})> lines, {
   required Map<String, FinAccount> accounts,
@@ -56,6 +59,10 @@ String? journalPartyProblem(
       return 'Line ${i + 1}: ${p.name} is not a $who. Choose the $who '
           'this line on $name is for.';
     }
+    // Disabled, or a sub-head switched off or gone: refused as the
+    // Journal voucher refuses it, in the same words.
+    final unusable = partyPostingProblem(p, [...accounts.values]);
+    if (unusable != null) return 'Line ${i + 1}: $unusable';
     // The general account is filed under the party's sub-head by the
     // server; another sub-head would put the money in the wrong one.
     final general = id == kAccountsReceivableId || id == kAccountsPayableId;
@@ -202,7 +209,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       }
       return;
     }
-    final partyProblem = _partyProblem(accounts,
+    // The whole chart, switched-off accounts too, as the screen checks:
+    // a switched-off sub-head is said as it is.
+    final partyProblem = _partyProblem(
+        ref.read(finAccountsProvider).value ?? accounts,
         ref.read(partiesProvider).value ?? const <Party>[]);
     if (partyProblem != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -589,6 +599,15 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         if (anyControl)
           check('A party on every receivable or payable line',
               partyProblem == null),
+        // Why not, in the Journal voucher's words: Post stays off.
+        if (anyControl && partyProblem != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 25, bottom: 4),
+            child: Text(partyProblem,
+                key: const ValueKey('journal-party-problem'),
+                style: AppType.bodySmall(color: cc.error)
+                    .copyWith(fontSize: 12)),
+          ),
         Divider(height: 24, color: cc.line),
         figure('Total debits', _drTotal),
         figure('Total credits', _crTotal),

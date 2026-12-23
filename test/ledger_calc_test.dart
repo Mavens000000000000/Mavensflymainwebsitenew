@@ -13,6 +13,7 @@ import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/vendor_payables.dart';
+import 'package:mavensfly/data/voucher_party.dart' show planJournalVoucher;
 import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_journal.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
@@ -85,6 +86,7 @@ const _boss = StaffMember(
 Future<void> _pump(WidgetTester t, Widget home,
     {List<FinTxn> txns = const [],
     List<Party> parties = const [hijaz, zamzam, bilal],
+    List<FinAccount>? accounts,
     List<Object> extra = const [],
     Size size = const Size(1400, 1100)}) async {
   t.view.physicalSize = size;
@@ -95,7 +97,8 @@ Future<void> _pump(WidgetTester t, Widget home,
       staffSelfProvider.overrideWith((ref) => Stream.value(_boss)),
       finPermsProvider.overrideWithValue(
           const FinanceUser(email: 'ceo.desk@example.test', admin: true)),
-      finAccountsProvider.overrideWith((ref) => Stream.value(chart)),
+      finAccountsProvider
+          .overrideWith((ref) => Stream.value(accounts ?? chart)),
       finTxnsProvider.overrideWith((ref) => Stream.value(txns)),
       partiesProvider.overrideWith((ref) => Stream.value(parties)),
       profitReportsVisibleProvider.overrideWithValue(true),
@@ -335,6 +338,101 @@ void main() {
       expect(problem('ar', 'AG1'), isNull, reason: 'filed by the server');
       expect(problem('ap_vendors', 'V1'), isNull);
       expect(problem('sales_umrah', null), isNull);
+    });
+
+    test('a disabled party, or one whose sub-head is switched off or gone, '
+        'is refused as the Journal voucher refuses it, in its words', () {
+      const off = Party(
+          id: 'AG9', name: 'Faisal Tours', type: 'agent', enabled: false);
+      const khiAgent = Party(
+          id: 'AG8',
+          name: 'Karachi Umrah Desk',
+          type: 'agent',
+          accountId: 'ar_khi');
+      const khi = FinAccount(
+          id: 'ar_khi',
+          name: 'Receivable - Karachi Agents',
+          type: AccountType.asset,
+          group: 'Receivables',
+          parentId: 'ar');
+      final khiOff = [
+        ...chart,
+        FinAccount.fromMap('ar_khi', {...khi.toMap(), 'enabled': false}),
+      ];
+      String? journal(String account, String party, List<FinAccount> c) =>
+          journalPartyProblem([(accountId: account, partyId: party)],
+              accounts: {for (final a in c) a.id: a},
+              parties: {for (final p in [off, khiAgent]) p.id: p});
+      String? voucher(String account, String party, List<FinAccount> c) =>
+          planJournalVoucher(
+                  debitId: account,
+                  creditId: 'cash',
+                  partyId: party,
+                  parties: const [off, khiAgent],
+                  accounts: c)
+              .refusal;
+      expect(journal('ar', 'AG9', chart),
+          'Line 1: Faisal Tours is disabled. Choose another, or enable them '
+          'again from the Disabled list in Travel Agents.');
+      expect(journal('ar', 'AG9', chart),
+          'Line 1: ${voucher('ar', 'AG9', chart)}');
+      expect(journal('ar', 'AG8', khiOff),
+          'Line 1: Karachi Umrah Desk is filed under Receivable - Karachi '
+          'Agents, which is switched off in Chart of Accounts. Switch it on, '
+          'or file Karachi Umrah Desk under another sub-head, then post '
+          'again.');
+      for (final account in ['ar', 'ar_khi']) {
+        expect(journal(account, 'AG8', khiOff),
+            'Line 1: ${voucher(account, 'AG8', khiOff)}',
+            reason: account);
+      }
+      // The sub-head deleted from the chart.
+      expect(journal('ar', 'AG8', chart),
+          contains('no longer in Chart of Accounts'));
+      expect(journal('ar', 'AG8', chart),
+          'Line 1: ${voucher('ar', 'AG8', chart)}');
+      // Switched on: posted, by both.
+      expect(journal('ar', 'AG8', [...chart, khi]), isNull);
+      expect(voucher('ar', 'AG8', [...chart, khi]), isNull);
+    });
+
+    testWidgets('a party whose sub-head is switched off: Post stays off and '
+        'the reason is said', (t) async {
+      final off = [
+        for (final a in chart)
+          a.id == 'ar_agents'
+              ? FinAccount.fromMap(a.id, {...a.toMap(), 'enabled': false})
+              : a,
+      ];
+      await _pump(t, const JournalEntryScreen(),
+          accounts: off, size: const Size(1500, 1300));
+      await t.enterText(
+          find.widgetWithText(TextField, 'Narration / description'),
+          'Visa refund adjusted');
+      await _pickAccount(t, 'journal-account-0', 'sales visas', 'sales_visas');
+      await _pickAccount(
+          t, 'journal-account-1', 'accounts receivable', 'ar');
+      await t.enterText(find.widgetWithText(TextField, 'e.g. 45,000').at(0), '15000');
+      await t.enterText(find.widgetWithText(TextField, 'e.g. 45,000').at(1), '15000');
+      await t.pumpAndSettle();
+      await t.enterText(
+          find.descendant(
+              of: find.byKey(const ValueKey('journal-party-1')),
+              matching: find.byType(TextField)),
+          'zamzam');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Zamzam Travels').last);
+      await t.pumpAndSettle();
+      FilledButton post() => t.widget<FilledButton>(find.ancestor(
+          of: find.text('Post journal'),
+          matching: find.byWidgetPredicate((w) => w is FilledButton)));
+      expect(post().onPressed, isNull);
+      expect(
+          t.widget<Text>(find.byKey(const ValueKey('journal-party-problem')))
+              .data,
+          'Line 2: Zamzam Travels is filed under Receivable - Travel Agents, '
+          'which is switched off in Chart of Accounts. Switch it on, or file '
+          'Zamzam Travels under another sub-head, then post again.');
     });
 
     testWidgets('the journal asks for the party and will not post without it',

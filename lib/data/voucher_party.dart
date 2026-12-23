@@ -88,51 +88,19 @@ String journalChooseParty(String accountId) => isPayableControl(accountId)
 String _whoOf(String accountId) =>
     isPayableControl(accountId) ? 'vendor' : 'travel agent or customer';
 
-/// The name the set-off account is suggested under when the chart has
-/// none yet.
-const kSetOffSuggestedName = 'Set-off Clearing';
-
-/// An account two vouchers can pass a set-off through: switched on, not
-/// an agent's, customer's or vendor's account, not cash or bank, and
-/// named for it ("set-off", "set off", "setoff" or "clearing"). Journal
-/// Clearing is left out: it belongs to Journal Entry, and the voucher's
-/// lists never offer it.
-FinAccount? setOffAccountOf(List<FinAccount> accounts) {
-  for (final a in accounts) {
-    final n = a.name.toLowerCase();
-    if (a.enabled &&
-        !a.isCash &&
-        !isPartyAccount(a.id) &&
-        a.name != 'Journal Clearing' &&
-        (n.contains('set-off') ||
-            n.contains('set off') ||
-            n.contains('setoff') ||
-            n.contains('clearing'))) {
-      return a;
-    }
-  }
-  return null;
-}
-
 /// The refusal when both accounts belong to parties, with the route
-/// that does work: two vouchers through one set-off account, each
-/// naming one party.
-///
-/// Journal Entry (admin_journal.dart) cannot yet name a party on a line.
-/// When it can, this may point to Journal Entry instead.
+/// that does work: Journal Entry (admin_journal.dart), which names a
+/// party on every receivable or payable line, so the set-off is one
+/// entry.
 String journalBothPartiesRefusal(
     String debitId, String creditId, List<FinAccount> accounts) {
   final d = accountNameOf(debitId, accounts);
   final c = accountNameOf(creditId, accounts);
-  final s = setOffAccountOf(accounts);
-  final via = s?.name ?? kSetOffSuggestedName;
   return 'Both accounts belong to travel agents, customers or vendors, and '
-      'one voucher can name only one of them. Post it as two vouchers '
-      'through $via${s == null ? ' (make it once in Chart of Accounts › '
-          'New Account, type Asset, not a sub-head)' : ''}: first Debit $d '
-      'and Credit $via, naming the ${_whoOf(debitId)}; then Debit $via and '
-      'Credit $c, naming the ${_whoOf(creditId)}. Once both are posted, '
-      '$via is back to zero.';
+      'one voucher can name only one of them. Post it in Journal Entry '
+      'instead, as one entry with a party on each line: Debit $d, naming '
+      'the ${_whoOf(debitId)}, and Credit $c, naming the '
+      '${_whoOf(creditId)}.';
 }
 
 /// What a party's kind is called on screen.
@@ -167,6 +135,14 @@ String? subHeadProblem(Party p, List<FinAccount> accounts) {
   }
   return null;
 }
+
+/// Why nothing may be posted to [p] now, or null: [p] is disabled, or
+/// its own sub-head is switched off or no longer in the chart. The
+/// Journal voucher and Journal Entry ask this alike, in these words.
+String? partyPostingProblem(Party p, List<FinAccount> accounts) => !p.enabled
+    ? '${p.name} is disabled. Choose another, or enable them again from '
+        'the Disabled list in ${partyListName(p)}.'
+    : subHeadProblem(p, accounts);
 
 /// The words beside a party in the picker when its sub-head cannot be
 /// posted to, or null.
@@ -264,12 +240,10 @@ JournalPlan planJournalVoucher({
   if (partyId == null || party == null) {
     return JournalPlan.refused(journalChooseParty(account));
   }
-  // Disabled while the voucher was open: say so, not "not filed".
-  if (!party.enabled) {
-    return JournalPlan.refused('${party.name} is disabled. Choose another, '
-        'or enable them again from the Disabled list in '
-        '${partyListName(party)}.');
-  }
+  // Disabled while the voucher was open: say so, not "not filed". The
+  // same check as Journal Entry's lines (journalPartyProblem).
+  final problem = partyPostingProblem(party, accounts);
+  if (problem != null) return JournalPlan.refused(problem);
   if (!partiesForAccount(account, parties).any((p) => p.id == partyId)) {
     return JournalPlan.refused('${party.name} is not filed under '
         '${accountNameOf(account, accounts)}. Choose again.');
@@ -277,8 +251,6 @@ JournalPlan planJournalVoucher({
   // The party's own sub-head. On a sub-head the filter above makes it
   // the chosen account; on the control account it is the party's.
   final to = subHeadIdOf(party);
-  final problem = subHeadProblem(party, accounts);
-  if (problem != null) return JournalPlan.refused(problem);
   return JournalPlan.post(
     debit: side == JournalPartySide.debit ? to : debitId,
     credit: side == JournalPartySide.credit ? to : creditId,

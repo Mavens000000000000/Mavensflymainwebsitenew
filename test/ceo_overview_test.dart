@@ -7,7 +7,10 @@ import 'package:mavensfly/features/admin/uncosted_report.dart';
 
 void main() {
   test('the CEO figures come from the invoices and the ledger', () {
-    final now = DateTime(2026, 12, 12, 15);
+    // 15:00 on 12 Dec in Lahore, whatever the machine's clock: invoices
+    // are saved at an instant, read on the Pakistan clock as now is.
+    final at = DateTime.utc(2026, 12, 12, 10).toLocal();
+    final now = pakistanWallClock(at);
     InvoiceDoc inv(String n, String dept, int total, int paid, DateTime at,
             {String status = 'unpaid'}) =>
         InvoiceDoc(
@@ -24,10 +27,11 @@ void main() {
     final f = CeoFigures(
       now: now,
       invoices: [
-        inv('I1', 'umrah', 100000, 40000, now),
-        inv('I2', 'hotels', 50000, 50000, DateTime(2026, 12, 3), status: 'paid'),
+        inv('I1', 'umrah', 100000, 40000, at),
+        inv('I2', 'hotels', 50000, 50000,
+            DateTime.utc(2026, 12, 3, 5).toLocal(), status: 'paid'),
         inv('I3', 'umrah', 70000, 0, DateTime(2026, 11, 20)),
-        inv('I4', 'umrah', 999999, 0, now, status: 'cancelled'),
+        inv('I4', 'umrah', 999999, 0, at, status: 'cancelled'),
       ],
       txns: [
         txn(VoucherType.receipt, 40000, 'bank', 'ar'),
@@ -56,6 +60,43 @@ void main() {
     // I1's cost bill names no line ("Line n"), so its line still counts.
     expect(f.uncostedSales, 3);
     expect(f.weakDeals, isEmpty);
+  });
+
+  // Run with TZ=UTC as well as plainly: the month was read on the
+  // machine's clock, so at 01:30 on 1 Dec in Lahore a UTC browser put
+  // the CEO tile in November while Bank & Cash was in December.
+  test('near a month end the CEO tile reads the Pakistan month, as Bank & '
+      'Cash and Sales performance do', () {
+    // 1 Dec 2026, 01:30 in Lahore: still 30 Nov 20:30 on a UTC clock.
+    final now = pakistanWallClock(DateTime.utc(2026, 11, 30, 20, 30));
+    expect((now.month, now.day), (12, 1));
+    InvoiceDoc inv(String n, DateTime at) => InvoiceDoc(
+        id: n, number: n, customerName: 'C', phone: '', dept: 'umrah',
+        items: const [InvoiceItem(title: 'x', unitPkr: 80000)],
+        createdAt: at.toLocal());
+    final f = CeoFigures(
+      now: now,
+      invoices: [
+        // Saved at 01:10 on 1 Dec in Lahore.
+        inv('DEC', DateTime.utc(2026, 11, 30, 20, 10)),
+        // Saved at 23:50 on 30 Nov in Lahore: last month.
+        inv('NOV', DateTime.utc(2026, 11, 30, 18, 50)),
+      ],
+      // A voucher date is already a Pakistan wall-clock date.
+      txns: [
+        FinTxn(
+            id: 'R1', voucher: VoucherType.receipt,
+            date: DateTime(2026, 12, 1, 1, 20), amountPkr: 80000,
+            debitAccountId: 'cash', creditAccountId: 'ar'),
+      ],
+      accounts: const [
+        FinAccount(id: 'cash', name: 'Cash', type: AccountType.asset, isCash: true),
+      ],
+    );
+    expect(f.salesMonthPkr, 80000);
+    expect(f.salesTodayPkr, 80000);
+    expect(f.collectedMonthPkr, 80000);
+    expect(f.byDept, {'umrah': 80000});
   });
 
   test('the CEO tile counts the same invoices as Service Costing\'s tab',

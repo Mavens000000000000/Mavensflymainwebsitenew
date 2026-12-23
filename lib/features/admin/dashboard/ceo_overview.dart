@@ -41,6 +41,9 @@ String saleAgentLine(InvoiceDoc invoice, Map<String, StaffMember> people) {
 class CeoFigures {
   /// [linked]: the invoice lines costed by a vendor bill linked on the
   /// booking ([linkedInvoiceLinesProvider]), as Service Costing reads.
+  /// [now] is on the Pakistan wall clock ([pakistanNow]), as voucher
+  /// dates are; an invoice's createdAt is read on it too, as Sales
+  /// performance reads it, so "this month" is one month on any machine.
   CeoFigures({
     required List<InvoiceDoc> invoices,
     required List<FinTxn> txns,
@@ -62,9 +65,10 @@ class CeoFigures {
       if (i.kind != 'invoice' || i.status == 'cancelled') continue;
       receivablePkr += i.balancePkr > 0 ? i.balancePkr : 0;
       if (i.balancePkr > 0) unpaidInvoices++;
-      if (!thisMonth(i.createdAt)) continue;
+      final at = i.createdAt == null ? null : pakistanWallClock(i.createdAt!);
+      if (!thisMonth(at)) continue;
       salesMonthPkr += i.totalPkr;
-      if (today(i.createdAt)) salesTodayPkr += i.totalPkr;
+      if (today(at)) salesTodayPkr += i.totalPkr;
       final dept = i.dept.isEmpty ? 'other' : i.dept;
       byDept[dept] = (byDept[dept] ?? 0) + i.totalPkr;
       costMonthPkr += costs[i.number] ?? 0;
@@ -131,7 +135,7 @@ class CeoOverview extends ConsumerWidget {
         invoices: invoices,
         txns: txns,
         accounts: accounts,
-        now: DateTime.now(),
+        now: pakistanNow(),
         linked: ref.watch(linkedInvoiceLinesProvider));
     // Whom each sale counts for, by the sale agent rule (owner, 19 Dec
     // 2026), not whoever typed it.

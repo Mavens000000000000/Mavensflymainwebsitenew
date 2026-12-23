@@ -12,6 +12,8 @@ import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/repositories.dart' show paymentSettingsProvider;
+import 'package:mavensfly/data/safeguards_api.dart' show Books;
+import 'package:mavensfly/data/sale_agent.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/invoice_service_form.dart';
@@ -61,6 +63,9 @@ Future<void> _openNew(WidgetTester t,
     docSettingsProvider.overrideWith((ref) => Stream.value(null)),
     paymentSettingsProvider.overrideWith((ref) => Stream.value(null)),
     fxApiProvider.overrideWithValue(fx),
+    // An open month, no approval needed: a Save that passed every check
+    // on the form reaches the read-back.
+    invoiceBooksProvider.overrideWithValue(() async => const Books()),
   ]);
   addTearDown(container.dispose);
   container.listen(staffSelfProvider, (_, _) {});
@@ -91,6 +96,27 @@ Future<void> _chooseSar(WidgetTester t) async {
   await t.pumpAndSettle();
   await t.tap(find.text('SAR').last);
   await t.pumpAndSettle();
+}
+
+/// Invoices now name the sale agent (owner, 19 Dec): a login that may
+/// choose must answer before Save. These tests are about money, so they
+/// answer "No sale agent (office sale)" when nothing is chosen yet.
+Future<void> _officeSaleIfAsked(WidgetTester t) async {
+  final box = find.byKey(const ValueKey('invoice-sale-agent'));
+  if (box.evaluate().isEmpty) return;
+  final field = find.descendant(
+      of: box, matching: find.byType(DropdownButtonFormField<String>));
+  if (field.evaluate().isEmpty) return;
+  if (t.state<FormFieldState<String>>(field).value != null) return;
+  await t.ensureVisible(box);
+  await t.tap(box, warnIfMissed: false);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+  await t.tap(find.text(kOfficeSaleLabel).last);
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
 }
 
 String _note(WidgetTester t) =>
@@ -257,9 +283,15 @@ void main() {
     expect(
         t.widget<Text>(find.byKey(const ValueKey('invoice-fx-received'))).data,
         'Received so far PKR 52,500  ·  balance about PKR 22,500');
+    await _officeSaleIfAsked(t);
     await t.tap(find.text('Save invoice'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    // Save got past every check, the sale agent's included, to the
+    // read-back: the absent refusals below were checked, not skipped.
+    expect(find.textContaining('Choose the sale agent'), findsNothing);
+    expect(find.text('Save this invoice?'), findsOneWidget);
     expect(find.textContaining('Clear those boxes'), findsNothing);
     expect(find.textContaining('is more than the invoice total'), findsNothing);
   });

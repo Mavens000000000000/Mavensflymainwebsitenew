@@ -13,6 +13,8 @@ import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/vendor_payables.dart';
 import 'package:mavensfly/data/voucher_party.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
+import 'package:mavensfly/features/admin/admin_journal.dart'
+    show journalPartyProblem;
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/general_ledger.dart';
@@ -884,87 +886,35 @@ void main() {
   });
 
   group('F3 two party accounts: the refusal names the route', () {
-    const setOff = FinAccount(
-        id: 'Xs1',
-        name: 'Set-off Clearing',
-        type: AccountType.asset,
-        group: 'Journal');
-    final withSetOff = [..._accounts, setOff];
-
-    test('with no set-off account yet: how to make one, then both vouchers',
-        () {
-      // Journal Clearing is in the chart but never named: it belongs to
-      // Journal Entry and the voucher's lists do not offer it.
-      expect(setOffAccountOf(_accounts), isNull);
+    test('it points to Journal Entry: one entry, a party on each line', () {
       expect(
           journalBothPartiesRefusal('ap_vendors', 'ar_agents', _accounts),
           'Both accounts belong to travel agents, customers or vendors, and '
-          'one voucher can name only one of them. Post it as two vouchers '
-          'through Set-off Clearing (make it once in Chart of Accounts › '
-          'New Account, type Asset, not a sub-head): first Debit Payable - '
-          'Vendors and Credit Set-off Clearing, naming the vendor; then Debit '
-          'Set-off Clearing and Credit Receivable - Travel Agents, naming the '
-          'travel agent or customer. Once both are posted, Set-off Clearing '
-          'is back to zero.');
-    });
-
-    test('with one: it is named, and only a usable one', () {
-      expect(setOffAccountOf(withSetOff)?.id, 'Xs1');
+          'one voucher can name only one of them. Post it in Journal Entry '
+          'instead, as one entry with a party on each line: Debit Payable - '
+          'Vendors, naming the vendor, and Credit Receivable - Travel Agents, '
+          'naming the travel agent or customer.');
       expect(
-          journalBothPartiesRefusal('ar_agents', 'ar_customers', withSetOff),
+          journalBothPartiesRefusal('ar_agents', 'ar_customers', _accounts),
           allOf(
-              contains('through Set-off Clearing: first Debit Receivable - '
-                  'Travel Agents and Credit Set-off Clearing'),
-              isNot(contains('make it once'))));
-      final off = [
-        ..._accounts,
-        FinAccount.fromMap('Xs1', {...setOff.toMap(), 'enabled': false}),
-        FinAccount.fromMap('Xs2', {...setOff.toMap(), 'isCash': true}),
-      ];
-      expect(setOffAccountOf(off), isNull);
+              contains('Debit Receivable - Travel Agents, naming the travel '
+                  'agent or customer, and Credit Receivable - Customers'),
+              isNot(contains('two vouchers')),
+              isNot(contains('Set-off'))));
     });
 
-    test('the route posts: each voucher names one party, the set-off '
-        'account comes back to zero', () {
-      final v1 = _plan('ap_vendors', 'Xs1', 'veV', accounts: withSetOff);
-      final v2 = _plan('Xs1', 'ar_agents', 'agA', accounts: withSetOff);
-      expect((v1.refusal, v1.debit, v1.credit, v1.partyId),
-          (null, 'ap_vendors', 'Xs1', 'veV'));
-      expect((v2.refusal, v2.debit, v2.credit, v2.partyId),
-          (null, 'Xs1', 'ar_agents', 'agA'));
-      final bill = FinTxn(
-          id: 'b1',
-          voucher: VoucherType.bill,
-          date: DateTime(2026, 12, 1),
-          debitAccountId: 'cos_umrah',
-          creditAccountId: 'ap_vendors',
-          amountPkr: 9000,
-          partyId: 'veV');
-      final sale = FinTxn(
-          id: 's1',
-          voucher: VoucherType.sale,
-          date: DateTime(2026, 12, 1),
-          debitAccountId: 'ar_agents',
-          creditAccountId: 'sales_umrah',
-          amountPkr: 20000,
-          partyId: 'agA');
-      final txns = [
-        bill,
-        sale,
-        _posted(v1, 'MF-VCH-SO1', 9000),
-        _posted(v2, 'MF-VCH-SO2', 9000),
-      ];
-      expect(partyBalance(_vendorV, txns), 0);
-      expect(partyBalance(_agentA, txns), 11000);
-      expect(accountLedgerBalance(setOff, txns), 0);
-    });
-
-    testWidgets('the set-off account is offered on both sides of the voucher',
-        (t) async {
-      await _open(t, VoucherType.journal, accounts: withSetOff);
-      expect(_accountsOf(t, 'voucher-debit-account'), contains('Xs1'));
-      expect(_accountsOf(t, 'voucher-credit-account'), contains('Xs1'));
-      expect(_accountsOf(t, 'voucher-debit-account'), isNot(contains('Jc1')));
+    test('Journal Entry takes that set-off as one entry', () {
+      // Dr the vendor, Cr the agent: a party named on each line.
+      expect(
+          journalPartyProblem([
+            (accountId: 'ap_vendors', partyId: 'veV'),
+            (accountId: 'ar_agents', partyId: 'agA'),
+          ], accounts: {
+            for (final a in _accounts) a.id: a
+          }, parties: {
+            for (final p in _parties) p.id: p
+          }),
+          isNull);
     });
   });
 
