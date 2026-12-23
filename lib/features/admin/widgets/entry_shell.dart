@@ -47,6 +47,7 @@ class EntryDialogShell extends StatelessWidget {
     this.subtitle = '',
     this.info,
     this.error = '',
+    this.errorAction,
     this.maxWidth = 620,
     this.canClose = true,
   });
@@ -61,6 +62,9 @@ class EntryDialogShell extends StatelessWidget {
   /// What the footer shows when there is no [error]: a running total.
   final Widget? info;
   final String error;
+
+  /// The way out of [error], under its words.
+  final Widget? errorAction;
   final List<Widget> actions;
   final double maxWidth;
   final bool canClose;
@@ -73,7 +77,7 @@ class EntryDialogShell extends StatelessWidget {
     final room = (MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom) /
         3;
-    final message = error.isNotEmpty
+    final said = error.isNotEmpty
         ? Row(children: [
             Icon(Icons.error_outline, size: 17, color: cc.error),
             const SizedBox(width: 8),
@@ -89,6 +93,17 @@ class EntryDialogShell extends StatelessWidget {
             ),
           ])
         : (info ?? const SizedBox.shrink());
+    final message = error.isEmpty || errorAction == null
+        ? said
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              said,
+              Padding(
+                  padding: const EdgeInsets.only(left: 25, top: 8),
+                  child: errorAction),
+            ]);
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       spacing: 8,

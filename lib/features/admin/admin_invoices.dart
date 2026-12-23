@@ -1888,7 +1888,13 @@ class _InvoiceDetailDialogState
                         );
                       });
                       final receipt = posted;
-                      if (payment == null || receipt == null) return;
+                      if (payment == null) return;
+                      if (receipt == null) {
+                        // Posted by the window for a whole payment, which
+                        // said so. The figures here are from before it.
+                        if (context.mounted) Navigator.pop(context);
+                        return;
+                      }
                       if (payment.attachments.isNotEmpty && context.mounted) {
                         final said = await attachReceiptFiles(
                             context,

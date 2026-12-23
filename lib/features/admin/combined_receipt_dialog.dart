@@ -25,6 +25,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart' show fxAmountText, fxRateText;
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
@@ -32,16 +33,24 @@ import '../../data/safeguards_api.dart' show monthKey, monthName;
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'excess_allocation_dialog.dart' show booksFetchProvider;
+import 'receive_payment_dialog.dart' show InvoicePayment;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart' show confirmDialog, deniedWords, failureText, rs;
 import 'widgets/entry_shell.dart';
 import 'widgets/fx_convert.dart';
 
-Future<void> showCombinedReceipt(BuildContext context, {InvoiceDoc? startWith}) =>
-    showDialog<void>(
+/// Opens the window, on [startWith]'s account with that invoice ticked and
+/// [typed] filled in when they are given. Answers the receipts it posted: none
+/// when it was closed without posting, and those of a payment that was left
+/// half posted.
+Future<List<InvoiceDoc>> showCombinedReceipt(BuildContext context,
+        {InvoiceDoc? startWith, InvoicePayment? typed}) async =>
+    await showDialog<List<InvoiceDoc>>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => CombinedReceiptDialog(startWith: startWith));
+        builder: (_) =>
+            CombinedReceiptDialog(startWith: startWith, typed: typed)) ??
+    const [];
 
 /// The account an invoice belongs to: the saved agent account when it
 /// has one, else the customer's name and phone.
@@ -392,10 +401,13 @@ Party partyOfInvoice(InvoiceDoc d) => Party(
     email: d.email);
 
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
-  const CombinedReceiptDialog({super.key, this.startWith});
+  const CombinedReceiptDialog({super.key, this.startWith, this.typed});
 
   /// Opens on this invoice's account with the invoice ticked.
   final InvoiceDoc? startWith;
+
+  /// What was typed in the form of that invoice, to be posted here.
+  final InvoicePayment? typed;
 
   @override
   ConsumerState<CombinedReceiptDialog> createState() => _State();
@@ -476,8 +488,27 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       _picked.add(s.id);
       _read = _Read.reading;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _ask();
+        if (!mounted) return;
+        _spread(_ticked);
+        _ask();
       });
+    }
+    final t = widget.typed;
+    if (t == null) return;
+    _amount.text = money(t.amountPkr);
+    _reference.text = t.reference;
+    _payer.text = t.payerName;
+    _remarks.text = t.remarks;
+    _method = t.method;
+    _accountId = t.accountId;
+    _accountPicked = true;
+    _paidAt = t.paidAt;
+    if (t.currency != 'PKR') {
+      _fx = (
+        currency: t.currency,
+        amount: fxAmountText(t.amountFx),
+        rate: fxRateText(t.fxRate),
+      );
     }
   }
 
@@ -763,7 +794,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           );
       final waits = !ref.read(adminRepoProvider).canApprovePostings;
       if (!mounted) return;
-      Navigator.pop(context, true);
+      Navigator.pop(context, receipts);
       final paper = combinedReceiptDoc(_numberOf(receipts, p), receipts);
       messenger.showSnackBar(SnackBar(
         duration: const Duration(seconds: 10),
@@ -998,7 +1029,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
         confirmLabel: 'Close window',
         maxWidth: 420);
     // Part of it is posted: whoever opened the window is told so.
-    if (sure && mounted) Navigator.pop(context, true);
+    if (sure && mounted) Navigator.pop(context, _posted);
   }
 
   @override
@@ -1504,6 +1535,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                         child: FxConvert(
                           what: 'Payment',
                           pkr: _amount,
+                          initial: _fx,
                           onChanged: (p) => setState(() {
                             _fx = p;
                             _error = '';
