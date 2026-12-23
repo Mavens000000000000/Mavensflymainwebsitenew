@@ -1070,7 +1070,10 @@ console.log('\n10. what changes under a press, and a run that stops');
     const all = w.docs('invoices').length;
     if (booksOff(w) || !same(money(w), wanted) || all !== whole.postings.length) bad.push([n, raised, all, r.error, booksOff(w)]);
   }
-  check(`the server dies after any of its ${steps} steps, and the same file finishes the work: every row once, at the same price`, steps === 11 && !bad.length && whole.postings.length === 3, [steps, bad]);
+  // Eleven for the rows and the invoices. The last three bring the stays of
+  // each invoice onto the board (server/hotel-checkins.js): the money is done
+  // by then, and a stay that is missing runInvoiceBookingSweep brings.
+  check(`the server dies after any of its ${steps} steps, and the same file finishes the work: every row once, at the same price`, steps === 14 && !bad.length && whole.postings.length === 3, [steps, bad]);
   w.close();
 }
 

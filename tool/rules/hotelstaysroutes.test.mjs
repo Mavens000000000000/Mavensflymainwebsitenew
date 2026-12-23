@@ -598,6 +598,42 @@ test('a posting reversed: the stays are cancelled; posted again: a stay on its o
   assert.equal(w.all('confirmedBookings').reduce((n, b) => n + standing(b).length, 0), 2, 'each stay once');
 });
 
+test('the CEO’s Full detail import: the stays of every invoice it raises are on the board with the answer', async (t) => {
+  const { w, call, booking, stays, stay, history } = await open(t);
+  const heads = [...HEAD, 'Agent account', 'Selling rate', 'Selling currency', 'Selling basis',
+    'Vendor account', 'Cost rate', 'Cost currency', 'Cost basis'];
+  const sold = (agent) => [agent, '50000', 'PKR', 'Total for the stay', 'Sample Supplier', '40000', 'PKR', 'Total for the stay'];
+  const tabs = (third) => [{ name: 'Hotel', table: [heads, [...TWO[0], ...sold('Sample Travels')], [...TWO[1], ...sold('Second Travels')], ...third] },
+    { name: 'Visa', table: [['Passenger name', 'Passport number', 'Visa type', 'Agent account', 'Selling rate', 'Selling currency'],
+      ['Omar Sample', 'ZZ0000003', 'Umrah', 'Sample Travels', '45000', 'PKR']] }];
+  const send = async (mode, body) => {
+    const r = await call('ceo', '/admin/posting/full-import', { mode, source: 'full.xlsx', size: 1000, ...body });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body;
+  };
+  const seen = await send('check', { tabs: tabs([]) });
+  assert.equal(w.all('confirmedBookings').length, 0, 'a check books nothing');
+  const { postings } = await send('post', { tabs: tabs([]), digest: seen.digest });
+  assert.deepEqual(postings.map((p) => [p.service, p.agent]).sort(),
+    [['hotel', 'Sample Travels'], ['hotel', 'Second Travels'], ['visa', 'Sample Travels']]);
+  const on = (service, agent) => postings.find((p) => p.service === service && p.agent === agent).invoice.replace('MF-INV', 'MF-BKG');
+  const [one, two] = [on('hotel', 'Sample Travels'), on('hotel', 'Second Travels')];
+  assert.deepEqual([one, two].map((b) => stays(b).map((c) => [c.id, told(c).hotel, told(c).guests, told(c).in, told(c).out, c.supplierName])), [
+    [['inv1', 'Sample Towers', 'Adeel Sample', '2027-01-10', '2027-01-15', 'Sample Supplier']],
+    [['inv1', 'Sample Garden', 'Sana Sample', '2027-01-15', '2027-01-18', 'Sample Supplier']]]);
+  assert.deepEqual([one, two].map((b) => [booking(b).customerName, booking(b).agentId]),
+    [['Sample Travels', 'AG1'], ['Second Travels', 'AG2']]);
+  assert.deepEqual([one, two].map((b) => history(b).length), [1, 1]);
+  assert.ok(!JSON.stringify([booking(one), history(one)]).includes('40000'), 'no cost on the booking');
+  assert.equal(stays(on('visa', 'Sample Travels')).length, 0);
+
+  // Reversed as any posting is: its stay goes with it.
+  const [first] = postings.filter((p) => p.service === 'hotel' && p.agent === 'Sample Travels');
+  const r = await call('accounts', '/admin/posting/reverse', { invoice: first.invoice, reason: 'wrong agent' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([stays(one).length, stay('inv1', one).status, stays(two).length], [0, 'cancelled', 1]);
+});
+
 test('Add entry: one hotel entered by hand and posted', async (t) => {
   const { save, stays } = await open(t);
   await save(invoice(N, lines('Posting Center, Add entry').items, { dept: 'hotels' }), N, 'accounts');

@@ -17,8 +17,9 @@ const { planOldStays, repairStays, MAX_NUMBERS } =
 
 /** Routes whose answer names the invoice they made or changed. */
 const AFTER = ["/admin/posting/sync-invoice", "/admin/posting/post",
-  "/admin/posting/reverse", "/admin/posting/edit-posted",
-  "/admin/quotation-confirm", "/admin/quotation-amend"];
+  "/admin/posting/full-import", "/admin/posting/reverse",
+  "/admin/posting/edit-posted", "/admin/quotation-confirm",
+  "/admin/quotation-amend"];
 /** The answer waits this long at most; the rest goes on after it. */
 const WAIT_MS = 5000;
 
