@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
@@ -62,6 +64,25 @@ void main() {
     await installLedger();
     await loadConsoleFonts();
   });
+
+  // Material's purple on the bar of the night was 2.3 to 1, and the cursor of
+  // the day in the box of the night 1.1 to 1.
+  for (final p in [ConsolePalette.night, ConsolePalette.light]) {
+    final when = p.dark ? 'at night' : 'by day';
+    test('$when the button of a message, and the cursor where one types, are '
+        'seen', () {
+      final theme = consoleTheme(p, AppTheme.console);
+      final bar = theme.snackBarTheme;
+      expect(
+        _contrast(bar.actionTextColor!, bar.backgroundColor!),
+        greaterThanOrEqualTo(4.5),
+      );
+      final box = theme.inputDecorationTheme.fillColor!;
+      final cursor =
+          theme.textSelectionTheme.cursorColor ?? theme.colorScheme.primary;
+      expect(_contrast(cursor, box), greaterThanOrEqualTo(3));
+    });
+  }
 
   /// How well every letter of [words] can be read. An empty box says nothing.
   Future<void> readable(WidgetTester t, String window, Finder words) async {

@@ -344,11 +344,23 @@ String? billTravellersBlock(ConfirmedBooking b, List<InvoiceDoc> invoices,
 /// The invoice lines of a booking: one for each live service, with its
 /// dates, travellers and selling price, ready to save.
 List<InvoiceItem> bookingInvoiceLines(ConfirmedBooking b) {
-  String day(DateTime d) => DateFormat('d MMM yyyy').format(d);
+  String day(DateTime d) => DateFormat('d MMM yyyy')
+      .format(d.toUtc().add(const Duration(hours: 5)));
   return [
     for (final c in b.components)
       if (c.status != ComponentStatus.cancelled) ..._linesOf(c, day),
   ];
+}
+
+/// The guests [BookingComponent.pax] holds. The older copy of an invoice
+/// has the QUANTITY of its line there (persons × nights, rooms × nights),
+/// until a sync or the booking form, which asks for the hotel's name,
+/// takes it off: nobody gave it as guests, so no paper says it.
+int _guestsGiven(BookingComponent c) {
+  final quantity = c.kind == 'hotel' &&
+      RegExp(r'^inv\d+$').hasMatch(c.id) &&
+      '${c.fields['hotelName'] ?? ''}'.trim().isEmpty;
+  return quantity ? 0 : c.pax;
 }
 
 /// What the customer is told about a service on a document: every
@@ -381,8 +393,8 @@ List<ItemDetail> bookingServiceFacts(
     if (c.kind == 'hotel' && nights > 0) ItemDetail('Nights', '$nights'),
     if (byAge.isNotEmpty)
       ItemDetail(who, '${byAge.join(', ')} ($total in all)')
-    else if (n('pax') > 0 || c.pax > 0)
-      ItemDetail(who, '${n('pax') > 0 ? n('pax') : c.pax}'),
+    else if (n('pax') > 0 || _guestsGiven(c) > 0)
+      ItemDetail(who, '${n('pax') > 0 ? n('pax') : _guestsGiven(c)}'),
     if (c.supplierRef.trim().isNotEmpty)
       ItemDetail(spec.refLabel, c.supplierRef.trim()),
     // Every traveller whole — name, passport, gender as entered —
@@ -557,15 +569,16 @@ List<InvoiceItem> _linesOf(BookingComponent c, String Function(DateTime) day) {
   String roomsWord(int n) => '$n room${n == 1 ? '' : 's'}';
   int count(String k) => int.tryParse(f(k)) ?? 0;
   final guests = count('adults') + count('children') + count('infants');
+  final given = _guestsGiven(c);
   String hotelTotalWords() {
     final size = [
       if (rooms > 0) roomsWord(rooms),
       if (nights > 0) '$nights night${nights == 1 ? '' : 's'}',
     ].join(' × ');
     if (size.isEmpty) {
-      return c.pax > 0 ? '${c.pax} traveller${c.pax == 1 ? '' : 's'}' : '';
+      return given > 0 ? '$given traveller${given == 1 ? '' : 's'}' : '';
     }
-    final who = guests > 0 ? guests : c.pax;
+    final who = guests > 0 ? guests : given;
     return who > 0 ? '$size · $who guest${who == 1 ? '' : 's'}' : size;
   }
 

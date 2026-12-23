@@ -802,7 +802,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             Text(
               label,
               style: AppType.bodySmall(
-                color: on ? Colors.white : cc.textPrimary,
+                color: on ? cc.onAccent : cc.textPrimary,
               ).copyWith(fontWeight: FontWeight.w600),
             ),
           ],

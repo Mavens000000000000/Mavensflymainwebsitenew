@@ -1,19 +1,17 @@
 import { createRequire } from 'node:module';
+import { hotelWorld } from './hotel-world.mjs';
 const require = createRequire(import.meta.url);
 const { syncHcn, hcnOfItem, LABEL } = require('../../functions/hcn-link.js');
 const { cleanItems } = require('../../functions/quotation-confirm.js');
 const { bookingOf } = require('../../functions/invoice-booking.js');
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.log('FAIL', n); } };
+/** The rig database, with its documents at `data.<collection>.<id>`. */
 function fakeDb(seed) {
-  const data = JSON.parse(JSON.stringify(seed));
-  const snap = (col, id) => ({ id, exists: data[col][id] != null, data: () => data[col][id], ref: { col, id } });
-  const setPath = (o, k, v) => { const p = k.split('.'); let x = o; while (p.length > 1) x = x[p.shift()]; x[p[0]] = v; };
-  const col = (c) => ({
-    doc: (id) => ({ col: c, id, get: async () => snap(c, id) }),
-    where: (f, _o, v) => { const q = { limit: () => q, get: async () => ({ docs: Object.keys(data[c]).filter((id) => data[c][id][f] === v).map((id) => snap(c, id)) }) }; return q; },
-  });
-  return { data, collection: col, batch: () => { const ops = []; return { update: (r, u) => ops.push([r, u]), commit: async () => ops.forEach(([r, u]) => Object.entries(u).forEach(([k, v]) => setPath(data[r.col][r.id], k, v))) }; } };
+  const w = hotelWorld(seed);
+  const data = Object.fromEntries(Object.entries(seed).map(([col, docs]) =>
+    [col, Object.fromEntries(Object.keys(docs).map((id) => [id, w.at(`${col}/${id}`)]))]));
+  return Object.assign(w.db, { data });
 }
 const seed = () => ({
   quotations: { Q1: { quotation: { lines: { hotels: [
@@ -56,4 +54,52 @@ db = fakeDb(seed()); db.data.quotations.Q1.quotation.lines.hotels.pop(); db.data
 await syncHcn(db, { booking: 'B1', from: 'booking' });
 ok('unpaired quotation untouched, invoice still updated', hcnOfItem(db.data.invoices.I1.items[2]) === 'X' && !db.data.quotations.Q1.quotation.lines.hotels[1].confirmationNo);
 r = await syncHcn(fakeDb(seed()), { quotation: 'NOPE' }); ok('no invoice, no error', r.ok && r.changed === 0);
+// A line that only begins with the word is no hotel line: it takes no number, and the hotels still pair up.
+db = fakeDb(seed());
+db.data.invoices.I1.items.push({ title: 'Hotel · SANA SAMPLE · Passport ZZ0000001', qty: 1, unitPkr: 0, details: [{ l: 'Traveller', v: 'SANA SAMPLE' }] },
+  { title: 'Hotel transfer Jeddah to Makkah', qty: 1, unitPkr: 10 });
+db.data.quotations.Q1.quotation.lines.hotels[1].confirmationNo = 'SW-9';
+await syncHcn(db, { quotation: 'Q1', from: 'quotation' });
+ok('a billed traveller and a hotel transfer are no hotels', hcnOfItem(db.data.invoices.I1.items[0]) === 'SW-9' && !hcnOfItem(db.data.invoices.I1.items[3]) && !hcnOfItem(db.data.invoices.I1.items[4]));
+const facts = (i) => db.data.invoices.I1.items[i].details.map((d) => `${d.l}: ${d.v}`).join(', ');
+// The number stands on the line under another label: it is corrected there, never written twice.
+db = fakeDb(seed());
+db.data.invoices.I1.items[0].details = [{ l: 'Hotel', v: 'Swissotel' }, { l: 'Booking reference', v: 'R-1' }];
+db.data.confirmedBookings.B1.components[0].supplierRef = 'R-1';
+r = await syncHcn(db, { booking: 'B1', from: 'booking' });
+ok('the same number under another label is no change on the invoice', facts(0) === 'Hotel: Swissotel, Booking reference: R-1');
+db.data.confirmedBookings.B1.components[0].supplierRef = 'R-2';
+await syncHcn(db, { booking: 'B1', from: 'booking' });
+ok('a corrected one is corrected in place', facts(0) === 'Hotel: Swissotel, Booking reference: R-2');
+// The invoice's own copy, its lines in another order since (invoice-stays.js): each service keeps its own number.
+db = fakeDb(seed());
+Object.assign(db.data.confirmedBookings.B1, { fromInvoice: true, invoiceStays: { header: { customerName: 'x' },
+  inv1: { invoice: 'MF-INV-1', from: 'line', at: 2 }, inv3: { invoice: 'MF-INV-1', from: 'line', at: 0 } } });
+db.data.confirmedBookings.B1.components[2].supplierRef = 'THIRD';
+await syncHcn(db, { booking: 'B1', from: 'booking' });
+ok('a moved line: the number goes where its service is', hcnOfItem(db.data.invoices.I1.items[0]) === 'THIRD' && !hcnOfItem(db.data.invoices.I1.items[2]) && !db.data.confirmedBookings.B1.components[0].supplierRef);
+// Another hotel has no number yet: the first one's never goes to it, on any of the three papers.
+const named = () => { const d = fakeDb(seed()); const { Q1 } = d.data.quotations; const { I1 } = d.data.invoices; const { B1 } = d.data.confirmedBookings;
+  Q1.quotation.lines.hotels[1].confirmationNo = 'SW-1'; I1.items[0].details.push({ l: LABEL, v: 'SW-1' });
+  Object.assign(B1.components[0], { supplierRef: 'SW-1', fields: { hotelName: 'Swissotel Makkah' } });
+  return { d, hotel: Q1.quotation.lines.hotels[1], line: I1.items[0], service: B1.components[0],
+    all: () => [Q1.quotation.lines.hotels[1].confirmationNo, hcnOfItem(I1.items[0]), B1.components[0].supplierRef].join('|') }; };
+let n = named(); r = await syncHcn(n.d, { quotation: 'Q1', from: 'quotation' });
+ok('one hotel, one number: nothing to do', r.changed === 0 && n.all() === 'SW-1|SW-1|SW-1');
+n = named(); Object.assign(n.hotel, { hotel: 'Pullman Zamzam', confirmationNo: '' });
+r = await syncHcn(n.d, { quotation: 'Q1', from: 'quotation' });
+ok('the quotation is changed to another hotel: it takes no number of the first', r.changed === 0 && n.all() === '|SW-1|SW-1');
+n.hotel.confirmationNo = 'PZ-7'; await syncHcn(n.d, { quotation: 'Q1', from: 'quotation' });
+ok('its own number waits for the invoice to name that hotel', n.all() === 'PZ-7|SW-1|SW-1');
+n.line.details = [{ l: 'Hotel', v: 'Pullman Zamzam' }]; await syncHcn(n.d, { invoiceId: 'I1', from: 'quotation' });
+ok('then it goes there, and not to the booking of the first hotel', n.all() === 'PZ-7|PZ-7|SW-1');
+n = named(); n.line.details = [{ l: 'Hotel', v: 'Pullman Zamzam' }];
+for (const from of ['booking', 'invoice', 'quotation']) await syncHcn(n.d, { invoiceId: 'I1', from });
+ok('the invoice names another hotel: no number of the first, whoever asks', n.all() === 'SW-1||SW-1');
+n = named(); Object.assign(n.service, { supplierRef: 'PZ-7', fields: { hotelName: 'Pullman Zamzam Makkah' } });
+await syncHcn(n.d, { booking: 'B1', from: 'booking' });
+ok('the desk changed the hotel on the booking: its number stays there', n.all() === 'SW-1|SW-1|PZ-7');
+n = named(); Object.assign(n.service, { supplierRef: 'SW-2', fields: { hotelName: 'The Swissotel Al Maqam, Makkah' } });
+await syncHcn(n.d, { booking: 'B1', from: 'booking' });
+ok('one hotel typed in two ways is one hotel', n.all() === 'SW-2|SW-2|SW-2');
 console.log(`hcnlink: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

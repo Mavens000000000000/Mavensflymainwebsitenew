@@ -25,6 +25,10 @@
  * packages travelling right now. A run that stops at the page cap says
  * so (`full: true`) and the cron logs it as an error.
  *
+ * The transfer sweep runs 96 times a day. It reads that range once in
+ * three hours and remembers which bookings have a trip on which day; the
+ * runs between read only what may have changed (transferBookings).
+ *
  * ── THE SAME DAY AS THE BOARD ──────────────────────────────────────────
  *
  * A trip's day, hour and zone come from functions/ops-time.js, the twin
@@ -51,7 +55,8 @@
 const { count } = require("./read-meter");
 const t = require("./ops-time");
 
-const HOUR = 3600000;
+const MINUTE = 60000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** The steps a board stores for a trip. Any other word is ignored. */
@@ -307,12 +312,84 @@ async function raiseAll(db, got, alertsOf, { queue, log }) {
   return { scanned, raised, dropped, full: got.full };
 }
 
+/** How long the transfer sweep works from one read of its whole range. */
+const WIDE_EVERY = 3 * HOUR;
+/** More bookings saved between two runs than this: the range is read again. */
+const SAVED_LIMIT = 200;
+/** `updatedAt` is a console's clock, which may be a little behind ours. */
+const CLOCK_SLACK = 5 * MINUTE;
 /**
- * The fifteen-minute sweep: every booking ending between a day ago and
- * sixty days ahead. A pick-up in the next two hours is at most five hours
- * from its stored `startAt`, and a transport line ends no earlier than it
- * starts, so a day back is enough; sixty days ahead covers every booking
- * that is not itself longer than sixty days.
+ * What the transfer sweep remembers of a database until the process stops:
+ * { wideAt, at, hi, full, trips }. `trips`: booking id -> the days of its
+ * pick-ups, bookings with none left out.
+ */
+const memory = new WeakMap();
+
+/** The voucher days on which a booking has a pick-up. */
+const tripDays = (b) => (Array.isArray((b || {}).components) ? b.components : [])
+  .filter((c) => isObject(c) && c.kind === "transport")
+  .map((c) => t.voucherPickup(c).day).filter(Boolean);
+
+/**
+ * The bookings the transfer sweep looks at: every booking ending between a
+ * day ago and sixty days ahead. A pick-up in the next two hours is at most
+ * five hours from its stored `startAt`, and a transport line ends no
+ * earlier than it starts, so a day back is enough; sixty days ahead covers
+ * every booking that is not itself longer than sixty days.
+ *
+ * They are read once in three hours. A run between reads what can change
+ * what is raised now, and nothing else:
+ *   - the bookings saved since the run before;
+ *   - the bookings whose end came into the range since then;
+ *   - each booking with a pick-up yesterday, today or tomorrow, again and by
+ *     itself: a driver or a step put on the board moves no `updatedAt`.
+ * What is remembered is kept only when every read of the run succeeded, so
+ * a run after a failed one looks back over both.
+ */
+async function transferBookings(db, nowMs) {
+  const site = "cron:transfer-no-driver";
+  const iso = (ms) => new Date(ms).toISOString();
+  const lo = iso(nowMs - DAY); const hi = iso(nowMs + 60 * DAY);
+  const last = memory.get(db);
+  const inRange = (d) => {
+    const end = (d.data() || {}).travelEndAt;
+    return typeof end === "string" && end >= lo && end <= hi;
+  };
+  const learn = (trips, d) => {
+    const days = inRange(d) ? tripDays(d.data()) : [];
+    if (days.length) trips.set(d.id, days); else trips.delete(d.id);
+  };
+
+  if (last && nowMs >= last.at && nowMs - last.wideAt < WIDE_EVERY) {
+    const saved = count(site, await db.collection("confirmedBookings")
+      .where("updatedAt", ">", iso(last.at - CLOCK_SLACK)).limit(SAVED_LIMIT).get());
+    if (saved.docs.length < SAVED_LIMIT) {
+      const came = await pagedRange(db, site, last.hi, hi);
+      const read = new Map([...saved.docs, ...came.docs].map((d) => [d.id, d]));
+      const trips = new Map(last.trips);
+      for (const d of read.values()) learn(trips, d);
+      const today = t.civilDateOf(nowMs, 5);
+      const near = [-1, 0, 1].map((n) => t.addDays(today, n));
+      for (const [id, days] of trips) {
+        if (read.has(id) || !days.some((day) => near.includes(day))) continue;
+        // eslint-disable-next-line no-await-in-loop
+        const d = count(site, await db.collection("confirmedBookings").doc(id).get());
+        if (d.exists) read.set(id, d); else trips.delete(id);
+      }
+      memory.set(db, { ...last, at: nowMs, hi, trips });
+      return { docs: [...read.values()].filter(inRange), full: last.full };
+    }
+  }
+
+  const got = await pagedRange(db, site, lo, hi);
+  const trips = new Map();
+  for (const d of got.docs) learn(trips, d);
+  memory.set(db, { wideAt: nowMs, at: nowMs, hi, full: got.full, trips });
+  return got;
+}
+
+/**
+ * The fifteen-minute sweep over the bookings of transferBookings.
  *
  * -> { scanned, raised, dropped, full } | { error }. Never throws.
  */
@@ -320,9 +397,7 @@ async function runTransferNoDriverSweep(db,
   { queue, nowMs = Date.now(), log = null } = {}) {
   let got;
   try {
-    const lo = new Date(nowMs - DAY).toISOString();
-    const hi = new Date(nowMs + 60 * DAY).toISOString();
-    got = await pagedRange(db, "cron:transfer-no-driver", lo, hi);
+    got = await transferBookings(db, nowMs);
   } catch (e) {
     return { error: String(e).slice(0, 300) };
   }

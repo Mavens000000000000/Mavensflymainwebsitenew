@@ -45,6 +45,7 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_payment.dart' show partOfPaymentText;
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
@@ -54,6 +55,7 @@ import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
 import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart' show otherParts, voidPartNote;
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
@@ -2212,14 +2214,23 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   section(doc.kind == 'receipt'
                       ? 'LINKED RECEIPT'
                       : 'LINKED INVOICE'),
+                  if (doc.kind == 'receipt' && !t.voided)
+                    ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                        key: const ValueKey('voucher-detail-part-of')),
                   DetailRow('Number', doc.number),
                   DetailRow('Customer / agent', doc.customerName),
                   if (doc.bookingNumber.isNotEmpty)
                     DetailRow('Booking', doc.bookingNumber),
                   for (final item in doc.items)
-                    DetailRow(item.title,
-                        '${item.qty} × ${_rs(item.unitPkr)} = '
-                        '${_rs(item.totalPkr)}'),
+                    if (phone)
+                      LineItemHeading(
+                          item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}')
+                    else
+                      DetailRow(item.title,
+                          '${item.qty} × ${_rs(item.unitPkr)} = '
+                          '${_rs(item.totalPkr)}'),
                   DetailRow('Grand total', _rs(doc.totalPkr)),
                   DetailRow('Paid', _rs(doc.paidPkr)),
                   DetailRow('Balance', _rs(doc.balancePkr)),
@@ -2480,6 +2491,10 @@ Future<bool> _setVoucherVoided(
   final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
   final total =
       several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
+  // One part of a payment: what stands on the others stays.
+  final note = voided && t.voucher == VoucherType.receipt
+      ? voidPartNote(ref, t.refNo)
+      : null;
   final ok = await confirmDialog(context,
       title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
       message: (several
@@ -2493,6 +2508,8 @@ Future<bool> _setVoucherVoided(
                   'trail. Entries are voided, never deleted.'
               : '${_rs(total)} will count again in every balance, '
                   'statement and report, exactly as originally posted.'),
+      note: note,
+      maxWidth: note == null ? double.infinity : 520,
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
   if (!ok || !context.mounted) return false;

@@ -483,4 +483,56 @@ void main() {
       writer: AdminRepo(desk),
     );
   });
+
+  testWidgets('a login that may make receipts and not change invoices: told '
+      'before the question which tick is missing, and that the money can '
+      'stay on the account', (t) async {
+    const desk = StaffMember(
+      email: 'accounts@example.test',
+      name: 'Omar Farooq',
+      department: Department.transport,
+      perms: {
+        'accounts.desk': true,
+        'invoices.create': true,
+        'invoices.view': true,
+      },
+    );
+    const says =
+        'Your login has no tick for "Edit documents", so it cannot pay an '
+        'invoice. Nothing was posted. Press Keep all on account to post the '
+        'money on the account, or ask the CEO for the tick.';
+    await onBooks(
+      t,
+      laptop,
+      () async {
+        await press(t, key('combined-account-a:AG1'));
+        await type(t, '30000');
+        await press(t, key('combined-post'));
+        expect(words(t, 'entry-shell-error'), says);
+        expect(key('combined-confirm'), findsNothing);
+        expect(txns(), isEmpty);
+        // The way it names works.
+        await press(t, key('combined-keep-on-account'));
+        await press(t, key('combined-post'));
+        await press(t, key('combined-confirm'));
+        await settle(t, 20);
+        expect(
+          [for (final x in txns()) (x.amountPkr, x.partyId, x.onAccount)],
+          [(30000, 'AG1', true)],
+        );
+      },
+      prepare: () => _invoice(kInv, 'AG1', 'Gill Travel', pkr: 50000),
+      me: desk,
+      writer: AdminRepo(desk),
+    );
+  });
+
+  testWidgets('nobody is saved yet: the button beside it opens an account, so '
+      'nobody is sent to another screen', (t) async {
+    await onBooks(t, laptop, () async {
+      expect(find.text('No travel agent is saved yet.'), findsOneWidget);
+      await press(t, find.textContaining('Customer').first);
+      expect(find.text('No customer is saved yet.'), findsOneWidget);
+    }, prepare: () => store.docs.remove('parties/AG1'));
+  });
 }
