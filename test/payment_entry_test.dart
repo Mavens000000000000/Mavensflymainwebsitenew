@@ -279,9 +279,10 @@ void main() {
           ),
         );
         await press(t, key('payment-tag-$kNoorC'));
+        // On a phone the number stands on a line of its own.
         expect(
           wordsOf(t, key('statement-entry-dialog')),
-          startsWith('Invoice $kNoorC'),
+          startsWith('Invoice | $kNoorC | '),
         );
       },
       pay: () =>
