@@ -73,14 +73,17 @@ const dayOf = (v) => {
     : new Date(ms + 5 * 36e5).toISOString().slice(0, 10);
 };
 
-/** Date, then when it was entered, then id (compareEntryDisplay). */
+/** A sale before anything else of the same moment, a receipt after it. */
+const rank = (t) => (t.voucher === "sale" ? 0 : t.voucher === "receipt" ? 2 : 1);
+/** Date, then when it was entered, then its kind, then id
+ * (compareEntryDisplay). */
 const inOrder = (a, b) => {
   const [da, db] = [instant(a.date) || 0, instant(b.date) || 0];
   if (da !== db) return da - db;
   const [ca, cb] = [instant(a.createdAt), instant(b.createdAt)];
   if (ca != null && cb != null && ca !== cb) return ca - cb;
   if ((ca == null) !== (cb == null)) return ca == null ? 1 : -1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 };
 
 /** The service a cost was entered as, from its cost account: never the
@@ -245,7 +248,8 @@ function takenBack(entries, from) {
 
 /**
  * The statement of vendor [party] over [from]..[to] (both `yyyy-MM-dd`,
- * both optional), as of [today] for the ageing. [entries]: his ledger
+ * both optional; no last day is [today], as Accounts' own window ends: a
+ * cheque dated later is not in it), as of [today]. [entries]: his ledger
  * entries with their `id`; [invoiceOf] gives the invoice a bill is for.
  * The keys are the agent statement's: `invoiced` is what he billed,
  * `received` what was paid. `fx` is his own currency, null when every
@@ -262,7 +266,8 @@ function buildVendorStatement(party, entries, { from = "", to = "", today,
   // an opening balance belongs to the whole account, not to a service.
   const mine = service ? every.filter((t) => t.service === service) : every;
   const partyOpening = service ? 0 : money2(party.openingPkr);
-  const upTo = every.filter((t) => !to || t.day <= to);
+  const end = to || today;
+  const upTo = every.filter((t) => t.day <= end);
   const hidden = takenBack(upTo, from);
   const bills = new Map(entries.map((t) => [String(t.id || ""), t]));
 
@@ -286,7 +291,7 @@ function buildVendorStatement(party, entries, { from = "", to = "", today,
   let foreign = false;
   const lines = [];
   for (const t of mine) {
-    if ((to && t.day > to) || hidden(t)) continue;
+    if (t.day > end || hidden(t)) continue;
     const own = inFx(t) ? Math.sign(t.amount) * Number(t.amountFx) : null;
     if (own != null) {
       foreign = true;
@@ -314,7 +319,7 @@ function buildVendorStatement(party, entries, { from = "", to = "", today,
   // exchange difference is rupees by nature and leaves nothing out.
   const others = upTo.filter((t) => !inFx(t) && !hidden(t) &&
     !ref(t).startsWith("FXD-"));
-  const asOf = to && to < today ? to : today;
+  const asOf = end < today ? end : today;
   return { opening, invoiced: money2(invoiced), received: money2(received),
     balance, lines, services, service,
     aging: agingOf(partyOpening, mine.map((t) =>
@@ -372,14 +377,23 @@ async function vendorAccounts(db, who) {
   return { status: 200, body: { ok: true, accounts, every: who.every } };
 }
 
-/** The invoices [entries] were posted for, found by number, then by id. */
+/**
+ * The invoices [entries] were posted for: the one an entry names by its
+ * id, else the one with the number it carries. Two invoices can stand
+ * under one number (functions/invoice-duplicates.js): then the newer, as
+ * in Accounts' own window.
+ */
 async function invoicesBehind(db, entries) {
   const byNumber = new Map();
   const byId = new Map();
   const keep = (d) => {
     const inv = d.data() || {};
     if ((inv.kind || "invoice") !== "invoice") return;
-    byNumber.set(String(inv.number || ""), inv);
+    const number = String(inv.number || "");
+    const was = byNumber.get(number);
+    if (!was || (instant(inv.createdAt) || 0) > (instant(was.createdAt) || 0)) {
+      byNumber.set(number, inv);
+    }
     byId.set(d.id, inv);
   };
   const costs = entries.filter((t) => t.voucher === "bill" ||
@@ -391,14 +405,12 @@ async function invoicesBehind(db, entries) {
       .where("number", "in", numbers.slice(i, i + 30)).get());
   }
   for (const found of await Promise.all(batches)) found.docs.forEach(keep);
-  const of = (t) => byNumber.get(invoiceNumberOf(t)) ||
-    byId.get(String(t.invoiceId || "")) || null;
-  const ids = [...new Set(costs.filter((t) => !of(t))
-    .map((t) => String(t.invoiceId || "")).filter((x) => x &&
-      !x.includes("/")))];
+  const ids = [...new Set(costs.map((t) => String(t.invoiceId || ""))
+    .filter((x) => x && !x.includes("/") && !byId.has(x)))];
   for (const d of await Promise.all(ids.map((x) =>
     db.collection("invoices").doc(x).get()))) if (d.exists) keep(d);
-  return of;
+  return (t) => byId.get(String(t.invoiceId || "")) ||
+    byNumber.get(invoiceNumberOf(t)) || null;
 }
 
 /** One vendor's statement; [query]: party, from, to, service. */
@@ -415,11 +427,15 @@ async function vendorStatement(db, who, query, now = Date.now()) {
     .get()).docs.map((d) => ({ ...(d.data() || {}), id: d.id }));
   const mine = await allowed(db, who, entries);
   if (mine && !mine.has(id)) return none;
-  const statement = buildVendorStatement(p, entries, {
+  const build = (invoiceOf) => buildVendorStatement(p, entries, {
     from: isoDay(query.from), to: isoDay(query.to),
     today: new Date(now + 5 * 36e5).toISOString().slice(0, 10),
-    service: String(query.service || "").trim().slice(0, 40),
-    invoiceOf: await invoicesBehind(db, entries) });
+    service: String(query.service || "").trim().slice(0, 40), invoiceOf });
+  // Once to learn which rows are shown, then with the invoices of those:
+  // one day of a busy vendor does not read the invoices of his whole year.
+  const shown = [];
+  build((t) => { shown.push(t); return null; });
+  const statement = build(await invoicesBehind(db, shown));
   // The head of the chart he is filed under: for the logins that may read
   // the chart, as on an agent's statement.
   const head = who.chart

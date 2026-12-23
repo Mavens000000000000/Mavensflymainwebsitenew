@@ -606,5 +606,102 @@
    "service": "visas",
    "details": []
   }
- ]
+ ],
+ "order": {
+  "about": "The order of entries: the day, then when each was entered (one that does not say it last), then money he gave back after everything else of the same moment, then the id. The running balance stands beside each row, so both papers need one order.",
+  "entries": [
+   {
+    "id": "1",
+    "voucher": "receipt",
+    "refNo": "R-1",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 100,
+    "debitAccountId": "bank",
+    "creditAccountId": "ap_vendors",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T06:00:00.000Z"
+   },
+   {
+    "id": "2",
+    "voucher": "bill",
+    "refNo": "R-2",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 9000,
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T06:00:00.000Z"
+   },
+   {
+    "id": "3",
+    "voucher": "payment",
+    "refNo": "R-3",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 4000,
+    "debitAccountId": "ap_vendors",
+    "creditAccountId": "bank",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T06:00:00.000Z"
+   },
+   {
+    "id": "4",
+    "voucher": "journal",
+    "refNo": "R-4",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 50,
+    "debitAccountId": "ap_vendors",
+    "creditAccountId": "fx_gain",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T05:00:00.000Z"
+   },
+   {
+    "id": "5",
+    "voucher": "bill",
+    "refNo": "R-5",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 700,
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "approved": true,
+    "voided": false
+   },
+   {
+    "id": "6",
+    "voucher": "bill",
+    "refNo": "R-6",
+    "date": "2026-12-08T19:00:00.000Z",
+    "amountPkr": 800,
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T06:00:00.000Z"
+   },
+   {
+    "id": "7",
+    "voucher": "receipt",
+    "refNo": "R-7",
+    "date": "2026-12-09T19:00:00.000Z",
+    "amountPkr": 30,
+    "debitAccountId": "bank",
+    "creditAccountId": "ap_vendors",
+    "approved": true,
+    "voided": false,
+    "createdAt": "2026-12-10T05:00:00.000Z"
+   }
+  ],
+  "shown": [
+   "6",
+   "4",
+   "7",
+   "2",
+   "3",
+   "1",
+   "5"
+  ]
+ }
 }

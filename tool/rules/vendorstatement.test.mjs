@@ -37,6 +37,12 @@ for (const e of table.entries) {
     && vs.serviceOf(e.entry) === e.service, `${j(got)} ${vs.signed(e.entry)} ${vs.serviceOf(e.entry)}`);
 }
 
+{
+  const { about, entries, shown } = table.order;
+  const s = vs.buildVendorStatement({ openingPkr: 0 }, entries, { today: '2026-12-20' });
+  check(about, j(s.lines.map((l) => l.ref.slice(2))) === j(shown), j(s.lines.map((l) => l.ref.slice(2))));
+}
+
 // ── The books of one vendor ─────────────────────────────────────────
 const at = (day, hour = '09:00') => new Date(`${day}T${hour}:00+05:00`).toISOString();
 const txn = (voucher, refNo, amountPkr, day, more = {}) => ({ voucher, refNo, amountPkr, date: at(day), partyId: 'VE1', dept: 'hotels', approved: true, voided: false,
@@ -87,6 +93,12 @@ console.log('\n2. bills, payments and the balance, against the ledger');
   check('a period opens with what the ledger says of the day before', back.opening === ledger('2026-11-30') && back.balance === ledger('2026-12-05'), `${back.opening} ${back.balance}`);
   check('a bill of last month corrected this month is in the opening, its reversal a row', back.lines.some((l) => l.type === 'Reversal' && l.credit === 38500));
   check('the day is Pakistan\'s', build({ from: '2026-12-10', to: '2026-12-10' }).lines.length === 1);
+  // Without a last day the paper says "to today": a cheque dated later is not in it.
+  const ahead = [...list, { id: 'today', ...txn('bill', 'VB-9', 10000, '2026-12-20') }, { id: 'cheque', ...txn('payment', 'PV-9', 10000, '2027-01-15') }];
+  const say = (q) => { const x = vs.buildVendorStatement(party, ahead, { today: '2026-12-20', ...q }); return { balance: x.balance, open: Math.round(x.aging.reduce((a, b) => a + b, 0) * 100) / 100, last: x.lines.at(-1)?.ref }; };
+  const now = { balance: ledger('2026-12-20') + 10000, open: ledger('2026-12-20') + 10000, last: 'VB-9' };
+  check('no last day: up to today, like Accounts\' own window', j(say({})) === j(now) && j(say({ to: '2026-12-20' })) === j(now) && j(say({ from: '2026-12-15' })) === j(now), j([say({}), say({ to: '2026-12-20' })]));
+  check('a last day further on shows what is dated until then', say({ to: '2027-01-31' }).last === 'PV-9' && say({ to: '2027-01-31' }).balance === ledger('2026-12-20'), j(say({ to: '2027-01-31' })));
   const voidedByHand = list.map((t) => (t.id === 'c-1' ? { ...t, voided: true } : t));
   check('a reversal whose bill was voided by hand still counts', vs.buildVendorStatement(party, voidedByHand, { today: '2026-12-20' }).lines.some((l) => l.type === 'Reversal'));
   const visas = build({ service: 'visas' });
@@ -202,6 +214,46 @@ console.log('\n5. what leaves the server');
   check('every key of an agent\'s statement, of the same kind', covers(r.body, agent) && covers(r.body.account, agent.account) && covers(r.body.lines[0], sale.lines[0]), j([kinds(sale.lines[0]), kinds(r.body.lines[0])]));
   const dated = (await get(who.seller, '/admin/vendor-statement?party=VE1&from=2026-12-01&to=2026-12-05&service=')).body;
   check('from, to and service as with an agent', dated.opening === ledger('2026-11-30') && dated.balance === ledger('2026-12-05'));
+}
+
+console.log('\n6. the invoice behind a bill, and what is read for it');
+{
+  /** The same database, writing down every document it gives out. */
+  const counted = (db) => {
+    const read = [];
+    const wrap = (q, name) => new Proxy(q, { get: (o, k) => (k === 'get' ? async () => { const s = await o.get(); read.push(...(s.docs || [s]).map((d) => `${name}/${d.id}`)); return s; }
+      : typeof o[k] !== 'function' ? o[k] : (...a) => { const r = o[k](...a); return r && typeof r.get === 'function' ? wrap(r, name) : r; }) });
+    return { read, collection: (n) => wrap(db.collection(n), n) };
+  };
+  const reader = { email: 'zz@example.test', departments: ['operations'], every: true, chart: false };
+  const now = Date.parse('2026-12-20T06:00:00Z');
+  // Two invoices with one number, as functions/invoice-duplicates.js finds them.
+  const twin = (traveller, createdAt) => ({ number: 'MF-INV-7', kind: 'invoice', dept: 'umrah', createdAt, items: [{ title: `Umrah visa · ${traveller}`, qty: 1, unitPkr: 1000, details: [{ l: 'Traveller', v: traveller }] }] });
+  const twins = [['twin-older', twin('Older Test', '2026-10-01T05:00:00.000Z')], ['twin-newer', twin('Newer Test', '2026-11-01T05:00:00.000Z')]];
+  for (const order of [twins, [...twins].reverse()]) {
+    const own = memDb();
+    await own.doc('parties/VE1').set({ ...party });
+    for (const [id, inv] of order) await own.doc(`invoices/${id}`).set(inv);
+    for (const [n, invoiceId] of [[1, 'twin-older'], [2, 'twin-newer'], [3, undefined], [4, 'gone']]) {
+      await own.doc(`finTxns/b${n}`).set(txn('bill', `MF-INV-7-COST-${n}`, 100, `2026-12-0${n}`, { debitAccountId: 'cos_visas', description: 'Cost of invoice MF-INV-7 — Visa — x — Line 1: Umrah visa', ...(invoiceId ? { invoiceId } : {}) }));
+    }
+    const s = (await vs.vendorStatement(own, reader, { party: 'VE1' }, now)).body;
+    const named = s.lines.map((l) => (/(Older|Newer) Test/.exec(j(l.details)) || [])[1]);
+    check(`two invoices with one number, ${order[0][0]} read first: each bill names the traveller of its own; one that does not say, the newer`, j(named) === j(['Older', 'Newer', 'Newer', 'Newer']), j(named));
+  }
+  // One day of a vendor with a long book: only that day's invoices are read.
+  const busy = memDb();
+  await busy.doc('parties/VE1').set({ ...party });
+  for (let i = 1; i <= 90; i++) {
+    const day = `2026-${i <= 30 ? '10' : i <= 60 ? '11' : '12'}-${String(((i - 1) % 15) + 1).padStart(2, '0')}`;
+    await busy.doc(`invoices/I${i}`).set({ ...twin(`Traveller ${i}`, at(day)), number: `MF-INV-${100 + i}` });
+    await busy.doc(`finTxns/b${i}`).set(txn('bill', `MF-INV-${100 + i}-COST-1`, 100, day, { invoiceId: `I${i}`, debitAccountId: 'cos_visas', description: `Cost of invoice MF-INV-${100 + i} — Visa — x — Line 1: Umrah visa` }));
+  }
+  const all = counted(busy), one = counted(busy);
+  const whole = (await vs.vendorStatement(all, reader, { party: 'VE1' }, now)).body, day = (await vs.vendorStatement(one, reader, { party: 'VE1', from: '2026-12-03', to: '2026-12-03' }, now)).body;
+  const invoices = (c) => c.read.filter((x) => x.startsWith('invoices/')).length;
+  check('one day reads the invoices of its own rows, the whole book all of them once', day.lines.length === 2 && invoices(one) === 2 && whole.lines.length === 90 && invoices(all) === 90, j([day.lines.length, invoices(one), whole.lines.length, invoices(all)]));
+  check('and its rows say the same as on the whole paper', j(day.lines.map((l) => l.details)) === j(whole.lines.filter((l) => l.date === '2026-12-03').map((l) => l.details)) && /Traveller/.test(j(day.lines)), j(day.lines));
 }
 
 srv.close();
