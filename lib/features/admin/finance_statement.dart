@@ -926,6 +926,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       'Your statement from ${_d.format(range.start)} to '
                       '${_d.format(range.end)} is attached.'
                       '${closing > 0 ? ' Balance ${party.isReceivable ? 'due' : 'payable to you'}: ${formatPkr(closing)}.' : ''}'
+                      '${closing < 0 && party.isReceivable ? ' Balance in your favour: ${formatPkr(-closing)}.' : ''}'
                       '\nThank you, MavensFLY.',
                   filename: 'statement-${party.name}.pdf',
                   buildPdf: () => buildPartyStatementPdfBytes(
@@ -1664,7 +1665,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     party.isReceivable ? 'Received' : 'Paid',
                     'Rs ${_rs(totalCredit)}'),
                 _totalStat('Closing', 'Rs ${_rs(closing)}',
-                    strong: true),
+                    strong: true,
+                    // An advance, in the words of the list of accounts.
+                    note: closing < 0
+                        ? partyBalanceWords(party.isReceivable, closing)
+                        : ''),
                 if (fx != null) ...[
                   _totalStat('Billed in ${fx.currency}',
                       '${fx.currency} ${_rs(fx.billed)}'),
@@ -1730,14 +1735,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   /// One figure in the sticky totals footer: letterspaced label
   /// over a tabular value; [strong] (Closing) steps up a size.
   Widget _totalStat(String label, String value,
-          {bool strong = false}) =>
+          {bool strong = false, String note = ''}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label.toUpperCase(),
-              style: AppType.eyebrow(color: cc.textTertiary)
-                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final words in [label, if (note.isNotEmpty) ' · $note'])
+              Text(words.toUpperCase(),
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          ]),
           Text(value,
               style: AppType.h3().copyWith(
                   fontSize: strong ? 18 : 15,

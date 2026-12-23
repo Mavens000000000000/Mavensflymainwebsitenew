@@ -309,13 +309,19 @@ class _AdminInvoicesSectionState
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
+        // Money on account has its receipt too. Applied to an invoice with
+        // Excess Amount it is in Paid there, and is not collected again.
+        final appliedByInvoice = ledger == null
+            ? const <String, num>{}
+            : appliedFromReceipts(all, ledger);
         final collectedTotal = receiptedByInvoice.values
                 .fold<num>(0, (s, v) => s + v) +
             invoices
                 .where((d) => d.status != 'cancelled')
                 .fold<num>(0, (s, d) {
-              final unreceipted =
-                  money2(d.paidPkr - (receiptedByInvoice[d.number] ?? 0));
+              final unreceipted = money2(d.paidPkr -
+                  (receiptedByInvoice[d.number] ?? 0) -
+                  (appliedByInvoice[d.number] ?? 0));
               return s + (unreceipted > 0 ? unreceipted : 0);
             });
         // Virtualized: the header is item 0 and each document tile is

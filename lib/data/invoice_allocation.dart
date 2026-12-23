@@ -322,6 +322,25 @@ List<AppliedMoney> appliedToInvoice(
 num appliedTotalPkr(List<AppliedMoney> applied) =>
     money2(applied.fold<num>(0, (s, a) => s + a.amountPkr));
 
+/// What of each invoice's Paid was received on a receipt of its own among
+/// [docs], kept on the account and applied with Excess Amount: by invoice
+/// number. A total that counts the receipts leaves it out of Paid.
+Map<String, num> appliedFromReceipts(
+    Iterable<InvoiceDoc> docs, Iterable<FinTxn> txns) {
+  final receipts = {
+    for (final d in docs)
+      if (d.kind == 'receipt' && d.status != 'cancelled') d.number,
+  };
+  final out = <String, num>{};
+  for (final t in txns) {
+    if (!receipts.contains(t.refNo)) continue;
+    for (final a in t.invoiceAllocations) {
+      out[a.invoiceNumber] = money2((out[a.invoiceNumber] ?? 0) + a.amountPkr);
+    }
+  }
+  return out;
+}
+
 /// One invoice a voucher's money is applied to.
 typedef OpenAllocation = ({String invoiceNumber, num amountPkr});
 
