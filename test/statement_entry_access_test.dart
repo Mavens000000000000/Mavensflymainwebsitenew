@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -226,6 +227,34 @@ Future<void> _openStatement(WidgetTester t,
   await t.pumpAndSettle();
   await t.tap(find.byKey(const ValueKey('statement-party-a1')));
   await t.pumpAndSettle();
+}
+
+/// Catches what a download hands over, as the browser would.
+class _Papers extends FileHandOver {
+  final files = <String, Uint8List>{};
+  @override
+  bool get needsFreshTap => false;
+  @override
+  Future<void> download(Uint8List bytes, String name, String mime) async =>
+      files[name.split('.').last] = bytes;
+}
+
+/// The words of a PDF on one line; '' when nothing was handed over, null
+/// where pdftotext is missing.
+String? _pdfText(Uint8List? bytes, String name) {
+  if (bytes == null) return '';
+  final f = File('${Directory.systemTemp.path}/$name.pdf')
+    ..writeAsBytesSync(bytes);
+  try {
+    final r = Process.runSync('pdftotext', ['-raw', f.path, '-']);
+    return r.exitCode == 0
+        ? '${r.stdout}'.replaceAll(RegExp(r'\s+'), ' ')
+        : null;
+  } catch (_) {
+    return null;
+  } finally {
+    f.deleteSync();
+  }
 }
 
 const _finManager =
@@ -492,5 +521,31 @@ void main() {
       expect(button.hitTestable(), findsOneWidget, reason: k);
     }
     expect(t.takeException(), isNull);
+  });
+
+  // Release 3 (P13; screens review SCR-1): a journal is one entry of several
+  // lines, and its download prints every line, not the pressed row's half.
+  testWidgets('Download voucher on a journal of two lines prints both lines, '
+      'debit and credit', (t) async {
+    final papers = _Papers();
+    fileHandOver = papers;
+    addTearDown(() => fileHandOver = const FileHandOver());
+    await _openStatement(t, me: _ceo, fin: _finManager);
+    await t.tap(
+        find.byKey(const ValueKey('statement-open-MF-JV-261220-001')));
+    await t.pumpAndSettle();
+    expect(find.text('Download voucher'), findsOneWidget);
+    await t.runAsync(() async {
+      await t.tap(find.byKey(const ValueKey('statement-entry-download')));
+      await Future<void>.delayed(const Duration(seconds: 2));
+    });
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    final text = _pdfText(papers.files['pdf'], 'statement-entry-voucher');
+    if (text == null) return markTestSkipped('pdftotext is not installed');
+    // The debit side and the credit side of the whole journal; the account
+    // both lines share is the journal's clearing and is not a side.
+    expect(text, contains('Accounts Receivable'));
+    expect(text, contains('Cash in Hand'));
+    expect(text, isNot(contains('Visa Sales')));
   });
 }

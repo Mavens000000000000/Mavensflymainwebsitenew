@@ -1578,7 +1578,24 @@ class _VoucherTile extends ConsumerWidget {
                 partyName: partyName,
                 details: voucherDetailLines(
                     txn, ref.watch(invoicesProvider).value ?? const [],
-                    txns: ref.watch(finTxnsProvider).value ?? const [])),
+                    txns: ref.watch(finTxnsProvider).value ?? const []),
+                // Release 3 (P13; SCR-1): the row's download prints every
+                // line of an entry of several lines, as the window's does.
+                linesOf: () {
+                  final entry = ledgerEntryOf(
+                      txn,
+                      ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+                      ref.read(invoicesProvider).value ??
+                          const <InvoiceDoc>[]);
+                  if (entry.lines.length < 2) return null;
+                  final names = {
+                    for (final a in ref.read(finAccountsProvider).value ??
+                        const <FinAccount>[])
+                      a.id: a.name,
+                  };
+                  return voucherPdfLines(entry,
+                      accountName: (id) => names[id] ?? id);
+                }),
           DocumentsIconButton(
               link: DocLink(
                   switch (txn.voucher) {

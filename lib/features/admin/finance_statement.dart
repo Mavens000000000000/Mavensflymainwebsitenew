@@ -15,7 +15,8 @@ import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/statement_pdf.dart';
-import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
+import '../../core/utils/export/voucher_pdf.dart'
+    show printVoucherPdf, voucherPdfLines;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/document_email.dart';
@@ -2570,7 +2571,13 @@ class _StatementEntryDialog extends ConsumerWidget {
                           creditAccount: accounts[txn.creditAccountId] ??
                               txn.creditAccountId,
                           partyName: party.name,
-                          details: detailLines),
+                          details: detailLines,
+                          // Release 3 (P13; SCR-1): every line of an entry
+                          // of several lines, debit and credit.
+                          lines: entry.lines.length > 1
+                              ? voucherPdfLines(entry,
+                                  accountName: (id) => accounts[id] ?? id)
+                              : null),
                       label: 'voucher PDF'),
                 ),
               // Owner, 22 Dec: from a vendor ledger the costing must open

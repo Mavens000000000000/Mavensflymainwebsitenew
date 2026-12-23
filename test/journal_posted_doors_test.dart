@@ -9,6 +9,7 @@
 // names and addresses only.
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
@@ -271,6 +273,34 @@ void _seedJournal(String ref, num amount, {bool approved = true}) {
     led.docs['finTxns/$ref-L${i + 1}-seed'] = r.toMap();
   }
   led.changes.add(null);
+}
+
+/// Catches what a download hands over, as the browser would.
+class _Papers extends FileHandOver {
+  final files = <String, Uint8List>{};
+  @override
+  bool get needsFreshTap => false;
+  @override
+  Future<void> download(Uint8List bytes, String name, String mime) async =>
+      files[name.split('.').last] = bytes;
+}
+
+/// The words of a PDF on one line; '' when nothing was handed over, null
+/// where pdftotext is missing.
+String? _pdfText(Uint8List? bytes, String name) {
+  if (bytes == null) return '';
+  final f = File('${Directory.systemTemp.path}/$name.pdf')
+    ..writeAsBytesSync(bytes);
+  try {
+    final r = Process.runSync('pdftotext', ['-raw', f.path, '-']);
+    return r.exitCode == 0
+        ? '${r.stdout}'.replaceAll(RegExp(r'\s+'), ' ')
+        : null;
+  } catch (_) {
+    return null;
+  } finally {
+    f.deleteSync();
+  }
 }
 
 void main() {
@@ -741,5 +771,34 @@ void main() {
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
     expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+  });
+
+  // Release 3 (P13; screens review SCR-1): the Register row's download of a
+  // journal prints every line of the entry, as the window's does, not the
+  // half the row holds.
+  testWidgets(
+      'the Register row\'s download of a two-line journal prints both '
+      'sides, without the clearing account', (t) async {
+    _seedJournal('JV-84', 45000);
+    final papers = _Papers();
+    fileHandOver = papers;
+    addTearDown(() => fileHandOver = const FileHandOver());
+    t.view.physicalSize = const Size(1440, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const VouchersScreen()));
+    await _settle(t);
+    final download = find.byTooltip('Download voucher PDF');
+    expect(download, findsNWidgets(2), reason: 'one per row of the journal');
+    await t.runAsync(() async {
+      await t.tap(download.first);
+      await Future<void>.delayed(const Duration(seconds: 2));
+    });
+    await _settle(t);
+    final text = _pdfText(papers.files['pdf'], 'register-row-voucher');
+    if (text == null) return markTestSkipped('pdftotext is not installed');
+    expect(text, contains('Sample Bank'));
+    expect(text, contains(kAgentsSubHeadId));
+    expect(text, isNot(contains('Journal Clearing')));
   });
 }
