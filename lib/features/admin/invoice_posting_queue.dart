@@ -15,16 +15,13 @@ import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_access.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
 /// Who the database lets post to the ledger: Accounts and the CEO.
-bool canPostLedger(StaffMember? me) =>
-    me != null &&
-    me.enabled &&
-    (me.worksAccounts ||
-        me.department == Department.superAdmin);
+bool canPostLedger(StaffMember? me) => showsFinance(me, FinanceOption.post);
 
 /// The invoice keeps the person who raised it, whoever saves it later.
 String invoiceOwner(InvoiceDoc? existing, StaffMember? me) =>
