@@ -112,16 +112,48 @@ String mediumLabel(String medium) {
 bool _looksLikeId(String v) =>
     v.length >= 8 && RegExp(r'^[0-9]+$').hasMatch(v);
 
+/// A stored value as the words on the screen: text as it is, a number as its
+/// digits, anything else as nothing.
+///
+/// A cast here took the whole console down (23 Dec 2026): the website stores
+/// the moment of the first click as a number, this file asked for text, and
+/// every lead that came from the website threw while its window was built.
+String _textOf(Object? v) => switch (v) {
+      String() => v.trim(),
+      num() => '$v',
+      _ => '',
+    };
+
+/// The moment of the first click: milliseconds from the website, a date in
+/// words from the console's own forms, a database time from an import.
+DateTime? _momentOf(Object? v) {
+  if (v is DateTime) return v;
+  if (v is String) return DateTime.tryParse(v.trim());
+  try {
+    final ms = v is num
+        ? v.toInt()
+        : v == null
+            ? null
+            : (v as dynamic).millisecondsSinceEpoch as int;
+    return ms == null || ms <= 0
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(ms);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Turns a stored `attribution` map into the rows a human reads.
 ///
 /// Empty in, empty out — an organic lead shows no panel at all rather
 /// than a panel full of dashes.
 List<AttributionRow> attributionRows(Map<String, dynamic> attribution) {
   if (attribution.isEmpty) return const [];
-  String s(String k) => (attribution[k] as String? ?? '').trim();
+  String s(String k) => _textOf(attribution[k]);
+  final tags = attribution['utm'];
   final utm = <String, String>{
-    for (final e in (attribution['utm'] as Map? ?? const {}).entries)
-      '${e.key}': '${e.value}'.trim(),
+    if (tags is Map)
+      for (final e in tags.entries) '${e.key}': _textOf(e.value),
   };
   final source = s('source');
   final names = _levelNames(source);
@@ -169,7 +201,7 @@ List<AttributionRow> attributionRows(Map<String, dynamic> attribution) {
   if (click.isNotEmpty) {
     add('Click ID', click.length > 44 ? '${click.substring(0, 44)}…' : click);
   }
-  final at = DateTime.tryParse(s('at'));
+  final at = _momentOf(attribution['at']);
   if (at != null) {
     final l = at.toLocal();
     add('First click',
