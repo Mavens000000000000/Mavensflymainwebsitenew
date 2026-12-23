@@ -962,12 +962,16 @@ class _VouchersTab extends ConsumerStatefulWidget {
 }
 
 class _VouchersTabState extends ConsumerState<_VouchersTab> {
-  /// The vouchers that may be made by hand: every type but a sale.
-  List<VoucherType> get _creatable => [
+  /// The vouchers this login may make by hand: every type but a sale, or
+  /// the journal alone for one that writes journals only.
+  List<VoucherType> _creatable(FinanceUser perms) => [
         for (final t in widget.only == null
             ? VoucherType.values
             : [widget.only!])
-          if (t != VoucherType.sale) t,
+          if (t != VoucherType.sale &&
+              (perms.can('post') ||
+                  (t == VoucherType.journal && perms.can('journal'))))
+            t,
       ];
 
   VoucherType? _filter;
@@ -983,6 +987,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    final creatable = _creatable(perms);
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
       return AsyncSection<List<FinTxn>>(
@@ -1039,12 +1044,12 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             // Posting Center), which posts its own sale voucher: a
             // hand-made "Sale Invoice" voucher duplicated that (owner,
             // 19 Dec). Sale vouchers already made still list here.
-            if (perms.can('post') && _creatable.isNotEmpty)
+            if (creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
                 key: const ValueKey('voucher-new'),
                 onSelected: (t) => showVoucherDialog(context, t),
                 itemBuilder: (context) => [
-                  for (final t in _creatable)
+                  for (final t in creatable)
                     PopupMenuItem(
                       value: t,
                       child: ListTile(
@@ -2765,7 +2770,7 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   // bank, cash, expense) in one search, sub-head linked in the
   // backend. The old two-field dialog here only offered chart
   // sub-heads, so Gill Travel could not be found from Vouchers >
-  // New Voucher > Journal even though Journal Entry search had it.
+  // New Voucher > Journal even though the journal's own search had it.
   if (type == VoucherType.journal) {
     showDialog<void>(
       context: context,

@@ -188,8 +188,8 @@ Vendor Notes | Validity
 - Result: the **P&L shows profit per service line by itself**, the
   parties ledger shows what each vendor is owed, and **Bank
   Reconciliation** (Accounting menu) lets you tick entries against the
-  bank statement. Manual corrections: **Journal Entry** (multi-line,
-  must balance).
+  bank statement. Manual corrections: **Posting Center › Journal
+  voucher** (multi-line, must balance).
 
 ---
 

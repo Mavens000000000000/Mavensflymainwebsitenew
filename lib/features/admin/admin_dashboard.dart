@@ -52,7 +52,6 @@ import 'admin_wa_vendor_templates.dart';
 import 'admin_twilio.dart';
 import 'admin_whatsapp_templates.dart';
 import 'admin_hotel_desk.dart';
-import 'admin_journal.dart';
 import 'admin_reconcile.dart';
 import 'general_ledger.dart';
 import 'uncosted_report.dart';
@@ -353,9 +352,6 @@ final _sections = <_Section>[
       group: 'FINANCE'),
   _Section(Icons.menu_book_outlined, 'General Ledger',
       () => const GeneralLedgerScreen(), _accountsDept,
-      group: 'FINANCE'),
-  _Section(Icons.edit_note_outlined, 'Journal Entry',
-      () => const JournalEntryScreen(), _accountsDept,
       group: 'FINANCE'),
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
       () => const BankReconcileScreen(), _accountsDept,
@@ -1009,8 +1005,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // On a phone the drawer closes FIRST, and only then does _go ask
     // "Leave without saving?". The other way round, the close meant for
     // the drawer took the question away in the same moment it opened,
-    // and the menu was dead once a narration was typed in Journal Entry
-    // (release 23 review, major 1).
+    // and the menu was dead once something was typed on the page behind
+    // it (release 23 review, major 1; it was the journal, then a page).
     Future<void> closeDrawer() async {
       await Navigator.of(context).maybePop();
     }
