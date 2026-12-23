@@ -643,6 +643,16 @@ class _ServiceCostingScreenState
                   r.missing.any((i) => i.title.toLowerCase().contains(q)))
                 r,
           ];
+    // A cost is posted, but for no one service, or twice for one.
+    final check = [
+      if (invoices != null && txns != null)
+        for (final c in costsToCheck(
+            invoices, txns, ref.watch(linkedInvoiceLinesProvider)))
+          if (q.isEmpty ||
+              c.invoice.number.toLowerCase().contains(q) ||
+              c.invoice.customerName.toLowerCase().contains(q))
+            c,
+    ];
     // The CEO decides who enters costs: "View & manage costing".
     final canEnter =
         staffCan(ref.watch(staffSelfProvider).value, 'accounts.costing');
@@ -672,8 +682,10 @@ class _ServiceCostingScreenState
                     ? 'No missing cost in the newest '
                         '${ref.watch(invoicesWindowProvider)} invoices and '
                         'receipts. Older ones were not looked at.'
-                    : 'No missing costs. Every service on every invoice has '
-                        'a vendor cost.'
+                    : check.any((c) => c.whole.isNotEmpty)
+                        ? 'No missing costs.'
+                        : 'No missing costs. Every service on every invoice '
+                            'has a vendor cost.'
                 : 'No invoice matches the search.'),
           )
         else
@@ -682,6 +694,17 @@ class _ServiceCostingScreenState
             itemBuilder: (context, i) =>
                 UncostedCard(rows[i], canEnter: canEnter),
           ),
+        if (check.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: _sectionHead('costs-to-check', kCostsToCheckTitle,
+                check.length, kCostsToCheckNote),
+          ),
+          SliverList.builder(
+            itemCount: check.length,
+            itemBuilder: (context, i) =>
+                CostsToCheckCard(check[i], canEnter: canEnter),
+          ),
+        ],
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

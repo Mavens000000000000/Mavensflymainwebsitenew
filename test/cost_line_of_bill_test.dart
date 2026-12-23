@@ -1,6 +1,7 @@
 // Which service of an invoice a vendor cost paid for: the console's half of
 // one table (tool/rules/fixtures/cost-line-of-bill.json). The server's half
-// is tool/rules/costplaces.test.mjs.
+// is tool/rules/costplaces.test.mjs. The rule is asked itself, and so is
+// every list and paper of the console that goes by it.
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,8 @@ import 'package:mavensfly/data/cost_places.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/features/admin/dashboard/ceo_overview.dart';
+import 'package:mavensfly/features/admin/uncosted_report.dart';
 
 const _n = 'MF-INV-20261222-0001';
 
@@ -115,6 +118,23 @@ void main() {
       expect({
         for (final l in places.whole) _short(l.bill.refNo),
       }, whole.toSet());
+
+      // The list Missing costs and its count on the dashboard.
+      final listed = uncostedInvoices([invoice], txns);
+      expect(listed.isNotEmpty, c['missing']);
+      expect([
+        for (final r in listed)
+          for (final i in r.missing) invoice.items.indexOf(i) + 1,
+      ], c['missing'] as bool ? noCost : isEmpty);
+      expect(
+        CeoFigures(
+          invoices: [invoice],
+          txns: txns,
+          accounts: const [],
+          now: DateTime(2026, 12, 23),
+        ).uncostedSales,
+        c['missing'] as bool ? 1 : 0,
+      );
 
       // The invoices list: `1/3`, and whether the profit is all of it.
       final costs = costLinesByInvoice(txns);

@@ -584,6 +584,17 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     });
   }
 
+  /// The costs posted for the whole invoice: one of them may be the cost of
+  /// a service that is listed here as without one.
+  List<FinTxn> _whole() => [
+        for (final l in CostPlaces(
+                widget.invoice,
+                invoiceCostLines(widget.invoice.number,
+                    ref.watch(finTxnsProvider).value ?? const <FinTxn>[]))
+            .whole)
+          l.bill,
+      ];
+
   // The three step chips wrap on a phone (390 px) instead of running
   // off the right of the title.
   Widget _head() => Wrap(spacing: 6, runSpacing: 6, children: [
@@ -944,9 +955,21 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         Text('OWED TO EACH VENDOR',
             style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 4),
-        for (final e in byVendor.entries)
+        for (final e in byVendor.entries) ...[
           Text('${nameOf[e.key] ?? 'Vendor'}  ·  ${moneyPkr(e.value)}',
               style: AppType.body(color: cc.textPrimary)),
+          if (_whole()
+                  .where((b) => b.partyId == e.key)
+                  .fold<num>(0, (a, b) => a + b.amountPkr)
+              case final owed when owed > 0)
+            Text(
+                'has ${moneyPkr(owed)} on this invoice already, posted for the '
+                'whole invoice. With these it is ${moneyPkr(owed + e.value)}: '
+                'post only if these are other costs.',
+                key: ValueKey('steps-owed-${e.key}'),
+                style: AppType.bodySmall(color: cc.warning)
+                    .copyWith(fontWeight: FontWeight.w600)),
+        ],
         const SizedBox(height: AppSpace.md),
         Text('LINES', style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 4),
@@ -998,6 +1021,20 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_step == 0)
+                for (final b in _whole())
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                    child: Text(
+                        '${wholeInvoiceWords(b.amountPkr)}: '
+                        '${nameOf[b.partyId] ?? 'Vendor removed'}, '
+                        '${b.refNo}. If it paid for one of these services, '
+                        'say which in Costs and vendors: entered here it '
+                        'would be owed twice.',
+                        key: ValueKey('steps-whole-${b.refNo}'),
+                        style: AppType.bodySmall(color: cc.warning)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ),
               if (_rows.isEmpty && _step != 2)
                 Text('Every service on this invoice already has a cost.',
                     key: const ValueKey('steps-none'),

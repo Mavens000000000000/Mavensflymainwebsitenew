@@ -498,7 +498,9 @@ void main() {
       expect(await _say(t), '');
       expect(_text(t, 'cost-error'), contains('COST-1, sent before'));
       expect(_standing(store), ['COST-1 240000']);
-      expect(await _say(t), startsWith('Post this cost?'));
+      // The vendor has a cost on no service of this invoice already: the
+      // question names it.
+      expect(await _say(t), startsWith('Post one more cost to this vendor?'));
       expect(_standing(store), ['COST-1 240000', 'COST-2 5000']);
     });
 
@@ -510,7 +512,10 @@ void main() {
       expect(_standing(store), ['COST-1 5000']);
       await enter(t, line: false, amount: '5000');
       await _say(t);
-      expect(_text(t, 'cost-error'), contains('COST-1 is already in the'));
+      expect(
+          _text(t, 'cost-error'),
+          allOf(contains('COST-1), posted for the whole invoice'),
+              contains('Nothing was posted now.')));
       await _catchUp(t, store);
       await _say(t);
       expect(_standing(store), ['COST-1 5000', 'COST-2 5000']);
@@ -676,7 +681,8 @@ void main() {
       await openFree(t, 53);
       await _press(t, 'cost-line-2');
       await _type(t, '30000');
-      expect(await _say(t), startsWith('Post this cost?'));
+      // The same vendor has the 240,000 on no service of this invoice.
+      expect(await _say(t), startsWith('Post one more cost to this vendor?'));
       expect(_onLines(store), ['COST-1 240000 no line', 'COST-2 90000 line 3']);
 
       store.clear();

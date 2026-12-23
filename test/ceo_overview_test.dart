@@ -85,7 +85,8 @@ void main() {
       inv('B', [a1]),
       // C: its only line is costed by a vendor bill linked on the booking.
       inv('C', [a1]),
-      // D: a whole-invoice cost, no "Line n" in the description.
+      // D: a cost no visa line takes, so it is for the whole invoice: not
+      // missing as if nothing was entered ("Costs to look at" has it).
       inv('D', [a1]),
       // E: no lines at all.
       inv('E', const []),
@@ -100,7 +101,10 @@ void main() {
       'C': {0},
     };
     final tab = uncostedInvoices(invoices, txns, linked);
-    expect([for (final r in tab) r.invoice.number], ['A', 'D']);
+    expect([for (final r in tab) r.invoice.number], ['A']);
+    expect([
+      for (final c in costsToCheck(invoices, txns, linked)) c.invoice.number
+    ], ['D']);
     final f = CeoFigures(
         invoices: invoices,
         txns: txns,
@@ -108,7 +112,7 @@ void main() {
         now: DateTime(2026, 12, 18),
         linked: linked);
     expect(f.uncostedSales, tab.length);
-    expect(f.uncostedSales, 2);
+    expect(f.uncostedSales, 1);
     // Without the booking links C counts too, as it did on the Accounts
     // dashboard before.
     expect(
@@ -118,7 +122,7 @@ void main() {
                 accounts: const [],
                 now: DateTime(2026, 12, 18))
             .uncostedSales,
-        3);
+        2);
   });
 
   test('weak deals: this month, costed, at a loss or under 5%, worst first',
