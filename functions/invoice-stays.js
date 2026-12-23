@@ -396,6 +396,9 @@ const put = (c, k, v) => {
   } else c.fields = { ...(c.fields || {}), [k]: v };
 };
 
+/** Every fact of a service, as [read] tells them. */
+const factsOn = (c) => Object.fromEntries(FIELDS.map((k) => [k, read(c, k)]));
+
 /** What the invoice says about a stay, empty words left out. */
 const said = (s) => Object.fromEntries(FIELDS.filter((k) => s[k])
   .map((k) => [k, s[k]]));
@@ -418,6 +421,11 @@ const people = (get) => {
   return n.join("/");
 };
 const NOBODY = "0/0/0/0";
+/** Whether both count the same number of guests, by age or together. */
+const asMany = (a, b) => {
+  const heads = (s) => people((k) => s[k]).split("/").reduce((n, v) => n + Number(v), 0);
+  return heads(a) > 0 && heads(a) === heads(b);
+};
 
 /**
  * Whether the guests a line counts are the ones already known by age. "5"
@@ -524,18 +532,19 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const full = (x) => !x.s.bare;
 
   /**
-   * How much a line and a stay it may be have in common: the guests first,
-   * then the confirmation number. Between two equals the one somebody works
-   * on is never the odd one out; then its price and its place decide.
+   * How much a line and a stay it may be have in common. Each point outweighs
+   * all behind it: the names of the guests, the confirmation number, how many
+   * they are, whether somebody works on the stay (between two equals that one
+   * is never the odd one out), the day, the price, the place.
    */
   const likeness = (x, id) => {
-    const c = comp(id); const l = links[id];
-    const was = l ? seen(id) : { hcn: read(c, "hcn"), travellers: read(c, "travellers") };
+    const c = comp(id); const l = links[id]; const was = l ? seen(id) : factsOn(c);
     const place = l ? (l.from || "line") === x.from && l.at === x.at
       : id === `${x.from === "line" ? "inv" : "trvH"}${x.at + 1}`;
-    return guestsAlike(x.s.travellers, was.travellers) +
-      (x.s.hcn && was.hcn ? (x.s.hcn === was.hcn ? 20 : -20) : 0) +
-      (work(id) ? 10 : 0) +
+    return 5 * guestsAlike(x.s.travellers, was.travellers) +
+      (x.s.hcn && was.hcn ? (x.s.hcn === was.hcn ? 64 : -64) : 0) +
+      (asMany(x.s, was) ? 32 : 0) + (work(id) ? 16 : 0) +
+      (x.s.checkIn && x.s.checkIn === was.checkIn ? 8 : 0) +
       (x.sell > 0 && x.sell === (l ? l.sell : money(c.sellPkr)) ? 4 : 0) +
       (place ? 2 : 0);
   };
@@ -613,7 +622,14 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     wordsOf((c.fields || {}).title) === wordsOf(x.s.title);
   const numbered = (x, c) => !!x.s.hcn && x.s.hcn === read(c, "hcn");
   const sameDay = (x, c) => here(x, c) && !!x.s.checkIn && x.s.checkIn === day(c);
-  first((x, c) => marked(c) && here(x, c) && near(x.s.checkIn, day(c)));
+  // A stay an older booking has twice is its marked record. Of two stays the
+  // desk made in one hotel the mark does not choose: the day, the room and
+  // the number of guests do.
+  const fit = (x, c) => (sameDay(x, c) ? 4 : 0) + (asMany(x.s, factsOn(c)) ? 1 : 0) +
+    (sameWords(x.s.roomType, read(c, "roomType")) ? 2 : 0);
+  const better = (x, c) => !OWNED.test(c.id) && open().some((id) =>
+    !OWNED.test(id) && here(x, comp(id)) && fit(x, comp(id)) > fit(x, c));
+  first((x, c) => marked(c) && here(x, c) && near(x.s.checkIn, day(c)) && !better(x, c));
   first((x, c) => titled(x, c) && (!x.s.weak || bySync(c.id)), () => true);
   first(numbered);
   first((x, c) => sameDay(x, c) && x.s.roomType === read(c, "roomType"));

@@ -939,6 +939,27 @@ test('an older copy whose hotel ends at once: its quantity does not stay behind 
   assert.deepEqual(ended(inv, 'cancelled'), ['cancelled', 0], 'the invoice was cancelled');
 });
 
+test('two stays the desk made in one hotel, one of them in the house: each line finds its own, also when it is billed alone', () => {
+  const stay = (id, { from, adults, room }) => ({ id, kind: 'hotel', status: 'draft', supplierRef: '', startAt: new Date(`${from}T00:00:00+05:00`).toISOString(),
+    endAt: new Date('2027-01-18T00:00:00+05:00').toISOString(), fields: { hotelName: 'Sample Towers', roomType: room, adults: String(adults) } });
+  const line = (o, hcn) => hotelLine({ ...o, to: '2027-01-18', hcn });
+  const quad = { from: '2027-01-12', adults: 10, room: 'Quad' };
+  for (const [why, other] of [['a day later', { ...quad, from: '2027-01-13', adults: 5 }], ['fewer guests', { ...quad, adults: 5 }],
+    ['another room', { ...quad, room: 'Double' }]]) {
+    // The ten are in the house when the invoice meets the booking.
+    const b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: [stay('c1', other), stay('c2', quad)], ops: { c2: { status: 'checkedIn' } } };
+    const numbers = (...items) => { const p = meet(invoice(N, items), b);
+      return [p.events.map((e) => [e.id, e.what]), p.components.map((c) => c.supplierRef)]; };
+    const both = [[['c1', 'linked'], ['c2', 'linked']], ['H-O', 'H-Q']];
+    for (const items of [[line(other, 'H-O'), line(quad, 'H-Q')], [line(quad, 'H-Q'), line(other, 'H-O')]]) {
+      const [events, refs] = numbers(...items);
+      assert.deepEqual([events.sort(), refs], both, why);
+    }
+    assert.deepEqual(numbers(line(other, 'H-O')), [[['c1', 'linked']], ['H-O', '']], `${why}: billed alone`);
+    assert.deepEqual(numbers(line(quad, 'H-Q')), [[['c2', 'linked']], ['', 'H-Q']], `${why}: the one in the house alone`);
+  }
+});
+
 test('lines an older copy no longer has are cancelled; one somebody worked on is flagged', () => {
   const was = invoice(N, [hotelLine(), hotelLine({ hotel: 'Sample Garden' }), hotelLine({ hotel: 'Sample Inn' })]);
   const b = older(was); b.components[1].status = 'confirmed';
