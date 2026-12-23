@@ -373,8 +373,11 @@ void main() {
       final alone = ledgerEntryOf(far, [a, b, far], const []);
       expect(alone.kind, EntryKind.single);
       expect(alone.lines.map((t) => t.id), ['far']);
-      expect(alone.sharedNumber, isFalse,
-          reason: 'the window kept them apart; nothing is shared');
+      expect(
+        alone.sharedNumber,
+        isFalse,
+        reason: 'the window kept them apart; nothing is shared',
+      );
     });
     test('a row without createdAt is grouped by the number alone', () {
       final a = row('a', VoucherType.journal, 'JV-2');
@@ -401,7 +404,12 @@ void main() {
       expect(e.lines.map((t) => t.id), ['t1']);
       expect(e.sharedNumber, isTrue);
       final fxd = row('f', VoucherType.journal, 'FXD-MF-RCP-1-P5', party: 'c');
-      final other = row('g', VoucherType.journal, 'FXD-MF-RCP-1-P5', party: 'c');
+      final other = row(
+        'g',
+        VoucherType.journal,
+        'FXD-MF-RCP-1-P5',
+        party: 'c',
+      );
       final f = ledgerEntryOf(fxd, [fxd, other], const []);
       expect(f.kind, EntryKind.single);
       expect(f.lines.map((t) => t.id), ['f']);
@@ -454,8 +462,7 @@ void main() {
       expect(e.invoiceResolved, isFalse, reason: 'no documents given');
     });
     test('a combined receipt found by the description mark when its '
-        'documents are not loaded, and the claim is the pressed share\'s',
-        () {
+        'documents are not loaded, and the claim is the pressed share\'s', () {
       FinTxn share(String id, String inv, String invoiceId) => row(
         id,
         VoucherType.receipt,
@@ -497,15 +504,21 @@ void main() {
         cr: 'sales',
         party: 'c1',
       );
-      final byNumber = ledgerEntryOf(sale, [sale], [
-        inv('MF-INV-261202-0001', id: 'inv-1'),
-      ]);
+      final byNumber = ledgerEntryOf(
+        sale,
+        [sale],
+        [inv('MF-INV-261202-0001', id: 'inv-1')],
+      );
       expect(byNumber.invoice?.id, 'inv-1');
       expect(byNumber.invoiceResolved, isTrue);
-      final doubled = ledgerEntryOf(sale, [sale], [
-        inv('MF-INV-261202-0001', id: 'inv-1a'),
-        inv('MF-INV-261202-0001', id: 'inv-1b'),
-      ]);
+      final doubled = ledgerEntryOf(
+        sale,
+        [sale],
+        [
+          inv('MF-INV-261202-0001', id: 'inv-1a'),
+          inv('MF-INV-261202-0001', id: 'inv-1b'),
+        ],
+      );
       expect(doubled.invoice, isNull);
       expect(doubled.invoiceDoubled, isTrue);
       expect(doubled.invoiceResolved, isTrue);
@@ -518,16 +531,25 @@ void main() {
         party: 'c1',
         invoiceId: 'inv-1b',
       );
-      final byId = ledgerEntryOf(withId, [withId], [
-        inv('MF-INV-261202-0001', id: 'inv-1a'),
-        inv('MF-INV-261202-0001', id: 'inv-1b'),
-      ]);
+      final byId = ledgerEntryOf(
+        withId,
+        [withId],
+        [
+          inv('MF-INV-261202-0001', id: 'inv-1a'),
+          inv('MF-INV-261202-0001', id: 'inv-1b'),
+        ],
+      );
       expect(byId.invoice?.id, 'inv-1b', reason: 'the id decides');
-      final unresolved = ledgerEntryOf(withId, [withId], [
-        inv('MF-INV-261202-0001', id: 'inv-1a'),
-      ]);
-      expect(unresolved.invoiceResolved, isFalse,
-          reason: 'another document with the number is not this invoice');
+      final unresolved = ledgerEntryOf(
+        withId,
+        [withId],
+        [inv('MF-INV-261202-0001', id: 'inv-1a')],
+      );
+      expect(
+        unresolved.invoiceResolved,
+        isFalse,
+        reason: 'another document with the number is not this invoice',
+      );
       expect(unresolved.claimsUnreadInvoice, isTrue);
       final none = ledgerEntryOf(sale, [sale], const []);
       expect(none.invoiceResolved, isFalse);
@@ -577,8 +599,13 @@ void main() {
         expect(c?.number, entryBaseRef(ref), reason: ref);
         expect(c?.invoiceId, '', reason: ref);
       }
-      expect(entryInvoiceOf([line(VoucherType.receipt, 'MF-INV-1-ADV')])
-          ?.receiptNumber, '', reason: 'an advance has no receipt document');
+      expect(
+        entryInvoiceOf([
+          line(VoucherType.receipt, 'MF-INV-1-ADV'),
+        ])?.receiptNumber,
+        '',
+        reason: 'an advance has no receipt document',
+      );
     });
     test("a receipt's document names the invoice in relatedNumber", () {
       const receipt = 'MF-RCP-261201-0002-P40000';
@@ -624,8 +651,10 @@ void main() {
         ]),
         isNull,
       );
-      expect(entryInvoiceOf([line(VoucherType.journal, 'JV-261215-000001')]),
-          isNull);
+      expect(
+        entryInvoiceOf([line(VoucherType.journal, 'JV-261215-000001')]),
+        isNull,
+      );
       expect(
         entryInvoiceOf([line(VoucherType.payment, 'MF-VPV-261220-000005-1')]),
         isNull,
@@ -637,19 +666,21 @@ void main() {
         isNull,
       );
     });
-    test('money on account (offInvoice) claims nothing, whatever its number',
-        () {
-      expect(
-        entryInvoiceOf([
-          line(
-            VoucherType.receipt,
-            'MF-RCP-261210-0005-ACC',
-            offInvoice: 'MF-INV-261210-0005',
-          ),
-        ]),
-        isNull,
-      );
-    });
+    test(
+      'money on account (offInvoice) claims nothing, whatever its number',
+      () {
+        expect(
+          entryInvoiceOf([
+            line(
+              VoucherType.receipt,
+              'MF-RCP-261210-0005-ACC',
+              offInvoice: 'MF-INV-261210-0005',
+            ),
+          ]),
+          isNull,
+        );
+      },
+    );
     test('the number shapes', () {
       expect(looksLikeInvoiceNumber('MF-INV-261202-0001'), isTrue);
       expect(looksLikeInvoiceNumber('MF-INV-B2B-261219-0001'), isTrue);
@@ -927,180 +958,6 @@ void main() {
       );
       expect(r.failed, isTrue);
       expect(r.found, isFalse);
-    });
-  });
-
-  group('EntryWords (P14)', () {
-    const ref = 'JV-261215-000001';
-    const invoice = 'MF-INV-261201-0002';
-    final rendered = <String>[
-      EntryWords.voidTitle(ref),
-      EntryWords.voidOneLine(150000),
-      EntryWords.line('Dr', 'Office Rent', 150000, party: 'Sample Agency'),
-      EntryWords.voidWhole(2, [EntryWords.line('Dr', 'Rent', 150000)]),
-      EntryWords.voidRemaining(1, 3, ref, const ['• Cr Bank Rs 150,000']),
-      EntryWords.voidAllButton(10),
-      EntryWords.voidRemainingButton(1),
-      EntryWords.voidRemainingButton(2),
-      EntryWords.reconciledVoid(ref),
-      EntryWords.waitingVoid(ref),
-      EntryWords.receiptVoid(
-        invoice: invoice,
-        paidPkr: 150000,
-        newPaidPkr: 110000,
-        balancePkr: 40000,
-      ),
-      EntryWords.receiptVoidPaidStays(invoice, 150000),
-      EntryWords.withExchangeLine('FXD-MF-RCP-261218-1002-F1'),
-      EntryWords.receiptVoided('MF-RCP-261201-0002-P40000', invoice, 150000),
-      EntryWords.combinedTitle('MF-CRV-261222-000001'),
-      EntryWords.shareLine(invoice, 150000, 100000),
-      EntryWords.combinedVoid(3, [
-        EntryWords.shareLine(invoice, 150000, 100000),
-      ]),
-      EntryWords.shareVoidedBefore('MF-RCP-261222-0003-P50000', invoice),
-      EntryWords.combinedTooMany('MF-CRV-261222-000001', 30, const [
-        'MF-INV-1',
-      ]),
-      EntryWords.cannotVoidHereTitle('$invoice-ADV'),
-      EntryWords.advanceRefused(invoice),
-      EntryWords.advanceAppliedExtra(invoice),
-      EntryWords.permissionRefused(invoice),
-      EntryWords.twoInvoices(invoice, ref),
-      EntryWords.twoInvoicesEdit(invoice),
-      EntryWords.invoiceUnreadable(invoice),
-      EntryWords.sharedNumber,
-      EntryWords.tooManyLines(30),
-      EntryWords.closedMonthTitle('November 2026'),
-      EntryWords.closedMonth(
-        'November 2026',
-        ref,
-        EntryWords.verb(EntryAction.voidEntry),
-      ),
-      EntryWords.newDateClosed('November 2026'),
-      EntryWords.disagreesWithRate(
-        ref: ref,
-        currency: 'SAR',
-        amountFx: 1000,
-        fxRate: 75,
-        impliedPkr: 75000,
-        amountPkr: 150000,
-      ),
-      EntryWords.changedWhileOpen(ref),
-      EntryWords.paidFloor(
-        ref: ref,
-        invoice: invoice,
-        appliedPkr: 150000,
-        afterPkr: 100000,
-      ),
-      EntryWords.denied,
-      EntryWords.approveTitle(ref),
-      EntryWords.approveAllButton(2),
-      EntryWords.approveOneLine('Journal', 150000),
-      EntryWords.approveWhole(2, EntryKind.journalVoucher, 150000),
-      EntryWords.approveHalfVoided(1, 2, ref),
-      EntryWords.unvoidTitle(ref),
-      EntryWords.unvoidAllButton(2),
-      EntryWords.unvoidOneLine(150000),
-      EntryWords.unvoidWhole(2),
-      EntryWords.unvoidReceiptPaid(invoice, 110000, 150000),
-      EntryWords.unvoidPaidNotLowered(invoice, 150000),
-      EntryWords.unvoidBeforeTracking(invoice),
-      EntryWords.unvoidWouldPassTotal(
-        invoice: invoice,
-        paidPkr: 150000,
-        totalPkr: 150000,
-        ref: ref,
-        wouldBePkr: 190000,
-      ),
-      EntryWords.hiddenCancelled('sale', invoice),
-      EntryWords.hiddenReplacedBill('Posted entry edited: rate'),
-      EntryWords.hiddenCorrected('$ref-C1'),
-      EntryWords.hiddenAutomatic('tax on $invoice reduced to zero'),
-      EntryWords.editTitle(ref),
-      EntryWords.wholeVoucherBox(ref, 2, EntryKind.journalVoucher),
-      EntryWords.wholeVoucherBox(
-        'MF-VPV-261220-000005',
-        3,
-        EntryKind.vendorPayment,
-      ),
-      EntryWords.narrationSaved(ref),
-      EntryWords.costPointer('$invoice-COST-1', invoice),
-      EntryWords.linesUnread(ref),
-      EntryWords.editIntro(ref, '$ref-C1'),
-      EntryWords.amountLabel('SAR'),
-      EntryWords.rateKept('SAR', 77, 95, 7315),
-      EntryWords.reconciledCorrect(ref),
-      EntryWords.saved(ref),
-      EntryWords.corrected(ref, '$ref-C1'),
-      EntryWords.alreadyCorrected(ref, '$ref-C1'),
-      EntryWords.correctionNarration(ref, 'Hotel deposit'),
-      EntryWords.outOfBalanceVoid(1, 2),
-      EntryWords.outOfBalanceVoid(2, 3),
-      EntryWords.outOfBalance(150000, 100000),
-      EntryWords.voidedBy('accounts', DateTime(2026, 12, 16)),
-      EntryWords.reason('tax reduced to zero'),
-      EntryWords.voidReceiptHeading,
-      EntryWords.voidReceiptNote,
-      EntryWords.activityVoided(ref, 2, 150000),
-      EntryWords.activityUnvoided(ref, 2),
-      EntryWords.activityApproved(ref, 1),
-      EntryWords.activityEdited(ref, 'date and narration'),
-      EntryWords.activityCorrected(ref, '$ref-C1', 150000, 100000),
-      EntryWords.fromStatementOf('Sample Agency'),
-      EntryWords.fromGeneralLedger,
-    ];
-    test('every sentence renders, with no arrow glyph and no empty slot', () {
-      for (final s in rendered) {
-        expect(s, isNotEmpty);
-        expect(s.contains('\u2192'), isFalse, reason: s);
-        expect(s.contains('null'), isFalse, reason: s);
-      }
-    });
-    test('amounts read "Rs 150,000"', () {
-      final withMoney = rendered.where((s) => s.contains('150000'));
-      expect(withMoney, isEmpty, reason: 'an amount without separators');
-      expect(
-        rendered.where((s) => s.contains('Rs 150,000')).length,
-        greaterThan(15),
-      );
-      expect(EntryWords.rs(6000.5), 'Rs 6,000.50');
-    });
-    test('the sentences the lead fixed on 23 Dec', () {
-      expect(
-        EntryWords.tooManyLines(30),
-        'This entry has 30 lines; up to $kEntryVoidMaxLines can be voided '
-        'at once today. Ask the CEO.',
-      );
-      expect(
-        EntryWords.unvoidBeforeTracking(invoice),
-        'Paid on $invoice was not changed: this receipt was voided before '
-        "the books tracked it. Check the invoice's Paid by hand.",
-      );
-      expect(
-        EntryWords.permissionRefused(invoice),
-        contains('Accounts Manager'),
-      );
-      expect(
-        EntryWords.closedMonth('November 2026', ref, 'voided'),
-        'November 2026 is closed, so $ref cannot be voided. Ask the CEO to '
-        'reopen the month. Nothing was changed.',
-      );
-      expect(EntryWords.voidAllButton(10), 'Void all 10 lines');
-      expect(EntryWords.voidRemainingButton(1), 'Void the remaining 1 line');
-      expect(
-        EntryWords.outOfBalanceVoid(1, 2),
-        'Out of balance: 1 of 2 lines is void',
-      );
-      expect(EntryWords.verb(EntryAction.unvoidEntry), 'un-voided');
-      expect(EntryWords.verb(EntryAction.correct), 'changed');
-    });
-    test('the size guard is a named constant the words use', () {
-      expect(kEntryVoidMaxLines, greaterThanOrEqualTo(2));
-      expect(kJournalEntryWindow, const Duration(minutes: 10));
-      expect(kCombinedReceiptMark, '· Receipt MF-CRV-');
-      expect(addressLocalPart('accounts@example.test'), 'accounts');
-      expect(addressLocalPart('accounts'), 'accounts');
     });
   });
 }

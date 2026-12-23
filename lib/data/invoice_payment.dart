@@ -142,8 +142,9 @@ String refundedReceiptText({
   required String entry,
   bool whole = true,
   bool delete = true,
+  String? notDone,
 }) =>
-    '${delete ? 'Not deleted' : 'Not corrected'}: $invoiceNumber was '
+    '${notDone ?? (delete ? 'Not deleted' : 'Not corrected')}: $invoiceNumber was '
     'cancelled and ${whole ? 'this ' : ''}Rs ${money(paidBackPkr)}'
     '${whole ? '' : ' of this receipt'} was paid back on '
     '${DateFormat('d MMM yyyy').format(on.toLocal())} (entry $entry). Money '

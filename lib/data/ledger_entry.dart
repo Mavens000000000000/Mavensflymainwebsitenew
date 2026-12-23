@@ -41,9 +41,23 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart' show money, money2;
 import 'doc_numbers.dart' show docNumber;
-import 'invoice_payment.dart' show invoiceNumberFromReceipt;
+import 'invoice_allocation.dart'
+    show
+        appliedToInvoice,
+        appliedTotalPkr,
+        openAllocationsOf,
+        paidAfterLowering,
+        voidLockText;
+import 'invoice_cancel.dart' show isRefundEntry;
+import 'invoice_payment.dart'
+    show
+        instalmentRefPrefix,
+        invoiceNumberFromReceipt,
+        refundedReceiptText,
+        statusAfterPayment;
 import 'models/cms_models.dart' show InvoiceDoc;
 import 'models/finance_models.dart';
+import 'safeguards_api.dart' show monthKey, monthName;
 
 // ── Named constants ─────────────────────────────────────────────────────
 
@@ -380,7 +394,9 @@ LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
     // 3, from the sale.
     final sales = [
       for (final x in all)
-        if (x.voucher == VoucherType.sale && x.refNo == t.refNo && _agrees(x, t))
+        if (x.voucher == VoucherType.sale &&
+            x.refNo == t.refNo &&
+            _agrees(x, t))
           x,
     ];
     final taxes = [
@@ -471,8 +487,9 @@ LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
   final receiptLine = kind == EntryKind.combinedReceipt
       ? (t.voucher == VoucherType.receipt ? t : null)
       : lines.where((x) => x.voucher == VoucherType.receipt).singleOrNull;
-  final receiptDoc =
-      receiptLine == null ? null : receiptDocs[receiptLine.refNo];
+  final receiptDoc = receiptLine == null
+      ? null
+      : receiptDocs[receiptLine.refNo];
   final claim = entryInvoiceOf(
     kind == EntryKind.combinedReceipt ? [t] : lines,
     receiptDoc: receiptDoc,
@@ -526,32 +543,31 @@ String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) {
 /// shares before `-FX`.
 int _lineRank(FinTxn t) => t.voucher == VoucherType.journal ? 1 : 0;
 
-List<FinTxn> _sortedLines(List<FinTxn> lines) => [...lines]..sort((a, b) {
-  final byDate = a.date.compareTo(b.date);
-  if (byDate != 0) return byDate;
-  final ca = a.createdAt;
-  final cb = b.createdAt;
-  if (ca != null && cb != null) {
-    final byCreated = ca.compareTo(cb);
-    if (byCreated != 0) return byCreated;
-  } else if (ca != null || cb != null) {
-    return ca == null ? 1 : -1;
-  }
-  final byRank = _lineRank(a).compareTo(_lineRank(b));
-  if (byRank != 0) return byRank;
-  return a.id.compareTo(b.id);
-});
+List<FinTxn> _sortedLines(List<FinTxn> lines) => [...lines]
+  ..sort((a, b) {
+    final byDate = a.date.compareTo(b.date);
+    if (byDate != 0) return byDate;
+    final ca = a.createdAt;
+    final cb = b.createdAt;
+    if (ca != null && cb != null) {
+      final byCreated = ca.compareTo(cb);
+      if (byCreated != 0) return byCreated;
+    } else if (ca != null || cb != null) {
+      return ca == null ? 1 : -1;
+    }
+    final byRank = _lineRank(a).compareTo(_lineRank(b));
+    if (byRank != 0) return byRank;
+    return a.id.compareTo(b.id);
+  });
 
 /// Whether a reference has the shape of an invoice number: it carries the
 /// `INV` segment (`MF-INV-261202-0001`, `MF-INV-B2B-…`). A voucher number
 /// (`MF-VCH-…`), a journal number, a receipt number (`RCP`) or a combined
 /// receipt (`MF-CRV-…`) does not.
-bool looksLikeInvoiceNumber(String s) =>
-    RegExp(r'(^|-)INV(-|$)').hasMatch(s);
+bool looksLikeInvoiceNumber(String s) => RegExp(r'(^|-)INV(-|$)').hasMatch(s);
 
 /// Whether a reference is a receipt number of the RCP›INV shape.
-bool looksLikeReceiptNumber(String s) =>
-    RegExp(r'(^|-)RCP(-|$)').hasMatch(s);
+bool looksLikeReceiptNumber(String s) => RegExp(r'(^|-)RCP(-|$)').hasMatch(s);
 
 /// R-2 step two over the documents a screen has loaded: the claimed
 /// invoice by id, else the invoice documents (not receipts) numbered as
@@ -643,7 +659,8 @@ InvoiceClaim? entryInvoiceOf(List<FinTxn> lines, {InvoiceDoc? receiptDoc}) {
       .firstOrNull;
   // Money on account is on no invoice, whatever its number looks like.
   if (receipt != null && receipt.offInvoice.isNotEmpty) return null;
-  final receiptNumber = receipt != null &&
+  final receiptNumber =
+      receipt != null &&
           !receipt.refNo.endsWith('-ADV') &&
           looksLikeReceiptNumber(receipt.refNo)
       ? receipt.refNo
@@ -879,6 +896,212 @@ const EntryNames entryNamesByIds = (account: _same, party: _partyId);
 String _same(String id) => id;
 String _partyId(String? id) => id ?? '';
 
+/// What the direct read found for one receipt share of a combined receipt
+/// (R-2 step two), handed to [planVoid] and [planUnvoid] by line id: the
+/// share's invoice (null: it does not exist any more), its receipt
+/// document (null: none, an old receipt) and whether two invoices carry
+/// its number. A share with a claim and no entry here was not read: the
+/// plan refuses with [EntryWords.invoiceUnreadable]. The pressed share's
+/// documents are the entry's own ([LedgerEntry.invoice],
+/// [LedgerEntry.receiptDoc]).
+class ShareDocs {
+  const ShareDocs({this.invoice, this.receiptDoc, this.doubled = false});
+
+  final InvoiceDoc? invoice;
+  final InvoiceDoc? receiptDoc;
+  final bool doubled;
+}
+
+/// `2026-11`, the last closed month, from `settings/books` as the server
+/// writes it (`closedUntilIso`: the first instant after the closed month,
+/// UTC, the field the database rule `booksOpen` reads); '' when no month
+/// is closed. What the planners take as `closedThrough`, so the console
+/// refuses in words before the rule refuses as a missing permission.
+String closedThroughOf(Map<String, dynamic>? books) {
+  final until = DateTime.tryParse('${books?['closedUntilIso'] ?? ''}');
+  if (until == null) return '';
+  return monthKey(until.subtract(const Duration(seconds: 1)));
+}
+
+/// The name of the first closed month among the dates of [lines], or null
+/// when every line is in an open month. [Books.isClosed]'s arithmetic:
+/// `monthKey(date) <= closedThrough`.
+String? closedMonthAmong(Iterable<FinTxn> lines, String closedThrough) {
+  if (closedThrough.isEmpty) return null;
+  for (final t in lines) {
+    final key = monthKey(t.date);
+    if (key.compareTo(closedThrough) <= 0) return monthName(key);
+  }
+  return null;
+}
+
+/// Whether a date falls in a closed month ([closedThrough] as `2026-11`).
+bool inClosedMonth(DateTime date, String closedThrough) =>
+    closedThrough.isNotEmpty && monthKey(date).compareTo(closedThrough) <= 0;
+
+/// The money the books hold for [inv] beside the lines [excluding]: its
+/// live receipts (by `invoiceId`, or by its number shapes `<RCP>`,
+/// `<RCP>-P…`, `<RCP>-F…` when the line names no other invoice) and its
+/// live advance `<INV>-ADV`, as `ownMoneyOf` counts them. Money on account
+/// (`offInvoice`) and another invoice's entries under the same number do
+/// not count. Live means not void: a receipt waiting for approval raised
+/// Paid when it was recorded.
+({num receiptsPkr, num advancePkr}) liveInvoiceMoney(
+  InvoiceDoc inv,
+  Iterable<FinTxn> all, {
+  Set<String> excluding = const {},
+}) {
+  final rcp = inv.number.replaceFirst('INV', 'RCP');
+  final instalment = instalmentRefPrefix(inv.number);
+  num receipts = 0;
+  num advance = 0;
+  for (final t in all) {
+    if (t.voided ||
+        t.voucher != VoucherType.receipt ||
+        excluding.contains(t.id) ||
+        t.offInvoice.isNotEmpty) {
+      continue;
+    }
+    final id = t.invoiceId ?? '';
+    if (id.isNotEmpty && inv.id.isNotEmpty && id != inv.id) continue;
+    if (t.refNo == '${inv.number}-ADV') {
+      advance += t.amountPkr;
+      continue;
+    }
+    final byNumber =
+        t.refNo == rcp ||
+        t.refNo.startsWith(instalment) ||
+        t.refNo.startsWith('$rcp-F');
+    if (byNumber || (id.isNotEmpty && id == inv.id)) receipts += t.amountPkr;
+  }
+  return (receiptsPkr: money2(receipts), advancePkr: money2(advance));
+}
+
+/// The live refund a cancellation of [inv] posted, among [all]: the one
+/// that credits [accountId] first, else any (`_liveRefund` in the
+/// repository); null when none stands.
+FinTxn? liveRefundOf(Iterable<FinTxn> all, InvoiceDoc inv, String accountId) {
+  final live = [
+    for (final t in all)
+      if (!t.voided &&
+          isRefundEntry(t, invoiceNumber: inv.number, invoiceId: inv.id))
+        t,
+  ];
+  return live.where((t) => t.creditAccountId == accountId).firstOrNull ??
+      live.firstOrNull;
+}
+
+num _appliedOn(String number, Map<String, num>? appliedPkr, List<FinTxn> all) {
+  if (appliedPkr != null && appliedPkr.containsKey(number)) {
+    return money2(appliedPkr[number]!);
+  }
+  return appliedTotalPkr(appliedToInvoice(number, all));
+}
+
+/// The documents a receipt line of [e] stands on: the entry's own for the
+/// pressed line and for every kind but a combined receipt; for another
+/// share of a combined receipt what [shares] holds.
+({
+  InvoiceClaim? claim,
+  InvoiceDoc? invoice,
+  InvoiceDoc? receiptDoc,
+  bool resolved,
+  bool doubled,
+})
+_docsOf(LedgerEntry e, FinTxn t, Map<String, ShareDocs> shares) {
+  if (t.id == e.pressed.id || e.kind != EntryKind.combinedReceipt) {
+    return (
+      claim: e.invoiceClaim,
+      invoice: e.invoice,
+      receiptDoc: e.receiptDoc,
+      resolved: e.invoiceResolved,
+      doubled: e.invoiceDoubled,
+    );
+  }
+  final s = shares[t.id];
+  final claim = entryInvoiceOf([t], receiptDoc: s?.receiptDoc);
+  if (s == null) {
+    return (
+      claim: claim,
+      invoice: null,
+      receiptDoc: null,
+      resolved: claim == null,
+      doubled: false,
+    );
+  }
+  return (
+    claim: claim,
+    invoice: s.invoice,
+    receiptDoc: s.receiptDoc,
+    resolved: true,
+    doubled: s.doubled,
+  );
+}
+
+/// One listed line of a confirm: for a journal the side away from the
+/// clearing account ("• Dr Rent Rs 50,000"), for any other kind both
+/// sides ("• Dr Bank · Cr Accounts Receivable Rs 40,000 (Sample Agency)").
+String _lineWords(LedgerEntry e, FinTxn t, EntryNames names) {
+  final party = names.party(t.partyId);
+  if (e.kind == EntryKind.journalVoucher) {
+    final counted = [
+      for (final x in e.lines)
+        if (!takenOff(x)) x,
+    ];
+    final clearing = counted.length > 1 ? _sharedAccount(counted) : null;
+    if (clearing != null && t.creditAccountId == clearing) {
+      return EntryWords.line(
+        'Dr',
+        names.account(t.debitAccountId),
+        t.amountPkr,
+        party: party,
+      );
+    }
+    if (clearing != null && t.debitAccountId == clearing) {
+      return EntryWords.line(
+        'Cr',
+        names.account(t.creditAccountId),
+        t.amountPkr,
+        party: party,
+      );
+    }
+  }
+  return EntryWords.pairLine(
+    names.account(t.debitAccountId),
+    names.account(t.creditAccountId),
+    t.amountPkr,
+    party: party,
+  );
+}
+
+EntryRefused _refused(EntryRefusal why, String title, String message) =>
+    EntryRefused(why: why, title: title, message: message);
+
+/// The first line of [lines] the database would refuse to change: a
+/// foreign line whose rupees are more than [kFxSlackPkr] from its amount
+/// at its rate (`fxAgrees`).
+EntryRefused? _disagreeing(Iterable<FinTxn> lines) {
+  for (final t in lines) {
+    if (t.agreesWithItsRate) continue;
+    return _refused(
+      EntryRefusal.disagreesWithRate,
+      EntryWords.cannotVoidHereTitle(t.refNo),
+      EntryWords.disagreesWithRate(
+        ref: t.refNo,
+        currency: t.currency,
+        amountFx: t.amountFx,
+        fxRate: t.fxRate,
+        impliedPkr: t.impliedPkr,
+        amountPkr: t.amountPkr,
+      ),
+    );
+  }
+  return null;
+}
+
+num _sumPkr(Iterable<FinTxn> lines) =>
+    money2(lines.fold<num>(0, (s, t) => s + t.amountPkr));
+
 /// R-3 and L-1: what Void does to [e], or why not. Checks in this order:
 /// D6 ([invoices] is the reader's result, Release 2's `openAllocations` on
 /// every line); `-ADV`; an unreadable ([appliedPkr] null, or the invoice
@@ -893,7 +1116,13 @@ String _partyId(String? id) => id ?? '';
 /// [ReceiptPaidChange] per share; a combined receipt with more shares than
 /// [maxLines] voids the pressed share alone and names the others.
 ///
-/// Data builder (P5, P8): body; cases in ledger_entry_test.
+/// [appliedPkr] is the money applied with Excess Amount by invoice number
+/// (Release 2's `excessAppliedTo`, read before planning); null means it
+/// could not be read and a receipt's void refuses; a number the map lacks
+/// is summed from [all]. [shares] carries the other shares' documents for
+/// a combined receipt ([ShareDocs]). A receipt whose invoice does not
+/// exist any more is voided with its document; there is no Paid to lower
+/// and the line is marked 0.
 EntryPlan planVoid(
   LedgerEntry e, {
   String closedThrough = '',
@@ -904,9 +1133,348 @@ EntryPlan planVoid(
   bool refundStands = false,
   int maxLines = kEntryVoidMaxLines,
   EntryNames names = entryNamesByIds,
+  Map<String, ShareDocs> shares = const {},
 }) {
-  throw UnimplementedError(
-    'planVoid: Release 3 P5 and P8 (Data builder) — R-3, L-1',
+  final ref = e.ref;
+  var targets = e.live;
+
+  // D6 first: Release 2's rule, reader and dialog (OVERLAP C1).
+  final open = openAllocationsOf(targets, invoices);
+  if (open.isNotEmpty) {
+    final carrier = targets.firstWhere(
+      (t) => t.invoiceAllocations.isNotEmpty,
+      orElse: () => e.pressed,
+    );
+    return _refused(
+      EntryRefusal.applied,
+      EntryWords.cannotVoidHereTitle(ref),
+      voidLockText(carrier, open),
+    );
+  }
+
+  // The advance is never voided by hand (OVERLAP C2).
+  for (final t in targets) {
+    if (t.voucher != VoucherType.receipt || !t.refNo.endsWith('-ADV')) {
+      continue;
+    }
+    final invoice = entryBaseRef(t.refNo);
+    final applied = _appliedOn(invoice, appliedPkr, all);
+    return _refused(
+      EntryRefusal.advance,
+      EntryWords.cannotVoidHereTitle(t.refNo),
+      [
+        EntryWords.advanceRefused(invoice),
+        if (applied > 0) EntryWords.advanceAppliedExtra(invoice),
+      ].join('\n\n'),
+    );
+  }
+
+  // The receipt shares: what each one's void does to its invoice (L-1).
+  final changes = <ReceiptPaidChange>[];
+  final invoiceOfLine = <String, InvoiceDoc>{};
+  final sentences = <String, String>{};
+  EntryRefused? floor;
+  for (final t in targets) {
+    if (t.voucher != VoucherType.receipt) continue;
+    final d = _docsOf(e, t, shares);
+    if (d.claim == null && d.receiptDoc == null) continue;
+    final number = d.claim?.number ?? d.receiptDoc?.relatedNumber ?? '';
+    if (!d.resolved) {
+      return _refused(
+        EntryRefusal.invoiceUnreadable,
+        EntryWords.cannotVoidHereTitle(t.refNo),
+        EntryWords.invoiceUnreadable(number),
+      );
+    }
+    if (d.doubled) {
+      return _refused(
+        EntryRefusal.invoiceDoubled,
+        EntryWords.cannotVoidHereTitle(t.refNo),
+        EntryWords.twoInvoices(number, t.refNo),
+      );
+    }
+    final inv = d.invoice;
+    final receiptNumber = d.receiptDoc?.number ?? '';
+    if (inv == null) {
+      changes.add(
+        ReceiptPaidChange(
+          lineId: t.id,
+          receiptNumber: receiptNumber,
+          invoiceId: '',
+          invoiceNumber: number,
+          paidBefore: 0,
+          paidAfter: 0,
+          statusBefore: '',
+          statusAfter: '',
+          documentStatus: 'cancelled',
+          markPkr: 0,
+        ),
+      );
+      if (number.isNotEmpty) {
+        sentences[t.id] = EntryWords.receiptInvoiceGone(number);
+      }
+      continue;
+    }
+    if (appliedPkr == null) {
+      return _refused(
+        EntryRefusal.invoiceUnreadable,
+        EntryWords.cannotVoidHereTitle(t.refNo),
+        EntryWords.invoiceUnreadable(inv.number),
+      );
+    }
+    final applied = _appliedOn(inv.number, appliedPkr, all);
+    final books = liveInvoiceMoney(
+      inv,
+      all,
+      excluding: {for (final x in e.lines) x.id},
+    );
+    final after = paidAfterVoid(
+      paidPkr: inv.paidPkr,
+      amountPkr: t.amountPkr,
+      booksAfterPkr: books.receiptsPkr + books.advancePkr + applied,
+    );
+    final stands = paidAfterLowering(
+      inv,
+      after.loweredPkr,
+      appliedPkr: applied,
+    );
+    if (stands == null) {
+      floor ??= _refused(
+        EntryRefusal.paidFloor,
+        EntryWords.cannotVoidHereTitle(t.refNo),
+        EntryWords.paidFloor(
+          ref: t.refNo,
+          invoice: inv.number,
+          appliedPkr: applied,
+          afterPkr: after.paidPkr,
+        ),
+      );
+      continue;
+    }
+    invoiceOfLine[t.id] = inv;
+    changes.add(
+      ReceiptPaidChange(
+        lineId: t.id,
+        receiptNumber: receiptNumber,
+        invoiceId: inv.id,
+        invoiceNumber: inv.number,
+        paidBefore: money2(inv.paidPkr),
+        paidAfter: stands.paidPkr,
+        statusBefore: inv.status,
+        statusAfter: stands.status,
+        documentStatus: 'cancelled',
+        markPkr: after.loweredPkr,
+      ),
+    );
+    sentences[t.id] = after.loweredPkr == 0
+        ? EntryWords.receiptVoidPaidStays(inv.number, inv.paidPkr)
+        : inv.status == 'cancelled'
+        ? EntryWords.receiptVoidCancelled(
+            inv.number,
+            inv.paidPkr,
+            stands.paidPkr,
+          )
+        : EntryWords.receiptVoid(
+            invoice: inv.number,
+            paidPkr: inv.paidPkr,
+            newPaidPkr: stands.paidPkr,
+            balancePkr: money2(inv.totalPkr - stands.paidPkr),
+          );
+  }
+
+  // A login that may void but may not change invoices, while Paid or a
+  // receipt document must move.
+  final movesInvoices = changes.any(
+    (c) => c.invoiceId.isNotEmpty || c.receiptNumber.isNotEmpty,
+  );
+  if (!canEditInvoices && movesInvoices) {
+    final named = changes
+        .firstWhere(
+          (c) => c.invoiceNumber.isNotEmpty,
+          orElse: () => changes.first,
+        )
+        .invoiceNumber;
+    return _refused(
+      EntryRefusal.permission,
+      EntryWords.cannotVoidHereTitle(ref),
+      EntryWords.permissionRefused(
+        named.isEmpty ? e.invoiceClaim?.number ?? ref : named,
+      ),
+    );
+  }
+
+  // A receipt of a cancelled invoice whose refund stands (decision 2).
+  for (final c in changes) {
+    if (c.statusBefore != 'cancelled') continue;
+    final inv = invoiceOfLine[c.lineId];
+    final line = targets.firstWhere((t) => t.id == c.lineId);
+    if (inv == null) continue;
+    final refund = liveRefundOf(all, inv, line.debitAccountId);
+    if (refund == null && !refundStands) continue;
+    return _refused(
+      EntryRefusal.refundStands,
+      EntryWords.cannotVoidHereTitle(line.refNo),
+      refund != null
+          ? refundedReceiptText(
+              invoiceNumber: inv.number,
+              paidBackPkr: line.amountPkr,
+              on: refund.date,
+              entry: refund.refNo,
+              notDone: 'Not voided',
+            )
+          : EntryWords.refundStands(inv.number, line.amountPkr),
+    );
+  }
+
+  final closed = closedMonthAmong(targets, closedThrough);
+  if (closed != null) {
+    return _refused(
+      EntryRefusal.closedMonth,
+      EntryWords.closedMonthTitle(closed),
+      EntryWords.closedMonth(
+        closed,
+        ref,
+        EntryWords.verb(EntryAction.voidEntry),
+      ),
+    );
+  }
+  final disagrees = _disagreeing(targets);
+  if (disagrees != null) return disagrees;
+
+  // The size guard (decision 4): a combined receipt of more shares than
+  // one transaction may write voids the pressed share alone and names
+  // the others; any other entry refuses.
+  var onlyPressed = false;
+  if (targets.length > maxLines) {
+    if (e.kind != EntryKind.combinedReceipt ||
+        !targets.any((t) => t.id == e.pressed.id)) {
+      return _refused(
+        EntryRefusal.tooManyLines,
+        EntryWords.cannotVoidHereTitle(ref),
+        EntryWords.tooManyLines(targets.length, max: maxLines),
+      );
+    }
+    onlyPressed = true;
+  }
+  if (targets.isEmpty) {
+    return _refused(
+      EntryRefusal.allVoid,
+      EntryWords.cannotVoidHereTitle(ref),
+      EntryWords.alreadyVoid(ref),
+    );
+  }
+  if (floor != null) return floor;
+
+  // The words.
+  final counted = [
+    for (final t in e.lines)
+      if (!takenOff(t)) t,
+  ];
+  final k = e.personVoided.length;
+  final waiting = targets.every((t) => !t.approved);
+  final String title;
+  final String message;
+  final String button;
+  final extra = <String>[];
+  if (e.kind == EntryKind.combinedReceipt) {
+    final allShares = e.receiptLines;
+    final others = [
+      for (final t in targets)
+        if (t.id != e.pressed.id) t,
+    ];
+    if (onlyPressed) {
+      targets = [e.pressed];
+      changes.removeWhere((c) => c.lineId != e.pressed.id);
+      title = EntryWords.voidTitle(e.pressed.refNo);
+      final c = changes.singleOrNull;
+      message = [
+        if (c != null && c.invoiceNumber.isNotEmpty)
+          EntryWords.shareLine(c.invoiceNumber, c.paidBefore, c.paidAfter),
+        EntryWords.combinedTooMany(ref, allShares.length, [
+          for (final t in others)
+            _docsOf(e, t, shares).claim?.number ?? t.refNo,
+        ]),
+      ].join('\n');
+      button = EntryWords.voidReceiptButton;
+    } else {
+      title = EntryWords.combinedTitle(ref);
+      final lines = <String>[
+        for (final c in changes)
+          EntryWords.shareLine(
+            c.invoiceNumber.isEmpty ? c.receiptNumber : c.invoiceNumber,
+            c.paidBefore,
+            c.paidAfter,
+          ),
+        for (final t in e.personVoided)
+          if (t.voucher == VoucherType.receipt)
+            EntryWords.shareVoidedBefore(
+              t.refNo,
+              _docsOf(e, t, shares).claim?.number ?? t.refNo,
+            ),
+      ];
+      message = EntryWords.combinedVoid(targets.length, lines);
+      button = EntryWords.voidSharesButton(targets.length);
+    }
+  } else if (changes.isNotEmpty) {
+    // A receipt on an invoice, with or without its exchange line.
+    final receipt = targets.firstWhere(
+      (t) => t.voucher == VoucherType.receipt && sentences.containsKey(t.id),
+      orElse: () => targets.firstWhere((t) => t.voucher == VoucherType.receipt),
+    );
+    title = EntryWords.voidTitle(receipt.refNo);
+    final fxd = targets.where((t) => t.voucher == VoucherType.journal);
+    message = [
+      sentences[receipt.id] ?? EntryWords.voidOneLine(receipt.amountPkr),
+      for (final f in fxd) EntryWords.withExchangeLine(f.refNo),
+      if (waiting) EntryWords.waitingVoid(receipt.refNo),
+    ].join('\n\n');
+    button = EntryWords.voidReceiptButton;
+  } else if (k > 0 && e.kind != EntryKind.single) {
+    // The half state the old one-line Void left behind.
+    title = EntryWords.voidTitle(ref);
+    final voidedReceipt = e.personVoided
+        .where((t) => t.voucher == VoucherType.receipt)
+        .firstOrNull;
+    message = [
+      EntryWords.voidRemaining(k, counted.length, ref, [
+        for (final t in targets) _lineWords(e, t, names),
+      ]),
+      if (voidedReceipt != null && e.invoiceClaim != null)
+        EntryWords.shareVoidedBefore(
+          voidedReceipt.refNo,
+          e.invoiceClaim!.number,
+        ),
+    ].join('\n');
+    button = EntryWords.voidRemainingButton(targets.length);
+  } else if (targets.length == 1) {
+    final t = targets.single;
+    title = EntryWords.voidTitle(ref);
+    message = waiting
+        ? EntryWords.waitingVoid(ref)
+        : EntryWords.voidOneLine(t.amountPkr);
+    button = EntryWords.voidButton;
+  } else {
+    title = EntryWords.voidTitle(ref);
+    message = EntryWords.voidWhole(targets.length, [
+      for (final t in targets) _lineWords(e, t, names),
+    ], waiting: waiting);
+    button = EntryWords.voidAllButton(targets.length);
+  }
+  if (targets.any((t) => t.reconciled)) {
+    extra.add(EntryWords.reconciledVoid(ref));
+  }
+  final amount = e.kind == EntryKind.journalVoucher
+      ? entryBalance(e).debit
+      : _sumPkr(targets);
+  return EntryGo(
+    action: EntryAction.voidEntry,
+    lines: targets,
+    title: title,
+    message: [message, ...extra].join('\n\n'),
+    confirmLabel: button,
+    activity: EntryWords.activityVoided(ref, targets.length, amount),
+    receipts: changes,
+    destructive: true,
   );
 }
 
@@ -916,13 +1484,78 @@ EntryPlan planVoid(
 /// a line the system took off does not block. The vendor share and its
 /// `-FX` go together (LINK-03 (e)).
 ///
-/// Data builder (P6): body; cases in ledger_entry_test.
+/// [maxLines] is the size guard of decision 4, as for Void.
 EntryPlan planApprove(
   LedgerEntry e, {
   String closedThrough = '',
+  int maxLines = kEntryVoidMaxLines,
   EntryNames names = entryNamesByIds,
 }) {
-  throw UnimplementedError('planApprove: Release 3 P6 (Data builder) — R-4');
+  final ref = e.ref;
+  final targets = e.pendingLive;
+  final counted = [
+    for (final t in e.lines)
+      if (!takenOff(t)) t,
+  ];
+  if (targets.isEmpty) {
+    return _refused(
+      EntryRefusal.nothingToDo,
+      EntryWords.approveTitle(ref),
+      EntryWords.nothingToApprove(ref),
+    );
+  }
+  final k = e.personVoided.length;
+  if (k > 0) {
+    return _refused(
+      EntryRefusal.halfVoided,
+      EntryWords.approveTitle(ref),
+      EntryWords.approveHalfVoided(k, counted.length, ref),
+    );
+  }
+  final closed = closedMonthAmong(targets, closedThrough);
+  if (closed != null) {
+    return _refused(
+      EntryRefusal.closedMonth,
+      EntryWords.closedMonthTitle(closed),
+      EntryWords.closedMonth(
+        closed,
+        ref,
+        EntryWords.verb(EntryAction.approveEntry),
+      ),
+    );
+  }
+  final disagrees = _disagreeing(targets);
+  if (disagrees != null) return disagrees;
+  if (targets.length > maxLines) {
+    return _refused(
+      EntryRefusal.tooManyLines,
+      EntryWords.approveTitle(ref),
+      EntryWords.tooManyLines(targets.length, max: maxLines),
+    );
+  }
+  final amount = e.kind == EntryKind.journalVoucher && targets.length > 1
+      ? entryBalance(
+          LedgerEntry(
+            kind: e.kind,
+            ref: ref,
+            pressed: e.pressed,
+            lines: targets,
+          ),
+        ).debit
+      : _sumPkr(targets);
+  final one = targets.length == 1;
+  return EntryGo(
+    action: EntryAction.approveEntry,
+    lines: targets,
+    title: EntryWords.approveTitle(ref),
+    message: one
+        ? EntryWords.approveOneLine(targets.single.voucher.label, amount)
+        : EntryWords.approveWhole(targets.length, e.kind, amount),
+    confirmLabel: one
+        ? EntryWords.approveButton
+        : EntryWords.approveAllButton(targets.length),
+    activity: EntryWords.activityApproved(ref, targets.length),
+  );
 }
 
 /// R-5 and L-1: Un-void writes only the lines a person voided. HIDDEN, with
@@ -937,17 +1570,218 @@ EntryPlan planApprove(
 /// and removes it, one without the mark leaves Paid alone and says so
 /// (decision 3).
 ///
-/// Data builder (P7, P8): body; cases in ledger_entry_test.
+/// [canEditInvoices] false refuses when Paid or a receipt document must
+/// move (the same rule as Void); [shares] as for [planVoid]. A receipt
+/// whose invoice does not exist any more comes back with its document and
+/// the mark removed; there is no Paid to raise.
 EntryPlan planUnvoid(
   LedgerEntry e, {
   String closedThrough = '',
   List<InvoiceDoc> invoices = const [],
   List<FinTxn> all = const [],
+  bool canEditInvoices = true,
+  int maxLines = kEntryVoidMaxLines,
   EntryNames names = entryNamesByIds,
+  Map<String, ShareDocs> shares = const {},
 }) {
-  throw UnimplementedError(
-    'planUnvoid: Release 3 P7 and P8 (Data builder) — R-5, L-1',
+  final ref = e.ref;
+  final p = e.pressed;
+  if (!p.voided) {
+    return _refused(
+      EntryRefusal.nothingToDo,
+      EntryWords.unvoidTitle(ref),
+      EntryWords.nothingToUnvoid(ref),
+    );
+  }
+  // (a) The system took the pressed line off.
+  if (p.voidReason.isNotEmpty) {
+    final newRef = correctedBy(p);
+    return EntryHidden(
+      newRef != null
+          ? EntryWords.hiddenCorrected(newRef)
+          : p.voucher == VoucherType.bill
+          ? EntryWords.hiddenReplacedBill(p.voidReason)
+          : EntryWords.hiddenAutomatic(p.voidReason),
+    );
+  }
+  final targets = e.personVoided;
+  // (b) The sale, tax or advance of a cancelled invoice; the reason names
+  // the pressed line first.
+  final inv = e.invoice;
+  if (inv != null && inv.status == 'cancelled') {
+    for (final t in [p, ...targets.where((t) => t.id != p.id)]) {
+      final what = _cancelledPart(t, inv);
+      if (what != null) {
+        return EntryHidden(EntryWords.hiddenCancelled(what, inv.number));
+      }
+    }
+  }
+  if (targets.isEmpty) {
+    return _refused(
+      EntryRefusal.nothingToDo,
+      EntryWords.unvoidTitle(ref),
+      EntryWords.nothingToUnvoid(ref),
+    );
+  }
+  final closed = closedMonthAmong(targets, closedThrough);
+  if (closed != null) {
+    return _refused(
+      EntryRefusal.closedMonth,
+      EntryWords.closedMonthTitle(closed),
+      EntryWords.closedMonth(
+        closed,
+        ref,
+        EntryWords.verb(EntryAction.unvoidEntry),
+      ),
+    );
+  }
+  final disagrees = _disagreeing(targets);
+  if (disagrees != null) return disagrees;
+  if (targets.length > maxLines) {
+    return _refused(
+      EntryRefusal.tooManyLines,
+      EntryWords.unvoidTitle(ref),
+      EntryWords.tooManyLines(targets.length, max: maxLines),
+    );
+  }
+
+  // The receipt shares: Paid goes back up by the mark (L-1).
+  final changes = <ReceiptPaidChange>[];
+  final sentences = <String>[];
+  for (final t in targets) {
+    if (t.voucher != VoucherType.receipt) continue;
+    final d = _docsOf(e, t, shares);
+    if (d.claim == null && d.receiptDoc == null) continue;
+    final number = d.claim?.number ?? d.receiptDoc?.relatedNumber ?? '';
+    if (!d.resolved) {
+      return _refused(
+        EntryRefusal.invoiceUnreadable,
+        EntryWords.unvoidTitle(ref),
+        EntryWords.invoiceUnreadable(number),
+      );
+    }
+    if (d.doubled) {
+      return _refused(
+        EntryRefusal.invoiceDoubled,
+        EntryWords.unvoidTitle(ref),
+        EntryWords.twoInvoices(number, t.refNo),
+      );
+    }
+    final its = d.invoice;
+    final receiptNumber = d.receiptDoc?.number ?? '';
+    final mark = t.paidLoweredPkr;
+    if (its == null) {
+      changes.add(
+        ReceiptPaidChange(
+          lineId: t.id,
+          receiptNumber: receiptNumber,
+          invoiceId: '',
+          invoiceNumber: number,
+          paidBefore: 0,
+          paidAfter: 0,
+          statusBefore: '',
+          statusAfter: '',
+          documentStatus: 'paid',
+        ),
+      );
+      if (number.isNotEmpty && (mark ?? 0) > 0) {
+        sentences.add(EntryWords.unvoidInvoiceGone(number));
+      }
+      continue;
+    }
+    final paid = money2(its.paidPkr);
+    var after = paid;
+    var status = its.status;
+    if (mark == null) {
+      sentences.add(EntryWords.unvoidBeforeTracking(its.number));
+    } else if (money2(mark) == 0) {
+      sentences.add(EntryWords.unvoidPaidNotLowered(its.number, paid));
+    } else {
+      after = money2(paid + mark);
+      if (its.totalPkr > 0 && after > money2(its.totalPkr)) {
+        return _refused(
+          EntryRefusal.paidWouldPassTotal,
+          EntryWords.unvoidTitle(ref),
+          EntryWords.unvoidWouldPassTotal(
+            invoice: its.number,
+            paidPkr: paid,
+            totalPkr: its.totalPkr,
+            ref: t.refNo,
+            wouldBePkr: after,
+          ),
+        );
+      }
+      status = statusAfterPayment(
+        totalPkr: its.totalPkr,
+        paidAfterPkr: after,
+        status: its.status,
+      );
+      sentences.add(EntryWords.unvoidReceiptPaid(its.number, paid, after));
+    }
+    changes.add(
+      ReceiptPaidChange(
+        lineId: t.id,
+        receiptNumber: receiptNumber,
+        invoiceId: its.id,
+        invoiceNumber: its.number,
+        paidBefore: paid,
+        paidAfter: after,
+        statusBefore: its.status,
+        statusAfter: status,
+        documentStatus: 'paid',
+      ),
+    );
+  }
+  final movesInvoices = changes.any(
+    (c) => c.invoiceId.isNotEmpty || c.receiptNumber.isNotEmpty,
   );
+  if (!canEditInvoices && movesInvoices) {
+    final named = changes
+        .firstWhere(
+          (c) => c.invoiceNumber.isNotEmpty,
+          orElse: () => changes.first,
+        )
+        .invoiceNumber;
+    return _refused(
+      EntryRefusal.permission,
+      EntryWords.unvoidTitle(ref),
+      EntryWords.unvoidPermissionRefused(named.isEmpty ? ref : named),
+    );
+  }
+  final one = targets.length == 1;
+  return EntryGo(
+    action: EntryAction.unvoidEntry,
+    lines: targets,
+    title: EntryWords.unvoidTitle(ref),
+    message: [
+      one
+          ? EntryWords.unvoidOneLine(targets.single.amountPkr)
+          : EntryWords.unvoidWhole(targets.length),
+      ...sentences,
+    ].join('\n\n'),
+    confirmLabel: one
+        ? EntryWords.unvoidButton
+        : EntryWords.unvoidAllButton(targets.length),
+    activity: EntryWords.activityUnvoided(ref, targets.length),
+    receipts: changes,
+  );
+}
+
+/// R-5 (b): what [t] is to the cancelled invoice [inv] when Cancel would
+/// have voided it (`voidsOnCancel`): 'sale', 'tax' or 'advance'; null for
+/// everything Cancel leaves alone (cost bills, reversals, refunds,
+/// receipts, hand entries).
+String? _cancelledPart(FinTxn t, InvoiceDoc inv) {
+  final id = t.invoiceId ?? '';
+  if (id.isNotEmpty && inv.id.isNotEmpty && id != inv.id) return null;
+  if (t.voucher == VoucherType.sale && t.refNo == inv.number) return 'sale';
+  if (t.voucher == VoucherType.journal && t.refNo == '${inv.number}-TAX') {
+    return 'tax';
+  }
+  if (t.voucher == VoucherType.receipt && t.refNo == '${inv.number}-ADV') {
+    return 'advance';
+  }
+  return null;
 }
 
 // ── Edit (R-6, D8) ──────────────────────────────────────────────────────
@@ -1007,9 +1841,81 @@ class EditRoute {
 /// yet: the label stays "Edit entry" until the press reads it) › the
 /// invoice editor; several lines › narration only; else one line.
 ///
-/// Data builder (P9): body; cases in ledger_entry_test.
+/// Decision 5 (23 Dec): a vendor cost bill (`bill`, `-COST-`) keeps today's
+/// invoice editor; only the cost reversal `-REV` points to the cost desk.
+/// A riyal receipt routes to the receipt editor like a rupee one
+/// (`editReceipt` moves the `FXD-` line since release 24; brief 1.3).
+/// The one-line route's intro ([EntryWords.editIntro]) needs the new
+/// reference, which the dialog works out with [correctionRef]; the route
+/// carries the title only.
 EditRoute editRouteOf(LedgerEntry e) {
-  throw UnimplementedError('editRouteOf: Release 3 P9 (Data builder) — R-6');
+  final p = e.pressed;
+  if (p.voided) return const EditRoute(kind: EditRouteKind.none, label: '');
+  final claim = e.invoiceClaim;
+  final number = claim?.number ?? entryBaseRef(p.refNo);
+  if (p.voucher == VoucherType.journal &&
+      p.refNo.contains(kCostMarker) &&
+      p.refNo.endsWith(kReversalSuffix)) {
+    return EditRoute(
+      kind: EditRouteKind.costDesk,
+      label: EntryWords.editEntryLabel,
+      title: EntryWords.costTitle,
+      message: EntryWords.costPointer(p.refNo, number),
+    );
+  }
+  final isReceiptLine =
+      p.voucher == VoucherType.receipt && !p.refNo.endsWith('-ADV');
+  final isExchangeLine =
+      p.voucher == VoucherType.journal &&
+      p.refNo.startsWith(kExchangeLinePrefix) &&
+      e.kind == EntryKind.receiptWithExchange;
+  if (claim != null) {
+    if (!e.invoiceResolved) {
+      // The press reads the invoice first; the label stays "Edit entry".
+      return const EditRoute(
+        kind: EditRouteKind.invoiceEditor,
+        label: EntryWords.editEntryLabel,
+      );
+    }
+    if (e.invoiceDoubled) {
+      return EditRoute(
+        kind: EditRouteKind.refused,
+        label: EntryWords.editEntryLabel,
+        title: EntryWords.cannotChangeHereTitle(p.refNo),
+        message: EntryWords.twoInvoicesEdit(number),
+      );
+    }
+    if ((isReceiptLine || isExchangeLine) && e.receiptDoc != null) {
+      return const EditRoute(
+        kind: EditRouteKind.receiptEditor,
+        label: EntryWords.editReceiptLabel,
+      );
+    }
+    if (e.invoice != null) {
+      return const EditRoute(
+        kind: EditRouteKind.invoiceEditor,
+        label: EntryWords.editInvoiceLabel,
+      );
+    }
+  } else if ((isReceiptLine || isExchangeLine) && e.receiptDoc != null) {
+    return const EditRoute(
+      kind: EditRouteKind.receiptEditor,
+      label: EntryWords.editReceiptLabel,
+    );
+  }
+  if (e.lines.length > 1) {
+    return EditRoute(
+      kind: EditRouteKind.narrationOnly,
+      label: EntryWords.editEntryLabel,
+      title: EntryWords.editTitle(e.ref),
+      message: EntryWords.wholeVoucherBox(e.ref, e.lines.length, e.kind),
+    );
+  }
+  return EditRoute(
+    kind: EditRouteKind.oneLine,
+    label: EntryWords.editEntryLabel,
+    title: EntryWords.editTitle(p.refNo),
+  );
 }
 
 /// What Save does in the one-line editor: the date and narration in place,
@@ -1040,8 +1946,8 @@ EntrySave entrySaveOf(FinTxn old, num typedAmount) =>
 /// `[]` in the same transaction). Dropped: `voidReason`, `voidedBy`,
 /// `voidedAt`, `paidLoweredPkr`.
 ///
-/// Data builder (P9): body; cases in ledger_entry_test (SAR 95 › 100 at 77
-/// = 7,700; pending old line + approver › false; inline attachment).
+/// [approved] is also held to the old line's own `approved`: a copy of a
+/// waiting entry waits, whoever corrects it.
 Map<String, dynamic> buildCorrection(
   Map<String, dynamic> old, {
   required String oldId,
@@ -1053,9 +1959,32 @@ Map<String, dynamic> buildCorrection(
   required bool approved,
   required String by,
 }) {
-  throw UnimplementedError(
-    'buildCorrection: Release 3 P9 (Data builder) — design "Data", C4',
-  );
+  final copy = Map<String, dynamic>.from(old)
+    ..remove('voidReason')
+    ..remove('voidedBy')
+    ..remove('voidedAt')
+    ..remove('paidLoweredPkr');
+  final oldRef = '${old['refNo'] ?? ''}';
+  final currency = '${old['currency'] ?? 'PKR'}';
+  final fxRate = (old['fxRate'] as num?)?.toDouble() ?? 1;
+  final foreign = currency != 'PKR' && amountFx > 0 && fxRate > 0;
+  copy['refNo'] = newRef;
+  copy['date'] = date.toUtc().toIso8601String();
+  copy['description'] = EntryWords.correctionNarration(oldRef, narration);
+  copy['amountPkr'] = foreign ? money2(amountFx * fxRate) : money2(amountPkr);
+  if (foreign) {
+    copy['amountFx'] = amountFx;
+    copy['fxRate'] = fxRate;
+    copy['currency'] = currency;
+  }
+  copy['voided'] = false;
+  copy['approved'] = approved && (old['approved'] as bool? ?? true);
+  copy['reconciled'] = false;
+  copy['createdBy'] = by;
+  copy['createdAt'] = DateTime.now().toUtc().toIso8601String();
+  copy['attachmentData'] = null;
+  if ('${old['payGroup'] ?? ''}'.isNotEmpty) copy['payGroup'] = newRef;
+  return copy;
 }
 
 /// The reference of a D8 corrected copy: the base is [oldRef] without a
@@ -1219,6 +2148,14 @@ String addressLocalPart(String address) => address.split('@').first;
 abstract final class EntryWords {
   static String rs(num v) => 'Rs ${money(v)}';
 
+  /// A rate as a person writes it: `75`, `77.5`, `281.35` (a line holds it
+  /// as a double, which would otherwise print `75.0`).
+  static String rate(num r) {
+    if (r == r.roundToDouble()) return r.round().toString();
+    final s = r.toStringAsFixed(4);
+    return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+
   static String _lines(int n) => n == 1 ? 'line' : 'lines';
 
   /// The verb of the closed-month refusal for each action.
@@ -1253,12 +2190,36 @@ abstract final class EntryWords {
     String party = '',
   }) => '• $side $account ${rs(amountPkr)}${party.isEmpty ? '' : ' ($party)'}';
 
-  static String voidWhole(int n, List<String> lines) => [
-    'This voids the whole entry: all $n lines.',
-    ...lines,
-    'They leave every balance, statement and report but stay visible '
-        'for the audit trail. Entries are voided, never deleted.',
-  ].join('\n');
+  /// One listed line with both its sides, for an entry without a clearing
+  /// account: "• Dr Bank · Cr Accounts Receivable Rs 40,000 (Sample Agency)".
+  static String pairLine(
+    String debit,
+    String credit,
+    num amountPkr, {
+    String party = '',
+  }) =>
+      '• Dr $debit · Cr $credit ${rs(amountPkr)}'
+      '${party.isEmpty ? '' : ' ($party)'}';
+
+  /// [waiting]: every line is still waiting for approval (G9), so the
+  /// closing sentence says it counts nowhere yet instead of "leave every
+  /// balance".
+  static String voidWhole(int n, List<String> lines, {bool waiting = false}) =>
+      [
+        'This voids the whole entry: all $n lines.',
+        ...lines,
+        waiting
+            ? 'They are waiting for approval and count nowhere yet. Voiding '
+                  'takes them off the list to approve; they stay in the '
+                  'Register, struck through.'
+            : 'They leave every balance, statement and report but stay '
+                  'visible for the audit trail. Entries are voided, never '
+                  'deleted.',
+      ].join('\n');
+
+  /// A stale screen: every line is void already.
+  static String alreadyVoid(String ref) =>
+      '$ref is already void. Nothing was changed.';
 
   static String voidRemaining(int k, int n, String ref, List<String> lines) => [
     '$k of $n lines of $ref are already void. Voiding now takes out the '
@@ -1290,6 +2251,29 @@ abstract final class EntryWords {
   static String receiptVoidPaidStays(String invoice, num paidPkr) =>
       '$invoice shows ${rs(paidPkr)} paid and does not count this receipt, '
       'so its Paid stays as it is.';
+
+  /// L-1: a receipt of a cancelled invoice (no refund standing). Paid goes
+  /// down; the status stays cancelled, so "to pay" is not said.
+  static String receiptVoidCancelled(
+    String invoice,
+    num paidPkr,
+    num newPaidPkr,
+  ) =>
+      'Use this for a returned cheque, or money that never arrived. '
+      '$invoice was cancelled; its Paid goes back from ${rs(paidPkr)} to '
+      '${rs(newPaidPkr)} and its status stays cancelled. The receipt stays '
+      'in the Register, struck through.';
+
+  /// L-1: the claimed invoice does not exist any more.
+  static String receiptInvoiceGone(String invoice) =>
+      'Invoice $invoice no longer exists, so there is no Paid to lower: '
+      'the receipt and its document are voided.';
+
+  /// Decision 2 (23 Dec) when the refund entry itself could not be named:
+  /// the same rule as `refundedReceiptText`.
+  static String refundStands(String invoice, num paidBackPkr) =>
+      'Not voided: $invoice was cancelled and the ${rs(paidBackPkr)} it '
+      'received was paid back. Money that was paid back stays in the books.';
 
   static String withExchangeLine(String fxdRef) =>
       'Its exchange line $fxdRef is voided with it.';
@@ -1324,6 +2308,8 @@ abstract final class EntryWords {
 
   // Refusals (L-1, OVERLAP C2 and C3, R-2, R-7, decision 4).
   static String cannotVoidHereTitle(String ref) => '$ref cannot be voided here';
+  static String cannotChangeHereTitle(String ref) =>
+      '$ref cannot be changed here';
 
   static String advanceRefused(String invoice) =>
       'This is the advance taken on invoice $invoice. Change it in Edit '
@@ -1380,7 +2366,7 @@ abstract final class EntryWords {
     required num impliedPkr,
     required num amountPkr,
   }) =>
-      '$ref records $currency ${money(amountFx)} at $fxRate = '
+      '$ref records $currency ${money(amountFx)} at ${rate(fxRate)} = '
       '${rs(impliedPkr)}, but its rupee amount is ${rs(amountPkr)}. The '
       'database refuses any change to it until the two agree. Tell the '
       'Finance Manager. Nothing was changed.';
@@ -1426,6 +2412,10 @@ abstract final class EntryWords {
       'an entry. Void the whole entry instead, or ask the CEO or Finance '
       'Manager to un-void it.';
 
+  /// A stale screen: no live line of the entry waits for approval.
+  static String nothingToApprove(String ref) =>
+      'Nothing on $ref is waiting for approval. Nothing was changed.';
+
   // Un-void (C-5, L-1, decision 3).
   static String unvoidTitle(String ref) => 'Un-void $ref?';
   static const String unvoidButton = 'Un-void entry';
@@ -1442,6 +2432,21 @@ abstract final class EntryWords {
 
   static String unvoidReceiptPaid(String invoice, num paidPkr, num againPkr) =>
       '$invoice goes from ${rs(paidPkr)} to ${rs(againPkr)} paid';
+
+  /// A stale screen: the pressed line is not void.
+  static String nothingToUnvoid(String ref) =>
+      '$ref is not void. Nothing was changed.';
+
+  /// L-1: the receipt's invoice does not exist any more.
+  static String unvoidInvoiceGone(String invoice) =>
+      'Invoice $invoice no longer exists, so there is no Paid to raise: the '
+      'receipt and its document come back as they were.';
+
+  /// The lead's last paragraph (23 Dec), for an un-void that raises Paid.
+  static String unvoidPermissionRefused(String invoice) =>
+      'Un-voiding this receipt also raises Paid on $invoice, and your '
+      'account may not change invoices. Ask the CEO or the Accounts '
+      'Manager. Nothing was changed.';
 
   /// L-1: a receipt voided by Release 3 whose void lowered nothing.
   static String unvoidPaidNotLowered(String invoice, num paidPkr) =>
@@ -1531,7 +2536,9 @@ abstract final class EntryWords {
     num fxRate,
     num amountFx,
     num amountPkr,
-  ) => 'Rate $fxRate kept: $currency ${money(amountFx)} = ${rs(amountPkr)}';
+  ) =>
+      'Rate ${rate(fxRate)} kept: $currency ${money(amountFx)} = '
+      '${rs(amountPkr)}';
 
   static const String saveButton = 'Save';
   static const String correctButton = 'Void and post correction';
