@@ -1421,7 +1421,7 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
     final me = ref.watch(staffSelfProvider).value;
     final notes =
         ref.watch(leadNotesProvider((lead.collection, lead.id)));
-    final receipt = lead.raw['receiptUrl'] as String?;
+    final receipt = lead.receiptUrl;
     final answers = lead.formAnswers;
     final attribution = attributionRows(lead.attribution);
     return AlertDialog(
@@ -1657,14 +1657,14 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                       prefillName: lead.name,
                       prefillPhone: lead.phone,
                       prefillDept: lead.dept,
-                      prefillItem: lead.raw['packageTitle']
-                              as String? ??
-                          (lead.service.isNotEmpty
+                      prefillItem: lead.packageTitle.isNotEmpty
+                          ? lead.packageTitle
+                          : lead.service.isNotEmpty
                               ? lead.service
-                              : lead.summary),
+                              : lead.summary,
                     ),
                   ),
-                  if (receipt != null && receipt.startsWith('data:'))
+                  if (receipt.startsWith('data:'))
                     OutlinedButton.icon(
                       icon: const Icon(Icons.receipt_long_outlined,
                           size: 16),

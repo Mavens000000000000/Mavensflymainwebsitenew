@@ -1361,6 +1361,12 @@ class Lead {
       status == LeadStatus.won && paymentStatus != 'received';
   String get docsStatus => _sn(raw['docsStatus']) ?? 'pending';
 
+  /// The package a booking is for ('' for an enquiry).
+  String get packageTitle => _s(raw['packageTitle']);
+
+  /// The picture of a receipt a customer sent with a booking ('' for none).
+  String get receiptUrl => _s(raw['receiptUrl']);
+
   /// Google Sheet the lead was imported from ('' = not sheet-imported).
   String get sheetSource => _s(raw['sheetSource']);
 
@@ -1410,10 +1416,10 @@ class LeadNote {
 
   factory LeadNote.fromMap(String id, Map<String, dynamic> m) => LeadNote(
         id: id,
-        text: m['text'] as String? ?? '',
-        byEmail: m['byEmail'] as String? ?? '',
+        text: _s(m['text']),
+        byEmail: _s(m['byEmail']),
         at: _dt(m['at']),
-        kind: m['kind'] as String? ?? 'note',
+        kind: _sn(m['kind']) ?? 'note',
       );
 }
 
