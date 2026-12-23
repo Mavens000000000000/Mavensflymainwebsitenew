@@ -82,6 +82,12 @@ console.log('\n2. the words a customer reads');
   const inv = de.defaultMessage('invoice', { amountText: 'Rs 1', dueText: 'Rs 1' });
   check('an invoice says its total and its balance, and a missing name is Customer',
     inv.startsWith('Dear Customer,') && inv.includes('Invoice total: Rs 1.') && inv.includes('Balance due: Rs 1.'));
+  // Above zero on a vendor's statement is what WE owe HIM.
+  const vendor = de.composeDocumentEmail({ kind: 'vendorStatement', number: 'ST-1', customerName: 'Swiss Hotels', dueText: 'Rs 85,000' });
+  check('a vendor reads that the balance is payable to him, never that he owes it',
+    /Balance payable to you: Rs 85,000\./.test(vendor.text) && /Balance payable to you<\/td>/.test(vendor.html) && !/Balance due/.test(vendor.text + vendor.html), vendor.text);
+  const agent = de.composeDocumentEmail({ kind: 'agentStatement', number: 'ST-1', customerName: 'Al Noor', dueText: 'Rs 85,000' });
+  check('and an agent that it is due', /Balance due: Rs 85,000\./.test(agent.text) && /Balance due<\/td>/.test(agent.html));
   const rem = de.defaultMessage('paymentReminder', { customerName: 'Tariq Mahmood',
     amountText: 'PKR 185,000', dueText: 'PKR 85,000' });
   check('a payment reminder is courteous, states the balance, and allows for a payment already made',

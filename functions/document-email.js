@@ -173,6 +173,10 @@ function defaultSubject(kind, number, company = "MavensFly Travel & Tours") {
   return `${k ? k.label : "Document"} ${number} from ${company}`;
 }
 
+/** What an open balance is called: on a vendor's statement we owe him. */
+const dueLabel = (kind) => (kind === "vendorStatement"
+  ? "Balance payable to you" : "Balance due");
+
 /** The message a send starts with; staff may change it. */
 function defaultMessage(kind, { customerName = "", amountText = "",
   dueText = "", periodText = "" } = {}) {
@@ -185,7 +189,7 @@ function defaultMessage(kind, { customerName = "", amountText = "",
         ? `Invoice total: ${amountText}.`
         : `Amount: ${amountText}.`);
   }
-  if (dueText) lines.push(`Balance due: ${dueText}.`);
+  if (dueText) lines.push(`${dueLabel(kind)}: ${dueText}.`);
   if (kind === "paymentReminder") {
     lines.push("", "If you have already paid, please disregard this " +
       "reminder, with our thanks.");
@@ -223,7 +227,7 @@ function composeDocumentEmail(v, sender = {}, company = {}) {
     ...(v.periodText ? [["Period", v.periodText]] : []),
     ...(v.amountText ? [[v.kind === "receipt" ? "Amount received"
       : "Amount", v.amountText]] : []),
-    ...(v.dueText ? [["Balance due", v.dueText]] : []),
+    ...(v.dueText ? [[dueLabel(v.kind), v.dueText]] : []),
   ].map(([l, val]) =>
     `<tr><td style="padding:6px 0;color:#5b6b82;font-size:13px">${esc(l)}` +
     `</td><td align="right" style="padding:6px 0;color:#10213f;` +
