@@ -519,8 +519,9 @@ class StayCard extends StatelessWidget {
   /// Check-out and Nights two columns each; Room and Meal plan three
   /// each; Confirmation no. two and the booking reference four, so the
   /// reference is never cut (173 px on the narrowest two-across card,
-  /// W 608; 193 px on a W 328 phone). A label or a date that is a pixel
-  /// or two too wide for its cell shrinks a little instead of being cut.
+  /// W 608; 193 px on a W 328 phone). A label, a date or a number that is
+  /// too wide for its cell shrinks a little instead of being cut: with
+  /// large letters "MF-BKG-270103-100022" was "MF-".
   Widget _facts(StayView s, StayFlags flags) {
     const gutter = AppSpace.smd;
     final labelStyle =
@@ -617,12 +618,12 @@ class StayCard extends StatelessWidget {
                 4,
                 'Booking ref',
                 s.invoice.isEmpty
-                    ? plain(s.booking.number)
+                    ? _fitted(plain(s.booking.number))
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          plain(s.booking.number),
+                          _fitted(plain(s.booking.number)),
                           _fitted(plain(s.invoice,
                               style: labelStyle.copyWith(fontSize: 12.5))),
                         ],
