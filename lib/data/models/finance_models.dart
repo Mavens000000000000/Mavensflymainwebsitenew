@@ -318,6 +318,7 @@ class FinTxn {
     this.createdBy = '',
     this.createdAt,
     this.voided = false,
+    this.voidedAt,
     this.approved = true,
     this.reconciled = false,
     this.attachmentData,
@@ -470,6 +471,12 @@ class FinTxn {
   /// Vouchers are never deleted — they are voided (audit trail).
   final bool voided;
 
+  /// When it was voided. Read-only: whoever voids an entry writes it, never
+  /// [toMap]. A bill whose cost was changed in the Posting Center was voided
+  /// at the moment the new one was written, which is how the new one is
+  /// known to have taken its place (cost_places.dart).
+  final DateTime? voidedAt;
+
   /// Entries posted by users with "posting only" permission arrive
   /// unapproved; an approver confirms before they count in reports.
   final bool approved;
@@ -549,6 +556,7 @@ class FinTxn {
         createdBy: m['createdBy'] as String? ?? '',
         createdAt: _dt(m['createdAt']),
         voided: m['voided'] as bool? ?? false,
+        voidedAt: _dt(m['voidedAt']),
         approved: m['approved'] as bool? ?? true,
         reconciled: m['reconciled'] as bool? ?? false,
         attachmentData: m['attachmentData'] as String?,

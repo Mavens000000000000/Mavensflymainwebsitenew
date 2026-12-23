@@ -18,10 +18,10 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
-        costLineIndexesOf,
         costReversalRef,
         costStatementDetails,
         isReversedCostPair,
@@ -2647,8 +2647,7 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
   final invoice = linkedInvoiceOf(t, invoices);
   if (invoice == null) return '';
   final names = <String>[];
-  for (final i in costLineIndexesOf(t.description)) {
-    if (i >= invoice.items.length) continue;
+  for (final i in costLinesOf(t, invoice)) {
     for (final n in passengerNamesOnLine(invoice.items[i])) {
       if (!names.contains(n)) names.add(n);
     }

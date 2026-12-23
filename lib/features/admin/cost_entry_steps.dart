@@ -13,6 +13,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_places.dart';
 import '../../data/cost_steps.dart' show costAwaitingRemovalOn;
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
@@ -285,14 +286,13 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       }).catchError((_) {});
     }
     final inv = widget.invoice;
-    final lines = invoiceCostLines(
-        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    final places = CostPlaces(
+        inv,
+        invoiceCostLines(
+            inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]));
     for (var i = 0; i < inv.items.length; i++) {
       final c = costChoicesForLine(inv.items[i].title, fallback: inv.dept);
-      final own = [
-        for (final l in lines)
-          if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
-      ];
+      final own = places.onLine(i);
       for (final s in c.services) {
         final has = c.services.length == 1
             ? own.isNotEmpty
@@ -538,7 +538,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           fxRate: _fx,
           // A line whose removal still waits: the new cost takes its place.
           replacesRef:
-              costAwaitingRemovalOn(inv.number, r.line, r.service, now)
+              costAwaitingRemovalOn(inv.number, r.line, r.service, now,
+                          invoice: inv)
                       ?.refNo ??
                   '',
         );

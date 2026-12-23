@@ -51,9 +51,9 @@ void main() {
     expect(f.profitMonthPkr, 90000);
     expect(f.payablePkr, 60000);
     expect(f.awaitingApproval, 1);
-    // The Missing costs tab's own count: I2 and I3 have no cost, and
-    // I1's cost bill names no line ("Line n"), so its line still counts.
-    expect(f.uncostedSales, 3);
+    // The Missing costs tab's own count: I2 and I3 have no cost. I1's cost
+    // bill names no line, and I1 has one service: it is that one's cost.
+    expect(f.uncostedSales, 2);
     expect(f.weakDeals, isEmpty);
   });
 

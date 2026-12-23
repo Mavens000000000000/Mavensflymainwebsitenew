@@ -13,6 +13,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_places.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/models/cms_models.dart';
@@ -32,10 +33,10 @@ typedef UncostedRow = ({
   num missingSalePkr,
 });
 
-/// Every live invoice with at least one service that has no vendor
-/// cost standing against it, the largest uncosted sale first.
 /// Invoice number to the lines whose cost is an existing vendor bill
-/// linked on the booking: costed, though no bill names the invoice.
+/// linked on the booking: costed, though no bill names the invoice. A bill
+/// posted against the invoice itself is read from the ledger, by the one
+/// rule that tells its line, and not a second time from here.
 final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
   final costs = ref.watch(bookingCostsProvider).value ?? const {};
   final out = <String, Set<int>>{};
@@ -48,7 +49,7 @@ final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
         if (c.status != ComponentStatus.cancelled) c,
     ];
     for (final (i, c) in live.indexed) {
-      if (!links.containsKey(c.id)) continue;
+      if (links[c.id]?.posted ?? true) continue;
       final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
       (out[b.invoiceNumber] ??= {})
           .add(m == null ? i : int.parse(m.group(1)!) - 1);
@@ -57,22 +58,21 @@ final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
   return out;
 });
 
+bool _sold(InvoiceDoc d) =>
+    d.kind == 'invoice' && d.status != 'cancelled' && d.items.isNotEmpty;
+
+/// Every live invoice with at least one service that has no vendor cost
+/// standing against it, the largest uncosted sale first.
 List<UncostedRow> uncostedInvoices(List<InvoiceDoc> invoices, List<FinTxn> txns,
     [Map<String, Set<int>> linked = const {}]) {
-  final bills = standingCostBills(txns);
+  final costs = costLinesByInvoice(txns);
   final out = <UncostedRow>[];
   for (final d in invoices) {
-    if (d.kind != 'invoice' || d.status == 'cancelled' || d.items.isEmpty) {
-      continue;
-    }
-    final costed = <int>{
-      for (final b in bills[d.number] ?? const <FinTxn>[])
-        if (costLineIndexOf(b.description) case final int i) i,
-      ...?linked[d.number],
-    };
+    if (!_sold(d)) continue;
+    final places = CostPlaces(d, costs[d.number] ?? const []);
     final missing = [
-      for (var i = 0; i < d.items.length; i++)
-        if (!costed.contains(i)) d.items[i],
+      for (final i in places.noCost)
+        if (!(linked[d.number]?.contains(i) ?? false)) d.items[i],
     ];
     if (missing.isEmpty) continue;
     out.add((

@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/cost_places.dart' show kWholeInvoiceNote;
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
@@ -566,7 +567,8 @@ InvoiceItem hotel(String city) => hotelLine(
 var _minute = 0;
 
 /// A cost as an entry window has written it, put in the database directly:
-/// `<invoice>-COST-<n>`, of [service] on line [line] (null: on no line).
+/// `<invoice>-COST-<n>`, of [service] on line [line], or on no line (null),
+/// which the window says in the bill.
 FinTxn put(
   InvoiceDoc inv,
   String n,
@@ -591,7 +593,7 @@ FinTxn put(
     approved: approved,
     now: at ?? DateTime(2026, 12, 20, 9, ++_minute),
     note: line == null
-        ? 'Extra beds'
+        ? '$kWholeInvoiceNote — Extra beds'
         : costLineTag(line, inv.items[line].title),
   );
   final ref = '${inv.number}-COST-$n';

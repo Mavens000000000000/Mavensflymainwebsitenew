@@ -6,6 +6,7 @@
 library;
 
 import '../core/utils/format.dart';
+import 'cost_places.dart';
 import 'finance_providers.dart';
 import 'invoice_service_lines.dart'
     show HotelRateMode, isHotelLine, isTransportLine;
@@ -141,15 +142,17 @@ bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
 /// of the invoice, so the cost can be shown under that line again.
 String costLineTag(int index, String title) => 'Line ${index + 1}: $title';
 
-/// The invoice line (from 0) a posted cost was entered for, or null
-/// for a cost entered against the invoice as a whole.
+/// The number (from 0) of the line a posted cost names in its own words, or
+/// null when it names none. Which service of the invoice it is for is told
+/// by [CostPlaces]: a line taken off since moves the numbers, and a bill
+/// may name its line by the title alone.
 int? costLineIndexOf(String description) {
   final m = RegExp(r' — Line (\d+): ').firstMatch(description);
   final n = m == null ? null : int.tryParse(m.group(1)!);
   return n == null || n < 1 ? null : n - 1;
 }
 
-/// Every invoice line (from 0) a posted cost was entered for — one
+/// Every line number (from 0) a posted cost names in its own words — one
 /// bill normally covers one line, but a bill entered against several
 /// lines of the same vendor carries a tag for each.
 List<int> costLineIndexesOf(String description) => [
@@ -553,10 +556,8 @@ List<String> costStatementDetails(
   final number = invoice?.number ?? txn.refNo.substring(0, costAt);
   final items = invoice?.items ?? const <InvoiceItem>[];
   final money = MoneyFormat();
-  final indexes = [
-    for (final i in costLineIndexesOf(txn.description))
-      if (i < items.length) i,
-  ];
+  final indexes =
+      invoice == null ? const <int>[] : costLinesOf(txn, invoice);
   final working = costWorkingWords(txn);
   String costLine() {
     if (working.isNotEmpty) return 'Cost: $working';
@@ -759,8 +760,9 @@ class LineCosting {
 
 /// The standing costing of line [lineIndex] (and [service], when
 /// given — a package line is costed part by part) on [invoice], or
-/// null when that service has no cost yet. [personsOf] reads the
-/// person count of a line.
+/// null when that service has no cost yet. A line that takes one service
+/// has its cost whatever account that was posted to. [personsOf] reads
+/// the person count of a line.
 LineCosting? costingForLine(
   InvoiceDoc invoice,
   int lineIndex,
@@ -769,22 +771,20 @@ LineCosting? costingForLine(
   required String Function(String vendorId) vendorNameOf,
   required int Function(InvoiceItem item) personsOf,
 }) {
-  final reversed = {
-    for (final t in txns)
-      if (t.voucher == VoucherType.journal &&
-          !t.voided &&
-          t.refNo.endsWith('-REV'))
-        t.refNo,
-  };
-  for (final t in txns) {
-    if (t.voucher != VoucherType.bill || t.voided) continue;
-    if (!t.refNo.startsWith('${invoice.number}-COST-')) continue;
-    if (reversed.contains(costReversalRef(t.refNo))) continue;
-    if (!costLineIndexesOf(t.description).contains(lineIndex)) continue;
-    if (service.isNotEmpty && costServiceOf(t) != service) continue;
+  final places = CostPlaces(invoice, invoiceCostLines(invoice.number, txns));
+  final parts = lineIndex < invoice.items.length &&
+      costChoicesForLine(invoice.items[lineIndex].title,
+                  fallback: invoice.dept)
+              .services
+              .length >
+          1;
+  for (final l in places.onLine(lineIndex)) {
+    if (parts && service.isNotEmpty && costServiceOf(l.bill) != service) {
+      continue;
+    }
     return LineCosting(
-      t,
-      vendorNameOf(t.partyId ?? ''),
+      l.bill,
+      vendorNameOf(l.bill.partyId ?? ''),
       lineIndex < invoice.items.length
           ? personsOf(invoice.items[lineIndex])
           : 0,
@@ -811,18 +811,12 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
   return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
 }
 
-/// How many lines of [invoice] have a cost still standing, of how many.
-/// A package counts once, as soon as any of its parts is costed.
+/// How many lines of [invoice] have a cost still standing, of how many,
+/// by its [costs] ([costLinesByInvoice]). A package counts once, as soon
+/// as any of its parts is costed.
 ({int done, int of}) costProgress(
-    InvoiceDoc invoice, Iterable<FinTxn> standingBills) {
-  final lines = <int>{
-    for (final b in standingBills)
-      if (costLineIndexOf(b.description) case final int i
-          when i < invoice.items.length)
-        i,
-  };
-  return (done: lines.length, of: invoice.items.length);
-}
+        InvoiceDoc invoice, Iterable<InvoiceCostLine> costs) =>
+    CostPlaces(invoice, costs).progress;
 
 /// The cost bills still standing (not voided, not reversed), by invoice
 /// number.
@@ -930,29 +924,17 @@ String perVehicleCostWords({
       'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
-/// Is [link]'s bill for line [lineIndex] already standing in [txns]?
-/// The same vendor, the same amount, tagged for the same line: a
+/// Is [link]'s bill for line [lineIndex] of [invoice] already standing in
+/// [txns]? The same vendor, the same amount, for the same line: a
 /// re-save must never post it twice.
-bool serviceCostAlreadyPosted(
-    String invoiceNumber, ServiceCostLink link, int lineIndex,
-    Iterable<FinTxn> txns) {
-  final tag = ' — Line ${lineIndex + 1}: ';
-  final reversed = {
-    for (final t in txns)
-      if (t.voucher == VoucherType.journal &&
-          !t.voided &&
-          t.refNo.endsWith('-REV'))
-        t.refNo,
-  };
-  return txns.any((t) =>
-      t.voucher == VoucherType.bill &&
-      !t.voided &&
-      t.refNo.startsWith('$invoiceNumber-COST-') &&
-      !reversed.contains(costReversalRef(t.refNo)) &&
-      t.partyId == link.vendorId &&
-      t.amountPkr == link.amountPkr &&
-      t.description.contains(tag));
-}
+bool serviceCostAlreadyPosted(InvoiceDoc invoice, ServiceCostLink link,
+        int lineIndex, Iterable<FinTxn> txns) =>
+    CostPlaces(invoice, invoiceCostLines(invoice.number, txns))
+        .onLine(lineIndex)
+        .any((l) =>
+            l.bill.partyId == link.vendorId &&
+            l.bill.amountPkr == link.amountPkr);
+
 String costReversalRef(String billRef) => '$billRef-REV';
 
 /// The ledger document id for a reference: one document per reference,
@@ -973,7 +955,7 @@ class InvoiceCostLine {
 
 /// The cost lines of [invoiceNumber], in the order they were posted.
 List<InvoiceCostLine> invoiceCostLines(
-    String invoiceNumber, List<FinTxn> txns) {
+    String invoiceNumber, Iterable<FinTxn> txns) {
   final prefix = '$invoiceNumber-COST-';
   final reversals = {
     for (final t in txns)
@@ -996,6 +978,27 @@ List<InvoiceCostLine> invoiceCostLines(
           n(t) > 0)
         InvoiceCostLine(t, reversals[costReversalRef(t.refNo)]),
   ]..sort((a, b) => n(a.bill).compareTo(n(b.bill)));
+}
+
+/// The cost lines of every invoice, by its number: [invoiceCostLines] of
+/// them all in one go, for the lists.
+Map<String, List<InvoiceCostLine>> costLinesByInvoice(List<FinTxn> txns) {
+  final reversals = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV'))
+        t.refNo: t,
+  };
+  final out = <String, List<InvoiceCostLine>>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.bill) continue;
+    final at = t.refNo.lastIndexOf('-COST-');
+    if (at <= 0) continue;
+    (out[t.refNo.substring(0, at)] ??= [])
+        .add(InvoiceCostLine(t, reversals[costReversalRef(t.refNo)]));
+  }
+  return out;
 }
 
 int nextCostNumber(String invoiceNumber, List<FinTxn> txns) {
@@ -1050,15 +1053,16 @@ Map<String, num> ledgerCostByInvoice(List<FinTxn> txns) {
 }
 
 /// Sale less posted vendor cost, or null when no cost is posted.
-/// [partial] is true while some service line has no cost yet.
+/// [partial] is true while some service line has no cost yet, by [costs]
+/// ([costLinesByInvoice]).
 ({num pkr, double percent, bool partial})? invoiceProfit(InvoiceDoc d,
-    Map<String, num> costTotals, Map<String, List<FinTxn>>? costBills) {
+    Map<String, num> costTotals, Map<String, List<InvoiceCostLine>>? costs) {
   final cost = costTotals[d.number];
   if (d.kind != 'invoice' || cost == null) return null;
   final pkr = d.revenuePkr - cost;
   final p = d.items.isEmpty
       ? null
-      : costProgress(d, costBills?[d.number] ?? const []);
+      : costProgress(d, costs?[d.number] ?? const []);
   return (
     pkr: pkr,
     percent: d.revenuePkr == 0 ? 0 : pkr * 100 / d.revenuePkr,

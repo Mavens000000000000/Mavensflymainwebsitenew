@@ -40,7 +40,7 @@ class CeoFigures {
         d != null && d.year == now.year && d.month == now.month;
     bool today(DateTime? d) => thisMonth(d) && d!.day == now.day;
     final costs = ledgerCostByInvoice(txns);
-    final bills = standingCostBills(txns);
+    final bills = costLinesByInvoice(txns);
     // The same invoices as Service Costing's "Missing costs" tab, which
     // this figure opens: any line with no cost counts, a cost waiting
     // for approval counts as entered, and an invoice with no lines is

@@ -35,6 +35,7 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/admin_api.dart' show nextInvoiceNumber;
 import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
+import '../../data/cost_places.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
@@ -247,7 +248,7 @@ class _AdminInvoicesSectionState
         }
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
         final costBills =
-            ledger == null ? null : standingCostBills(ledger);
+            ledger == null ? null : costLinesByInvoice(ledger);
         // The Profit column: the CEO, and whoever the CEO ticked.
         final costTotals =
             ledger == null || !ref.watch(profitReportsVisibleProvider)
@@ -1126,7 +1127,7 @@ bool canEditInvoices(StaffMember? me) =>
 /// Cost column, which says whether the invoice's cost is in the ledger.
 List<AppColumn<InvoiceDoc>> invoiceColumns(
         {Map<String, InvoiceCostState>? costStates,
-        Map<String, List<FinTxn>>? costBills,
+        Map<String, List<InvoiceCostLine>>? costBills,
 
         /// Posted vendor cost by invoice number; adds the Profit column.
         Map<String, num>? costTotals,
@@ -1264,14 +1265,18 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
           cell: (context, d) {
             final state = invoiceCostState(d, costStates);
             if (state == null) return const SizedBox.shrink();
-            final p = d.items.isEmpty
+            final places = d.items.isEmpty
                 ? null
-                : costProgress(d, costBills?[d.number] ?? const []);
+                : CostPlaces(d, costBills?[d.number] ?? const []);
+            final p = places?.progress;
             return Tooltip(
               message: p == null
                   ? state.meaning
                   : '${state.meaning}. ${p.done} of ${p.of} services '
-                      'on this invoice have a vendor cost.',
+                      'on this invoice have a vendor cost.${[
+                      for (final l in places!.whole)
+                        ' ${wholeInvoiceWords(l.bill.amountPkr)}.',
+                    ].join()}',
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: StatusPill(
                   state.label,
@@ -1324,11 +1329,18 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
                 : weak
                     ? cc.warning
                     : cc.success;
+            // A cost of the whole invoice may be all of it, or a part.
+            final whole = p.partial &&
+                CostPlaces(d, costBills?[d.number] ?? const [])
+                    .whole
+                    .isNotEmpty;
             return Tooltip(
               message: 'Sale ${formatPkr(d.revenuePkr)} less vendor cost '
                   '${formatPkr(d.revenuePkr - p.pkr)}'
-                  '${p.partial ? '. Some services have no cost yet, so '
-                      'this will fall.' : ''}',
+                  '${whole ? '. A cost is posted for the whole invoice, not '
+                      'for one service, so it is not known whether every '
+                      'service has its cost.' : p.partial ? '. Some '
+                      'services have no cost yet, so this will fall.' : ''}',
               child: Column(
                   key: ValueKey('invoice-profit-${d.number}'),
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1339,9 +1351,11 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
                         style: AppType.bodySmall(color: colour)
                             .copyWith(fontWeight: FontWeight.w700)),
                     Text(
-                        p.partial
-                            ? 'cost incomplete'
-                            : '${p.percent.toStringAsFixed(1)}% margin',
+                        whole
+                            ? 'whole invoice cost'
+                            : p.partial
+                                ? 'cost incomplete'
+                                : '${p.percent.toStringAsFixed(1)}% margin',
                         style: AppType.bodySmall(
                                 color: p.partial ? cc.warning : cc.textTertiary)
                             .copyWith(fontSize: 10.5)),
