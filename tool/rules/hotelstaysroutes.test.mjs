@@ -139,6 +139,31 @@ test('a confirmed quotation, and the same quotation changed', async (t) => {
   assert.equal(w.all('confirmedBookings').length, 1);
 });
 
+test('a confirmed quotation names the presser on the booking it makes, by the same path as every other route', async (t) => {
+  // The call that makes the booking inside postSale carries the login; the
+  // listener's own sync afterwards does too. Watched on the module the
+  // routes file requires at call time.
+  const made = require('../../functions/invoice-booking.js');
+  const own = made.ensureInvoiceBooking;
+  const asked = [];
+  made.ensureInvoiceBooking = (db, id, now, by) => { asked.push(by || ''); return own(db, id, now, by); };
+  t.after(() => { made.ensureInvoiceBooking = own; });
+  const Q = 'MFLY-HTL-2026-0003';
+  const item = lines('a confirmed quotation').items[0];
+  const { w, call, history } = await open(t, { quotations: { [Q]: {
+    number: Q, status: 'Sent', date: '2026-12-01', preparedBy: 'The sales login',
+    createdBy: mail('sales'), customer: 'Adeel Sample', type: 'HTL', clientType: 'B2C',
+    netTotalPkr: 308000, totalsSource: 'client', totalPax: 5,
+    quotation: { clientType: 'B2C', typeCode: 'HTL', customer: { name: 'Adeel Sample' },
+      trip: { adults: 5 } } } } });
+  const r = await call('sales', '/admin/quotation-confirm', { number: Q,
+    invoice: { customerName: 'Adeel Sample', dept: 'hotels', items: [item], discountPkr: 0 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(asked, [mail('sales')], 'the presser goes with the call, never left to the invoice\'s author');
+  const number = w.all('confirmedBookings')[0].id;
+  assert.deepEqual(history(number).map((e) => e.by), [mail('sales')]);
+});
+
 test('the Umrah travel box: hotels, a transfer and a flight; a hotel is taken off', async (t) => {
   const { w, call, booking, stay, stays, link, checkIn, history } = await open(t);
   const row = (hotel, city, from, to, confirmNo = '') => ({ hotel, city, roomType: 'Quad',

@@ -6852,7 +6852,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
               if (o.status === 200) {
                 try {
                   await require("../functions/invoice-booking.js")
-                    .ensureInvoiceBooking(db, id);
+                    .ensureInvoiceBooking(db, id, new Date(), gate.email);
                 } catch (e) {
                   console.error("invoice booking failed",
                     String(e).slice(0, 300));
