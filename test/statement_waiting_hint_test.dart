@@ -2,10 +2,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/utils/export/statement_pdf.dart'
+    show StatementLine;
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/invoice_posting_queue.dart';
+import 'package:mavensfly/features/admin/widgets/app_table.dart';
 
 import 'support/statement_bench.dart' show pumpStatement;
 
@@ -66,6 +69,10 @@ void main() {
 
     await pumpStatement(t, agent, [waits]);
     expect(find.text(says), findsOneWidget);
+    // Above the table: on a phone the words of an empty one are out of sight.
+    expect(
+        t.getRect(find.text(says)).bottom,
+        lessThan(t.getRect(find.byType(AppTable<StatementLine>)).top));
     expect(find.text('No approved entry yet'), findsOneWidget);
     expect(find.textContaining('Nothing has ever been posted'), findsNothing);
 

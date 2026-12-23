@@ -1404,7 +1404,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           // filters what is DISPLAYED; the CSV/PDF exports above
           // still carry every line, exactly as before.
           PartyWaitingInvoices(party: party),
-          if (history.isNotEmpty && waits.isNotEmpty)
+          if (waits.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpace.sm),
               child: Text(waits,
@@ -1459,7 +1459,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       : 'No approved entry yet',
               emptyHint: history.isEmpty
                   ? '${waits.isEmpty ? 'Nothing has ever been posted to ${party.name}\'s account. ' : ''}'
-                      '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), txns)}'
+                      // What waits for approval is said above the table.
+                      '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), const [])}'
                   : '${party.name} has ${history.length} posted '
                       'entr${history.length == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '

@@ -143,6 +143,16 @@ void main() {
           size,
           VoucherType.receipt,
           () async {
+            // Opened on an account: its name is in the box.
+            expect(
+              t
+                  .widget<TextField>(
+                    find.widgetWithText(TextField, 'Customer *'),
+                  )
+                  .controller!
+                  .text,
+              'Gill Travel',
+            );
             await t.enterText(key('voucher-amount-pkr'), '80000');
             await press(t, key('voucher-save'));
             expect(find.text(said), findsOneWidget, reason: me.name);

@@ -3121,7 +3121,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     // is largely machine-made near-duplicates nobody
                     // typed. Hence "strange existing lists".
                     child: Autocomplete<Party>(
-                      key: ValueKey(_partyId ?? 'none'),
+                      // Built again once the chosen account is in the list:
+                      // its name stood empty while the voucher was for it.
+                      key: ValueKey((
+                        _partyId,
+                        partyList.any((p) => p.id == _partyId),
+                      )),
                       initialValue: TextEditingValue(
                           text: partyList
                                   .where((p) => p.id == _partyId)
