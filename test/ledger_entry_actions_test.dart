@@ -973,7 +973,7 @@ void main() {
       await goInWindow(t);
       await expectBox(
         t,
-        title: 'Un-void $kRcp?',
+        title: '$kRcp cannot be un-voided here',
         message:
             '$kInv shows Rs 100,000 of Rs 100,000 paid. Un-voiding $kRcp '
             'would make it Rs 140,000, more than the invoice. If this money '

@@ -1681,7 +1681,7 @@ EntryPlan planUnvoid(
   if (!p.voided) {
     return _refused(
       EntryRefusal.nothingToDo,
-      EntryWords.unvoidTitle(ref),
+      EntryWords.cannotUnvoidHereTitle(ref),
       EntryWords.nothingToUnvoid(ref),
     );
   }
@@ -1711,7 +1711,7 @@ EntryPlan planUnvoid(
   if (targets.isEmpty) {
     return _refused(
       EntryRefusal.nothingToDo,
-      EntryWords.unvoidTitle(ref),
+      EntryWords.cannotUnvoidHereTitle(ref),
       EntryWords.nothingToUnvoid(ref),
     );
   }
@@ -1737,7 +1737,7 @@ EntryPlan planUnvoid(
   if (targets.length > cap) {
     return _refused(
       EntryRefusal.tooManyLines,
-      EntryWords.unvoidTitle(ref),
+      EntryWords.cannotUnvoidHereTitle(ref),
       EntryWords.tooManyLines(
         targets.length,
         max: cap,
@@ -1757,14 +1757,14 @@ EntryPlan planUnvoid(
     if (!d.resolved) {
       return _refused(
         EntryRefusal.invoiceUnreadable,
-        EntryWords.unvoidTitle(ref),
+        EntryWords.cannotUnvoidHereTitle(ref),
         EntryWords.invoiceUnreadable(number),
       );
     }
     if (d.doubled) {
       return _refused(
         EntryRefusal.invoiceDoubled,
-        EntryWords.unvoidTitle(ref),
+        EntryWords.cannotUnvoidHereTitle(ref),
         EntryWords.twoInvoices(number, t.refNo),
       );
     }
@@ -1802,7 +1802,7 @@ EntryPlan planUnvoid(
       if (its.totalPkr > 0 && after > money2(its.totalPkr)) {
         return _refused(
           EntryRefusal.paidWouldPassTotal,
-          EntryWords.unvoidTitle(ref),
+          EntryWords.cannotUnvoidHereTitle(ref),
           EntryWords.unvoidWouldPassTotal(
             invoice: its.number,
             paidPkr: paid,
@@ -1845,7 +1845,7 @@ EntryPlan planUnvoid(
         .invoiceNumber;
     return _refused(
       EntryRefusal.permission,
-      EntryWords.unvoidTitle(ref),
+      EntryWords.cannotUnvoidHereTitle(ref),
       EntryWords.unvoidPermissionRefused(named.isEmpty ? ref : named),
     );
   }
@@ -2409,6 +2409,11 @@ abstract final class EntryWords {
 
   // Refusals (L-1, OVERLAP C2 and C3, R-2, R-7, decision 4).
   static String cannotVoidHereTitle(String ref) => '$ref cannot be voided here';
+
+  /// The title of an un-void that is refused (SCR-5): a refusal, not the
+  /// question [unvoidTitle] asks.
+  static String cannotUnvoidHereTitle(String ref) =>
+      '$ref cannot be un-voided here';
   static String cannotChangeHereTitle(String ref) =>
       '$ref cannot be changed here';
 

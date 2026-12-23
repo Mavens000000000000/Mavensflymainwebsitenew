@@ -2491,11 +2491,12 @@ Future<bool> _unvoidVoucher(BuildContext context, WidgetRef ref, FinTxn t,
 
 /// The other lines of [t] could not be read (22 Dec): the one-line editor
 /// does not open on one line of an entry it cannot see whole. The door
-/// stays, says why in Release 3's words, and offers the void, which reads
-/// again. True when that void landed.
-Future<bool> _refuseLegEdit(
-    BuildContext context, WidgetRef ref, FinTxn t) async {
-  final wanted = await showDialog<bool>(
+/// stays, says why in Release 3's words, and offers to try again, which
+/// reads again (SCR-5: the void it offered ran the same read and failed
+/// the same way). The button keeps its key. True when a later edit landed.
+Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
+    {bool closeFirst = false, String from = ''}) async {
+  final again = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       key: const ValueKey('voucher-edit-refused'),
@@ -2509,15 +2510,15 @@ Future<bool> _refuseLegEdit(
         if (!t.voided)
           TextButton.icon(
             key: const ValueKey('voucher-edit-refused-void'),
-            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text('Void all its lines', style: TextStyle(color: cc.error)),
+            icon: const Icon(Icons.refresh_outlined, size: 16),
+            label: const Text('Try again'),
             onPressed: () => Navigator.pop(dialogContext, true),
           ),
       ],
     ),
   );
-  if (wanted != true || !context.mounted) return false;
-  return _voidVoucher(context, ref, t);
+  if (again != true || !context.mounted) return false;
+  return _editVoucherEntry(context, ref, t, closeFirst: closeFirst, from: from);
 }
 
 /// Void / un-void with a clear confirm either way. Un-void is the
@@ -2582,8 +2583,10 @@ Future<bool> _editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn t,
   final ledger = await _ledgerFor(ref, t);
   if (!context.mounted) return false;
   // When the other lines could not be read, the one-line editor does not
-  // open on one of them (22 Dec): the door says why and offers the void.
-  if (ledger == null) return _refuseLegEdit(context, ref, t);
+  // open on one of them (22 Dec): the door says why and offers to try again.
+  if (ledger == null) {
+    return _refuseLegEdit(context, ref, t, closeFirst: closeFirst, from: from);
+  }
   final container = ProviderScope.containerOf(context);
   return editEntry(context, ref, t,
       ledger: ledger,

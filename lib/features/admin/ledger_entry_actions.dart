@@ -317,7 +317,7 @@ Future<bool> unvoidEntry(
     pressed,
     ledger,
     invoices,
-    titleOf: EntryWords.unvoidTitle,
+    titleOf: EntryWords.cannotUnvoidHereTitle,
   );
   if (found == null) return false;
   final entry = found.entry;

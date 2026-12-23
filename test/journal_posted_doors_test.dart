@@ -765,11 +765,28 @@ void main() {
         find.textContaining('Could not read the other lines of JV-82, so '
             'nothing can be changed here. Try again in a moment.'),
         findsOneWidget);
-    expect(find.text('Void all its lines'), findsOneWidget);
+    // The way on is to read again, not a void of what could not be read
+    // (screens review SCR-5); the button keeps its key.
+    expect(find.text('Void all its lines'), findsNothing);
+    final again = find.byKey(const ValueKey('voucher-edit-refused-void'));
+    expect(again, findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
     expect(find.textContaining('several'), findsNothing);
     expect(find.textContaining('Release 3'), findsNothing);
     expect(find.byKey(const ValueKey('voucher-edit-amount')), findsNothing);
     expect(find.byKey(const ValueKey('voucher-edit-whole')), findsNothing);
+    expect(_rows.map((r) => r.amountPkr), everyElement(45000));
+    // The connection is back: Try again reads the other line and opens the
+    // whole-voucher editor, as the first press would have.
+    led.failLookUp = null;
+    await t.tap(again);
+    await _settle(t);
+    expect(_refused, findsNothing);
+    expect(find.byKey(const ValueKey('voucher-edit-whole')), findsOneWidget);
+    expect(find.textContaining('JV-82 is one entry of 2 lines'),
+        findsOneWidget);
+    await t.tap(find.text('Cancel').last);
+    await _settle(t);
     expect(_rows.map((r) => r.amountPkr), everyElement(45000));
   });
 

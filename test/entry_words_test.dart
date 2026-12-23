@@ -212,6 +212,13 @@ void main() {
       );
       expect(EntryWords.verb(EntryAction.unvoidEntry), 'un-voided');
       expect(EntryWords.verb(EntryAction.correct), 'changed');
+      // An un-void that is refused is titled as a refusal, not as the
+      // question (screens review SCR-5).
+      expect(
+        EntryWords.cannotUnvoidHereTitle(ref),
+        '$ref cannot be un-voided here',
+      );
+      expect(EntryWords.unvoidTitle(ref), 'Un-void $ref?');
     });
     test('the size guard is a named constant the words use', () {
       expect(kEntryVoidMaxLines, greaterThanOrEqualTo(2));

@@ -1423,7 +1423,7 @@ void main() {
         planUnvoid(entryOf(lines[0], lines), maxLines: 2),
         EntryRefusal.tooManyLines,
       );
-      expect(r.title, 'Un-void $kJv?');
+      expect(r.title, '$kJv cannot be un-voided here');
       expect(
         r.message,
         'This entry has 3 lines; up to 2 can be un-voided at once today. '
