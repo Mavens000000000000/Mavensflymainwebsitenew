@@ -128,6 +128,27 @@ void main() {
       expect(bookingSpecFor('visa').wantsEnd, isFalse);
     });
 
+    test('a stay counted by age has its travellers, not a nought', () {
+      // Hotel check-ins count a stay by age: 59 adults and a child, and no
+      // bare number beside them.
+      BookingComponent stay(int pax, Map<String, dynamic> fields) =>
+          BookingComponent(id: 'inv1', kind: 'hotel', pax: pax, fields: fields);
+      final t = buildBookingReport(
+          bookingReportById('svc_hotel')!,
+          [
+            bk(number: 'B1', components: [
+              stay(0, {'adults': '59', 'children': '1', 'infants': ''}),
+              stay(60, {}),
+              // The number somebody typed beside the ages stands.
+              stay(7, {'adults': '4'}),
+              stay(0, {}),
+            ]),
+          ],
+          now);
+      final at = t.headers.indexOf('Travellers');
+      expect([for (final r in t.rows) r[at]], ['60', '60', '7', '0']);
+    });
+
     test('an empty book produces an empty table on every report', () {
       for (final r in kBookingReports) {
         final t = buildBookingReport(r, const [], now);

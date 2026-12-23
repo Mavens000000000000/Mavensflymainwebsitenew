@@ -575,7 +575,28 @@ HotelRateMode? hotelModeOfInvoiceLine(InvoiceItem item) {
   if (RegExp(r'^[A-Z]{3} [\d,.]+ for the whole stay').hasMatch(calc)) {
     return HotelRateMode.total;
   }
-  return null;
+  return _factsLost(item) ? _modeOfStaySize(item) : null;
+}
+
+/// Whether only the words of a line are left: the invoice editor drops the
+/// facts of a line whose description somebody typed anew.
+bool _factsLost(InvoiceItem item) =>
+    item.details.every((d) => d.label == kRupeeSourceLabel);
+
+/// The two ways to price that the console's own titles name with no words of
+/// their own, told by the quantity: `10 nights × 15 rooms` (the form) or
+/// `15 rooms × 10 nights` (a booking) behind the dates is a price per room per
+/// night when that is the quantity, and the price of the whole stay when the
+/// quantity is 1. Null for a line typed by hand.
+HotelRateMode? _modeOfStaySize(InvoiceItem item) {
+  final m = RegExp(
+          r'^hotel · .*\d{4} (?:›|\u2192|to) \d{1,2} [a-z]{3} \d{4} · '
+          r'(\d+) (?:nights? × (\d+) rooms?|rooms? × (\d+) nights?)\b')
+      .firstMatch(item.title.toLowerCase());
+  if (m == null) return null;
+  final size = int.parse(m[1]!) * int.parse(m[2] ?? m[3]!);
+  if (item.qty == size) return HotelRateMode.perRoomNight;
+  return item.qty == 1 ? HotelRateMode.total : null;
 }
 
 /// The rooms, nights and persons of a hotel line as every costing
@@ -1016,6 +1037,7 @@ int personsOnInvoiceLine(InvoiceItem item) {
       .where((d) => RegExp(r'^Traveller \d+$').hasMatch(d.label))
       .length;
   if (named > 0) return named;
+  if (isHotelLine(item)) return _personsInHotelWords(item);
   final head = item.heading.toLowerCase();
   if (head.contains('air ticket')) return 1;
   if (head.contains('visa') ||
@@ -1024,6 +1046,24 @@ int personsOnInvoiceLine(InvoiceItem item) {
     return item.qty;
   }
   return 0;
+}
+
+/// The persons of a hotel line that has no fact of them. Its quantity is
+/// persons × nights when it is priced per person per night, and the persons
+/// when per person for the stay; every other title counts them ("60 guests",
+/// "5 pax"). 0 when it does not say: rooms and nights are never persons.
+int _personsInHotelWords(InvoiceItem item) {
+  final title = item.title.toLowerCase();
+  final told =
+      RegExp(r'(\d+) (?:guests?|persons?|travellers?|pax)\b').firstMatch(title);
+  final said = told == null ? 0 : int.parse(told[1]!);
+  if (title.contains('(per person sharing)') ||
+      title.contains('(per person per night)')) {
+    final nights = nightsStatedOnInvoiceLine(item);
+    if (nights < 1) return item.qty;
+    return item.qty % nights == 0 ? item.qty ~/ nights : said;
+  }
+  return title.contains('(per person') ? item.qty : said;
 }
 
 /// True when [item]'s unit price already is its per-person price.
@@ -1073,8 +1113,16 @@ String perPersonCalculation(InvoiceItem item,
       .where((d) => d.label == 'Rate basis')
       .map((d) => d.value)
       .firstOrNull;
-  // The old stored label ("Per person") reads as per person per night.
-  final hotelMode = basis == null ? null : hotelModeOfLabel(basis);
+  // The old stored label ("Per person") reads as per person per night. A line
+  // that lost its facts says its basis, rooms and nights in its title.
+  final typed = isHotelLine(item) && _factsLost(item);
+  final hotelMode = typed
+      ? hotelModeOfInvoiceLine(item)
+      : basis == null
+          ? null
+          : hotelModeOfLabel(basis);
+  final asItStands = '$currency ${money.format(unit ?? item.unitPkr)} × '
+      '${item.qty} = $currency ${money.format(lineTotal)}';
   if (hotelMode != null && hotelMode != HotelRateMode.perRoomNight) {
     int fact(String label) =>
         int.tryParse(item.details
@@ -1083,14 +1131,22 @@ String perPersonCalculation(InvoiceItem item,
                 .firstOrNull ??
             '') ??
         0;
-    return hotelModeCalculation(
-        hotelMode, currency, money2(unit ?? item.unitPkr),
-        persons: persons, rooms: fact('Rooms'), nights: fact('Nights'));
+    final rate = money2(unit ?? item.unitPkr);
+    final rooms = typed ? roomsStatedOnInvoiceLine(item) : fact('Rooms');
+    final nights = typed ? nightsStatedOnInvoiceLine(item) : fact('Nights');
+    // A quantity typed over the words: their sum would not be the line's.
+    if (typed &&
+        (hotelModeTotal(hotelMode, rate,
+                        persons: persons, rooms: rooms, nights: nights) -
+                    lineTotal)
+                .abs() >=
+            0.01) {
+      return asItStands;
+    }
+    return hotelModeCalculation(hotelMode, currency, rate,
+        persons: persons, rooms: rooms, nights: nights);
   }
-  if (persons <= 0) {
-    return '$currency ${money.format(unit ?? item.unitPkr)} × ${item.qty} '
-        '= $currency ${money.format(lineTotal)}';
-  }
+  if (persons <= 0) return asItStands;
   final derived = !unitIsPerPerson(item);
   final perPerson =
       derived ? money2(lineTotal / persons) : money2(unit ?? item.unitPkr);

@@ -249,3 +249,66 @@ test('bookings the desk made, billed again and again in other words: no stay is 
     }
   }
 });
+
+/**
+ * An agent's group: guests with names in two hotels on two days, taken off,
+ * added, moved, given other rooms and other hotels, checked in, billed.
+ * Whoever is checked in keeps his stay, his number stays his, and every line
+ * has a stay of its own.
+ */
+function group(seed, runs) {
+  const rnd = dice(seed); const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const FIRST = ['Adeel', 'Bilal', 'Hina', 'Omar', 'Sana', 'Zara', 'Imran', 'Kiran', 'Nadia', 'Yasir', 'Asma', 'Faisal'];
+  const LAST = ['Sample', 'Tester', 'Example', 'Fiction'];
+  for (let run = 0; run < runs; run += 1) {
+    let uid = 0; const own = new Map(); // guest › every number his line ever had
+    const place = () => ({ hotel: pick(['Sample Towers', 'Sample Towers', 'Pullman Example']), from: pick([10, 10, 11]), room: pick(['Quad', 'Quad', 'Double']) });
+    const guest = () => { uid += 1; const g = { uid, name: `${FIRST[uid % 12]} ${LAST[Math.floor(uid / 12)]}`, hcn: rnd() < 0.5 ? `H-${uid}` : '', posted: rnd() < 0.2, ...place() };
+      own.set(g.name, new Set([g.hcn])); return g; };
+    const line = (g) => (g.posted ? { title: `${g.hotel}, Makkah — ${g.name}`, qty: 1, unitPkr: 1000 + g.uid, postingRowId: `r${g.uid}`,
+      details: facts({ 'Guest name': g.name, 'Hotel': g.hotel, 'City': 'Makkah', 'Check-in': iso(g.from), 'Check-out': iso(g.from + 5), 'Room type': g.room, 'Confirmation number': g.hcn }) }
+      : hotelLine({ hotel: g.hotel, room: g.room, from: iso(g.from), to: iso(g.from + 5), unit: 1000 + g.uid, guests: [g.name], hcn: g.hcn }));
+    let lines = Array.from({ length: 1 + Math.floor(rnd() * 4) }, guest); let status = 'unpaid';
+    const inv = () => ({ number: N, kind: 'invoice', status, dept: 'umrah', customerName: 'Sample Agency', items: lines.map(line) });
+    let b = bookingOf(inv(), '2026-12-21T06:00:00.000Z'); const billed = new Set(); const marked = new Map();
+    const sync = (names) => stays.planInvoiceStays({ booking: b, invoice: inv(), number: N, doc: 'i1',
+      mode: status === 'cancelled' ? 'cancelled' : 'live', billed: names });
+    const save = () => { let p = sync(null); // as decide() does: bills are read when a stay would end
+      if (p.cancelled.length && billed.size) p = sync(billed);
+      return p; };
+    const put = (p) => { b = { ...b, ...p.header, components: p.components, invoiceStays: p.invoiceStays }; };
+    put(save());
+    for (let step = 0; step < 8; step += 1) {
+      const act = rnd(); const live = b.components.filter((c) => c.status !== 'cancelled' && !(b.invoiceStays[c.id] || {}).gone);
+      if (act < 0.3) lines.splice(Math.floor(rnd() * (lines.length + 1)), 0, guest());
+      else if (act < 0.55 && lines.length) lines = lines.filter((g) => g !== lines[Math.floor(rnd() * lines.length)]);
+      else if (act < 0.65) lines = [...lines].sort(() => rnd() - 0.5);
+      else if (act < 0.8 && live.length) { const c = pick(live); marked.set(c.id, c.fields.travellers); b.ops = { ...(b.ops || {}), [c.id]: { status: 'checkedIn' } }; }
+      else if (act < 0.85 && live.length) billed.add(pick(live).id);
+      else if (act < 0.88) billed.clear();
+      else if (act < 0.92) status = status === 'unpaid' ? 'cancelled' : 'unpaid';
+      else if (lines.length) { const g = pick(lines); Object.assign(g, place()); if (rnd() < 0.5) { g.hcn = `H-${g.uid}-${step}`; own.get(g.name).add(g.hcn); } }
+      if (act < 0.55 && rnd() < 0.3) lines.push(guest()); // two changes in one save
+      put(save());
+      const why = `seed ${seed} run ${run} step ${step}`;
+      assert.equal(save().changed, false, `${why}: the same save again changes nothing`);
+      const name = (c) => c.fields.travellers;
+      for (const [id, who] of marked) {
+        const c = b.components.find((x) => x.id === id);
+        assert.deepEqual([name(c), c.status !== 'cancelled'], [who, true], `${why}: ${id} is still ${who}'s`);
+      }
+      const there = b.components.filter((c) => c.status !== 'cancelled' && !(b.invoiceStays[c.id] || {}).gone);
+      assert.deepEqual(there.map(name).sort(), (status === 'cancelled' ? [] : lines).map((g) => g.name).sort(), `${why}: one stay for each line`);
+      for (const c of there) {
+        const g = lines.find((x) => x.name === name(c));
+        assert.ok(g.hcn ? c.supplierRef === g.hcn || (b.invoiceStays[c.id].says || {}).hcn === g.hcn : own.get(g.name).has(c.supplierRef),
+          `${why}: ${c.id}, ${g.name}: number "${c.supplierRef}", his line says "${g.hcn}"`);
+      }
+      for (const c of b.components.filter((x) => x.status !== 'cancelled' && !there.includes(x))) {
+        const { gone, kept } = b.invoiceStays[c.id];
+        assert.ok(gone && (marked.has(c.id) ? kept === 'desk' : kept === 'bill' && billed.has(c.id)), `${why}: ${c.id} is flagged, and for a reason`);
+      }
+    }
+  }
+}
+for (const seed of [2, 5]) test(`an agent’s group, whoever is in the house keeps his stay, seed ${seed}`, () => group(seed, 1000));

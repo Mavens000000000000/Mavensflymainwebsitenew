@@ -384,6 +384,32 @@ void main() {
         'Rooms 2 · Nights 4 · Persons 4$_fromLine');
   });
 
+  testWidgets('a description typed anew on the invoice: the window opens as for '
+      'the line it was, and posts the same bill', (t) async {
+    for (final (mode, words, pkr) in const [
+      (HotelRateMode.perPerson, 'PKR 800 per person × 60 persons × 10 nights = PKR 480,000 (15 rooms)', 480000),
+      (HotelRateMode.perRoomNight, 'PKR 800 × 15 rooms × 10 nights = PKR 120,000', 120000),
+    ]) {
+      final line = _formLine(mode, 2500);
+      final w = await _pump(t, _invoice([
+        InvoiceItem(
+            title: '${line.title} · Haram view',
+            qty: line.qty,
+            unitPkr: line.unitPkr),
+      ]));
+      expect(_text(t, 'cost-line-stay-0'), 'Rooms 15 · Nights 10 · Persons 60');
+      await _press(t, 'cost-line-0');
+      expect(_mode(t), {mode});
+      await _amount(t, '800');
+      expect(_text(t, 'cost-preview'), contains(words));
+      await _vendor(t);
+      await _postCost(t);
+      expect(w.posted.single.amountPkr, pkr);
+      expect(w.posted.single.description, contains(words));
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a hand-typed line says what it does not state', (t) async {
     await _pump(t,
         _invoice(const [InvoiceItem(title: 'Hotel · ZZ Test Hotel', unitPkr: 50000)]));

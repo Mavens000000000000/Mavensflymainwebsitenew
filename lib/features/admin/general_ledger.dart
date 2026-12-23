@@ -1020,6 +1020,30 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
           ],
         ),
       );
+      final figures = [
+        if (sale > 0) fig('SALE', sale),
+        if (got > 0) fig('RECEIVED', got, c: cc.success),
+        if (sale > 0)
+          fig(
+            'BALANCE',
+            sale + tax - got,
+            c: sale + tax - got > 0 ? cc.warning : null,
+          ),
+        if (cost > 0) fig('VENDOR COST', cost),
+        if (ceo && sale > 0 && cost > 0)
+          KeyedSubtree(
+            key: ValueKey('gl-group-profit-$invoice'),
+            child: fig(
+              'PROFIT',
+              profit,
+              c: profit < 0
+                  ? cc.error
+                  : profit * 20 < sale
+                  ? cc.warning
+                  : cc.success,
+            ),
+          ),
+      ];
       return Material(
         color: cc.mist.withValues(alpha: 0.5),
         child: InkWell(
@@ -1032,59 +1056,64 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: cc.line)),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  open ? Icons.expand_more : Icons.chevron_right,
-                  size: 20,
-                  color: cc.textSecondary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        invoice,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: moneyStyle(size: 13, weight: FontWeight.w700),
-                      ),
-                      small(
-                        [
-                          if (party.isNotEmpty) party,
-                          '${of.length} ${of.length == 1 ? 'entry' : 'entries'}',
-                          _d(of.first.date),
-                        ].join(' · '),
-                        c: cc.textTertiary,
-                      ),
-                    ],
-                  ),
-                ),
-                if (sale > 0) fig('SALE', sale),
-                if (got > 0) fig('RECEIVED', got, c: cc.success),
-                if (sale > 0)
-                  fig(
-                    'BALANCE',
-                    sale + tax - got,
-                    c: sale + tax - got > 0 ? cc.warning : null,
-                  ),
-                if (cost > 0) fig('VENDOR COST', cost),
-                if (ceo && sale > 0 && cost > 0)
-                  KeyedSubtree(
-                    key: ValueKey('gl-group-profit-$invoice'),
-                    child: fig(
-                      'PROFIT',
-                      profit,
-                      c: profit < 0
-                          ? cc.error
-                          : profit * 20 < sale
-                          ? cc.warning
-                          : cc.success,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // Up to five sums stand beside the number and the customer.
+                // On a phone they ran off the screen and left those two no
+                // room: there they stand under them.
+                final under =
+                    box.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(660);
+                final head = Row(
+                  children: [
+                    Icon(
+                      open ? Icons.expand_more : Icons.chevron_right,
+                      size: 20,
+                      color: cc.textSecondary,
                     ),
-                  ),
-              ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            invoice,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: moneyStyle(
+                              size: 13,
+                              weight: FontWeight.w700,
+                            ),
+                          ),
+                          small(
+                            [
+                              if (party.isNotEmpty) party,
+                              '${of.length} ${of.length == 1 ? 'entry' : 'entries'}',
+                              _d(of.first.date),
+                            ].join(' · '),
+                            c: cc.textTertiary,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!under) ...figures,
+                  ],
+                );
+                if (!under || figures.isEmpty) return head;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    head,
+                    Padding(
+                      // Under the words: a sum brings 20 px of its own.
+                      padding: const EdgeInsets.only(left: 8, top: 6),
+                      child: Wrap(runSpacing: 6, children: figures),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),

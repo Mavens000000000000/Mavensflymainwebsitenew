@@ -1780,6 +1780,27 @@ void main() {
     });
   }
 
+  for (final invoice in [true, false]) {
+    testWidgets('a phone with large letters: the booking number of a card is '
+        'whole, ${invoice ? 'with an invoice under it' : 'alone'}', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      if (invoice) {
+        await invoices(t, 328, bookings: sampleInvoiceDay(), height: 9000);
+      } else {
+        await _pump(t, 328,
+            bookings: _nobodyLeaves(),
+            pick: _quietDay,
+            height: 9000,
+            cards: true);
+      }
+      expect(t.takeException(), isNull);
+      expect(
+          _cut(invoice ? 'MF-BKG-270103-100022' : 'MF-BKG-261202-123460'),
+          isFalse);
+    });
+  }
+
   testWidgets('a stay from the Booking CRM and one from an invoice are on the '
       'board on their day, once, though 300 newer bookings fill the window',
       (t) async {
