@@ -1561,6 +1561,8 @@ void main() {
           'this stay. If the invoice gets it back, the stay comes back too.';
       const twin = 'Cancelled by itself, because it was a second record of '
           'the same stay.';
+      const moved = 'Cancelled by itself, because this sale is now on '
+          'another booking. Work on that booking.';
       for (final (name, booking, flag, sentence) in [
         (
           'taken off, the desk worked on it',
@@ -1597,6 +1599,13 @@ void main() {
           null,
           twin
         ),
+        (
+          'the sale moved to another booking: no promise that it comes back',
+          stay({'gone': 'moved', 'by': 'sync', 'prev': 'draft'},
+              status: ComponentStatus.cancelled),
+          null,
+          moved
+        ),
         ('nothing the matter', stay(const {}), null, null),
       ]) {
         testWidgets(name, (t) async {
@@ -1604,7 +1613,7 @@ void main() {
           expect(find.byType(StayMismatchFlag),
               flag == null ? findsNothing : findsOneWidget);
           if (flag != null) expect(find.text(flag), findsOneWidget);
-          for (final s in [desk, bill, gone, twin]) {
+          for (final s in [desk, bill, gone, twin, moved]) {
             expect(find.text(s), s == sentence ? findsOneWidget : findsNothing,
                 reason: s);
           }

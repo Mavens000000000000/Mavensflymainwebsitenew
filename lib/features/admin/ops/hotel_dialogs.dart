@@ -769,14 +769,21 @@ class _StayDialogState extends ConsumerState<StayDialog> {
         actions.contains(StayAction.undoCancel)) {
       return null;
     }
-    // Cancelled by the server, not by anybody (D17).
+    // Cancelled by the server, not by anybody (D17): a second record, a
+    // sale that moved to another booking, or an invoice that lost the
+    // stay (only that one comes back with its line).
     final link = s.link;
     if (link?.by == 'sync' && s.ops.latestAction('cancel') == null) {
-      return link!.twin.isNotEmpty
-          ? 'Cancelled by itself, because it was a second record of the same '
-              'stay.'
-          : 'Cancelled by itself, because the invoice no longer has this '
-              'stay. If the invoice gets it back, the stay comes back too.';
+      if (link!.twin.isNotEmpty) {
+        return 'Cancelled by itself, because it was a second record of the '
+            'same stay.';
+      }
+      if (link.gone == 'moved') {
+        return 'Cancelled by itself, because this sale is now on another '
+            'booking. Work on that booking.';
+      }
+      return 'Cancelled by itself, because the invoice no longer has this '
+          'stay. If the invoice gets it back, the stay comes back too.';
     }
     return s.ops.latestAction('cancel') == null
         ? 'Cancelled on the booking. Change it there.'
