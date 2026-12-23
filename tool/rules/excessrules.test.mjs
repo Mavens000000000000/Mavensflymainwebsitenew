@@ -9,8 +9,9 @@
  * as a whole: half of it would leave an invoice that shows money no voucher
  * gives it, or the other way round. The writes here are the ones
  * lib/features/admin/admin_providers.dart makes (allocateExcessAmount,
- * _takeOff, _planPayment, _heldUnder, _postPayment, editReceipt,
- * _cancelInvoiceDoc, _deleteReceipt, _writeOver, _postAdvance).
+ * _takeOff, _planPayment, _heldUnder, _postPayment, _numberOfPayment,
+ * unpaidInvoicesOf, _postOnAccount, editReceipt, _cancelInvoiceDoc,
+ * _deleteReceipt, _writeOver, _postAdvance).
  *
  *   firebase emulators:exec --only firestore --project mavensfly-rules-test \
  *     "node tool/rules/excessrules.test.mjs"
@@ -56,6 +57,7 @@ const ACCOUNTS = 'accounts.manager@example.test';
 const POSTER = 'accounts.poster@example.test';
 const DESK = 'sales.withdesk@example.test';
 const NOEDIT = 'accounts.noedit@example.test';
+const NOMAKE = 'accounts.nomake@example.test';
 const SALES = 'sales.person@example.test';
 // The owner's login is the one the rules name. It is never printed.
 const CEO = (/function isSuperAdmin\(\)[\s\S]*?\[([\s\S]*?)\]/.exec(RULES)
@@ -101,6 +103,8 @@ const seed = async ({ books, ...docs } = {}) => {
           'invoices.edit']),
       [`staff/${NOEDIT}`]: staff(NOEDIT, 'accounts',
         ['invoices.view', 'invoices.create']),
+      [`staff/${NOMAKE}`]: staff(NOMAKE, 'accounts',
+        ['invoices.view', 'invoices.edit']),
       [`staff/${SALES}`]: staff(SALES, 'sales',
         ['invoices.view', 'invoices.create', 'invoices.edit']),
       'parties/AG1': { name: 'Gill Travel', type: 'agent' },
@@ -172,6 +176,29 @@ const receive = (d, email, extra = {}) => runTransaction(d, async (tx) => {
     paymentMethod: 'Bank Transfer',
   });
 });
+/** Money on account: its entry, its receipt and, when nobody has it yet, the
+ * account, under a number nobody has. No invoice is touched. */
+const CRV = 'MF-CRV-261222-101500';
+const keep = (d, email, { entry = {}, party = 'AG1', opens } = {}) =>
+  runTransaction(d, async (tx) => {
+    const e = doc(d, `finTxns/receipt_${CRV}`);
+    const r = doc(d, `invoices/${CRV}`); const p = doc(d, `parties/${party}`);
+    if ((await tx.get(e)).exists()) throw new Error('it is there already');
+    await tx.get(r); await tx.get(p);
+    tx.set(e, voucher({
+      refNo: CRV, partyId: party, amountPkr: 80000, dept: null,
+      creditAccountId: 'ar_agents', invoiceAllocations: [], onAccount: true,
+      createdBy: email, description: 'AUTO · Payment on account — Gill Travel '
+        + `via Bank Transfer · Receipt ${CRV} · Ref: HBL-9`, ...entry,
+    }));
+    if (opens) tx.set(p, opens);
+    tx.set(r, {
+      number: CRV, kind: 'receipt', onAccount: true, partyType: 'b2b',
+      agentId: party, customerName: 'Gill Travel', dept: 'accounts',
+      items: [{ title: 'Payment on account (advance)', unitPkr: 80000 }],
+      paidPkr: 80000, status: 'paid', receiptGroup: CRV, createdBy: email,
+    });
+  });
 /** The receipt of Rs 100,000 corrected to Rs 80,000. */
 const correct = (d) => runTransaction(d, async (tx) => {
   const e = doc(d, 'finTxns/rcp1'); const i = doc(d, 'invoices/inv1');
@@ -311,6 +338,79 @@ for (const [who, email] of [
     same(await now(`finTxns/receipt_${NUMBER}`), undefined, 'the entry');
     same(await now(`invoices/${NUMBER}`), undefined, 'the receipt');
     same(await paid(), 250000, 'Paid');
+  });
+}
+
+console.log('\nexcessrules — money on account: the entry, its receipt and a new '
+  + 'account in one step');
+const kept = async () => [await now(`finTxns/receipt_${CRV}`),
+  await now(`invoices/${CRV}`)];
+for (const [who, email, entry] of [
+  ['Accounts', ACCOUNTS, {}],
+  ['a finance user who may not approve: it waits', POSTER, { approved: false }],
+  ['the accounts desk', DESK, {}],
+  ['Accounts without "edit invoices"', NOEDIT, {}],
+  ['riyals at their rate', ACCOUNTS,
+    { currency: 'SAR', fxRate: 76, amountFx: 1052.63, amountPkr: 80000 }],
+]) {
+  await check(`${who}: both`, async () => {
+    await seed();
+    await assertSucceeds(keep(db(email), email, { entry }));
+    const [e, r] = await kept();
+    same([e.amountPkr, e.onAccount, e.approved],
+      [80000, true, entry.approved ?? true], 'the entry');
+    same([r.paidPkr, r.onAccount], [80000, true], 'the receipt');
+    same((await now('invoices/inv1')).paidPkr, 250000, 'Paid');
+  });
+}
+const NEW = {
+  name: 'Ahmed Khan', type: 'customer', phone: '0301-5550101',
+  phoneKey: '923015550101', nameKey: 'ahmed khan', email: '', openingPkr: 0,
+  enabled: true,
+};
+await check('an account nobody has saved yet is opened with it', async () => {
+  await seed();
+  await assertSucceeds(keep(db(ACCOUNTS), ACCOUNTS,
+    { party: 'NEW1', opens: NEW }));
+  same((await now('parties/NEW1')).name, 'Ahmed Khan', 'the account');
+  same((await kept()).filter(Boolean).length, 2, 'the entry and the receipt');
+});
+for (const [who, email, entry, books] of [
+  ['Accounts without "create invoices"', NOMAKE, {}, null],
+  ['Sales', SALES, {}, null],
+  ['a finance user who approves his own', POSTER, { approved: true }, null],
+  ['riyals that do not come to the rupees', ACCOUNTS,
+    { currency: 'SAR', fxRate: 76, amountFx: 500 }, null],
+  ['a day of a closed month', ACCOUNTS, {},
+    { closedUntilIso: '2026-12-31T19:00:00.000Z' }],
+]) {
+  await check(`${who}: refused as a whole, no account and no money`,
+    async () => {
+      await seed(books ? { books } : {});
+      await assertFails(keep(db(email), email,
+        { entry, party: 'NEW1', opens: NEW }));
+      same(await kept(), [undefined, undefined], 'the entry and the receipt');
+      same(await now('parties/NEW1'), undefined, 'the account');
+    });
+}
+for (const [who, email] of [['Accounts', ACCOUNTS], ['the accounts desk', DESK],
+  ['Accounts without "edit invoices"', NOEDIT]]) {
+  await check(`${who}: the unpaid invoices of an account, and who has the `
+    + 'number of a payment', async () => {
+    await seed();
+    const d = db(email);
+    const papers = collection(d, 'invoices');
+    for (const [field, value] of [['agentId', 'AG1'],
+      ['customerName', 'Gill Travel'], ['phone', '0300-7777777']]) {
+      const open = await assertSucceeds(getDocs(query(papers,
+        where(field, '==', value), where('status', '==', 'partial'))));
+      same(open.docs.map((x) => x.id), ['inv1'], `by ${field}`);
+    }
+    for (const [col, field] of [['invoices', 'receiptGroup'],
+      ['invoices', 'number'], ['finTxns', 'refNo']]) {
+      await assertSucceeds(getDocs(query(collection(d, col),
+        where(field, '>=', CRV), where(field, '<', `${CRV}\uf8ff`))));
+    }
   });
 }
 
