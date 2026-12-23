@@ -78,6 +78,25 @@ Future<void> _settle(WidgetTester t) async {
 /// [range] is what the listener of a key answers, [bookings] whatever the
 /// key; [opened] collects the keys that were listened to, [closed] the
 /// ones let go.
+/// The container of the tree a test pumped last, so a second [_pump] in the
+/// same test takes the first tree down and lets its container go before the
+/// next goes up, and [_down] can end a test with no tree standing. Left to
+/// the end of the test, the providers that tree let go of while the binding
+/// tore everything down left dispose timers behind, which Flutter 3.44's
+/// test binding (GitHub) reported as 'A Timer is still pending even after
+/// the widget tree was disposed' for every test that pumped twice; Flutter
+/// 3.50 (the machine) never showed it.
+ProviderContainer? _standing;
+
+/// Takes the standing tree down, lets its timers run and its container go.
+Future<void> _down(WidgetTester t) async {
+  final old = _standing;
+  _standing = null;
+  await t.pumpWidget(const SizedBox.shrink());
+  await t.pump(const Duration(milliseconds: 1));
+  old?.dispose();
+}
+
 Future<ProviderContainer> _pump(
   WidgetTester t,
   double w, {
@@ -91,6 +110,7 @@ Future<ProviderContainer> _pump(
   List<String>? opened,
   List<String>? closed,
 }) async {
+  if (_standing != null) await _down(t);
   final pane = _pane(w);
   t.view.physicalSize = Size(pane, height);
   t.view.devicePixelRatio = 1;
@@ -107,9 +127,7 @@ Future<ProviderContainer> _pump(
       opsRangeBookingsProvider.overrideWith((ref, key) {
         opened?.add(key);
         ref.onDispose(() => closed?.add(key));
-        return range == null
-            ? Stream.value(OpsRangeResult(all))
-            : range(key);
+        return range == null ? Stream.value(OpsRangeResult(all)) : range(key);
       }),
       opsClockProvider.overrideWithValue(() => kInvoiceNow),
       stayReaderProvider.overrideWithValue((
@@ -118,33 +136,42 @@ Future<ProviderContainer> _pump(
       )),
     ],
   );
-  addTearDown(c.dispose);
+  _standing = c;
+  addTearDown(() {
+    if (_standing == c) {
+      _standing = null;
+      c.dispose();
+    }
+  });
   c.read(hotelViewProvider.notifier).show(view);
   c.read(hotelListQueryProvider.notifier).show(query);
-  await t.pumpWidget(UncontrolledProviderScope(
-    container: c,
-    child: MaterialApp(
-      theme: consoleTheme(cc, AppTheme.console),
-      home: Scaffold(
-        body: SizedBox(width: pane, child: const HotelCheckinsSection()),
+  await t.pumpWidget(
+    UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp(
+        theme: consoleTheme(cc, AppTheme.console),
+        home: Scaffold(
+          body: SizedBox(width: pane, child: const HotelCheckinsSection()),
+        ),
       ),
     ),
-  ));
+  );
   await _settle(t);
   return c;
 }
 
 StayQuery _query(ProviderContainer c) => c.read(hotelListQueryProvider);
 
-Finder _chip(StayListView v) => find.byWidgetPredicate((w) =>
-    w is ChoiceChip &&
-    w.label is Text &&
-    ((w.label as Text).textSpan?.toPlainText() ?? '').startsWith(v.label));
+Finder _chip(StayListView v) => find.byWidgetPredicate(
+  (w) =>
+      w is ChoiceChip &&
+      w.label is Text &&
+      ((w.label as Text).textSpan?.toPlainText() ?? '').startsWith(v.label),
+);
 
 /// The number on a chip, as it is written there.
 String _number(WidgetTester t, StayListView v) =>
-    (t.widget<ChoiceChip>(_chip(v)).label as Text)
-        .textSpan!
+    (t.widget<ChoiceChip>(_chip(v)).label as Text).textSpan!
         .toPlainText()
         .substring(v.label.length)
         .trim();
@@ -169,11 +196,13 @@ List<String> _shown(WidgetTester t) {
             ),
         ]
       : [
-          for (final e in find
-              .descendant(
-                  of: find.byType(AppTable<StayView>),
-                  matching: find.textContaining('MF-BKG-'))
-              .evaluate())
+          for (final e
+              in find
+                  .descendant(
+                    of: find.byType(AppTable<StayView>),
+                    matching: find.textContaining('MF-BKG-'),
+                  )
+                  .evaluate())
             (
               number: (e.widget as Text).data!,
               at: t.getRect(find.byWidget(e.widget)),
@@ -198,19 +227,19 @@ Future<void> _choose(WidgetTester t, Finder button, String name) async {
 
 /// The words of a stay that may end in `…`: names, each in a tooltip.
 Set<String> _names(List<ConfirmedBooking> bookings) => {
-      for (final s in allStays(bookings)) ...[
-        s.guest,
-        s.partyLine,
-        s.hotel,
-        s.city,
-        s.room,
-        s.mealPlan,
-        s.occupancy,
-        s.confirmation,
-        s.reasonText,
-        stayHotelCity(s),
-      ],
-    };
+  for (final s in allStays(bookings)) ...[
+    s.guest,
+    s.partyLine,
+    s.hotel,
+    s.city,
+    s.room,
+    s.mealPlan,
+    s.occupancy,
+    s.confirmation,
+    s.reasonText,
+    stayHotelCity(s),
+  ],
+};
 
 /// Nothing on the page is cut, except a name with its tooltip.
 void _expectNothingCut(Set<String> names, String where) {
@@ -221,8 +250,9 @@ void _expectNothingCut(Set<String> names, String where) {
     final text = p.text.toPlainText();
     final tipped = find
         .ancestor(
-            of: find.byElementPredicate((x) => identical(x, e)),
-            matching: find.byType(Tooltip))
+          of: find.byElementPredicate((x) => identical(x, e)),
+          matching: find.byType(Tooltip),
+        )
         .evaluate()
         .isNotEmpty;
     if (!names.contains(text) || !tipped) cut.add(text);
@@ -236,9 +266,12 @@ void _expectNoSideways(WidgetTester t, String where) {
     final s = (e as StatefulElement).state as ScrollableState;
     if (axisDirectionToAxis(s.axisDirection) != Axis.horizontal) continue;
     Finder within(Finder f) => find.ancestor(
-        of: find.byElementPredicate((x) => identical(x, e)), matching: f);
-    if (within(find.byKey(const ValueKey('stays-groups'))).evaluate()
-            .isNotEmpty ||
+      of: find.byElementPredicate((x) => identical(x, e)),
+      matching: f,
+    );
+    if (within(
+          find.byKey(const ValueKey('stays-groups')),
+        ).evaluate().isNotEmpty ||
         within(find.byType(EditableText)).evaluate().isNotEmpty) {
       continue;
     }
@@ -248,21 +281,21 @@ void _expectNoSideways(WidgetTester t, String where) {
 
 /// [n] stays from tomorrow on, three a day, every third with long names.
 List<ConfirmedBooking> _many(int n) => [
-      for (var i = 0; i < n; i++)
-        invoiceBooking(
-          'MF-BKG-2701${(10 + i % 20)}-${100010 + i * 10}',
-          checkIn: _today.addDays(1 + i ~/ 3).iso,
-          checkOut: _today.addDays(4 + i ~/ 3).iso,
-          names: i % 3 == 0
-              ? 'Muhammad Abdullah Khan Sample ${'abcdefghij'[i % 10]}\n'
-                  'Zainab Fatima Sample'
-              : 'Guest ${'abcdefghij'[i % 10]} Sample',
-          hotel: i % 3 == 0
-              ? 'Sample Clock Tower Residences and Conference Centre'
-              : 'Sample Towers',
-          ref: 'HCN-${7000 + i}',
-        ),
-    ];
+  for (var i = 0; i < n; i++)
+    invoiceBooking(
+      'MF-BKG-2701${(10 + i % 20)}-${100010 + i * 10}',
+      checkIn: _today.addDays(1 + i ~/ 3).iso,
+      checkOut: _today.addDays(4 + i ~/ 3).iso,
+      names: i % 3 == 0
+          ? 'Muhammad Abdullah Khan Sample ${'abcdefghij'[i % 10]}\n'
+                'Zainab Fatima Sample'
+          : 'Guest ${'abcdefghij'[i % 10]} Sample',
+      hotel: i % 3 == 0
+          ? 'Sample Clock Tower Residences and Conference Centre'
+          : 'Sample Towers',
+      ref: 'HCN-${7000 + i}',
+    ),
+];
 
 /// Each group's stays, in its order, worked out by hand.
 const _groups = {
@@ -300,11 +333,13 @@ void main() {
         ('LEAVING TODAY', StayListView.todayOut),
       ]) {
         expect(
-            find.descendant(
-                of: find.widgetWithText(HeroStat, label),
-                matching: find.text(_number(t, v))),
-            findsOneWidget,
-            reason: label);
+          find.descendant(
+            of: find.widgetWithText(HeroStat, label),
+            matching: find.text(_number(t, v)),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
       }
     });
 
@@ -316,8 +351,16 @@ void main() {
           await _tap(t, _chip(v));
           expect(_query(c).view, v);
           expect(_shown(t), stays, reason: v.label);
-          expect(find.text(stays.length == 1 ? '1 stay' : '${stays.length} '
-              'stays'), findsOneWidget, reason: v.label);
+          expect(
+            find.text(
+              stays.length == 1
+                  ? '1 stay'
+                  : '${stays.length} '
+                        'stays',
+            ),
+            findsOneWidget,
+            reason: v.label,
+          );
           expect(t.takeException(), isNull);
         }
       });
@@ -325,8 +368,7 @@ void main() {
 
     testWidgets('a stay is in one place once, though its booking came from '
         'both listeners', (t) async {
-      await _pump(t, 984,
-          query: const StayQuery(view: StayListView.all));
+      await _pump(t, 984, query: const StayQuery(view: StayListView.all));
       final keys = [
         for (final e in find.byType(StayCard).evaluate())
           (e.widget as StayCard).stay.key,
@@ -338,8 +380,7 @@ void main() {
         'any, or while it is the chosen one', (t) async {
       final clean = [
         for (final b in sampleInvoiceDay())
-          if (!['100033', '100044', '100088']
-              .any((n) => b.number.endsWith(n)))
+          if (!['100033', '100044', '100088'].any((n) => b.number.endsWith(n)))
             b,
       ];
       final c = await _pump(t, 984, bookings: clean);
@@ -378,11 +419,16 @@ void main() {
   group('the search', () {
     testWidgets('it follows the typing after a quarter of a second, and its '
         'cross brings everything back', (t) async {
-      final c = await _pump(t, 984,
-          query: const StayQuery(view: StayListView.all));
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(view: StayListView.all),
+      );
       final field = find.byKey(const ValueKey('stays-search'));
-      expect(find.text('Guest, booking, invoice or confirmation no.'),
-          findsOneWidget);
+      expect(
+        find.text('Guest, booking, invoice or confirmation no.'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Clear search'), findsNothing);
 
       await t.enterText(field, 'hcn-77');
@@ -412,45 +458,57 @@ void main() {
       ('garden waqas', ['100099']),
     ]) {
       testWidgets('it finds "$words"', (t) async {
-        await _pump(t, 984,
-            query: StayQuery(view: StayListView.all, search: words));
+        await _pump(
+          t,
+          984,
+          query: StayQuery(view: StayListView.all, search: words),
+        );
         expect(_shown(t), found);
       });
     }
 
     testWidgets('words nobody has: it says so, and Clear all empties the '
         'field too', (t) async {
-      final c = await _pump(t, 984,
-          query: const StayQuery(search: 'nobody here'));
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(search: 'nobody here'),
+      );
       expect(find.text('No stays here'), findsOneWidget);
       expect(find.text('No stay matches these filters.'), findsOneWidget);
       expect(find.text('0 stays'), findsOneWidget);
       await _tap(t, find.byKey(const ValueKey('stays-empty-clear')));
       expect(_query(c), const StayQuery());
       expect(
-          t
-              .widget<TextField>(find.byKey(const ValueKey('stays-search')))
-              .controller!
-              .text,
-          '');
+        t
+            .widget<TextField>(find.byKey(const ValueKey('stays-search')))
+            .controller!
+            .text,
+        '',
+      );
       expect(find.text('4 stays'), findsOneWidget);
     });
 
-    testWidgets('Clear all takes the words still being typed with it',
-        (t) async {
-      final c = await _pump(t, 984,
-          query: const StayQuery(hotel: 'Sample Towers'));
+    testWidgets('Clear all takes the words still being typed with it', (
+      t,
+    ) async {
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(hotel: 'Sample Towers'),
+      );
       await t.enterText(find.byKey(const ValueKey('stays-search')), 'rida');
       await t.pump(const Duration(milliseconds: 50));
       await _tap(t, find.byKey(const ValueKey('stays-clear')));
       await t.pump(const Duration(milliseconds: 400));
       expect(_query(c), const StayQuery());
       expect(
-          t
-              .widget<TextField>(find.byKey(const ValueKey('stays-search')))
-              .controller!
-              .text,
-          '');
+        t
+            .widget<TextField>(find.byKey(const ValueKey('stays-search')))
+            .controller!
+            .text,
+        '',
+      );
     });
   });
 
@@ -459,8 +517,11 @@ void main() {
   group('the filters', () {
     testWidgets('hotel, vendor, agent, customer and booking status, one '
         'after another and together; Clear all', (t) async {
-      final c = await _pump(t, 984,
-          query: const StayQuery(view: StayListView.all));
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(view: StayListView.all),
+      );
       for (final label in [
         'Check-in dates', 'Check-out dates', 'Hotel', 'Vendor', //
         'Agent', 'Customer', 'Booking status',
@@ -493,8 +554,11 @@ void main() {
       await _tap(t, find.byKey(const ValueKey('stays-clear')));
 
       await _choose(
-          t, find.byType(FilterDropdown<BookingStage?>), 'Booking status: '
-              '${BookingStage.onHold.label}');
+        t,
+        find.byType(FilterDropdown<BookingStage?>),
+        'Booking status: '
+        '${BookingStage.onHold.label}',
+      );
       expect(_query(c).stage, BookingStage.onHold);
       expect(find.text('No stay matches these filters.'), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -508,8 +572,10 @@ void main() {
       final picker = find.byType(DateRangePickerDialog);
       expect(picker, findsOneWidget);
       // The Pakistan date is today's in the calendar.
-      expect(t.widget<DateRangePickerDialog>(picker).currentDate,
-          DateTime(2027, 1, 10));
+      expect(
+        t.widget<DateRangePickerDialog>(picker).currentDate,
+        DateTime(2027, 1, 10),
+      );
       Finder day(String d) =>
           find.descendant(of: picker, matching: find.text(d)).first;
       await t.tap(day('16'));
@@ -518,10 +584,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
-      expect(_query(c).checkIn,
-          (from: const OpsDay(2027, 1, 16), to: const OpsDay(2027, 1, 20)));
-      expect(find.text('Check-in dates: 16 Jan to 20 Jan 2027'),
-          findsOneWidget);
+      expect(_query(c).checkIn, (
+        from: const OpsDay(2027, 1, 16),
+        to: const OpsDay(2027, 1, 20),
+      ));
+      expect(
+        find.text('Check-in dates: 16 Jan to 20 Jan 2027'),
+        findsOneWidget,
+      );
       expect(_shown(t), ['100143', '100088']);
 
       await _tap(t, find.byTooltip('All dates'));
@@ -537,7 +607,7 @@ void main() {
         ((from: day, to: day.addDays(25)), '10 Jan to 4 Feb 2027'),
         (
           (from: const OpsDay(2026, 12, 28), to: day),
-          '28 Dec 2026 to 10 Jan 2027'
+          '28 Dec 2026 to 10 Jan 2027',
         ),
       ]) {
         c
@@ -550,26 +620,35 @@ void main() {
 
     testWidgets('a long name is cut at 32 letters in the button and whole in '
         'the tooltips of the button and of the menu', (t) async {
-      const long = 'Second Sample Travel and Tours International (Private) '
+      const long =
+          'Second Sample Travel and Tours International (Private) '
           'Limited';
-      final c = await _pump(t, 984,
-          query: const StayQuery(view: StayListView.all));
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(view: StayListView.all),
+      );
       await _tap(t, _filter('Agent'));
       await t.pumpAndSettle();
       expect(find.byTooltip(long), findsWidgets);
       await t.tap(find.text('Second Sample Travel and Tours I…').last);
       await t.pumpAndSettle();
       expect(_query(c).agent, long);
-      expect(find.text('Agent: Second Sample Travel and Tours I…'),
-          findsOneWidget);
+      expect(
+        find.text('Agent: Second Sample Travel and Tours I…'),
+        findsOneWidget,
+      );
       expect(find.byTooltip(long), findsWidgets);
       expect(_shown(t), ['100033']);
     });
 
     testWidgets('a name chosen earlier that no stay has now can still be '
         'taken back', (t) async {
-      final c = await _pump(t, 984,
-          query: const StayQuery(hotel: 'Sample Palace'));
+      final c = await _pump(
+        t,
+        984,
+        query: const StayQuery(hotel: 'Sample Palace'),
+      );
       expect(find.text('Hotel: Sample Palace'), findsOneWidget);
       expect(find.text('No stay matches these filters.'), findsOneWidget);
       await _choose(t, _filter('Hotel'), 'All');
@@ -578,57 +657,67 @@ void main() {
     });
 
     for (final dark in [false, true]) {
-      testWidgets('on a phone they open in a sheet, ${dark ? 'at night' : 'by '
-          'day'}, and the page counts behind it', (t) async {
-        final c = await _pump(t, 358, height: 844, dark: dark);
-        expect(find.text('Filters'), findsOneWidget);
-        expect(_filter('Hotel'), findsNothing);
-        await _tap(t, find.byKey(const ValueKey('stays-filter-more')));
-        await t.pumpAndSettle();
-        // All seven, across the sheet, a finger high.
-        for (final label in ['Hotel', 'Vendor', 'Agent', 'Customer']) {
-          final box = t.getRect(_filter(label));
-          expect(box.width, moreOrLessEquals(358), reason: label);
-          expect(t.getSize(find.descendant(
-              of: _filter(label),
-              matching: find.byType(DropdownButton<String>))).height,
-              greaterThanOrEqualTo(44), reason: label);
-        }
-        for (final f in [
-          _filter('Check-in dates'),
-          _filter('Check-out dates'),
-          find.byKey(const ValueKey('stays-filter-done')),
-        ]) {
-          expect(t.getSize(f).height, greaterThanOrEqualTo(44));
-        }
-        expect(
-            t
-                .getSize(find.byType(DropdownButton<BookingStage?>))
-                .height,
-            greaterThanOrEqualTo(44));
-        expect(find.byKey(const ValueKey('stays-clear')), findsNothing);
+      testWidgets(
+        'on a phone they open in a sheet, ${dark ? 'at night' : 'by '
+                  'day'}, and the page counts behind it',
+        (t) async {
+          final c = await _pump(t, 358, height: 844, dark: dark);
+          expect(find.text('Filters'), findsOneWidget);
+          expect(_filter('Hotel'), findsNothing);
+          await _tap(t, find.byKey(const ValueKey('stays-filter-more')));
+          await t.pumpAndSettle();
+          // All seven, across the sheet, a finger high.
+          for (final label in ['Hotel', 'Vendor', 'Agent', 'Customer']) {
+            final box = t.getRect(_filter(label));
+            expect(box.width, moreOrLessEquals(358), reason: label);
+            expect(
+              t
+                  .getSize(
+                    find.descendant(
+                      of: _filter(label),
+                      matching: find.byType(DropdownButton<String>),
+                    ),
+                  )
+                  .height,
+              greaterThanOrEqualTo(44),
+              reason: label,
+            );
+          }
+          for (final f in [
+            _filter('Check-in dates'),
+            _filter('Check-out dates'),
+            find.byKey(const ValueKey('stays-filter-done')),
+          ]) {
+            expect(t.getSize(f).height, greaterThanOrEqualTo(44));
+          }
+          expect(
+            t.getSize(find.byType(DropdownButton<BookingStage?>)).height,
+            greaterThanOrEqualTo(44),
+          );
+          expect(find.byKey(const ValueKey('stays-clear')), findsNothing);
 
-        await _choose(t, _filter('Hotel'), 'Sample Garden');
-        expect(_query(c).hotel, 'Sample Garden');
-        expect(find.byKey(const ValueKey('stays-clear')), findsOneWidget);
-        await t.tap(find.text('Show stays'));
-        await t.pumpAndSettle();
-        expect(_filter('Hotel'), findsNothing);
-        expect(find.text('Filters on'), findsOneWidget);
-        expect(find.text('1 stay'), findsOneWidget);
+          await _choose(t, _filter('Hotel'), 'Sample Garden');
+          expect(_query(c).hotel, 'Sample Garden');
+          expect(find.byKey(const ValueKey('stays-clear')), findsOneWidget);
+          await t.tap(find.text('Show stays'));
+          await t.pumpAndSettle();
+          expect(_filter('Hotel'), findsNothing);
+          expect(find.text('Filters on'), findsOneWidget);
+          expect(find.text('1 stay'), findsOneWidget);
 
-        // Clear all in the sheet leaves the sheet open.
-        await _tap(t, find.byKey(const ValueKey('stays-filter-more')));
-        await t.pumpAndSettle();
-        await t.tap(find.byKey(const ValueKey('stays-clear')));
-        await t.pumpAndSettle();
-        expect(_query(c), const StayQuery());
-        expect(find.text('Hotel: All'), findsOneWidget);
-        await t.tap(find.text('Show stays'));
-        await t.pumpAndSettle();
-        expect(find.text('Filters'), findsOneWidget);
-        expect(t.takeException(), isNull);
-      });
+          // Clear all in the sheet leaves the sheet open.
+          await _tap(t, find.byKey(const ValueKey('stays-filter-more')));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('stays-clear')));
+          await t.pumpAndSettle();
+          expect(_query(c), const StayQuery());
+          expect(find.text('Hotel: All'), findsOneWidget);
+          await t.tap(find.text('Show stays'));
+          await t.pumpAndSettle();
+          expect(find.text('Filters'), findsOneWidget);
+          expect(t.takeException(), isNull);
+        },
+      );
     }
   });
 
@@ -636,22 +725,29 @@ void main() {
 
   group('how far back', () {
     const words = 'The last 15 days. Choose dates to see older stays.';
-    testWidgets('only the two closed groups say it, and only without dates',
-        (t) async {
+    testWidgets('only the two closed groups say it, and only without dates', (
+      t,
+    ) async {
       final c = await _pump(t, 984);
       for (final v in StayListView.values) {
         c.read(hotelListQueryProvider.notifier).show(StayQuery(view: v));
         await _settle(t);
         expect(
-            find.text(words),
-            v == StayListView.completed || v == StayListView.closed
-                ? findsOneWidget
-                : findsNothing,
-            reason: v.label);
+          find.text(words),
+          v == StayListView.completed || v == StayListView.closed
+              ? findsOneWidget
+              : findsNothing,
+          reason: v.label,
+        );
       }
-      c.read(hotelListQueryProvider.notifier).show(StayQuery(
-          view: StayListView.completed,
-          checkOut: (from: _today.addDays(-1), to: _today)));
+      c
+          .read(hotelListQueryProvider.notifier)
+          .show(
+            StayQuery(
+              view: StayListView.completed,
+              checkOut: (from: _today.addDays(-1), to: _today),
+            ),
+          );
       await _settle(t);
       expect(find.text(words), findsNothing);
       expect(_shown(t), ['100066']);
@@ -661,47 +757,63 @@ void main() {
   // ── The table and the cards ─────────────────────────────────────────
 
   group('the table, from W 1060', () {
-    testWidgets('its eight columns, what each says, and six more to choose',
-        (t) async {
+    testWidgets('its eight columns, what each says, and six more to choose', (
+      t,
+    ) async {
       await _pump(t, 1144, query: const StayQuery(view: StayListView.all));
       final table = t.widget<AppTable<StayView>>(
-          find.byType(AppTable<StayView>));
-      expect([for (final c in table.columns) if (!c.hiddenByDefault) c.label],
-          [
-        'Guest', 'Hotel', 'Check-in', 'Check-out', 'Room', //
-        'Booking and invoice', 'Confirmation no.', 'Status',
-      ]);
-      expect([for (final c in table.columns) if (c.hiddenByDefault) c.label],
-          [
-        'Vendor', 'Meal plan', 'Booking status', 'All guests', 'Phone', //
-        'Country',
-      ]);
+        find.byType(AppTable<StayView>),
+      );
+      expect(
+        [
+          for (final c in table.columns)
+            if (!c.hiddenByDefault) c.label,
+        ],
+        [
+          'Guest', 'Hotel', 'Check-in', 'Check-out', 'Room', //
+          'Booking and invoice', 'Confirmation no.', 'Status',
+        ],
+      );
+      expect(
+        [
+          for (final c in table.columns)
+            if (c.hiddenByDefault) c.label,
+        ],
+        [
+          'Vendor', 'Meal plan', 'Booking status', 'All guests', 'Phone', //
+          'Country',
+        ],
+      );
       expect(table.showSearch, isFalse);
       expect(table.exportName, 'hotel-stays');
 
       // One row, whole: an agent's stay the desk checked in, that its
       // invoice says something else about.
-      final row = table.rows
-          .firstWhere((s) => s.booking.number.endsWith('100033'));
-      expect([for (final c in table.columns) c.text(row)], [
-        'Muhammad Abdullah Khan Sample · +4 more · Agent: Second Sample '
-            'Travel and Tours International (Private) Limited',
-        'Sample Clock Tower Residences and Conference Centre · Makkah',
-        '10 Jan 2027',
-        '18 Jan 2027 · 8 nights',
-        'Quadruple × 2 · 3 adults, 2 children',
-        'MF-BKG-270104-100033 · MF-INV-270104-100033 · Invoice '
-            'MF-INV-270104-100033 now says: check-out 20 Jan 2027 · rooms 3',
-        'HCN-90210',
-        'Checked in',
-        '',
-        'Breakfast',
-        'Confirmed',
-        'Muhammad Abdullah Khan Sample, Zainab Fatima Sample, Hamza Sample, '
-            'Ayesha Sample, Ibrahim Sample',
-        '+92 300 0000000',
-        '',
-      ]);
+      final row = table.rows.firstWhere(
+        (s) => s.booking.number.endsWith('100033'),
+      );
+      expect(
+        [for (final c in table.columns) c.text(row)],
+        [
+          'Muhammad Abdullah Khan Sample · +4 more · Agent: Second Sample '
+              'Travel and Tours International (Private) Limited',
+          'Sample Clock Tower Residences and Conference Centre · Makkah',
+          '10 Jan 2027',
+          '18 Jan 2027 · 8 nights',
+          'Quadruple × 2 · 3 adults, 2 children',
+          'MF-BKG-270104-100033 · MF-INV-270104-100033 · Invoice '
+              'MF-INV-270104-100033 now says: check-out 20 Jan 2027 · rooms 3',
+          'HCN-90210',
+          'Checked in',
+          '',
+          'Breakfast',
+          'Confirmed',
+          'Muhammad Abdullah Khan Sample, Zainab Fatima Sample, Hamza Sample, '
+              'Ayesha Sample, Ibrahim Sample',
+          '+92 300 0000000',
+          '',
+        ],
+      );
       expect(find.text('Agent: Sample Agency'), findsWidgets);
       expect(find.text('Customer: Omar Sample'), findsOneWidget);
       expect(find.text('None yet'), findsOneWidget);
@@ -717,10 +829,12 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(StayDialog), findsOneWidget);
       expect(
-          find.descendant(
-              of: find.byType(StayDialog),
-              matching: find.text('Rida Sample, Saad Sample, Tahir Sample')),
-          findsOneWidget);
+        find.descendant(
+          of: find.byType(StayDialog),
+          matching: find.text('Rida Sample, Saad Sample, Tahir Sample'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Open booking'), findsOneWidget);
     });
 
@@ -748,18 +862,23 @@ void main() {
       expect(find.text('Customer: Omar Sample'), findsOneWidget);
       expect(find.text('MF-INV-270105-100077'), findsOneWidget);
       expect(find.text('Guest did not arrive.'), findsOneWidget);
-      expect(find.text('Taken off invoice MF-INV-270106-100110'),
-          findsOneWidget);
+      expect(
+        find.text('Taken off invoice MF-INV-270106-100110'),
+        findsOneWidget,
+      );
       expect(find.text('This sale is on another booking'), findsOneWidget);
 
       await _tap(t, find.text('Zubair Sample'));
       await t.pumpAndSettle();
       expect(find.byType(StayDialog), findsOneWidget);
       expect(
-          find.text('Cancelled by itself, because the invoice no longer has '
-              'this stay. If the invoice gets it back, the stay comes back '
-              'too.'),
-          findsOneWidget);
+        find.text(
+          'Cancelled by itself, because the invoice no longer has '
+          'this stay. If the invoice gets it back, the stay comes back '
+          'too.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('300 stays on a phone: only what is on screen is built, and '
@@ -785,15 +904,20 @@ void main() {
   for (final dark in [false, true]) {
     group(dark ? 'at night' : 'by day', () {
       for (final w in _widths) {
-        testWidgets('W $w: every group, nothing cut, nothing sideways',
-            (t) async {
+        testWidgets('W $w: every group, nothing cut, nothing sideways', (
+          t,
+        ) async {
           final sample = sampleInvoiceDay();
           final names = _names(sample);
           final c = await _pump(t, w, bookings: sample, dark: dark);
-          expect(find.byType(AppTable<StayView>),
-              w >= 1060 ? findsOneWidget : findsNothing);
-          expect(find.byType(StayCard),
-              w >= 1060 ? findsNothing : findsWidgets);
+          expect(
+            find.byType(AppTable<StayView>),
+            w >= 1060 ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.byType(StayCard),
+            w >= 1060 ? findsNothing : findsWidgets,
+          );
           for (final v in StayListView.values) {
             c.read(hotelListQueryProvider.notifier).show(StayQuery(view: v));
             await _settle(t);
@@ -810,16 +934,21 @@ void main() {
               _filter('Check-out dates'),
               for (final label in ['Hotel', 'Vendor', 'Agent', 'Customer'])
                 find.descendant(
-                    of: _filter(label),
-                    matching: find.byType(DropdownButton<String>)),
+                  of: _filter(label),
+                  matching: find.byType(DropdownButton<String>),
+                ),
               find.byType(DropdownButton<BookingStage?>),
             ] else
               find.byKey(const ValueKey('stays-filter-more')),
             find.byWidgetPredicate(
-                (x) => x is SegmentedFilter && x.options.length == 3),
+              (x) => x is SegmentedFilter && x.options.length == 3,
+            ),
           ]) {
-            expect(t.getSize(f).height, greaterThanOrEqualTo(44),
-                reason: '${f.describeMatch(Plurality.one)}, W $w');
+            expect(
+              t.getSize(f).height,
+              greaterThanOrEqualTo(44),
+              reason: '${f.describeMatch(Plurality.one)}, W $w',
+            );
           }
         });
       }
@@ -835,9 +964,11 @@ void main() {
     // Beside "+1 more" these read "Kamran Sam…" on the 1366 laptop.
     for (final name in ['Kamran Sample', 'Waqas Sample', 'Hina Sample']) {
       expect(inTable(name), findsOneWidget);
-      expect(t.renderObject<RenderParagraph>(inTable(name)).didExceedMaxLines,
-          isFalse,
-          reason: '$name is whole');
+      expect(
+        t.renderObject<RenderParagraph>(inTable(name)).didExceedMaxLines,
+        isFalse,
+        reason: '$name is whole',
+      );
     }
     expect(inTable('+1 more'), findsWidgets);
     // The count stands under the name, from the same left edge.
@@ -845,12 +976,16 @@ void main() {
     final more = inTable('+4 more');
     expect(name, findsOneWidget);
     expect(more, findsOneWidget);
-    expect(t.getRect(more).top,
-        greaterThanOrEqualTo(t.getRect(name).bottom - 1));
+    expect(
+      t.getRect(more).top,
+      greaterThanOrEqualTo(t.getRect(name).bottom - 1),
+    );
     expect(t.getRect(more).left, t.getRect(name).left);
     // A name longer than the column is still cut, whole in its tooltip.
-    expect(find.ancestor(of: name, matching: find.byType(Tooltip)),
-        findsOneWidget);
+    expect(
+      find.ancestor(of: name, matching: find.byType(Tooltip)),
+      findsOneWidget,
+    );
   });
 
   for (final w in [1060.0, 984.0, 358.0, 328.0]) {
@@ -863,6 +998,7 @@ void main() {
       await _pump(t, w, bookings: const []);
       expect(find.text('0 stays'), findsOneWidget);
       expect(t.takeException(), isNull);
+      await _down(t);
     });
   }
 
@@ -872,21 +1008,15 @@ void main() {
     final c = await _pump(t, 984, bookings: const []);
     for (final (v, words) in [
       (StayListView.all, 'No hotel stay was found.'),
-      (
-        StayListView.upcomingIn,
-        'No stay is waiting to check in after today.'
-      ),
+      (StayListView.upcomingIn, 'No stay is waiting to check in after today.'),
       (StayListView.todayIn, 'Nobody checks in today.'),
       (StayListView.inHouse, 'No guest is marked as checked in.'),
       (
         StayListView.upcomingOut,
-        'No stay is waiting to check out after today.'
+        'No stay is waiting to check out after today.',
       ),
       (StayListView.todayOut, 'Nobody checks out today.'),
-      (
-        StayListView.completed,
-        'No stay was checked out in the last 15 days.'
-      ),
+      (StayListView.completed, 'No stay was checked out in the last 15 days.'),
       (StayListView.closed, 'No stay was cancelled in the last 15 days.'),
     ]) {
       c.read(hotelListQueryProvider.notifier).show(StayQuery(view: v));
@@ -898,31 +1028,51 @@ void main() {
   });
 
   testWidgets('the limit: the List says so in its own words', (t) async {
-    await _pump(t, 984,
-        range: (key) => Stream.value(OpsRangeResult(sampleInvoiceDay(),
-            full: true, lastEnd: DateTime.utc(2027, 3, 1))));
+    await _pump(
+      t,
+      984,
+      range: (key) => Stream.value(
+        OpsRangeResult(
+          sampleInvoiceDay(),
+          full: true,
+          lastEnd: DateTime.utc(2027, 3, 1),
+        ),
+      ),
+    );
     expect(
-        find.text('The list loaded its limit of 600 bookings. Choose shorter '
-            'dates to see every stay.'),
-        findsOneWidget);
+      find.text(
+        'The list loaded its limit of 600 bookings. Choose shorter '
+        'dates to see every stay.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('The board loaded its limit'), findsNothing);
   });
 
   testWidgets('older bookings did not load: it says so, shows what it has, '
       'and Try again asks once more', (t) async {
     var asked = 0;
-    await _pump(t, 984, range: (key) {
-      asked++;
-      return asked == 1
-          ? Stream.error(StateError('offline'))
-          : Stream.value(const OpsRangeResult([]));
-    });
-    expect(find.textContaining('Could not load the stays of older bookings'),
-        findsOneWidget);
+    await _pump(
+      t,
+      984,
+      range: (key) {
+        asked++;
+        return asked == 1
+            ? Stream.error(StateError('offline'))
+            : Stream.value(const OpsRangeResult([]));
+      },
+    );
     expect(
-        find.textContaining('The list shows only the bookings changed most '
-            'recently.'),
-        findsOneWidget);
+      find.textContaining('Could not load the stays of older bookings'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'The list shows only the bookings changed most '
+        'recently.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('4 stays'), findsOneWidget);
     await _tap(t, find.text('Try again'));
     expect(asked, 2);
@@ -954,26 +1104,36 @@ void main() {
     });
 
     testWidgets('older dates open one listener of their own; until it '
-        'answers no other dates stand in for them; its stays open whole',
-        (t) async {
+        'answers no other dates stand in for them; its stays open whole', (
+      t,
+    ) async {
       final opened = <String>[], closed = <String>[];
       final older = StreamController<OpsRangeResult>();
       addTearDown(older.close);
-      final november = invoiceBooking('MF-BKG-261101-200010',
-          names: 'Old Sample',
-          checkIn: '2026-11-10',
-          checkOut: '2026-11-14',
-          ops: stayOps('checkedOut', '2026-11-10',
-              DateTime.utc(2026, 11, 14, 7)));
-      final c = await _pump(t, 984,
-          opened: opened,
-          closed: closed,
-          range: (key) => key.contains('|')
-              ? older.stream
-              : Stream.value(OpsRangeResult(sampleInvoiceDay())));
-      c.read(hotelListQueryProvider.notifier).show(const StayQuery(
-          view: StayListView.completed,
-          checkIn: (from: OpsDay(2026, 11, 1), to: OpsDay(2026, 11, 30))));
+      final november = invoiceBooking(
+        'MF-BKG-261101-200010',
+        names: 'Old Sample',
+        checkIn: '2026-11-10',
+        checkOut: '2026-11-14',
+        ops: stayOps('checkedOut', '2026-11-10', DateTime.utc(2026, 11, 14, 7)),
+      );
+      final c = await _pump(
+        t,
+        984,
+        opened: opened,
+        closed: closed,
+        range: (key) => key.contains('|')
+            ? older.stream
+            : Stream.value(OpsRangeResult(sampleInvoiceDay())),
+      );
+      c
+          .read(hotelListQueryProvider.notifier)
+          .show(
+            const StayQuery(
+              view: StayListView.completed,
+              checkIn: (from: OpsDay(2026, 11, 1), to: OpsDay(2026, 11, 30)),
+            ),
+          );
       await _settle(t);
       expect(opened, [_boardKey, '2026-10-17|2027-01-29']);
       expect(find.byType(ConsoleTableSkeleton), findsOneWidget);
@@ -1005,29 +1165,44 @@ void main() {
         'not shown as if they were all of them', (t) async {
       final older = StreamController<OpsRangeResult>();
       addTearDown(older.close);
-      final c = await _pump(t, 984,
-          range: (key) => key.contains('|')
-              ? older.stream
-              : Stream.value(OpsRangeResult(sampleInvoiceDay())));
+      final c = await _pump(
+        t,
+        984,
+        range: (key) => key.contains('|')
+            ? older.stream
+            : Stream.value(OpsRangeResult(sampleInvoiceDay())),
+      );
       // What the board read last, as the real listener records it.
       c
           .read(lastOpsRangeProvider.notifier)
           .record(OpsRangeResult(sampleInvoiceDay()));
-      c.read(hotelListQueryProvider.notifier).show(const StayQuery(
-          view: StayListView.completed,
-          checkIn: (from: OpsDay(2026, 11, 1), to: OpsDay(2027, 1, 10))));
+      c
+          .read(hotelListQueryProvider.notifier)
+          .show(
+            const StayQuery(
+              view: StayListView.completed,
+              checkIn: (from: OpsDay(2026, 11, 1), to: OpsDay(2027, 1, 10)),
+            ),
+          );
       await _settle(t);
       // One of the board's stays is in these dates; there may be more.
       expect(find.byType(ConsoleTableSkeleton), findsOneWidget);
       expect(find.byType(StayCard), findsNothing);
-      older.add(OpsRangeResult([
-        invoiceBooking('MF-BKG-261101-200010',
+      older.add(
+        OpsRangeResult([
+          invoiceBooking(
+            'MF-BKG-261101-200010',
             names: 'Old Sample',
             checkIn: '2026-11-10',
             checkOut: '2026-11-14',
-            ops: stayOps('checkedOut', '2026-11-10',
-                DateTime.utc(2026, 11, 14, 7))),
-      ]));
+            ops: stayOps(
+              'checkedOut',
+              '2026-11-10',
+              DateTime.utc(2026, 11, 14, 7),
+            ),
+          ),
+        ]),
+      );
       await _settle(t);
       expect(_shown(t), ['100066', '200010']);
     });
@@ -1057,8 +1232,9 @@ void main() {
     expect(find.text('guest'), findsOneWidget);
   });
 
-  testWidgets('words half typed survive a tick, and a notice that comes',
-      (t) async {
+  testWidgets('words half typed survive a tick, and a notice that comes', (
+    t,
+  ) async {
     final range = StreamController<OpsRangeResult>();
     addTearDown(range.close);
     final c = await _pump(t, 984, range: (_) => range.stream);
@@ -1068,13 +1244,17 @@ void main() {
     await t.tap(field);
     await t.enterText(field, 'ri');
     // The 600 limit is reached meanwhile: one more line under the field.
-    range.add(OpsRangeResult(sampleInvoiceDay(),
-        full: true, lastEnd: DateTime.utc(2027, 3, 1)));
+    range.add(
+      OpsRangeResult(
+        sampleInvoiceDay(),
+        full: true,
+        lastEnd: DateTime.utc(2027, 3, 1),
+      ),
+    );
     await t.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('loaded its limit'), findsOneWidget);
     expect(t.widget<TextField>(field).controller!.text, 'ri');
-    expect(
-        FocusScope.of(t.element(field)).focusedChild, isNotNull);
+    expect(FocusScope.of(t.element(field)).focusedChild, isNotNull);
     await t.enterText(field, 'rida');
     await t.pump(const Duration(milliseconds: 300));
     await _settle(t);
@@ -1084,16 +1264,19 @@ void main() {
 
   // ── The switch, and the page under it ───────────────────────────────
 
-  testWidgets('on a phone a change of view keeps the switch under the thumb',
-      (t) async {
+  testWidgets('on a phone a change of view keeps the switch under the thumb', (
+    t,
+  ) async {
     await _pump(t, 358, view: HotelView.board, height: 700);
     final page = find.byType(Scrollable).first;
     t.state<ScrollableState>(page).position.jumpTo(480);
     await t.pump();
     Finder tab(String label) => find.descendant(
-        of: find.byWidgetPredicate(
-            (w) => w is SegmentedFilter && w.options.length == 3),
-        matching: find.text(label));
+      of: find.byWidgetPredicate(
+        (w) => w is SegmentedFilter && w.options.length == 3,
+      ),
+      matching: find.text(label),
+    );
     double top() => t.getRect(tab('Board')).top;
     final at = top();
     expect(at, inInclusiveRange(40, 660));
@@ -1110,17 +1293,20 @@ void main() {
   });
 
   testWidgets('the notice above the stays, and Show them', (t) async {
-    final c = await _pump(t, 358,
-        query: const StayQuery(hotel: 'Sample Garden', search: 'waqas'));
+    final c = await _pump(
+      t,
+      358,
+      query: const StayQuery(hotel: 'Sample Garden', search: 'waqas'),
+    );
     // It counts every stay, not only what the filters leave.
     expect(find.text('3 stays do not match their invoice.'), findsOneWidget);
     final press = find.text('Show them');
     expect(
-        t
-            .getSize(find.ancestor(
-                of: press, matching: find.byType(TextButton)))
-            .height,
-        greaterThanOrEqualTo(44));
+      t
+          .getSize(find.ancestor(of: press, matching: find.byType(TextButton)))
+          .height,
+      greaterThanOrEqualTo(44),
+    );
     await _tap(t, press);
     expect(_query(c), const StayQuery(view: StayListView.mismatch));
     expect(_shown(t), ['100044', '100033', '100088']);
@@ -1134,8 +1320,12 @@ void main() {
   group('other logins', () {
     testWidgets('a login that may only look sees the same List, and no line '
         'about changes it cannot make here', (t) async {
-      await _pump(t, 984,
-          me: opsAccounts, query: const StayQuery(view: StayListView.all));
+      await _pump(
+        t,
+        984,
+        me: opsAccounts,
+        query: const StayQuery(view: StayListView.all),
+      );
       expect(find.text('13 stays'), findsOneWidget);
       expect(find.textContaining('View only'), findsNothing);
     });
@@ -1149,24 +1339,37 @@ void main() {
         perms: const {'bookings.view': true},
         permsConfigured: true,
       );
-      await _pump(t, 984,
-          me: other, query: const StayQuery(view: StayListView.all));
+      await _pump(
+        t,
+        984,
+        me: other,
+        query: const StayQuery(view: StayListView.all),
+      );
       expect(find.text('0 stays'), findsOneWidget);
       expect(
-          find.text('You see the bookings of ${Department.umrah.label} and '
-              'the ones assigned to you. The figures count these only.'),
-          findsOneWidget);
+        find.text(
+          'You see the bookings of ${Department.umrah.label} and '
+          'the ones assigned to you. The figures count these only.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('no amount of money anywhere, for any login', (t) async {
       for (final me in [hotelsDesk, opsOwner, opsAccounts]) {
-        await _pump(t, 1144,
-            me: me, query: const StayQuery(view: StayListView.all));
+        await _pump(
+          t,
+          1144,
+          me: me,
+          query: const StayQuery(view: StayListView.all),
+        );
         expect(
-            find.textContaining(RegExp(r'PKR|Rs\.?\s?\d|SAR|300,?000')),
-            findsNothing,
-            reason: me.name);
+          find.textContaining(RegExp(r'PKR|Rs\.?\s?\d|SAR|300,?000')),
+          findsNothing,
+          reason: me.name,
+        );
       }
+      await _down(t);
     });
   });
 
@@ -1177,17 +1380,23 @@ void main() {
     final semantics = t.ensureSemantics();
     await _pump(t, 984, query: const StayQuery(view: StayListView.closed));
     expect(
-        find.bySemanticsLabel(RegExp(
-            r'^Danish Sample, agent Sample Agency, 5 guests, Sample Towers, '
-            r'Makkah, check-in Thursday 7 January, No-show, Guest did not '
-            r'arrive\.\. Press to open\.$')),
-        findsOneWidget);
+      find.bySemanticsLabel(
+        RegExp(
+          r'^Danish Sample, agent Sample Agency, 5 guests, Sample Towers, '
+          r'Makkah, check-in Thursday 7 January, No-show, Guest did not '
+          r'arrive\.\. Press to open\.$',
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(
-        t.getSemantics(_chip(StayListView.closed)),
-        containsSemantics(
-            label: 'Cancelled or no-show  3',
-            isButton: true,
-            isSelected: true));
+      t.getSemantics(_chip(StayListView.closed)),
+      containsSemantics(
+        label: 'Cancelled or no-show  3',
+        isButton: true,
+        isSelected: true,
+      ),
+    );
     semantics.dispose();
   });
 }
