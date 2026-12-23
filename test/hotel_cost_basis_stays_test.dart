@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/format.dart' show parseAmount;
 import 'package:mavensfly/data/invoice_costs.dart' show ServiceCostLink;
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -184,6 +185,66 @@ void main() {
     // His own press is for whatever is typed.
     await f.costPer('Total');
     expect(f.costIs('stay (total)'), isTrue);
+  });
+
+  // "x 600 persons per night" for 60 persons and 10 nights was a false figure
+  // to the eye (screens 17 of the same review).
+  testWidgets('the sum under the boxes names what it multiplies by',
+      (t) async {
+    final f = await _Form.open(t, _laptop);
+    String sum() =>
+        t.widget<Text>(f.key('svc-pricing-result')).data!.split('Selling ').last;
+    await f.cost();
+    // SAR 470 at 77 = PKR 36,190; x 15 x 10 = 5,428,500.
+    expect(sum(), 'PKR 36,190 per room per night × 15 rooms × 10 nights = '
+        'PKR 5,428,500');
+    await f.costPer('Per person / night');
+    expect(sum(), 'PKR 36,190 per person per night × 60 persons × 10 nights = '
+        'PKR 21,714,000');
+    await f.costPer('Per person / stay');
+    expect(sum(), 'PKR 36,190 per person for the stay × 60 persons = '
+        'PKR 2,171,400');
+    await f.costPer('Total');
+    expect(sum(), 'PKR 36,190 per stay (total)');
+    // One of a kind is one.
+    await f.type('svc-rooms', '1');
+    await f.costPer('Per room / night');
+    expect(sum(), 'PKR 36,190 per room per night × 1 room × 10 nights = '
+        'PKR 361,900');
+  });
+
+  // The deliberate fault "factor upside down" passed every test there was
+  // (screens 18 c): they all sold in the way they bought.
+  testWidgets('"Use as hotel rate" turns the price into the way it is sold',
+      (t) async {
+    final f = await _Form.open(t, _laptop);
+    String rate() => t
+        .widget<TextField>(find.descendant(
+            of: f.key('svc-rate'),
+            matching: find.byType(TextField),
+            matchRoot: true))
+        .controller!
+        .text;
+    await f.sellPer('Per person / night');
+    await f.costPer('Per room / night');
+    await f.cost();
+    await t.ensureVisible(f.key('svc-pricing-apply'));
+    await t.tap(f.key('svc-pricing-apply'));
+    await t.pumpAndSettle();
+    // 36,190 a room and night x 150 = 5,428,500 for the stay, shared over
+    // 60 persons x 10 nights = 9,047.50.
+    expect(parseAmount(rate()), 9047.5);
+
+    // And the other way round: 1,000 a person and night is 600,000 for the
+    // stay, over 15 rooms x 10 nights = 4,000.
+    await f.sellPer('Per room / night');
+    await f.costPer('Per person / night');
+    await f.type('svc-pRate', '1');
+    await f.type('svc-pCost', '1000');
+    await t.ensureVisible(f.key('svc-pricing-apply'));
+    await t.tap(f.key('svc-pricing-apply'));
+    await t.pumpAndSettle();
+    expect(parseAmount(rate()), 4000);
   });
 
   testWidgets('each row of buttons says whose price it is', (t) async {

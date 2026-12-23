@@ -56,3 +56,23 @@ Future<void> loadMaterialIconsFont() async {
     ..addFont(file.readAsBytes().then((b) => ByteData.view(b.buffer)));
   await loader.load();
 }
+
+/// The console's own letters. A test draws every letter as a square
+/// otherwise, so a text measures twice as wide as staff see it.
+Future<void> loadConsoleFonts() async {
+  Future<void> load(String family, String file) async {
+    final loader = FontLoader(family)
+      ..addFont(File('assets/google_fonts/$file')
+          .readAsBytes()
+          .then((b) => ByteData.view(b.buffer)));
+    await loader.load();
+  }
+
+  await load('Inter', 'Inter-Regular.ttf');
+  await load('Roboto', 'Inter-Regular.ttf');
+  await load('Inter_w400', 'Inter-Regular.ttf');
+  await load('Inter_w500', 'Inter-Medium.ttf');
+  await load('Inter_w600', 'Inter-SemiBold.ttf');
+  await load('Inter_w700', 'Inter-Bold.ttf');
+  await loadMaterialIconsFont();
+}

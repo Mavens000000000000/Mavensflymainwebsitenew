@@ -1292,6 +1292,11 @@ void main() {
         await _settle(t);
         expect(find.byType(AccountsQueueDialog), findsOneWidget);
         _expectWayOut('accounts queue unposted');
+        // On a phone a press on the ticks opens what can be done with them.
+        if (w < 600) {
+          await t.tap(find.byKey(const ValueKey('posting-bar-more')));
+          await _settle(t);
+        }
         final allocate = find.byKey(const ValueKey('posting-allocate'));
         await t.ensureVisible(allocate);
         await _settle(t);

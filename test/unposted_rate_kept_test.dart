@@ -118,7 +118,10 @@ class _Server implements ServicePostingApi {
       (stuck: const <StuckRow>[], manual: const <StuckRow>[]);
 
   @override
-  Future<List<String>> update(String id, Map<String, String> changed) async {
+  Future<List<String>> update(String id, Map<String, String> changed,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     sent.addAll(changed.keys);
     for (final e in changed.entries) {
       fields[e.key] = e.key == 'salePkr' ? _money(e.value) : e.value;
@@ -142,6 +145,7 @@ class _Server implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     final amount = rates['r1'] ?? fields['salePkr'] as num;
     if (amount <= 0) {
@@ -246,7 +250,9 @@ void main() {
     await _save(t);
     expect(server.invoiced, isEmpty);
     expect(server.agentId, 'AG1', reason: 'the account chosen is kept');
-    expect(find.textContaining('Rate required'), findsOneWidget);
+    // The window says it itself; the server is not asked for a posting.
+    expect(find.textContaining('Saved, but not posted: add the selling rate '
+        'first'), findsOneWidget);
   });
 
   testWidgets('a rate corrected elsewhere is not put back', (t) async {

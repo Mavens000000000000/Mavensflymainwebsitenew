@@ -198,15 +198,8 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
     if (picked != null && mounted) setState(() => set(picked));
   }
 
-  void _replace(VisaTraveller row) {
-    final r = _report!;
-    setState(() => _report = VisaTravelReport(
-        rows: [for (final x in r.rows) x.id == row.id ? row : x],
-        today: r.today,
-        generatedAt: r.generatedAt,
-        canEdit: r.canEdit,
-        canSeePosting: r.canSeePosting));
-  }
+  void _replace(VisaTraveller row) =>
+      setState(() => _report = _report!.withRow(row));
 
   Future<void> _open(VisaTraveller row) async {
     await showDialog<void>(
@@ -664,6 +657,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
   Widget build(BuildContext context) {
     final r = _row;
     final canEdit = widget.report.canEdit;
+    final canSetDates = widget.report.canSetDates;
     final wrong = TravelDatesEditor.problem(_departure, _return);
     final canReturn = canEdit && r.posted && !r.returned && !_editing;
     // Nobody comes back before he has left.
@@ -752,7 +746,12 @@ class _TravellerDialogState extends State<_TravellerDialog> {
                         ? null
                         : () => _run(
                             () => widget.api.setDates(r.id,
-                                departure: _departure, returnDate: _return),
+                                departure: _departure,
+                                returnDate: _return,
+                                seen: (
+                                  departure: r.departure,
+                                  returnDate: r.returnDate,
+                                )),
                             'Travel dates saved.'),
                     child: Text(_busy ? 'Saving…' : 'Save travel dates'),
                   ),
@@ -789,7 +788,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
               ],
               const SizedBox(height: AppSpace.sm),
               Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-                if (canEdit && !_editing)
+                if (canSetDates && !_editing)
                   OutlinedButton.icon(
                     key: const ValueKey('travel-edit'),
                     icon: const Icon(Icons.edit_calendar_outlined, size: 16),

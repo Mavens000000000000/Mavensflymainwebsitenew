@@ -6,6 +6,7 @@
 library;
 
 import 'widgets/profit_gate.dart';
+import 'widgets/same_name.dart';
 import '../../core/utils/format.dart';
 import 'daily_roe.dart';
 import '../../data/fx_api.dart';
@@ -2420,6 +2421,9 @@ Future<void> showInvoiceEditor(
   // The imported traveller record a line bills. It stays with the line
   // when its description is edited; the record itself is never changed.
   final lineRows = <TextEditingController, String>{};
+  // Those of them of whom somebody said that they are a different person
+  // from the one of the same name on another invoice.
+  final otherPeople = <String>{};
 
   // A line whose price was turned from rupees into the invoice's
   // currency keeps its rupee price, keyed by its price box: the text the
@@ -2863,6 +2867,7 @@ Future<void> showInvoiceEditor(
                     .contains(d.label))
                   ItemDetail(d.label, d.value),
             ]);
+        if (t.linkCheck.isNotEmpty) otherPeople.add(t.id);
         added++;
       }
       if (items.isEmpty) addItem();
@@ -4473,15 +4478,19 @@ Future<void> showInvoiceEditor(
               ];
               if (books.needsApproval(discountNow) && heldRows.isNotEmpty) {
                 try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: heldRows,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      reserve: true);
+                  await linkAskingWho(
+                      context,
+                      otherPeople,
+                      (different) => linkInvoiceTravellers(
+                          number: docNumber,
+                          ids: heldRows,
+                          different: heldRows.where(different.contains),
+                          partyType: doc.partyType,
+                          agentId: doc.agentId,
+                          agentName: doc.customerName,
+                          customerName: doc.customerName,
+                          service: serviceCategoryLabel(doc.dept),
+                          reserve: true));
                 } catch (e) {
                   setLocal(() {
                     saving = false;
@@ -4546,18 +4555,22 @@ Future<void> showInvoiceEditor(
                   existing?.items.any((i) => i.rowId.isNotEmpty) ?? false;
               if (rowIds.isNotEmpty || hadRows) {
                 try {
-                  await linkInvoiceTravellers(
-                      number: docNumber,
-                      ids: rowIds,
-                      partyType: doc.partyType,
-                      agentId: doc.agentId,
-                      agentName: doc.customerName,
-                      customerName: doc.customerName,
-                      service: serviceCategoryLabel(doc.dept),
-                      amounts: {
-                        for (final i in doc.items)
-                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
-                      });
+                  await linkAskingWho(
+                      context,
+                      otherPeople,
+                      (different) => linkInvoiceTravellers(
+                          number: docNumber,
+                          ids: rowIds,
+                          different: rowIds.where(different.contains),
+                          partyType: doc.partyType,
+                          agentId: doc.agentId,
+                          agentName: doc.customerName,
+                          customerName: doc.customerName,
+                          service: serviceCategoryLabel(doc.dept),
+                          amounts: {
+                            for (final i in doc.items)
+                              if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+                          }));
                 } catch (e) {
                   setLocal(() {
                     saving = false;
@@ -4584,11 +4597,14 @@ Future<void> showInvoiceEditor(
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
                 // no money. A failure is said out loud; the invoice
-                // itself is saved either way.
-                if (pickedTravellers.isNotEmpty) {
+                // itself is saved either way. One whose line was
+                // deleted before the save is not used by it.
+                final used =
+                    travellersStillOnLines(pickedTravellers, doc.items);
+                if (used.isNotEmpty) {
                   try {
                     await container.read(travellerListApiProvider).postUse(
-                          pickedTravellers,
+                          used,
                           invoice: docNumber,
                           booking: doc.bookingNumber,
                           service: serviceCategoryLabel(doc.dept),
@@ -4872,6 +4888,33 @@ bool travellerAlreadyBilled(
     return parts.contains(n) &&
         (p.isEmpty || !parts.any((x) => x.startsWith('passport ')));
   });
+}
+
+/// Those of [picked] who are still on a line of the invoice, each once:
+/// in its title, or in what the form or the pick wrote under it. A line
+/// that was deleted, or written over without him, does not bill him.
+List<ListedTraveller> travellersStillOnLines(
+    Iterable<ListedTraveller> picked, List<InvoiceItem> items) {
+  final words = <String>[];
+  for (final i in items) {
+    // The line of one traveller has his passport on a row of its own: it
+    // goes with his name, so that nobody of the same name is taken for him.
+    final passport = [
+      for (final d in i.details)
+        if (d.label == 'Passport no.') ' · Passport ${d.value}',
+    ].join();
+    // A box of names has one on each line.
+    for (final text in [i.title, for (final d in i.details) d.value]) {
+      words.addAll([for (final x in text.split('\n')) '$x$passport']);
+    }
+  }
+  final told = <String>{};
+  return [
+    for (final t in picked)
+      if (travellerAlreadyBilled(words, t.name, t.passportNumber) &&
+          told.add(t.id))
+        t,
+  ];
 }
 
 /// "Name, passport" on each line, as typed by staff.

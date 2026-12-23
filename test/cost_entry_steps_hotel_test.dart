@@ -24,6 +24,8 @@ import 'package:mavensfly/features/admin/cost_entry_steps.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
+import 'support/test_output.dart';
+
 const _desk = Party(
     id: 'VE-ZZ',
     name: 'ZZ Test Hotel Desk',
@@ -162,6 +164,53 @@ Future<void> _pickBasis(WidgetTester t, int n, String label) async {
 }
 
 void main() {
+  // Two stays in one hotel: at a laptop's width the title ended in dots before
+  // its dates, and a cost could go to the wrong stay (review, 22 December).
+  for (final size in const [
+    Size(1366, 650), Size(1280, 650), Size(390, 844), Size(360, 640), //
+  ]) {
+    testWidgets('two stays in one hotel are told apart at '
+        '${size.width.toInt()}', (t) async {
+      await t.runAsync(loadConsoleFonts);
+      InvoiceItem stay(DateTime from, DateTime to) => hotelLine(
+          hotel: 'ZZ Test Hotel',
+          city: 'Makkah',
+          roomType: 'Quad',
+          checkIn: from,
+          checkOut: to,
+          rooms: 15,
+          guests: 60,
+          ratePerNightPkr: 12000,
+          mode: HotelRateMode.perRoomNight);
+      final stays = [
+        stay(DateTime(2027, 1, 10), DateTime(2027, 1, 20)),
+        stay(DateTime(2027, 1, 20), DateTime(2027, 1, 25)),
+      ];
+      await _pump(t, _invoice([...stays, _visa]), size: size);
+      expect(t.takeException(), isNull);
+      for (final s in stays) {
+        final title = find.text(s.title);
+        expect(t.renderObject<RenderParagraph>(title).didExceedMaxLines,
+            isFalse, reason: s.title);
+      }
+      expect(stays.first.title, contains('10 Jan 2027'));
+      expect(stays.first.title, isNot(stays.last.title));
+      // Its boxes stand under the words, in one line where there is room.
+      Rect at(String k) => t.getRect(find.byKey(ValueKey(k)));
+      expect(at('steps-amount-0').top,
+          greaterThanOrEqualTo(at('steps-row-words-0').bottom));
+      final label = find.descendant(
+          of: find.byKey(const ValueKey('steps-amount-0')),
+          matching: find.text('Per room / night (PKR)'));
+      expect(t.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse,
+          reason: 'the currency ends the name of the box');
+      if (size.width > 1000) {
+        expect(at('steps-amount-0').bottom - at('steps-row-0').top,
+            lessThan(150), reason: 'a row stays a low one');
+      }
+    });
+  }
+
   testWidgets(
       'the hotel row shows the stay, opens per room per night and posts the '
       'room rate × rooms × nights', (t) async {

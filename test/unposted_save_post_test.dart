@@ -117,15 +117,28 @@ class _FakeApi implements ServicePostingApi {
       (stuck: const <StuckRow>[], manual: const <StuckRow>[]);
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     calls.add('update $id ${fields['travelDate']} ${fields['returnDate']}');
+    _keep([id], (r) => r.saved(fields: {
+          for (final e in fields.entries)
+            e.key: e.key == 'salePkr' ? num.tryParse(e.value) ?? 0 : e.value,
+        }));
     return const [];
   }
+
+  /// The rate and the account stay on the row, as on the real server.
+  void _keep(List<String> ids, PostingRow Function(PostingRow) save) => rows = [
+        for (final r in rows) ids.contains(r.id) ? save(r) : r,
+      ];
 
   @override
   Future<({int done, int skipped})> allocate(List<String> ids, String agentId,
       {bool reject = false}) async {
     calls.add('allocate $ids $agentId');
+    _keep(ids, (r) => r.saved(agentId: agentId, agentName: 'Al Noor Travels'));
     return (done: ids.length, skipped: 0);
   }
 
@@ -138,6 +151,7 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     calls.add('post $ids agent=$agentId rates=$rates '
         'departure=$departure return=$returnDate');
@@ -145,9 +159,12 @@ class _FakeApi implements ServicePostingApi {
       return const PostingOutcome(
         postings: [],
         already: 0,
-        blocked: [(name: 'Traveller 101', reason: 'Rate required')],
+        blocked: [(name: 'Traveller 101', reason: 'Vendor missing')],
       );
     }
+    // At the rate that is sent, else at the one the row has.
+    final row = rows.firstWhere((r) => r.id == ids.first);
+    final sale = rates[row.id] ?? row.salePkr;
     rows = [
       for (final r in rows)
         ids.contains(r.id)
@@ -157,7 +174,7 @@ class _FakeApi implements ServicePostingApi {
     return PostingOutcome(
       postings: [
         PostingDone('MF-PST-20261222-0001', 'MF-INV-20261222-0101',
-            'Al Noor Travels', ids.length, 45000),
+            'Al Noor Travels', ids.length, sale),
       ],
       already: 0,
     );
@@ -263,14 +280,19 @@ void main() {
       'row leaves the Unposted popup, count drops', (t) async {
     final api = await _pump(t);
     await _ownerFlow(t);
-    // The save really posted (not only allocated).
-    expect(api.calls.any((c) => c.startsWith('post [101] agent=AG1')),
-        isTrue,
-        reason: 'calls: ${api.calls}');
+    // The save really posted (not only allocated), and the account was
+    // on the entry before that: it stays when a posting does not go
+    // through.
+    expect(api.calls.skip(1), [
+      'allocate [101] AG1',
+      startsWith('post [101] agent=AG1 rates={} '),
+    ]);
+    expect(api.calls.first, startsWith('update 101 '));
     // Green confirmation inside the popup, row gone, count updated.
     expect(find.byKey(const ValueKey('returned-saved')), findsOneWidget);
     expect(
-        find.textContaining('Posted into Al Noor Travels account'),
+        find.textContaining('Saved — Traveller 101 posted into Al Noor '
+            'Travels account (invoice MF-INV-20261222-0101, PKR 45,000)'),
         findsOneWidget);
     expect(find.byKey(const ValueKey('returned-row-101')), findsNothing);
     expect(find.textContaining('4 Visa rows back to Unposted'),
@@ -289,7 +311,10 @@ void main() {
     // Still in the entry card, with the reason on screen.
     expect(find.byKey(const ValueKey('posting-entry-error')),
         findsOneWidget);
-    expect(find.textContaining('Rate required'), findsOneWidget);
+    expect(find.textContaining('Vendor missing'), findsOneWidget);
     expect(find.textContaining('not posted'), findsOneWidget);
+    // Nothing that was chosen here is lost with it.
+    expect(api.rows.first.agentId, 'AG1');
+    expect(api.rows.first.text('travelDate'), isNotEmpty);
   });
 }

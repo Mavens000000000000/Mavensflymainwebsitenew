@@ -1,10 +1,11 @@
 // "Post to account" (release 23 review, major 2): its first sentence named
 // every account the ticked rows belong to, and that part of the window
-// does not scroll, so the rows lost their room and with 25 to 30 accounts
-// Post and Cancel stood below the screen. Now the sentence names at most
-// three accounts and "N more", and the head gives way before the rows do:
-// the rows keep at least about 90 px and the buttons stay in reach, also
-// after a refused posting and with 201 rows of long names.
+// did not scroll, so the rows lost their room and with 25 to 30 accounts
+// Post and Cancel stood below the screen. Now the head and the rows are one
+// page over a bar that stays, the sentence says how many accounts there
+// are, and each is named over its own rows. Whatever their number, the page
+// keeps its room, every row can be brought into it and the buttons stay in
+// reach, also after a refused posting and with 201 rows of long names.
 //
 // Measured in the console's own look and type at 1366 x 650, the laptop
 // the reviewer used. Made-up agents and travellers only.
@@ -16,16 +17,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/posting_dialog.dart';
 
 import 'support/console_look.dart';
+import 'support/fake_posting_server.dart';
+import 'support/posting_desk.dart';
 import 'support/test_output.dart';
 
 const _screen = Size(1366, 650);
 
-/// The least the rows keep, whatever the head holds.
-const _rowsLeast = 90.0;
+/// The least the page of boxes and rows keeps, whatever the bar says.
+const _pageLeast = 300.0;
 
 const _names = [
   'ZZ Al Noor Travels',
@@ -143,13 +147,17 @@ Future<void> _open(
   WidgetTester t,
   PostingBoard board,
   List<PostingRow> rows, {
-  Future<PostingOutcome> Function(PostingRequest ask)? post,
+  PostingSender? send,
 }) async {
   t.view.physicalSize = _screen;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   await t.pumpWidget(
     ProviderScope(
+      overrides: [
+        fxApiProvider.overrideWithValue(FakeFxApi()),
+        fxCurrenciesProvider.overrideWith((_) async => const <FxCurrency>[]),
+      ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
@@ -166,7 +174,7 @@ Future<void> _open(
                     board: board,
                     rows: rows,
                     showProfit: true,
-                    post: post,
+                    send: send,
                   ),
                 ),
                 child: const Text('open'),
@@ -188,17 +196,52 @@ Future<void> _settle(WidgetTester t) async {
   }
 }
 
-Finder get _list => find.byType(ListView).first;
+Finder get _page => find.byKey(const ValueKey('post-page'));
 Finder get _post => find.byKey(const ValueKey('post-confirm'));
 Finder get _cancel => find.widgetWithText(TextButton, 'Cancel');
 
-/// The rows' height, and that Post and Cancel can be pressed on screen.
-double _measure(WidgetTester t, String when) {
-  final rows = t.getSize(_list).height;
+/// The page's height, that the rate of the first row and of [last], the
+/// lowest one, can be typed in it, and that Post and Cancel can be pressed on
+/// screen meanwhile.
+Future<double> _measure(
+  WidgetTester t,
+  String when, {
+  required int last,
+}) async {
+  final desk = Desk(t, _screen);
+  final page = t
+      .state<ScrollableState>(
+        find.descendant(of: _page, matching: find.byType(Scrollable)).first,
+      )
+      .position;
+  Future<void> whole(int row) async {
+    await desk.see('post-rate-$row');
+    final (around, box) = (
+      t.getRect(_page),
+      t.getRect(desk.key('post-rate-$row')),
+    );
+    expect(
+      box.top >= around.top && box.bottom <= around.bottom,
+      isTrue,
+      reason: '$when: row $row stands at $box, the page at $around',
+    );
+  }
+
+  page.jumpTo(0);
+  await t.pump();
+  await whole(1);
+  // The rows are built as they are reached, so where the page ends is a
+  // guess until it is there.
+  while (page.pixels < page.maxScrollExtent) {
+    page.jumpTo(page.maxScrollExtent);
+    await t.pump();
+  }
+  await whole(last);
+  final room = t.getSize(_page).height;
   expect(
-    rows,
-    greaterThanOrEqualTo(_rowsLeast),
-    reason: '$when: the rows have $rows px',
+    room,
+    greaterThanOrEqualTo(_pageLeast),
+    reason: '$when: the page has $room px',
   );
   for (final (name, f) in [('Post', _post), ('Cancel', _cancel)]) {
     expect(
@@ -215,7 +258,7 @@ double _measure(WidgetTester t, String when) {
     expect(box.top, greaterThanOrEqualTo(0), reason: '$when: $name is above');
   }
   expect(t.takeException(), isNull, reason: '$when: a layout fault');
-  return rows;
+  return room;
 }
 
 void main() {
@@ -229,18 +272,24 @@ void main() {
         t,
         board,
         rows,
-        post: (ask) async => throw const PostingFailure(_refusal),
+        send: (ask) async => throw const PostingFailure(_refusal),
       );
-      final before = _measure(t, '$accounts accounts');
+      // The rows stand by account: the last one belongs to the last of them.
+      final last = rows.length;
+      final before = await _measure(t, '$accounts accounts', last: last);
       // The refusal is told in the window and takes nothing away.
       await t.tap(_post);
       await _settle(t);
       expect(find.byKey(const ValueKey('post-refused')), findsOneWidget);
-      final after = _measure(t, '$accounts accounts after a refusal');
+      final after = await _measure(
+        t,
+        '$accounts accounts after a refusal',
+        last: last,
+      );
       // ignore: avoid_print
       print(
         'post-to-account $accounts accounts, ${rows.length} rows: '
-        'rows ${before.round()} px, after a refusal ${after.round()} px',
+        'page ${before.round()} px, after a refusal ${after.round()} px',
       );
     });
   }
@@ -253,9 +302,10 @@ void main() {
       t,
       board,
       rows,
-      post: (ask) async => throw const PostingFailure(_refusal),
+      send: (ask) async => throw const PostingFailure(_refusal),
     );
-    final rowsPx = _measure(t, '201 long rows');
+    // The lowest row is the last of the account that comes last.
+    final page = await _measure(t, '201 long rows', last: 180);
     // Too many for one posting: said at the opening, in the window.
     expect(find.byKey(const ValueKey('post-most')), findsOneWidget);
     expect(
@@ -264,56 +314,70 @@ void main() {
     );
     // ignore: avoid_print
     print(
-      'post-to-account 30 accounts, 201 long rows: rows '
-      '${rowsPx.round()} px',
+      'post-to-account 30 accounts, 201 long rows: page '
+      '${page.round()} px',
     );
   });
 
-  testWidgets('the sentence names at most three accounts, then "and N more"', (
-    t,
-  ) async {
+  testWidgets('30 accounts: the sentence says how many, and each is named over '
+      'its own rows with the sum of its invoice', (t) async {
     final (board, rows) = _board(30, 60);
     await _open(t, board, rows);
-    // Rows 1..60 over 30 agents: the first three seen are AG1, AG2, AG3,
-    // two rows each.
+    expect(find.text('Post to 30 accounts'), findsOneWidget);
     expect(
       find.textContaining(
-        '30 accounts, 30 invoices: ZZ Karwan-e-Madina Travel & Tours (2), '
-        'ZZ Bilal Aviation (2), ZZ Rehman Brothers Travel Services (2) '
-        'and 27 more; each with a line per entry',
+        'One invoice is raised for each of the 30 accounts with a line per '
+        'entry',
       ),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('ZZ Gill Travels'),
-      findsNothing,
-      reason: 'the fourth account is not named in the sentence',
-    );
+    // Rows 1..60 over 30 agents: AG1 is seen first and AG0 last, with two
+    // rows of 45,000 each.
+    final desk = Desk(t, _screen);
+    for (final n in [for (var i = 1; i < 30; i++) i, 0]) {
+      await desk.see('post-account-AG$n');
+      expect(
+        desk.say('post-account-AG$n'),
+        '${board.agents[n].name} · 2 rows · PKR 90,000 · own invoice',
+      );
+    }
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('three accounts are all named, one account is said as one', (
-    t,
-  ) async {
+  testWidgets('three accounts are all named', (t) async {
     final (board, rows) = _board(3, 9);
+    await _open(t, board, rows);
+    final desk = Desk(t, _screen);
+    for (final (n, name) in [
+      (1, 'ZZ Karwan-e-Madina Travel & Tours'),
+      (2, 'ZZ Bilal Aviation'),
+      (0, 'ZZ Al Noor Travels'),
+    ]) {
+      await desk.see('post-account-AG$n');
+      expect(
+        desk.say('post-account-AG$n'),
+        '$name · 3 rows · PKR 135,000 · own invoice',
+      );
+    }
+    await t.tap(_cancel);
+    await _settle(t);
+    expect(find.byType(PostToAccountDialog), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('one account is said as one', (t) async {
+    final (board, rows) = _board(1, 4);
     await _open(t, board, rows);
     expect(
       find.textContaining(
-        '3 accounts, 3 invoices: '
-        'ZZ Karwan-e-Madina Travel & Tours (3), ZZ Bilal Aviation (3), '
-        'ZZ Al Noor Travels (3); each with a line per entry',
+        'One invoice is raised for ZZ Al Noor Travels with a line per entry',
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('more; each'), findsNothing);
-    await t.tap(_cancel);
-    await _settle(t);
-
-    final (one, oneRows) = _board(1, 4);
-    await _open(t, one, oneRows);
     expect(
-      find.textContaining('One invoice is raised for ZZ Al Noor Travels'),
-      findsOneWidget,
+      Desk(t, _screen).has('post-account-AG0'),
+      isFalse,
+      reason: 'named at the top',
     );
     expect(t.takeException(), isNull);
   });
@@ -328,7 +392,7 @@ void main() {
         t,
         board,
         rows,
-        post: (ask) async {
+        send: (ask) async {
           asked++;
           throw const PostingFailure(_refusal);
         },

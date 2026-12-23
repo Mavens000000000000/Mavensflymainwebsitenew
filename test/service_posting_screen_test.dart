@@ -123,7 +123,8 @@ class _FakeApi implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun,
+      Map<String, String> accounts = const {}}) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [
       for (var i = 1; i < table.length; i++)
@@ -132,7 +133,10 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     calls.add('update $id ${fields['salePkr']}');
     return const [];
   }
@@ -165,29 +169,32 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = ''}) async {
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen}) async {
     final names = {
       'AG1': 'Al Noor Travels',
       'AG2': 'Gill Travel',
       'CU1': 'Walk-in Customer'
     };
-    final sale = int.tryParse(fields['salePkr'] ?? '') ?? 0;
+    final before = rows.firstWhere((r) => r.id == id);
+    // As the server: what was not sent stays as it is.
+    final sale =
+        int.tryParse(fields['salePkr'] ?? '') ?? before.salePkr.toInt();
     calls.add('editPosted $id agent=$agentId sale=$sale '
         'cost=${cost?.vendorId}/${cost?.costPkr} clear=$clearCost '
         'reason=$reason');
-    final before = rows.firstWhere((r) => r.id == id);
-    final moved = agentId != before.agentId;
+    final moved = agentId.isNotEmpty && agentId != before.agentId;
     rows = [
       for (final r in rows)
         r.id == id
             ? _row(r.id, fields['name'] ?? r.text('name'),
-                agent: names[agentId] ?? '',
+                agent: moved ? names[agentId]! : r.agentName,
                 sale: sale,
                 invoice: moved ? 'MF-INV-20261221-0009' : r.invoice,
                 payment: 'Payment Pending',
@@ -196,9 +203,13 @@ class _FakeApi implements ServicePostingApi {
     ];
     return (
       invoice: moved ? 'MF-INV-20261221-0009' : before.invoice,
-      agentName: names[agentId] ?? '',
+      agentName: moved ? names[agentId]! : before.agentName,
       amountPkr: sale,
       moved: moved,
+      bill: '',
+      billPkr: 0,
+      vendorName: '',
+      voidedBill: '',
     );
   }
 
@@ -235,9 +246,11 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
@@ -251,6 +264,7 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
           String description = ''}) async {
     travel = (departure, returnDate);
     fx = (rateFx, costFx);
@@ -290,6 +304,7 @@ class _MeanwhileApi extends _FakeApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
+      List<String> datesOver = const [],
       String description = ''}) async {
     calls.add('post ${ids.join(',')}');
     final done = [
@@ -350,7 +365,8 @@ class _VisaApi extends _FakeApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun,
+      Map<String, String> accounts = const {}}) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     const keys = ['name', 'passportNumber', 'visaType', 'gender'];
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [
@@ -363,7 +379,10 @@ class _VisaApi extends _FakeApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     saved = fields;
     return super.update(id, fields);
   }
@@ -649,6 +668,7 @@ void main() {
         reason: 'no reason, no reversal');
     await t.enterText(
         find.byKey(const ValueKey('posting-reverse-reason')), 'wrong agent');
+    await t.pump(); // The button is grey until there is a reason.
     await t.tap(find.byKey(const ValueKey('posting-reverse-confirm')));
     await t.pumpAndSettle();
     expect(api.calls.last, 'reverse MF-INV-1 wrong agent');
@@ -693,8 +713,8 @@ void main() {
     ));
     // The alert is already there by itself, before any click.
     expect(find.byKey(const ValueKey('posting-sync-alert')), findsOneWidget);
-    expect(find.textContaining('1 old Visa row still show Posted'), findsOneWidget);
-    expect(find.textContaining('1 Visa row need a manual check'), findsOneWidget);
+    expect(find.textContaining('1 old Visa row still shows Posted'), findsOneWidget);
+    expect(find.textContaining('1 Visa row needs a manual check'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('posting-stuck-rows')));
     await t.pumpAndSettle();
     // Preview only: nothing reconciled before approval, and the
@@ -796,7 +816,7 @@ void main() {
   });
 
   testWidgets('details still to fill in are a reminder and hold nothing back; '
-      'a typed ROE fills the rupees and goes with the posting; no profit '
+      'a typed ROE makes the rupees and goes with the posting; no profit '
       'is shown beside the entry', (t) async {
     final api = await _pump(t, [
       _row('1', 'Kiran Fatima', agent: 'Al Noor Travels', sale: 0,
@@ -813,22 +833,26 @@ void main() {
     expect(find.textContaining('Details missing'), findsNothing);
     expect(find.text('Profit'.toUpperCase()), findsNothing);
     // SAR with no Daily ROE for today: the ROE is typed for this entry.
-    await t.tap(find.byKey(const ValueKey('fx-convert-Rate-0')));
+    await t.tap(find.byKey(const ValueKey('post-rate-currency')));
     await t.pumpAndSettle();
     await t.tap(find.text('SAR').last);
     await t.pumpAndSettle();
-    await t.enterText(
-        find.byKey(const ValueKey('fx-convert-Rate-amount')), '470');
-    await t.enterText(find.byKey(const ValueKey('fx-convert-Rate-roe')), '77');
+    await t.enterText(find.byKey(const ValueKey('post-rate-all')), '470');
+    await t.enterText(find.byKey(const ValueKey('post-rate-roe')), '77');
     await t.pump();
+    // The amount stays in riyals, and the rupees stand under it.
     expect(
-        t.widget<TextField>(find.byKey(const ValueKey('post-rate-all')))
-            .controller!
-            .text,
-        '36,190');
-    expect(find.textContaining('typed for this entry'), findsOneWidget);
+        t.widget<Text>(find.byKey(const ValueKey('post-rate-unit'))).data,
+        '= PKR 36,190 per row');
+    expect(find.text('1 SAR = PKR 77, typed here.'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('post-apply-all')));
     await t.pump();
+    expect(
+        t.widget<TextField>(find.byKey(const ValueKey('post-rate-1')))
+            .controller!
+            .text,
+        '470');
+    expect(find.text('= PKR 36,190'), findsOneWidget);
     expect(t.widget<Text>(find.byKey(const ValueKey('post-held'))).data, '0');
     await t.tap(find.byKey(const ValueKey('post-confirm')));
     await t.pumpAndSettle();
@@ -917,8 +941,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('posting-edit-save')));
       await t.pumpAndSettle();
-      expect(api.saved['gender'], 'Female');
-      expect(api.saved['name'], 'Bilal Khan');
+      // Only what was changed: the other boxes may have been corrected
+      // elsewhere since this list was read.
+      expect(api.saved, {'gender': 'Female'});
     });
 
     testWidgets('a value from the sheet that is not Male or Female stays '
@@ -936,7 +961,9 @@ void main() {
           findsOneWidget);
       await t.tap(find.byKey(const ValueKey('posting-edit-save')));
       await t.pumpAndSettle();
-      expect(api.saved['gender'], 'X');
+      // Saving does not turn it into something else.
+      expect(api.calls.last, 'update 5 null');
+      expect(api.saved, isEmpty);
     });
   });
 
@@ -1066,8 +1093,8 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls, contains('allocate 1,2,3,4  reject=true'));
     expect(
-        find.text('4 set aside as Rejected: kept in the Failed or rejected '
-            'view, nothing deleted.'),
+        find.text('4 set aside as Rejected: kept in the view Set aside, '
+            'nothing deleted.'),
         findsOneWidget);
   });
 
@@ -1088,8 +1115,8 @@ void main() {
     expect(api.calls, contains('allocate 2  reject=true'));
     expect(api.calls.where((c) => c.startsWith('delete')), isEmpty);
     expect(
-        find.text('Set aside as Rejected: kept in the Failed or rejected '
-            'view, nothing deleted.'),
+        find.text('Set aside as Rejected: kept in the view Set aside, '
+            'nothing deleted.'),
         findsOneWidget);
   });
 
@@ -1285,7 +1312,8 @@ void main() {
       expect(postedView, findsOneWidget);
     });
 
-    testWidgets('one row saved and posted from its own window', (t) async {
+    testWidgets('one row posted from its own window: it says "saved" of what '
+        'was changed on it, and of nothing else', (t) async {
       final api = _MeanwhileApi(open, deleted: {'1'});
       await _pump(t, open, server: api);
       await t.ensureVisible(find.byKey(const ValueKey('posting-view-1')));
@@ -1294,9 +1322,17 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('posting-entry-edit')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('posting-entry-save')));
+      final save = find.byKey(const ValueKey('posting-entry-save'));
+      await t.tap(save);
       await t.pumpAndSettle();
-      expect(api.calls.last, 'post 1');
+      expect(api.calls, ['post 1']);
+      expect(find.text('Not posted: it is no longer in the Posting Center.'),
+          findsOneWidget);
+      await t.enterText(
+          find.byKey(const ValueKey('posting-entry-salePkr')), '46000');
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(api.calls.skip(1), ['update 1 46000', 'post 1']);
       expect(
           find.text('Saved, but not posted: it is no longer in the Posting '
               'Center.'),

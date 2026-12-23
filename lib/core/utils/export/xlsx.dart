@@ -73,6 +73,15 @@ enum XlsxType {
 
   /// Long free text — the wide column, flattened to one line.
   notes,
+
+  /// A number just as it is, in a cell without a format of its own: a
+  /// template's example, where whoever types 470.5 over it must see
+  /// 470.5 and not 471.
+  plain,
+
+  /// An amount with its two decimals, `289,520.00`: a paper money is
+  /// checked against must not hide the paisa.
+  money,
 }
 
 /// One sheet's worth of data, ready to write.
@@ -304,12 +313,16 @@ List<XlsxType> inferTypes(List<String> headers, List<List<String>> rows) {
 
 // ── the parts ──────────────────────────────────────────────────────────
 
-const _contentTypes = '''<?xml version="1.0" encoding="UTF-8"?>
+/// The list of parts for a workbook of [sheets] tabs.
+String _contentTypes(int sheets) => '''<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+${[
+          for (var n = 1; n <= sheets; n++)
+            '<Override PartName="/xl/worksheets/sheet$n.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
+        ].join('\n')}
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>''';
 
@@ -318,14 +331,18 @@ const _rootRels = '''<?xml version="1.0" encoding="UTF-8"?>
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>''';
 
-const _workbookRels = '''<?xml version="1.0" encoding="UTF-8"?>
+String _workbookRels(int sheets) => '''<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+${[
+          for (var n = 1; n <= sheets; n++)
+            '<Relationship Id="rId$n" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$n.xml"/>',
+        ].join('\n')}
+<Relationship Id="rId${sheets + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>''';
 
 /// Style indices used below, in the order they are declared:
-/// 0 body text · 1 header · 2 number · 3 date · 4 title · 5 notes.
+/// 0 body text · 1 header · 2 number · 3 date · 4 title · 5 notes ·
+/// 6 money.
 const _styles = '''<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts>
@@ -345,19 +362,23 @@ const _styles = '''<?xml version="1.0" encoding="UTF-8"?>
 <border><left/><right/><top/><bottom style="thin"><color rgb="FFD6DEE8"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="6">
+<cellXfs count="7">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="0"/></xf>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="center" horizontal="left" wrapText="0"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="center" horizontal="right"/></xf>
 <xf numFmtId="14" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="center" horizontal="left"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"><alignment vertical="center" wrapText="0"/></xf>
+<xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment vertical="center" horizontal="right"/></xf>
 </cellXfs>
 </styleSheet>''';
 
-String _workbook(String sheetName) => '''<?xml version="1.0" encoding="UTF-8"?>
+String _workbook(List<String> names) => '''<?xml version="1.0" encoding="UTF-8"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="${_xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets>
+<sheets>${[
+          for (var n = 1; n <= names.length; n++)
+            '<sheet name="${_xml(names[n - 1])}" sheetId="$n" r:id="rId$n"/>',
+        ].join()}</sheets>
 </workbook>''';
 
 /// Sheet names cannot exceed 31 characters or contain `[]:*?/\`, and
@@ -366,6 +387,24 @@ String safeSheetName(String s) {
   final cleaned = s.replaceAll(RegExp(r'[\[\]:*?/\\]'), ' ').trim();
   final name = cleaned.isEmpty ? 'Sheet1' : cleaned;
   return name.length <= 31 ? name : name.substring(0, 31);
+}
+
+/// The names of the tabs of one workbook. Excel opens no file with two
+/// tabs of one name, capitals or not: the second is `Hotel (2)`.
+List<String> tabNames(List<String> names) {
+  final out = <String>[];
+  for (final wanted in names) {
+    final base = safeSheetName(wanted);
+    var name = base;
+    for (var n = 2;
+        out.any((o) => o.toLowerCase() == name.toLowerCase());
+        n++) {
+      final tail = ' ($n)';
+      name = '${base.length + tail.length <= 31 ? base : base.substring(0, 31 - tail.length)}$tail';
+    }
+    out.add(name);
+  }
+  return out;
 }
 
 String _sheetXml(XlsxSheet s) {
@@ -419,10 +458,17 @@ String _sheetXml(XlsxSheet s) {
         b.write('<c r="$ref" s="${type == XlsxType.notes ? 5 : 0}"/>');
         continue;
       }
-      if (type == XlsxType.number) {
+      if (type == XlsxType.number ||
+          type == XlsxType.plain ||
+          type == XlsxType.money) {
         final n = parseNumber(raw);
         if (n != null) {
-          b.write('<c r="$ref" s="2"><v>$n</v></c>');
+          final style = switch (type) {
+            XlsxType.number => 2,
+            XlsxType.money => 6,
+            _ => 0,
+          };
+          b.write('<c r="$ref" s="$style"><v>$n</v></c>');
           continue;
         }
       } else if (type == XlsxType.date) {
@@ -452,28 +498,37 @@ String _sheetXml(XlsxSheet s) {
 }
 
 /// The workbook, as bytes.
-Uint8List buildXlsx(XlsxSheet sheet) {
+Uint8List buildXlsx(XlsxSheet sheet) => buildXlsxBook([sheet]);
+
+/// One workbook with a tab for each of [sheets], in this order.
+Uint8List buildXlsxBook(List<XlsxSheet> sheets) {
   final a = Archive();
   void add(String path, String xml) {
     final bytes = utf8.encode(xml);
     a.addFile(ArchiveFile(path, bytes.length, bytes));
   }
 
-  add('[Content_Types].xml', _contentTypes);
+  add('[Content_Types].xml', _contentTypes(sheets.length));
   add('_rels/.rels', _rootRels);
-  add('xl/workbook.xml', _workbook(safeSheetName(sheet.name)));
-  add('xl/_rels/workbook.xml.rels', _workbookRels);
+  add('xl/workbook.xml', _workbook(tabNames([for (final s in sheets) s.name])));
+  add('xl/_rels/workbook.xml.rels', _workbookRels(sheets.length));
   add('xl/styles.xml', _styles);
-  add('xl/worksheets/sheet1.xml', _sheetXml(sheet));
+  for (var n = 1; n <= sheets.length; n++) {
+    add('xl/worksheets/sheet$n.xml', _sheetXml(sheets[n - 1]));
+  }
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
 /// Build and hand it to the browser.
-Future<void> exportXlsx(String filename, XlsxSheet sheet) {
+Future<void> exportXlsx(String filename, XlsxSheet sheet) =>
+    exportXlsxBook(filename, [sheet]);
+
+/// The same for a workbook of several tabs.
+Future<void> exportXlsxBook(String filename, List<XlsxSheet> sheets) {
   final name = filename.endsWith('.xlsx') ? filename : '$filename.xlsx';
   return downloadBytesFile(
     name,
-    buildXlsx(sheet),
+    buildXlsxBook(sheets),
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
 }

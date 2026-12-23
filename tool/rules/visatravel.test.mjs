@@ -83,6 +83,7 @@ console.log('\n3. the report and its gates');
   await staff('acc@mf.dev', 'accounts', { 'accounts.view': true, 'accounts.post': true });
   await staff('ticket@mf.dev', 'ticketing', { 'bookings.view': true, 'bookings.update': true });
   await staff('hr@mf.dev', 'hr', { 'users.view': true });
+  await staff('view@example.test', 'visas', { 'bookings.view': true });
   const today = vt.companyToday();
   const day = (n) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const row = (id, name, extra = {}) => db.doc(`postingRows/${id}`).set({ service: 'visa', state: 'imported',
@@ -116,10 +117,22 @@ console.log('\n3. the report and its gates');
   const s = r.body.summary;
   check('the cards count live travellers only', s.total === 4 && s.travelling === 2 && s.overdue === 1 && s.within7 === 1 && s.within15 === 2
     && s.returned === 0 && s.missing === 1 && s.reversed === 1, JSON.stringify(s));
-  check('Accounts cannot change travel tracking', (await call({ id: 'r1', op: 'dates', departure: day(1), return: day(9) })).status === 403);
+  // The owner, 22 Dec: Edit on a posted visa carries the dates, and
+  // Accounts, who post it, are the ones who have that Edit.
+  check('Accounts, who may post, set the travel dates', r.body.canSetDates === true
+    && (await call({ id: 'r1', op: 'dates', departure: day(2), return: day(9) })).status === 200);
+  r = await call({ id: 'r3', op: 'returned', actual: day(-2) });
+  check('but cannot confirm a return', r.status === 403 && /confirm or correct a return/.test(r.body.error), JSON.stringify(r.body));
+  check('nor take one back', (await call({ id: 'r3', op: 'undoReturned', reason: 'by mistake' })).status === 403);
+  email = 'view@example.test';
+  r = await call();
+  check('a login that only reads the visas changes nothing', r.status === 200 && r.body.canEdit === false && r.body.canSetDates === false
+    && (await call({ id: 'r1', op: 'dates', departure: day(1), return: day(9) })).status === 403
+    && (await call({ id: 'r3', op: 'returned', actual: day(-2) })).status === 403);
 
   email = 'visa@mf.dev';
-  check('the visa desk can', (await call()).body.canEdit === true);
+  r = await call();
+  check('the visa desk can do both', r.body.canEdit === true && r.body.canSetDates === true);
   const before = JSON.stringify([(await db.doc('postingRows/r1').get()).data().posting, (await db.doc('invoices/INV-1').get()).data()]);
   r = await call({ id: 'r1', op: 'dates', departure: day(2), return: day(1) });
   check('a return before the departure is refused by the server', r.status === 400);
@@ -137,7 +150,7 @@ console.log('\n3. the report and its gates');
   const after = JSON.stringify([(await db.doc('postingRows/r1').get()).data().posting, (await db.doc('invoices/INV-1').get()).data()]);
   check('the posting and the invoice were not touched', before === after);
   check('every change is in the activity log without touching the ledger',
-    [...db.store.entries()].filter(([k, v]) => k.startsWith('activity/') && v.module === 'visaTravel').length === 3
+    [...db.store.entries()].filter(([k, v]) => k.startsWith('activity/') && v.module === 'visaTravel').length === 4
     && ![...db.store.keys()].some((k) => k.startsWith('finTxns/')));
 
   // Large report

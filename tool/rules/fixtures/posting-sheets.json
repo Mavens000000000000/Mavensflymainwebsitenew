@@ -1,0 +1,810 @@
+{
+  "about": "Made-up sheets for the Posting Center's import, and what the server answers to a check of each. Read by tool/rules/postingimport.test.mjs, which writes it with --write, and by the console's tests.",
+  "agents": [
+    {"id":"AG1","name":"Test Agent One","phone":"","email":"","code":"","company":""},
+    {"id":"AG2","name":"Test Agent Two","phone":"","email":"","code":"","company":""},
+    {"id":"AG7","name":"Test Tours One","phone":"","email":"","code":"AG-0007","company":"Sample Holidays"},
+    {"id":"AG9","name":"test tours twice","phone":"","email":"","code":"AG-0009","company":""},
+    {"id":"AG8","name":"Test Tours Twice","phone":"","email":"","code":"AG-0008","company":""}
+  ],
+  "services": {
+    "visa": {
+      "label": "Visa",
+      "fields": [
+        {"key":"name","label":"Passenger name","type":"text","required":true,"need":false},
+        {"key":"passportNumber","label":"Passport number","type":"passport","required":true,"need":false},
+        {"key":"nationality","label":"Nationality","type":"text","required":false,"need":true},
+        {"key":"country","label":"Visa country","type":"text","required":false,"need":true},
+        {"key":"dateOfBirth","label":"Date of birth","type":"date","required":false,"need":false},
+        {"key":"passportExpiry","label":"Passport expiry","type":"date","required":false,"need":true},
+        {"key":"visaType","label":"Visa type","type":"text","required":true,"need":false},
+        {"key":"gender","label":"Gender","type":"gender","required":false,"need":true},
+        {"key":"visaNumber","label":"Visa number","type":"text","required":false,"need":false},
+        {"key":"applicationDate","label":"Application date","type":"date","required":false,"need":false},
+        {"key":"issueDate","label":"Visa issue date","type":"date","required":false,"need":false},
+        {"key":"visaExpiry","label":"Visa expiry","type":"date","required":false,"need":false},
+        {"key":"travelDate","label":"Travel date","type":"date","required":false,"need":true},
+        {"key":"returnDate","label":"Return date","type":"date","required":false,"need":false},
+        {"key":"group","label":"Group","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"},
+          {"key":"gender","label":"Gender","type":"gender"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ],
+        "wide": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"},
+          {"key":"gender","label":"Gender","type":"gender"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"returnDate","label":"Return date","type":"date"}
+        ],
+        "line": [
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"}
+        ]
+      },
+      "template": [
+        ["Passenger name","Passport number","Visa type","Gender","Travel date","Return date","Agent"],
+        ["Muhammad Ali (example)","AB1234567","Umrah","Male","2027-01-15","2027-01-15","AG-0007 or the exact account name"]
+      ]
+    },
+    "ticket": {
+      "label": "Ticket",
+      "fields": [
+        {"key":"name","label":"Passenger name","type":"text","required":true,"need":false},
+        {"key":"passportNumber","label":"Passport number","type":"passport","required":false,"need":false},
+        {"key":"pnr","label":"PNR","type":"text","required":false,"need":true},
+        {"key":"ticketNumber","label":"Ticket number","type":"text","required":false,"need":true},
+        {"key":"airline","label":"Airline","type":"text","required":false,"need":true},
+        {"key":"sector","label":"Route","type":"text","required":false,"need":true},
+        {"key":"travelDate","label":"Travel date","type":"date","required":false,"need":true},
+        {"key":"returnDate","label":"Return date","type":"date","required":false,"need":false},
+        {"key":"flightNumber","label":"Flight number","type":"text","required":false,"need":false},
+        {"key":"baggage","label":"Baggage","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"pnr","label":"PNR","type":"text"},
+          {"key":"ticketNumber","label":"Ticket number","type":"text"},
+          {"key":"sector","label":"Route","type":"text"}
+        ],
+        "wide": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"pnr","label":"PNR","type":"text"},
+          {"key":"ticketNumber","label":"Ticket number","type":"text"},
+          {"key":"airline","label":"Airline","type":"text"},
+          {"key":"sector","label":"Route","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ],
+        "line": [
+          {"key":"pnr","label":"PNR","type":"text"},
+          {"key":"ticketNumber","label":"Ticket number","type":"text"},
+          {"key":"sector","label":"Route","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ]
+      },
+      "template": [
+        ["Passenger name","Passport number","PNR","Ticket number","Airline","Route","Travel date","Agent"],
+        ["Muhammad Ali (example)","AB1234567","ABC123","1572345678901","Sample Air","LHE-JED","2027-01-15","AG-0007 or the exact account name"]
+      ]
+    },
+    "hotel": {
+      "label": "Hotel",
+      "fields": [
+        {"key":"name","label":"Guest name","type":"text","required":true,"need":false},
+        {"key":"hotel","label":"Hotel","type":"text","required":true,"need":false},
+        {"key":"city","label":"City","type":"text","required":false,"need":true},
+        {"key":"checkIn","label":"Check-in","type":"date","required":false,"need":true},
+        {"key":"checkOut","label":"Check-out","type":"date","required":false,"need":true},
+        {"key":"rooms","label":"Rooms","type":"int","required":false,"need":false},
+        {"key":"guests","label":"Guests","type":"int","required":false,"need":false},
+        {"key":"roomType","label":"Room type","type":"text","required":false,"need":false},
+        {"key":"confirmationNumber","label":"Confirmation number","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "wide": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"city","label":"City","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"nights","label":"Nights","type":"int"},
+          {"key":"rooms","label":"Rooms","type":"int"},
+          {"key":"guests","label":"Guests","type":"int"},
+          {"key":"roomType","label":"Room type","type":"text"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "line": [
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"nights","label":"Nights","type":"int"},
+          {"key":"rooms","label":"Rooms","type":"int"},
+          {"key":"guests","label":"Guests","type":"int"}
+        ]
+      },
+      "template": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Rooms","Guests","Room type","Confirmation number","Agent"],
+        ["Muhammad Ali (example)","Hilton Makkah","Makkah","2027-01-15","2027-01-20","2","4","Double","HCN123456","AG-0007 or the exact account name"]
+      ]
+    },
+    "transport": {
+      "label": "Transport",
+      "fields": [
+        {"key":"name","label":"Passenger name","type":"text","required":true,"need":false},
+        {"key":"pickup","label":"Pickup","type":"text","required":false,"need":true},
+        {"key":"dropoff","label":"Drop-off","type":"text","required":false,"need":true},
+        {"key":"vehicle","label":"Vehicle or service","type":"text","required":false,"need":true},
+        {"key":"date","label":"Date","type":"date","required":false,"need":true},
+        {"key":"time","label":"Time","type":"text","required":false,"need":false},
+        {"key":"passengers","label":"Passengers","type":"int","required":false,"need":false},
+        {"key":"supplier","label":"Supplier","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"date","label":"Date","type":"date"},
+          {"key":"time","label":"Time","type":"text"},
+          {"key":"pickup","label":"Pickup","type":"text"},
+          {"key":"dropoff","label":"Drop-off","type":"text"}
+        ],
+        "wide": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"date","label":"Date","type":"date"},
+          {"key":"time","label":"Time","type":"text"},
+          {"key":"pickup","label":"Pickup","type":"text"},
+          {"key":"dropoff","label":"Drop-off","type":"text"},
+          {"key":"vehicle","label":"Vehicle or service","type":"text"},
+          {"key":"passengers","label":"Passengers","type":"int"}
+        ],
+        "line": [
+          {"key":"date","label":"Date","type":"date"},
+          {"key":"time","label":"Time","type":"text"},
+          {"key":"pickup","label":"Pickup","type":"text"},
+          {"key":"dropoff","label":"Drop-off","type":"text"}
+        ]
+      },
+      "template": [
+        ["Passenger name","Date","Time","Pickup","Drop-off","Vehicle or service","Passengers","Agent"],
+        ["Muhammad Ali (example)","2027-01-15","14:30","Jeddah Airport","Makkah hotel","Bus","4","AG-0007 or the exact account name"]
+      ]
+    },
+    "umrah": {
+      "label": "Umrah & Hajj",
+      "fields": [
+        {"key":"name","label":"Pilgrim name","type":"text","required":true,"need":false},
+        {"key":"passportNumber","label":"Passport number","type":"passport","required":true,"need":false},
+        {"key":"package","label":"Package","type":"text","required":true,"need":false},
+        {"key":"travelDate","label":"Travel date","type":"date","required":false,"need":true},
+        {"key":"returnDate","label":"Return date","type":"date","required":false,"need":false},
+        {"key":"nights","label":"Nights","type":"int","required":false,"need":false},
+        {"key":"makkahHotel","label":"Makkah hotel","type":"text","required":false,"need":false},
+        {"key":"madinahHotel","label":"Madinah hotel","type":"text","required":false,"need":false},
+        {"key":"roomType","label":"Room type","type":"text","required":false,"need":false},
+        {"key":"supplier","label":"Supplier","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Pilgrim name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"package","label":"Package","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"nights","label":"Nights","type":"int"}
+        ],
+        "wide": [
+          {"key":"name","label":"Pilgrim name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"package","label":"Package","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"returnDate","label":"Return date","type":"date"},
+          {"key":"nights","label":"Nights","type":"int"},
+          {"key":"makkahHotel","label":"Makkah hotel","type":"text"},
+          {"key":"madinahHotel","label":"Madinah hotel","type":"text"},
+          {"key":"roomType","label":"Room type","type":"text"}
+        ],
+        "line": [
+          {"key":"package","label":"Package","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ]
+      },
+      "template": [
+        ["Pilgrim name","Passport number","Package","Travel date","Return date","Nights","Makkah hotel","Madinah hotel","Room type","Agent"],
+        ["Muhammad Ali (example)","AB1234567","15 days Umrah","2027-01-15","2027-01-29","14","Sample Tower Makkah","Sample Plaza Madinah","Double","AG-0007 or the exact account name"]
+      ]
+    },
+    "tour": {
+      "label": "Tour",
+      "fields": [
+        {"key":"name","label":"Traveller name","type":"text","required":true,"need":false},
+        {"key":"destination","label":"Destination","type":"text","required":true,"need":false},
+        {"key":"travelDate","label":"Travel date","type":"date","required":false,"need":true},
+        {"key":"returnDate","label":"Return date","type":"date","required":false,"need":false},
+        {"key":"passengers","label":"Passengers","type":"int","required":false,"need":false},
+        {"key":"passportNumber","label":"Passport number","type":"passport","required":false,"need":false},
+        {"key":"supplier","label":"Supplier","type":"text","required":false,"need":false},
+        {"key":"agent","label":"Agent","type":"text","required":false,"need":false},
+        {"key":"salePkr","label":"Sale amount (PKR)","type":"money","required":false,"need":false},
+        {"key":"note","label":"Note","type":"text","required":false,"need":false}
+      ],
+      "columns": {
+        "table": [
+          {"key":"name","label":"Traveller name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"destination","label":"Destination","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"passengers","label":"Passengers","type":"int"}
+        ],
+        "wide": [
+          {"key":"name","label":"Traveller name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"destination","label":"Destination","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"returnDate","label":"Return date","type":"date"},
+          {"key":"passengers","label":"Passengers","type":"int"}
+        ],
+        "line": [
+          {"key":"destination","label":"Destination","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ]
+      },
+      "template": [
+        ["Traveller name","Passport number","Destination","Travel date","Return date","Passengers","Agent"],
+        ["Muhammad Ali (example)","AB1234567","Turkey","2027-01-15","2027-01-22","4","AG-0007 or the exact account name"]
+      ]
+    }
+  },
+  "sheets": [
+    {
+      "name": "hotel-group",
+      "service": "hotel",
+      "about": "The owner's picture of 22 December: a name chosen before, one nobody knows, an agency as the guest, a price of 77 on every row. Traveller Six was imported and posted before.",
+      "table": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Rooms","Guests","Room type","Confirmation number","Agent","Vendor","Cost (SAR)","Sale amount (PKR)"],
+        ["Traveller One","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00001","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Two","Sample Plaza Madinah","Madinah","14/01/2027","20/01/2027","2","4","Double","HCN00002","Sample Tours","Sample Hotels Group","400","77"],
+        ["Sample Tours","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00003","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Four","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00004","Demo Travels","Sample Hotels Group","400","77"],
+        ["Traveller Five","Sample Tower Makkah","Makkah","14/01/2027","10/01/2027","2","4","Double","HCN00005","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Six","Sample Plaza Madinah","Madinah","14/01/2027","17/01/2027","2","4","Double","HCN00006","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Seven","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00007","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Eight","Sample Tower Makkah","Makkah","10/01/2027","11/01/2027","2","4","Double","HCN00008","Demo Travels","Sample Hotels Group","400","77"],
+        ["Traveller Nine","Sample Tower Makkah","Makkah","10/01/2027","after Umrah","2","4","Double","HCN00009","Demo Travels","Sample Hotels Group","400","77"],
+        ["Traveller Ten","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00010","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Eleven","Sample Plaza Madinah","Madinah","10/01/2027","14/01/2027","2","4","Double","HCN00011","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Twelve","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00012","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Thirteen","Sample Plaza Madinah","Madinah","10/01/2027","14/01/2027","2","4","Double","HCN00013","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Fourteen","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00014","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Fifteen","Sample Plaza Madinah","Madinah","10/01/2027","14/01/2027","2","4","Double","HCN00015","Sample Tours","Sample Hotels Group","400","77"],
+        ["Traveller Sixteen","Sample Tower Makkah","Makkah","10/01/2027","14/01/2027","2","4","Double","HCN00016","Sample Tours","Sample Hotels Group","400","77"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":16,"valid":13,"invalid":2,"duplicates":1},
+        "accounts": [
+          {"sheet":"Sample Tours","key":"sample tours","rows":13,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"remembered","by":"Hotel Desk","at":"2026-12-22"},
+          {"sheet":"Demo Travels","key":"demo travels","rows":3,"agentId":"","agentName":"","code":"","how":"","by":"","at":""}
+        ],
+        "unread": ["Vendor","Cost (SAR)"],
+        "notes": ["Check-in read day-first: 10/01/2027 = 10 Jan 2027. Not right? Cancel and fix the sheet.","Check-out read day-first: 10/01/2027 = 10 Jan 2027. Not right? Cancel and fix the sheet.","Sale amount is 77 on all 16 rows. Is this a price?"],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00001","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"2027-01-14","checkOut":"2027-01-20","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00002","agent":"Sample Tours","salePkr":77,"note":"","nights":6},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Sample Tours","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00003","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":["Guest name is an agent's name. Is this the traveller?"],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Four","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00004","agent":"Demo Travels","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":6,"fields":{"name":"Traveller Five","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-14","checkOut":"2027-01-10","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00005","agent":"Sample Tours","salePkr":77,"note":"","nights":0},"errors":["Check-out is before check-in."],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":7,"fields":{"name":"Traveller Six","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"2027-01-14","checkOut":"2027-01-17","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00006","agent":"Sample Tours","salePkr":77,"note":"","nights":3},"errors":[],"already":"Already imported and posted (MF-INV-20261222-0003).","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":8,"fields":{"name":"Traveller Seven","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00007","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":9,"fields":{"name":"Traveller Eight","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-11","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00008","agent":"Demo Travels","salePkr":77,"note":"","nights":1},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":10,"fields":{"name":"Traveller Nine","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"after Umrah","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00009","agent":"Demo Travels","salePkr":77,"note":"","nights":0},"errors":["Check-out \"after Umrah\" is not a date."],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":11,"fields":{"name":"Traveller Ten","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00010","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":12,"fields":{"name":"Traveller Eleven","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00011","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":13,"fields":{"name":"Traveller Twelve","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00012","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":14,"fields":{"name":"Traveller Thirteen","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00013","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":15,"fields":{"name":"Traveller Fourteen","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00014","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":16,"fields":{"name":"Traveller Fifteen","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00015","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":17,"fields":{"name":"Traveller Sixteen","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":2,"guests":4,"roomType":"Double","confirmationNumber":"HCN00016","agent":"Sample Tours","salePkr":77,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "hotel-accounts-chosen",
+      "service": "hotel",
+      "about": "The check asked again after an account was chosen for one name and \"No account\" for another.",
+      "table": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Agent"],
+        ["Traveller One","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","Sample Tours"],
+        ["Traveller Two","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","Demo Travels"],
+        ["Traveller Three","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","Sample Holidays Group"]
+      ],
+      "accounts": {"demo travels":"AG1","sample holidays group":""},
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":3,"valid":3,"invalid":0,"duplicates":0},
+        "accounts": [
+          {"sheet":"Sample Tours","key":"sample tours","rows":1,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"remembered","by":"Hotel Desk","at":"2026-12-22"},
+          {"sheet":"Demo Travels","key":"demo travels","rows":1,"agentId":"AG1","agentName":"Test Agent One","code":"","how":"chosen","by":"","at":""},
+          {"sheet":"Sample Holidays Group","key":"sample holidays group","rows":1,"agentId":"","agentName":"","code":"","how":"none","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"Sample Tours","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"Demo Travels","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Agent One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Three","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"Sample Holidays Group","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "hotel-agency-as-guest",
+      "service": "hotel",
+      "about": "The agency stands in every Guest name cell, and the sheet has no Agent column.",
+      "table": [
+        ["Guest name","Hotel","Check-in","Check-out","Confirmation number"],
+        ["Test Tours One","Sample Tower Makkah","2027-01-10","2027-01-14","HCN00101"],
+        ["Test Tours One","Sample Tower Makkah","2027-01-10","2027-01-14","HCN00102"],
+        ["Test Tours One","Sample Tower Makkah","2027-01-10","2027-01-14","HCN00103"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":3,"valid":3,"invalid":0,"duplicates":0},
+        "accounts": [],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Test Tours One","hotel":"Sample Tower Makkah","city":"","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"HCN00101","agent":"","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"","notes":["Guest name is an agent's name. Is this the traveller?"],"unread":{}},
+          {"line":3,"fields":{"name":"Test Tours One","hotel":"Sample Tower Makkah","city":"","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"HCN00102","agent":"","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"","notes":["Guest name is an agent's name. Is this the traveller?"],"unread":{}},
+          {"line":4,"fields":{"name":"Test Tours One","hotel":"Sample Tower Makkah","city":"","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"HCN00103","agent":"","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"","notes":["Guest name is an agent's name. Is this the traveller?"],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "hotel-in-riyals",
+      "service": "hotel",
+      "about": "A Currency column, and a price in riyals in the sale cell itself.",
+      "table": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Agent","Rate","Currency"],
+        ["Traveller One","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","AG-0007","470","SAR"],
+        ["Traveller Two","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","AG-0007","36,190","PKR"],
+        ["Traveller Three","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","AG-0007","470",""],
+        ["Traveller Four","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","AG-0007","SAR 470","PKR"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":4,"valid":3,"invalid":1,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":4,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":["Sale 470 not taken: the Currency column says SAR."],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":36190,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Three","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":["Sale 470 not taken: the Currency column is empty here and says SAR on other rows."],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Four","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":["Sale amount \"SAR 470\" is not a rupee amount. Write rupees only here; a price in SAR is typed when posting."],"already":"","agentName":"Test Tours One","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "hotel-without-dates",
+      "service": "hotel",
+      "about": "No Check-in and no Check-out column: it imports, and can be priced only as a total.",
+      "table": [
+        ["Guest name","Hotel","City","Agent"],
+        ["Traveller One","Sample Tower Makkah","Makkah","Test Agent One"],
+        ["Traveller Two","Sample Plaza Madinah","Madinah","Test Agent One"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":2,"valid":2,"invalid":0,"duplicates":0},
+        "accounts": [
+          {"sheet":"Test Agent One","key":"test agent one","rows":2,"agentId":"AG1","agentName":"Test Agent One","code":"","how":"name","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": ["Your sheet has no Check-in or Check-out column: these rows can be priced only as a total until the dates are filled in."],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"","checkOut":"","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"Test Agent One","salePkr":0,"note":"","nights":0},"errors":[],"already":"","agentName":"Test Agent One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","hotel":"Sample Plaza Madinah","city":"Madinah","checkIn":"","checkOut":"","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"Test Agent One","salePkr":0,"note":"","nights":0},"errors":[],"already":"","agentName":"Test Agent One","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "hotel-nights",
+      "service": "hotel",
+      "about": "Nights that agree with the dates, that do not, that are no number, that have no dates; and a count in words.",
+      "table": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Nights","Guests","Agent"],
+        ["Traveller One","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","4","2","AG-0007"],
+        ["Traveller Two","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","5","2","AG-0007"],
+        ["Traveller Three","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","half board","2","AG-0007"],
+        ["Traveller Four","Sample Tower Makkah","Makkah","","","4 nights","2","AG-0007"],
+        ["Traveller Five","Sample Tower Makkah","Makkah","2027-01-10","2027-01-14","","2 adults","AG-0007"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":5,"valid":4,"invalid":1,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":5,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Guest name","type":"text"},
+          {"key":"hotel","label":"Hotel","type":"text"},
+          {"key":"checkIn","label":"Check-in","type":"date"},
+          {"key":"checkOut","label":"Check-out","type":"date"},
+          {"key":"confirmationNumber","label":"Confirmation number","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":2,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":2,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":["Nights 5 in the sheet, but 10 Jan 2027 to 14 Jan 2027 is 4 nights. Correct the dates or the nights."],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Three","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":2,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":["Nights \"half board\" not read; they follow from the dates."],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Four","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"","checkOut":"","rooms":0,"guests":2,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":0},"errors":[],"already":"","agentName":"Test Tours One","notes":["Nights 4 in the sheet, but check-in or check-out is missing; fill in the dates."],"unread":{}},
+          {"line":6,"fields":{"name":"Traveller Five","hotel":"Sample Tower Makkah","city":"Makkah","checkIn":"2027-01-10","checkOut":"2027-01-14","rooms":0,"guests":0,"roomType":"","confirmationNumber":"","agent":"AG-0007","salePkr":0,"note":"","nights":4},"errors":[],"already":"","agentName":"Test Tours One","notes":["Guests \"2 adults\" not read; fill in later."],"unread":{"guests":"2 adults"}}
+        ]
+      }
+    },
+    {
+      "name": "visa-19-december",
+      "service": "visa",
+      "about": "The owner's format of 19 December, as a file on a clerk's computer has it.",
+      "table": [
+        ["Passenger name","Passport number","Visa type","Gender"],
+        ["Traveller One","ZZ0000001","Umrah","Male"],
+        ["Traveller Two","zz 000 0002","Umrah","خاتون"],
+        ["Traveller Three","ZZ0000003","Umrah","مرد"],
+        ["Traveller Four","12","Visit","M"],
+        ["Traveller Five","","Visit","f"],
+        ["TRAVELLER ONE","ZZ-0000001","umrah",""],
+        ["Traveller Six","ZZ0000006","Umrah",""]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":7,"valid":4,"invalid":3,"duplicates":0},
+        "accounts": [],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"},
+          {"key":"gender","label":"Gender","type":"gender"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","passportNumber":"ZZ0000001","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000002","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Female","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Three","passportNumber":"ZZ0000003","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Four","passportNumber":"12","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Visit","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":["Passport number \"12\" does not look like a passport number."],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":6,"fields":{"name":"Traveller Five","passportNumber":"","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Visit","gender":"Female","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":["Passport number is missing."],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":7,"fields":{"name":"TRAVELLER ONE","passportNumber":"ZZ0000001","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"umrah","gender":"","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":["This row is in the file twice."],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":8,"fields":{"name":"Traveller Six","passportNumber":"ZZ0000006","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "visa-16-december",
+      "service": "visa",
+      "about": "The format of 16 to 19 December: eight columns.",
+      "table": [
+        ["Passenger name","Passport number","Nationality","Passport expiry","Visa type","Visa country","Travel date","Return date"],
+        ["Traveller One","ZZ0000021","Sampleland","15/01/2030","Umrah","Saudi Arabia","15/01/2027","05/02/2027"],
+        ["Traveller Two","ZZ0000022","Sampleland","47498","Umrah","Saudi Arabia","46402","46423"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":2,"valid":2,"invalid":0,"duplicates":0},
+        "accounts": [],
+        "unread": [],
+        "notes": ["Passport expiry read day-first: 15/01/2030 = 15 Jan 2030. Not right? Cancel and fix the sheet.","Travel date read day-first: 15/01/2027 = 15 Jan 2027. Not right? Cancel and fix the sheet.","Return date read day-first: 05/02/2027 = 5 Feb 2027. Not right? Cancel and fix the sheet."],
+        "columns": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"},
+          {"key":"gender","label":"Gender","type":"gender"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","passportNumber":"ZZ0000021","nationality":"Sampleland","country":"Saudi Arabia","dateOfBirth":"","passportExpiry":"2030-01-15","visaType":"Umrah","gender":"","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-02-05","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000022","nationality":"Sampleland","country":"Saudi Arabia","dateOfBirth":"","passportExpiry":"2030-01-15","visaType":"Umrah","gender":"","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-02-05","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "visa-with-agent",
+      "service": "visa",
+      "about": "Today's template with its example row left in: accounts by code, by name, by both, a name two accounts have, and none.",
+      "table": [
+        ["Passenger name","Passport number","Visa type","Gender","Travel date","Return date","Agent"],
+        ["Muhammad Ali (example)","AB1234567","Umrah","Male","2027-01-15","2027-01-15","AG-0007 or the exact account name"],
+        ["Traveller One","ZZ0000011","Umrah","Male","2027-01-15","2027-01-29","AG-0007"],
+        ["Traveller Two","ZZ0000012","Umrah","Female","2027-01-15","2027-01-29","test agent one"],
+        ["Traveller Three","ZZ0000013","Umrah","Male","2027-01-15","2027-01-29","Test Tours One · AG-0007"],
+        ["Traveller Four","ZZ0000014","Umrah","Male","2027-01-15","2027-01-29","Test Tours Twice"],
+        ["Traveller Five","ZZ0000015","Umrah","Female","","",""]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":5,"valid":5,"invalid":0,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":1,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""},
+          {"sheet":"test agent one","key":"test agent one","rows":1,"agentId":"AG1","agentName":"Test Agent One","code":"","how":"name","by":"","at":""},
+          {"sheet":"Test Tours One · AG-0007","key":"test tours one · ag-0007","rows":1,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""},
+          {"sheet":"Test Tours Twice","key":"test tours twice","rows":1,"agentId":"","agentName":"","code":"","how":"","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": ["2 accounts are called \"Test Tours Twice\" (AG-0008, AG-0009). Choose the right one."],
+        "columns": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"visaType","label":"Visa type","type":"text"},
+          {"key":"gender","label":"Gender","type":"gender"},
+          {"key":"travelDate","label":"Travel date","type":"date"}
+        ],
+        "rows": [
+          {"line":3,"fields":{"name":"Traveller One","passportNumber":"ZZ0000011","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-01-29","group":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000012","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Female","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-01-29","group":"","agent":"test agent one","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Agent One","notes":[],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Three","passportNumber":"ZZ0000013","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-01-29","group":"","agent":"Test Tours One · AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":6,"fields":{"name":"Traveller Four","passportNumber":"ZZ0000014","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Male","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"2027-01-15","returnDate":"2027-01-29","group":"","agent":"Test Tours Twice","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":7,"fields":{"name":"Traveller Five","passportNumber":"ZZ0000015","nationality":"","country":"","dateOfBirth":"","passportExpiry":"","visaType":"Umrah","gender":"Female","visaNumber":"","applicationDate":"","issueDate":"","visaExpiry":"","travelDate":"","returnDate":"","group":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "tickets",
+      "service": "ticket",
+      "about": "Tickets by their PNR, by their number, by both and by neither.",
+      "table": [
+        ["Passenger name","Passport number","PNR","Ticket number","Airline","Route","Travel date","Agent"],
+        ["Traveller One","ZZ0000031","ABC123","","Sample Air","LHE-JED","2027-01-15","AG-0007"],
+        ["Traveller Two","ZZ0000032","","0000000000002","Sample Air","LHE-JED","2027-01-15","AG-0007"],
+        ["Traveller Three","ZZ0000033","ABC123","0000000000003","Sample Air","JED-LHE","2027-01-29","AG-0007"],
+        ["Traveller Four","","","","","","",""],
+        ["Traveller Two","ZZ0000032","","0000000000002","Sample Air","LHE-JED","2027-01-15","AG-0007"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":5,"valid":4,"invalid":1,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":4,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"pnr","label":"PNR","type":"text"},
+          {"key":"ticketNumber","label":"Ticket number","type":"text"},
+          {"key":"sector","label":"Route","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","passportNumber":"ZZ0000031","pnr":"ABC123","ticketNumber":"","airline":"Sample Air","sector":"LHE-JED","travelDate":"2027-01-15","returnDate":"","flightNumber":"","baggage":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000032","pnr":"","ticketNumber":"0000000000002","airline":"Sample Air","sector":"LHE-JED","travelDate":"2027-01-15","returnDate":"","flightNumber":"","baggage":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Three","passportNumber":"ZZ0000033","pnr":"ABC123","ticketNumber":"0000000000003","airline":"Sample Air","sector":"JED-LHE","travelDate":"2027-01-29","returnDate":"","flightNumber":"","baggage":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Four","passportNumber":"","pnr":"","ticketNumber":"","airline":"","sector":"","travelDate":"","returnDate":"","flightNumber":"","baggage":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}},
+          {"line":6,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000032","pnr":"","ticketNumber":"0000000000002","airline":"Sample Air","sector":"LHE-JED","travelDate":"2027-01-15","returnDate":"","flightNumber":"","baggage":"","agent":"AG-0007","salePkr":0,"note":""},"errors":["This row is in the file twice."],"already":"","agentName":"Test Tours One","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "transfers",
+      "service": "transport",
+      "about": "Two transfers of one passenger; a time as Excel keeps it; Vendor is read as Supplier, the driver's number by nobody.",
+      "table": [
+        ["Passenger name","Date","Time","Pickup","Drop-off","Vehicle or service","Passengers","Vendor","Driver mobile","Agent"],
+        ["Traveller One","46397","0.604166666666667","Jeddah Airport","Sample Tower Makkah","Bus","4","Sample Transporter","0300 0000000","AG-0007"],
+        ["Traveller One","46401","3:30 PM","Sample Tower Makkah","Sample Plaza Madinah","Bus","4","Sample Transporter","","AG-0007"],
+        ["Traveller Two","10/01/2027","","Jeddah Airport","","","","","",""]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":3,"valid":3,"invalid":0,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":2,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""}
+        ],
+        "unread": ["Driver mobile"],
+        "notes": ["Date read day-first: 10/01/2027 = 10 Jan 2027. Not right? Cancel and fix the sheet."],
+        "columns": [
+          {"key":"name","label":"Passenger name","type":"text"},
+          {"key":"date","label":"Date","type":"date"},
+          {"key":"time","label":"Time","type":"text"},
+          {"key":"pickup","label":"Pickup","type":"text"},
+          {"key":"dropoff","label":"Drop-off","type":"text"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","pickup":"Jeddah Airport","dropoff":"Sample Tower Makkah","vehicle":"Bus","date":"2027-01-10","time":"14:30","passengers":4,"supplier":"Sample Transporter","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller One","pickup":"Sample Tower Makkah","dropoff":"Sample Plaza Madinah","vehicle":"Bus","date":"2027-01-14","time":"3:30 PM","passengers":4,"supplier":"Sample Transporter","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Two","pickup":"Jeddah Airport","dropoff":"","vehicle":"","date":"2027-01-10","time":"","passengers":0,"supplier":"","agent":"","salePkr":0,"note":""},"errors":[],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "umrah-second-trip",
+      "service": "umrah",
+      "about": "Traveller One was imported before without a travel date: the same package is known, another one is asked about.",
+      "table": [
+        ["Pilgrim name","Passport number","Package","Travel date","Return date","Nights","Makkah hotel","Madinah hotel","Room type","Agent"],
+        ["Traveller One","ZZ0000001","Economy Umrah","","","","","","","AG-0007"],
+        ["Traveller One","ZZ0000001","Hajj 2027","","","40","","","","AG-0007"],
+        ["Traveller Two","ZZ0000002","Economy Umrah","2027-01-15","2027-01-29","14","Sample Tower Makkah","Sample Plaza Madinah","Quad","AG-0007"],
+        ["Traveller Three","ZZ0000003","Economy Umrah","2027-01-15","open","14","","","","AG-0007"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":4,"valid":3,"invalid":0,"duplicates":1},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":4,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": [],
+        "columns": [
+          {"key":"name","label":"Pilgrim name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"package","label":"Package","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"nights","label":"Nights","type":"int"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","passportNumber":"ZZ0000001","package":"Economy Umrah","travelDate":"","returnDate":"","nights":0,"makkahHotel":"","madinahHotel":"","roomType":"","supplier":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"Already imported.","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller One","passportNumber":"ZZ0000001","package":"Hajj 2027","travelDate":"","returnDate":"","nights":40,"makkahHotel":"","madinahHotel":"","roomType":"","supplier":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":["This passport is on another row already (Economy Umrah, no travel date). Is this a second trip?"],"unread":{}},
+          {"line":4,"fields":{"name":"Traveller Two","passportNumber":"ZZ0000002","package":"Economy Umrah","travelDate":"2027-01-15","returnDate":"2027-01-29","nights":14,"makkahHotel":"Sample Tower Makkah","madinahHotel":"Sample Plaza Madinah","roomType":"Quad","supplier":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":5,"fields":{"name":"Traveller Three","passportNumber":"ZZ0000003","package":"Economy Umrah","travelDate":"2027-01-15","returnDate":"","nights":14,"makkahHotel":"","madinahHotel":"","roomType":"","supplier":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":["Return date \"open\" not read; fill in later."],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "tour",
+      "service": "tour",
+      "about": "A tour by today's template.",
+      "table": [
+        ["Traveller name","Passport number","Destination","Travel date","Return date","Passengers","Agent"],
+        ["Traveller One","ZZ0000041","Sampleland","15/01/2027","22/01/2027","4","AG-0007"],
+        ["Traveller Two","","Sampleland","15/01/2027","10/01/2027","1","Demo Travels"]
+      ],
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "dryRun": true,
+        "count": {"total":2,"valid":1,"invalid":1,"duplicates":0},
+        "accounts": [
+          {"sheet":"AG-0007","key":"ag-0007","rows":1,"agentId":"AG7","agentName":"Test Tours One","code":"AG-0007","how":"code","by":"","at":""},
+          {"sheet":"Demo Travels","key":"demo travels","rows":1,"agentId":"","agentName":"","code":"","how":"","by":"","at":""}
+        ],
+        "unread": [],
+        "notes": ["Travel date read day-first: 15/01/2027 = 15 Jan 2027. Not right? Cancel and fix the sheet.","Return date read day-first: 10/01/2027 = 10 Jan 2027. Not right? Cancel and fix the sheet."],
+        "columns": [
+          {"key":"name","label":"Traveller name","type":"text"},
+          {"key":"passportNumber","label":"Passport number","type":"passport"},
+          {"key":"destination","label":"Destination","type":"text"},
+          {"key":"travelDate","label":"Travel date","type":"date"},
+          {"key":"passengers","label":"Passengers","type":"int"}
+        ],
+        "rows": [
+          {"line":2,"fields":{"name":"Traveller One","destination":"Sampleland","travelDate":"2027-01-15","returnDate":"2027-01-22","passengers":4,"passportNumber":"ZZ0000041","supplier":"","agent":"AG-0007","salePkr":0,"note":""},"errors":[],"already":"","agentName":"Test Tours One","notes":[],"unread":{}},
+          {"line":3,"fields":{"name":"Traveller Two","destination":"Sampleland","travelDate":"2027-01-15","returnDate":"2027-01-10","passengers":1,"passportNumber":"","supplier":"","agent":"Demo Travels","salePkr":0,"note":""},"errors":["Return date is before the travel date."],"already":"","agentName":"","notes":[],"unread":{}}
+        ]
+      }
+    },
+    {
+      "name": "template-only",
+      "service": "hotel",
+      "about": "The template as it was downloaded.",
+      "table": [
+        ["Guest name","Hotel","City","Check-in","Check-out","Rooms","Guests","Room type","Confirmation number","Agent"],
+        ["Muhammad Ali (example)","Hilton Makkah","Makkah","2027-01-15","2027-01-20","2","4","Double","HCN123456","AG-0007 or the exact account name"]
+      ],
+      "status": 400,
+      "answer": {"error":"The file only has the template's example row. Add your own rows under the heading row."}
+    },
+    {
+      "name": "visa-on-the-hotel-screen",
+      "service": "hotel",
+      "about": "A sheet of another service.",
+      "table": [
+        ["Passenger name","Passport number","Visa type","Gender","Travel date","Return date","Agent"],
+        ["Traveller One","ZZ0000051","Umrah","Male","","",""]
+      ],
+      "status": 400,
+      "answer": {"error":"The heading row has no column for: Guest name, Hotel. Start from the template."}
+    },
+    {
+      "name": "ceo-full-detail",
+      "service": "hotel",
+      "about": "The CEO's own sheet on the basic import.",
+      "table": [
+        ["Guest name","Hotel","Check-in","Check-out","Rooms","Agent account","Selling rate","Selling currency","Selling ROE","Selling basis","Vendor account","Cost rate","Cost currency","Cost ROE","Cost basis"],
+        ["Traveller One","Sample Tower Makkah","2027-01-10","2027-01-14","2","AG-0007","470","SAR","77","Per room per night","Test Vendor One","400","SAR","77","Per room per night"]
+      ],
+      "status": 400,
+      "answer": {"error":"This looks like the CEO's Full detail sheet. The basic import reads only the rupee Sale amount. Import it from the CEO's door, or remove the money columns."}
+    }
+  ]
+}

@@ -159,9 +159,10 @@ Future<void> _press(WidgetTester t, String key) async {
 }
 
 /// Chooses [name] in the window's vendor popup.
-Future<void> _vendor(WidgetTester t, String name) async {
+Future<void> _vendor(WidgetTester t, String name,
+    {String at = 'cost-vendor'}) async {
   await t.tap(find.byWidgetPredicate(
-      (w) => w is SearchPickerField && '${w.key}'.contains('cost-vendor')));
+      (w) => w is SearchPickerField && '${w.key}'.contains(at)));
   await _settle(t);
   await t.tap(find.text(name).last);
   await _settle(t);
@@ -186,6 +187,12 @@ Set<HotelRateMode> _mode(WidgetTester t) => t
     .widget<SegmentedButton<HotelRateMode>>(
         find.byKey(const ValueKey('cost-hotel-mode')))
     .selected;
+
+/// The way the first row of "Enter costs" is charged.
+HotelRateMode? _stepsBasis(WidgetTester t) => t
+    .widget<DropdownButton<HotelRateMode>>(
+        find.byKey(const ValueKey('steps-hotel-mode-0')))
+    .value;
 
 /// The vendor bills written to finTxns, in reference order.
 List<Map<String, dynamic>> _bills(MemStore store) => [
@@ -351,11 +358,11 @@ void main() {
     expect(find.text('Per person / night'), findsOneWidget);
   });
 
-  // The booking's figure is its service's total. "Costs and vendors"
-  // opens it as Total, and since the hotel ways of 22 Dec reached "Enter
-  // costs" so does its hotel row (no share per person any more). Both
-  // post the sum that was typed; before the repair the window posted
-  // 60,000 × 4 persons × 4 nights = 960,000.
+  // The booking's figure is its service's total, and since the rooms build
+  // of 22 Dec both windows open it as that Total: "Enter costs" no longer
+  // shares it over the persons first (60,000 each for 4). Both post the sum
+  // that was typed; before the repair the window posted 60,000 × 4 persons
+  // × 4 nights = 960,000.
   testWidgets(
       'the same booking figure posts the same bill from Costs and vendors '
       'and from Enter costs', (t) async {
@@ -366,6 +373,7 @@ void main() {
     };
     await _pump(t, store, InvoiceCostsDialog(invoice: d),
         invoice: d, bookings: [b], costs: costs);
+    expect(_box(t, 'cost-amount'), '240000');
     await _postCost(t);
     final window = _bills(store).single;
 
@@ -373,69 +381,126 @@ void main() {
     await _pump(t, store, CostEntrySteps(invoice: d),
         invoice: d, bookings: [b], costs: costs);
     expect(find.byKey(const ValueKey('steps-from-booking')), findsOneWidget);
+    expect(_stepsBasis(t), HotelRateMode.total);
     expect(_box(t, 'steps-amount-0'), '240000');
     expect(_label(t, 'steps-amount-0'), 'Total for the stay (PKR)');
     await _press(t, 'steps-next');
+    expect(_text(t, 'steps-total'), 'PKR 240,000');
     await _press(t, 'steps-post');
     final steps = _bills(store).single;
 
     expect(window['amountPkr'], 240000);
-    expect(steps['amountPkr'], window['amountPkr']);
-    expect(window['description'],
-        contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
-            '4 persons)'));
-    expect(steps['description'],
-        contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
-            '4 persons)'));
-    expect(steps['description'], isNot(contains('per person')));
+    expect(steps['amountPkr'], 240000);
+    for (final bill in [window, steps]) {
+      expect(
+          bill['description'],
+          contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
+              '4 persons)'));
+      expect(bill['description'], isNot(contains('per person')));
+    }
   });
 
-  // A per-person figure typed by hand in "Costs and vendors" is per
-  // person per NIGHT, so 60,000 for 4 persons and 4 nights is PKR
-  // 960,000 (commit 46e73a4f). Since the hotel ways of 22 Dec the window
-  // opens in the basis the line was sold in (this line: per room per
-  // night) and Accounts taps the basis the vendor quoted; "Enter costs"
-  // offers the same four bases (the audit's note A7, settled by the
-  // owner's words of 22 Dec).
-  testWidgets(
-      'typed by hand as Per person / night: 60,000 for 4 persons x 4 nights '
-      'posts 960,000 with that working', (t) async {
-    final d = _invoice(51, [
-      hotelLine(
-          hotel: 'ZZ Test Makkah Hotel',
-          city: 'Makkah',
-          roomType: 'Double',
-          checkIn: DateTime(2027, 1, 10),
-          checkOut: DateTime(2027, 1, 14),
-          rooms: 2,
-          guests: 4,
-          ratePerNightPkr: 20000),
-    ]);
-    await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
-    await _press(t, 'cost-line-0');
-    await _vendor(t, _hotelDesk.name);
-    // The line was sold per room per night: the window opens so, and
-    // the vendor's per-person rate is one tap away.
-    expect(_mode(t), {HotelRateMode.perRoomNight});
-    await t.tap(find.text('Per person / night'));
-    await _settle(t);
-    expect(_mode(t), {HotelRateMode.perPerson});
-    expect(
-        _text(t, 'cost-hotel-facts'),
-        'Rooms 2 · Nights 4 · Persons 4 (from the invoice line; change '
-        'them on the line, not here)');
-    await t.enterText(find.byKey(const ValueKey('cost-amount')), '60000');
-    await _settle(t);
-    expect(_label(t, 'cost-amount'), 'Per person per night (PKR) *');
+  // A figure typed by hand. Both windows open in the way the line was sold
+  // (here per room per night), both offer the same four ways, and the same
+  // figure in the same way is the same bill: the split of before the rooms
+  // build (60,000 per person was 960,000 in one window and 240,000 in the
+  // other) is gone. PKR 60,000, 2 rooms, 4 persons, 4 nights, by hand:
+  //   per room per night        60,000 × 2 × 4 = 480,000
+  //   per person per night      60,000 × 4 × 4 = 960,000
+  //   per person for the stay   60,000 × 4     = 240,000
+  //   total                                       60,000
+  for (final (basis, button, item, label, pkr, words) in const [
+    (
+      HotelRateMode.perRoomNight,
+      'Per room / night',
+      'Per room / night',
+      'Per room per night (PKR) *',
+      480000,
+      'PKR 60,000 × 2 rooms × 4 nights = PKR 480,000'
+    ),
+    (
+      HotelRateMode.perPerson,
+      'Per person / night',
+      'Per person / night',
+      'Per person per night (PKR) *',
+      960000,
+      'PKR 60,000 per person × 4 persons × 4 nights = PKR 960,000 (2 rooms)'
+    ),
+    (
+      HotelRateMode.perPersonStay,
+      'Per person / stay',
+      'Per person / stay',
+      'Per person for the stay (PKR) *',
+      240000,
+      'PKR 60,000 per person for the stay × 4 persons = PKR 240,000 '
+          '(2 rooms, 4 nights)'
+    ),
+    (
+      HotelRateMode.total,
+      'Total',
+      'Total for the stay',
+      'Total for the stay (PKR) *',
+      60000,
+      'Total for the stay: PKR 60,000 (4 nights × 2 rooms, 4 persons)'
+    ),
+  ]) {
+    testWidgets(
+        'typed by hand as $button: 60,000 for 2 rooms, 4 persons and 4 '
+        'nights posts $pkr with that working, from both windows', (t) async {
+      final d = _invoice(51, [
+        hotelLine(
+            hotel: 'ZZ Test Makkah Hotel',
+            city: 'Makkah',
+            roomType: 'Double',
+            checkIn: DateTime(2027, 1, 10),
+            checkOut: DateTime(2027, 1, 14),
+            rooms: 2,
+            guests: 4,
+            ratePerNightPkr: 20000),
+      ]);
+      await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
+      await _press(t, 'cost-line-0');
+      await _vendor(t, _hotelDesk.name);
+      expect(_mode(t), {HotelRateMode.perRoomNight},
+          reason: 'as the line was sold');
+      expect(
+          _text(t, 'cost-hotel-facts'),
+          'Rooms 2 · Nights 4 · Persons 4 (from the invoice line; change '
+          'them on the line, not here)');
+      await t.tap(find.descendant(
+          of: find.byKey(const ValueKey('cost-hotel-mode')),
+          matching: find.text(button)));
+      await _settle(t);
+      expect(_mode(t), {basis});
+      await t.enterText(find.byKey(const ValueKey('cost-amount')), '60000');
+      await _settle(t);
+      expect(_label(t, 'cost-amount'), label);
+      await _postCost(t);
+      final window = _bills(store).single;
 
-    await _postCost(t);
-    final row = _bills(store).single;
-    expect(row['amountPkr'], 960000);
-    expect(
-        row['description'],
-        contains('PKR 60,000 per person × 4 persons × 4 nights = '
-            'PKR 960,000 (2 rooms)'));
-  });
+      store.clear();
+      await _pump(t, store, CostEntrySteps(invoice: d), invoice: d);
+      expect(_stepsBasis(t), HotelRateMode.perRoomNight);
+      if (basis != HotelRateMode.perRoomNight) {
+        await _press(t, 'steps-hotel-mode-0');
+        await t.tap(find.text(item).last);
+        await _settle(t);
+      }
+      expect(_stepsBasis(t), basis);
+      await _vendor(t, _hotelDesk.name, at: 'steps-vendor-0');
+      await t.enterText(find.byKey(const ValueKey('steps-amount-0')), '60000');
+      await _settle(t);
+      await _press(t, 'steps-next');
+      await _press(t, 'steps-post');
+      final steps = _bills(store).single;
+
+      for (final bill in [window, steps]) {
+        expect(bill['amountPkr'], pkr);
+        expect(bill['partyId'], _hotelDesk.id);
+        expect(bill['description'], contains(words));
+      }
+    });
+  }
 
   // Two hotels on one invoice, the ordinary Umrah booking: the window
   // cannot tell which line the booking's cost is for, so Accounts picks

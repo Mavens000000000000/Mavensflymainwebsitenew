@@ -94,7 +94,7 @@ class _FakeApi implements TravellerListApi {
       String accountName = '',
       String accountType = ''}) async {
     postUses.add(
-        (travellers: travellers, invoice: invoice, booking: booking));
+        (travellers: [...travellers], invoice: invoice, booking: booking));
     return travellers.length;
   }
 
@@ -151,6 +151,7 @@ Future<({_FakeApi api, _FakeWriter writer})> _pump(
     WidgetTester t, Widget Function(BuildContext, WidgetRef) body,
     {double width = 1144,
     bool dark = false,
+    List<RegisterTraveller> register = const [],
     PickedTravellerFile? file}) async {
   t.view.physicalSize = Size(width, 1400);
   t.view.devicePixelRatio = 1.0;
@@ -167,6 +168,7 @@ Future<({_FakeApi api, _FakeWriter writer})> _pump(
       pilgrimWriterProvider.overrideWithValue(writer),
       myBookingsProvider.overrideWithValue([_booking]),
       travellerFilePickerProvider.overrideWithValue(() async => file),
+      travellerRegisterLoaderProvider.overrideWithValue(() async => register),
     ],
     child: MaterialApp(
       theme: consoleTheme(cc, AppTheme.console),
@@ -582,6 +584,57 @@ void main() {
     expect(f.writer.imports.single.componentId, '');
     expect(f.api.posts.single.service, 'Traveller list');
     expect(f.api.posts.single.ids, ['t1', 't2', 't3']);
+  });
+
+  testWidgets('picked from the register and taken off the list again: only who '
+      'is on the list that is saved is marked as used', (t) async {
+    final f = await _pump(
+        t,
+        (c, ref) => TextButton(
+            onPressed: () => showDialog<void>(
+                context: c, builder: (_) => PilgrimsEditor(booking: _booking)),
+            child: const Text('go')),
+        register: const [
+          RegisterTraveller(
+              key: 'r1', name: 'Test Traveller One',
+              passportNumber: 'ZZ0000001'),
+          RegisterTraveller(key: 'r2', name: 'Test Traveller Two'),
+        ]);
+    Future<void> tap(String key) async {
+      await t.ensureVisible(find.byKey(ValueKey(key)));
+      await t.tap(find.byKey(ValueKey(key)));
+      await _settle(t);
+    }
+
+    Future<void> pickBoth() async {
+      await t.tap(find.text('go'));
+      await _settle(t);
+      for (final k in ['pilgrims-from-register', 'register-row-r1',
+          'register-row-r2', 'register-use']) {
+        await tap(k);
+      }
+    }
+
+    await pickBoth();
+    await tap('pilgrim-remove-0');
+    await tap('pilgrims-save');
+    expect([for (final x in f.api.postUses.single.travellers) x.id], ['r2']);
+    // The passport stays his when the name is corrected.
+    f.api.postUses.clear();
+    await pickBoth();
+    await t.enterText(find.byKey(const ValueKey('pilgrim-name-0')),
+        'Test Traveller Uno');
+    await tap('pilgrim-remove-1');
+    await tap('pilgrims-save');
+    expect([for (final x in f.api.postUses.single.travellers) x.id], ['r1']);
+    // Nobody of them is left: nothing is sent.
+    f.api.postUses.clear();
+    await pickBoth();
+    await tap('pilgrim-remove-1');
+    await tap('pilgrim-remove-0');
+    await tap('pilgrims-save');
+    expect(f.api.postUses, isEmpty);
+    expect(find.textContaining('did not post to the account'), findsNothing);
   });
 
   testWidgets('a refused save tags nobody', (t) async {

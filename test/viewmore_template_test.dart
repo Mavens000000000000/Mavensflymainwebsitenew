@@ -16,10 +16,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/xlsx.dart';
 import 'package:mavensfly/data/service_posting.dart';
+import 'package:mavensfly/data/traveller_lists.dart' show travellerFileTable;
 import 'package:mavensfly/features/admin/service_posting_screen.dart';
 import 'package:mavensfly/features/admin/widgets/profit_gate.dart';
+
+import 'support/test_output.dart';
 
 PostingRow _row(int i) => PostingRow(
       id: '$i',
@@ -27,14 +31,14 @@ PostingRow _row(int i) => PostingRow(
       line: i,
       fields: {
         'name': 'Traveller $i',
-        'passportNumber': 'AB12345$i',
+        'passportNumber': 'ZZ00000$i',
         'visaType': 'Umrah',
         'salePkr': 45000,
       },
       errors: const [],
       state: 'imported',
       agentId: i <= 10 ? 'AG2' : '',
-      agentName: i <= 10 ? 'Gill Travel' : '',
+      agentName: i <= 10 ? 'Test Agent Two' : '',
       importedAt: '2026-12-12T08:00:00Z',
       source: 'group.xlsx',
       postingRef: '',
@@ -73,9 +77,9 @@ class _Api implements ServicePostingApi {
           ['EXAMPLE — delete this row', '', 'Umrah', '']
         ],
         rows: [for (var i = 1; i <= 60; i++) _row(i)],
-        agents: const [PostingAgent('AG2', 'Gill Travel')],
+        agents: const [PostingAgent('AG2', 'Test Agent Two')],
         customers: const [],
-        vendors: const [PostingAgent('VN1', 'kashif MTTL')],
+        vendors: const [PostingAgent('VN1', 'Test Vendor One')],
         batches: const [],
         services: const ['visa', 'ticket', 'hotel', 'transport'],
         canImport: true,
@@ -95,6 +99,43 @@ class _Api implements ServicePostingApi {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// The six templates, from the file the server is held to
+/// (tool/rules/postingtemplates.test.mjs): service › headings, example row.
+final _templates = {
+  for (final e in ((jsonDecode(
+              File('tool/rules/fixtures/posting-templates.json')
+                  .readAsStringSync()) as Map)['templates'] as Map)
+      .entries)
+    '${e.key}': (
+      headings: List<String>.from((e.value as Map)['headings'] as List),
+      example: List<String>.from((e.value as Map)['example'] as List),
+    ),
+};
+
+/// Every service, with the template the server sends for it and no rows.
+class _Sheets extends _Api {
+  @override
+  Future<PostingBoard> board(String service) async =>
+      HttpServicePostingApi.boardOf(service, {
+        'template': [
+          _templates[service]!.headings,
+          _templates[service]!.example,
+        ],
+        'services': _templates.keys.toList(),
+        'canImport': true,
+      });
+}
+
+/// Keeps what the browser would have been given.
+class _Browser extends FileHandOver {
+  final files = <String, Uint8List>{};
+  @override
+  bool get needsFreshTap => false;
+  @override
+  Future<void> download(Uint8List bytes, String name, String mime) async =>
+      files[name] = bytes;
+}
+
 Future<void> _fonts() async {
   Future<void> load(String f, String file) async {
     final l = FontLoader(f)
@@ -110,19 +151,7 @@ Future<void> _fonts() async {
   await load('Inter_w500', 'Inter-Medium.ttf');
   await load('Inter_w600', 'Inter-SemiBold.ttf');
   await load('Inter_w700', 'Inter-Bold.ttf');
-  for (final root in [
-    '${Platform.environment['HOME']}/flutter-sdk/flutter',
-    '${Platform.environment['HOME']}/workspace/.flutter-sdk/flutter',
-  ]) {
-    final f = File(
-        '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
-    if (f.existsSync()) {
-      final icons = FontLoader('MaterialIcons')
-        ..addFont(f.readAsBytes().then((b) => ByteData.view(b.buffer)));
-      await icons.load();
-      break;
-    }
-  }
+  await loadMaterialIconsFont();
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -132,8 +161,8 @@ Future<void> _shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('../screenshots').createSync(recursive: true);
-    File('../screenshots/$name').writeAsBytesSync(bytes!.buffer.asUint8List());
+    testOutputFile('viewmore-template/$name')
+        .writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
 
@@ -156,6 +185,10 @@ Future<void> _open(WidgetTester t, Size size) async {
     ),
   ));
   await t.pumpAndSettle();
+  if (size.width < 700) {
+    await t.tap(find.byKey(const ValueKey('posting-more')));
+    await t.pumpAndSettle();
+  }
   await t.ensureVisible(find.byKey(const ValueKey('posting-view-more')));
   await t.pumpAndSettle();
   await t.tap(find.byKey(const ValueKey('posting-view-more')));
@@ -202,7 +235,7 @@ void main() {
         // Choosing the travel agent shows only that agent's data.
         await t.tap(find.byKey(const ValueKey('posting-full-agent')));
         await t.pumpAndSettle();
-        await t.tap(find.text('Gill Travel').last);
+        await t.tap(find.text('Test Agent Two').last);
         await t.pumpAndSettle();
         expect(find.textContaining('Travellers — Visa (10)'), findsOneWidget);
         expect(find.text('Traveller 11'), findsNothing);
@@ -239,35 +272,58 @@ void main() {
     });
   }
 
+  testWidgets('the Template button gives the sheet the server names, and the '
+      'console reads it back as it was sent', (t) async {
+    final browser = _Browser();
+    fileHandOver = browser;
+    addTearDown(() => fileHandOver = const FileHandOver());
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(ProviderScope(
+      overrides: [servicePostingApiProvider.overrideWithValue(_Sheets())],
+      child: const MaterialApp(
+          home: Scaffold(body: ServicePostingScreen(embedded: true))),
+    ));
+    await t.pumpAndSettle();
+    for (final MapEntry(key: service, value: sheet) in _templates.entries) {
+      await t.tap(find.byKey(ValueKey('posting-service-$service')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('posting-template')));
+      await t.pumpAndSettle();
+      final name = '$service-import-template.xlsx';
+      final table = travellerFileTable(name, browser.files[name]!);
+      expect(table, hasLength(2));
+      expect(table[0], sheet.headings, reason: service);
+      expect(table[0].last, 'Agent', reason: service);
+      // A date comes back as Excel's number of the day, a count as a
+      // number: the same values.
+      for (final (i, was) in sheet.example.indexed) {
+        final day = excelSerialDate(was);
+        final (is_, want) = (num.tryParse(table[1][i]), day ?? num.tryParse(was));
+        expect(want == null ? table[1][i] : is_, want ?? was,
+            reason: '$service: ${sheet.headings[i]}');
+      }
+    }
+  });
+
   test('every service template builds a real workbook that opens', () {
-    // The template columns of each service (functions/service-posting.js).
-    const templates = <String, List<String>>{
-      'visa': ['Traveller name', 'Passport number', 'Visa type', 'Gender',
-        'Travel date', 'Return date'],
-      'ticket': ['Traveller name', 'Passport number', 'PNR', 'Ticket number',
-        'Sector'],
-      'hotel': ['Traveller name', 'Hotel', 'Check-in', 'Check-out',
-        'Confirmation number'],
-      'transport': ['Traveller name', 'Pickup', 'Drop-off', 'Date'],
-      'package': ['Traveller name', 'Passport number', 'Package'],
-      'tour': ['Traveller name', 'Passport number', 'Destination'],
-    };
-    for (final e in templates.entries) {
+    expect(_templates, hasLength(6));
+    for (final e in _templates.entries) {
+      final (:headings, :example) = e.value;
       final bytes = buildXlsx(XlsxSheet(
         name: '${e.key} import template',
         title: '',
-        headers: e.value,
-        rows: [
-          ['EXAMPLE — delete this row', ...List.filled(e.value.length - 1, '')]
-        ],
-        types: inferTypes(e.value, const []),
+        headers: headings,
+        rows: [example],
+        types: inferTypes(headings, [example]),
       ));
       expect(bytes.length, greaterThan(1000), reason: e.key);
       final archive = ZipDecoder().decodeBytes(bytes);
       final sheet = archive.files
           .firstWhere((f) => f.name == 'xl/worksheets/sheet1.xml');
       final xml = utf8.decode(sheet.content as List<int>);
-      for (final h in e.value) {
+      for (final h in headings) {
         expect(xml, contains(h), reason: '${e.key}: $h');
       }
     }

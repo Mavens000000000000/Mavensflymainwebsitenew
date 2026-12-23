@@ -803,15 +803,19 @@ class _ServiceFormState extends State<_ServiceForm> {
           ? 'person (stay)'
           : _unitWord;
 
-  /// [n] units in words: "60 persons for the stay", "15 rooms per
-  /// night", "3 vehicles" (the first word takes the plural).
-  String _unitsWords(int n) {
-    if (n == 1) return _unitWord;
-    final parts = _unitWord.split(' ');
-    return [
-      '${parts.first}s',
-      ...parts.skip(1),
-    ].join(' ');
+  /// What the price of one unit is multiplied by, in words: " × 15 rooms ×
+  /// 10 nights", " × 3 vehicles"; '' for a total.
+  String get _timesWords {
+    String times(int n, String one) => ' × $n $one${n == 1 ? '' : 's'}';
+    final persons = times(_persons < 1 ? 1 : _persons, 'person');
+    final nights = times(_hotelNights, 'night');
+    if (!_isHotel) return times(_units, _unitWord);
+    return switch (_hotelCostMode) {
+      HotelRateMode.perPerson => '$persons$nights',
+      HotelRateMode.perPersonStay => persons,
+      HotelRateMode.perRoomNight => '${times(_hotelRooms, 'room')}$nights',
+      HotelRateMode.total => '',
+    };
   }
 
   /// The vendor cost entered in the box, or why it cannot post yet.
@@ -997,7 +1001,7 @@ class _ServiceFormState extends State<_ServiceForm> {
                     : 'Cost $_cur ${MoneyFormat().format(p.totalCost)} '
                         'per $_unitWord  ·  Selling $_cur '
                         '${MoneyFormat().format(p.selling)} per $_unitWord'
-                        '${_units > 0 ? ' × $_units ${_unitsWords(_units)} = $_cur ${MoneyFormat().format(money2(p.selling * _units))}' : ''}',
+                        '${_units > 0 && _timesWords.isNotEmpty ? '$_timesWords = $_cur ${MoneyFormat().format(money2(p.selling * _units))}' : ''}',
                 key: const ValueKey('svc-pricing-result'),
                 style: AppType.bodySmall(
                         color: p == null ? cc.textSecondary : cc.textPrimary)

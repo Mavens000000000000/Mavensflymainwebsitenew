@@ -33,26 +33,29 @@ Future<Map<String, dynamic>> _call(String path, {Object? body}) async {
   return m;
 }
 
-/// The Vendor Master by name. Tests override it. A load lost on the way
-/// is tried twice more within a second; after that the box says so and a
-/// tap asks again. The ten tries of the framework kept a tap waiting for
+/// The Vendor Master by name.
+Future<List<VendorName>> fetchVendorNames() async => [
+      for (final v in ((await _call('/admin/vendor-names'))['vendors']
+              as List? ??
+          const []))
+        (
+          id: '${v['id'] ?? ''}',
+          name: '${v['name'] ?? ''}',
+          code: '${v['code'] ?? ''}',
+          city: '${v['city'] ?? ''}',
+          services: [for (final s in (v['services'] as List? ?? const [])) '$s'],
+        ),
+    ];
+
+/// The same, watched by the forms. Tests override it. A load lost on the
+/// way is tried twice more within a second; after that the box says so and
+/// a tap asks again. The ten tries of the framework kept a tap waiting for
 /// most of a minute.
-final vendorNamesProvider =
-    FutureProvider.autoDispose<List<VendorName>>((ref) async => [
-          for (final v
-              in ((await _call('/admin/vendor-names'))['vendors'] as List? ??
-                  const []))
-            (
-              id: '${v['id'] ?? ''}',
-              name: '${v['name'] ?? ''}',
-              code: '${v['code'] ?? ''}',
-              city: '${v['city'] ?? ''}',
-              services: [for (final s in (v['services'] as List? ?? const [])) '$s'],
-            ),
-        ],
-        retry: (tried, error) => tried < 2 && error is! Error
-            ? const Duration(milliseconds: 400)
-            : null);
+final vendorNamesProvider = FutureProvider.autoDispose<List<VendorName>>(
+    (ref) => fetchVendorNames(),
+    retry: (tried, error) => tried < 2 && error is! Error
+        ? const Duration(milliseconds: 400)
+        : null);
 
 /// May this login add a vendor? Accounts, the vendor desk, an admin and
 /// the CEO; the server decides and is asked again when one is added.

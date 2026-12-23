@@ -707,8 +707,17 @@ class _VisaTravelApi implements VisaTravelApi {
 
   @override
   Future<VisaTraveller> setDates(String id,
-          {required String departure, required String returnDate}) async =>
+          {required String departure,
+          required String returnDate,
+          TravelSeen? seen,
+          String reason = ''}) async =>
       VisaTraveller.fromMap(_visaRow(id, 'x', 'upcoming', 'Upcoming'));
+
+  @override
+  Future<DatesFilled> fillDates(List<String> ids,
+          {required String departure, required String returnDate}) async =>
+      (saved: const <VisaTraveller>[], kept: const <VisaTraveller>[],
+        failed: const <({String id, String name, String reason})>[]);
 
   @override
   Future<VisaTraveller> confirmReturned(String id, String actual) async =>

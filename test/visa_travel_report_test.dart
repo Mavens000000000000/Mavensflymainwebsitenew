@@ -26,6 +26,7 @@ Map<String, dynamic> _row(String id, String name, String status, String label,
 class _FakeApi implements VisaTravelApi {
   final calls = <String>[];
   bool canEdit = true;
+  bool canSetDates = false;
 
   @override
   Future<VisaTravelReport> report() async => VisaTravelReport(
@@ -42,15 +43,26 @@ class _FakeApi implements VisaTravelApi {
         today: '2026-12-20',
         generatedAt: '2026-12-20T05:00:00.000Z',
         canEdit: canEdit,
+        canSetDates: canSetDates,
         canSeePosting: false,
       );
 
   @override
   Future<VisaTraveller> setDates(String id,
-      {required String departure, required String returnDate}) async {
-    calls.add('dates $id $departure $returnDate');
+      {required String departure,
+      required String returnDate,
+      TravelSeen? seen,
+      String reason = ''}) async {
+    calls.add('dates $id $departure $returnDate'
+        '${seen == null ? '' : ' seen ${seen.departure} ${seen.returnDate}'}');
     return VisaTraveller.fromMap(_row(id, 'x', 'upcoming', 'Upcoming'));
   }
+
+  @override
+  Future<DatesFilled> fillDates(List<String> ids,
+          {required String departure, required String returnDate}) async =>
+      (saved: const <VisaTraveller>[], kept: const <VisaTraveller>[],
+        failed: const <({String id, String name, String reason})>[]);
 
   @override
   Future<VisaTraveller> confirmReturned(String id, String actual) async {
@@ -71,11 +83,14 @@ class _FakeApi implements VisaTravelApi {
   }
 }
 
-Future<_FakeApi> _pump(WidgetTester t, {bool canEdit = true}) async {
+Future<_FakeApi> _pump(WidgetTester t,
+    {bool canEdit = true, bool canSetDates = false}) async {
   t.view.physicalSize = const Size(1700, 1000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  final api = _FakeApi()..canEdit = canEdit;
+  final api = _FakeApi()
+    ..canEdit = canEdit
+    ..canSetDates = canSetDates;
   await t.pumpWidget(ProviderScope(
     overrides: [visaTravelApiProvider.overrideWithValue(api)],
     child: const MaterialApp(
@@ -191,6 +206,68 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('travel-edit')), findsNothing);
     expect(find.byKey(const ValueKey('travel-returned')), findsNothing);
+  });
+
+  testWidgets('Accounts, who may post, set the dates here too; the return '
+      'stays with the desks', (t) async {
+    final api = await _pump(t, canEdit: false, canSetDates: true);
+    await t.tap(find.byKey(const ValueKey('travel-row-r2')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('travel-returned')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('travel-edit')));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Clear').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-save')));
+    await t.pumpAndSettle();
+    // With what the window showed, so nothing newer is put back.
+    expect(api.calls.single, 'dates r2 2026-12-10  seen 2026-12-10 2026-12-30');
+  });
+
+  // Screens 2 of the review of 22 December: after one save the button was
+  // gone on every other visa until somebody pressed Refresh, and Accounts
+  // work through the missing dates one by one.
+  testWidgets('Accounts save the dates of one visa, and the next one still has '
+      'its button', (t) async {
+    final api = await _pump(t, canEdit: false, canSetDates: true);
+    final edit = find.byKey(const ValueKey('travel-edit'));
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.byKey(const ValueKey('travel-row-r1')));
+    await tap(edit);
+    await tap(find.byKey(const ValueKey('travel-save')));
+    expect(api.calls.single, startsWith('dates r1 '));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    // One that has its dates, and one that has none.
+    for (final id in ['r2', 'r3']) {
+      await tap(find.byKey(ValueKey('travel-row-$id')));
+      expect(edit, findsOneWidget, reason: id);
+      expect(find.byKey(const ValueKey('travel-returned')), findsNothing,
+          reason: 'the return stays with the visa desk');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+  });
+
+  test('a report with one row changed keeps everything else', () {
+    final was = VisaTravelReport(
+        rows: [
+          VisaTraveller.fromMap(_row('r1', 'One', 'none', 'No Travel Dates')),
+          VisaTraveller.fromMap(_row('r2', 'Two', 'none', 'No Travel Dates')),
+        ],
+        today: '2026-12-20', generatedAt: '2026-12-20T05:00:00.000Z',
+        canEdit: false, canSetDates: true, canSeePosting: true);
+    final now = was.withRow(VisaTraveller.fromMap(
+        _row('r2', 'Two', 'upcoming', 'Upcoming')));
+    expect([for (final r in now.rows) '${r.id} ${r.status}'],
+        ['r1 none', 'r2 upcoming']);
+    expect((now.canEdit, now.canSetDates, now.canSeePosting),
+        (false, true, true));
+    expect((now.today, now.generatedAt), (was.today, was.generatedAt));
   });
 
   testWidgets('a reversed posting keeps its dates editable but cannot be '

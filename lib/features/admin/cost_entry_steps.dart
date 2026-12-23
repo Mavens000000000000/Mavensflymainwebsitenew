@@ -757,12 +757,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               final words = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // A hotel title carries the dates, the nights and the
-                  // rooms: it may take three lines where two cut it short.
+                  // A stay is known by its dates, its nights and its rooms,
+                  // which end the title: it is never cut.
                   Text(r.title,
                       key: ValueKey('steps-row-title-$n'),
-                      maxLines: r.hotel ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: r.hotel ? null : 2,
+                      overflow: r.hotel ? null : TextOverflow.ellipsis,
                       style: AppType.bodySmall(color: cc.textPrimary)
                           .copyWith(fontWeight: FontWeight.w600)),
                   if (r.travellers.isNotEmpty)
@@ -829,7 +829,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                     ),
                   ),
                 SizedBox(
-                  width: r.hotel ? 170 : 130,
+                  // Wide enough for "Per room / night (SAR)", whole.
+                  width: r.hotel ? 210 : 130,
                   child: TextField(
                     key: ValueKey('steps-amount-$n'),
                     controller: r.amount,
@@ -849,15 +850,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 onChanged: (v) => setState(() => r.on = v ?? false),
               );
               // A phone has no room for the words and the boxes side by
-              // side: the boxes go under the words and wrap. So does a
-              // row whose boxes would leave the words less than 360 px:
-              // on a laptop a hotel row's three boxes left them about
-              // 200, and the title was cut before its dates.
-              final boxes = 48.0 +
-                  230 +
-                  (r.hotel ? 190 + 170 : 130) +
-                  AppSpace.sm * (r.hotel ? 3 : 2);
-              if (box.maxWidth < 720 || box.maxWidth - boxes < 360) {
+              // side, and no laptop for the words of a hotel beside its
+              // three boxes: the boxes go under the words and wrap. So do
+              // those of any row whose boxes would leave the words less
+              // than 360 px.
+              final boxes = 48.0 + 230 + 130 + AppSpace.sm * 2;
+              if (r.hotel || box.maxWidth < 720 || box.maxWidth - boxes < 360) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -867,7 +865,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           words,
-                          const SizedBox(height: AppSpace.xs),
+                          const SizedBox(height: AppSpace.sm),
                           Wrap(
                               spacing: AppSpace.sm,
                               runSpacing: AppSpace.sm,

@@ -27,16 +27,18 @@ await db.doc('parties/AG1').set({ name: 'Al Noor Travels', type: 'agent', enable
 await db.doc('parties/V1').set({ name: 'Saudi Visa Centre', type: 'vendor', enabled: true });
 await db.doc('parties/V2').set({ name: 'Makkah Towers', type: 'vendor', enabled: true });
 
-console.log('\n1. templates carry only what identifies the record');
+console.log('\n1. templates carry what identifies the record and, last, whose account it goes to');
 // Travel and return dates joined the owner's format with the visa
-// travelling dates (owner, 21 Dec, 7af12b1c).
-check('visa: the owner\'s format: name, passport, visa type, gender, travel and return dates', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender', 'Travel date', 'Return date'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male', '2027-01-15', '2027-01-15']]), JSON.stringify(sp.template('visa')));
+// travelling dates (owner, 21 Dec, 7af12b1c). Agent joined every template
+// as its last column, so that nobody writes the agency into the
+// traveller's name (owner, 22 Dec).
+check('visa: the owner\'s format: name, passport, visa type, gender, travel and return dates, and the agent behind them', JSON.stringify(sp.template('visa')) === JSON.stringify([['Passenger name', 'Passport number', 'Visa type', 'Gender', 'Travel date', 'Return date', 'Agent'], ['Muhammad Ali (example)', 'AB1234567', 'Umrah', 'Male', '2027-01-15', '2027-01-15', 'AG-0007 or the exact account name']]), JSON.stringify(sp.template('visa')));
 for (const s of Object.keys(sp.SERVICES)) {
   const t = sp.template(s);
   const own = t[1].map((v, i) => (i === 0 ? 'Zainab Bibi' : v));
   const read = sp.parseTable(s, [t[0], t[1], own]);
-  check(`${s}: no agent, rate or note column; the example row is filled in, never imported, and a real row under it reads back`,
-    !t[0].some((h) => /agent|sale|amount|note/i.test(h)) && t[1].every((v) => String(v).trim())
+  check(`${s}: no rate or note column, the agent last; the example row is filled in, never imported, and a real row under it reads back`,
+    !t[0].some((h) => /sale|amount|note/i.test(h)) && t[0].indexOf('Agent') === t[0].length - 1 && t[1].every((v) => String(v).trim())
     && read.ok === true && read.rows.length === 1 && read.rows[0].fields.name === 'Zainab Bibi' && !read.rows[0].errors.length,
     JSON.stringify([t, read]).slice(0, 400));
   check(`${s}: a file with only the example row says so`, /only has the template's example row/.test(sp.parseTable(s, [t[0], t[1]]).error || ''));
@@ -130,8 +132,16 @@ for (const [service, c] of Object.entries(cases)) {
   check(`${service}: the row is not held back for them`, row.block === '' || !/Details/.test(row.block), row.block);
   r = await call('/admin/posting/update', { id: row.id, fields: c.fill });
   check(`${service}: completed in the console`, r.status === 200 && r.body.errors.length === 0, JSON.stringify(r.body));
-  r = await call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 }, costs: { [row.id]: { vendorId: 'V2', costPkr: 80000 } },
-    fx: { rates: { [row.id]: { currency: 'SAR', amount: '1,000', rate: '100' } }, costs: { [row.id]: { currency: 'SAR', amount: 800, rate: service === 'tour' ? 99 : 100 } } } });
+  const post = (roe) => call('/admin/posting/post', { ids: [row.id], agentId: 'AG1', rates: { [row.id]: 100000 }, costs: { [row.id]: { vendorId: 'V2', costPkr: 80000 } },
+    fx: { rates: { [row.id]: { currency: 'SAR', amount: '1,000', rate: '100' } }, costs: { [row.id]: { currency: 'SAR', amount: 800, rate: roe } } } });
+  if (service === 'tour') {
+    // Until 22 Dec the riyals were dropped without a word, and the bill was in rupees.
+    r = await post(99);
+    check('a typed ROE that does not come to the rupees is held back in words, never guessed', r.body.postings.length === 0 && r.body.blocked.length === 1
+      && r.body.blocked[0].reason === 'Cost working does not add up: SAR 800 at 99 is PKR 79,200, not PKR 80,000. Open the row again.'
+      && !docs('invoices').some((i) => i.dept === 'tours'), JSON.stringify(r.body));
+  }
+  r = await post(100);
   const n = r.body.postings[0] && r.body.postings[0].invoice;
   check(`${service}: posted to the agent and the vendor, to its own accounts`, !!n
     && db.store.get(`finTxns/sale_${n}`).creditAccountId === `sales_${c.acct}`
@@ -142,14 +152,12 @@ for (const [service, c] of Object.entries(cases)) {
   const priced = hotelInv.items[0].details.find((d) => d.l === 'Priced at');
   const hb = db.store.get(`finTxns/${hotelInv.number}-COST-1`);
   check('a rate typed in SAR with its ROE is kept on the invoice line', !!priced && priced.v === 'SAR 1000 at ROE 100', JSON.stringify(hotelInv.items[0].details));
-  // The bill's words carry the per-person working since one costing
-  // mechanism (6112c634, owner 20 Dec): "SAR 800 per person × 1 person
-  // = SAR 800 at 100 = PKR 80000" — the rate is the ROE.
-  check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && /SAR 800 per person × 1 person = SAR 800 at 100 = PKR 80000/.test(hb.description), JSON.stringify(hb));
+  // The bill's words carry the working since one costing mechanism
+  // (6112c634, owner 20 Dec); the rate is the ROE. A stay is said as the
+  // stay it is (22 Dec), every other service per person.
+  check('and a cost typed in SAR is kept on the vendor bill with its ROE', hb.currency === 'SAR' && hb.fxRate === 100 && hb.amountFx === 800 && hb.amountPkr === 80000 && hb.description.endsWith(' — Total for the stay: SAR 800 at 100 = PKR 80,000 (5 nights)'), JSON.stringify(hb));
   const tb = db.store.get(`finTxns/${docs('invoices').find((i) => i.dept === 'tours').number}-COST-1`);
-  // The server stopped writing "ROE" on vendor bills on 20 Dec: a dropped
-  // rate leaves no riyal working on the bill at all.
-  check('a typed ROE that does not come to the rupees posted is dropped, never guessed', tb.currency === 'PKR' && tb.fxRate === 1 && tb.amountFx === 0 && !/SAR/.test(tb.description), JSON.stringify(tb));
+  check('and that of a tour, per person', tb.currency === 'SAR' && tb.fxRate === 100 && /SAR 800 per person × 1 person = SAR 800 at 100 = PKR 80000/.test(tb.description), JSON.stringify(tb));
 }
 sum = (await call('/admin/posting/summary')).body;
 check('Accounts sees every service counted', Object.keys(sum.services).sort().join() === 'hotel,ticket,tour,transport,umrah,visa' && sum.services.hotel.posted === 1);

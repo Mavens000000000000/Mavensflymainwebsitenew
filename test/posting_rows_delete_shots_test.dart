@@ -127,7 +127,8 @@ class _FakeApi implements ServicePostingApi {
   @override
   Future<ImportResult> import(String service, String source,
       List<List<String>> table,
-      {required bool dryRun}) async {
+      {required bool dryRun,
+      Map<String, String> accounts = const {}}) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [
       for (var i = 1; i < table.length; i++)
@@ -136,7 +137,10 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async {
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async {
     calls.add('update $id ${fields['salePkr']}');
     return const [];
   }
@@ -169,13 +173,14 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-          {required String agentId,
-          required Map<String, String> fields,
-          ({String vendorId, num costPkr})? cost,
-          bool clearCost = false,
-          String reason = ''}) async {
+  Future<PostedEdit> editPosted(String id,
+      {required String agentId,
+      required Map<String, String> fields,
+      ({String vendorId, num costPkr})? cost,
+      PostingFx? costFx,
+      bool clearCost = false,
+      String reason = '',
+      TravelSeen? travelSeen}) async {
     final names = {
       'AG1': 'Al Noor Travels',
       'AG2': 'Gill Travel',
@@ -203,6 +208,10 @@ class _FakeApi implements ServicePostingApi {
       agentName: names[agentId] ?? '',
       amountPkr: sale,
       moved: moved,
+      bill: '',
+      billPkr: 0,
+      vendorName: '',
+      voidedBill: '',
     );
   }
 
@@ -239,9 +248,11 @@ class _FakeApi implements ServicePostingApi {
   }
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 
   (String, String) travel = ('', '');
   (Map<String, PostingFx>, Map<String, PostingFx>) fx = ({}, {});
@@ -255,7 +266,8 @@ class _FakeApi implements ServicePostingApi {
       Map<String, PostingFx> costFx = const {},
       String departure = '',
       String returnDate = '',
-          String description = ''}) async {
+      List<String> datesOver = const [],
+      String description = ''}) async {
     travel = (departure, returnDate);
     fx = (rateFx, costFx);
     calls.add('post ${ids.join(',')}'

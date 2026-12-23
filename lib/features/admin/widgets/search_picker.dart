@@ -15,6 +15,9 @@ import '../../../core/design/typography.dart';
 /// The id the popup hands back when "add new" is tapped.
 const kPickerAddNew = '__add__';
 
+/// The row that shows the accounts held back; it is never handed back.
+const _kMore = '__more__';
+
 class PickOption {
   const PickOption(this.id, this.title,
       {this.subtitle = '',
@@ -45,9 +48,17 @@ class SearchPickerField extends StatelessWidget {
       this.searchHint = 'Type a name, code or phone',
       this.noneLabel,
       this.addLabel,
+      this.more = const [],
+      this.moreLabel = 'Show all',
       this.errorText,
+      this.title,
       this.icon = Icons.person_outline});
   final List<PickOption> options;
+
+  /// Accounts that are not offered at once: behind [moreLabel] at the end
+  /// of the list, and found by the search under the [options].
+  final List<PickOption> more;
+  final String moreLabel;
 
   /// The chosen id; empty or null for none.
   final String? value;
@@ -63,6 +74,9 @@ class SearchPickerField extends StatelessWidget {
   /// it hands back [kPickerAddNew].
   final String? addLabel;
   final String? errorText;
+
+  /// What the popup is headed with; the [label] when it is not said.
+  final String? title;
   final IconData icon;
 
   @override
@@ -75,9 +89,11 @@ class SearchPickerField extends StatelessWidget {
       final picked = await showSearchPicker(context,
           options: options,
           selected: value ?? '',
-          title: label,
+          title: title ?? label,
           noneLabel: noneLabel,
           addLabel: addLabel,
+          more: more,
+          moreLabel: moreLabel,
           searchHint: searchHint,
           icon: icon);
       if (picked != null) onChanged?.call(picked);
@@ -116,6 +132,8 @@ Future<String?> showSearchPicker(BuildContext context,
         String searchHint = 'Type a name, code or phone',
         String? noneLabel,
         String? addLabel,
+        List<PickOption> more = const [],
+        String moreLabel = 'Show all',
         String initialQuery = '',
         ValueChanged<String>? onQuery,
         IconData icon = Icons.person_outline}) =>
@@ -127,6 +145,8 @@ Future<String?> showSearchPicker(BuildContext context,
             title: title,
             noneLabel: noneLabel,
             addLabel: addLabel,
+            more: more,
+            moreLabel: moreLabel,
             searchHint: searchHint,
             initialQuery: initialQuery,
             onQuery: onQuery,
@@ -142,9 +162,11 @@ class _Search extends StatefulWidget {
       this.initialQuery = '',
       this.onQuery,
       this.noneLabel,
-      this.addLabel});
-  final List<PickOption> options;
-  final String selected, title, searchHint, initialQuery;
+      this.addLabel,
+      required this.more,
+      required this.moreLabel});
+  final List<PickOption> options, more;
+  final String selected, title, searchHint, initialQuery, moreLabel;
   final ValueChanged<String>? onQuery;
   final String? noneLabel, addLabel;
   final IconData icon;
@@ -157,6 +179,10 @@ class _SearchState extends State<_Search> {
   late final _query = TextEditingController(text: widget.initialQuery);
   final _scroll = ScrollController();
   late int _at = widget.initialQuery.trim().isEmpty ? _start() : 0;
+
+  /// The accounts held back are asked for.
+  bool _more = false;
+  late final _every = [...widget.options, ...widget.more];
 
   /// The row marked when the card opens: the account already chosen, or
   /// none, so Enter with nothing typed never changes the account.
@@ -171,7 +197,7 @@ class _SearchState extends State<_Search> {
   /// Search text of every option, worked out once: a list of
   /// thousands stays quick on every keystroke.
   static final _number = RegExp(r'^[0-9+().-]+$');
-  late final _hay = [for (final o in widget.options) o.haystack];
+  late final _hay = [for (final o in _every) o.haystack];
   late final _digits = [
     for (final h in _hay) h.replaceAll(RegExp(r'[^0-9]'), '')
   ];
@@ -203,9 +229,10 @@ class _SearchState extends State<_Search> {
           final d = w.replaceAll(RegExp(r'[^0-9]'), '');
           return d.length >= 4 && _digits[i].contains(d);
         });
+    final all = _more || words.isNotEmpty;
     final hits = [
-      for (var i = 0; i < widget.options.length; i++)
-        if (hit(i)) widget.options[i],
+      for (var i = 0; i < (all ? _every : widget.options).length; i++)
+        if (hit(i)) _every[i],
     ];
     return [
       // Also when nothing matches: that is when a new one is needed.
@@ -221,8 +248,13 @@ class _SearchState extends State<_Search> {
           hits.isNotEmpty &&
           hits.every((o) => o.opensMore))
         PickOption(kPickerAddNew, widget.addLabel!),
+      if (!all && widget.more.isNotEmpty) PickOption(_kMore, widget.moreLabel),
     ];
   }
+
+  void _choose(PickOption o) => o.id == _kMore
+      ? setState(() => _more = true)
+      : Navigator.pop(context, o.id);
 
   void _move(int by, int count) {
     if (count == 0) return;
@@ -251,7 +283,10 @@ class _SearchState extends State<_Search> {
     final shown = _shown;
     if (_at >= shown.length) _at = shown.isEmpty ? 0 : shown.length - 1;
     final screen = MediaQuery.sizeOf(context);
-    final found = shown.where((o) => o.id.isNotEmpty && o.id != kPickerAddNew).length;
+    final found = shown
+        .where((o) =>
+            o.id.isNotEmpty && o.id != kPickerAddNew && o.id != _kMore)
+        .length;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(
@@ -318,9 +353,7 @@ class _SearchState extends State<_Search> {
                 onChanged: (t) =>
                     setState(() => _at = t.trim().isEmpty ? _start() : 0),
                 onSubmitted: (_) {
-                  if (_at >= 0 && _at < shown.length) {
-                    Navigator.pop(context, shown[_at].id);
-                  }
+                  if (_at >= 0 && _at < shown.length) _choose(shown[_at]);
                 },
                 decoration: InputDecoration(
                     hintText: widget.searchHint,
@@ -363,7 +396,7 @@ class _SearchState extends State<_Search> {
                             },
                             child: InkWell(
                             key: ValueKey('picker-option-${o.id}'),
-                            onTap: () => Navigator.pop(context, o.id),
+                            onTap: () => _choose(o),
                             child: Container(
                               constraints:
                                   const BoxConstraints(minHeight: 60),
@@ -378,9 +411,13 @@ class _SearchState extends State<_Search> {
                                   radius: 19,
                                   backgroundColor:
                                       adding ? cc.gold100 : cc.ink100,
-                                  child: adding
-                                      ? Icon(Icons.add,
-                                          size: 18, color: cc.gold700)
+                                  child: adding || o.id == _kMore
+                                      ? Icon(
+                                          adding
+                                              ? Icons.add
+                                              : Icons.expand_more,
+                                          size: 18,
+                                          color: cc.gold700)
                                       : o.id.isEmpty
                                           ? Icon(Icons.block,
                                               size: 16,

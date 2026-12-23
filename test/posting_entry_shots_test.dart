@@ -126,26 +126,35 @@ class _Api implements ServicePostingApi {
       labels: {'visa': 'Visa'});
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-              {required String agentId,
-              required Map<String, String> fields,
-              ({String vendorId, num costPkr})? cost,
-              bool clearCost = false,
-              String reason = ''}) async =>
-          (invoice: 'MF-INV-20261220-0007',
-              agentName: 'Al Noor Travels',
-              amountPkr: 45000,
-              moved: false);
+  Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) async =>
+      (invoice: 'MF-INV-20261220-0007',
+          agentName: 'Al Noor Travels',
+          amountPkr: 45000,
+          moved: false,
+          bill: '',
+          billPkr: 0,
+          vendorName: '',
+          voidedBill: '');
 
   @override
   Future<ImportResult> import(String service, String source,
           List<List<String>> table,
-          {required bool dryRun}) async =>
+          {required bool dryRun,
+          Map<String, String> accounts = const {}}) async =>
       const ImportResult(0, 0, 0, 0, []);
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async =>
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async =>
       const [];
 
   @override
@@ -162,6 +171,7 @@ class _Api implements ServicePostingApi {
           Map<String, PostingFx> costFx = const {},
           String departure = '',
           String returnDate = '',
+          List<String> datesOver = const [],
           String description = ''}) async =>
       const PostingOutcome(postings: [], already: 0);
 
@@ -210,9 +220,11 @@ class _Api implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async => 0;
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 }
 
 Future<void> _loadFonts() async {

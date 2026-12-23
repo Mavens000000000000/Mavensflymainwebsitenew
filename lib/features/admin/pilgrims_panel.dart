@@ -377,6 +377,22 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
     super.dispose();
   }
 
+  /// Those picked who are on [list], each once: by the passport, or by
+  /// the name where one of the two has no passport.
+  List<ListedTraveller> _stillListed(List<Pilgrim> list) {
+    String key(String v) => v.trim().toLowerCase();
+    final told = <String>{};
+    return [
+      for (final t in _picked)
+        if (list.any((p) =>
+                p.passportNumber.isEmpty || t.passportNumber.trim().isEmpty
+                    ? key(p.name) == key(t.name)
+                    : key(p.passportNumber) == key(t.passportNumber)) &&
+            told.add(t.id))
+          t,
+    ];
+  }
+
   Future<void> _save() async {
     final rows = [
       for (final r in _rows)
@@ -412,10 +428,12 @@ class _PilgrimsEditorState extends ConsumerState<PilgrimsEditor> {
           base: widget.booking.pilgrims,
           next: [for (final r in rows) r.value]);
       // Register travellers used here post to the account: status
-      // and link only, no money, never twice for one booking.
-      if (_picked.isNotEmpty) {
+      // and link only, no money, never twice for one booking. Who was
+      // taken off the list again is not used by it.
+      final used = _stillListed([for (final r in rows) r.value]);
+      if (used.isNotEmpty) {
         try {
-          await ref.read(travellerListApiProvider).postUse(_picked,
+          await ref.read(travellerListApiProvider).postUse(used,
               booking: widget.booking.number,
               invoice: widget.booking.invoiceNumber,
               service: 'Traveller list',

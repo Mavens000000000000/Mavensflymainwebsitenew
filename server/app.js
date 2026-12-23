@@ -3020,52 +3020,62 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }, { merge: true });
         posted++;
       }
-      // An imported sheet row for the same traveller on the same
-      // account links to the invoice too, so it cannot be billed
-      // again and the register reads Posted from either source. A
-      // row another invoice already holds is left alone.
+      // An imported sheet row that is the same person links to the
+      // invoice too, so it cannot be billed again and the register
+      // reads Posted from either source. One that only has the name is
+      // marked for a person to look at (tl.postUseDecisions). Read are
+      // the rows of the invoice's account and those with none.
       if (v.invoice) {
-        const rows = await db.collection("postingRows").get();
-        for (const d of rows.docs) {
-          const r = d.data() || {};
-          const f = r.fields || {};
-          if ((r.posting || {}).invoice) continue;
-          const hit = v.travellers.some((t) => {
-            const pp = String(f.passportNumber || f.passport || "")
-              .toUpperCase().replace(/[^A-Z0-9]/g, "");
-            const mine = t.passportNumber.replace(/[^A-Z0-9]/g, "");
-            const samePerson = pp && mine ? pp === mine
-              : String(f.name || "").trim().toLowerCase() ===
-                t.name.toLowerCase();
-            const acc = String(r.agentName || r.customer || "")
-              .trim().toLowerCase();
-            return samePerson && (!acc || !v.accountName ||
-              acc === v.accountName.trim().toLowerCase());
-          });
-          if (!hit) continue;
-          const mine = v.travellers.find((t) => {
-            const pp = String(f.passportNumber || f.passport || "")
-              .toUpperCase().replace(/[^A-Z0-9]/g, "");
-            return pp && t.passportNumber.replace(/[^A-Z0-9]/g, "") === pp;
-          }) || v.travellers[0];
+        const acct = accountOf(v.accountName, v.accountType);
+        const found = await db.collection("postingRows")
+          .where("agentId", "in", acct ? [acct.id, ""] : [""]).get();
+        const decided = tl.postUseDecisions(found.docs.map((d) =>
+          ({ id: d.id, row: d.data() || {} })), v.travellers,
+        acct ? acct.id : "");
+        // eslint-disable-next-line global-require
+        const sp = require("../functions/service-posting.js");
+        // eslint-disable-next-line global-require
+        const ta = require("../functions/traveller-allocation.js");
+        const inv = decided.some((d) => d.action === "check")
+          ? await ta.invoiceByNumber(db, v.invoice) : null;
+        for (const { id, action, why, traveller: t } of decided) {
+          const ref = db.collection("postingRows").doc(id);
           // eslint-disable-next-line no-await-in-loop
-          await d.ref.update({
-            ...(mine && (mine.travelDate || mine.returnDate)
-              ? { fields: { ...f,
-                    travelDate: f.travelDate || mine.travelDate || "",
-                    returnDate: f.returnDate || mine.returnDate || "" },
-                  travel: { ...(r.travel || {}),
-                    departure: (r.travel || {}).departure ||
-                      mine.travelDate || "",
-                    return: (r.travel || {}).return ||
-                      mine.returnDate || "" } }
-              : {}),
-            posting: { invoice: v.invoice,
-            via: "invoice", reserved: false,
-            account: v.accountType === "agent" ? "agent" : "customer",
-            by: gate.email, at,
-            prevAgentId: r.agentId || "",
-            prevAgentName: r.agentName || "" } });
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const r = snap.exists ? snap.data() || {} : null;
+            // Posted or set aside at this very moment: left as it is.
+            if (!r || (r.posting || {}).invoice || r.state === "rejected") {
+              return;
+            }
+            const f = r.fields || {};
+            const was = r.linkCheck || {};
+            if (action === "check") {
+              const mark = { invoice: v.invoice,
+                account: acct ? acct.name : v.accountName,
+                name: t.name, why,
+                // Off that line again, nobody is told it bills him.
+                onLine: sp.billsName(inv, t.name) };
+              if (Object.keys(mark).some((k) => mark[k] !== was[k])) {
+                tx.update(ref, { linkCheck: { ...mark, by: gate.email, at } });
+              }
+              return;
+            }
+            tx.update(ref, {
+              ...(t.travelDate || t.returnDate
+                ? { fields: { ...f,
+                  travelDate: f.travelDate || t.travelDate || "",
+                  returnDate: f.returnDate || t.returnDate || "" },
+                travel: { ...(r.travel || {}),
+                  departure: (r.travel || {}).departure || t.travelDate || "",
+                  return: (r.travel || {}).return || t.returnDate || "" } }
+                : {}),
+              ...(r.linkCheck ? { linkCheck: null } : {}),
+              posting: { invoice: v.invoice, via: "invoice", reserved: false,
+                account: v.accountType === "agent" ? "agent" : "customer",
+                by: gate.email, at, prevAgentId: r.agentId || "",
+                prevAgentName: r.agentName || "" } });
+          });
         }
       }
       res.status(200).json({ ok: true, posted });
@@ -3109,6 +3119,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         : [desk],
       canImport: post.ok || update.ok,
       canPost: finance && post.ok,
+      // Travelling dates of a visa: the desks that may update bookings,
+      // and whoever may post (they set them when they post it).
+      canSetDates: update.ok || (finance && post.ok),
       // Delete (owner, 22 Dec): only the CEO removes traveller rows.
       canDelete: owner };
   };
@@ -3182,6 +3195,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const pi = require("../functions/posting-import.js");
       const [rowSnap, agents, customers, vendors, batchSnap, subSnap, revSnap] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
         postingAgents(),
@@ -3194,9 +3209,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const reversals = revSnap.docs.map((d) => d.data() || {})
         .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
         .slice(0, 100);
-      const numbers = [...new Set(rowSnap.docs
-        .map((d) => ((d.data() || {}).posting || {}).invoice || "")
-        .filter(Boolean))];
+      // The invoice a row is on, and the one its mark names.
+      const numbers = [...new Set(rowSnap.docs.flatMap((d) => {
+        const r = d.data() || {};
+        return [(r.posting || {}).invoice, (r.linkCheck || {}).invoice];
+      }).filter(Boolean))];
       const invoices = {};
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
@@ -3213,10 +3230,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const rows = rowSnap.docs.map((d) => {
-        const inv = ((d.data() || {}).posting || {}).invoice || "";
-        const pub = sp.publicRow(d.id, d.data(), invoices[inv] || null,
-          waiting[inv] || 0);
+        const r = d.data() || {};
+        const inv = (r.posting || {}).invoice || "";
+        const pub = sp.publicRow(d.id, r, invoices[inv] || null,
+          waiting[inv] || 0, invoices[(r.linkCheck || {}).invoice]);
         if (!who.canPost) pub.cost = null;
+        pub.notes = pi.notesNow(pub);
         return pub;
       }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
         a.line - b.line);
@@ -3227,11 +3246,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, service, label: s.label,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
           type: f.type, required: f.required,
-          need: s.need.includes(f.key) })),
+          need: s.need.flat().includes(f.key) })),
+        // What the lists show, whatever the template carries.
+        columns: sp.columnsOf(service),
         template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
-        canPost: who.canPost, canDelete: who.canDelete === true });
+        canPost: who.canPost, canSetDates: who.canSetDates,
+        canDelete: who.canDelete === true,
+        // The door of the Full detail import: the CEO's alone.
+        canFullImport: who.owner === true });
     } catch (e) {
       next(e);
     }
@@ -3255,10 +3279,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
   require("./costing-cleanup.js").mountCostingCleanup(app, {
     express, db, log, requireStaffAny, SUPER_ADMINS });
   // Hotel check-ins: an invoice's hotel stays on its booking, and the
-  // CEO's one-time repair of older ones (server/hotel-checkins.js).
+  // CEO's one-time repair of older ones (server/hotel-checkins.js). They
+  // hear only the routes that are registered after this line.
   // eslint-disable-next-line global-require
   require("./hotel-checkins.js").mountHotelCheckins(app, {
     express, db, log, requireStaffAny, SUPER_ADMINS });
+  // The CEO's Full detail import: one workbook with a tab for each service,
+  // checked, kept and posted (server/posting-full-import.js).
+  // eslint-disable-next-line global-require
+  require("./posting-full-import.js").mountPostingFullImport(app, {
+    db, log, caller: postingCaller, isOwner: (e) => SUPER_ADMINS.includes(e),
+    lists: { agents: postingAgents, customers: postingCustomers,
+      vendors: postingVendors } });
   // Management reports: filtered on the server, saved views, and the
   // scheduled email of a view (server/reports.js).
   // eslint-disable-next-line global-require
@@ -3276,9 +3308,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /**
    * Visa Travel & Return Tracking: every visa that was posted to an
    * agent's account, with its travel dates and where the traveller
-   * stands today. Read by whoever may open the visa service; the dates
-   * and the return are changed by the desks and managers that may
-   * update bookings, not by an Accounts-only login.
+   * stands today. Read by whoever may open the visa service. The dates
+   * are changed by the desks and managers that may update bookings and
+   * by whoever may post (owner, 22 Dec); a return is confirmed, and
+   * taken back, by those desks and managers alone.
    */
   const visaTravelCaller = async (req, res) => {
     const who = await postingCaller(req, res);
@@ -3307,7 +3340,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       res.status(200).json({ ok: true, today, timezone: vt.COMPANY_TZ,
         generatedAt: new Date().toISOString(), rows,
         summary: vt.summarise(rows), canEdit: who.canEdit,
-        canSeePosting: who.finance });
+        canSetDates: who.canSetDates, canSeePosting: who.finance });
     } catch (e) {
       next(e);
     }
@@ -3316,43 +3349,137 @@ function createApp(db, { log, auth = null, FieldValue = null,
     try {
       const who = await visaTravelCaller(req, res);
       if (!who) return;
-      if (!who.canEdit) {
-        res.status(403).json({ error:
-          "Your login can read travel tracking but not change it." });
+      const body = req.body || {};
+      const datesOnly = body.op === "dates";
+      if (!who.canEdit && !(datesOnly && who.canSetDates)) {
+        res.status(403).json({ error: who.canSetDates
+          ? "Your login can change the travel dates but not confirm or " +
+            "correct a return."
+          : "Your login can read travel tracking but not change it." });
         return;
       }
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const body = req.body || {};
-      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       const at = new Date().toISOString();
       const today = vt.companyToday();
+      const typed = (v) => vt.cleanDate(v) || sp.clip(v, 200);
+      if (datesOnly && Array.isArray(body.ids)) {
+        // Apply to all: the same two dates for the travellers of an
+        // invoice in one go. Only what is empty is filled, as each visa is
+        // found at this moment; what is there stays (`kept`).
+        const ids = [...new Set(body.ids.map((i) => sp.clip(i, 40))
+          .filter(Boolean))];
+        const sent = { departure: typed(body.departure),
+          return: typed(body.return) };
+        const checked = vt.checkDates(sent);
+        if (!ids.length || ids.length > sp.MAX_POST || !checked.ok ||
+            !sent.departure || !sent.return) {
+          res.status(400).json({ error: !checked.ok ? checked.error
+            : !ids.length ? "Which visas?"
+              : ids.length > sp.MAX_POST
+                ? `Not more than ${sp.MAX_POST} visas at a time.`
+                : "Select both the departure and return dates." });
+          return;
+        }
+        const out = { saved: [], kept: [], failed: [] };
+        for (let i = 0; i < ids.length; i += 100) {
+          // eslint-disable-next-line no-await-in-loop
+          const part = await db.runTransaction(async (tx) => {
+            const done = { saved: [], kept: [], failed: [] };
+            const refs = ids.slice(i, i + 100)
+              .map((id) => db.collection("postingRows").doc(id));
+            const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+            snaps.forEach((snap, n) => {
+              const row = snap.exists ? snap.data() || {} : null;
+              const { id } = refs[n];
+              const name = String(((row || {}).fields || {}).name || "");
+              if (!row || row.service !== "visa" ||
+                  !(row.posting && row.posting.invoice)) {
+                done.failed.push({ id, name, reason:
+                  "This visa is not posted any more." });
+                return;
+              }
+              const s = vt.fillDates(row, sent, who, { at, today });
+              if (s.error) {
+                done.failed.push({ id, name, reason: s.error });
+                return;
+              }
+              if (s.kept || !s.changed.length) {
+                done.kept.push(vt.reportRow(id, row, today));
+                return;
+              }
+              const next = { ...row, travel: s.travel || row.travel || null,
+                fields: { ...(row.fields || {}), ...s.fields } };
+              tx.update(refs[n], { ...(s.travel ? { travel: s.travel } : {}),
+                "fields.travelDate": s.fields.travelDate,
+                "fields.returnDate": s.fields.returnDate });
+              const h = ((s.travel || {}).history || []).slice(-1)[0];
+              tx.set(db.collection("activity").doc(), { user: who.email,
+                action: "Visa travel tracking", module: "visaTravel", at,
+                detail: `${name || id} ` +
+                  `(${(row.fields || {}).passportNumber || ""}): ` +
+                  `${h ? h.text : "Travel dates entered"}` });
+              done.saved.push(vt.reportRow(id, next, today));
+            });
+            return done;
+          });
+          for (const k of Object.keys(out)) out[k].push(...part[k]);
+        }
+        res.status(200).json({ ok: true, ...out });
+        return;
+      }
+      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       const out = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const row = snap.exists ? snap.data() || {} : null;
         if (!row || row.service !== "visa") {
           return { status: 404, error: "visa entry not found" };
         }
-        if (body.op !== "dates" && !(row.posting && row.posting.invoice)) {
+        if (!datesOnly && !(row.posting && row.posting.invoice)) {
           return { status: 400, error:
             "This visa's posting was reversed. Post it again first." };
         }
-        const r = vt.applyTravelOp(row.travel, body, who, { at, today });
-        if (!r.ok) return { status: 400, error: r.error };
-        if (r.next) {
-          // Only `travel`: the posting, the agent and the amounts on the
-          // row are not written here.
-          tx.update(ref, { travel: r.next });
-          const h = r.next.history[r.next.history.length - 1];
+        let next;
+        const patch = {};
+        if (datesOnly) {
+          // The dates alone, through the rule every date save uses. This
+          // window sends both dates and an empty one is taken out, so an
+          // older one is read as having shown what is stored now.
+          const s = vt.saveDates(row,
+            { departure: typed(body.departure), return: typed(body.return) },
+            vt.seenOf(body, typed) || vt.datesOf(row),
+            who, { at, today }, body.reason);
+          if (s.error) return { status: 400, error: s.error };
+          if (s.changed.length) {
+            next = s.travel;
+            if (next) patch.travel = next;
+            patch["fields.travelDate"] = s.fields.travelDate;
+            patch["fields.returnDate"] = s.fields.returnDate;
+          }
+        } else {
+          const r = vt.applyTravelOp(row.travel, body, who, { at, today });
+          if (!r.ok) return { status: 400, error: r.error };
+          next = r.next;
+          if (next) patch.travel = next;
+        }
+        // Only the dates and the return: the posting, the agent and the
+        // amounts on the row are not written here.
+        if (Object.keys(patch).length) tx.update(ref, patch);
+        if (next) {
+          const h = next.history[next.history.length - 1];
           tx.set(db.collection("activity").doc(), { user: who.email,
             action: "Visa travel tracking", module: "visaTravel", at,
             detail: `${(row.fields || {}).name || ref.id} ` +
               `(${(row.fields || {}).passportNumber || ""}): ${h.text}` });
         }
-        return { status: 200,
-          row: vt.reportRow(ref.id, { ...row, travel: r.next || row.travel }, today) };
+        return { status: 200, row: vt.reportRow(ref.id, { ...row,
+          travel: next || row.travel,
+          fields: { ...(row.fields || {}),
+            ...("fields.travelDate" in patch
+              ? { travelDate: patch["fields.travelDate"],
+                returnDate: patch["fields.returnDate"] } : {}) } }, today) };
       });
       if (out.status !== 200) {
         res.status(out.status).json({ error: out.error });
@@ -3367,7 +3494,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /**
    * Checks a sheet and, unless `dryRun`, stores it. A row that fails
    * its checks is stored as Failed with its reasons; a row already
-   * imported is not stored twice.
+   * imported is not stored twice. `accounts` says which account an agent
+   * name on the sheet means ("" for none yet); a real import remembers
+   * it. A name nobody knows, a column nobody reads and whatever else looks
+   * wrong is said in the answer and stops nothing
+   * (functions/posting-import.js).
    */
   app.post("/admin/posting/import", async (req, res, next) => {
     try {
@@ -3382,64 +3513,55 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const parsed = sp.parseTable(service, body.table);
-      if (!parsed.ok) {
-        res.status(400).json({ error: parsed.error });
+      // eslint-disable-next-line global-require
+      const pi = require("../functions/posting-import.js");
+      const sheet = pi.readSheet(service, body.table);
+      if (!sheet.ok) {
+        res.status(400).json({ error: sheet.error });
         return;
       }
-      const [existing, agents] = await Promise.all([
+      const [existing, agents, memory] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
-        postingAgents()]);
-      const have = new Map(existing.docs.map((d) => [d.id, d.data() || {}]));
-      const agentByName = new Map(agents.map((a) => [a.name.toLowerCase(), a]));
+        postingAgents(), pi.readMemory(db)]);
+      // Whose account each name means. Chosen by hand it may be a direct
+      // customer's too, as when rows are allocated; those are read only
+      // when it is.
+      const names = sheet.rows.map((r) => r.fields.agent);
+      const choices = pi.choicesOf(body.accounts);
+      const others = pi.namesOthers(names, { parties: agents,
+        remembered: memory.agents, choices }) ? await postingCustomers() : [];
+      const accounts = pi.accountsNamed(names, { choices,
+        parties: [...agents, ...others],
+        find: pi.accountFinder(agents, memory.agents, others) });
+      const chosen = [...accounts.values()].filter((a) => a.how === "chosen");
+      const gone = chosen.find((a) => !a.party);
+      if (gone) {
+        res.status(400).json({ error: `The account chosen for "${gone.sheet}" ` +
+          "is not on the list any more. Choose it again." });
+        return;
+      }
       const at = new Date().toISOString();
       const batch = `B${at.replace(/\D/g, "").slice(0, 14)}${
         Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const source = sp.clip(body.source, 120);
-      const preview = [];
-      const writes = [];
-      const count = { total: parsed.rows.length, valid: 0, invalid: 0,
-        duplicates: 0 };
-      for (const r of parsed.rows) {
-        const errors = [...r.errors];
-        if (r.duplicate) errors.push("This row is in the file twice.");
-        let already = "";
-        // A failed row is the same row when the same sheet comes again.
-        const id = r.key && !r.duplicate ? sp.rowId(service, r.key)
-          : sp.rowId(service, `failed|${r.duplicate ? "dup|" : ""}${
-            JSON.stringify(r.fields)}`);
-        if (have.has(id)) {
-          const old = have.get(id);
-          already = old.posting && old.posting.invoice
-            ? `Already imported and posted (${old.posting.invoice}).`
-            : old.state === "imported" ? "Already imported."
-              : "Already imported, and still failed.";
-        }
-        have.set(id, { state: errors.length ? "failed" : "imported" });
-        const agent = agentByName.get(String(r.fields.agent || "").toLowerCase());
-        const state = errors.length ? "failed" : "imported";
-        if (already) count.duplicates++;
-        else if (errors.length) count.invalid++;
-        else count.valid++;
-        preview.push({ line: r.line, fields: r.fields, errors, already,
-          agentName: agent ? agent.name : "" });
-        if (already) continue;
-        writes.push([db.collection("postingRows").doc(id), {
-          service, batch, line: r.line, key: r.key, fields: r.fields,
-          errors, state, source,
-          agentId: agent && state === "imported" ? agent.id : "",
-          agentName: agent && state === "imported" ? agent.name : "",
-          ...(agent && state === "imported"
-            ? { allocatedBy: who.email, allocatedAt: at } : {}),
-          importedBy: who.email, importedAt: at, posting: null }]);
-      }
+      const { count, rows, writes } = pi.importRows({ service, sheet,
+        docs: existing.docs.map((d) => ({ id: d.id, row: d.data() || {} })),
+        accounts, agencies: pi.agencyNames(agents, accounts, memory.agents),
+        who, at, batch, source });
+      const answer = { count,
+        accounts: [...accounts.values()].map(pi.publicAccount),
+        unread: sheet.unread,
+        notes: [...pi.severalNotes(accounts), ...sheet.notes],
+        columns: sp.columnsOf(service).table, rows };
       if (body.dryRun === true) {
-        res.status(200).json({ ok: true, dryRun: true, count, rows: preview });
+        res.status(200).json({ ok: true, dryRun: true, ...answer });
         return;
       }
       for (let i = 0; i < writes.length; i += 400) {
         const b = db.batch();
-        for (const [ref, data] of writes.slice(i, i + 400)) b.set(ref, data);
+        for (const [id, data] of writes.slice(i, i + 400)) {
+          b.set(db.collection("postingRows").doc(id), data);
+        }
         // eslint-disable-next-line no-await-in-loop
         await b.commit();
       }
@@ -3448,10 +3570,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         by: who.email, byName: who.name, at, ...count });
       b.set(db.collection("activity").doc(), { user: who.email,
         action: `${sp.serviceOf(service).label} sheet imported`,
-        detail: `${source || "file"}: ${count.valid} valid, ${count.invalid} failed, ${count.duplicates} already imported (${batch})`,
+        detail: `${source || "file"}: ${count.valid} valid, ${count.invalid} failed, ${count.duplicates} already imported (${batch})${
+          chosen.length ? `; chosen by hand: ${chosen.slice(0, 20).map((a) =>
+            `"${a.sheet}" is ${a.party.name}`).join(", ")}` : ""}`,
         at, module: "posting" });
       await b.commit();
-      res.status(200).json({ ok: true, batch, count, rows: preview });
+      // The rows are stored: a memory that cannot be written now is only
+      // asked for again on the next sheet.
+      await pi.remember(db, who, at, { agents: chosen }).catch((e) =>
+        log.warn("posting import: the chosen accounts were not remembered",
+          { batch, error: String((e && e.message) || e) }));
+      res.status(200).json({ ok: true, batch, ...answer });
     } catch (e) {
       next(e);
     }
@@ -3468,6 +3597,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
       const body = req.body || {};
       const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       const snap = await ref.get();
@@ -3481,8 +3612,37 @@ function createApp(db, { log, auth = null, FieldValue = null,
           `This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.` });
         return;
       }
-      const { fields, errors } = sp.cleanRow(row.service,
-        { ...(row.fields || {}), ...(body.fields || {}) });
+      // eslint-disable-next-line global-require
+      const pp = require("../functions/posting-price.js");
+      // Rupees sent beside the price of a stay are not read: the server
+      // works them out.
+      const typed = { ...(body.fields || {}),
+        ...(body.pricing ? { salePkr: "" } : {}) };
+      const at = new Date().toISOString();
+      // A visa's dates change only when somebody changed them here, in
+      // both places that keep them: one that came back Unposted still has
+      // its tracking dates, which would hide a new one.
+      const dates = row.service === "visa" ? vt.saveDates(row,
+        { departure: sp.typedDate(typed.travelDate),
+          return: sp.typedDate(typed.returnDate) },
+        vt.seenOf(body, sp.typedDate), who,
+        { at, today: vt.companyToday() }) : null;
+      const cleaned = sp.cleanRow(row.service,
+        sp.typedOver(row, typed, dates ? dates.fields : {}));
+      const { errors } = cleaned;
+      // The price: a stay's per room, night or person ([body.pricing]), or
+      // rupees with their price in another currency. Basis, rate, currency
+      // and rate of exchange stay together on the row; what is not said
+      // here stays while it still comes to the rupees.
+      const price = pp.savedPrice(row, cleaned.fields, body,
+        await pp.contextOf(db, body));
+      if (price.error) {
+        res.status(400).json({ error: price.error });
+        return;
+      }
+      const { fields } = price;
+      const cost = pp.savedCost(row, fields);
+      const notes = sp.notesLeft(row, fields, cleaned.notes);
       const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
       if (key && key !== row.key) {
         const twin = await db.collection("postingRows")
@@ -3496,8 +3656,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
       await ref.update({ fields, errors, key: key || row.key || "",
         state: errors.length ? "failed" : "imported",
         ...(errors.length ? { agentId: "", agentName: "" } : {}),
-        editedBy: who.email, editedAt: new Date().toISOString() });
-      res.status(200).json({ ok: true, errors });
+        ...(dates && dates.travel ? { travel: dates.travel } : {}),
+        ...(price.pricedAt || body.pricedAt !== undefined || row.pricedAt
+          ? { pricedAt: price.pricedAt } : {}),
+        ...(price.pricing || row.pricing ? { pricing: price.pricing } : {}),
+        ...(cost ? { cost } : {}),
+        ...(notes.length || row.notes ? { notes } : {}),
+        // The Description stays for the next posting when nothing is said
+        // about it here.
+        ...(body.description === undefined ? {}
+          : { description: sp.clip(body.description, 500) }),
+        editedBy: who.email, editedAt: at });
+      res.status(200).json({ ok: true, errors, notes });
     } catch (e) {
       next(e);
     }
@@ -3729,250 +3899,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
           "Only Accounts can post to an agent's account." });
         return;
       }
+      // What posts, and what every row says when it cannot, is in
+      // posting-post.js: the CEO's import raises its invoices with it too.
       // eslint-disable-next-line global-require
-      const sp = require("../functions/service-posting.js");
-      // eslint-disable-next-line global-require
-      const { nextDocNumber, nextInvoiceNumber } = require("../functions/doc-number.js");
-      const body = req.body || {};
-      const ids = Array.isArray(body.ids)
-        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
-      if (!ids.length) {
-        res.status(400).json({ error: "Tick at least one row." });
+      const { status, ...out } = await require("./posting-post.js")
+        .postFromWindow(db, who, req.body || {}, {
+          accounts: async () => [...await postingAgents(),
+            ...await postingCustomers()],
+          vendors: postingVendors });
+      if (out.error) {
+        res.status(status).json(out);
         return;
       }
-      if (ids.length > sp.MAX_POST) {
-        res.status(400).json({ error:
-          `At most ${sp.MAX_POST} rows in one posting. Post them in parts.` });
-        return;
-      }
-      // What the posting screen entered: one agent for the ticked rows,
-      // a rate per row and, where there is one, a vendor and cost per
-      // row. They are saved on the row in the same transaction that
-      // posts it, so a row never carries a rate it was not posted at.
-      // A posting is raised for a travel agent (B2B) or for a direct
-      // customer (B2C / cash sale); both are accounts of the same book.
-      const allAgents = [...await postingAgents(),
-        ...await postingCustomers()];
-      const agents = new Map(allAgents.map((a) => [a.id, a]));
-      const pickAgent = body.agentId ? agents.get(sp.clip(body.agentId, 80)) : null;
-      if (body.agentId && !pickAgent) {
-        res.status(400).json({ error: "Choose a travel agent or customer from the list." });
-        return;
-      }
-      // Optional going and coming-back dates for the ticked visas
-      // (functions/visa-travel.js). Posting never waits on them.
-      // eslint-disable-next-line global-require
-      const vt = require("../functions/visa-travel.js");
-      const travelIn = body.travel && typeof body.travel === "object" &&
-        (body.travel.departure || body.travel.return) ? body.travel : null;
-      if (travelIn) {
-        const c = vt.checkDates(travelIn);
-        if (!c.ok) {
-          res.status(400).json({ error: c.error });
-          return;
-        }
-      }
-      // Optional description for the whole posting (owner, 21 Dec):
-      // extra information about the invoice, shown on the invoice,
-      // its lines and the statement. Empty changes nothing.
-      const description = sp.clip(body.description, 500);
-      const vendors = new Map((await postingVendors()).map((v) => [v.id, v]));
-      const rates = body.rates && typeof body.rates === "object" ? body.rates : {};
-      const costs = body.costs && typeof body.costs === "object" ? body.costs : {};
-      // Prices typed in another currency with the ROE used, kept on the
-      // invoice line and the vendor bill.
-      const fxIn = body.fx && typeof body.fx === "object" ? body.fx : {};
-      const fxRates = fxIn.rates && typeof fxIn.rates === "object" ? fxIn.rates : {};
-      const fxCosts = fxIn.costs && typeof fxIn.costs === "object" ? fxIn.costs : {};
-      const overridesOf = (id) => {
-        // Kept only while it still comes to the rupees being posted.
-        const fxOf = (raw, pkr) => {
-          const f = sp.cleanFx(raw);
-          return f && Math.abs(f.amount * f.rate - (Number(pkr) || 0)) < 1
-            ? f : null;
-        };
-        const o = { agent: pickAgent || undefined };
-        if (rates[id] !== undefined) {
-          const n = sp.money(rates[id]);
-          o.ratePkr = n == null ? 0 : n;
-          o.saleFx = fxOf(fxRates[id], n);
-        }
-        if (costs[id] !== undefined) {
-          const c = costs[id] || {};
-          const v = vendors.get(sp.clip(c.vendorId, 80));
-          const n = sp.money(c.costPkr);
-          o.cost = v || n ? { vendorId: v ? v.id : "",
-            vendorName: v ? v.name : "", costPkr: n == null ? 0 : n,
-            billRef: sp.clip(c.billRef, 60),
-            fx: fxOf(fxCosts[id], n) } : null;
-        }
-        return o;
-      };
-      const col = db.collection("postingRows");
-      const snaps = await Promise.all(ids.map((id) => col.doc(id).get()));
-      let already = 0;
-      const blocked = [];
-      const failed = [];
-      const groups = new Map();
-      for (const s of snaps) {
-        const stored = s.exists ? s.data() || {} : null;
-        if (!stored || !who.services.includes(stored.service)) continue;
-        if (stored.posting && stored.posting.invoice) {
-          already++;
-          continue;
-        }
-        const row = sp.withOverrides(stored, overridesOf(s.id));
-        const block = sp.postBlock(row);
-        if (block) {
-          // Named, never skipped in silence; the rest still post.
-          blocked.push({ id: s.id, line: row.line,
-            name: String((row.fields || {}).name || ""), reason: block });
-          continue;
-        }
-        const k = `${row.service}|${row.agentId}`;
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(s.id);
-      }
-      const postings = [];
-      for (const [k, groupIds] of groups) {
-        const [service, agentId] = k.split("|");
-        const agent = agents.get(agentId);
-        if (!agent) {
-          for (const id of groupIds) {
-            blocked.push({ id, line: 0, name: "", reason:
-              "The allocated agent no longer exists. Choose the agent again." });
-          }
-          continue;
-        }
-        const s = sp.serviceOf(service);
-        const at = new Date().toISOString();
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const [number, ref] = await Promise.all([
-            nextInvoiceNumber(db),
-            nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
-          // eslint-disable-next-line no-await-in-loop
-          const result = await db.runTransaction(async (tx) => {
-            const fresh = [];
-            for (const id of groupIds) {
-              // eslint-disable-next-line no-await-in-loop
-              const snap = await tx.get(col.doc(id));
-              const stored = snap.exists ? snap.data() || {} : null;
-              if (!stored || (stored.posting && stored.posting.invoice)) continue;
-              const row = sp.withOverrides(stored, overridesOf(id));
-              if (row.agentId === agentId && !sp.postBlock(row)) {
-                fresh.push({ id, row });
-              }
-            }
-            if (!fresh.length) return null;
-            // The number must be free: no invoice and no sale entry
-            // may carry it. Nothing is ever written over.
-            const invRef = db.collection("invoices").doc(number);
-            const saleRef = db.collection("finTxns").doc(`sale_${number}`);
-            const [i1, s1, i2, s2] = [await tx.get(invRef),
-              await tx.get(saleRef),
-              await tx.get(db.collection("invoices")
-                .where("number", "==", number).limit(1)),
-              await tx.get(db.collection("finTxns")
-                .where("refNo", "==", number).limit(1))];
-            if (i1.exists || s1.exists || !i2.empty || !s2.empty) {
-              throw new Error(`invoice number ${number} is already used `
-                + "by another invoice. Nothing was posted. Press Post "
-                + "again to take the next number.");
-            }
-            const items = fresh.map(({ id, row }) =>
-              sp.invoiceItem(service, row, id, description));
-            const total = items.reduce((a, i) => a + i.unitPkr, 0);
-            tx.create(invRef, {
-              number, kind: "invoice", partyType: agent.b2c ? "b2c" : "b2b",
-              customerName: agent.name, agencyName: agent.company,
-              agentId: agent.b2c ? "" : agentId,
-              phone: agent.phone, email: agent.email, dept: s.dept,
-              serviceCategory: s.category, items, discountPkr: 0,
-              discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
-              status: "unpaid",
-              notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: ${fresh.length} ${s.noun}${fresh.length === 1 ? "" : "s"}.${description ? ` ${description}` : ""}`,
-              // Counts for the sales agent the CEO linked to this agent.
-              terms: "", createdBy: String((agent || {}).salesAgent || "")
-                || who.email, createdAt: at, paidAt: null,
-              paymentMethod: null, relatedNumber: null, postingRef: ref,
-              // Whoever posted it sees it in their own invoice list.
-              postedBy: who.email });
-            // Keyed on the invoice's id (a posting's invoice id is its
-            // number), create-only.
-            tx.create(saleRef, {
-              voucher: "sale", date: at, debitAccountId: "ar",
-              creditAccountId: `sales_${s.dept}`, amountPkr: total,
-              partyId: agentId, dept: s.dept, invoiceId: number,
-              description: `Invoice ${number} — ${agent.name} (${ref})${description ? ` — ${description}` : ""}`,
-              refNo: number, createdBy: who.email, createdAt: at,
-              voided: false, approved: true, reconciled: false,
-              attachmentData: "", attachmentName: "" });
-            let costPkr = 0;
-            let costRows = 0;
-            for (const [n, { id, row }] of fresh.entries()) {
-              const c = row.cost && row.cost.vendorId ? row.cost : null;
-              const bill = c ? `${number}-COST-${n + 1}` : "";
-              if (c) {
-                // The vendor's bill for this line: cost of sales up,
-                // payable to the vendor up. Named as the console names
-                // a cost line, so profit and "no vendor cost" read it.
-                tx.create(db.collection("finTxns").doc(bill), {
-                  voucher: "bill", date: at,
-                  debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
-                  amountPkr: c.costPkr, partyId: c.vendorId, dept: s.dept,
-                  invoiceId: number,
-                  // Per-pax working on the bill, as everywhere: one
-                  // posting row is one traveller.
-                  description: `Cost of invoice ${number} — Line ${n + 1}: ${items[n].title} — ${c.vendorName} — ${c.fx ? `${c.fx.currency} ${c.fx.amount} per person × 1 person = ${c.fx.currency} ${c.fx.amount} at ${c.fx.rate} = PKR ${c.costPkr}` : `PKR ${c.costPkr} per person × 1 person = PKR ${c.costPkr}`}${c.billRef ? ` — Bill ${c.billRef}` : ""}`,
-                  refNo: bill, currency: c.fx ? c.fx.currency : "PKR",
-                  fxRate: c.fx ? c.fx.rate : 1,
-                  amountFx: c.fx ? c.fx.amount : 0,
-                  createdBy: who.email, createdAt: at, voided: false,
-                  approved: true, reconciled: false, attachmentData: "",
-                  attachmentName: "" });
-                costPkr += c.costPkr;
-                costRows++;
-              }
-              tx.update(col.doc(id), {
-                agentId: row.agentId, agentName: row.agentName,
-                ...(row.allocatedAt ? {} : { allocatedBy: who.email,
-                  allocatedAt: at }),
-                fields: row.fields,
-                cost: c ? { ...c, bill } : null, postError: null,
-                ...(travelIn && service === "visa" ? (() => {
-                  const t = vt.applyTravelOp(row.travel,
-                    { op: "dates", ...travelIn }, who,
-                    { at, today: vt.companyToday() });
-                  return t.ok && t.next ? { travel: t.next } : {};
-                })() : {}),
-                posting: { ref, invoice: number, txn: `sale_${number}`,
-                  ...(description ? { description } : {}),
-                  amountPkr: Math.round((Number(row.fields.salePkr) || 0) * 100) / 100,
-                  by: who.email, byName: who.name, at } });
-            }
-            tx.set(db.collection("activity").doc(), { user: who.email,
-              action: `${s.label} rows posted to agent account`,
-              detail: `${fresh.length} to ${agent.name}, PKR ${total}, invoice ${number} (${ref})${costRows ? `; ${costRows} vendor cost(s), PKR ${costPkr}` : ""}`,
-              at, module: "posting" });
-            return { ref, invoice: number, agent: agent.name, service,
-              rows: fresh.length, totalPkr: total, costPkr, costRows };
-          });
-          if (result) postings.push(result);
-          else already += groupIds.length;
-        } catch (e) {
-          // Nothing of this group was written (one transaction). The
-          // rows stay unposted and say why.
-          const reason = `Posting failed: ${String((e && e.message) || e).slice(0, 160)}`;
-          for (const id of groupIds) {
-            failed.push({ id, reason });
-            // eslint-disable-next-line no-await-in-loop
-            await col.doc(id).update({ postError: { reason, at,
-              by: who.email } }).catch(() => {});
-          }
-        }
-      }
-      res.status(200).json({ ok: true, postings, already, blocked, failed });
+      res.status(200).json({ ok: true, ...out });
     } catch (e) {
       next(e);
     }
@@ -4044,7 +3983,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Reverses one posting: the invoice is cancelled, its sale voucher is
    * voided, and its rows go back to Allocated, each keeping the
    * reversal (who, when, why) in its history. Refused once money has
-   * been received or is waiting to be verified on the invoice.
+   * been received or is waiting to be verified on the invoice, and
+   * while a vendor bill posted with it is paid or in a closed month.
    */
   /** Imported travellers no invoice holds yet, for the invoice editor. */
   app.get("/admin/posting/eligible", async (req, res, next) => {
@@ -4106,20 +4046,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /**
-   * The vendor bills of posting [rows] that "Costs and vendors" has
-   * already taken out of the books: a "-REV" entry stands beside them.
-   * Voiding such a bill too would take it off the vendor's account twice.
-   * Read before the first write of [tx].
-   */
-  const billsTakenBack = async (tx, rows) => {
-    const bills = rows.map((r) => (r.cost || {}).bill).filter(Boolean);
-    const revs = await Promise.all(bills.map((b) => tx.get(
-      db.collection("finTxns").doc(`${b}-REV`.replace(/\//g, "_")))));
-    return new Set(bills.filter((_, i) =>
-      revs[i].exists && (revs[i].data() || {}).voided !== true));
-  };
-
   app.post("/admin/posting/reverse", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -4161,6 +4087,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const at = new Date().toISOString();
+      // eslint-disable-next-line global-require
+      const books = await require("../functions/safeguards.js").readBooks(db);
       const result = await db.runTransaction(async (tx) => {
         const inv = (await tx.get(invRef)).data() || {};
         if ((Number(inv.paidPkr) || 0) > 0) return { paid: true };
@@ -4180,48 +4108,73 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const txnSnap = await tx.get(txnRef);
         const hasTxn = txnSnap.exists
           && String((txnSnap.data() || {}).invoiceId || number) === number;
+        // The vendor bill posted with each row. One that is paid, or
+        // dated in a closed month, is Accounts' to decide about: then
+        // nothing is reversed.
+        const bills = [];
+        for (const { row } of fresh) {
+          // eslint-disable-next-line no-await-in-loop
+          bills.push(await sp.vendorBillOf(db, (r) => tx.get(r),
+            (row.cost || {}).bill, books));
+        }
+        const held = bills.filter((b) => b.hold);
+        if (held.length) return { held };
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
-        const gone = await billsTakenBack(tx, fresh.map((f) => f.row));
         tx.update(invRef, { status: "cancelled", cancelReason: reason,
           cancelledBy: who.email, cancelledAt: at });
+        const voidReason = `Posting reversed: ${reason}`;
         if (hasTxn) {
-          tx.update(txnRef, { voided: true,
-            voidReason: `Posting reversed: ${reason}`,
+          tx.update(txnRef, { voided: true, voidReason,
             voidedBy: who.email, voidedAt: at });
         }
-        for (const { row } of fresh) {
-          // The vendor bill posted with the row goes with it.
-          if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
-            tx.update(db.collection("finTxns").doc(row.cost.bill), {
-              voided: true, voidReason: `Posting reversed: ${reason}`,
-              voidedBy: who.email, voidedAt: at });
+        // The vendor bill posted with a row goes with it, while it still
+        // stands. One taken out in Costs and vendors is left alone; one
+        // voided by hand gets the reason it was left without, so that it
+        // is not un-voided for a posting that is gone.
+        for (const b of bills) {
+          if (b.standing) {
+            tx.update(db.collection("finTxns").doc(b.id), { voided: true,
+              voidReason, voidedBy: who.email, voidedAt: at });
+          } else if (b.unsaid) {
+            tx.update(db.collection("finTxns").doc(b.id), { voidReason });
           }
         }
         for (const { id, row } of fresh) {
           tx.update(db.collection("postingRows").doc(id), { posting: null,
+            ...sp.keptOnReturn(row, sp.lineForRow(id, row, inv)),
             ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
             reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
-              { ref: row.posting.ref, invoice: number,
+              { ref: row.posting.ref || "", invoice: number,
                 amountPkr: row.posting.amountPkr || 0,
                 postedBy: row.posting.by || "", postedAt: row.posting.at || "",
                 by: who.email, byName: who.name, at, reason }] });
         }
         tx.set(db.collection("postingReversals").doc(), {
-          service: first.service, ref: first.posting.ref, invoice: number,
+          service: first.service, ref: first.posting.ref || "", invoice: number,
           agentId: first.agentId || "", agentName: first.agentName || "",
           rows: fresh.length, totalPkr: total, reason,
           by: who.email, byName: who.name, at });
         tx.set(db.collection("activity").doc(), { user: who.email,
           action: "Posting reversed",
-          detail: `${number} (${first.posting.ref}): ${fresh.length} rows, PKR ${total}, ${first.agentName}. Reason: ${reason}`,
+          detail: `${number} (${first.posting.ref || "no reference"}): ${fresh.length} rows, PKR ${total}, ${first.agentName || "no account"}. Reason: ${reason}`,
           at, module: "posting" });
         return { rows: fresh.length, totalPkr: total, ref: first.posting.ref };
       });
       if (result.paid) {
         res.status(400).json({ error:
           "Money has been received on this invoice. Refund or reverse the receipt first." });
+        return;
+      }
+      if (result.held) {
+        const more = result.held.length - 1;
+        res.status(400).json({ error: `${result.held[0].hold.words}. ` +
+          (more ? `${more} more vendor bill${more === 1 ? "" : "s"} of this ` +
+            `posting ${more === 1 ? "is" : "are"} paid or in a closed ` +
+            "month. " : "") +
+          "Nothing was reversed: Accounts decides what happens to " +
+          `${more ? "those vendor bills" : "that vendor bill"} first.` });
         return;
       }
       res.status(200).json({ ok: true, invoice: number, ...result });
@@ -4243,12 +4196,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
    *    and its sale voucher change party, same number;
    *  - another account, other rows on the invoice: the line leaves
    *    the old invoice (its total and sale voucher drop) and a new
-   *    invoice on the new account carries it;
-   *  - the vendor bill follows the line, or is voided and re-raised
-   *    when the vendor or cost itself changed.
+   *    invoice on the new account carries it, with its vendor bill. Not
+   *    while another bill stands on that line or a later one: a bill
+   *    finds its line by the line's number;
+   *  - the vendor bill is left alone, unless its line left or the vendor
+   *    or the cost itself changed: then it is voided, and a new one is
+   *    raised under the next cost number of the invoice, in the currency
+   *    it was entered in. One that is paid, or dated in a closed month,
+   *    is never voided here, and a line never gets a second cost. What
+   *    Costs and vendors has taken back, or asked to, is changed there.
+   * What nobody changed stays as it is now: the Description written at
+   * posting, the currency of the cost, a travel date. A stay's price and
+   * cost may be charged per room, night or person (`pricing`,
+   * `cost.pricing`): the server works them out with the rooms, nights and
+   * guests as they are after this save. A rate of exchange that is not the
+   * day's needs a reason (`roeReason`) and leaves its record.
    * Moving accounts is refused once money has been received on the
-   * invoice: that money came from the old account. Every correction
-   * is kept on the row (edits: who, when, what changed, from/to).
+   * invoice: that money came from the old account. A sale entry that
+   * was voided is not brought back from here. Every correction is kept
+   * on the row (edits: who, when, what changed, from/to).
    */
   app.post("/admin/posting/edit-posted", async (req, res, next) => {
     try {
@@ -4264,314 +4230,510 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
       const { nextInvoiceNumber } = require("../functions/doc-number.js");
+      // eslint-disable-next-line global-require
+      const vt = require("../functions/visa-travel.js");
+      // eslint-disable-next-line global-require
+      const { totals } = require("../functions/invoice-ledger.js");
+      // eslint-disable-next-line global-require
+      const hp = require("../functions/hotel-pricing.js");
+      // eslint-disable-next-line global-require
+      const pp = require("../functions/posting-price.js");
       const body = req.body || {};
       const id = sp.clip(body.id, 40);
       const reason = sp.clip(body.reason, 300);
-      const rowRef = db.collection("postingRows").doc(id || "-");
-      const snap = await rowRef.get();
-      const row = snap.exists ? snap.data() || {} : null;
-      if (!row || !who.services.includes(row.service)) {
-        res.status(404).json({ error: "That entry no longer exists." });
-        return;
-      }
-      if (!row.posting || !row.posting.invoice) {
-        res.status(400).json({ error:
-          "This entry is not posted yet. Correct it with the pencil." });
-        return;
-      }
-      if (row.posting.via === "invoice") {
-        res.status(400).json({ error:
-          "This traveller was added on the invoice itself. Edit that " +
-          "invoice in Invoices & Receipts." });
-        return;
-      }
-      const service = row.service;
-      const s = sp.serviceOf(service);
-      const agents = new Map([...await postingAgents(),
-        ...await postingCustomers()].map((a) => [a.id, a]));
-      const agent = agents.get(sp.clip(body.agentId, 80) || row.agentId);
-      if (!agent) {
-        res.status(400).json({ error:
-          "Choose the agent or customer account from the list." });
-        return;
-      }
-      const { fields, errors } = sp.cleanRow(service,
-        { ...(row.fields || {}), ...(body.fields || {}) });
-      if (errors.length) {
-        res.status(400).json({ error: errors.join(" ") });
-        return;
-      }
-      if (!(Number(fields.salePkr) > 0)) {
-        res.status(400).json({ error: "Write the selling rate." });
-        return;
-      }
-      const key = sp.serviceOf(service).key(fields);
-      if (key && key !== row.key) {
-        const twin = await db.collection("postingRows")
-          .doc(sp.rowId(service, key)).get();
-        if (twin.exists && twin.id !== snap.id) {
-          res.status(400).json({ error:
-            "Another imported entry already has these details." });
-          return;
-        }
-      }
-      // Vendor cost: absent = keep, null = take it off, else replace.
-      let cost = row.cost && row.cost.vendorId ? row.cost : null;
-      if (body.cost === null) cost = null;
-      else if (body.cost !== undefined) {
-        const c = body.cost || {};
-        const vendors = new Map((await postingVendors())
-          .map((v) => [v.id, v]));
-        const v = vendors.get(sp.clip(c.vendorId, 80));
-        const n = sp.money(c.costPkr);
-        if ((n > 0) !== !!v) {
-          res.status(400).json({ error: v
-            ? "Write the vendor cost, or take the vendor off."
-            : "Choose the vendor for this cost, or clear the cost." });
-          return;
-        }
-        cost = v ? { vendorId: v.id, vendorName: v.name,
-          costPkr: n == null ? 0 : n,
-          billRef: sp.clip(c.billRef, 60), fx: null } : null;
-      }
-      const oldInvoice = row.posting.invoice;
-      const invRef = db.collection("invoices").doc(oldInvoice);
-      const invSnap = await invRef.get();
-      if (!invSnap.exists) {
-        res.status(404).json({ error:
-          `Invoice ${oldInvoice} was not found. Nothing was changed.` });
-        return;
-      }
-      const move = agent.id !== row.agentId;
-      const alone = (Array.isArray((invSnap.data() || {}).items)
-        ? invSnap.data().items.length : 0) <= 1;
-      // A new invoice number only when the line must leave its invoice.
-      const newNumber = move && !alone ? await nextInvoiceNumber(db) : "";
       const at = new Date().toISOString();
-      const fail = (message) => {
-        const e = new Error(message);
-        e.plain = true;
-        return e;
-      };
-      const result = await db.runTransaction(async (tx) => {
-        const freshSnap = await tx.get(rowRef);
-        const fresh = freshSnap.exists ? freshSnap.data() || {} : null;
-        if (!fresh || !fresh.posting ||
-            fresh.posting.invoice !== oldInvoice) {
-          throw fail("This entry changed while you were editing it. " +
-            "Close and open it again.");
+      const rows = db.collection("postingRows");
+      const invoices = db.collection("invoices");
+      const fin = db.collection("finTxns");
+      const accounts = new Map([...await postingAgents(),
+        ...await postingCustomers()].map((a) => [a.id, a]));
+      const vendors = new Map((body.cost ? await postingVendors() : [])
+        .map((v) => [v.id, v]));
+      const prices = await pp.contextOf(db, body, vendors);
+      // eslint-disable-next-line global-require
+      const books = await require("../functions/safeguards.js").readBooks(db);
+      const no = (error, status = 400) => ({ error, status });
+      // One transaction: everything is read and checked first, and a
+      // refusal is answered before anything is written. [newNumber] is
+      // for a line that leaves its invoice; without one it answers
+      // `needsNumber` and has written nothing.
+      const save = (newNumber) => db.runTransaction(async (tx) => {
+        const read = async (ref) => {
+          const snap = await tx.get(ref);
+          return snap.exists ? snap.data() || {} : null;
+        };
+
+        // 1. The entry, and what the window asks for.
+        const row = await read(rows.doc(id || "-"));
+        if (!row || !who.services.includes(row.service)) {
+          return no("That entry no longer exists.", 404);
         }
-        const inv = (await tx.get(invRef)).data() || {};
+        const posted = row.posting || {};
+        const { invoice } = posted;
+        if (!invoice) {
+          return no("This entry is not posted yet. Correct it with the " +
+            "pencil.");
+        }
+        if (posted.via === "invoice") {
+          return no("This traveller was added on the invoice itself. Edit " +
+            "that invoice in Invoices & Receipts.");
+        }
+        const agent = accounts.get(sp.clip(body.agentId, 80) || row.agentId);
+        if (!agent) {
+          return no("Choose the agent or customer account from the list.");
+        }
+        const s = sp.serviceOf(row.service);
+        // Rupees sent beside the price of a stay are not read: the server
+        // works them out.
+        const typed = { ...(body.fields || {}),
+          ...(body.pricing ? { salePkr: "" } : {}) };
+        const dates = row.service === "visa" ? vt.saveDates(row,
+          { departure: sp.typedDate(typed.travelDate),
+            return: sp.typedDate(typed.returnDate) },
+          vt.seenOf(body, sp.typedDate), who,
+          { at, today: vt.companyToday() }) : null;
+        const cleaned = sp.cleanRow(row.service,
+          sp.typedOver(row, typed, dates ? dates.fields : {}));
+        if (cleaned.errors.length) return no(cleaned.errors.join(" "));
+        // A sheet's count that cannot be read is filled in later. This one
+        // stands on an invoice: it is not taken off it by a slip.
+        if (cleaned.notes.length) {
+          return no(cleaned.notes.map((n) => n.replace(
+            "not read; fill in later", "is not a whole number")).join(" "));
+        }
+        if (dates && dates.error) return no(dates.error);
+        const price = pp.savedPrice(row, cleaned.fields, body, prices);
+        if (price.error) return no(price.error);
+        const { fields } = price;
+        const [waits] = hp.waitingFor(price.pricing, fields);
+        if (waits) return no(`${waits}. Nothing was saved.`);
+        if (!(Number(fields.salePkr) > 0)) return no("Write the selling rate.");
+        // Another way to charge the same rupees is a change too. The price
+        // sent back as the entry has it is none.
+        const repriced = price.pricing
+          ? !hp.samePrice(sp.sellingPricing(row), price.pricing)
+          : !!hp.pricingFor(row);
+        const pricing = repriced || hp.pricingFor(row) ? price.pricing : null;
+        const key = s.key(fields);
+        if (key && key !== row.key) {
+          const twin = sp.rowId(row.service, key);
+          if (twin !== id && await read(rows.doc(twin))) {
+            return no("Another imported entry already has these details.");
+          }
+        }
+        // Vendor cost: absent keeps it, null takes it off; one sent back as
+        // it was keeps the currency it was entered in, and its bill.
+        const oldCost = row.cost && row.cost.vendorId ? row.cost : null;
+        const sent = pp.editedCost(row, fields, body.cost, body.costFx, prices);
+        if (sent.error) return no(sent.error);
+        let { cost } = sent;
+        const costChanged = sent.changed;
+
+        // 2. The invoice it stands on, and the invoice's own sale entry.
+        const inv = await read(invoices.doc(invoice));
+        if (!inv) {
+          return no(`Invoice ${invoice} was not found. Nothing was changed.`,
+            404);
+        }
         if (inv.status === "cancelled") {
-          throw fail(`Invoice ${oldInvoice} is cancelled. Reverse the ` +
-            "posting and post the entry again.");
+          return no(`Invoice ${invoice} is cancelled. Reverse the posting ` +
+            "and post the entry again.");
         }
-        const items = Array.isArray(inv.items) ? [...inv.items] : [];
-        const oldTitle = sp.invoiceItem(service, fresh).title;
-        const idx = sp.lineIndexForRow(items, id, oldTitle,
-          fresh.posting.amountPkr);
+        const found = await read(fin.doc(`sale_${invoice}`));
+        const sale = found && String(found.invoiceId || invoice) === invoice
+          ? found : null;
+        if (sale && sale.voided === true) {
+          return no(`The sale entry for ${invoice} was voided, so this ` +
+            "entry cannot be changed here. Un-void it in Vouchers first, " +
+            "or use Reverse posting. Nothing was saved.");
+        }
+        const items = Array.isArray(inv.items) ? inv.items : [];
+        let idx = items.findIndex((i) => sp.stampedFor(i, id));
+        let shared = false;
+        let why = "";
         if (idx < 0) {
-          throw fail(`This entry's line was not found on invoice ` +
-            `${oldInvoice}. Nothing was changed.`);
+          // The console's invoice editor drops the stamp. The line is
+          // found then as the invoice sync finds it, with every row of
+          // the invoice.
+          const all = await tx.get(
+            rows.where("posting.invoice", "==", invoice));
+          ({ index: idx, shared, reason: why } = sp.lineAmong(
+            all.docs.map((d) => ({ id: d.id, row: d.data() || {} })),
+            inv, id));
+        }
+        if (idx < 0 && why === "taken-off") {
+          return no(`This entry is not on invoice ${invoice} any more. Put ` +
+            "it back to Unposted in Review and post it again. Nothing was " +
+            "changed.");
+        }
+        if (idx < 0) {
+          // Once confirmed as posted it is not in Review any more.
+          return no(`This entry's line was not found on invoice ${invoice}. ` +
+            (why === "confirmed"
+              ? "Write the traveller's name on his line in Invoices & " +
+                "Receipts first. "
+              : "If it has another name there, open Review in the Posting " +
+                "Center and say which line is his. ") +
+            "Nothing was changed.");
+        }
+        // The correction writes the line anew for this one entry, so the
+        // line must charge for this entry alone, and what it charges now
+        // is never changed without a word.
+        // A stay posted by the night has a line of many units to itself.
+        const [many, charged] = [sp.qtyOf(items[idx]), sp.lineTotal(items[idx])];
+        const amountWas = Number(posted.amountPkr) || 0;
+        const other = Math.abs(charged - amountWas) >= 0.005;
+        if (shared || (other && many !== 1 && posted.qty == null)) {
+          return no(`This entry's line on ${invoice} ("${items[idx].title}", ` +
+            `${many !== 1 ? `${many} at ${sp.pkr(items[idx].unitPkr)}`
+              : sp.pkr(charged)}) charges for more than this entry. Change ` +
+            "it on the invoice. Nothing was saved.");
+        }
+        if (other && Number(fields.salePkr) ===
+            Number((row.fields || {}).salePkr)) {
+          return no(`This entry's line on ${invoice} charges ` +
+            `${sp.pkr(charged)}, but the entry has ${sp.pkr(amountWas)}. ` +
+            "Write the right rate here, or save the invoice once more so " +
+            "that the entry follows it. Nothing was saved.");
         }
         const paid = Number(inv.paidPkr) || 0;
+        const move = agent.id !== (row.agentId || "");
         if (move && paid > 0) {
-          throw fail(`Money has been received on invoice ${oldInvoice} ` +
-            "from the present account. Refund or reverse that receipt " +
-            "before moving this entry to another account.");
+          return no(`Money has been received on invoice ${invoice} from the ` +
+            "present account. Refund or reverse that receipt before moving " +
+            "this entry to another account.");
         }
-        if (move && items.length > 1 && !newNumber) {
-          throw fail("This entry changed while you were editing it. " +
-            "Close and open it again.");
+        // On another account now, and others stay on this invoice.
+        const leaves = move && items.length > 1;
+
+        // 3. The vendor bills. The entry's own is voided and raised anew
+        //    when the cost changed, and when its line leaves the invoice.
+        const billWas = (oldCost || {}).bill || "";
+        const bill = await sp.vendorBillOf(db, (r) => tx.get(r),
+          costChanged || leaves ? billWas : "", books);
+        // Costs and vendors has taken this bill back, or has asked to: the
+        // cost is changed there, or the vendor would be owed twice.
+        if (costChanged && bill.ref && !bill.standing) {
+          return no("The cost of this entry was changed or removed in Costs " +
+            "and vendors. Change it there. Nothing was changed.");
         }
-        const rateChanged = Number((fresh.fields || {}).salePkr) !==
-          Number(fields.salePkr);
-        const edited = { ...fresh, fields,
-          saleFx: rateChanged ? null : fresh.saleFx };
-        const line = sp.invoiceItem(service, edited, id);
-        const saleRef = db.collection("finTxns").doc(`sale_${oldInvoice}`);
-        const saleSnap = await tx.get(saleRef);
-        const sale = saleSnap.exists ? saleSnap.data() || {} : null;
-        const saleMine = sale &&
-          String(sale.invoiceId || oldInvoice) === oldInvoice;
-        const oldCost = fresh.cost && fresh.cost.vendorId
-          ? fresh.cost : null;
-        const oldBill = oldCost && oldCost.bill ? oldCost.bill : "";
-        const costChanged = (oldCost ? oldCost.vendorId : "") !==
-            (cost ? cost.vendorId : "") ||
-          (oldCost ? Number(oldCost.costPkr) || 0 : 0) !==
-            (cost ? Number(cost.costPkr) || 0 : 0);
-        if (costChanged && (await billsTakenBack(tx, [fresh])).has(oldBill)) {
-          throw fail("The cost of this entry was changed or removed in " +
-            "Costs and vendors. Change it there. Nothing was changed.");
+        if (bill.hold) {
+          return no(leaves
+            ? `${bill.hold.words}, so this entry cannot move to another ` +
+              `invoice from here: the bill would stay on ${invoice}. ` +
+              "Nothing was saved."
+            : `${bill.hold.words}, so its cost cannot be changed here. ` +
+              "Nothing was saved. To save your other changes, leave the " +
+              "vendor and the cost as they are.");
         }
-        let invoice = oldInvoice;
-        let oldTotal = sp.invoiceTotal(inv);
-        let newTotal = oldTotal;
-        if (!move || items.length <= 1) {
-          items[idx] = line;
-          newTotal = sp.invoiceTotal({ ...inv, items });
-          tx.update(invRef, { items,
-            status: sp.statusForInvoice(newTotal, paid),
-            ...(move ? { partyType: agent.b2c ? "b2c" : "b2b",
-              customerName: agent.name, agencyName: agent.company,
-              agentId: agent.b2c ? "" : agent.id,
-              phone: agent.phone, email: agent.email } : {}) });
-          if (saleMine) {
-            tx.update(saleRef, { amountPkr: newTotal, voided: false,
-              ...(move ? { partyId: agent.id,
-                description: `Invoice ${oldInvoice} — ${agent.name} ` +
-                  `(${fresh.posting.ref || ""})` } : {}) });
+        if (leaves && !costChanged && bill.standing) {
+          // It goes along as it stands in the books: its amount may have
+          // been corrected on the voucher. While that agrees with the entry,
+          // the entry knows best how it was priced.
+          const booked = sp.cleanFx({ currency: bill.entry.currency,
+            amount: bill.entry.amountFx, rate: bill.entry.fxRate });
+          const { fx: own } = oldCost;
+          if (bill.amountPkr !== Number(oldCost.costPkr) ||
+              (booked || {}).currency !== (own || {}).currency ||
+              (booked || {}).amount !== (own || {}).amount) {
+            cost = { ...oldCost, costPkr: bill.amountPkr, fx: booked,
+              ...(oldCost.pricing ? { pricing: null } : {}) };
           }
-        } else {
-          items.splice(idx, 1);
-          oldTotal = sp.invoiceTotal({ ...inv, items });
-          tx.update(invRef, { items,
-            status: sp.statusForInvoice(oldTotal, paid) });
-          if (saleMine) {
-            tx.update(saleRef, { amountPkr: oldTotal });
+        }
+        // A bill Accounts took out does not come back with the line. A
+        // cost that never had one gets it with this save.
+        let raise = !!cost && (costChanged || !billWas || bill.standing);
+        const costsOn = async (number) => (await tx.get(fin
+          .where("refNo", ">=", `${number}-COST-`)
+          .where("refNo", "<", `${number}-COST-\uf8ff`))).docs
+          .map((d) => ({ id: d.id, ...(d.data() || {}) }));
+        let costs = leaves || raise ? await costsOn(invoice) : [];
+        if (leaves) {
+          const stay = sp.laterLineBills(costs, invoice, idx + 1, bill.id)
+            .map((b) => String(b.refNo));
+          if (stay.length) {
+            const many = stay.length > 1;
+            const names = stay.slice(0, 3);
+            const end = stay.length > 3 ? `${stay.length - 3} more`
+              : names.pop();
+            return no(`Line ${idx + 1} of ${invoice} cannot move on its own: ` +
+              `the vendor bill${many ? "s" : ""} ` +
+              `${names.length ? `${names.join(", ")} and ` : ""}${end} ` +
+              (many
+                ? "are tagged to that line or the lines after it, and they " +
+                  "would end up on the wrong lines. "
+                : "is tagged to that line or a line after it, and it would " +
+                  "end up on the wrong line. ") +
+              `Nothing was saved. Reverse posting ${invoice} and post its ` +
+              "entries again to the right accounts.");
           }
-          invoice = newNumber;
-          newTotal = line.unitPkr;
-          const newInvRef = db.collection("invoices").doc(newNumber);
-          const newSaleRef = db.collection("finTxns")
-            .doc(`sale_${newNumber}`);
-          const [ni, ns] = [await tx.get(newInvRef),
-            await tx.get(newSaleRef)];
-          if (ni.exists || ns.exists) {
-            throw fail(`Invoice number ${newNumber} is already used. ` +
-              "Nothing was changed. Save again to take the next number.");
+          if (!newNumber) return { needsNumber: true };
+          if (await read(invoices.doc(newNumber)) ||
+              await read(fin.doc(`sale_${newNumber}`))) {
+            return no(`Invoice number ${newNumber} is already used. Nothing ` +
+              "was changed. Save again to take the next number.");
           }
-          tx.create(newInvRef, {
-            number: newNumber, kind: "invoice",
-            partyType: agent.b2c ? "b2c" : "b2b",
-            customerName: agent.name, agencyName: agent.company,
-            agentId: agent.b2c ? "" : agent.id,
-            phone: agent.phone, email: agent.email, dept: s.dept,
+          if (raise) costs = await costsOn(newNumber);
+        }
+        // The invoice and the line it stands on after this save.
+        const target = leaves ? newNumber : invoice;
+        const lineNo = leaves ? 1 : idx + 1;
+        const twice = raise && sp.standingCostOnLine(costs, target, lineNo,
+          `cos_${s.dept}`, bill.id);
+        if (twice && (costChanged || billWas)) {
+          return no("This service already has a vendor cost on invoice " +
+            `${target}: ${twice.refNo}, ${sp.pkr(twice.amountPkr)}. Change ` +
+            "it in Costs and vendors. Nothing was saved.");
+        }
+        if (twice) raise = false;
+        const billNo = raise ? sp.nextCostNo(costs, target) : 0;
+        const billRef = raise ? `${target}-COST-${billNo}` : "";
+        if (raise && await read(fin.doc(billRef))) {
+          return no(`Vendor bill number ${billRef} is already used. Nothing ` +
+            "was saved. Save again to take the next number.");
+        }
+
+        // 4. Nothing stands in the way: write. First the invoice it stood
+        //    on, with the corrected line or without it, and its sale. The
+        //    sale is without the tax, which has an entry of its own.
+        const changed = s.fields.filter((f) =>
+          (dates && ["travelDate", "returnDate"].includes(f.key)
+            ? dates.changed.includes(f.key)
+            : String((row.fields || {})[f.key] ?? "") !==
+              String(fields[f.key] ?? "")));
+        // Its price in another currency stays while it comes to the rate;
+        // posted before it was kept on the entry, the line still says it.
+        const pricedAt = price.pricedAt || (repriced || pricing ? null
+          : sp.pricedAt({ fields }, items[idx]));
+        // A line nothing on it was changed of stays as it is written.
+        const line = !changed.length && !repriced
+          ? { ...items[idx], postingRowId: id }
+          : sp.correctedLine(row.service,
+            { ...row, fields, pricedAt, pricing }, id, items[idx],
+            changed.map((f) => f.key), row);
+        const amount = sp.lineTotal(line);
+        const account = { partyType: agent.b2c ? "b2c" : "b2b",
+          customerName: agent.name, agencyName: agent.company,
+          agentId: agent.b2c ? "" : agent.id,
+          phone: agent.phone, email: agent.email };
+        const ref = posted.ref || "";
+        // The statement prints what stands after the second dash.
+        const saleWords = (number) => `Invoice ${number} — ${agent.name} ` +
+          `(${ref})${posted.description ? ` — ${posted.description}` : ""}`;
+        const after = { ...inv, items: leaves
+          ? items.filter((_, n) => n !== idx)
+          : items.map((i, n) => (n === idx ? line : i)) };
+        const total = sp.invoiceTotal(after);
+        tx.update(invoices.doc(invoice), { items: after.items,
+          status: sp.statusForInvoice(total, paid),
+          ...(move && !leaves ? account : {}) });
+        if (sale) {
+          tx.update(fin.doc(`sale_${invoice}`), {
+            amountPkr: totals(after).revenue,
+            ...(move && !leaves
+              ? { partyId: agent.id, description: saleWords(invoice) } : {}) });
+        }
+        if (leaves) {
+          // Raised as Post raises it. Whose it was, and why it moved, is
+          // in the entry's history: these notes print for the customer.
+          tx.create(invoices.doc(target), {
+            number: target, kind: "invoice", ...account, dept: s.dept,
             serviceCategory: s.category, items: [line], discountPkr: 0,
             discountPct: 0, marginPkr: 0, taxPkr: 0, paidPkr: 0,
             status: "unpaid",
-            notes: `Moved from invoice ${oldInvoice} ` +
-              `(${fresh.agentName || "previous account"}) by ` +
-              `${who.name}${reason ? `: ${reason}` : ""}.`,
+            notes: `Bulk ${s.label.toLowerCase()} posting ${ref}: 1 ` +
+              `${s.noun}.${posted.description
+                ? ` ${posted.description}` : ""}`,
             terms: "", createdBy: String(agent.salesAgent || "")
               || who.email, createdAt: at, paidAt: null,
-            paymentMethod: null, relatedNumber: oldInvoice,
-            postingRef: fresh.posting.ref || "", postedBy: who.email });
-          tx.create(newSaleRef, {
+            paymentMethod: null, relatedNumber: invoice,
+            postingRef: ref, postedBy: who.email });
+          tx.create(fin.doc(`sale_${target}`), {
             voucher: "sale", date: at, debitAccountId: "ar",
-            creditAccountId: `sales_${s.dept}`, amountPkr: newTotal,
-            partyId: agent.id, dept: s.dept, invoiceId: newNumber,
-            description: `Invoice ${newNumber} — ${agent.name} ` +
-              `(${fresh.posting.ref || ""})`,
-            refNo: newNumber, createdBy: who.email, createdAt: at,
+            creditAccountId: `sales_${s.dept}`, amountPkr: amount,
+            partyId: agent.id, dept: s.dept, invoiceId: target,
+            description: saleWords(target),
+            refNo: target, createdBy: who.email, createdAt: at,
             voided: false, approved: true, reconciled: false,
             attachmentData: "", attachmentName: "" });
         }
-        // The vendor bill follows the line.
-        let bill = "";
-        if (cost && oldBill && !costChanged) {
-          bill = oldBill;
-          tx.update(db.collection("finTxns").doc(oldBill),
-            { invoiceId: invoice });
-        } else {
-          if (oldBill) {
-            tx.update(db.collection("finTxns").doc(oldBill),
-              { voided: true,
-                voidReason: `Posted entry edited by ${who.name}` +
-                  `${reason ? `: ${reason}` : ""}`,
-                voidedBy: who.email, voidedAt: at });
-          }
-          if (cost) {
-            bill = `${invoice}-COST-E${Date.now().toString(36)}`;
-            tx.create(db.collection("finTxns").doc(bill), {
-              voucher: "bill", date: at,
-              debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
-              amountPkr: cost.costPkr, partyId: cost.vendorId,
-              dept: s.dept, invoiceId: invoice,
-              // "Line N: ", as the first posting writes it: every list
-              // finds the service a cost is for by that number.
-              description: `Cost of invoice ${invoice} — ` +
-                `Line ${(invoice === oldInvoice ? idx : 0) + 1}: ` +
-                `${line.title} — ` +
-                `${cost.vendorName} — PKR ${cost.costPkr} per person ` +
-                `× 1 person = PKR ${cost.costPkr}` +
-                `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
-              refNo: bill, currency: "PKR", fxRate: 1, amountFx: 0,
-              createdBy: who.email, createdAt: at, voided: false,
-              approved: true, reconciled: false, attachmentData: "",
-              attachmentName: "" });
-          }
+        // Then the vendor bill: the old one is voided while it still
+        // stands, never changed, and the new one is a bill like any other.
+        // One voided by hand before gets the reason it was left without:
+        // un-voided beside the new one, the vendor would be owed twice, and
+        // after a move it would stand on a line that is another's.
+        const voidReason = `Posted entry edited by ${who.name}` +
+          `${reason ? `: ${reason}` : ""} — ` +
+          (raise ? `replaced by ${billRef}`
+            : costChanged ? "vendor cost taken off"
+              : `the entry moved to invoice ${target}`);
+        if (bill.standing) {
+          tx.update(fin.doc(bill.id), { voided: true, voidReason,
+            voidedBy: who.email, voidedAt: at });
+        } else if (bill.unsaid) {
+          tx.update(fin.doc(bill.id), { voidReason });
         }
-        const changed = [];
-        for (const f of s.fields) {
-          if (String((fresh.fields || {})[f.key] ?? "") !==
-              String(fields[f.key] ?? "")) changed.push(f.label);
+        if (raise) {
+          tx.create(fin.doc(billRef), sp.costBill({ invoice: target,
+            n: billNo, line: lineNo, title: line.title, dept: s.dept, cost,
+            pricing: sp.costPricing({ ...row, fields, cost }),
+            by: who.email, at }));
         }
-        if (move) changed.push("Account");
-        if (costChanged) changed.push("Vendor cost");
+        // And the entry itself, with the correction in its history.
         const edit = { by: who.email, byName: who.name, at, reason,
-          changed,
-          from: { agentId: fresh.agentId || "",
-            agentName: fresh.agentName || "", invoice: oldInvoice,
-            amountPkr: Number(fresh.posting.amountPkr) || 0 },
-          to: { agentId: agent.id, agentName: agent.name, invoice,
-            amountPkr: line.unitPkr } };
-        tx.update(rowRef, { fields, key: key || fresh.key || "",
-          // Travelling dates edited here are the tracking dates.
-          ...(service === "visa" ? { travel: {
-            ...(fresh.travel || {}),
-            departure: fields.travelDate || "",
-            return: fields.returnDate || "" } } : {}),
-          saleFx: edited.saleFx || null,
+          changed: [...changed.map((f) => f.label),
+            ...(repriced && !changed.some((f) => f.key === "salePkr")
+              ? ["Rate basis"] : []),
+            ...(move ? ["Account"] : []),
+            ...(costChanged ? ["Vendor cost"] : [])],
+          from: { agentId: row.agentId || "", agentName: row.agentName || "",
+            invoice, amountPkr: Number(posted.amountPkr) || 0 },
+          to: { agentId: agent.id, agentName: agent.name, invoice: target,
+            amountPkr: amount } };
+        tx.update(rows.doc(id), { fields, key: key || row.key || "",
+          ...(dates && dates.travel ? { travel: dates.travel } : {}),
+          pricedAt, ...(pricing || row.pricing ? { pricing } : {}),
+          ...(row.notes ? { notes: sp.notesLeft(row, fields, []) } : {}),
           agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,
-          cost: cost ? { ...cost, bill } : null,
-          edits: [...(Array.isArray(fresh.edits) ? fresh.edits : []),
-            edit],
-          posting: { ...fresh.posting, invoice,
-            amountPkr: line.unitPkr } });
+          cost: cost ? { ...cost, bill: raise ? billRef : billWas } : null,
+          edits: [...(Array.isArray(row.edits) ? row.edits : []), edit],
+          posting: { ...posted, invoice: target,
+            ...(leaves ? { txn: `sale_${target}` } : {}),
+            // Written anew, the line has the entry's own title again.
+            ...((changed.length || repriced) && posted.lineTitle
+              ? { lineTitle: "" } : {}),
+            ...(row.service === "hotel" ? { qty: sp.qtyOf(line) } : {}),
+            amountPkr: amount } });
         tx.set(db.collection("activity").doc(), { user: who.email,
           action: "Posted entry edited",
           detail: `${line.title}: ${edit.from.agentName} ` +
-            `PKR ${edit.from.amountPkr} (${oldInvoice}) to ` +
-            `${agent.name} PKR ${line.unitPkr} (${invoice})` +
-            `${changed.length ? `; changed ${changed.join(", ")}` : ""}` +
+            `PKR ${edit.from.amountPkr} (${invoice}) to ` +
+            `${agent.name} PKR ${amount} (${target})` +
+            `${edit.changed.length
+              ? `; changed ${edit.changed.join(", ")}` : ""}` +
             `${reason ? `. Reason: ${reason}` : ""}`,
           at, module: "posting" });
-        return { invoice, oldInvoice, moved: move,
-          agentName: agent.name, amountPkr: line.unitPkr,
-          oldTotalPkr: oldTotal, newTotalPkr: newTotal, changed };
-      }).catch((e) => {
-        if (e && e.plain) return { error: e.message };
-        throw e;
+        return { invoice: target, oldInvoice: invoice, moved: move,
+          agentName: agent.name, amountPkr: amount,
+          oldTotalPkr: leaves ? total : sp.invoiceTotal(inv),
+          newTotalPkr: leaves ? amount : total,
+          changed: edit.changed,
+          // The vendor bill this save raised, and the one it voided.
+          bill: billRef, billPkr: raise ? cost.costPkr : 0,
+          vendorName: raise ? cost.vendorName : "",
+          voidedBill: bill.standing ? bill.ref : "",
+          rates: [...(price.changed ? [[target, pricedAt]] : []),
+            ...(sent.rateChanged && raise
+              ? [[`${target} vendor cost`, cost.fx]] : [])] };
       });
-      if (result.error) {
-        res.status(400).json({ error: result.error });
+      // An invoice number is taken only for a line that leaves, and only
+      // when nothing stands in its way: the number of a refused save
+      // would be missing from the books.
+      let out = await save("");
+      if (out.needsNumber) out = await save(await nextInvoiceNumber(db));
+      if (out.error) {
+        res.status(out.status).json({ error: out.error });
         return;
       }
-      res.status(200).json({ ok: true, ...result });
+      // The entry is saved; what is left is the record of a rate of exchange
+      // that is not the day's, in the name of the invoice it now stands on.
+      const { rates, ...done } = out;
+      // eslint-disable-next-line global-require
+      const roe = require("../functions/posting-roe.js");
+      for (const [document, note] of rates.filter(([, note]) => note)) {
+        // eslint-disable-next-line no-await-in-loop
+        await roe.record(db, { currency: note.currency, roe: note.rate,
+          marks: [roe.marksOf(note)], day: prices.day, today: prices.today,
+          who, document }).catch((e) => log.error(
+          "record of a changed rate not written", { document,
+            error: String((e && e.message) || e).slice(0, 160) }));
+      }
+      res.status(200).json({ ok: true, ...done });
     } catch (e) {
       next(e);
     }
   });
 
   /**
+   * One posted [row] back to Unposted, inside [tx]: account cleared,
+   * selling amount kept, history written with [reason], no money moved.
+   * Its vendor bill is voided while it still stands: the caller has read
+   * [bill] (vendorBillOf) and nothing holds it. One voided by hand before,
+   * without a reason, gets this one, so that it is not un-voided for a
+   * traveller who has gone back. The one place that does this for the
+   * invoice sync, for Review and for the manual check.
+   */
+  const backToUnposted = (tx, sp, { id, row, inv, number, bill, who, at,
+    amountPkr, action, reason: said }) => {
+    const wasAgent = sp.accountOf(row, inv).name;
+    const wasAmount = Number(row.posting.amountPkr) ||
+      Number((row.fields || {}).salePkr) || 0;
+    const reason = said +
+      `${bill.standing ? ` Vendor bill ${bill.ref} voided.` : ""}`;
+    if (bill.standing) {
+      tx.update(db.collection("finTxns").doc(bill.id), {
+        voided: true, voidReason: reason,
+        voidedBy: who.email, voidedAt: at });
+    } else if (bill.unsaid) {
+      tx.update(db.collection("finTxns").doc(bill.id), { voidReason: reason });
+    }
+    const viaInvoice = row.posting.via === "invoice";
+    tx.update(db.collection("postingRows").doc(id), {
+      posting: null,
+      // A cancelled invoice still has the row's own line; on any other
+      // the lines that are left are other travellers'.
+      ...sp.keptOnReturn(row, inv && inv.status === "cancelled"
+        ? sp.lineForRow(id, row, inv) : null),
+      // A traveller picked into the invoice goes back to the account it
+      // was allocated to before; a Posting Center posting clears the
+      // account so it is chosen afresh.
+      agentId: viaInvoice ? row.posting.prevAgentId || "" : "",
+      agentName: viaInvoice ? row.posting.prevAgentName || "" : "",
+      customer: FieldValue.delete(),
+      fields: Number((row.fields || {}).salePkr) > 0
+        ? row.fields
+        : { ...(row.fields || {}), salePkr: amountPkr },
+      ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
+      reversals: [...(Array.isArray(row.reversals) ? row.reversals : []),
+        { ref: row.posting.ref || "", invoice: number,
+          amountPkr: wasAmount, postedBy: row.posting.by || "",
+          postedAt: row.posting.at || "", by: who.email,
+          byName: who.name, at, reason }],
+      edits: [...(Array.isArray(row.edits) ? row.edits : []),
+        { by: who.email, byName: who.name, at, reason,
+          changed: ["Status", "Account"],
+          from: { agentId: row.agentId || "", agentName: wasAgent,
+            invoice: number, amountPkr: wasAmount },
+          to: { agentId: "", agentName: "", invoice: "", amountPkr } }] });
+    tx.set(db.collection("activity").doc(), { user: who.email, action,
+      detail: `${String((row.fields || {}).name || id)}: ` +
+        `${wasAgent || "no account"} PKR ${wasAmount} (${number}) back to ` +
+        `Unposted. ${reason}`,
+      at, module: "posting" });
+  };
+
+  /**
    * Invoice -> Posting Center sync (owner, 21 Dec): a traveller taken
    * off an invoice in Invoices & Receipts comes back Unposted here —
    * agent cleared, selling amount retained, vendor bill voided,
    * history written — ready to repost to the right account. A line
-   * whose amount changed syncs the row amount. Identity is never
+   * whose amount changed syncs the row amount, and the words of its
+   * old price are taken off it. Identity is never
    * guessed (functions/service-posting.js syncDecisions): an
-   * uncertain row is left exactly as it is. Money never moves here:
-   * the invoice and ledger were already corrected by the edit, and a
-   * paid invoice only earns a warning in the row's history.
+   * uncertain row is left exactly as it is. The invoice and its sale
+   * were already corrected by the edit; the one entry voided here is
+   * the row's own vendor bill, while it still stands. A row whose bill
+   * is paid, or dated in a closed month, is left as it is for Accounts
+   * and named in `accounts`. A receipt is never moved: a paid invoice
+   * only earns a warning in the row's history.
    * [onlyIds] limits the apply to the rows a reconcile preview showed
    * and Accounts approved; null syncs the whole invoice.
    */
   const postingSyncApply = async (number, who, onlyIds, opts) => {
     // eslint-disable-next-line global-require
     const sp = require("../functions/service-posting.js");
+    const deleted = !!(opts && opts.deleted);
     const q = await db.collection("invoices")
       .where("number", "==", number).limit(1).get();
     const invRef = q.empty
@@ -4579,8 +4741,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const rowSnap = await db.collection("postingRows")
       .where("posting.invoice", "==", number).get();
     if (!rowSnap.docs.length) {
-      return { unposted: [], amountSynced: [], manual: [], kept: 0 };
+      return { unposted: [], amountSynced: [], manual: [], accounts: [],
+        kept: 0 };
     }
+    // eslint-disable-next-line global-require
+    const books = await require("../functions/safeguards.js").readBooks(db);
     const at = new Date().toISOString();
     return db.runTransaction(async (tx) => {
       const invSnap = await tx.get(invRef);
@@ -4595,32 +4760,52 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const decisions = sp.syncDecisions(fresh, inv, opts);
-      const off = decisions.filter((d) => d.action === "unpost")
-        .map((d) => d.id);
-      const gone = await billsTakenBack(tx, fresh
-        .filter((f) => off.includes(f.id)).map((f) => f.row));
-      const out = { unposted: [], amountSynced: [], manual: [], kept: 0 };
+      const approved = (d) => !onlyIds || onlyIds.includes(d.id);
+      // The vendor bill of every row about to go back, read before the
+      // first write.
+      const bills = new Map();
+      for (const d of decisions) {
+        if (d.action !== "unpost" || !approved(d)) continue;
+        const { row } = fresh.find((f) => f.id === d.id);
+        // eslint-disable-next-line no-await-in-loop
+        bills.set(d.id, await sp.vendorBillOf(db, (r) => tx.get(r),
+          (row.cost || {}).bill, books));
+      }
+      const out = { unposted: [], amountSynced: [], manual: [], accounts: [],
+        kept: 0 };
+      const items = inv && Array.isArray(inv.items) ? [...inv.items] : [];
+      let reworded = false;
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
-        const approved = !onlyIds || onlyIds.includes(d.id);
         if (d.action === "manual") { out.manual.push(d.id); continue; }
-        if (d.action === "keep" || !approved ||
+        if (d.action === "keep" || !approved(d) ||
             (onlyIds && d.action !== "unpost")) { out.kept++; continue; }
-        const name = String((row.fields || {}).name || d.id);
-        const wasAgent = row.agentName || row.customer || "";
+        const bill = bills.get(d.id);
+        if (bill && bill.hold) {
+          out.accounts.push(d.id);
+          // The row only remembers that its invoice was deleted: once
+          // Accounts has dealt with the bill, Review can put it back.
+          if (deleted) {
+            tx.update(db.collection("postingRows").doc(d.id),
+              { "posting.invoiceDeleted": at });
+          }
+          continue;
+        }
+        const wasAgent = sp.accountOf(row, inv).name;
         const wasAmount = Number(row.posting.amountPkr) ||
           Number((row.fields || {}).salePkr) || 0;
         const paidNote = d.paidPkr > 0
           ? ` Money had been received on ${number} (PKR ${d.paidPkr}); ` +
             "Accounts must move it to the right account — sync did " +
-            "not move any money."
+            "not move that receipt."
           : "";
         if (d.action === "amount") {
           const reason = `Selling amount synced from invoice ${number} ` +
             `by ${who.name}.${paidNote}`;
           tx.update(db.collection("postingRows").doc(d.id), {
             fields: { ...(row.fields || {}), salePkr: d.amountPkr },
-            saleFx: null,
+            // The old sum goes with the old amount.
+            pricedAt: null, ...(row.pricing ? { pricing: null } : {}),
             posting: { ...row.posting, amountPkr: d.amountPkr },
             edits: [...(Array.isArray(row.edits) ? row.edits : []),
               { by: who.email, byName: who.name, at, reason,
@@ -4629,56 +4814,33 @@ function createApp(db, { log, auth = null, FieldValue = null,
                   invoice: number, amountPkr: wasAmount },
                 to: { agentId: row.agentId || "", agentName: wasAgent,
                   invoice: number, amountPkr: d.amountPkr } }] });
+          // The words of the old price, which Post wrote on its line, go
+          // too. Not on a line made in the invoice editor, nor on one that
+          // several entries share.
+          if (row.posting.via !== "invoice" &&
+              decisions.filter((x) => x.line === d.line).length === 1) {
+            const line = sp.atNewPrice(items[d.line], d.amountPkr);
+            reworded = reworded || JSON.stringify(line) !==
+              JSON.stringify(items[d.line]);
+            items[d.line] = line;
+          }
           out.amountSynced.push(d.id);
           continue;
         }
         // Unpost: the line is gone (or the invoice is cancelled).
-        const cancelled = inv && inv.status === "cancelled";
-        const reason = (cancelled
+        const reason = (inv && inv.status === "cancelled"
           ? `Invoice ${number} was cancelled`
           : !inv
             ? `Invoice ${number} was deleted`
             : `Removed from invoice ${number}`) +
           ` by ${who.name}; back to Unposted, account cleared, ` +
           `selling amount retained.${paidNote}`;
-        if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
-          tx.update(db.collection("finTxns").doc(row.cost.bill), {
-            voided: true, voidReason: reason,
-            voidedBy: who.email, voidedAt: at });
-        }
-        const viaInvoice = row.posting.via === "invoice";
-        tx.update(db.collection("postingRows").doc(d.id), {
-          posting: null,
-          // A traveller picked into the invoice goes back to the
-          // account it was allocated to before; a Posting Center
-          // posting clears the account so it is chosen afresh.
-          agentId: viaInvoice ? row.posting.prevAgentId || "" : "",
-          agentName: viaInvoice ? row.posting.prevAgentName || "" : "",
-          customer: FieldValue.delete(),
-          fields: Number((row.fields || {}).salePkr) > 0
-            ? row.fields
-            : { ...(row.fields || {}), salePkr: d.amountPkr },
-          ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
-          reversals: [...(Array.isArray(row.reversals)
-            ? row.reversals : []),
-            { ref: row.posting.ref || "", invoice: number,
-              amountPkr: wasAmount, postedBy: row.posting.by || "",
-              postedAt: row.posting.at || "", by: who.email,
-              byName: who.name, at, reason }],
-          edits: [...(Array.isArray(row.edits) ? row.edits : []),
-            { by: who.email, byName: who.name, at, reason,
-              changed: ["Status", "Account"],
-              from: { agentId: row.agentId || "", agentName: wasAgent,
-                invoice: number, amountPkr: wasAmount },
-              to: { agentId: "", agentName: "", invoice: "",
-                amountPkr: d.amountPkr } }] });
+        backToUnposted(tx, sp, { id: d.id, row, inv, number, bill, who, at,
+          amountPkr: d.amountPkr, reason,
+          action: "Posting row unposted by invoice sync" });
         out.unposted.push(d.id);
-        tx.set(db.collection("activity").doc(), { user: who.email,
-          action: "Posting row unposted by invoice sync",
-          detail: `${name}: ${wasAgent || "no account"} PKR ` +
-            `${wasAmount} (${number}) back to Unposted. ${reason}`,
-          at, module: "posting" });
       }
+      if (reworded) tx.update(invRef, { items });
       return out;
     });
   };
@@ -4718,10 +4880,30 @@ function createApp(db, { log, auth = null, FieldValue = null,
   });
 
   /**
+   * The lines a row without one of its own may be on ([d] is its answer
+   * from syncDecisions), as the manual-check card shows them: those that
+   * carry its name first.
+   */
+  const linesToShow = (d) => {
+    const his = new Set((d.named || []).map((l) => l.line));
+    return (d.open || []).map(({ line, title, amountPkr, single }) =>
+      ({ line, title, amountPkr, single, named: his.has(line) }))
+      .sort((a, b) => Number(b.named) - Number(a.named) || a.line - b.line);
+  };
+
+  /**
    * One-time reconcile preview: posted rows of one service whose line
    * is no longer on their invoice (or whose invoice is cancelled) —
    * the stuck rows from before invoice sync existed. Read only;
-   * nothing changes until Accounts approves the list below.
+   * nothing changes until Accounts approves the list below. In
+   * `manual`, a row with `needsAccounts` is certain too, but its
+   * vendor bill is paid or in a closed month, so nothing here moves it.
+   * Every row names the vendor bill that goes when it is put back
+   * (`bill`, `billPkr`, `vendorName`, and `billHold` when it is Accounts'
+   * to decide about); a row that is not certain the lines that may be
+   * its own (`openLines`), those that carry its name first. Last, a row
+   * with `notPosted`: a traveller of its name is on `invoice`, and only
+   * a person can say whether it is the same one.
    */
   app.get("/admin/posting/stuck-rows", async (req, res, next) => {
     try {
@@ -4739,65 +4921,105 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
-      const rowSnap = await db.collection("postingRows")
-        .where("service", "==", service).get();
-      const posted = rowSnap.docs
-        .map((d) => ({ id: d.id, row: d.data() || {} }))
-        .filter((x) => x.row.posting && x.row.posting.invoice &&
-          !x.row.posting.reserved);
+      const [rowSnap, books] = await Promise.all([
+        db.collection("postingRows").where("service", "==", service).get(),
+        // eslint-disable-next-line global-require
+        require("../functions/safeguards.js").readBooks(db)]);
       const byInvoice = new Map();
-      for (const x of posted) {
-        const n = x.row.posting.invoice;
+      const put = (id, row) => {
+        const n = (row.posting || {}).invoice;
+        if (!n) return;
         if (!byInvoice.has(n)) byInvoice.set(n, []);
-        byInvoice.get(n).push(x);
+        const rows = byInvoice.get(n);
+        if (!rows.some((x) => x.id === id)) rows.push({ id, row });
+      };
+      const marked = [];
+      for (const d of rowSnap.docs) {
+        const row = d.data() || {};
+        if (!(row.posting || {}).reserved) put(d.id, row);
+        if (row.linkCheck) marked.push({ id: d.id, row });
+      }
+      const invoices = await ta.invoicesByNumber(db, [...byInvoice.keys(),
+        ...marked.map(({ row }) => row.linkCheck.invoice)]);
+      // Decide with EVERY service's rows on an invoice, exactly as the
+      // automatic sync does: a mixed invoice also carries hotel/ticket
+      // lines, and judging one service alone left those lines
+      // unclaimed, so rows fell into "manual" (or the preview
+      // disagreed with the sync) although nothing was uncertain. Only
+      // this service's rows are listed. The other rows are read only
+      // where they can change the answer: not when the invoice is gone
+      // or cancelled, nor when every row here has its own stamped line.
+      const open = [...byInvoice].filter(([n, rows]) => {
+        const inv = invoices.get(n);
+        const items = inv && Array.isArray(inv.items) ? inv.items : [];
+        return inv && inv.status !== "cancelled" && !rows.every(({ id }) =>
+          items.some((i) => sp.stampedFor(i, id)));
+      }).map(([n]) => n);
+      const others = await Promise.all(ta.inGroups(open).map((some) =>
+        db.collection("postingRows").where("posting.invoice", "in", some)
+          .get()));
+      for (const snap of others) {
+        for (const d of snap.docs) put(d.id, d.data() || {});
       }
       const stuck = [];
       const manual = [];
-      await Promise.all([...byInvoice.entries()].map(async ([n, rows]) => {
-        const inv = await ta.invoiceByNumber(db, n);
-        // Decide with EVERY service's rows on this invoice, exactly
-        // as the automatic sync does: a mixed invoice also carries
-        // hotel/ticket lines, and judging one service alone left
-        // those lines unclaimed, so rows fell into "manual" (or the
-        // preview disagreed with the sync) although nothing was
-        // uncertain. Only this service's rows are listed.
-        const allSnap = await db.collection("postingRows")
-          .where("posting.invoice", "==", n).get();
-        const all = allSnap.docs
-          .map((d) => ({ id: d.id, row: d.data() || {} }))
-          .filter((x) => x.row.posting && x.row.posting.invoice);
-        for (const d of sp.syncDecisions(all, inv)) {
-          if (d.action !== "unpost" && d.action !== "manual") continue;
-          const found = all.find((r) => r.id === d.id);
-          if (!found || found.row.service !== service) continue;
-          const { row } = found;
-          const accountName = row.agentName || row.customer ||
-            String((inv && (inv.customerName || inv.agencyName)) || "");
+      await Promise.all([...byInvoice].map(async ([n, rows]) => {
+        const inv = invoices.get(n) || null;
+        await Promise.all(sp.syncDecisions(rows, inv).map(async (d) => {
+          if (d.action !== "unpost" && d.action !== "manual") return;
+          const { row } = rows.find((r) => r.id === d.id);
+          if (row.service !== service) return;
+          const account = sp.accountOf(row, inv).name;
+          // Its vendor bill goes with it, unless it is Accounts' to
+          // decide about: paid, or dated in a closed month.
+          const bill = await sp.vendorBillOf(db, (r) => r.get(),
+            (row.cost || {}).bill, books);
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
             passport: String((row.fields || {}).passportNumber || ""),
-            agentName: accountName,
+            agentName: account,
             amountPkr: d.amountPkr || Number(row.posting.amountPkr) ||
               Number((row.fields || {}).salePkr) || 0,
             invoice: n, paidPkr: d.paidPkr,
             invoiceStatus: inv ? String(inv.status || "") : "",
-            reasonCode: d.reason || "",
-            // The card says exactly why this row is here and what
-            // its real state is (owner, 22 Dec), never just
-            // "check manually".
-            reason: !inv
-              ? `Invoice ${n} was not found in the system, but this ` +
-                `row still shows posted to ${accountName || "an account"}.`
-              : inv.status === "cancelled" ? "Invoice cancelled"
-                : d.action === "manual"
-                  ? `Posted to ${accountName || "the account"} on ` +
-                    `invoice ${n}, but no line on that invoice ` +
-                    "carries this traveller's name or passport — " +
-                    "the line may be grouped or renamed."
-                  : "Taken off the invoice" };
-          (d.action === "unpost" ? stuck : manual).push(entry);
-        }
+            reasonCode: d.reason,
+            bill: bill.standing ? bill.ref : "", billPkr: bill.amountPkr,
+            vendorName: bill.standing
+              ? String((row.cost || {}).vendorName || "") : "",
+            billHold: bill.hold ? bill.hold.words : "" };
+          if (d.action === "manual") {
+            // The card says exactly why this row is here and what its
+            // real state is (owner, 22 Dec), never just "check
+            // manually", and which lines may still charge for it.
+            manual.push({ ...entry, openLines: linesToShow(d),
+              reason: sp.manualReason(d, { account, invoice: n,
+                line: ((inv || {}).items || [])[d.line] }) });
+            return;
+          }
+          const why = !inv ? "Invoice deleted"
+            : inv.status === "cancelled" ? "Invoice cancelled"
+              : "Taken off the invoice";
+          if (bill.hold) {
+            manual.push({ ...entry, needsAccounts: true,
+              reason: `${why}. ${bill.hold.words}.` });
+          } else {
+            stuck.push({ ...entry, reason: why });
+          }
+        }));
       }));
+      // Rows that are not posted, whose name is on an invoice already.
+      for (const { id, row } of marked) {
+        const inv = invoices.get(row.linkCheck.invoice);
+        const reason = sp.linkWords(row, inv);
+        if (!reason) continue;
+        manual.push({ id, notPosted: true, reason, reasonCode: "same-name",
+          name: String((row.fields || {}).name || ""),
+          passport: String((row.fields || {}).passportNumber || ""),
+          agentName: row.agentName || "",
+          amountPkr: Number((row.fields || {}).salePkr) || 0,
+          invoice: row.linkCheck.invoice, paidPkr: 0,
+          invoiceStatus: String(inv.status || "") });
+      }
       const byName = (a, b) => a.name.localeCompare(b.name);
       res.status(200).json({ ok: true, service,
         stuck: stuck.sort(byName), manual: manual.sort(byName) });
@@ -4861,7 +5083,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * on its invoice, so it leaves manual check until that invoice
    * changes; "unpost" — it is wrong, put it back to Unposted (account
    * cleared, selling amount retained, vendor bill voided, history
-   * kept, no money moved) ready to post to the right account.
+   * kept, no money moved) ready to post to the right account; "line" —
+   * `line` of the invoice is his: it is stamped with the row, so that
+   * the sync and the entry window know it from then on. `invoice` is
+   * the number the card shows: what is said about one invoice is never
+   * carried over to another.
    */
   app.post("/admin/posting/manual-resolve", async (req, res, next) => {
     try {
@@ -4875,15 +5101,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const id = sp.clip((req.body || {}).id, 40);
-      const action = String((req.body || {}).action || "");
-      if (!id || !["confirm", "unpost"].includes(action)) {
+      const body = req.body || {};
+      const id = sp.clip(body.id, 40);
+      const action = String(body.action || "");
+      if (!id || !["confirm", "unpost", "line"].includes(action)) {
         res.status(400).json({ error: "Which row, and confirm or unpost?" });
         return;
       }
+      const shown = sp.clip(body.invoice, 80);
       const at = new Date().toISOString();
+      // eslint-disable-next-line global-require
+      const books = await require("../functions/safeguards.js").readBooks(db);
       const out = await db.runTransaction(async (tx) => {
-        const ref = db.collection("postingRows").doc(id);
+        const rows = db.collection("postingRows");
+        const ref = rows.doc(id);
         const snap = await tx.get(ref);
         const row = snap.exists ? snap.data() || {} : null;
         if (!row || !row.posting || !row.posting.invoice ||
@@ -4891,22 +5122,103 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return { error: "This row is no longer posted; refresh." };
         }
         const number = row.posting.invoice;
-        const q = await db.collection("invoices")
-          .where("number", "==", number).limit(1).get();
-        const invRef = q.empty
-          ? db.collection("invoices").doc(number || "-") : q.docs[0].ref;
-        const invSnap = await tx.get(invRef);
+        const q = await tx.get(db.collection("invoices")
+          .where("number", "==", number).limit(1));
+        const invSnap = q.empty ? await tx.get(
+          db.collection("invoices").doc(number || "-")) : q.docs[0];
         const inv = invSnap.exists ? invSnap.data() || {} : null;
+        const cancelled = !!inv && inv.status === "cancelled";
         const name = String((row.fields || {}).name || id);
-        const wasAgent = row.agentName || row.customer ||
-          String((inv && (inv.customerName || inv.agencyName)) || "");
+        const wasAgent = sp.accountOf(row, inv).name;
         const wasAmount = Number(row.posting.amountPkr) ||
           Number((row.fields || {}).salePkr) || 0;
+        const again = "Nothing was changed. Look at the list again.";
+        if (shown && shown !== number) {
+          return { error: `${name} is on ${number} now, not on ${shown}. ` +
+            again };
+        }
+        // What stands on the invoice now decides, with every row on it as
+        // the automatic sync reads them, not the list the card showed.
+        const all = (await tx.get(rows.where("posting.invoice", "==",
+          number))).docs.map((d) => ({ id: d.id, row: d.data() || {} }));
+        const decisions = sp.syncDecisions(all, inv);
+        const mine = decisions.find((d) => d.id === id) || {};
+        const items = inv && Array.isArray(inv.items) ? inv.items : [];
+        const own = items[mine.line];
+        // The lines nobody else is matched to: any of them may still
+        // charge for this traveller. None on a cancelled or lost invoice.
+        const open = linesToShow(mine);
+        if (action === "line") {
+          if (!inv || cancelled) {
+            return { error: `Invoice ${number} ` +
+              `${inv ? "is cancelled" : "was not found"}. ` +
+              "Nothing was changed." };
+          }
+          if (own) {
+            return { error: `${name} has his line on ${number} already: ` +
+              `"${own.title}". ${again}` };
+          }
+          const said = body.line || {};
+          const his = open.find((l) => l.line === said.line &&
+            l.title === said.title &&
+            Math.abs(l.amountPkr - Number(said.amountPkr)) < 0.005);
+          if (!his) {
+            return { error: `That line of ${number} has changed, or it is ` +
+              `another traveller's. ${again}` };
+          }
+          if (!his.single) {
+            return { error: `"${his.title}" is not a line for one entry. ` +
+              `If ${name} is on it, press "Posted correctly" instead. ` +
+              "Nothing was changed." };
+          }
+          // The row remembers the title: the console's invoice editor
+          // drops the stamp. And its amount follows its line at once, as
+          // it does after every save of the invoice.
+          const amountPkr = his.amountPkr;
+          const follows = Math.abs(amountPkr - wasAmount) >= 0.005;
+          const reason = `${who.name} said in the manual-check card that ` +
+            `"${his.title}" on invoice ${number} is ${name}'s line.` +
+            (follows ? " The selling amount follows it: " +
+              `${sp.pkr(amountPkr)} instead of ${sp.pkr(wasAmount)}.` : "");
+          tx.update(invSnap.ref, { items: items.map((i, n) =>
+            (n === his.line ? { ...i, postingRowId: id } : i)) });
+          tx.update(ref, {
+            posting: { ...row.posting, amountPkr, lineTitle: his.title },
+            ...(follows ? { pricedAt: null,
+              ...(row.pricing ? { pricing: null } : {}),
+              fields: { ...(row.fields || {}), salePkr: amountPkr } } : {}),
+            edits: [...(Array.isArray(row.edits) ? row.edits : []),
+              { by: who.email, byName: who.name, at, reason,
+                changed: ["Invoice line",
+                  ...(follows ? ["Sale amount (PKR)"] : [])],
+                from: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr: wasAmount },
+                to: { agentId: row.agentId || "", agentName: wasAgent,
+                  invoice: number, amountPkr } }] });
+          tx.set(db.collection("activity").doc(), { user: who.email,
+            action: "Manual-check row given its invoice line",
+            detail: `${name}: ${wasAgent} PKR ${amountPkr} (${number}). ` +
+              reason, at, module: "posting" });
+          return { ok: true, action, name, agentName: wasAgent,
+            invoice: number, line: his.title, amountPkr, wasPkr: wasAmount };
+        }
         if (action === "confirm") {
-          if (!inv || inv.status === "cancelled") {
+          if (!inv || cancelled) {
             return { error: `Invoice ${number} is ` +
               `${inv ? "cancelled" : "not found"} — this cannot be ` +
               "confirmed as posted. Unpost it instead." };
+          }
+          if (!own && !open.length) {
+            return { error: `Every line of ${number} is another ` +
+              `traveller's, so ${name} is not on it. Put the entry back ` +
+              "to Unposted instead." };
+          }
+          if (!own && !sp.roomToConfirm(decisions, id)) {
+            return { error: "Another entry was confirmed as posted on " +
+              `${open.length > 1 ? "each line" : "the only line"} left on ` +
+              `${number}, so ${name} cannot be on it too. Put the entry ` +
+              "back to Unposted, or add his line to the invoice. " +
+              "Nothing was changed." };
           }
           const reason = `Checked by ${who.name} in the manual-check ` +
             `card: posted correctly to ${wasAgent} on invoice ` +
@@ -4930,49 +5242,41 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return { ok: true, action, name, agentName: wasAgent,
             invoice: number, amountPkr: wasAmount };
         }
+        // Unposted while his line stays on the invoice, he would be
+        // charged twice: there now, and where he is posted next.
+        if (own) {
+          return { error: `${name} is on ${number}: "${own.title}", ` +
+            `${sp.pkr(sp.lineTotal(own))}. Open the entry and change the ` +
+            "account, or take the line off the invoice. Nothing was " +
+            "changed." };
+        }
+        if (mine.reason === "confirmed") {
+          return { error: `${name} was confirmed as posted correctly on ` +
+            `${number} by ${row.posting.manualConfirmed.byName}. ${again}` };
+        }
+        if (open.length && body.notOnInvoice !== true) {
+          return { openLines: open, error: `Say that ${name} is not on ` +
+            `${number} any more, or change the account in the entry.` };
+        }
+        const bill = await sp.vendorBillOf(db, (r) => tx.get(r),
+          (row.cost || {}).bill, books);
+        if (bill.hold) {
+          return { error: `${bill.hold.words}. Nothing was changed: ` +
+            "Accounts decides what happens to that vendor bill first." };
+        }
         const paidPkr = inv ? Number(inv.paidPkr) || 0 : 0;
-        const reason = `Sorted out by ${who.name} in the manual-check ` +
-          `card: back to Unposted from ${wasAgent || "the account"} ` +
-          `(invoice ${number}), account cleared, selling amount ` +
-          "retained." + (paidPkr > 0
+        backToUnposted(tx, sp, { id, row, inv, number, bill, who, at,
+          amountPkr: wasAmount, action: "Manual-check row unposted",
+          reason: `Sorted out by ${who.name} in the manual-check ` +
+            `card: back to Unposted from ${wasAgent || "the account"} ` +
+            `(invoice ${number}), account cleared, selling amount ` +
+            "retained." + (open.length
+            ? ` ${who.name} said that ${name} is not on ${number} any more.`
+            : "") + (paidPkr > 0
             ? ` Money had been received on ${number} (PKR ${paidPkr}); ` +
               "Accounts must move it to the right account — this " +
               "did not move any money."
-            : "");
-        if (row.cost && row.cost.bill &&
-            !(await billsTakenBack(tx, [row])).size) {
-          tx.update(db.collection("finTxns").doc(row.cost.bill), {
-            voided: true, voidReason: reason,
-            voidedBy: who.email, voidedAt: at });
-        }
-        const viaInvoice = row.posting.via === "invoice";
-        tx.update(ref, {
-          posting: null,
-          agentId: viaInvoice ? row.posting.prevAgentId || "" : "",
-          agentName: viaInvoice ? row.posting.prevAgentName || "" : "",
-          customer: FieldValue.delete(),
-          fields: Number((row.fields || {}).salePkr) > 0
-            ? row.fields
-            : { ...(row.fields || {}), salePkr: wasAmount },
-          ...(row.cost ? { cost: { ...row.cost, bill: "" } } : {}),
-          reversals: [...(Array.isArray(row.reversals)
-            ? row.reversals : []),
-            { ref: row.posting.ref || "", invoice: number,
-              amountPkr: wasAmount, postedBy: row.posting.by || "",
-              postedAt: row.posting.at || "", by: who.email,
-              byName: who.name, at, reason }],
-          edits: [...(Array.isArray(row.edits) ? row.edits : []),
-            { by: who.email, byName: who.name, at, reason,
-              changed: ["Status", "Account"],
-              from: { agentId: row.agentId || "", agentName: wasAgent,
-                invoice: number, amountPkr: wasAmount },
-              to: { agentId: "", agentName: "", invoice: "",
-                amountPkr: wasAmount } }] });
-        tx.set(db.collection("activity").doc(), { user: who.email,
-          action: "Manual-check row unposted",
-          detail: `${name}: ${wasAgent || "no account"} PKR ` +
-            `${wasAmount} (${number}) back to Unposted. ${reason}`,
-          at, module: "posting" });
+            : "") });
         return { ok: true, action, name, agentName: wasAgent,
           invoice: number, amountPkr: wasAmount };
       });

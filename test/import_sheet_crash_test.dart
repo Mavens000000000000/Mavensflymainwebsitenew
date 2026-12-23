@@ -82,6 +82,7 @@ class _Api implements ServicePostingApi {
     String source,
     List<List<String>> table, {
     required bool dryRun,
+    Map<String, String> accounts = const {},
   }) async {
     calls.add('import dry=$dryRun rows=${table.length - 1}');
     return ImportResult(table.length - 1, table.length - 1, 0, 0, [
@@ -91,7 +92,10 @@ class _Api implements ServicePostingApi {
   }
 
   @override
-  Future<List<String>> update(String id, Map<String, String> fields) async =>
+  Future<List<String>> update(String id, Map<String, String> fields,
+      {TravelSeen? travelSeen,
+      ({PostingFx? fx})? pricedAt,
+      String? description}) async =>
       const [];
 
   @override
@@ -113,19 +117,23 @@ class _Api implements ServicePostingApi {
   Future<int> reconcileStuck(List<String> ids) async => 0;
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-          String id, String action) async =>
-      (name: '', agentName: '', invoice: '');
+  Future<ManualResolved> manualResolve(String id, String action,
+          {String invoice = '',
+          bool notOnInvoice = false,
+          StuckLine? line}) async =>
+      (name: '', agentName: '', invoice: '', amountPkr: 0, wasPkr: 0);
 
   @override
-  Future<({String invoice, String agentName, num amountPkr, bool moved})>
-      editPosted(String id,
-              {required String agentId,
-              required Map<String, String> fields,
-              ({String vendorId, num costPkr})? cost,
-              bool clearCost = false,
-              String reason = ''}) async =>
-          (invoice: '', agentName: '', amountPkr: 0, moved: false);
+  Future<PostedEdit> editPosted(String id,
+          {required String agentId,
+          required Map<String, String> fields,
+          ({String vendorId, num costPkr})? cost,
+          PostingFx? costFx,
+          bool clearCost = false,
+          String reason = '',
+          TravelSeen? travelSeen}) async =>
+      (invoice: '', agentName: '', amountPkr: 0, moved: false,
+          bill: '', billPkr: 0, vendorName: '', voidedBill: '');
 
   @override
   Future<PostingSummary> summary() async => PostingSummary(
@@ -144,6 +152,7 @@ class _Api implements ServicePostingApi {
     Map<String, PostingFx> costFx = const {},
     String departure = '',
     String returnDate = '',
+    List<String> datesOver = const [],
     String description = '',
   }) async => const PostingOutcome(postings: [], already: 0);
 }

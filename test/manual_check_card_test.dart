@@ -132,12 +132,18 @@ class _FakeApi implements ServicePostingApi {
       (stuck: const <StuckRow>[], manual: manual);
 
   @override
-  Future<({String name, String agentName, String invoice})> manualResolve(
-      String id, String action) async {
+  Future<ManualResolved> manualResolve(String id, String action,
+      {String invoice = '', bool notOnInvoice = false, StuckLine? line}) async {
     calls.add('manualResolve $id $action');
     final r = manual.firstWhere((x) => x.id == id);
     manual = [for (final x in manual) if (x.id != id) x];
-    return (name: r.name, agentName: r.agentName, invoice: r.invoice);
+    return (
+      name: r.name,
+      agentName: r.agentName,
+      invoice: r.invoice,
+      amountPkr: r.amountPkr,
+      wasPkr: r.amountPkr,
+    );
   }
 
   @override

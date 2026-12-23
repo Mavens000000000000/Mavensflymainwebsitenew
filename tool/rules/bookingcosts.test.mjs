@@ -561,10 +561,10 @@ async function office(sold, bought) {
 
 console.log('\n6. the cost of a posted entry changed afterwards');
 {
-  const { db, call, N, posted, cost, close } = await office(Array(5).fill(45000), Array(5).fill(36000));
+  const { db, call, N, idOf, posted, cost, close } = await office(Array(5).fill(45000), Array(5).fill(36000));
   const edit = await cost('Three', 35000);
   const bills = [...db.store.entries()].filter(([k, v]) => k.startsWith('finTxns/') && v.voucher === 'bill').map(([, v]) => v);
-  const made = bills.find((t) => t.refNo.startsWith(`${N}-COST-E`)) || {};
+  const made = bills.find((t) => t.refNo === db.store.get(`postingRows/${idOf('Three')}`).cost.bill) || {};
   check('the new bill names the line it is for, in the words of the first posting', posted.status === 200 && edit.status === 200
     && made.description === `Cost of invoice ${N} — Line 3: Umrah visa — Test Traveller Three — Sample Vendor — `
       + 'PKR 35000 per person × 1 person = PKR 35000', JSON.stringify([edit.body, made.description]));
@@ -725,11 +725,18 @@ console.log('\n9. a vendor\'s bill leaves his account once');
   check('the same from the list of stuck rows', r.status === 200 && r.body.unposted === 1 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
   s.close();
 
+  // Back to Unposted by hand, once his line is off the invoice: while it
+  // stands there he would be charged twice, and the server says so.
   s = await scene();
   await s.takeBack('One');
-  r = await s.call('/admin/posting/manual-resolve', { id: s.idOf('One'), action: 'unpost' });
+  const back = async (n) => {
+    const at = `invoices/${s.N}`;
+    await s.db.doc(at).update({ items: s.db.store.get(at).items.filter((i) => i.postingRowId !== s.idOf(n)) });
+    return s.call('/admin/posting/manual-resolve', { id: s.idOf(n), action: 'unpost' });
+  };
+  r = await back('One');
   check('put back by hand from the manual check: the other 36,000 is still owed', r.status === 200 && s.owed() === 36000, `${said(r)}, owed ${s.owed()}`);
-  r = await s.call('/admin/posting/manual-resolve', { id: s.idOf('Two'), action: 'unpost' });
+  r = await back('Two');
   check('and a bill that still stood is voided as before', r.status === 200 && s.owed() === 0, `${said(r)}, owed ${s.owed()}`);
   s.close();
 }
