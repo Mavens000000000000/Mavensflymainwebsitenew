@@ -1067,6 +1067,9 @@ function lineIndexForRow(items, rowId, title, amountPkr) {
     Math.abs(lineTotal(i) - (Number(amountPkr) || 0)) < 0.005);
 }
 
+/** What of a row is no fact of the customer's line: who supplies us, too. */
+const NOT_ON_LINE = ["agent", "salePkr", "note", "gender", "supplier"];
+
 /**
  * The invoice line of one row: title, amount and every fact as a detail.
  *
@@ -1079,7 +1082,7 @@ function invoiceItem(service, row, rowId, description) {
   const s = serviceOf(service);
   const f = withNights(service, counted(service, row.fields));
   const details = s.fields
-    .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
+    .filter((x) => !NOT_ON_LINE.includes(x.key))
     .flatMap((x) => [{ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) },
       ...(service === "hotel" && x.key === "checkOut"
         ? [{ l: "Nights", v: String(f.nights) }] : [])])
