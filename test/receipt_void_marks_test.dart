@@ -196,14 +196,20 @@ String _stat(WidgetTester t, String label) {
   return (texts.evaluate().elementAt(1).widget as Text).data!;
 }
 
-/// What pdftotext reads from [bytes].
-Future<String> _pdfText(Uint8List bytes) async {
+/// What pdftotext reads from [bytes], its white space squashed; null where
+/// it is not installed (GitHub's runner), as in the other tests of a paper.
+Future<String?> _pdfText(Uint8List bytes) async {
   final dir = await Directory.systemTemp.createTemp('mf-receipt-');
   try {
     final file = File('${dir.path}/receipt.pdf')..writeAsBytesSync(bytes);
-    final out = await Process.run('pdftotext', ['-layout', file.path, '-']);
+    final ProcessResult out;
+    try {
+      out = await Process.run('pdftotext', ['-layout', file.path, '-']);
+    } on ProcessException {
+      return null;
+    }
     expect(out.exitCode, 0, reason: '${out.stderr}');
-    return out.stdout as String;
+    return (out.stdout as String).replaceAll(RegExp(r'\s+'), ' ');
   } finally {
     dir.deleteSync(recursive: true);
   }
@@ -368,21 +374,17 @@ void main() {
       paymentMethod: 'Bank Transfer',
       createdAt: DateTime(2026, 12, 2),
     );
-    String squash(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
-    final voided = squash(
-      await _pdfText(
-        await buildInvoicePdfBytes(receipt('cancelled'), docSettings: const {}),
-      ),
+    final voided = await _pdfText(
+      await buildInvoicePdfBytes(receipt('cancelled'), docSettings: const {}),
     );
+    if (voided == null) return markTestSkipped('pdftotext is not installed');
     expect(voided, contains(EntryWords.voidReceiptHeading));
     expect(voided, contains(EntryWords.voidReceiptNote));
     expect(voided, isNot(contains('OFFICIAL RECEIPT')));
     expect(voided, isNot(contains('JazakAllah')));
     expect(voided, contains('MF-RCP-261201-0007-P100000'));
-    final live = squash(
-      await _pdfText(
-        await buildInvoicePdfBytes(receipt('paid'), docSettings: const {}),
-      ),
+    final live = await _pdfText(
+      await buildInvoicePdfBytes(receipt('paid'), docSettings: const {}),
     );
     expect(live, contains('OFFICIAL RECEIPT'));
     expect(live, isNot(contains('VOID')));
