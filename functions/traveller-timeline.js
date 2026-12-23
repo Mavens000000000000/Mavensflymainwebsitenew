@@ -40,6 +40,8 @@ function buildTimeline({ key, rows = [], listed = [], accounts = {},
     seenInvoices.add(number);
     const inv = invoices.get(number);
     for (const r of receipts.get(number) || []) {
+      // A voided receipt (Release 3) is cancelled: its money never came.
+      if (r.status === "cancelled") continue;
       add(r.paidAt || r.createdAt, "payment",
         `Payment received on ${number}`,
         [r.number ? `Receipt ${r.number}` : "",
