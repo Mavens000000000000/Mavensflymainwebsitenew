@@ -19,24 +19,24 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/ledger_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
+// `LedgerRow` is the table's row in posting_ui.dart too.
+import '../../data/payment_rows.dart' as pay;
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/invoice_costs.dart' show staffCostDetails;
 import '../../data/models/cms_models.dart'
     show InvoiceDoc, serviceCategoryLabel;
-// `LedgerRow` is the table's row in posting_ui.dart too.
-import '../../data/payment_rows.dart' as pay;
 import 'admin_providers.dart' show staffSelfProvider, invoicesProvider;
+import 'payment_entry.dart'
+    show openPaidNumber, showPaymentEntry, tagsOfPayment;
 import 'widgets/account_picker.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
+import 'widgets/payment_tags.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
 import 'finance_statement.dart'
     show showLedgerEntry, showPartyStatementDialog, statementEntryDetails;
-import 'payment_entry.dart'
-    show openPaidNumber, showPaymentEntry, tagsOfPayment;
-import 'widgets/payment_tags.dart';
 
 /// One side of one entry, or of a whole payment that was posted in parts, one
 /// for each invoice it went on: the bank has one deposit of it (owner, 23 Dec
