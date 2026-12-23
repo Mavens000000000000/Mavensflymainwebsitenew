@@ -147,22 +147,22 @@ section('the usual of a department is the console\'s own default table', () => {
   check('the table was read', Object.keys(defaults).length >= 11 && (defaults.sales || []).includes('invoices.view'), Object.keys(defaults).join(' '));
   for (const o of old) {
     if (o.id === 'accounts.desk') continue; // belongs to the department itself
-    const want = Object.keys(defaults).filter((d) => defaults[d].includes(o.id)).sort();
+    const want = Object.keys(defaults).filter((d) => o.keys.every((k) => defaults[d].includes(k))).sort();
     check(o.id, JSON.stringify([...o.usual].sort()) === JSON.stringify(want), `list ${o.usual.join(' ')} · console ${want.join(' ')}`);
   }
 });
 section('by name, by role and by an empty list', () => {
   for (const o of old) {
     const d = o.usual.includes('hr') ? 'transport' : 'hr'; // a department that does not have it
-    check(`${o.id} by name`, holds(S(d, [o.id]), o.id));
+    check(`${o.id} by name`, holds(S(d, o.keys), o.id));
     check(`${o.id} not from another tick`, !holds(S(d, ['some.thing']), o.id));
     check(`${o.id} from the usual when the list is empty`, o.usual.filter((x) => x !== 'accounts').every((x) => holds(S(x, {}), o.id)));
     check(`${o.id} not from a list that lacks it`, o.usual.filter((x) => x !== 'accounts').every((x) => !holds(S(x, ['some.thing']), o.id)));
-    check(`${o.id} never switched off or not loaded`, !holds(S(d, [o.id], { enabled: false }), o.id) && !holds(null, o.id));
+    check(`${o.id} never switched off or not loaded`, !holds(S(d, o.keys, { enabled: false }), o.id) && !holds(null, o.id));
     check(`${o.id}: the CEO`, holds(null, o.id, { owner: true }));
     const ceoOnly = ['accounts.costing', 'accounts.reports', 'accounts.desk', 'accounts.profit'].includes(o.id);
     check(`${o.id}: the Admin (Manager)`, holds(S('sales', {}, { role: 'systemAdmin' }), o.id) === !ceoOnly);
-    check(`${o.id}: the Admin (Manager) by name`, holds(S('sales', [o.id], { role: 'systemAdmin' }), o.id));
+    check(`${o.id}: the Admin (Manager) by name`, holds(S('sales', o.keys, { role: 'systemAdmin' }), o.id));
   }
   check('the desk belongs to the department', holds(S('accounts', ['accounts.view']), 'accounts.desk') && !holds(S('sales', {}), 'accounts.desk'));
   check('profit is nobody\'s by department', !holds(S('accounts', {}), 'accounts.profit') && !holds(S('accounts', {}, { role: 'systemAdmin' }), 'accounts.profit'));
@@ -196,6 +196,13 @@ section('every option can be shown to a person', () => {
     check(`${o.id}: frozen`, Object.isFrozen(o));
   }
   check('the words are not used twice', new Set(OPTIONS.map((o) => o.words)).size === OPTIONS.length);
+});
+section('the keys a tick writes', () => {
+  const adds = OPTIONS.find((o) => o.id === 'bookings.vendor');
+  check('"Add a new vendor\'s name" writes the old key the server asks', !!adds && JSON.stringify(adds.keys) === '["procurement.vendors"]' && !access.KEPT_KEYS.includes('procurement.vendors'));
+  check('and is not asked under its own name', !holds(S('sales', ['bookings.vendor']), 'bookings.vendor') && holds(S('sales', ['access.v2', 'procurement.vendors']), 'bookings.vendor'));
+  check('no key of an option is carried over as unknown', OPTIONS.every((o) => o.keys.every((k) => !access.KEPT_KEYS.includes(k))));
+  check('one name on both sides: "Post an invoice"', access.refusal('invoices.create') === 'Your login does not have "Post an invoice". The CEO can give it in User Management.', access.refusal('invoices.create'));
 });
 section('departments are the console\'s', () => {
   const cms = readFileSync(new URL('../../lib/data/models/cms_models.dart', import.meta.url), 'utf8');

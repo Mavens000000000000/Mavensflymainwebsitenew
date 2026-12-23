@@ -18,8 +18,9 @@
  *     own options without a tick;
  *   - saved by the module (`access.v2`): what is not ticked is not given;
  *   - saved before it: as it was. A new option reads the old key it grew
- *     out of; the Admin (Manager) role carries it, vendor statements
- *     never; an EMPTY list means the usual of the department.
+ *     out of; the Admin (Manager) role carries it, but not vendor
+ *     statements and the two totals; an EMPTY list means the usual of the
+ *     department.
  *
  * Never ask a new option through a rule that says yes to the Admin
  * (Manager) and to never configured logins for a key it does not know:
@@ -112,9 +113,11 @@ const OPTIONS = Object.freeze([
     { fallback: ["bookings.update", "accounts.post"], desk: true }),
   fresh("posting.post", "accounts", "Post service sheets to accounts", [],
     { desk: true, sensitive: true, ceo: true }),
+  // Accounts' alone (owner, night of 23 Dec); the CEO may give it to one
+  // person. What each invoice still owes stands on its own row.
   fresh("invoices.totals", "accounts",
-    "Totals of my invoices (Outstanding, Collected)", SELLING,
-    { fallback: EVERYBODY, desk: true }),
+    "Totals of my invoices (Outstanding, Collected)", [],
+    { desk: true, manager: false }),
   fresh("boards.hotels", "operations", "Hotel check-ins", OPERATIONS,
     { fallback: ["bookings.view"], fallbackIn: OPERATIONS }),
   fresh("boards.transport", "operations", "Transport dispatch", OPERATIONS,
@@ -156,10 +159,14 @@ const OPTIONS = Object.freeze([
   option("bookings.update", "operations", "Make and change bookings",
     ["sales", "operations", "umrah", "visas", "hotels", "ticketing",
       "tours"]),
+  // The key of old: the name goes into the one Vendor Master.
+  option("bookings.vendor", "operations", "Add a new vendor's name",
+    ["operations", "hotels"], { keys: ["procurement.vendors"] }),
   option("vouchers.issue", "operations", "Issue service vouchers", []),
   option("invoices.view", "sales", "Invoices & Receipts",
     [...SELLING, "accounts"]),
-  option("invoices.create", "sales", "New invoice", [...SELLING, "accounts"]),
+  option("invoices.create", "sales", "Post an invoice",
+    [...SELLING, "accounts"]),
   option("invoices.edit", "sales", "Change invoices", ["sales", "accounts"]),
   option("invoices.print", "sales", "Print and send invoices",
     [...SELLING, "accounts"]),
@@ -194,8 +201,7 @@ const OPTIONS = Object.freeze([
  * carries one keeps it at every save.
  */
 const KEPT_KEYS = Object.freeze(["procurement.view", "procurement.manage",
-  "procurement.vendors", "notifications.view", "users.manage", "fx.manage",
-  "finance.view"]);
+  "notifications.view", "users.manage", "fx.manage", "finance.view"]);
 
 const BY_ID = new Map(OPTIONS.map((o) => [o.id, o]));
 const permsOf = (staff) => (staff && staff.perms) || {};
@@ -320,7 +326,7 @@ function holds(staff, id, { owner = false } = {}) {
   const perms = permsOf(staff);
   const accounts = isAccounts(staff);
   if (id === "accounts.desk") return accounts;
-  if (perms[id] === true) return true;
+  if (o.keys.some((k) => perms[k] === true)) return true;
   if (o.desk && accounts) return true;
   if (o.isNew && (isMarked(staff) || perms[id] === false)) return false;
   if (staff.role === "systemAdmin") {

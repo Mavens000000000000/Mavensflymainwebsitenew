@@ -229,7 +229,7 @@ console.log('\n4. names in the Posting Center');
   for (const [who, as] of [['Operations', OPS], ['Transport', await login('transport', ['bookings.view', 'crm.view', 'rates.view'])], ['a view-only login', await login('sales', ['crm.view', 'invoices.view', 'bookings.view', 'quotations.view'])],
     ['Booking CRM and nothing else, saved by the module', await login('sales', [V2, 'bookings.view', 'bookings.update'])]]) {
     const r = await waiting(as);
-    check(`the travellers waiting for an invoice: ${who} is refused in words`, inWords(r, '"New invoice"'), say(r));
+    check(`the travellers waiting for an invoice: ${who} is refused in words`, inWords(r, '"Post an invoice"'), say(r));
   }
   for (const [who, as] of [['a seller', SELLER], ['Accounts without the invoice ticks', await login('accounts', ['accounts.view'])], ['the Manager', MANAGER], ['who may only change invoices', await login('sales', [V2, 'invoices.view', 'invoices.edit'])]]) {
     const r = await waiting(as);
@@ -474,6 +474,16 @@ console.log('\n12. messages for Accounts');
   const rung = [...db.store.values()].find((v) => v && v.event === 'payment.submitted' && /1,250/.test(v.body));
   const copy = paymentNotice(db.store.get(`paymentSubmissions/${done.body.id}`));
   check('"Payment waiting to verify": the copy for the desk says what the department reads', !!rung && Object.entries(copy).every(([k, v]) => rung[k] === v), `${JSON.stringify(rung)} ${JSON.stringify(copy)}`);
+}
+
+console.log('\n12b. adding a vendor by name, from the form of a booking or a cost');
+{
+  const usual = (d) => access.OPTIONS.filter((o) => !o.cost && (o.usual.includes(d) || o.usual.includes('*'))).flatMap((o) => o.keys);
+  for (const [who, as, may] of [['Operations with its usual options, saved by the module', await login('operations', [V2, ...usual('operations')]), true], ['the hotels desk, the same', await login('hotels', [V2, ...usual('hotels')]), true],
+    ['Sales, the same', await login('sales', [V2, ...usual('sales')]), false], ['Operations with an empty list, saved before', await login('operations', {}), true]]) {
+    const list = await call(as, '/admin/vendor-names'), add = await call(as, '/admin/vendor-names', { name: `Vendor of ${as.split('@')[0].slice(3)}`, service: 'hotel' });
+    check(`${who}: ${may ? 'may' : 'may not'}`, list.body.canAdd === may && (may ? add.status === 200 : inWords(add)), `${say(list)} ${say(add)}`);
+  }
 }
 
 console.log('\n13. what stays open when every finance window is hidden');
