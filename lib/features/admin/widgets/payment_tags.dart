@@ -43,7 +43,9 @@ class PaymentTags extends StatelessWidget {
             child: _box(
               Text(
                 '+ ${tags.length - shown.length} more',
-                style: AppType.bodySmall(color: cc.textSecondary),
+                style: AppType.bodySmall(
+                  color: cc.textSecondary,
+                ).copyWith(fontSize: 12),
               ),
             ),
           ),
@@ -64,12 +66,16 @@ class PaymentTags extends StatelessWidget {
             size: 12,
             color: cc.textSecondary,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           Flexible(
             child: Text(
               paymentTagText(t),
+              // Where it is narrow the amount goes under the number: neither
+              // is ever cut off.
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -91,7 +97,7 @@ class PaymentTags extends StatelessWidget {
   }
 
   Widget _box(Widget child) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     decoration: BoxDecoration(
       color: cc.mist.withValues(alpha: .6),
       borderRadius: BorderRadius.circular(AppRadius.xs),

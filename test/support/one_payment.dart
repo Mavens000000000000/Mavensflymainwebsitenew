@@ -10,12 +10,21 @@
 ///     setUpAll(installLedger);
 ///     setUp(() async { await seedExample(); await payExample(); });
 ///
+/// And the other way round ([haramRooms]): a vendor bills us the same three
+/// amounts, and we send him one transfer of Rs 200,000 ("Pay a vendor").
+///
 /// Made-up names only.
 library;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/vendor_payables.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/vendor_payment_dialog.dart'
+    show FirestoreVendorPaymentWriter;
 
 import 'gill_ledger.dart';
 
@@ -68,12 +77,12 @@ Future<void> raiseNoor(
   ),
 )).id;
 
-/// The three invoices, unpaid.
-Future<void> seedExample() async {
+/// The three invoices, unpaid; [first] is what the first of them is for.
+Future<void> seedExample({num first = 15250}) async {
   seed();
   noorIds.clear();
   store.docs['parties/${alNoor.id}'] = {...alNoor.toMap()};
-  await raiseNoor(kNoorA, 15250, daysAgo: 5);
+  await raiseNoor(kNoorA, first, daysAgo: 5);
   await raiseNoor(kNoorB, 110880, daysAgo: 4);
   await raiseNoor(kNoorC, 90000, daysAgo: 3);
 }
@@ -110,3 +119,78 @@ List<FinTxn> noorReceipts() => [
   for (final t in txns())
     if (t.voucher == VoucherType.receipt && !t.voided) t,
 ];
+
+const haramRooms = Party(
+  id: 'VE9',
+  name: 'Haram Rooms',
+  type: 'vendor',
+  code: 'VE-0009',
+  phone: '0300-8888888',
+);
+
+/// The number of what we paid him.
+const kRoomsPaid = 'MF-VPV-261223-204500';
+
+/// The number of his bill for the rooms of [invoice].
+String roomsBill(String invoice) => costRef(invoice, 1);
+
+/// His bill for the rooms of [invoice], as "Costs and vendors" posts it; [sar]
+/// when he bills in riyals, at 77.
+void oweRooms(String invoice, num amountPkr, int daysAgo, {num sar = 0}) {
+  store.docs['parties/${haramRooms.id}'] = {...haramRooms.toMap()};
+  final bill = buildCostBill(
+    invoice: noorInvoice(invoice),
+    n: 1,
+    vendorId: haramRooms.id,
+    vendorName: haramRooms.name,
+    service: 'hotels',
+    amountPkr: amountPkr,
+    by: 'accounts@example.test',
+    approved: true,
+    now: _ago(daysAgo),
+    currency: sar > 0 ? 'SAR' : 'PKR',
+    fxAmount: sar,
+    fxRate: sar > 0 ? 77 : 1,
+  );
+  store.docs['finTxns/${costDocId(bill.refNo)}'] = bill.toMap();
+}
+
+/// Pays his bills for the invoices [on] with one transfer, through the writer
+/// of the "Pay a vendor" window.
+Future<void> payRooms(
+  Map<String, num> on, {
+  double payRate = 0,
+  String reference = 'FT-9001',
+}) async {
+  final due = {
+    for (final b in vendorPayables(txns(), haramRooms.id)) b.bill.refNo: b,
+  };
+  await FirestoreVendorPaymentWriter(FirebaseFirestore.instance, null).post(
+    haramRooms.id,
+    buildVendorPayment(
+      group: kRoomsPaid,
+      vendorId: haramRooms.id,
+      vendorName: haramRooms.name,
+      shares: [
+        for (final e in on.entries)
+          (bill: due[roomsBill(e.key)]!, amount: e.value),
+      ],
+      cashAccountId: kBankId,
+      date: noorPaidOn,
+      method: 'Bank Transfer',
+      by: 'accounts@example.test',
+      approved: true,
+      payRate: payRate,
+      reference: reference,
+    ),
+    logAs: 'Paid ${haramRooms.name}',
+  );
+}
+
+/// The example the other way round: three bills, one transfer.
+Future<void> oweAndPayRooms() async {
+  oweRooms(kNoorA, 15250, 5);
+  oweRooms(kNoorB, 110880, 4);
+  oweRooms(kNoorC, 90000, 3);
+  await payRooms({kNoorA: 15250, kNoorB: 110880, kNoorC: 73870});
+}

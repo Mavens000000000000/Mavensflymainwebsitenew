@@ -83,6 +83,14 @@ class LedgerRow {
   num get amountFx =>
       (txns.fold<num>(0, (sum, t) => sum + t.amountFx) * 10000).round() / 10000;
 
+  /// The rate of [amountFx]: the one all parts have, or what the whole comes
+  /// to where a part was corrected to another.
+  double get fxRate {
+    final rates = {for (final t in txns) t.fxRate};
+    if (rates.length == 1) return rates.single;
+    return amountFx == 0 ? 0 : (amountPkr / amountFx * 10000).round() / 10000;
+  }
+
   /// Ticked against the bank's statement: every part of it is.
   bool get reconciled => txns.every((t) => t.reconciled);
 }
@@ -214,24 +222,57 @@ String paymentTagsInShort(List<PaymentTag> tags, {String what = 'invoice'}) {
 }
 
 /// What the words of a payment say of how it came: `Bank Transfer`, `554821`,
-/// `Kamran`, and '' for what they do not say. [words] are those of an entry or
-/// [paymentWords].
-({String method, String reference, String payer}) paymentFacts(String words) {
-  var method = '', reference = '', payer = '';
-  for (final p in words.split(RegExp(r' · |\n'))) {
-    if (method.isEmpty && p.startsWith('Method: ')) method = p.substring(8);
-    if (method.isEmpty && p.startsWith('via ')) method = p.substring(4);
-    if (method.isEmpty && p.contains(' via ')) {
-      // The server writes the riyals after it: `via Cash: SAR 400 received`.
-      method = p.substring(p.lastIndexOf(' via ') + 5).split(': ').first;
+/// `Kamran`, `SAR 2,000 at 76`, and '' for what they do not say; `more` is what
+/// somebody wrote besides. [words] are those of an entry or [paymentWords].
+({
+  String method,
+  String reference,
+  String payer,
+  String inCurrency,
+  String more,
+})
+paymentFacts(String words) {
+  var method = '', reference = '', payer = '', inCurrency = '';
+  final more = <String>[];
+  for (final (i, p) in words.split(RegExp(r' · |\n')).indexed) {
+    if (p.startsWith('Method: ')) {
+      method = p.substring(8);
+    } else if (method.isEmpty && p.startsWith('via ')) {
+      method = p.substring(4);
+    } else if (method.isEmpty && p.contains(' via ')) {
+      // The server writes the riyals after it, and they count at the rate of
+      // the invoice: `via Cash: SAR 400 received at 76, cleared at the invoice
+      // rate 75`.
+      final [how, ...after] = p
+          .substring(p.lastIndexOf(' via ') + 5)
+          .split(': ');
+      method = how;
+      final cleared = _cleared.firstMatch(after.join(': '));
+      if (cleared != null) {
+        inCurrency =
+            '${cleared[1]}${cleared[2] == null ? '' : ' at ${cleared[2]}'}';
+      } else if (after.isNotEmpty) {
+        more.add(after.join(': '));
+      }
+    } else if (reference.isEmpty && p.startsWith('Ref: ')) {
+      reference = p.substring(5);
+    } else if (payer.isEmpty && p.startsWith('Paid by ')) {
+      payer = p.substring(8);
+    } else if (_riyals.hasMatch(p)) {
+      inCurrency = p.replaceFirst(' at ROE ', ' at ');
+    } else if (i > 0 &&
+        !_ofOneShare.hasMatch(p) &&
+        !_ofOneBill.hasMatch(p) &&
+        !p.startsWith('Against invoice ')) {
+      more.add(p);
     }
-    if (reference.isEmpty && p.startsWith('Ref: ')) reference = p.substring(5);
-    if (payer.isEmpty && p.startsWith('Paid by ')) payer = p.substring(8);
   }
   return (
     method: method.trim(),
     reference: reference.trim(),
     payer: payer.trim(),
+    inCurrency: inCurrency.trim(),
+    more: more.join(' · ').trim(),
   );
 }
 
@@ -263,11 +304,24 @@ String paymentWords(LedgerRow row) {
 }
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${_plain(row.amountFx)} at ${row.first.fxRate}';
+    '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';
 
-/// What only one share says: its part in riyals, and the number of the whole
-/// payment, which the line carries in its own column.
-final _ofOneShare = RegExp(r'^(?:[A-Z]{3} [\d.,]+ at [\d.]+|Receipt MF-CRV-)');
+/// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
+/// `SAR 2,000` on a paper that shows no rupees.
+final _riyals = RegExp(r'^[A-Z]{3} [\d.,]+(?: at (?:ROE )?[\d.]+)?$');
+
+/// What the server writes of a receipt in riyals (functions/fx-ledger.js).
+final _cleared = RegExp(
+  r'^([A-Z]{3} [\d.,]+) received(?: at [\d.]+)?, cleared at the invoice rate'
+  r'(?: ([\d.]+))?$',
+);
+
+/// What only one share says: its part in riyals, the invoice its money was
+/// left by, and the number of the whole payment, which the line carries in its
+/// own column.
+final _ofOneShare = RegExp(
+  r'^(?:[A-Z]{3} [\d.,]+ at [\d.]+|Receipt MF-CRV-|was on MF-INV-)',
+);
 
 /// What only one bill's part says: its riyals, and what is left of that bill.
 final _ofOneBill = RegExp(
