@@ -1854,13 +1854,15 @@ Future<void> showVoucherDetail(BuildContext context, FinTxn txn,
 /// True when an editor opened or a save landed (the caller may then close
 /// its own window, which shows the entry as it was opened).
 Future<bool> editVoucherEntry(
-        BuildContext context, WidgetRef ref, FinTxn txn) =>
-    _editVoucherEntry(context, ref, txn);
+        BuildContext context, WidgetRef ref, FinTxn txn,
+        {String from = ''}) =>
+    _editVoucherEntry(context, ref, txn, from: from);
 
 /// True when the void landed (the caller may then close its own window).
 Future<bool> voidVoucherEntry(
-        BuildContext context, WidgetRef ref, FinTxn txn) =>
-    _voidVoucher(context, ref, txn);
+        BuildContext context, WidgetRef ref, FinTxn txn,
+        {String from = ''}) =>
+    _voidVoucher(context, ref, txn, from: from);
 
 void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   final accounts = {
