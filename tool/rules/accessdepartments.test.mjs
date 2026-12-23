@@ -1,13 +1,21 @@
 /**
  * One login, several departments (`dept.<id>` on a record the Permissions
- * module saved): wherever the server answers records by department, the
- * login gets what each of its departments gets, no less and no more.
+ * module saved): the login gets what each of its departments gets, no
+ * less and no more.
  *
- * Every department has one record of every kind, made by a colleague
- * there. First each department alone, saved before the module and saved
- * by it: the same answer. Then every pair, both ways round: the answer of
- * the pair is the two answers together. And what stays with the main
- * department only: the powers of a Department Admin.
+ * Every department has its OWN usual ticks (functions/access.js) and one
+ * record of every kind, made by a colleague there. First each department
+ * alone, saved before the module and saved by it: the same answer. Then
+ * every pair, both ways round, with the ticks of both:
+ *   - what a login may open or do at all (the travellers of the service
+ *     sheets, a quotation's total, its invoice, the conversion figures) is
+ *     what the one gives and what the other gives, together;
+ *   - the lists of records that carry a department (LISTS: invoices,
+ *     payments, lists of travellers ...) are those of both, for every
+ *     option the login holds: the CEO ticks an option for the person, not
+ *     for one of his departments.
+ * And what stays with the main department only: the powers of a
+ * Department Admin.
  *
  *   NODE_PATH=$PWD/server/node_modules node tool/rules/accessdepartments.test.mjs
  */
@@ -17,6 +25,7 @@ import { memDb } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const { createApp } = require('../../server/app.js');
 const { SUPER_ADMINS, viewerScope, canSeeLead } = require('../../functions/staff-scope.js');
+const access = require('../../functions/access.js');
 const lo = require('../../functions/lead-ownership.js');
 const events = require('../../functions/notify-events.js');
 
@@ -60,7 +69,11 @@ for (const [i, d] of DEPTS.entries()) {
   await db.doc(`documents/doc-${d}`).set({ fileName: `${d}.pdf`, ext: 'pdf', mime: 'application/pdf', size: 1, category: 'other', group: 'own', linkType: 'booking', linkId: 'B', uploadedBy: mate, dept: d,
     createdAt: `${day(-3)}T06:00:00.0${10 + i}Z`, upload: 'uploaded', archived: false, supersededBy: '' });
   await db.doc(`documentEmails/m-${d}`).set({ kind: 'invoice', number: `MAIL-${d}`, to: 'x@example.test', cc: [], by: mate, dept: d, mailbox: 'company', at: `${day(-2)}T06:00:00.000Z` });
-  await db.doc(`quotations/Q-${d}`).set({ number: `Q-${d}`, type: 'UMR', status: 'Confirmed', customer: 'x', date: day(-5), preparedBy: `Mate ${d}`, createdBy: mate, netTotalPkr: 1, quotation: { lines: {} } });
+}
+// A quotation belongs to whoever prepared it: a colleague's and the login's own.
+const ME = 'Own Person';
+for (const [number, preparedBy, netTotalPkr] of [['Q-colleague', 'Mate visas', 61200], ['Q-own', ME, 61300]]) {
+  await db.doc(`quotations/${number}`).set({ number, type: 'UMR', status: 'Confirmed', customer: 'x', date: day(-5), preparedBy, netTotalPkr, quotation: { lines: {} } });
 }
 for (const g of ['finance', 'operations', 'sales', 'company']) {
   await db.doc(`documents/group-${g}`).set({ fileName: `${g}.pdf`, ext: 'pdf', mime: 'application/pdf', size: 1, category: 'other', group: g, linkType: 'booking', linkId: 'B',
@@ -70,105 +83,169 @@ for (const [i, s] of Object.values(SERVICE).entries()) {
   await db.doc(`postingRows/r-${s}`).set({ service: s, batch: 'B', line: 1, key: s, fields: { name: `Row ${s}`, passportNumber: `ZZ20000${10 + i}` }, errors: [], state: 'imported', agentId: 'AG-sales',
     agentName: 'Agent of sales', importedBy: CEO, importedAt: `${day(-1)}T06:00:00.000Z`,
     posting: { invoice: 'INV-none', ref: 'P1', at: `${day(-1)}T06:00:00.000Z`, amountPkr: 1, account: 'agent' } });
+  await db.doc(`postingRows/w-${s}`).set({ service: s, batch: 'B', line: 2, key: `w${s}`, fields: { name: `Waiting ${s}`, passportNumber: `ZZ30000${10 + i}`, salePkr: 45100 }, errors: [], state: 'imported',
+    importedBy: CEO, importedAt: `${day(-1)}T06:00:00.000Z` });
 }
 await db.doc('hotelRequests/H1').set({ number: 'H1', customerName: 'x' });
 const leadOf = (d) => ({ dept: d, status: 'new', handledBy: '' });
 
-const OLD = ['crm.view', 'crm.edit', 'bookings.view', 'bookings.update', 'invoices.view', 'invoices.create', 'quotations.view', 'quotations.manage', 'accounts.reports'];
-const NEW = ['statements.agent', 'statements.customer', 'receipts.submit', 'posting.names', 'reports.view', 'documents.view', 'visas.travel'];
+/** What a department has by itself, as the module writes it, and as a record saved before it had it. */
+const usual = (d, more = () => true) => access.OPTIONS.filter((o) => !o.cost && (o.usual.includes(d) || o.usual.includes('*')) && more(o)).flatMap((o) => o.keys);
+const USUAL = Object.fromEntries(DEPTS.map((d) => [d, usual(d)]));
+const OLD = Object.fromEntries(DEPTS.map((d) => [d, usual(d, (o) => !o.isNew)]));
+const ticksOf = (ds) => [...new Set(ds.flatMap((d) => USUAL[d]))].sort();
 let n = 0;
 const login = async (department, perms, more = {}) => {
   const email = `zz.d${++n}@example.test`;
-  const staff = { name: `Person ${n}`, department, role: 'staff', enabled: true, permsConfigured: true, perms: Object.fromEntries(perms.map((p) => [p, true])), ...more };
+  const staff = { name: ME, department, role: 'staff', enabled: true, permsConfigured: true, perms: Object.fromEntries(perms.map((p) => [p, true])), ...more };
   await db.doc(`staff/${email}`).set(staff);
+  // The register of invoices is one of the reports: the same login with that tick given by hand.
+  await db.doc(`staff/r.${email}`).set({ ...staff, perms: { ...staff.perms, 'accounts.reports': true } });
   return { email, staff };
 };
-const marked = (department, further = [], more) => login(department, ['access.v2', ...OLD, ...NEW, ...further.map((d) => `dept.${d}`)], more);
+const marked = (department, further = [], more = {}, ticks = ticksOf([department, ...further])) =>
+  login(department, ['access.v2', ...ticks, ...further.map((d) => `dept.${d}`)], more);
 
 /** What a login gets: name of the question › a set of words. */
 const answers = async ({ email, staff }) => {
   const out = {};
-  const seen = (r) => [...JSON.stringify(r.body).matchAll(/ZZ[12]0000\d\d/g)].map((m) => m[0]);
+  const people = (r, kind) => [...JSON.stringify(r.body).matchAll(new RegExp(`ZZ${kind}0000\\d\\d`, 'g'))].map((m) => m[0]);
   const scope = viewerScope({ email, staff }), who = lo.leadCaller(email, staff);
   out['available leads (scope)'] = DEPTS.filter((d) => canSeeLead(scope, leadOf(d)));
   out['available leads (claim)'] = DEPTS.filter((d) => lo.canOpenLead(who, leadOf(d)));
-  const each = async (path, ok) => (await Promise.all(DEPTS.map(async (d) => (ok(await call(email, ...path(d))) ? d : '')))).filter(Boolean);
-  out.bookings = await each((d) => [`/admin/booking-voucher/BKG-${d}/c1`, {}], (r) => r.status !== 404 && r.status !== 403);
-  out['invoices (payments and status)'] = await each((d) => [`/admin/transaction-status?invoice=INV-${d}`], (r) => r.status === 200);
-  out.quotations = await each((d) => [`/admin/quotation-detail?number=Q-${d}`], (r) => r.status === 200);
+  const each = async (list, path, ok) => (await Promise.all(list.map(async (d) => (ok(await call(email, ...path(d))) ? d : '')))).filter(Boolean);
+  out.bookings = await each(DEPTS, (d) => [`/admin/booking-voucher/BKG-${d}/c1`, {}], (r) => r.status !== 404 && r.status !== 403);
+  out['invoices (payments and status)'] = await each(DEPTS, (d) => [`/admin/transaction-status?invoice=INV-${d}`], (r) => r.status === 200);
   out['payments handed in'] = ((await call(email, '/admin/payments')).body.payments || []).map((p) => p.invoice);
   out['statement accounts'] = ((await call(email, '/admin/statement-accounts')).body.accounts || []).map((a) => a.name);
-  out.travellers = seen(await call(email, '/admin/travellers?account=AG-sales'));
-  out['traveller register'] = seen(await call(email, '/admin/traveller-register'));
-  out['travellers for an invoice'] = seen(await call(email, '/admin/posting/eligible'));
+  out['listed travellers'] = people(await call(email, '/admin/travellers?account=AG-sales'), 1);
+  const register = await call(email, '/admin/traveller-register');
+  out['listed travellers in the register'] = people(register, 1);
+  out['travellers of the sheets in the register'] = people(register, 2);
+  const waiting = await call(email, '/admin/posting/eligible');
+  out['listed travellers for an invoice'] = people(waiting, 1);
+  out['travellers of the sheets for an invoice'] = people(waiting, 3);
   out['service sheets'] = Object.keys((await call(email, '/admin/posting/summary')).body.labels || {});
+  out['service sheets with their rows'] = await each(Object.values(SERVICE), (s) => [`/admin/posting/rows?service=${s}`], (r) => r.status === 200);
   out['e-mails sent'] = (await call(email, '/admin/document-emails/sent?kind=invoice')).body.numbers || [];
   out.documents = ((await call(email, '/admin/documents')).body.docs || []).map((d) => d.id);
-  out['invoice register'] = ((await call(email, '/admin/reports/run', { report: 'invoices' })).body.rows || []).map((r) => r.number);
+  out['invoice register'] = ((await call(`r.${email}`, '/admin/reports/run', { report: 'invoices' })).body.rows || []).map((r) => r.number);
   out['messages of a department'] = DEPTS.filter((d) => events.resolveRecipients('general', [{ email, ...staff }], { dept: d }).length === 1);
+  const Q = ['Q-colleague', 'Q-own'], detail = (q) => [`/admin/quotation-detail?number=${q}`], open = (r) => r.status !== 403 && r.status !== 404;
+  out['quotations opened'] = await each(Q, detail, (r) => r.status === 200);
+  out['quotations with their total'] = await each(Q, detail, (r) => r.status === 200 && r.body.quotation.netTotalPkr > 0);
+  out['quotations with the button for the invoice'] = await each(Q, detail, (r) => r.status === 200 && r.body.can.invoice === true);
+  // Without a priced line nothing is written: past the lock it is 400 or 409.
+  out['quotations it may confirm'] = await each(Q, (q) => ['/admin/quotation-confirm', { number: q, invoice: {} }], open);
+  out['quotations whose invoice it may change'] = await each(Q, (q) => ['/admin/quotation-amend', { number: q, invoice: {}, reason: 'A reason' }], open);
   const may = async (name, ok, ...c) => { out[name] = ok(await call(email, ...c)) ? ['yes'] : []; };
   await may('the list of confirmed quotations', (r) => r.status === 200, '/admin/quotation-work');
   await may('conversion figures', (r) => r.status === 200, '/admin/quotation-performance');
-  await may('confirming a quotation', (r) => r.status !== 403, '/admin/quotation-confirm', { number: 'none', invoice: {} });
-  await may('changing a confirmed one', (r) => r.status !== 403, '/admin/quotation-amend', { number: 'none', invoice: {} });
-  await may('raising the invoice from the record', (r) => (r.body.can || {}).invoice === true, '/admin/quotation-detail?number=Q-none');
   await may('the quotation as a PDF', (r) => r.status !== 403, '/admin/quotation-pdf/none', {});
   await may('visa travel', (r) => r.status === 200, '/admin/visa-travel');
   await may('uploading brochures', (r) => r.body.canUpload === true, '/admin/catalogue/brochures');
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...new Set(v)].sort()]));
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const together = (lists) => [...new Set(lists.flat())].sort();
+/** Records that carry a department: open for every option the login holds. */
+const LISTS = new Set(['bookings', 'invoices (payments and status)', 'payments handed in', 'statement accounts', 'listed travellers', 'listed travellers in the register',
+  'listed travellers for an invoice', 'e-mails sent', 'invoice register']);
+const alone = {}, held = new Map();
+/** Department [d] alone with the ticks of all of [ds]. */
+const withTicks = (d, ds) => {
+  const ticks = ticksOf(ds), key = `${d} ${ticks.join(' ')}`;
+  if (!held.has(key)) held.set(key, marked(d, [], {}, ticks).then(answers));
+  return held.get(key);
+};
+/** What a login in all of [ds] is to get. */
+const wanted = async (ds, k) => {
+  if (k.startsWith('service sheets')) {
+    // Who imports names works on the sheets of all his desks; Sales and Operations on every sheet; a department without a sheet adds none.
+    if (!ds.some((d) => USUAL[d].includes('posting.names'))) return [];
+    return ds.some((d) => d === 'sales' || d === 'operations') ? Object.values(SERVICE).sort() : ds.map((d) => SERVICE[d]).filter(Boolean).sort();
+  }
+  return together(LISTS.has(k) ? (await Promise.all(ds.map((d) => withTicks(d, ds)))).map((x) => x[k]) : ds.map((d) => alone[d][k]));
+};
+const compare = async (ds, got) => {
+  for (const k of Object.keys(got)) {
+    const want = await wanted(ds, k);
+    check(`${ds.join(' + ')}: ${k}`, same(got[k], want), `expected ${want.join(' ') || 'nothing'} · got ${got[k].join(' ') || 'nothing'}`);
+  }
+};
 
 console.log('\n1. one department: saved by the module or before it, the same answer');
-const alone = {};
 await section(`${DEPTS.length} departments`, async () => {
   for (const d of DEPTS) {
-    const before = await answers(await login(d, OLD));
+    const before = await answers(await login(d, OLD[d]));
     alone[d] = await answers(await marked(d));
     for (const k of Object.keys(before)) {
-      // Two options grew out of old keys that the plain list has or has not:
-      // they are asked by name on a record the module saved.
-      if (k === 'visa travel') continue;
+      // Asked by name on a record the module saved; before it by old keys,
+      // and the Website has none that opened the library.
+      if (k === 'visa travel' || (d === 'digitalMarketing' && k === 'documents')) continue;
       check(`${d}: ${k}`, same(before[k], alone[d][k]), `${before[k].join(' ')} › ${alone[d][k].join(' ')}`);
     }
   }
   check('Sales sees every available lead, a desk its own', alone.sales['available leads (claim)'].length === DEPTS.length && same(alone.visas['available leads (claim)'], ['visas']));
   check('a desk sees its own invoices only', same(alone.visas['invoices (payments and status)'], ['visas']));
-  check('the hotels desk serves every booking and traveller', alone.hotels.bookings.length === DEPTS.length && alone.hotels.travellers.length === DEPTS.length);
+  check('the hotels desk serves every booking and traveller', alone.hotels.bookings.length === DEPTS.length && alone.hotels['listed travellers'].length === DEPTS.length);
   check('a desk its own sheet, Sales all', same(alone.visas['service sheets'], ['visa']) && alone.sales['service sheets'].length === 6);
+  check('visa travel: the visa desk and Operations', same(DEPTS.filter((d) => alone[d]['visa travel'].length), ['operations', 'visas']));
+});
+await section('and what each of them does with a quotation', async () => {
+  const does = (d) => ['opened', 'with their total', 'with the button for the invoice'].map((k) => alone[d][`quotations ${k}`])
+    .concat([alone[d]['quotations it may confirm'], alone[d]['quotations whose invoice it may change']]).map((x) => x.map((q) => q.slice(2)).join('+') || '-').join(' | ');
+  const both = 'colleague+own';
+  for (const [d, want] of [['sales', 'own | own | own | own | own'], ['operations', `${both} | - | - | - | -`], ['transport', `${both} | - | - | - | -`],
+    ['visas', `${both} | ${both} | - | ${both} | ${both}`], ['groupTickets', `${both} | ${both} | - | ${both} | ${both}`], ['hr', '- | - | - | - | -'], ['digitalMarketing', '- | - | - | - | -']]) {
+    check(d, does(d) === want, `expected ${want} · got ${does(d)}`);
+  }
+  check('conversion figures: Sales only', same(DEPTS.filter((d) => alone[d]['conversion figures'].length), ['sales']));
 });
 
 console.log('\n2. two departments, both ways round: what both get, together');
 await section('110 pairs', async () => {
   for (const main of DEPTS) {
-    for (const second of DEPTS.filter((d) => d !== main)) {
-      const got = await answers(await marked(main, [second]));
-      for (const k of Object.keys(got)) {
-        const want = [...new Set([...alone[main][k], ...alone[second][k]])].sort();
-        check(`${main} + ${second}: ${k}`, same(got[k], want), `expected ${want.join(' ')} · got ${got[k].join(' ')}`);
-      }
+    for (const second of DEPTS.filter((d) => d !== main)) await compare([main, second], await answers(await marked(main, [second])));
+  }
+});
+await section('a second department without a sheet lets nobody change another desk\'s traveller', async () => {
+  for (const [a, b] of [['ticketing', 'groupTickets'], ['groupTickets', 'ticketing'], ['visas', 'hr'], ['digitalMarketing', 'visas']]) {
+    const { email } = await marked(a, [b]);
+    const r = await call(email, '/admin/posting/update', { id: 'w-hotel', fields: { name: 'Changed Name', passportNumber: 'ZZ9999999' } });
+    check(`${a} + ${b}`, r.status >= 400 && db.store.get('postingRows/w-hotel').fields.name === 'Waiting hotel', JSON.stringify(r));
+  }
+});
+
+await section('Sales beside a desk that only carries sales out: a colleague\'s stays his, and the refusal is in words', async () => {
+  const invoice = { customerName: 'x', phone: '1', dept: 'visas', discountPkr: 0, items: [{ title: 'Visa', qty: 1, unitPkr: 61200 }] };
+  const made = () => [...db.store.values()].filter((x) => x.quotationNumber === 'Q-colleague').length;
+  for (const [a, b] of [['sales', 'operations'], ['operations', 'sales'], ['sales', 'transport'], ['transport', 'sales']]) {
+    const { email } = await marked(a, [b]);
+    for (const [path, body] of [['/admin/quotation-confirm', { number: 'Q-colleague', invoice }], ['/admin/quotation-amend', { number: 'Q-colleague', invoice, reason: 'A reason' }]]) {
+      const r = await call(email, path, body);
+      check(`${a} + ${b}: ${path}`, r.status === 403 && /^Your login may read this quotation but not .*\.$/.test(r.body.error) && made() === 0, JSON.stringify(r));
     }
   }
 });
 
 console.log('\n3. three departments, and Accounts as a further one');
-await section('Sales, Visas and Tours', async () => {
-  const got = await answers(await marked('sales', ['visas', 'tours']));
-  for (const k of Object.keys(got)) {
-    const want = [...new Set([...alone.sales[k], ...alone.visas[k], ...alone.tours[k]])].sort();
-    check(k, same(got[k], want), `expected ${want.join(' ')} · got ${got[k].join(' ')}`);
+await section('three departments', async () => {
+  for (const ds of [['sales', 'visas', 'tours'], ['visas', 'groupTickets', 'hr'], ['operations', 'hr', 'digitalMarketing'], ['transport', 'sales', 'operations']]) {
+    await compare(ds, await answers(await marked(ds[0], ds.slice(1))));
   }
 });
 await section('a further department counts only on a record the module saved', async () => {
-  const got = await answers(await login('visas', [...OLD, 'dept.operations', 'dept.sales']));
-  const plain = await answers(await login('visas', OLD));
+  const got = await answers(await login('visas', [...OLD.visas, 'dept.operations', 'dept.sales']));
+  const plain = await answers(await login('visas', OLD.visas));
   for (const k of Object.keys(got)) check(k, same(got[k], plain[k]), `${plain[k].join(' ')} › ${got[k].join(' ')}`);
 });
 await section('the Accounts desk sees the records of every department, as before', async () => {
-  const got = await answers(await login('visas', [...OLD, 'accounts.desk']));
-  for (const k of ['bookings', 'invoices (payments and status)', 'statement accounts', 'travellers', 'invoice register', 'e-mails sent']) {
+  const got = await answers(await login('visas', [...OLD.visas, 'accounts.desk']));
+  for (const k of ['bookings', 'invoices (payments and status)', 'statement accounts', 'listed travellers', 'invoice register', 'e-mails sent']) {
     check(k, got[k].length >= DEPTS.length, got[k].join(' '));
   }
+  check('and every quotation with its total', got['quotations with their total'].length === 2 && got['quotations with the button for the invoice'].length === 2);
 });
 
 console.log('\n4. new records carry the main department, and a Department Admin\'s powers stay there');

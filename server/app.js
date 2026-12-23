@@ -2522,7 +2522,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       String(t.addedBy || "").toLowerCase() === scope.email ||
       (mine.length > 0 && (await deptsOf(t)).some((d) => mine.includes(d)));
     return { all, department: scope.department, departments: mine,
-      desks: all ? null : access.deskServices(mine), deptsOf, sees };
+      desks: all ? null : access.deskServices(mine, "bookings.view"),
+      deptsOf, sees };
   };
 
   /**
@@ -6043,10 +6044,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       "quotations.manage", "invoices.view", "accounts.view", "bookings.view"]);
     if (!who) return null;
     who.opsDesk = who.departments.some((d) => OPS_DESKS.includes(d));
-    // No department beside the Operations desks: such a login neither
-    // sells nor reads what the customer pays.
-    who.opsOnly = who.opsDesk &&
-      who.departments.every((d) => OPS_DESKS.includes(d));
+    // No Sales beside the Operations desks: such a login neither sells
+    // nor reads the sales figures. HR and the Website lift nothing.
+    who.opsOnly = who.opsDesk && !who.departments.includes("sales");
     who.see.ops = who.see.finance || who.opsDesk;
     // What a vendor charges us is entered and read by Accounts and
     // the CEO only (owner decision 2026-12-12); Operations desks keep
@@ -6064,12 +6064,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
     who.see.vendorCost = who.cost.view;
     // What the customer pays is not an Operations figure: a booking
     // carries no amounts, and neither does this for a desk that may
-    // not read invoices.
-    who.see.money = who.see.finance || !who.opsOnly ||
+    // not read invoices. Asked quotation by quotation, since a login in
+    // two departments sells its own and only opens a colleague's.
+    const own = (q) => String(q.preparedBy || "") === who.name;
+    const invoices = who.opsDesk && !who.see.finance &&
       (await requireStaff(req, "invoices.view")).ok;
+    who.on = (q) => (who.see.finance
+      ? { sells: true, total: true, confirms: true }
+      : access.onQuotation(who.departments, { own: own(q), invoices }));
     // A selling desk opens its own quotations; the others open all.
-    who.sees = (q) => who.see.ops ||
-      String(q.preparedBy || "") === who.name;
+    who.sees = (q) => who.see.ops || own(q);
     return who;
   };
   const whereIn = async (col, field, values) => {
@@ -6374,6 +6378,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const q = l.q;
+      who.see.money = who.on(q).total;
       const payload = (q.quotation && typeof q.quotation === "object")
         ? q.quotation : {};
       const lines = ql.quotationLines(qn.explodeServices(payload));
@@ -6458,7 +6463,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         can: { enterCost: who.cost.add,
           postCost: who.accounts && who.cost.post,
           verify: who.accounts, money: who.see.money,
-          invoice: !who.opsOnly || who.see.finance } });
+          invoice: who.on(q).sells } });
     } catch (e) {
       next(e);
     }
@@ -6822,6 +6827,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /** Said to a login that may open a quotation but not make it a sale. */
+  const NOT_YOUR_SALE = "Your login may read this quotation but not make or " +
+    "change its invoice. Ask the person who prepared it, or Accounts.";
   /** Quotations and what became of them, per person. */
   /**
    * Confirm a quotation: one invoice, posted to the agent's or the
@@ -6852,6 +6860,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (!snap || !snap.exists || !who.sees(snap.data() || {})) {
           res.status(404).json({ error: "This quotation is not available " +
             "to you." });
+          return;
+        }
+        if (!who.on(snap.data() || {}).confirms) {
+          res.status(403).json({ error: NOT_YOUR_SALE });
           return;
         }
         // eslint-disable-next-line global-require
@@ -6925,6 +6937,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (!snap || !snap.exists || !who.sees(snap.data() || {})) {
           res.status(404).json({ error: "This quotation is not available " +
             "to you." });
+          return;
+        }
+        if (!who.on(snap.data() || {}).confirms) {
+          res.status(403).json({ error: NOT_YOUR_SALE });
           return;
         }
         // eslint-disable-next-line global-require

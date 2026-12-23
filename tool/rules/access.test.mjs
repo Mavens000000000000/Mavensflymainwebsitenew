@@ -86,6 +86,40 @@ section('the service sheets of a login', () => {
   eq(S('groupTickets', []), all, 'Group Tickets has no sheet of its own: all');
   eq(S('hotels', {}, { role: 'systemAdmin' }), all, 'the Admin (Manager) all');
   eq(S('hotels', ['accounts.desk']), all, 'the Accounts desk all');
+  // A department that has no sheet and would not import by itself adds nothing.
+  for (const [a, b, want] of [['ticketing', 'groupTickets', 'ticket'], ['visas', 'hr', 'visa'], ['hotels', 'digitalMarketing', 'hotel'], ['umrah', 'hr', 'umrah'], ['tours', 'groupTickets', 'tour'], ['transport', 'hr', 'transport'], ['groupTickets', 'hr', all]]) {
+    eq(S(a, ['access.v2', `dept.${b}`]), want, `${a} and ${b}`);
+    eq(S(b, ['access.v2', `dept.${a}`]), want, `${b} and ${a}`);
+  }
+  eq(S('visas', ['access.v2', 'dept.groupTickets', 'dept.hotels', 'dept.hr']), 'visa hotel', 'four departments, two sheets');
+  for (const d of ['sales', 'operations']) for (const x of ['visas', 'transport', 'groupTickets', 'hr']) eq(S(x, ['access.v2', `dept.${d}`]), all, `${x} and ${d}: all`);
+});
+section('the sheets behind the traveller register', () => {
+  const eq = (depts, want) => check(depts.join(' and '), (access.deskServices(depts, 'bookings.view') || ['all']).join(' ') === want, String(access.deskServices(depts, 'bookings.view')));
+  eq(['visas'], 'visa'); eq(['visas', 'hr'], 'visa'); eq(['digitalMarketing', 'ticketing'], 'ticket');
+  // Group Tickets sees bookings by itself and has no sheet: it reads them all, alone or beside a desk.
+  eq(['groupTickets'], 'all'); eq(['ticketing', 'groupTickets'], 'all'); eq(['hr'], 'all'); eq(['sales', 'visas'], 'all'); eq(['visas', 'accounts'], 'all'); eq([], 'all');
+});
+section('what the departments of a login give on one quotation', () => {
+  /** sells, total, confirms: on an own quotation and on a colleague's. */
+  const eq = (depts, invoices, own, colleague, name = '') => {
+    const on = (mine) => { const r = access.onQuotation(depts, { own: mine, invoices }); return ['sells', 'total', 'confirms'].filter((k) => r[k]).join(' '); };
+    check(`${depts.join(' + ') || 'no department'}${name}: his own`, on(true) === own, `expected ${own} · got ${on(true)}`);
+    check(`${depts.join(' + ') || 'no department'}${name}: a colleague's`, on(false) === colleague, `expected ${colleague} · got ${on(false)}`);
+  };
+  const all = 'sells total confirms';
+  // One department, as it always was.
+  eq(['sales'], true, all, ''); eq([], false, all, 'confirms');
+  eq(['operations'], false, '', ''); eq(['operations'], true, 'total', 'total', ', invoices by hand');
+  eq(['visas'], true, 'total confirms', 'total confirms'); eq(['visas'], false, 'confirms', 'confirms', ' without invoices');
+  eq(['transport'], false, 'confirms', 'confirms'); eq(['hr'], false, all, '');
+  // HR and the Website lend nothing to a desk.
+  for (const x of ['hr', 'digitalMarketing']) { eq(['operations', x], false, '', ''); eq([x, 'visas'], true, 'total confirms', 'total confirms'); }
+  // Sales sells its own; a colleague's opens as the desk opens it.
+  for (const d of ['operations', 'transport']) { eq(['sales', d], true, all, ''); eq([d, 'sales'], true, all, ''); }
+  eq(['sales', 'hotels'], true, all, 'total confirms'); eq(['umrah', 'sales', 'operations'], true, all, 'total confirms');
+  // Given by hand, where none of the departments has it by itself: it counts in all but Operations.
+  eq(['operations', 'transport'], true, 'total confirms', 'total confirms', ', invoices by hand');
 });
 section('isAccounts', () => {
   check('the department', isAccounts(S('accounts', [])));

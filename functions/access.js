@@ -242,18 +242,54 @@ const DESK_SERVICE = { visas: "visa", ticketing: "ticket", hotels: "hotel",
 const SERVICES = Object.freeze(Object.values(DESK_SERVICE));
 
 /**
- * The service sheets of these departments: a desk its own, several desks
- * theirs. Null when one of them has no sheet of its own (Sales,
- * Operations, Accounts) and so reads them all.
+ * The service sheets these departments open with option [id]: a desk its
+ * own, several desks theirs; null is all of them. All is for a department
+ * without a sheet that has the option by itself (Sales and Operations;
+ * Group Tickets for the traveller register) and for a login none of whose
+ * departments has a sheet. Beside a desk that has one, a department which
+ * alone would not come in at all (HR, the Website) opens nothing.
  */
-const deskServices = (departments) =>
-  !departments.length || departments.some((d) => !DESK_SERVICE[d]) ? null
-    : SERVICES.filter((s) => departments.some((d) => DESK_SERVICE[d] === s));
+const deskServices = (departments, id) => {
+  const own = SERVICES.filter((s) =>
+    departments.some((d) => DESK_SERVICE[d] === s));
+  const all = departments.some((d) => d === "accounts" ||
+    (!DESK_SERVICE[d] && BY_ID.get(id).usual.includes(d)));
+  return all || !own.length ? null : own;
+};
 
 /** The service sheets open to a login; Accounts and the Admin: all. */
 const servicesOf = (staff) =>
   (isAccounts(staff) || (staff || {}).role === "systemAdmin"
-    ? null : deskServices(departmentsOf(staff))) || [...SERVICES];
+    ? null : deskServices(departmentsOf(staff), "posting.names")) ||
+  [...SERVICES];
+
+/**
+ * What the departments of a login give on one quotation. An Operations
+ * desk opens everybody's; whoever sells opens his own ([own]), reads its
+ * total and raises its invoice. A login in both has both, each on its own
+ * quotations: Sales lends nothing to a colleague's quotation the desk
+ * opens, and HR or the Website beside a desk lend nothing at all.
+ *   sells     the total, and the button that raises the invoice
+ *   total     what the customer pays: not an Operations figure, unless the
+ *             desk reads invoices ([invoices]: the login does)
+ *   confirms  turns it into an invoice, where the login may make one: a
+ *             selling desk every quotation, Sales its own, Operations none
+ */
+function onQuotation(departments, { own, invoices }) {
+  const desk = (d) => OPERATIONS.includes(d);
+  const atDesk = departments.some(desk);
+  const all = departments.filter((d) => !atDesk || desk(d) || d === "sales");
+  // An option counts where it belongs; given by hand, in all of them.
+  const withOption = (id) => {
+    const by = all.filter((d) => BY_ID.get(id).usual.includes(d));
+    return by.length ? by : all;
+  };
+  const sells = own && (!atDesk || all.includes("sales"));
+  return { sells,
+    total: sells || (invoices && withOption("invoices.view").some(desk)),
+    confirms: !all.length || withOption("invoices.create")
+      .some((d) => d !== "operations" && (own || desk(d))) };
+}
 
 /**
  * Purchase costs have their own switches on the record (`costAccess`),
@@ -327,5 +363,5 @@ function beyond(staff, other) {
 
 module.exports = { MARK, DEPARTMENTS, GROUPS, OPTIONS, KEPT_KEYS, OPERATIONS,
   SELLING, isNew, isMarked, isAccounts, departmentsOf, worksIn, worksInAny,
-  worksOnlyIn, SERVICES, deskServices, servicesOf, holds, nameOf, refusal,
-  beyond };
+  worksOnlyIn, SERVICES, deskServices, servicesOf, onQuotation, holds, nameOf,
+  refusal, beyond };
