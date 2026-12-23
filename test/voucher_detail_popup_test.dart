@@ -321,4 +321,34 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('This voids the whole entry'), findsNothing);
   });
+
+  // Release 3 (C-3): a line the system took off carries who voided it and
+  // the reason; the VOID box gives each row its own key, so the window of
+  // such a line (the old line behind the editor after a correction) builds
+  // without a duplicate-key error.
+  testWidgets('the VOID box of a corrected line shows who and the reason '
+      'under their own keys, without an error', (t) async {
+    final corrected = FinTxn(
+        id: 't3c', voucher: VoucherType.expense, date: DateTime(2026, 12, 20),
+        debitAccountId: 'cost_visas', creditAccountId: kAccountsReceivableId,
+        amountPkr: 60000, refNo: 'MF-VCH-261220-000031', voided: true,
+        voidedBy: 'accounts@example.test', voidedAt: DateTime(2026, 12, 21),
+        voidReason: 'Corrected by MF-VCH-261220-000031-C1',
+        description: 'Office rent December',
+        createdBy: 'accounts@example.test');
+    await _pump(t, me: _ceo, fin: _finManager, txns: [..._txns, corrected]);
+    await t.tap(find.byKey(const ValueKey('voucher-info-t3c')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const ValueKey('voucher-detail-dialog')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-detail-voided-by')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('voucher-detail-void-reason')),
+        findsOneWidget);
+    expect(find.textContaining('Voided by accounts on 21 Dec 2026'),
+        findsOneWidget);
+    expect(find.textContaining('Reason: Corrected by MF-VCH-261220-000031-C1'),
+        findsOneWidget);
+  });
 }

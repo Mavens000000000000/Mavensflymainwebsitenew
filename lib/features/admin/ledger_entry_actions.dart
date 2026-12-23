@@ -587,15 +587,31 @@ List<String> voidedByLines(
   ];
 }
 
-/// [voidedByLines] as text rows for the VOID box.
+/// [voidedByLines] as text rows for the VOID box: who and when under
+/// `voucher-detail-voided-by`, the reason under `voucher-detail-void-reason`
+/// (one key per row: a corrected line carries both, and two children under
+/// one key broke the window of the old line behind the editor).
 List<Widget> voidedByRows(
   FinTxn t, {
   String Function(String address)? nameOf,
   TextStyle? style,
-}) => [
-  for (final line in voidedByLines(t, nameOf: nameOf))
-    Text(line, key: const ValueKey('voucher-detail-voided-by'), style: style),
-];
+}) {
+  final at = t.voidedAt;
+  return [
+    if (t.voidedBy.isNotEmpty && at != null)
+      Text(
+        EntryWords.voidedBy((nameOf ?? addressLocalPart)(t.voidedBy), at),
+        key: const ValueKey('voucher-detail-voided-by'),
+        style: style,
+      ),
+    if (t.voidReason.isNotEmpty)
+      Text(
+        EntryWords.reason(t.voidReason),
+        key: const ValueKey('voucher-detail-void-reason'),
+        style: style,
+      ),
+  ];
+}
 
 /// A name for a signed-in address from the staff list, else the address's
 /// local part.
