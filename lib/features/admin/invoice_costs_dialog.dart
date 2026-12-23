@@ -665,9 +665,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   void _fill(num total) {
     if (_isHotel) {
       _hotelMode = HotelRateMode.total;
-      _amount.text = '$total';
+      _amount.text = '${money2(total)}';
     } else {
-      _amount.text = '${_units > 0 ? money2(total / _units) : total}';
+      _amount.text = '${_units > 0 ? money2(total / _units) : money2(total)}';
     }
   }
 
@@ -747,9 +747,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     nights: _hotelNights) ==
                 total;
         _hotelMode = same ? entered.mode : HotelRateMode.total;
-        _amount.text = '${same ? entered.rate : total}';
+        _amount.text = '${money2(same ? entered.rate : total)}';
       } else {
-        _amount.text = '${units > 0 ? money2(total / units) : total}';
+        _amount.text = '${units > 0 ? money2(total / units) : money2(total)}';
       }
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
       // The corrected cost stays on the day the cost was booked: on

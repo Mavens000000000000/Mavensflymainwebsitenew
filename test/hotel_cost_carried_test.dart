@@ -262,6 +262,12 @@ void main() {
         contains('Total for the stay: SAR 3,200 at 77 = PKR 246,400 '
             '(10 nights × 2 rooms, 4 persons)'));
     expect(row['description'], isNot(contains('SAR 32,000')));
+    // Edit reopens the whole riyal sum whole: '3200', never '3200.0'
+    // (the bill stores its riyals to four decimals as a double).
+    await _press(t, 'cost-line-edit-0');
+    expect(_mode(t), {HotelRateMode.total});
+    expect(_box(t, 'cost-amount'), '3200');
+    expect(_label(t, 'cost-amount'), 'Total for the stay (SAR) *');
   });
 
   // The line quotation_to_invoice.dart writes for an airport transfer.
