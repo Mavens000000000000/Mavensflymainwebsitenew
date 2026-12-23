@@ -12,7 +12,9 @@ import 'package:mavensfly/data/service_posting.dart';
 
 import 'support/fake_import_server.dart';
 import 'support/fake_posting_server.dart';
+import 'support/made_up_sign_in.dart';
 import 'support/posting_frame.dart';
+import 'support/vendor_master.dart';
 
 const _low = Size(1366, 650), _phone = Size(390, 664);
 
@@ -47,6 +49,7 @@ Future<void> _press(PostingFrame p, List<String> keys) async {
 const _every = bool.fromEnvironment('EVERY');
 
 void main() {
+  setUpAll(signInMadeUp);
   setUp(() => debugDisableShadows = false);
 
   void shot(String name, Size size,
@@ -56,7 +59,10 @@ void main() {
       List<String> press = const [],
       Future<void> Function(PostingFrame p)? then}) {
     final at = '$name-${size.width.toInt()}x${size.height.toInt()}';
-    testWidgets(at, (t) async {
+    testWidgets(at, (t) => withVendorMaster(const {
+          'V1': ['visas'],
+          'V2': ['hotels'],
+        }, () async {
       final p = await PostingFrame.open(t,
           size: size, server: server(), desk: desk, night: night,
           file: () async => (
@@ -70,7 +76,7 @@ void main() {
           'ticks ${p.sees('posting-picked')} ${t.takeException()}');
       await p.shot('posting-page/$at.png', ratio: size.width < 700 ? 2 : 1);
       debugDisableShadows = true;
-    });
+    }));
   }
 
   // An ordinary day, on every screen staff have.
@@ -93,6 +99,21 @@ void main() {
         server: () => FakePostingServer({})..failBoard = 'No connection.');
   }
   shot('bar', _phone, press: ['posting-row-6', 'posting-bar-more']);
+  // Whose bill a posted visa is: the visa vendors, the others one press on.
+  for (final size in const [_low, _phone]) {
+    for (final night in const [false, true]) {
+      shot('vendors${night ? '-night' : ''}', size,
+          night: night,
+          server: () => FakePostingServer({
+                '2': visaRow('2', 'Test Traveller One',
+                    cost: 30000, dates: ('2027-01-10', '2027-01-25')),
+              }),
+          press: const [
+            'posting-view-posted', 'posting-view-2', 'posting-entry-edit',
+            'posting-entry-vendor',
+          ]);
+    }
+  }
   shot('views', _low, press: ['posting-more-views']);
   // The hotel list as its server sends it, and what is posted.
   for (final size in const [_low, Size(1280, 720), Size(1920, 969), _phone]) {
