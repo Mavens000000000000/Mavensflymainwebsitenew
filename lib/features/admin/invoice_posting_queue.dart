@@ -73,7 +73,7 @@ List<InvoiceDoc> waitingFor(Party party, List<InvoiceDoc> pending) {
 
 String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
   final invoices = waitingFor(party, pending);
-  final unapproved = waitingApprovalText(party, txns);
+  final unapproved = waitingEntriesText(party, txns);
   final total = invoices.fold<num>(0, (s, i) => s + i.revenuePkr);
   return [
     if (invoices.isNotEmpty)
@@ -89,7 +89,7 @@ String waitingHint(Party party, List<InvoiceDoc> pending, List<FinTxn> txns) {
 
 /// What of [party]'s entries waits for approval, and where the Approve button
 /// is; '' when nothing waits. Such an entry is in no balance and no statement.
-String waitingApprovalText(Party party, Iterable<FinTxn> txns) {
+String waitingEntriesText(Party party, Iterable<FinTxn> txns) {
   final waits = [
     for (final t in txns)
       if (t.partyId == party.id && !t.voided && !t.approved) t.amountPkr,

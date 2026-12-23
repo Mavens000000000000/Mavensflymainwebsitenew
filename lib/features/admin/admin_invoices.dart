@@ -2979,6 +2979,44 @@ Future<void> showInvoiceEditor(
     }
   }
 
+  // What the account of this invoice holds already, said where an advance is
+  // typed: the same money typed there is posted a second time.
+  Widget moneyOnAccount() => Consumer(builder: (context, ref, _) {
+        final ledger = ref.watch(finTxnsProvider).value;
+        final parties = ref.watch(partiesProvider).value;
+        if (ledger == null || parties == null) return const SizedBox.shrink();
+        return ListenableBuilder(
+            listenable: Listenable.merge([name, phone]),
+            builder: (context, _) {
+              final asTyped = InvoiceDoc(
+                  number: '',
+                  partyType: isB2b ? 'b2b' : 'b2c',
+                  agentId: isB2b ? agentId : '',
+                  customerName: name.text,
+                  phone: phone.text,
+                  dept: dept,
+                  items: const []);
+              // The account the sale stands on, while the form says the same.
+              final sale = existing != null &&
+                      receiptAccountKey(existing) == receiptAccountKey(asTyped)
+                  ? saleEntryOf(existing, ledger)
+                  : null;
+              final party = sale == null
+                  ? receiptAccountOf(asTyped, parties)
+                  : parties.where((p) => p.id == sale.partyId).firstOrNull;
+              final held = party == null ? 0 : excessTotalPkr(party, ledger);
+              if (held <= 0) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                    '${rs(held)} is on this account. Use Excess Amount. An '
+                    'amount typed here is posted as new money.',
+                    key: const ValueKey('invoice-on-account'),
+                    style: AppType.bodySmall(color: cc.warning)),
+              );
+            });
+      });
+
   // Live totals (audit M-5): the same arithmetic InvoiceDoc applies
   // at save, shown while typing — a wrong line or discount is
   // visible BEFORE it posts, not discovered in the ledger after.
@@ -3949,7 +3987,10 @@ Future<void> showInvoiceEditor(
                 const SizedBox(height: AppSpace.md),
                 AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
-                    child: MoneyField(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                    MoneyField(
                       label: foreign()
                           ? 'Received so far (PKR)'
                           : 'Paid amount (advance)',
@@ -3962,6 +4003,8 @@ Future<void> showInvoiceEditor(
                       hintText: 'e.g. 100,000',
                       onChanged: (_) => setLocal(() {}),
                     ),
+                    if (!foreign() && canPostLedger(me)) moneyOnAccount(),
+                    ]),
                   ),
                   Expanded(
                     flex: 2,

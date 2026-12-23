@@ -392,6 +392,11 @@ class _Masters {
   }
 }
 
+/// The account among [parties] that a payment on [d] is posted to, or null
+/// when it has none yet.
+Party? receiptAccountOf(InvoiceDoc d, Iterable<Party> parties) =>
+    _Masters(parties, d.partyType).of(d);
+
 /// Who an invoice says it is for, as an account.
 Party partyOfInvoice(InvoiceDoc d) => Party(
     id: d.agentId,

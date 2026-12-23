@@ -484,7 +484,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 t,
           ];
     // What waits for approval is in none of the figures below.
-    final waits = party == null ? '' : waitingApprovalText(party, txns);
+    final waits = party == null ? '' : waitingEntriesText(party, txns);
     _firstEntry = history.isEmpty
         ? null
         : history.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
