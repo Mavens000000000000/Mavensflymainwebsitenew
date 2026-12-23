@@ -26,6 +26,8 @@ import '../transaction_panel.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/console_components.dart';
 import '../widgets/search_picker.dart';
+import 'quotation_adapter.dart' show quotationAdapterProvider;
+import 'quotation_summary_bars.dart';
 
 /// Opens the record of quotation [number]. [onCreateInvoice] is offered
 /// when the quotation has no invoice and the login may raise one.
@@ -526,9 +528,18 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
             ),
           _fact('Date', d.date),
           _fact('Travellers', '${d.totalPax}'),
-          if (d.showsMoney) _fact('Quoted', moneyPkr(d.netTotalPkr)),
         ],
       ),
+      if (d.showsMoney) ...[
+        _h('SUMMARY'),
+        SavedQuotationSummary(
+          key: ValueKey('summary-of-${d.number}'),
+          adapter: ref.read(quotationAdapterProvider),
+          number: d.number,
+          netTotalPkr: d.netTotalPkr,
+          columns: _phone ? 1 : 2,
+        ),
+      ],
       _h('SERVICES ON THIS QUOTATION'),
       if (d.lines.isEmpty)
         _empty('No service lines are saved on this quotation.')

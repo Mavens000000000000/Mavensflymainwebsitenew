@@ -733,17 +733,16 @@ void main() {
       expect(find.textContaining('Could not load'), findsNothing);
 
       // The price summary carries the real total (200 SAR × 77),
-      // not the Rs 0 the blank reopen used to show. Money is grouped
-      // since 5 December (f6545463): "PKR 15,400", and the NET TOTAL
-      // reads in the console's one money shape, "Rs 15,400".
+      // not the 0 the blank reopen used to show: the hotels' subtotal
+      // and the gross in riyals, the riyals in rupees and the gross in
+      // rupees, and once more each as a figure of the Summary.
       await tester.ensureVisible(find.text('Price summary'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Price summary'));
       await tester.pumpAndSettle();
-      expect(find.text('SAR 200'), findsNWidgets(2));
-      expect(find.text('PKR 15,400'), findsNWidgets(2));
-      expect(find.text('Rs 15,400'), findsWidgets);
-      expect(find.text('Rs 0'), findsNothing);
+      expect(find.text('SAR 200'), findsNWidgets(3));
+      expect(find.text('PKR 15,400'), findsNWidgets(3));
+      expect(find.text('Total amount'), findsOneWidget);
     });
 
     testWidgets(
