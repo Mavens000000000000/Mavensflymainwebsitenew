@@ -172,7 +172,8 @@ class FullImportChoices {
       this.tabAgent = const {},
       this.tabVendor = const {},
       this.settings = const {},
-      this.roeReasons = const {}});
+      this.roeReasons = const {},
+      this.answers = const {}});
 
   /// The account chosen for a name on the sheet, by the server's key of
   /// that name; '' for "No account".
@@ -185,6 +186,10 @@ class FullImportChoices {
   /// Why a changed exchange rate was used, by "SAR|78".
   final Map<String, String> roeReasons;
 
+  /// What was said of the rows that may be a booking which is there already
+  /// ([SheetTwin.answer]), by their tab and their line.
+  final Map<String, Map<int, String>> answers;
+
   FullImportSettings of(String tab) =>
       settings[tab] ?? const FullImportSettings();
 
@@ -194,7 +199,19 @@ class FullImportChoices {
       tabAgent.isEmpty &&
       tabVendor.isEmpty &&
       settings.isEmpty &&
-      roeReasons.isEmpty;
+      roeReasons.isEmpty &&
+      answers.isEmpty;
+
+  /// With [answer] for a row; '' takes back what was said of it.
+  FullImportChoices answered(String tab, int line, String answer) {
+    final said = {...?answers[tab], line: answer}
+      ..removeWhere((_, a) => a.isEmpty);
+    return copyWith(answers: {
+      for (final e in answers.entries)
+        if (e.key != tab) e.key: e.value,
+      if (said.isNotEmpty) tab: said,
+    });
+  }
 
   FullImportChoices copyWith(
           {Map<String, String>? agents,
@@ -202,14 +219,16 @@ class FullImportChoices {
           Map<String, String>? tabAgent,
           Map<String, String>? tabVendor,
           Map<String, FullImportSettings>? settings,
-          Map<String, String>? roeReasons}) =>
+          Map<String, String>? roeReasons,
+          Map<String, Map<int, String>>? answers}) =>
       FullImportChoices(
           agents: agents ?? this.agents,
           vendors: vendors ?? this.vendors,
           tabAgent: tabAgent ?? this.tabAgent,
           tabVendor: tabVendor ?? this.tabVendor,
           settings: settings ?? this.settings,
-          roeReasons: roeReasons ?? this.roeReasons);
+          roeReasons: roeReasons ?? this.roeReasons,
+          answers: answers ?? this.answers);
 }
 
 // ── What the server answers ────────────────────────────────────────────
@@ -376,30 +395,35 @@ class FullImportTotal {
   final List<FullImportFx> sellingFx, costFx;
 }
 
-/// Why rows are left out, counted.
+/// Why rows are left out, counted. Of those the server holds back, [asked]
+/// wait for nothing but an answer ([FullImportRow.asks]), [held] for more.
 class FullImportLeft {
   const FullImportLeft(
       {this.rows = 0,
       this.error = 0,
       this.held = 0,
+      this.asked = 0,
       this.noAccount = 0,
       this.setAside = 0,
       this.posted = 0,
       this.twice = 0});
-  factory FullImportLeft.fromJson(Map<String, dynamic> m) => FullImportLeft(
-      rows: _count(m['rows']),
-      error: _count(m['error']),
-      held: _count(m['held']),
-      noAccount: _count(m['noAccount']),
-      setAside: _count(m['setAside']),
-      posted: _count(m['posted']),
-      twice: _count(m['twice']));
-  final int rows, error, held, noAccount, setAside, posted, twice;
+  factory FullImportLeft.fromJson(Map<String, dynamic> m, {int asked = 0}) =>
+      FullImportLeft(
+          rows: _count(m['rows']),
+          error: _count(m['error']),
+          held: _count(m['held']) - asked,
+          asked: asked,
+          noAccount: _count(m['noAccount']),
+          setAside: _count(m['setAside']),
+          posted: _count(m['posted']),
+          twice: _count(m['twice']));
+  final int rows, error, held, asked, noAccount, setAside, posted, twice;
 
   /// "1 with an error, 1 already posted, 12 without an account"
   String get words => [
         if (error > 0) '$error with an error',
         if (held > 0) '$held held back',
+        if (asked > 0) '$asked to be answered',
         if (posted > 0) '$posted already posted',
         if (noAccount > 0) '$noAccount without an account',
         if (setAside > 0) '$setAside set aside earlier',
@@ -449,7 +473,8 @@ class FullImportRow {
       this.selling,
       this.cost,
       this.completes = '',
-      this.invoice = ''});
+      this.invoice = '',
+      this.like});
   factory FullImportRow.fromJson(Map<String, dynamic> m) => FullImportRow(
       line: _count(m['line']),
       id: _s(m['id']),
@@ -466,7 +491,8 @@ class FullImportRow {
       selling: FullImportPrice.of(m['selling']),
       cost: FullImportPrice.of(m['cost']),
       completes: _s(m['completes']),
-      invoice: _s(m['invoice']));
+      invoice: _s(m['invoice']),
+      like: SheetTwin.fromJson(m['like']));
 
   /// Counted from the headings, which are 1; [FullImportTab.rowOf] says
   /// which row of the sheet that is.
@@ -480,6 +506,14 @@ class FullImportRow {
   final String agentSheet, agentId, agentName;
   final String vendorSheet, vendorId, vendorName;
   final FullImportPrice? selling, cost;
+
+  /// The booking that is there already and that this row may be, with what
+  /// was said about it. The server asks as it does about a sheet of the
+  /// team; null when there is no question.
+  final SheetTwin? like;
+
+  /// Only a person can say whether it is that one, and nobody did.
+  bool get asks => like?.answer == '';
 
   String text(String key) => _s(fields[key]).trim();
   String get name => text('name');
@@ -545,6 +579,9 @@ class FullImportCheck {
     final t = _map(m['totals']);
     List<FullImportTotal> totals(String key) =>
         [for (final x in _maps(t[key])) FullImportTotal.fromJson(x)];
+    final sheets = [
+      for (final x in _maps(m['tabs'])) FullImportSheet.fromJson(x),
+    ];
     return FullImportCheck(
         digest: _s(m['digest']),
         read: [
@@ -576,10 +613,12 @@ class FullImportCheck {
         byService: totals('services'),
         byAgent: totals('agents'),
         byVendor: totals('vendors'),
-        left: FullImportLeft.fromJson(_map(t['left'])),
-        sheets: [
-          for (final x in _maps(m['tabs'])) FullImportSheet.fromJson(x),
-        ]);
+        left: FullImportLeft.fromJson(_map(t['left']),
+            asked: sheets
+                .expand((s) => s.rows)
+                .where((r) => r.asks && r.status == FullImportStatus.held)
+                .length),
+        sheets: sheets);
   }
 
   /// Rows without a name are asked for tab by tab, never as a name ''.
@@ -825,6 +864,11 @@ Map<String, dynamic> fullImportBody(
         for (final t in file.tabs) t.name: choices.tabVendor[t.name] ?? '',
       },
       'roeReasons': choices.roeReasons,
+      if (choices.answers.isNotEmpty)
+        'answers': {
+          for (final t in choices.answers.entries)
+            t.key: {for (final a in t.value.entries) '${a.key}': a.value},
+        },
       'digest': digest,
     };
 
