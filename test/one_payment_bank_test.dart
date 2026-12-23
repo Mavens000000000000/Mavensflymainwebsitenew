@@ -31,6 +31,10 @@ const _tags = ['$kNoorA · 15,250', '$kNoorB · 110,880', '$kNoorC · 73,870'];
 final _now = DateTime.now();
 final _today = DateTime(_now.year, _now.month, _now.day);
 
+/// A window's title; on a phone its number has a line of its own.
+Matcher opens(String what, String number) =>
+    matches(RegExp('^$what (\\| )?$number'));
+
 /// A browser that keeps every downloaded file.
 class _Files extends FileHandOver {
   final got = <String, Uint8List>{};
@@ -171,15 +175,12 @@ void main() {
         expect(bank(), 200000);
 
         await press(t, key('payment-tag-$kNoorB'));
-        expect(
-          wordsOf(t, find.byType(AlertDialog)),
-          startsWith('Invoice $kNoorB'),
-        );
+        expect(wordsOf(t, find.byType(AlertDialog)), opens('Invoice', kNoorB));
         await press(t, find.text('Close').last);
         await t.tapAt(t.getTopLeft(key('bank-move-0')) + const Offset(24, 14));
         await settle(t);
         final window = wordsOf(t, key('payment-entry-dialog'));
-        expect(window, startsWith('Payment | $kNoorPaid'));
+        expect(window, opens('Payment', kNoorPaid));
         expect(window, contains('Rs 200,000'));
       });
     });
