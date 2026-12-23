@@ -15,8 +15,10 @@ import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/statement_pdf.dart';
-import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
+import '../../core/utils/export/voucher_pdf.dart'
+    show printVoucherPdf, voucherPdfLines;
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
@@ -32,6 +34,8 @@ import '../../data/invoice_costs.dart'
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
+import '../../data/ledger_entry.dart'
+    show EditRouteKind, EntryWords, editRouteOf, ledgerEntryOf;
 import '../../data/models/cms_models.dart'
     show
         Department,
@@ -41,11 +45,19 @@ import '../../data/models/cms_models.dart'
         serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
-import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
+import 'cost_register.dart' show setCostEntryVoided;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
 import 'invoice_posting_queue.dart';
+import 'ledger_entry_actions.dart'
+    show
+        EntryLinesSection,
+        compareEntryDisplay,
+        correctionRows,
+        editEntry,
+        voidEntry,
+        voidedByLines;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
@@ -544,6 +556,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       List<String> detailsOf(InvoiceDoc? d) => d == null
           ? const []
           : detailCache.putIfAbsent(d.number, () => d.detailLines);
+      // The one display order (Release 3, G4): date, then when it was
+      // entered, a sale before its receipt, then id. The entry window's
+      // "Balance after", the General Ledger and the PDF sort the same way,
+      // so two entries of one day read the same everywhere.
       final mine = txns
           .where((t) =>
               !t.voided &&
@@ -551,7 +567,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               t.partyId == party.id &&
               _inScope(t))
           .toList()
-        ..sort((a, b) => a.date.compareTo(b.date));
+        ..sort(compareEntryDisplay);
       // The currency this party is billed in: the one most of its
       // foreign entries carry. A customer invoiced in SAR or USD has
       // the same second set of figures as a vendor.
@@ -2076,11 +2092,12 @@ void showStatementEntry(
   required FinTxn txn,
   required StatementLine line,
   required bool canEdit,
+  String? from,
 }) {
   showDialog<void>(
     context: context,
     builder: (_) => _StatementEntryDialog(
-        party: party, txn: txn, line: line, canEdit: canEdit),
+        party: party, txn: txn, line: line, canEdit: canEdit, from: from),
   );
 }
 
@@ -2106,10 +2123,11 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   };
   final signed = partySignedAmount(party, txn);
   var balance = party.openingPkr;
+  // The statement screen's own order, so "Balance after" is the row's.
   final mine = [
     for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
       if (t.partyId == party.id && !t.voided && t.approved) t,
-  ]..sort((a, b) => a.date.compareTo(b.date));
+  ]..sort(compareEntryDisplay);
   for (final t in mine) {
     balance += partySignedAmount(party, t);
     if (t.id == txn.id) break;
@@ -2119,6 +2137,8 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
     context,
     party: party,
     txn: txn,
+    // G5 (SCR-4): the activity line says this door was the ledger's.
+    from: EntryWords.fromGeneralLedger,
     canEdit: canEditStatementEntries(
       isCeo: me?.department == Department.superAdmin,
       worksAccounts: me?.worksAccounts ?? false,
@@ -2153,12 +2173,17 @@ class _StatementEntryDialog extends ConsumerWidget {
     required this.txn,
     required this.line,
     required this.canEdit,
+    this.from,
   });
 
   final Party party;
   final FinTxn txn;
   final StatementLine line;
   final bool canEdit;
+
+  /// The opener's suffix for the activity line (G5; SCR-4): the General
+  /// Ledger names itself; a statement's own rows name the party.
+  final String? from;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2179,12 +2204,26 @@ class _StatementEntryDialog extends ConsumerWidget {
         ? line.invoiceNo
         : statementInvoiceNo(txn, byNumber);
     InvoiceDoc? doc;
-    for (final x in docs) {
-      if ((txn.invoiceId != null && x.id == txn.invoiceId) ||
-          x.number == txn.refNo ||
-          (invoiceNo.isNotEmpty && x.number == invoiceNo)) {
-        doc = x;
-        break;
+    // A receipt's own document first: a receipt line carries its invoice's
+    // id too, and with the invoice loaded before the receipt document the
+    // first match below was the invoice, so the window showed the invoice
+    // under the receipt's reference.
+    if (txn.voucher == VoucherType.receipt) {
+      for (final x in docs) {
+        if (x.kind == 'receipt' && x.number == txn.refNo) {
+          doc = x;
+          break;
+        }
+      }
+    }
+    if (doc == null) {
+      for (final x in docs) {
+        if ((txn.invoiceId != null && x.id == txn.invoiceId) ||
+            x.number == txn.refNo ||
+            (invoiceNo.isNotEmpty && x.number == invoiceNo)) {
+          doc = x;
+          break;
+        }
       }
     }
     // A vendor's bill is his bill, not the customer's invoice it is for.
@@ -2197,60 +2236,78 @@ class _StatementEntryDialog extends ConsumerWidget {
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
-    // Every leg of a multi-leg journal (same voucher number), so the
-    // popup shows the whole voucher, not only this account's leg.
+    // The whole entry this row belongs to (Release 3, R-1): a journal's
+    // other legs, a sale's tax line, a receipt's exchange line, a combined
+    // receipt's shares. The window lists them all, Edit follows the
+    // entry's route and Void takes them together, or refuses.
     final allTxns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
-    final legs = txn.voucher == VoucherType.journal
-        ? [
-            for (final t in allTxns)
-              if (t.voucher == VoucherType.journal &&
-                  t.refNo == txn.refNo &&
-                  !t.voided)
-                t,
-          ]
-        : const <FinTxn>[];
-    final partyNames = {
-      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-        p.id: p.name,
-    };
+    // The row as the ledger has it now: the window shows the entry as it
+    // was opened, the actions act on the current row (money applied with
+    // Excess Amount may have been taken off meanwhile).
+    final current = allTxns.firstWhere((x) => x.id == txn.id, orElse: () => txn);
+    final entry = ledgerEntryOf(current, allTxns, docs);
+    final route = editRouteOf(entry);
+    final from = this.from ?? EntryWords.fromStatementOf(party.name);
+    final document = doc;
+    // Watched here, not only read at a press: the actions read who is in
+    // to decide whether a receipt's Paid may be lowered.
+    final me = ref.watch(staffSelfProvider).value;
+    // The heading names the kind of entry and its reference. A vendor's
+    // bill whose number was an invoice's read "Invoice <number>" here.
+    final type = document == null
+        ? line.voucherLabel
+        : document.kind == 'receipt'
+            ? 'Receipt'
+            : costBill
+                ? 'Vendor bill'
+                : txn.voucher == VoucherType.sale
+                    ? 'Invoice'
+                    : line.voucherLabel;
+    // On a phone the reference stands on its own line, never broken
+    // mid-token beside the type, and the tag sits under the heading; the
+    // window takes the phone's width but for 12 px a side.
+    final phone = MediaQuery.sizeOf(context).width < 560;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (phone) ...[
+          Text(type, style: AppType.h2Page()),
+          Text(txn.refNo,
+              key: const ValueKey('statement-entry-ref'),
+              style: AppType.h3().copyWith(fontSize: 15)),
+        ] else
+          Text('$type · ${txn.refNo}', style: AppType.h2Page()),
+        Text(
+            '${party.name}  ·  ${d.format(txn.date)}'
+            '${doc != null && costBill ? '  ·  Against invoice ${doc.number}' : ''}'
+            '${canEdit ? '' : '  ·  View only'}',
+            style: AppType.bodySmall(color: cc.textSecondary)),
+      ],
+    );
+    final tag = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: cc.ink100,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text(line.voucherLabel,
+          style: AppType.bodySmall(color: cc.ink800)
+              .copyWith(fontWeight: FontWeight.w700, fontSize: 11)),
+    );
 
     return AlertDialog(
       key: const ValueKey('statement-entry-dialog'),
-      title: Row(children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                  doc != null
-                      ? (doc.kind == 'receipt'
-                          ? 'Receipt ${doc.number}'
-                          : costBill
-                              ? 'Vendor bill ${txn.refNo}'
-                              : 'Invoice ${doc.number}')
-                      : '${line.voucherLabel} ${txn.refNo}',
-                  style: AppType.h2Page()),
-              Text(
-                  '${party.name}  ·  ${d.format(txn.date)}'
-                  '${doc != null && costBill ? '  ·  Against invoice ${doc.number}' : ''}'
-                  '${canEdit ? '' : '  ·  View only'}',
-                  style: AppType.bodySmall(color: cc.textSecondary)),
-            ],
-          ),
-        ),
-        Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: cc.ink100,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Text(line.voucherLabel,
-              style: AppType.bodySmall(color: cc.ink800)
-                  .copyWith(fontWeight: FontWeight.w700, fontSize: 11)),
-        ),
-      ]),
+      insetPadding: phone
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+          : null,
+      title: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [heading, const SizedBox(height: 6), tag],
+            )
+          : Row(children: [Expanded(child: heading), tag]),
       content: SizedBox(
         width: dialogWidth(context, 720),
         child: SingleChildScrollView(
@@ -2309,11 +2366,16 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('In ${txn.currency}',
                     '${txn.currency} ${n.format(txn.amountFx)} '
                     'at ${txn.fxRate} = ${rs(txn.amountPkr)}'),
-              DetailRow('Debit on statement',
-                  line.debit == 0 ? '—' : rs(line.debit)),
-              DetailRow('Credit on statement',
-                  line.credit == 0 ? '—' : rs(line.credit)),
-              DetailRow('Balance after', rs(line.balance)),
+              // Release 3 (P12; SCR-2): the party's own statement rows only
+              // when this line moves the party's account; a line that does
+              // not has no debit, credit or balance of the party to show.
+              if (partySignedAmount(party, txn) != 0) ...[
+                DetailRow('Debit on statement',
+                    line.debit == 0 ? '—' : rs(line.debit)),
+                DetailRow('Credit on statement',
+                    line.credit == 0 ? '—' : rs(line.credit)),
+                DetailRow('Balance after', rs(line.balance)),
+              ],
               if (line.payRef.isNotEmpty)
                 DetailRow('Payment ref', line.payRef),
               if (txn.billId.isNotEmpty)
@@ -2329,6 +2391,12 @@ class _StatementEntryDialog extends ConsumerWidget {
                       : txn.approved
                           ? 'Approved${txn.reconciled ? ' · Reconciled' : ''}'
                           : 'Pending approval'),
+              // A corrected copy names the line it replaced, and the old
+              // line its correction (D8); a voided line says who voided
+              // it, when, and why.
+              ...correctionRows(txn),
+              if (txn.voided && voidedByLines(txn).isNotEmpty)
+                DetailRow('Voided', voidedByLines(txn).join(' · ')),
               if (txn.createdBy.isNotEmpty)
                 DetailRow('Entered by', txn.createdBy),
               if (txn.createdAt != null)
@@ -2337,17 +2405,9 @@ class _StatementEntryDialog extends ConsumerWidget {
                 _entrySection('SERVICE DETAILS'),
                 for (final f in txn.details) DetailRow(f.l, f.v),
               ],
-              if (legs.length > 1) ...[
-                _entrySection('JOURNAL LEGS'),
-                for (final leg in legs)
-                  DetailRow(
-                      leg.id == txn.id ? 'This leg' : 'Leg',
-                      'Dr ${accounts[leg.debitAccountId] ?? leg.debitAccountId}'
-                      '  ·  Cr ${accounts[leg.creditAccountId] ?? leg.creditAccountId}'
-                      '  ·  ${rs(leg.amountPkr)}'
-                      '${leg.partyId == null || partyNames[leg.partyId] == null ? '' : '  ·  ${partyNames[leg.partyId]}'}'
-                      '${leg.description.isEmpty ? '' : '\n${leg.description}'}'),
-              ],
+              // Every line of the entry, the voided ones marked, with the
+              // total: the successor of JOURNAL LEGS, for every kind.
+              if (entry.lines.length > 1) EntryLinesSection(entry),
               if (doc != null) ...[
                 _entrySection(doc.kind == 'receipt'
                     ? 'RECEIPT'
@@ -2462,124 +2522,161 @@ class _StatementEntryDialog extends ConsumerWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+        // ONE Wrap, not the OverflowBar's stack: on a phone five stacked
+        // buttons left the entry 232 px of height (360×740). The Wrap is
+        // held to the document's width, as the content is.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 720)),
+          child: Wrap(
+            key: const ValueKey('statement-entry-actions'),
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+              // The customer's paper behind a vendor's bill stays in reach,
+              // by its own name: it carries what we sell at.
+              if (document != null && costBill)
+                TextButton.icon(
+                  key: const ValueKey('statement-entry-invoice'),
+                  icon: const Icon(Icons.visibility_outlined, size: 16),
+                  label: const Text('Open the invoice'),
+                  onPressed: () => runPdfGuarded(
+                      () => previewInvoicePdf(document,
+                          bankDetails: bank, docSettings: settings),
+                      label: 'PDF for ${document.number}'),
+                ),
+              if (document != null && !costBill) ...[
+                OutlinedButton.icon(
+                  key: const ValueKey('statement-entry-preview'),
+                  icon: const Icon(Icons.visibility_outlined, size: 16),
+                  label: const Text('View PDF'),
+                  onPressed: () => runPdfGuarded(
+                      () => previewInvoicePdf(document,
+                          bankDetails: bank, docSettings: settings),
+                      label: 'PDF for ${document.number}'),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('statement-entry-download'),
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: Text(document.kind == 'receipt'
+                      ? 'Download receipt'
+                      : 'Download invoice'),
+                  onPressed: () => runPdfGuarded(
+                      () => printInvoicePdf(document,
+                          bankDetails: bank, docSettings: settings),
+                      label: 'PDF for ${document.number}'),
+                ),
+              ] else
+                FilledButton.icon(
+                  key: const ValueKey('statement-entry-download'),
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: const Text('Download voucher'),
+                  onPressed: () => runPdfGuarded(
+                      () => printVoucherPdf(
+                          txn: txn,
+                          debitAccount: accounts[txn.debitAccountId] ??
+                              txn.debitAccountId,
+                          creditAccount: accounts[txn.creditAccountId] ??
+                              txn.creditAccountId,
+                          partyName: party.name,
+                          details: detailLines,
+                          // Release 3 (P13; SCR-1): every line of an entry
+                          // of several lines, debit and credit.
+                          lines: entry.lines.length > 1
+                              ? voucherPdfLines(entry,
+                                  accountName: (id) => accounts[id] ?? id)
+                              : null),
+                      label: 'voucher PDF'),
+                ),
+              // Owner, 22 Dec: from a vendor ledger the costing must open
+              // in the same current layout as everywhere else, not only
+              // through the invoice editor's plain rows. Not on a voided
+              // line: its cost is no longer on the invoice.
+              if (document != null &&
+                  document.kind != 'receipt' &&
+                  !txn.voided &&
+                  canAllocateCosts(me))
+                FilledButton.icon(
+                  key: const ValueKey('statement-entry-costs'),
+                  icon: const Icon(Icons.price_change_outlined, size: 16),
+                  label: const Text('Costs and vendors'),
+                  onPressed: () => showInvoiceCosts(context, document),
+                ),
+              // Edit follows the entry's route (Release 3, R-6): the
+              // invoice editor for a sale, tax or advance line and for a
+              // vendor's cost bill (decision 5), the receipt editor for a
+              // receipt, the narration alone under the "Edit the whole
+              // voucher" box for a line of several, today's editor for one
+              // hand-posted line, whose new amount voids it and posts a
+              // linked corrected copy (D8). A voided line has no Edit.
+              if (canEdit && !txn.voided && route.kind != EditRouteKind.none)
+                OutlinedButton.icon(
+                  key: const ValueKey('statement-entry-edit'),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: Text(route.label),
+                  onPressed: () async {
+                    final changed = await editEntry(
+                      context,
+                      ref,
+                      current,
+                      ledger: allTxns,
+                      invoices: docs,
+                      onEditInvoice: (invoice) {
+                        // As before: the window goes, the editor opens.
+                        final container = ProviderScope.containerOf(context);
+                        Navigator.pop(context);
+                        showInvoiceEditor(context, container,
+                            existing: invoice, partyType: invoice.partyType);
+                      },
+                      onEditReceipt: (receipt) =>
+                          showReceiptEditor(context, ref, receipt),
+                      onCostDesk: document == null
+                          ? null
+                          : (e, _) =>
+                              showInvoiceCosts(context, e.invoice ?? document),
+                      from: from,
+                    );
+                    // A save on the line itself landed (its narration or
+                    // date, or a correction that voided it): this window
+                    // shows the entry as it was opened, so it closes, as
+                    // it does after Void.
+                    if (changed &&
+                        context.mounted &&
+                        (route.kind == EditRouteKind.oneLine ||
+                            route.kind == EditRouteKind.narrationOnly)) {
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+              // Void takes every line of the entry together, or refuses
+              // with the reason (Release 3, R-3): a journal's legs, a
+              // sale's tax line, a receipt with its invoice's Paid lowered
+              // in the same write (L-1). A vendor cost bill goes to its own
+              // whole-entry desk, as the Register sends it.
+              if (canEdit && !txn.voided)
+                TextButton.icon(
+                  key: const ValueKey('statement-entry-void'),
+                  icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+                  label: Text('Void entry',
+                      style: TextStyle(color: cc.error)),
+                  onPressed: () async {
+                    final done = costBillRef(current) != null
+                        ? await setCostEntryVoided(context, ref, current, true)
+                        : await voidEntry(context, ref, current,
+                            ledger: allTxns, invoices: docs, from: from);
+                    // This window shows the entry as it was opened: once
+                    // the void has landed it closes, as it always did.
+                    if (done && context.mounted) Navigator.pop(context);
+                  },
+                ),
+            ],
+          ),
         ),
-        // The customer's paper behind a vendor's bill stays in reach, by
-        // its own name: it carries what we sell at.
-        if (doc != null && costBill)
-          TextButton.icon(
-            key: const ValueKey('statement-entry-invoice'),
-            icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: const Text('Open the invoice'),
-            onPressed: () => runPdfGuarded(
-                () => previewInvoicePdf(doc!,
-                    bankDetails: bank, docSettings: settings),
-                label: 'PDF for ${doc!.number}'),
-          ),
-        if (doc != null && !costBill) ...[
-          OutlinedButton.icon(
-            key: const ValueKey('statement-entry-preview'),
-            icon: const Icon(Icons.visibility_outlined, size: 16),
-            label: const Text('View PDF'),
-            onPressed: () => runPdfGuarded(
-                () => previewInvoicePdf(doc!,
-                    bankDetails: bank, docSettings: settings),
-                label: 'PDF for ${doc!.number}'),
-          ),
-          FilledButton.icon(
-            key: const ValueKey('statement-entry-download'),
-            icon: const Icon(Icons.download_outlined, size: 16),
-            label: Text(doc.kind == 'receipt'
-                ? 'Download receipt'
-                : 'Download invoice'),
-            onPressed: () => runPdfGuarded(
-                () => printInvoicePdf(doc!,
-                    bankDetails: bank, docSettings: settings),
-                label: 'PDF for ${doc!.number}'),
-          ),
-        ] else
-          FilledButton.icon(
-            key: const ValueKey('statement-entry-download'),
-            icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Download voucher'),
-            onPressed: () => runPdfGuarded(
-                () => printVoucherPdf(
-                    txn: txn,
-                    debitAccount:
-                        accounts[txn.debitAccountId] ?? txn.debitAccountId,
-                    creditAccount: accounts[txn.creditAccountId] ??
-                        txn.creditAccountId,
-                    partyName: party.name,
-                    details: detailLines),
-                label: 'voucher PDF'),
-          ),
-        // Owner, 22 Dec: from a vendor ledger the costing must open
-        // in the same current layout as everywhere else, not only
-        // through the invoice editor's plain rows.
-        if (doc != null &&
-            doc.kind != 'receipt' &&
-            canAllocateCosts(ref.watch(staffSelfProvider).value))
-          FilledButton.icon(
-            key: const ValueKey('statement-entry-costs'),
-            icon: const Icon(Icons.price_change_outlined, size: 16),
-            label: const Text('Costs and vendors'),
-            onPressed: () => showInvoiceCosts(context, doc!),
-          ),
-        if (canEdit && doc != null && doc.kind != 'receipt')
-          OutlinedButton.icon(
-            key: const ValueKey('statement-entry-edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit invoice'),
-            onPressed: () {
-              final container = ProviderScope.containerOf(context);
-              Navigator.pop(context);
-              showInvoiceEditor(context, container,
-                  existing: doc, partyType: doc!.partyType);
-            },
-          ),
-        if (canEdit && doc != null && doc.kind == 'receipt')
-          OutlinedButton.icon(
-            key: const ValueKey('statement-entry-edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit receipt'),
-            onPressed: () => showReceiptEditor(context, ref, doc!),
-          ),
-        // The CEO / Finance Manager correction of a hand-posted entry
-        // (date, narration, amount) and the void go through the same
-        // whole-entry doors as the Vouchers register and the entry
-        // window (22 Dec): this screen's own one-row editor changed one
-        // leg of a two-line journal (an agent's leg to 40,000 with the
-        // bank's still 45,000, the difference left in Journal Clearing)
-        // and its own void voided one leg. A journal of several lines
-        // is refused with the reason and the right way; every line is
-        // voided together, in one batch.
-        if (canEdit && doc == null && !txn.voided)
-          OutlinedButton.icon(
-            key: const ValueKey('statement-entry-edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('Edit entry'),
-            onPressed: () async {
-              // Voided from the box that refuses to edit a journal: the
-              // window goes with it, as after Void entry below.
-              final voided = await editVoucherEntry(context, ref, txn);
-              if (voided && context.mounted) Navigator.pop(context);
-            },
-          ),
-        if (canEdit && !txn.voided)
-          TextButton.icon(
-            key: const ValueKey('statement-entry-void'),
-            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text('Void entry',
-                style: TextStyle(color: cc.error)),
-            onPressed: () async {
-              // This window shows the entry as it was opened: once the
-              // void has landed it closes, as it always did.
-              final done = await voidVoucherEntry(context, ref, txn);
-              if (done && context.mounted) Navigator.pop(context);
-            },
-          ),
       ],
     );
   }

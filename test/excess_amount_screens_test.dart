@@ -11,6 +11,8 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart'
     show StatementLine;
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_allocation.dart'
+    show allocationsUnreadText;
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/traveller_lists.dart';
@@ -247,8 +249,9 @@ void main() {
       await _press(t, find.byTooltip('Void voucher (kept for audit)').first);
       expect(find.text('Void $kOnAccount?'), findsOneWidget);
       await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
-      expect(b.repo.calls, ['save finTxns/onacc1']);
-      expect(b.repo.written, {'voided': true});
+      // Release 3: the one write goes through the entry writer.
+      expect(b.writer.calls, ['setVoided onacc1']);
+      expect(b.txn('onacc1').voided, isTrue);
     });
 
     testWidgets('the voucher window: void refused, its amount refused, its '
@@ -269,10 +272,12 @@ void main() {
       await _type(t, 'voucher-edit-amount', '150000');
       await _type(t, 'voucher-edit-narration', 'Deposit, corrected');
       await _press(t, key('voucher-edit-save'));
-      expect(b.repo.calls, ['save finTxns/onacc1']);
-      expect(b.repo.written['description'], 'Deposit, corrected');
-      expect(b.repo.written.containsKey('amountPkr'), isFalse,
-          reason: 'as it was, so it is not written');
+      // Release 3: the narration lands through setDetails; the amount is
+      // as it was, so no correction is posted.
+      expect(b.writer.calls, ['setDetails onacc1']);
+      expect(b.writer.description, 'Deposit, corrected');
+      expect(b.txn('onacc1').description, 'Deposit, corrected');
+      expect(b.txn('onacc1').amountPkr, 150000);
       await _letGo(t);
     });
 
@@ -288,7 +293,7 @@ void main() {
       await _press(t, key('voucher-detail-void'));
       expect(key('applied-refusal'), findsNothing);
       await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
-      expect(b.repo.calls, ['save finTxns/onacc1']);
+      expect(b.writer.calls, ['setVoided onacc1']);
       expect(b.txn('onacc1').voided, isTrue);
     });
 
@@ -304,8 +309,14 @@ void main() {
       await _refusedWithTheWayOut(t, b, says: _amountRefused, takeOff: true);
       await _press(t, key('voucher-edit-save'));
       expect(key('applied-refusal'), findsNothing);
-      expect(b.repo.calls, ['save finTxns/onacc1']);
-      expect(b.repo.written['amountPkr'], 140000);
+      // Release 3 (D8): a changed amount is a correction — the old line
+      // voided with the reason, a copy with the new sum under a new number.
+      expect(b.writer.calls, ['correct onacc1']);
+      expect(b.writer.copy!['amountPkr'], 140000);
+      expect(b.txn('onacc1').voided, isTrue);
+      expect(b.txn('onacc1').voidReason, startsWith('Corrected by'));
+      expect(b.txns.value.where((x) => x.amountPkr == 140000 && !x.voided),
+          hasLength(1));
       await _letGo(t);
     });
 
@@ -332,20 +343,21 @@ void main() {
       await _refusedWithTheWayOut(t, b, says: _amountRefused);
     });
 
-    testWidgets('invoices that cannot be read: the repository refuses, in a '
-        'message there is time to read', (t) async {
+    testWidgets('invoices that cannot be read: refused before any question, '
+        'in a message there is time to read', (t) async {
       final b = old();
       b.repo.canReadInvoices = false;
-      const why = 'Not changed: $kOnAccount carries money applied with Excess '
-          'Amount, and the invoices it names could not be checked just now. '
-          'Try again in a minute.';
+      final why = allocationsUnreadText(onAccount());
+      expect(why, startsWith('Not changed: $kOnAccount carries money applied'));
       await pumpConsole(t, b, const VouchersScreen(),
           size: const Size(1500, 1000));
-      b.repo.refuses = StateError(why);
       await _press(t, find.byTooltip('Void voucher (kept for audit)').first);
-      await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
-      expect(_message(t), (colour: cc.error, words: 'Failed: $why'));
+      // Release 3 plans before it asks: with the invoices unread there is
+      // no question, only the refusal, on the page's bar.
+      expect(find.text('Void $kOnAccount?'), findsNothing);
+      expect(_message(t), (colour: cc.error, words: why));
       expect(_seconds(t), 10);
+      expect(b.writer.calls, isEmpty);
       expect(b.txn('onacc1').voided, isFalse);
     });
 
@@ -387,8 +399,8 @@ void main() {
       await _type(t, 'voucher-edit-amount', '150000');
       await _type(t, 'voucher-edit-narration', 'Deposit, corrected');
       await _press(t, key('voucher-edit-save'));
-      expect(b.repo.calls, ['save finTxns/onacc1']);
-      expect(b.repo.written['description'], 'Deposit, corrected');
+      expect(b.writer.calls, ['setDetails onacc1']);
+      expect(b.writer.description, 'Deposit, corrected');
       await _letGo(t);
     });
 
@@ -408,7 +420,10 @@ void main() {
       // Any refusal the database still has is there to be read: inside
       // this window it comes in a small window on top, not in a bar at
       // the bottom of the page behind it.
-      b.repo.refuses = StateError('It is dated in a closed month.');
+      b.writer.refuses = StateError('It is dated in a closed month.');
+      // The window still holds the line as opened, with the money on it:
+      // the plan reads the ledger's copy, so the question comes (Release 3).
+      expect(find.text('Void $kOnAccount?'), findsOneWidget);
       await _press(t, find.widgetWithText(FilledButton, 'Void entry'));
       expect(find.byType(SnackBar), findsNothing);
       expect(wordsIn(t, key('refusal')),
@@ -435,7 +450,7 @@ void main() {
         expect(key('entry-void-confirm'), findsNothing);
         await _refusedWithTheWayOut(t, b, takeOff: true);
         // Asked for now, and what the database says is not lost.
-        b.repo.refuses = StateError('It is dated in a closed month.');
+        b.writer.refuses = StateError('It is dated in a closed month.');
         await _press(t, key('entry-void-$kOnAccount'));
         await _press(t, key('entry-void-confirm'));
         expect(_message(t), (

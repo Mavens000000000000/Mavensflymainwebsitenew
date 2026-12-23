@@ -14,6 +14,7 @@ import '../../../data/invoice_service_lines.dart'
         kRupeeSourceLabel,
         perPersonCalculation,
         vehiclesOnInvoiceLine;
+import '../../../data/ledger_entry.dart' show EntryWords;
 import '../../../data/models/cms_models.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
@@ -89,6 +90,9 @@ Future<Uint8List> buildInvoicePdfBytes(
   Map<String, dynamic>? docSettings,
 }) async {
   final isReceipt = doc.kind == 'receipt';
+  // A receipt whose entry was voided (Release 3, L-1): its paper says so in
+  // its heading and under it, and no longer thanks for the payment.
+  final voidReceipt = isReceipt && doc.status == 'cancelled';
   final isB2b = doc.isB2b;
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
@@ -100,14 +104,18 @@ Future<Uint8List> buildInvoicePdfBytes(
   final terms = doc.terms.isNotEmpty
       ? doc.terms
       : setting('terms', kDefaultTerms);
-  final footerLine = setting(
-    isReceipt ? 'receiptFooter' : 'invoiceFooter',
-    isReceipt
-        ? 'JazakAllah for your payment.'
-        : 'This invoice is valid for 7 days.',
-  );
+  final footerLine = voidReceipt
+      ? EntryWords.voidReceiptNote
+      : setting(
+          isReceipt ? 'receiptFooter' : 'invoiceFooter',
+          isReceipt
+              ? 'JazakAllah for your payment.'
+              : 'This invoice is valid for 7 days.',
+        );
   final signatureLabel = setting('signatureLabel', 'Authorized Signature');
-  final heading = isReceipt ? 'OFFICIAL RECEIPT' : 'INVOICE';
+  final heading = isReceipt
+      ? (voidReceipt ? EntryWords.voidReceiptHeading : 'OFFICIAL RECEIPT')
+      : 'INVOICE';
 
   // An invoice priced in SAR or USD (its prices typed in that currency)
   // prints in it: its prices and totals, then its one rate of exchange
@@ -318,11 +326,34 @@ Future<Uint8List> buildInvoicePdfBytes(
           docType: heading,
           number: doc.number,
           tag: isB2b ? 'B2B — TRAVEL TRADE' : '',
-          // Receipts are proof of payment — PAID by nature; the
-          // invoice carries its live payment status.
-          status: isReceipt ? 'PAID' : doc.status,
+          // Receipts are proof of payment — PAID by nature, VOID once
+          // their entry is voided; the invoice carries its live payment
+          // status.
+          status: isReceipt ? (voidReceipt ? 'VOID' : 'PAID') : doc.status,
           logo: logo,
         ),
+        if (voidReceipt) ...[
+          pw.SizedBox(height: 10),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 7,
+            ),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColors.red700, width: 0.8),
+              borderRadius: pw.BorderRadius.circular(3),
+            ),
+            child: pw.Text(
+              EntryWords.voidReceiptNote,
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                color: PdfColors.red700,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
         pw.SizedBox(height: 18),
         // Party + meta row
         pw.Row(

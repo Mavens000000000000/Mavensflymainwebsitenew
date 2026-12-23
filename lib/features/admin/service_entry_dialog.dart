@@ -31,10 +31,9 @@ import 'combined_receipt_dialog.dart' show showCombinedReceipt;
 import '../../data/document_vault.dart';
 import 'admin_providers.dart';
 import 'documents/document_widgets.dart';
-import 'excess_allocation_dialog.dart' show refuseIfApplied;
+import 'ledger_entry_actions.dart' show voidEntry;
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
-import 'widgets/admin_ui.dart' show runGuarded;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -1963,36 +1962,18 @@ class _EntryListState extends ConsumerState<ServiceEntryList> {
   String _q = '';
   String _state = 'all';
 
+  /// Release 3 (P5): the entry's every line in one write through
+  /// [voidEntry] — the confirm lists the lines, a receipt lowers its
+  /// invoice's Paid, an applied receipt or a closed month is refused in
+  /// words. The yes button keeps its key for the test that presses it.
   Future<void> _void(FinTxn t) async {
-    if (await refuseIfApplied(context, ref, [t])) return;
-    if (!mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Void ${t.refNo}?'),
-        content: const Text(
-          'It leaves every balance and report and '
-          'stays here, struck through, for the audit trail.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('entry-void-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Void'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await runGuarded(
+    await voidEntry(
       context,
-      () => ref.read(adminRepoProvider).saveDoc('finTxns', t.id, {
-        'voided': true,
-      }, logAs: 'Entry ${t.refNo} voided'),
+      ref,
+      t,
+      ledger: ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+      invoices: ref.read(invoicesProvider).value ?? const <InvoiceDoc>[],
+      confirmKey: const ValueKey('entry-void-confirm'),
     );
   }
 

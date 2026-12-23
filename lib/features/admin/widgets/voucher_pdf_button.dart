@@ -25,6 +25,7 @@ class VoucherPdfDownloadButton extends StatelessWidget {
     required this.credit,
     this.partyName,
     this.details = const [],
+    this.linesOf,
   });
 
   final FinTxn txn;
@@ -34,6 +35,12 @@ class VoucherPdfDownloadButton extends StatelessWidget {
 
   /// What the voucher is for, line by line, printed under Particulars.
   final List<String> details;
+
+  /// Release 3 (P13; screens review SCR-1): every line of an entry of
+  /// several lines, debit and credit, worked out at the press (the
+  /// register draws many rows; null for a one-line entry prints the
+  /// voucher as it always did).
+  final List<VoucherPdfLine>? Function()? linesOf;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +53,8 @@ class VoucherPdfDownloadButton extends StatelessWidget {
               debitAccount: debit,
               creditAccount: credit,
               partyName: partyName,
-              details: details),
+              details: details,
+              lines: linesOf?.call()),
           label: 'voucher PDF'),
       icon: Icon(Icons.download, color: cc.ink500),
     );

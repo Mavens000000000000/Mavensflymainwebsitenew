@@ -35,6 +35,7 @@
 // initialised in main() below, so rootBundle resolves in plain
 // `test()` too — without it the logo silently falls back.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,8 @@ import 'package:mavensfly/core/utils/export/pdf_branding.dart';
 import 'package:mavensfly/core/utils/export/pdf_deliver.dart';
 import 'package:mavensfly/core/utils/export/voucher_pdf.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/ledger_entry.dart'
+    show EntryKind, EntryWords, ledgerEntryOf;
 import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/models/finance_models.dart';
 
@@ -697,6 +700,220 @@ void main() {
       final text = _pdfText(bytes);
       expect(text, contains('Particulars'));
       expect(text, contains('Particulars - Debit (Dr)'));
+    });
+  });
+
+  // Release 3 (P13): one printed voucher with both sides. The words are
+  // read back from the rendered paper with pdftotext (skipped where it is
+  // not installed), as a person would read them.
+  group('one printed voucher with both sides (Release 3, P13)', () {
+    String? paper(Uint8List bytes) {
+      final f = File('${Directory.systemTemp.path}/mf-voucher-'
+          '${DateTime.now().microsecondsSinceEpoch}.pdf')
+        ..writeAsBytesSync(bytes);
+      try {
+        final r = Process.runSync('pdftotext', ['-raw', f.path, '-']);
+        return r.exitCode == 0
+            ? '${r.stdout}'.replaceAll(RegExp(r'\s+'), ' ')
+            : null;
+      } catch (_) {
+        return null;
+      } finally {
+        f.deleteSync();
+      }
+    }
+
+    String name(String id) =>
+        const {
+          'rent': 'Office Rent',
+          'clearing': 'Journal Clearing',
+          'bank': 'Sample Bank',
+          'ar': 'Accounts Receivable',
+          'sales': 'Visa Sales',
+          'tax': 'Sales Tax Payable',
+          'ap': 'Accounts Payable',
+        }[id] ??
+        id;
+
+    FinTxn line(String id, VoucherType v, String ref, String dr, String cr,
+            num pkr,
+            {String party = '', String group = '', bool voided = false}) =>
+        FinTxn(
+          id: id,
+          voucher: v,
+          date: DateTime(2026, 12, 20),
+          debitAccountId: dr,
+          creditAccountId: cr,
+          amountPkr: pkr,
+          partyId: party.isEmpty ? null : party,
+          refNo: ref,
+          description: 'Line $id',
+          createdAt: DateTime(2026, 12, 20, 10),
+          payGroup: group,
+          voided: voided,
+        );
+
+    test('a journal of two lines prints both sides, never the clearing '
+        'account, with the total under each side', () async {
+      final a = line('jv-a', VoucherType.journal, 'JV-7', 'rent', 'clearing',
+          50000);
+      final b = line('jv-b', VoucherType.journal, 'JV-7', 'clearing', 'bank',
+          50000);
+      final e = ledgerEntryOf(a, [a, b], const []);
+      expect(e.kind, EntryKind.journalVoucher);
+      final rows = voucherPdfLines(e, accountName: name);
+      expect(
+          rows.map((r) =>
+              (r.debitAccount, r.debitPkr, r.creditAccount, r.creditPkr)),
+          [('Office Rent', 50000, '', 0), ('', 0, 'Sample Bank', 50000)]);
+      final bytes = await buildVoucherPdfBytes(
+          txn: a,
+          debitAccount: name(a.debitAccountId),
+          creditAccount: name(a.creditAccountId),
+          lines: rows,
+          compress: false);
+      final text = paper(bytes);
+      if (text == null) return markTestSkipped('pdftotext is not installed');
+      expect(text, contains('Office Rent'));
+      expect(text, contains('Sample Bank'));
+      expect(text, isNot(contains('Journal Clearing')),
+          reason: 'the pressed row\'s other half was the clearing account');
+      expect(RegExp(r'Total Rs 50,000').allMatches(text).length, 2);
+      expect(text, contains('Fifty Thousand Rupees Only'));
+      // The in-test decoder agrees with pdftotext.
+      expect(_pdfText(bytes), isNot(contains('Journal Clearing')));
+    });
+
+    test('a sale with its tax line prints both lines and their total',
+        () async {
+      final sale = line(
+          's', VoucherType.sale, 'MF-INV-261220-0007', 'ar', 'sales', 100000,
+          party: 'c1');
+      final tax = line('t', VoucherType.journal, 'MF-INV-261220-0007-TAX',
+          'ar', 'tax', 13000,
+          party: 'c1');
+      final e = ledgerEntryOf(sale, [sale, tax], const []);
+      expect(e.lines, hasLength(2));
+      final rows = voucherPdfLines(e, accountName: name);
+      expect(rows.map((r) => r.debitPkr), [100000, 13000]);
+      final text = paper(await buildVoucherPdfBytes(
+          txn: sale,
+          debitAccount: name('ar'),
+          creditAccount: name('sales'),
+          lines: rows,
+          compress: false));
+      if (text == null) return markTestSkipped('pdftotext is not installed');
+      expect(text, contains('Visa Sales'));
+      expect(text, contains('Sales Tax Payable'));
+      expect(RegExp(r'Total Rs 113,000').allMatches(text).length, 2);
+      expect(text, contains('Amount: Rs 113,000'));
+      expect(text, contains('One Lakh Thirteen Thousand Rupees Only'));
+    });
+
+    test('a line a person voided prints struck through, marked VOID, and '
+        'counts in no total', () async {
+      final sale = line(
+          's', VoucherType.sale, 'MF-INV-261220-0008', 'ar', 'sales', 100000,
+          party: 'c1');
+      final tax = line('t', VoucherType.journal, 'MF-INV-261220-0008-TAX',
+          'ar', 'tax', 13000,
+          party: 'c1', voided: true);
+      final e = ledgerEntryOf(sale, [sale, tax], const []);
+      final rows = voucherPdfLines(e, accountName: name);
+      expect(rows.map((r) => r.voided), [false, true]);
+      final text = paper(await buildVoucherPdfBytes(
+          txn: sale,
+          debitAccount: name('ar'),
+          creditAccount: name('sales'),
+          lines: rows,
+          compress: false));
+      if (text == null) return markTestSkipped('pdftotext is not installed');
+      expect(text, contains('Sales Tax Payable - VOID'));
+      expect(RegExp(r'Total Rs 100,000').allMatches(text).length, 2);
+      expect(text, contains('Amount: Rs 100,000'));
+    });
+
+    test('a vendor\'s own voucher prints only the vendor\'s share of a '
+        'payment of two', () async {
+      final p1 = line('p1', VoucherType.payment, 'PAY-9', 'ap', 'bank', 30000,
+          party: 'v1', group: 'PAY-9');
+      final p2 = line('p2', VoucherType.payment, 'PAY-9', 'ap', 'bank', 20000,
+          party: 'v2', group: 'PAY-9');
+      final e = ledgerEntryOf(p1, [p1, p2], const []);
+      expect(e.kind, EntryKind.vendorPayment);
+      expect(voucherPdfLines(e, accountName: name).map((r) => r.debitPkr),
+          [30000]);
+      expect(
+          voucherPdfLines(e, accountName: name, ownShareOnly: false)
+              .map((r) => r.debitPkr),
+          [30000, 20000],
+          reason: 'the whole payment, when asked for');
+      final text = paper(await buildVoucherPdfBytes(
+          txn: p1,
+          debitAccount: name('ap'),
+          creditAccount: name('bank'),
+          lines: voucherPdfLines(e, accountName: name),
+          compress: false));
+      if (text == null) return markTestSkipped('pdftotext is not installed');
+      expect(text, contains('30,000'));
+      expect(text, isNot(contains('20,000')));
+      expect(text, isNot(contains('50,000')));
+    });
+
+    test('a voided receipt\'s voucher says VOID RECEIPT in the receipt\'s '
+        'words; a voided expense keeps today\'s sentence', () async {
+      final receipt = FinTxn(
+        id: 'rcp-void',
+        voucher: VoucherType.receipt,
+        date: DateTime(2026, 12, 20),
+        debitAccountId: 'bank',
+        creditAccountId: 'ar',
+        amountPkr: 75000,
+        partyId: 'c1',
+        refNo: 'MF-RCP-261220-0009',
+        description: 'Bank transfer',
+        voided: true,
+        voidedBy: 'accounts@example.test',
+        voidedAt: DateTime(2026, 12, 21),
+      );
+      final text = paper(await buildVoucherPdfBytes(
+          txn: receipt,
+          debitAccount: name('bank'),
+          creditAccount: name('ar'),
+          partyName: 'Test Traveller One',
+          compress: false));
+      if (text == null) return markTestSkipped('pdftotext is not installed');
+      expect(text, contains(EntryWords.voidReceiptHeading));
+      expect(text, contains(EntryWords.voidReceiptNote));
+      expect(text, isNot(contains('excluded from all balances')));
+      final expense = _pdfText(await buildVoucherPdfBytes(
+          txn: salaryVoucher(voided: true),
+          debitAccount: 'Salaries & Staff',
+          creditAccount: 'Bank Account',
+          compress: false));
+      expect(expense, contains('VOID - this voucher is excluded'));
+      expect(expense, isNot(contains(EntryWords.voidReceiptHeading)));
+    });
+
+    test('one line, or no lines given, prints as it always did', () async {
+      final a = line('one', VoucherType.expense, 'MF-VCH-1', 'rent', 'bank',
+          60000);
+      final e = ledgerEntryOf(a, [a], const []);
+      final rows = voucherPdfLines(e, accountName: name);
+      expect(rows, hasLength(1));
+      final withRows = _pdfText(await buildVoucherPdfBytes(
+          txn: a,
+          debitAccount: name('rent'),
+          creditAccount: name('bank'),
+          lines: rows,
+          compress: false));
+      final plain = _pdfText(await buildVoucherPdfBytes(
+          txn: a,
+          debitAccount: name('rent'),
+          creditAccount: name('bank'),
+          compress: false));
+      expect(withRows, plain);
+      expect(plain, isNot(contains('Total')));
     });
   });
 }
