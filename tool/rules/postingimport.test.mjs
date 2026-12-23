@@ -419,7 +419,7 @@ console.log('\n2. the same row is the same row');
     const r = await w.call(ACCOUNTS, '/admin/posting/edit-posted', { id: id(name), fields });
     posted.push([r.status, r.body.error]);
   }
-  check('and so does Edit on a posted one', same(posted, Array(2).fill([400, 'Another imported entry already has these details.'])), JSON.stringify(posted));
+  check('and so does Edit on a posted one', same(posted, twins), JSON.stringify(posted));
   // A guest of the group and a second visa have the number of another row, and are bookings of their own.
   await w.store(ACCOUNTS, 'hotel', [['Guest name', 'Hotel', 'Check-in', 'Confirmation number'], ...[5, 6, 7].map((n) => [`Test Guest ${n}`, 'Sample Tower Makkah', '2027-01-10', 'HCNGROUP9'])]);
   await w.store(ACCOUNTS, 'visa', [['Passenger name', 'Passport number', 'Visa type', 'Travel date'], ['Test Traveller 8', 'ZZ1000008', 'Umrah', '2027-01-10'], ['Test Traveller 8', 'ZZ1000008', 'Umrah', '2027-06-10']]);

@@ -4252,6 +4252,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const hp = require("../functions/hotel-pricing.js");
       // eslint-disable-next-line global-require
       const pp = require("../functions/posting-price.js");
+      // eslint-disable-next-line global-require
+      const tw = require("../functions/posting-twins.js");
       const body = req.body || {};
       const id = sp.clip(body.id, 40);
       const reason = sp.clip(body.reason, 300);
@@ -4329,12 +4331,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
           : !!hp.pricingFor(row);
         const pricing = repriced || hp.pricingFor(row) ? price.pricing : null;
         const key = s.key(fields);
-        if (key && key !== row.key) {
-          const twin = sp.rowId(row.service, key);
-          if (twin !== id && await read(rows.doc(twin))) {
-            return no("Another imported entry already has these details.");
-          }
-        }
+        // The same booking as another entry, until somebody says that it is
+        // a different one (`different`: the ids of those he was shown).
+        const twin = await tw.twinsAtSave(db, { id, row: { ...row, fields,
+          ...(dates && dates.travel ? { travel: dates.travel } : {}) },
+        different: body.different, who, at, get: (q) => tx.get(q) });
+        if (twin.refusal) return { ...twin.refusal, status: 409 };
         // Vendor cost: absent keeps it, null takes it off; one sent back as
         // it was keeps the currency it was entered in, and its bill.
         const oldCost = row.cost && row.cost.vendorId ? row.cost : null;
@@ -4608,6 +4610,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           ...(dates && dates.travel ? { travel: dates.travel } : {}),
           pricedAt, ...(pricing || row.pricing ? { pricing } : {}),
           ...(row.notes ? { notes: sp.notesLeft(row, fields, []) } : {}),
+          ...twin.patch,
           agentId: agent.id, agentName: agent.name,
           allocatedBy: who.email, allocatedAt: at,
           cost: cost ? { ...cost, bill: raise ? billRef : billWas } : null,
@@ -4647,7 +4650,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       let out = await save("");
       if (out.needsNumber) out = await save(await nextInvoiceNumber(db));
       if (out.error) {
-        res.status(out.status).json({ error: out.error });
+        res.status(out.status).json({ error: out.error,
+          ...(out.twins ? { twins: out.twins } : {}) });
         return;
       }
       // The entry is saved; what is left is the record of a rate of exchange

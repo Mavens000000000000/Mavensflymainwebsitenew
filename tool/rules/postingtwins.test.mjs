@@ -178,6 +178,34 @@ console.log('\n1. a row that is saved');
   w.close();
 }
 
+{
+  // Edit, on entries that stand on an invoice: with it the invoice, the sale and the vendor bill would move.
+  const w = await world();
+  const [one, two, three] = await w.team('visa', VISA, [visa(1), visa(2), visa(3)]);
+  const post = async (id, extra = {}) => (await w.call(ACCOUNTS, '/admin/posting/post', { ids: [id], agentId: 'AG1', rates: { [id]: 45000 }, ...extra })).body.postings[0].invoice;
+  const [first, second] = [await post(one), await post(two, { costs: { [two]: { vendorId: 'V1', costPkr: 30000 } } })];
+  const books = () => JSON.stringify([...w.db.store].filter(([k]) => /^(invoices|finTxns|postingRows)\//.test(k)));
+  const before = books();
+  const words = `row 2 of visa-dec.xlsx (Test Traveller 1, ZZ1000001, Umrah, 10 Jan 2027), posted on ${first}`;
+  const r = await w.save(two, { passportNumber: 'ZZ1000001', salePkr: '47000' });
+  check('Edit does not make a posted entry the same booking as another one without a word: nothing is saved, and the answer says which one it is', r.status === 409
+    && r.error === `This is the same booking as ${words}. Nothing was saved.` && books() === before, r);
+  check('with what the window needs to ask', same(r.twins, [{ id: one, line: 2, source: 'visa-dec.xlsx', name: 'Test Traveller 1', invoice: first, agentName: 'Test Agent One', words }]), r.twins);
+  const yes = await w.save(two, { passportNumber: 'ZZ1000001', salePkr: '47000' }, [one]);
+  const now = w.row(two);
+  check('"a different booking": the entry, its invoice and its sale take the correction, and who said it stays with the entry', yes.status === 200 && now.fields.passportNumber === 'ZZ1000001'
+    && now.posting.amountPkr === 47000 && w.get(`invoices/${second}`).items[0].unitPkr === 47000 && w.get(`finTxns/sale_${second}`).amountPkr === 47000
+    && same(now.apart, [one]) && same(now.history.map((h) => [h.byName, h.words]), [['Test Accounts', `A different booking from ${words}`]]), [yes, now.apart, now.history]);
+  const quiet = [await w.save(two, { nationality: 'Testland' }), await w.save(one, { nationality: 'Testland' })];
+  check('and is not asked again, of either of them', same(quiet.map((x) => x.status), [200, 200]) && w.row(two).history.length === 1 && !w.row(one).history, quiet);
+  const open = await w.save(three, { passportNumber: 'ZZ1000001' });
+  check('a row that is not posted is held against the posted ones too: both are named', open.status === 409 && same(open.twins.map((x) => x.invoice), [first, second]), open);
+  await post(three);
+  const day = await w.save(three, { passportNumber: 'ZZ1000001', travelDate: '2027-06-10' });
+  check('another travel date typed in the same save makes it a visa of its own', day.status === 200 && w.row(three).travel.departure === '2027-06-10' && !w.row(three).apart, day);
+  w.close();
+}
+
 console.log('\n2. no twin is missed, and few rows are read for it');
 {
   // Rows of every service with odd spellings and gaps, stored in one heap.
