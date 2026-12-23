@@ -521,6 +521,12 @@ void main() {
       await onBooks(t, laptop, () async {
         await post(t, '80000');
         expect(bar(t), startsWith('Rs 80,000 received'));
+        // A payment's number is made from the second it is asked in, and what
+        // the same login sends under the same number is the same payment sent
+        // again. A fast machine comes here within that second.
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1010)),
+        );
         await press(t, find.text('Open it'));
         await press(t, key('combined-account-p:AG1'));
         await type(t, '7000');
