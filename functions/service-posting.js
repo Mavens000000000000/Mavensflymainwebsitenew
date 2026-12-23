@@ -798,15 +798,19 @@ function freeId(service, fields, taken) {
   return id;
 }
 
+const sumOfLines = (inv) => (Array.isArray(inv.items) ? inv.items : [])
+  .reduce((a, i) =>
+    a + (Number(i.qty == null ? 1 : i.qty) || 0) * (Number(i.unitPkr) || 0), 0);
+
+/** The rupees [inv] takes off its lines: by the hundred, and as a sum. */
+const discountOf = (inv) =>
+  Math.round(sumOfLines(inv) * (Number(inv.discountPct) || 0) / 100) +
+    (Number(inv.discountPkr) || 0);
+
 /** What the customer owes on an invoice (same sum as the console). */
 function invoiceTotal(inv) {
-  const items = Array.isArray(inv.items) ? inv.items : [];
-  const subtotal = items.reduce((a, i) =>
-    a + (Number(i.qty == null ? 1 : i.qty) || 0) * (Number(i.unitPkr) || 0), 0);
-  const discount = Math.round(subtotal * (Number(inv.discountPct) || 0) / 100) +
-    (Number(inv.discountPkr) || 0);
-  return Math.round((subtotal - discount + (Number(inv.marginPkr) || 0) +
-    (Number(inv.taxPkr) || 0)) * 100) / 100;
+  return Math.round((sumOfLines(inv) - discountOf(inv) +
+    (Number(inv.marginPkr) || 0) + (Number(inv.taxPkr) || 0)) * 100) / 100;
 }
 
 /**
@@ -1741,6 +1745,19 @@ function standingCosts(entries, invoice) {
 const linesOf = (bill) => [...String(bill.description || "")
   .matchAll(/ — Line (\d+): /g)].map((m) => Number(m[1]));
 
+/**
+ * The tax entries of [invoice]: a tax added in the invoice form has an entry
+ * of its own beside the sale, and goes wherever the sale goes. It is known by
+ * its number; one that names another invoice is that one's, and one voided
+ * with a reason is settled. [get] as above.
+ */
+const taxEntriesOf = async (db, get, invoice) =>
+  (await get(db.collection("finTxns").where("refNo", "==", `${invoice}-TAX`)))
+    .docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
+    .filter((t) => t.voucher === "journal" &&
+      String(t.invoiceId || invoice) === invoice &&
+      !(t.voided === true && t.voidReason));
+
 /** The cost entries of [invoice], reversals included. [get] as above. */
 const costsOf = async (db, get, invoice) => (await get(db.collection("finTxns")
   .where("refNo", ">=", `${invoice}-COST-`)
@@ -2064,15 +2081,15 @@ module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   sheetDate, typedDate, money, currencyIn, cleanRow, headingsAt, parseTable,
   rowId, freeId, isApart, travelDates, visaKind, DAY, statuses,
   postBlock,
-  invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
+  invoiceItem, invoiceTotal, discountOf, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow, correctedLine,
   withNights, typedOver, notesLeft, marksOn, sameNote, costPricing, atNewPrice,
   sellingPricing,
   summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
-  stampedFor, billHold, vendorBillOf, costsOf, billPlaces, laterLineBills,
-  standingCostOnLine,
+  stampedFor, billHold, vendorBillOf, costsOf, taxEntriesOf, billPlaces,
+  laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
   sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,
   deleteDecisions };

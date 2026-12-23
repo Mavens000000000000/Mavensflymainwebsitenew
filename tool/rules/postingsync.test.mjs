@@ -330,6 +330,29 @@ const nothingReversed = (w) => w.get(`invoices/${INV}`).status === 'unpaid'
   w.close();
 }
 
+{
+  // A tax added in the invoice form has a ledger entry of its own. Left
+  // behind, the agent owes it for an invoice that is cancelled.
+  const tax = (id, extra = {}) => [`finTxns/${id}`, { voucher: 'journal', refNo: `${INV}-TAX`, amountPkr: 2000, partyId: 'AG1',
+    invoiceId: INV, debitAccountId: 'ar_agents', creditAccountId: 'taxes_payable', description: `Tax on ${INV} — Test Agent One`,
+    date: '2026-11-20T10:00:00.000Z', voided: false, approved: true, ...extra }];
+  const w = await whole();
+  w.put(...tax(`tax_${INV}`));
+  w.put(...tax('journal_from_the_console', { invoiceId: '' }));
+  w.put(...tax('another_invoice', { invoiceId: 'inv-with-this-number-too' }));
+  w.put(...tax('voided_before', { voided: true, voidReason: 'typed twice', voidedBy: 'desk@example.test' }));
+  const others = () => ['another_invoice', 'voided_before'].map((id) => JSON.stringify(w.get(`finTxns/${id}`)));
+  const before = others();
+  const r = await reverse(w);
+  const voided = [`sale_${INV}`, `tax_${INV}`, 'journal_from_the_console'].map((id) => w.get(`finTxns/${id}`));
+  check('S4 the tax of the invoice goes with its sale, in the same words, by the same person', r.status === 200
+    && voided.every((t) => t.voided === true && t.voidReason === 'Posting reversed: wrong agent' && t.voidedBy === ACCOUNTS
+      && t.voidedAt === voided[0].voidedAt), JSON.stringify([r.body, voided]));
+  check('S4 a tax entry of another invoice of that number, and one voided before, are left alone', same(others(), before),
+    JSON.stringify(others()));
+  w.close();
+}
+
 console.log('\n5. only a bill that still stands is voided (S5)');
 {
   let w = await takenOff();

@@ -945,6 +945,77 @@ for (const [why, hold, words] of [
   done(w, 'a customer');
 }
 
+console.log('\n6b. the tax and the discount of the invoice (money finding 8)');
+/** What each account owes in the books: what was debited to receivables, less what was credited. */
+const owes = (w) => Object.fromEntries(Object.entries([...w.db.store.entries()]
+  .filter(([k, v]) => k.startsWith('finTxns/') && !v.voided).reduce((sum, [, v]) => {
+    const on = (id) => /^ar(_|$)/.test(id || '');
+    const by = (on(v.debitAccountId) ? v.amountPkr : 0) - (on(v.creditAccountId) ? v.amountPkr : 0);
+    return by ? { ...sum, [v.partyId]: (sum[v.partyId] || 0) + by } : sum;
+  }, {})).sort());
+/** The invoice form adds a tax: it has a ledger entry of its own beside the sale. */
+const withTax = (w, taxPkr, id = `tax_${w.invoice}`, extra = {}) => {
+  w.put(`invoices/${w.invoice}`, { ...w.inv(), taxPkr });
+  w.put(`finTxns/${id}`, { voucher: 'journal', refNo: `${w.invoice}-TAX`, amountPkr: taxPkr, partyId: 'AG1', invoiceId: w.invoice,
+    debitAccountId: 'ar_agents', creditAccountId: 'taxes_payable', description: `Tax on ${w.invoice} — Test Agent One`,
+    date: w.inv().createdAt, dept: 'visas', createdBy: ACCOUNTS, voided: false, approved: true, ...extra });
+  w.put(`finTxns/sale_${w.invoice}`, { ...w.sale(), debitAccountId: 'ar_agents' });
+};
+for (const [whose, id, extra] of [['the server wrote', undefined, {}],
+  ['the console wrote, without the invoice', 'journal_old', { invoiceId: undefined }]]) {
+  const w = await posting({ one: [45000, 0] });
+  withTax(w, 2000, id, extra);
+  const tax = () => w.fin(id || `tax_${w.invoice}`);
+  const before = tax();
+  const r = await w.edit('one', { agentId: 'AG2' });
+  check(`a whole invoice moves with its tax (an entry ${whose}): the new account owes both, the old one nothing`,
+    r.status === 200 && total(w.inv()) === 47000 && same(owes(w), { AG2: 47000 }), JSON.stringify([r.body, owes(w)]));
+  check('  the tax entry says whose it is now, and is otherwise as it was', tax().partyId === 'AG2'
+    && tax().description === `Tax on ${w.invoice} — Test Agent Two`
+    && ['amountPkr', 'date', 'refNo', 'voucher', 'creditAccountId', 'voided', 'invoiceId'].every((k) => tax()[k] === before[k]), JSON.stringify(tax()));
+  // An agent's receivables are not a customer's: the server files both
+  // entries under the head of the account they are on now.
+  const c = await w.edit('one', { agentId: 'CU1' });
+  check('  moved to a customer, neither stays under the travel agents in the chart of accounts', c.status === 200
+    && same([w.sale().debitAccountId, tax().debitAccountId], ['ar', 'ar']) && same(owes(w), { CU1: 47000 }), JSON.stringify([w.sale(), tax()]));
+  done(w, `tax, ${whose}`);
+}
+{
+  const w = await posting({ one: [45000, 0], two: [45000, 0] });
+  withTax(w, 2000);
+  w.put('finTxns/journal_other', { ...w.fin(`tax_${w.invoice}`), invoiceId: 'another-invoice', partyId: 'CU1', amountPkr: 700 });
+  const other = JSON.stringify(w.fin('journal_other'));
+  let r = await w.edit('two', { agentId: 'AG2' });
+  const n = w.row('two').posting.invoice;
+  check('a line that leaves takes no tax along: that is the invoice\'s, which stays', r.status === 200
+    && same(owes(w), { AG1: 47000, AG2: 45000, CU1: 700 }) && !w.inv(n).taxPkr && w.inv().taxPkr === 2000, JSON.stringify([r.body, owes(w)]));
+  r = await w.edit('one', { agentId: 'AG2' });
+  check('an entry of another invoice that carries the same number is not touched', r.status === 200
+    && same(owes(w), { AG2: 92000, CU1: 700 }) && JSON.stringify(w.fin('journal_other')) === other, JSON.stringify(owes(w)));
+  done(w, 'tax stays with its invoice');
+}
+{
+  const w = await posting({ one: [45000, 0], two: [45000, 0] });
+  const N = w.invoice;
+  w.put(`invoices/${N}`, { ...w.inv(), discountPkr: 50000 });
+  w.put(`finTxns/sale_${N}`, { ...w.sale(), amountPkr: 40000 });
+  const now = () => JSON.stringify([w.inv(), w.sale(), w.row('one'), w.row('two'), w.numbers()]);
+  const before = now();
+  const why = (what) => `${what} would leave invoice ${N} at PKR -5,000: its discount of PKR 50,000 is more than what stays on it. `
+    + 'Change the discount in Invoices & Receipts first. Nothing was saved.';
+  let r = await w.edit('two', { agentId: 'AG2' });
+  check('a discount that is more than what would stay stops the move, and is named; no number is taken', r.status === 400
+    && r.body.error === why('Moving this entry') && now() === before, JSON.stringify([r.body, w.numbers()]));
+  r = await w.edit('two', { fields: { salePkr: '0.5' } });
+  check('so does a rate that would bring the invoice under zero', r.status === 400
+    && r.body.error === why('This rate').replace('-5,000', '-4,999.5') && now() === before, JSON.stringify(r.body));
+  w.put(`invoices/${N}`, { ...w.inv(), discountPkr: 45000 });
+  r = await w.edit('two', { agentId: 'AG2' });
+  check('down to nothing is not under zero', r.status === 200 && total(w.inv()) === 0 && w.sale().amountPkr === 0
+    && w.row('two').posting.amountPkr === 45000, JSON.stringify(r.body));
+  done(w, 'discount');
+}
+
 console.log('\n7. a sale entry that was voided');
 {
   const w = await posting({ one: [45000, 0], two: [45000, 0] });

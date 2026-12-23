@@ -4157,6 +4157,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         const held = bills.filter((b) => b.hold);
         if (held.length) return { held };
+        const taxes = await sp.taxEntriesOf(db, (r) => tx.get(r), number);
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
@@ -4166,6 +4167,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (hasTxn) {
           tx.update(txnRef, { voided: true, voidReason,
             voidedBy: who.email, voidedAt: at });
+        }
+        // A tax added in the invoice form has an entry of its own: left
+        // behind, the account would owe it for a cancelled invoice.
+        for (const t of taxes) {
+          tx.update(db.collection("finTxns").doc(t.id), t.voided === true
+            ? { voidReason } : { voided: true, voidReason,
+              voidedBy: who.email, voidedAt: at });
         }
         // The vendor bill posted with a row goes with it, while it still
         // stands. One taken out in Costs and vendors is left alone; one
@@ -4469,6 +4477,18 @@ function createApp(db, { log, auth = null, FieldValue = null,
             : `Invoice ${invoice} is in ${inCurrency}. Change this entry on ` +
               "the invoice itself, in Invoices & Receipts. Nothing was saved.");
         }
+        // The discount is the invoice's and stays with it: nothing here may
+        // bring what is left of the invoice under zero.
+        const underZero = (what, left) => {
+          const total = sp.invoiceTotal(left);
+          return total < 0 ? no(`${what} would leave invoice ${invoice} at ` +
+            `${sp.pkr(total)}: its discount of ${sp.pkr(sp.discountOf(left))} ` +
+            "is more than what stays on it. Change the discount in Invoices " +
+            "& Receipts first. Nothing was saved.") : null;
+        };
+        const short = leaves ? underZero("Moving this entry",
+          { ...inv, items: items.filter((_, n) => n !== idx) }) : null;
+        if (short) return short;
 
         // 3. The vendor bills. The entry's own is voided and raised anew
         //    when the cost changed, and when its line leaves the invoice.
@@ -4554,6 +4574,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
             "it in Costs and vendors. Nothing was saved.");
         }
         if (twice) raise = false;
+        // The invoice goes to the other account whole: its tax goes too.
+        const taxes = move && !leaves ? (await sp.taxEntriesOf(db,
+          (r) => tx.get(r), invoice)).filter((t) => t.voided !== true) : [];
         const billNo = raise ? sp.nextCostNo(costs, target) : 0;
         const billRef = raise ? `${target}-COST-${billNo}` : "";
         if (raise && await read(fin.doc(billRef))) {
@@ -4587,14 +4610,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
           ? items.filter((_, n) => n !== idx)
           : items.map((i, n) => (n === idx ? line : i)) };
         const total = sp.invoiceTotal(after);
+        const lower = !leaves && total < sp.invoiceTotal(inv)
+          ? underZero("This rate", after) : null;
+        if (lower) return lower;
         tx.update(invoices.doc(invoice), { items: after.items,
           status: sp.statusForInvoice(total, paid),
           ...(move && !leaves ? account : {}) });
+        // On another account both entries go back under the head Post uses:
+        // the server files them under that account's own from there.
+        const moved = { partyId: agent.id, debitAccountId: "ar" };
         if (sale) {
           tx.update(fin.doc(`sale_${invoice}`), {
             amountPkr: totals(after).revenue,
             ...(move && !leaves
-              ? { partyId: agent.id, description: saleWords(invoice) } : {}) });
+              ? { ...moved, description: saleWords(invoice) } : {}) });
+        }
+        for (const t of taxes) {
+          tx.update(fin.doc(t.id), { ...moved, description:
+            String(t.description || "")
+              .replace(/ — [^—]*$/, ` — ${agent.name}`) });
         }
         if (leaves) {
           // Raised as Post raises it. Whose it was, and why it moved, is
