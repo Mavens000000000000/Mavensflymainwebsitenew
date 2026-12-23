@@ -249,7 +249,10 @@ Future<void> _shot(WidgetTester t, String name) async {
 }
 
 Future<void> _pump(WidgetTester t, Widget child,
-    {List<FinTxn>? txns, Size size = const Size(1500, 1000)}) async {
+    {List<FinTxn>? txns,
+    Size size = const Size(1500, 1000),
+    FakeEntryWriter? writer,
+    List<InvoiceDoc> entryDocs = const []}) async {
   final ledger = txns ?? _txns;
   await t.runAsync(_loadFonts);
   t.view.physicalSize = size;
@@ -261,11 +264,12 @@ Future<void> _pump(WidgetTester t, Widget child,
       finPermsProvider.overrideWithValue(_fin),
       finTxnsProvider.overrideWith((ref) => Stream.value(ledger)),
       // Release 3: the voucher window's actions write through fakes.
-      ledgerEntryWriterProvider.overrideWithValue(FakeEntryWriter()),
+      ledgerEntryWriterProvider
+          .overrideWithValue(writer ?? FakeEntryWriter()),
       entryInvoiceReaderProvider
-          .overrideWithValue(FakeEntryReader(() => const <InvoiceDoc>[])),
-      entryActionReadsProvider.overrideWithValue(FakeEntryReads(
-          ledger: () => ledger, docs: () => const <InvoiceDoc>[])),
+          .overrideWithValue(FakeEntryReader(() => entryDocs)),
+      entryActionReadsProvider.overrideWithValue(
+          FakeEntryReads(ledger: () => ledger, docs: () => entryDocs)),
       partiesProvider.overrideWith(
           (ref) => Stream.value(const [_vendor, _vendor2, _customer, _agent])),
       invoicesProvider.overrideWith((ref) => Stream.value([
@@ -469,6 +473,46 @@ void main() {
       expect(find.descendant(of: statement, matching: find.textContaining('80,190')),
           findsOneWidget);
       await close(t);
+    });
+
+    // G5 (screens review SCR-4): a void done through this door is logged
+    // as the General Ledger's, not as "from the statement of <party>".
+    testWidgets('Void from a receipt opened here is logged from the General '
+        'Ledger', (t) async {
+      final writer = FakeEntryWriter();
+      await _pump(t, const GeneralLedgerScreen(),
+          txns: _r3,
+          writer: writer,
+          entryDocs: [
+            InvoiceDoc(
+              id: 'inv-r2',
+              number: 'MF-INV-261220-0002',
+              partyType: 'b2b',
+              customerName: 'Gill Travel',
+              phone: '0300 1234567',
+              dept: 'visas',
+              status: 'partial',
+              paidPkr: 30000,
+              items: const [
+                InvoiceItem(title: 'Umrah Visa', qty: 1, unitPkr: 113190),
+              ],
+            ),
+          ]);
+      await t.tap(find.byKey(const ValueKey('gl-party')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gill Travel').last);
+      await t.pumpAndSettle();
+      await open(t, 'MF-RCP-261220-0002');
+      expect(statement, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('statement-entry-void')));
+      await t.pumpAndSettle();
+      expect(find.text('Void MF-RCP-261220-0002?'), findsOneWidget);
+      await t.tap(find.text('Void receipt'));
+      await t.pumpAndSettle();
+      // The receipt and its exchange line are one entry (P2).
+      expect(writer.calls, ['setVoided r2,fxd']);
+      expect(writer.logAs, endsWith('from the General Ledger'));
+      expect(writer.logAs, isNot(contains('statement of')));
     });
 
     testWidgets('on a phone (390x844) the rent entry opens the voucher window '

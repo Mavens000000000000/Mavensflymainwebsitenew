@@ -2092,11 +2092,12 @@ void showStatementEntry(
   required FinTxn txn,
   required StatementLine line,
   required bool canEdit,
+  String? from,
 }) {
   showDialog<void>(
     context: context,
     builder: (_) => _StatementEntryDialog(
-        party: party, txn: txn, line: line, canEdit: canEdit),
+        party: party, txn: txn, line: line, canEdit: canEdit, from: from),
   );
 }
 
@@ -2136,6 +2137,8 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
     context,
     party: party,
     txn: txn,
+    // G5 (SCR-4): the activity line says this door was the ledger's.
+    from: EntryWords.fromGeneralLedger,
     canEdit: canEditStatementEntries(
       isCeo: me?.department == Department.superAdmin,
       worksAccounts: me?.worksAccounts ?? false,
@@ -2170,12 +2173,17 @@ class _StatementEntryDialog extends ConsumerWidget {
     required this.txn,
     required this.line,
     required this.canEdit,
+    this.from,
   });
 
   final Party party;
   final FinTxn txn;
   final StatementLine line;
   final bool canEdit;
+
+  /// The opener's suffix for the activity line (G5; SCR-4): the General
+  /// Ledger names itself; a statement's own rows name the party.
+  final String? from;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2239,7 +2247,7 @@ class _StatementEntryDialog extends ConsumerWidget {
     final current = allTxns.firstWhere((x) => x.id == txn.id, orElse: () => txn);
     final entry = ledgerEntryOf(current, allTxns, docs);
     final route = editRouteOf(entry);
-    final from = EntryWords.fromStatementOf(party.name);
+    final from = this.from ?? EntryWords.fromStatementOf(party.name);
     final document = doc;
     // Watched here, not only read at a press: the actions read who is in
     // to decide whether a receipt's Paid may be lowered.
