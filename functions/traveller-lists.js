@@ -146,6 +146,8 @@ function validatePostUse(body) {
       account: clip(t.account, 120),
       travelDate: isoDate(t.travelDate || t.departure || t.flightDate),
       returnDate: isoDate(t.returnDate),
+      // The invoice he was asked about in the register: he is somebody else.
+      ...(clip(t.otherThan, 60) ? { otherThan: clip(t.otherThan, 60) } : {}),
     });
   }
   if (!travellers.length) {

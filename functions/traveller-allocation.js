@@ -329,8 +329,7 @@ async function link(db, FieldValue, v) {
         // On an invoice now: whether it was another's traveller is said.
         ...(d.linkCheck ? { linkCheck: null } : {}),
         ...(said ? { history: sp.withHistory(d, { email: v.by,
-          name: v.byName }, at, "A different person from the one on " +
-          `${said.invoice}${said.account ? ` (${said.account})` : ""}`) } : {}),
+          name: v.byName }, at, sp.otherPersonWords(said)) } : {}),
         ...(b2b && v.agentId
           ? { agentId: text(v.agentId, 80), agentName: text(v.agentName),
             customer: FieldValue.delete() }

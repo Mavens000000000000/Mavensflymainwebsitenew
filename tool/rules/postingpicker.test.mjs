@@ -57,10 +57,10 @@ async function world(rows) {
   };
   return { ...w, row: (id) => w.get(`postingRows/${id}`), invoice, save,
     /** Picked from the Traveller Register: a line without a record, then the names are sent. */
-    fromRegister: async (number, name, title) => {
+    fromRegister: async (number, name, title, said = {}) => {
       await save(number, [line(name, '', title)]);
       return w.call(SALES, '/admin/travellers/post-use', { invoice: number, service: 'Ticketing', accountName: 'Test Agent One',
-        accountType: 'agent', travellers: [{ name, passportNumber: '' }] });
+        accountType: 'agent', travellers: [{ name, passportNumber: '', ...said }] });
     },
     /** Picked from "Imported travellers": the link first, then the save. */
     picked: async (number, items) => {
@@ -134,6 +134,29 @@ console.log('\n3. "a different person"');
   check('the next save of that invoice asks nothing', again.status === 200 && w.row('a').posting.invoice === SECOND
     && w.row('a').history?.length === 1, again.body);
   w.close();
+}
+
+console.log('\n3b. "a different person", said in the Traveller Register');
+{
+  const other = `A different person from the one on ${FIRST} (Test Agent One)`;
+  for (const [what, otherThan, extra, want] of [['he is not the one on the first invoice', FIRST, {}, [[other, 'Test Sales', SALES]]],
+    ['the same, for a row on the account of the invoice: it is linked at once', FIRST, { agentId: 'AG1', agentName: 'Test Agent One' }, [[other, 'Test Sales', SALES]]],
+    ['nobody was asked', '', {}, []], ['it was said of another invoice', 'MF-INV-20261222-0999', {}, []]]) {
+    const w = await world({ a: ticket(ONE) });
+    await w.fromRegister(FIRST, ONE);
+    w.put('postingRows/a', { ...w.row('a'), ...extra });
+    const r = await w.fromRegister(SECOND, ONE, 'Air ticket', otherThan ? { otherThan } : {});
+    const a = w.row('a');
+    check(`${what}: ${want.length ? 'that stays with his row, with the name of who said it' : 'nothing is written down'}`, r.status === 200
+      && JSON.stringify((a.history || []).map((h) => [h.words, h.byName, h.by])) === JSON.stringify(want), a.history || null);
+    check('  and the row is where it would be without the answer', extra.agentId ? a.posting.invoice === SECOND && a.linkCheck === null
+      : !a.posting && a.linkCheck.invoice === SECOND, [a.posting, a.linkCheck]);
+    if (want.length) {
+      await w.fromRegister(SECOND, ONE, 'Air ticket', { otherThan });
+      check('  saved again, it is not written a second time', (w.row('a').history || []).length === 1, w.row('a').history || null);
+    }
+    w.close();
+  }
 }
 
 console.log('\n4. who is not asked about');

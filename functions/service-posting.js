@@ -1977,6 +1977,10 @@ const stillBills = (c, invoice, { service } = {}) => !!invoice &&
 const sameNameWords = (c) => `Same name as ${c.name} on invoice ${c.invoice}` +
   `${c.account ? ` (${c.account})` : ""}`;
 
+/** The answer to that, as it stays in the history of the row. */
+const otherPersonWords = (c) => "A different person from the one on " +
+  `${c.invoice}${c.account ? ` (${c.account})` : ""}`;
+
 /**
  * Why a row that is not posted waits for a person ([sameNameMark]), in the
  * words of the Posting Center; "" when it does not, and as soon as
@@ -2139,5 +2143,6 @@ module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   holderOf, costsOf, taxEntriesOf, billPlaces,
   laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
-  sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,
+  sameNameMark, stillBills, sameNameWords, otherPersonWords, withHistory,
+  unreadOf, counted,
   deleteDecisions };

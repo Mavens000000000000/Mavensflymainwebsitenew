@@ -3043,6 +3043,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const ta = require("../functions/traveller-allocation.js");
         const inv = decided.some((d) => d.action === "check")
           ? await ta.invoiceByNumber(db, v.invoice) : null;
+        // Who says of one of them that he is another person than the one
+        // his row was marked with.
+        const { name } = decided.some((d) => d.traveller.otherThan)
+          ? (await db.collection("staff").doc(gate.email).get()).data() || {}
+          : {};
         for (const { id, action, why, traveller: t } of decided) {
           const ref = db.collection("postingRows").doc(id);
           // eslint-disable-next-line no-await-in-loop
@@ -3055,6 +3060,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
             }
             const f = r.fields || {};
             const was = r.linkCheck || {};
+            const said = t.otherThan && t.otherThan === was.invoice
+              ? { history: sp.withHistory(r, { email: gate.email, name }, at,
+                sp.otherPersonWords(was)) } : {};
             if (action === "check") {
               const mark = { invoice: v.invoice,
                 account: acct ? acct.name : v.accountName,
@@ -3062,11 +3070,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
                 // Off that line again, nobody is told it bills him.
                 onLine: sp.billsName(inv, t.name) };
               if (Object.keys(mark).some((k) => mark[k] !== was[k])) {
-                tx.update(ref, { linkCheck: { ...mark, by: gate.email, at } });
+                tx.update(ref, { ...said,
+                  linkCheck: { ...mark, by: gate.email, at } });
               }
               return;
             }
-            tx.update(ref, {
+            tx.update(ref, { ...said,
               ...(t.travelDate || t.returnDate
                 ? { fields: { ...f,
                   travelDate: f.travelDate || t.travelDate || "",
