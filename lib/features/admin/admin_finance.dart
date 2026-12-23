@@ -7871,7 +7871,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
                 '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
-              if (!saysOurPrice(row)) '   ${withoutOurRate(row)}',
+              // Nor the Description: it is written for the customer, and a
+              // price of ours may stand in it.
+              if (!saysOurPrice(row) && !row.startsWith('Description:'))
+                '   ${withoutOurRate(row)}',
           ],
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine
