@@ -146,12 +146,27 @@ class _ServiceFormState extends State<_ServiceForm> {
   /// Hotel rate modes (owner, 20 and 22 Dec): per person per night
   /// (sharing), per person for the stay, per room per night, or total
   /// — for the selling price and, separately, for the vendor cost.
-  /// The cost follows the selling basis until the clerk taps a cost
-  /// button of their own: a hotel sold per room per night is costed
-  /// per room per night.
+  /// The cost follows the selling basis while nobody has said anything
+  /// about it: a hotel sold per room per night is costed per room per
+  /// night. A press on a cost button settles it, and so does a figure
+  /// typed per that unit: it stays what it was typed for, whatever is
+  /// chosen for the sale afterwards.
   HotelRateMode _hotelMode = HotelRateMode.perRoomNight;
   HotelRateMode? _hotelCostModePicked;
-  HotelRateMode get _hotelCostMode => _hotelCostModePicked ?? _hotelMode;
+
+  /// The basis the figures in the cost box were typed in; null while
+  /// they are empty.
+  HotelRateMode? _hotelCostModeTyped;
+  HotelRateMode get _hotelCostMode =>
+      _hotelCostModePicked ?? _hotelCostModeTyped ?? _hotelMode;
+
+  /// The boxes of the cost that are filled in per unit.
+  static const _perUnitCosts = ['pCost', 'pCharges', 'pMargin'];
+
+  void _costTyped() => _hotelCostModeTyped =
+      _perUnitCosts.every((k) => _ctrl(k).text.trim().isEmpty)
+          ? null
+          : _hotelCostMode;
 
   int get _hotelNights {
     final inD = _dates['checkIn'], outD = _dates['checkOut'];
@@ -191,6 +206,14 @@ class _ServiceFormState extends State<_ServiceForm> {
   }) =>
       HotelBasisButtons(
           controlKey: key, selected: selected, onChanged: onChanged);
+
+  /// Whose price the buttons under it are for: the two rows look alike.
+  Widget _hotelModeHeading(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.xs),
+        child: Text(text,
+            style: AppType.bodySmall(color: cc.textPrimary)
+                .copyWith(fontWeight: FontWeight.w700)),
+      );
 
   /// Under the Rooms box: how many rooms the guests need in the room
   /// type typed, offered with one button and never written by itself.
@@ -339,6 +362,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         onChanged: (_) => setState(() {
           _error = null;
           _headsTyped(key);
+          if (_perUnitCosts.contains(key)) _costTyped();
         }),
         decoration: InputDecoration(
             labelText: label, hintText: hint.isEmpty ? null : hint),
@@ -928,6 +952,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             ),
           ],
           if (_isHotel) ...[
+            _hotelModeHeading('The vendor charges'),
             _hotelModeButtons(
               key: const ValueKey('svc-hotel-cost-mode'),
               selected: _hotelCostMode,
@@ -1368,6 +1393,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             _pricing('hotel rate', () => [_ctrl('rate')],
                 applyFactor: () =>
                     _hotelCostMultiplier / _hotelSellMultiplier),
+            _hotelModeHeading('We sell'),
             _hotelModeButtons(
               key: const ValueKey('svc-hotel-mode'),
               selected: _hotelMode,
