@@ -429,6 +429,23 @@ class PostingBoard {
   final List<String> services;
   final bool canImport;
   final bool canPost;
+
+  /// The same sheet for a login that imports and allocates and leaves the
+  /// posting to Accounts, whatever the server would let it do: nothing to
+  /// post, to reverse or to cost.
+  PostingBoard get withoutPosting => PostingBoard(
+      service: service,
+      fields: fields,
+      template: template,
+      rows: rows,
+      agents: agents,
+      batches: batches,
+      services: services,
+      canImport: canImport,
+      canPost: false,
+      canDelete: canDelete,
+      reversals: reversals,
+      customers: customers);
 }
 
 /// One row of a checked sheet, before it is stored.

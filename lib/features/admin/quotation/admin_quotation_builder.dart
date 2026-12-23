@@ -1027,8 +1027,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (fx <= 0) {
       return _PickPrice('', 0,
           warning: 'This rate is in $cur. Daily ROE Management has no '
-              '$cur rate, so the price was not filled in. Add the $cur '
-              'rate there, or type the price in SAR or PKR.');
+              '$cur rate, so the price was not filled in. '
+              '${stamp?.canManage ?? false ? 'Add the $cur rate there, or '
+                  'type the price in SAR or PKR.' : 'Type the price in SAR '
+                  'or PKR, or ask the accounts manager or the CEO to add '
+                  'the $cur rate.'}');
     }
     final which = stamp!.source == 'standing'
         ? 'the standing rate (no daily rate set today)'
