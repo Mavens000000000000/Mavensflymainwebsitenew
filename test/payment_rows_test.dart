@@ -175,6 +175,17 @@ void main() {
     },
   );
 
+  test('a part corrected to another rate: the line says what the riyals come '
+      'to together', () async {
+    await _pay(on: const {_a: 15200, _b: 76000}, currency: 'SAR', fxRate: 76);
+    store.docs['finTxns/${_receipts().first.id}']!
+      ..['fxRate'] = 77
+      ..['amountPkr'] = 200 * 77;
+    final row = ledgerRows(_receipts()).single;
+    expect((row.amountPkr, row.amountFx, row.fxRate), (91400, 1200, 76.1667));
+    expect(paymentWords(row), contains('SAR 1,200 at 76.1667 · '));
+  });
+
   test('where one number has its place: the number, or how many', () {
     PaymentTag on(String n) => (number: n, amountPkr: 1);
     expect(paymentTagsInShort([on(_a)]), _a);
@@ -206,8 +217,24 @@ void main() {
             'cleared at the invoice rate 75',
         'Cash',
         '',
+        'SAR 400 at 75',
+        '',
+      ),
+      // The same on a paper that shows no rupees, and what no rule knows.
+      (
+        'Payment $_a — Umrah via Cash: SAR 400 received, cleared at the '
+            'invoice rate',
+        'Cash',
+        '',
+        'SAR 400',
+        '',
+      ),
+      (
+        'Payment $_a — Umrah via Cash: in two notes',
+        'Cash',
         '',
         '',
+        'in two notes',
       ),
       // What somebody typed on a payment to a vendor stays.
       (

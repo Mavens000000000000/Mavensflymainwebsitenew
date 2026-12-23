@@ -212,6 +212,24 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   String _stmtCacheCur = kVendorStatementCurrency;
   List<num> _stmtCacheAging = const [0, 0, 0, 0];
 
+  /// How many lines the statement of each account has (a payment is one),
+  /// kept until the ledger changes: the account list is built again at every
+  /// letter typed into its search.
+  List<FinTxn>? _countedOf;
+  final _counted = <String, int>{};
+  Map<String, int> _linesOf(List<FinTxn> ledger) {
+    if (identical(ledger, _countedOf)) return _counted;
+    _countedOf = ledger;
+    _counted.clear();
+    for (final row in ledgerRows([
+      for (final t in ledger)
+        if (!t.voided && t.approved && t.partyId != null) t,
+    ])) {
+      _counted.update(row.first.partyId!, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return _counted;
+  }
+
   void _choosePreset(String p) => setState(() {
         _preset = p;
         if (p == 'custom') return;
@@ -460,7 +478,6 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     // 20,000 vouchers, twice a row) inside build — the list itself
     // froze the page before any statement opened (20 Dec).
     final listBalances = <String, num>{};
-    final listEntries = <String, int>{};
     if (party == null) {
       final byId = {for (final p in parties) p.id: p};
       for (final p in parties) {
@@ -473,15 +490,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         listBalances[owner.id] =
             (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t);
       }
-      // As many as the statement has lines: a payment is one.
-      for (final row in ledgerRows([
-        for (final t in txns)
-          if (!t.voided && t.approved && byId.containsKey(t.partyId)) t,
-      ])) {
-        final owner = row.first.partyId!;
-        listEntries[owner] = (listEntries[owner] ?? 0) + 1;
-      }
     }
+    final listEntries = party == null ? _linesOf(txns) : const <String, int>{};
     // Every approved entry of the account, whatever its balance is.
     final history = party == null
         ? const <FinTxn>[]
@@ -740,13 +750,14 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           balance: bal,
           fx: fx,
           fxBalance: fxBal,
-          fxRate: fx == null ? 0 : t.fxRate,
+          fxRate: fx == null ? 0 : row.fxRate,
           fxDiff: fxDiff,
           fxPosting: shown[t]!.fxPosting,
-          payment: all.isShared ||
-              tags.isNotEmpty &&
-                  party.isReceivable &&
-                  _ownWords.hasMatch(t.narration),
+          payment: _isPayment(party, t) &&
+              (all.isShared ||
+                  tags.isNotEmpty &&
+                      party.isReceivable &&
+                      _ownWords.hasMatch(t.narration)),
           tags: tags,
           tagsFx: tags.isEmpty || fx == null
               ? const []
@@ -797,6 +808,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _stmtCacheCur = stmtCur;
       _stmtCacheAging = aging;
     }
+    // Said only where the period has no line of them.
+    final posted = lines.isEmpty ? ledgerRows(history).length : 0;
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
@@ -1528,8 +1541,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ? '${waits.isEmpty ? 'Nothing has ever been posted to ${party.name}\'s account. ' : ''}'
                       // What waits for approval is said above the table.
                       '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), const [])}'
-                  : '${party.name} has ${ledgerRows(history).length} posted '
-                      'entr${ledgerRows(history).length == 1 ? 'y' : 'ies'} between '
+                  : '${party.name} has $posted posted '
+                      'entr${posted == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '
                       '${_d.format(lastEntry!)}. Choose All time, or dates '
                       'that cover them'
@@ -1580,7 +1593,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           l.passenger.isNotEmpty
                               ? l.passenger
                               : l.details.split('\n').first,
-                          maxLines: 2,
+                          // How it came, its reference and who paid.
+                          maxLines: l.tags.isEmpty ? 2 : 3,
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodyDense(color: cc.textPrimary)),
                     );

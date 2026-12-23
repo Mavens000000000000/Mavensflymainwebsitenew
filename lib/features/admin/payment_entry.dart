@@ -182,7 +182,7 @@ FinTxn voucherOfPayment(LedgerRow row) => FinTxn.fromMap('', {
   ...row.first.toMap(),
   'refNo': row.number,
   'amountPkr': row.amountPkr,
-  if (row.first.isForeign) 'amountFx': row.amountFx,
+  if (row.first.isForeign) ...{'amountFx': row.amountFx, 'fxRate': row.fxRate},
   'description': paymentWords(row),
 });
 
@@ -312,7 +312,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
               Text(
                 rs(row.amountPkr),
                 key: const ValueKey('payment-entry-amount'),
-                style: AppType.h2().copyWith(
+                style: AppType.h2Page().copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -377,7 +377,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                 DetailRow(
                   'In ${first.currency}',
                   '${first.currency} ${money(row.amountFx)} '
-                      'at ${first.fxRate} = ${rs(row.amountPkr)}',
+                      'at ${row.fxRate} = ${rs(row.amountPkr)}',
                 ),
               if (balance != null) DetailRow('Balance after', rs(balance)),
               DetailRow(

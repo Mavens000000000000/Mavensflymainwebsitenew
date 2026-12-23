@@ -5,12 +5,16 @@
 //
 // The owner's own example, with the real statement on the console's real
 // repository over the in-memory database, at the two sizes the staff work at.
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
+import 'package:mavensfly/core/utils/format.dart' show money2;
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/data/payment_rows.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 import 'package:mavensfly/features/admin/widgets/payment_tags.dart';
@@ -30,6 +34,7 @@ import 'support/statement_bench.dart'
         loadPaper,
         paper,
         pdfWords,
+        pumpStatement,
         sheet,
         standInForTheBrowser;
 
@@ -56,6 +61,84 @@ Future<void> openStatement(
   await t.pumpWidget(consoleWindows(StatementBody(fixedParty: party)));
   await settle(t);
 }
+
+/// An account as a year of work leaves it: invoices, money on one invoice or
+/// over several or on account, and here and there a part that was voided, waits
+/// or was put on another day.
+List<FinTxn> _anyLedger(Random r, {required bool sar}) {
+  final out = <FinTxn>[];
+  void post(
+    VoucherType voucher,
+    int daysAgo,
+    num amount,
+    String ref,
+    String words, {
+    bool onAccount = false,
+    bool whole = false,
+  }) {
+    final rate = voucher == VoucherType.sale ? 75.0 : 76.0;
+    final paid = voucher == VoucherType.receipt;
+    final odd = whole ? 9 : r.nextInt(20);
+    out.add(
+      FinTxn(
+        id: 't${out.length}',
+        voucher: voucher,
+        date: _day.subtract(Duration(days: daysAgo + (odd == 0 ? 1 : 0))),
+        debitAccountId: paid ? kBankId : kAccountsReceivableId,
+        creditAccountId: paid ? kAccountsReceivableId : 'sales_umrah',
+        amountPkr: sar ? money2(amount * rate) : amount,
+        amountFx: sar ? amount : 0,
+        fxRate: sar ? rate : 1,
+        currency: sar ? 'SAR' : 'PKR',
+        partyId: alNoor.id,
+        dept: 'umrah',
+        refNo: ref,
+        description: words,
+        onAccount: onAccount,
+        voided: odd == 1,
+        approved: odd != 2,
+        createdAt: _day.add(Duration(milliseconds: out.length)),
+      ),
+    );
+  }
+
+  num amount() => 100 + r.nextInt(90000) + (r.nextBool() ? .25 : 0);
+  for (var i = 0; i < 30; i++) {
+    final invoice = 'MF-INV-26120${i % 10}-${1000 + i}';
+    final day = 1 + r.nextInt(60);
+    switch (r.nextInt(4)) {
+      case 0 || 1:
+        post(VoucherType.sale, day, amount(), invoice, 'Invoice $invoice');
+      case 2:
+        post(
+          VoucherType.receipt,
+          day,
+          amount(),
+          'MF-RCP-$i',
+          'Payment $invoice — Al Noor Travels via Cash',
+        );
+      default:
+        final number = 'MF-CRV-261223-${200000 + i}';
+        for (var part = 0; part < 2 + r.nextInt(5); part++) {
+          final on = r.nextInt(5) > 0;
+          post(
+            VoucherType.receipt,
+            day,
+            amount(),
+            'MF-RCP-$i-$part',
+            '${on ? 'Payment $invoice$part' : 'Payment on account'} — Al Noor '
+                'Travels via Cash · Receipt $number',
+            onAccount: !on,
+            // Two parts that always stand together.
+            whole: part < 2,
+          );
+        }
+    }
+  }
+  return out;
+}
+
+final _day = DateTime(noorPaidOn.year, noorPaidOn.month, noorPaidOn.day, 9);
 
 void main() {
   setUpAll(() async {
@@ -508,6 +591,71 @@ void main() {
       },
     );
   });
+
+  for (final (what, sar) in [('rupees', false), ('riyals', true)]) {
+    testWidgets('any account in $what: its lines come to what its entries come '
+        'to, line by line and in all', (t) async {
+      for (var seed = 1; seed <= 12; seed++) {
+        final ledger = _anyLedger(Random(seed), sar: sar);
+        await pumpStatement(t, alNoor, ledger);
+        final live = [
+          for (final e in ledger)
+            if (!e.voided && e.approved) e,
+        ]..sort((a, b) => a.date.compareTo(b.date));
+        num sum(Iterable<num> all) => money2(all.fold<num>(0, (a, b) => a + b));
+        num came(FinTxn e) => partySignedAmount(alNoor, e);
+        final lines = linesOf(t);
+        final reason = 'ledger $seed';
+        expect(lines, hasLength(ledgerRows(live).length), reason: reason);
+        expect(lines.length, lessThan(live.length), reason: reason);
+        expect(
+          (sum(lines.map((l) => l.debit)), sum(lines.map((l) => l.credit))),
+          (
+            sum(live.map((e) => max(0, came(e)))),
+            sum(live.map((e) => max(0, -came(e)))),
+          ),
+          reason: reason,
+        );
+        num balance = 0;
+        for (final l in lines) {
+          balance += l.debit - l.credit;
+          expect(l.balance, closeTo(balance, .001), reason: reason);
+          if (l.tags.isNotEmpty) {
+            expect(
+              sum(l.tags.map((t) => t.amountPkr)),
+              money2(l.credit),
+              reason: reason,
+            );
+          }
+        }
+        expect(money2(balance), money2(partyBalance(alNoor, ledger)));
+        if (sar) {
+          final carry = FxCarry();
+          expect(
+            (
+              sum(lines.map((l) => l.fx ?? 0)),
+              sum(lines.map((l) => l.fxDiff ?? 0)),
+            ),
+            (
+              sum(live.map((e) => came(e) > 0 ? e.amountFx : -e.amountFx)),
+              sum(
+                live.map(
+                  (e) =>
+                      -(carry.apply(
+                            came(e) > 0 ? e.amountFx : -e.amountFx,
+                            came(e).abs(),
+                          ) ??
+                          0),
+                ),
+              ),
+            ),
+            reason: reason,
+          );
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+  }
 
   test('a payment over 130 invoices prints, every one of them', () async {
     final tags = [

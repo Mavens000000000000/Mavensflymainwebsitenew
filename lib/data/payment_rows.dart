@@ -82,6 +82,14 @@ class LedgerRow {
   num get amountFx =>
       (txns.fold<num>(0, (sum, t) => sum + t.amountFx) * 10000).round() / 10000;
 
+  /// The rate of [amountFx]: the one all parts have, or what the whole comes
+  /// to where a part was corrected to another.
+  double get fxRate {
+    final rates = {for (final t in txns) t.fxRate};
+    if (rates.length == 1) return rates.single;
+    return amountFx == 0 ? 0 : (amountPkr / amountFx * 10000).round() / 10000;
+  }
+
   /// Ticked against the bank's statement: every part of it is.
   bool get reconciled => txns.every((t) => t.reconciled);
 }
@@ -223,8 +231,20 @@ paymentFacts(String words) {
     } else if (method.isEmpty && p.startsWith('via ')) {
       method = p.substring(4);
     } else if (method.isEmpty && p.contains(' via ')) {
-      // The server writes the riyals after it: `via Cash: SAR 400 received`.
-      method = p.substring(p.lastIndexOf(' via ') + 5).split(': ').first;
+      // The server writes the riyals after it, and they count at the rate of
+      // the invoice: `via Cash: SAR 400 received at 76, cleared at the invoice
+      // rate 75`.
+      final [how, ...after] = p
+          .substring(p.lastIndexOf(' via ') + 5)
+          .split(': ');
+      method = how;
+      final cleared = _cleared.firstMatch(after.join(': '));
+      if (cleared != null) {
+        inCurrency =
+            '${cleared[1]}${cleared[2] == null ? '' : ' at ${cleared[2]}'}';
+      } else if (after.isNotEmpty) {
+        more.add(after.join(': '));
+      }
     } else if (reference.isEmpty && p.startsWith('Ref: ')) {
       reference = p.substring(5);
     } else if (payer.isEmpty && p.startsWith('Paid by ')) {
@@ -275,12 +295,17 @@ String paymentWords(LedgerRow row) {
 }
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${money(row.amountFx)} at '
-    '${_plain(row.first.fxRate)}';
+    '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';
 
 /// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
 /// `SAR 2,000` on a paper that shows no rupees.
 final _riyals = RegExp(r'^[A-Z]{3} [\d.,]+(?: at (?:ROE )?[\d.]+)?$');
+
+/// What the server writes of a receipt in riyals (functions/fx-ledger.js).
+final _cleared = RegExp(
+  r'^([A-Z]{3} [\d.,]+) received(?: at [\d.]+)?, cleared at the invoice rate'
+  r'(?: ([\d.]+))?$',
+);
 
 /// What only one share says: its part in riyals, the invoice its money was
 /// left by, and the number of the whole payment, which the line carries in its
