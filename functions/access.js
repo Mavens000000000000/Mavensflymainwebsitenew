@@ -173,7 +173,7 @@ const OPTIONS = Object.freeze([
   option("accounts.view", "accounts", "Read the finance lists", ["accounts"],
     { sensitive: true }),
   option("accounts.post", "accounts", "Post vouchers and receipts",
-    ["accounts"], { sensitive: true }),
+    ["accounts"], { sensitive: true, ceo: true }),
   option("accounts.reports", "accounts", "Financial reports", ["accounts"],
     { sensitive: true, manager: "accounts" }),
   option("accounts.costing", "accounts", "Purchase costs, all of them",
@@ -297,16 +297,33 @@ function holds(staff, id, { owner = false } = {}) {
 /** One of the options of D4, which only [holds] may answer. */
 const isNew = (id) => !!(BY_ID.get(id) || {}).isNew;
 
+/** An option in a sentence: its words up to the explanation, in quotes. */
+const nameOf = (id) => {
+  const words = (BY_ID.get(id) || { words: "this" }).words;
+  return `"${words.split(/ \(|, (?:not|all) |: /)[0]}"`;
+};
+
 /** What a person reads when an option is missing: words, never a key. */
-function refusal(ids) {
-  const names = [].concat(ids).map((id) => {
-    const words = (BY_ID.get(id) || { words: "this" }).words;
-    return `"${words.split(/ \(|, not |: /)[0]}"`;
-  });
-  return `Your login does not have ${names.join(" or ")}. The CEO can give ` +
-    "it in User Management.";
+const refusal = (ids) => "Your login does not have " +
+  `${[].concat(ids).map(nameOf).join(" or ")}. The CEO can give it in ` +
+  "User Management.";
+
+/**
+ * What login [other] opens of the CEO's own group that [staff] does not:
+ * the names, each once. Asked before one sets a password for the other,
+ * so a suspended login counts as open. The Accounts desk stands for all
+ * it carries, and whoever holds the five cost switches holds the costs.
+ */
+function beyond(staff, other) {
+  const o = { ...other, enabled: true };
+  if (isAccounts(o) && !isAccounts(staff)) return [nameOf("accounts.desk")];
+  const costs = OPTIONS.filter((x) => x.cost).every((x) => holds(staff, x.id));
+  return [...new Set(OPTIONS.filter((x) => x.ceo && holds(o, x.id) &&
+    !holds(staff, x.id) && !(costs && x.id === "accounts.costing"))
+    .map((x) => nameOf(x.id)))];
 }
 
 module.exports = { MARK, DEPARTMENTS, GROUPS, OPTIONS, KEPT_KEYS, OPERATIONS,
   SELLING, isNew, isMarked, isAccounts, departmentsOf, worksIn, worksInAny,
-  worksOnlyIn, SERVICES, deskServices, servicesOf, holds, refusal };
+  worksOnlyIn, SERVICES, deskServices, servicesOf, holds, nameOf, refusal,
+  beyond };

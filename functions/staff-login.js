@@ -10,11 +10,21 @@
  * verified instead: the administrator who made the staff record is the
  * one vouching for it, and overwriting the password takes the login
  * away from anyone who had registered the address first.
+ *
+ * Whoever sets a password can sign in with it. So nobody but the CEO sets
+ * the one of a login that holds an option of the CEO's own group (the
+ * Accounts desk, vendor statements, every account, posting, costs,
+ * profit) which he does not hold himself.
  */
 "use strict";
 
+const access = require("./access.js");
+
 const ok = { ok: true };
 const no = (status, error) => ({ ok: false, status, error });
+/** "A", "A and B", "A, B and C". */
+const inWords = (names) => names.length < 2 ? names.join("")
+  : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
  * @param {object} a
@@ -42,7 +52,10 @@ function maySetLogin(a) {
   if (a.callerIsSuper) return ok;
   const caller = a.caller || {};
   if (caller.enabled !== true) return no(403, "not authorised");
-  if (caller.role === "systemAdmin") return ok;
+  const more = access.beyond(caller, a.target);
+  const above = more.length ? no(403, `This login has ${inWords(more)}, ` +
+    "which yours does not. Only the CEO can set its password.") : null;
+  if (caller.role === "systemAdmin") return above || ok;
   if (!a.callerHolds) return no(403, "not authorised");
   // A department admin stays inside the department, and never sets the
   // login of an Admin (Manager).
@@ -50,7 +63,14 @@ function maySetLogin(a) {
       String(a.target.department || "") !== String(caller.department || "")) {
     return no(403, "not authorised");
   }
-  return ok;
+  if (above) return above;
+  // Nor of a colleague who works in a second department as well.
+  const mine = access.departmentsOf(caller);
+  const others = access.DEPARTMENTS.filter(({ id }) =>
+    access.worksIn(a.target, id) && !mine.includes(id));
+  return others.length ? no(403, "This person also works in " +
+    `${inWords(others.map((d) => d.label))}. Only the CEO or a Manager can ` +
+    "set the password.") : ok;
 }
 
 module.exports = { maySetLogin };
