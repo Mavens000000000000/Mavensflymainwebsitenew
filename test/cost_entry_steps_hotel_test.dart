@@ -196,6 +196,45 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('a description typed anew on the invoice: the hotel row is the '
+      'line it was, in every basis', (t) async {
+    // The invoice editor drops the facts of a line whose wording changed.
+    // Its quantity (persons × nights) was then read as persons, and the
+    // vendor's bill came out ten times too high.
+    for (final (mode, bill) in const [
+      (HotelRateMode.perPerson, 'PKR 800 per person × 60 persons × 10 nights = PKR 480,000 (15 rooms)'),
+      (HotelRateMode.perPersonStay, 'PKR 800 per person for the stay × 60 persons = PKR 48,000 (15 rooms, 10 nights)'),
+      (HotelRateMode.perRoomNight, 'PKR 800 × 15 rooms × 10 nights = PKR 120,000'),
+      (HotelRateMode.total, 'Total for the stay: PKR 800 (10 nights × 15 rooms, 60 persons)'),
+    ]) {
+      final line = hotelLine(
+          hotel: 'ZZ Test Hotel',
+          city: 'Makkah',
+          roomType: 'Quad',
+          checkIn: DateTime(2027, 1, 10),
+          checkOut: DateTime(2027, 1, 20),
+          rooms: 15,
+          guests: 60,
+          ratePerNightPkr: 12000,
+          mode: mode);
+      for (final item in [
+        line,
+        InvoiceItem(
+            title: '${line.title} · Haram view',
+            qty: line.qty,
+            unitPkr: line.unitPkr),
+      ]) {
+        final why = '${mode.label}${item.details.isEmpty ? ', typed anew' : ''}';
+        await _pump(t, _invoice([item]));
+        expect(_words(t, 0), contains('Rooms 15 · Nights 10 · Persons 60'), reason: why);
+        expect(_basisOf(t, 0), mode, reason: why);
+        await _type(t, 'steps-amount-0', '800');
+        expect(_words(t, 0), contains(bill), reason: why);
+        await t.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
   testWidgets('the vendor\'s own basis: per person for the stay', (t) async {
     await _pump(t, _invoice([_hotel, _visa]));
     await _pickBasis(t, 0, 'Per person / stay');
