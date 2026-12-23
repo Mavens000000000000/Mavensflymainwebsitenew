@@ -1291,5 +1291,29 @@ void main() {
         contains('is already on the account of Gill Travel (receipt $_crv)'),
       );
     });
+
+    test('nor when what the clerk wrote names an invoice', () async {
+      const other = 'MF-CRV-261222-101501';
+      await _pay(
+        onAccount: 25000,
+        group: other,
+        reference: 'advance against $kInv',
+        remarks: 'Payment against $kInv',
+      );
+      final entry = txns().firstWhere((t) => t.refNo == other);
+      expect(entry.description, contains('advance against $kInv'));
+      expect(excessTotalPkr(gill, txns()), 105000);
+      expect(ledgerInvoiceOf(entry), isNull);
+      expect(statementInvoiceNo(entry, {kInv: inv(id)}), '');
+      expect(isOnAccount(store.docs['finTxns/${entry.id}']!), isTrue);
+      final own = ownMoneyOf(kInv, txns());
+      expect((own.receiptsPkr, own.advancePkr), (0, 0));
+      // The invoice is raised and saved as if nothing had come in for it.
+      await repo.saveInvoice(
+        edited(inv(id), {'phone': '0300-7777778'}),
+        existingId: id,
+      );
+      expect((inv(id).paidPkr, statement()), (0, 195000));
+    });
   });
 }
