@@ -37,6 +37,7 @@ import '../../../data/fx_api.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import '../../../core/utils/export/umrah_voucher_pdf.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -216,8 +217,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool? _footOpen;
 
   /// The height the Summary beside the step needs to show every figure,
-  /// the rate and its two buttons without scrolling.
-  static const _summaryLeast = 340.0;
+  /// the rate and its two buttons, and to show all it says.
+  static const _summaryLeast = 340.0, _summaryWhole = 530.0;
+
+  /// What the recent strip may take of [room], the height the two share:
+  /// what the whole Summary leaves; on a short window a row or two, but
+  /// never the place of a figure.
+  static double _recentRoom(double room) => math
+      .max(room - _summaryWhole, math.min(150.0, room - _summaryLeast))
+      .clamp(96.0, 260.0);
   String? _saveError;
   QuotationSaveResult? _saved;
 
@@ -2278,7 +2286,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         const SizedBox(height: AppSpace.sm2),
         if (pinned) ...[
           QuotationSummaryBars(_summary),
-          const Divider(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.smd),
         ],
         _summaryFacts(),
       ],
@@ -2298,6 +2306,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               // (2026-12-06).
               children: [
                 Expanded(child: SingleChildScrollView(child: facts)),
+                Divider(height: 1, color: cc.line),
                 _summaryActions(isLast: isLast),
               ],
             )
@@ -2458,13 +2467,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// bar so the figures are in sight while the lines are priced. Two by
   /// two on a tablet. A small phone starts with the total alone, to leave
   /// the form its room; the last two steps, and any window tall enough,
-  /// start with every figure. A tap changes it, and it stays as it was
-  /// left. While the keyboard is open the total stands alone.
+  /// start with every figure, unless large letters need the room. A tap
+  /// changes it, and it stays as it was left. While the keyboard is open
+  /// the total stands alone.
   Widget _summaryFoot({required Size window, required int steps}) {
     final wide = window.width >= 600;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The height in lines of text: large letters make a window shorter.
+    final tall = window.height / MediaQuery.textScalerOf(context).scale(1);
     final open =
-        _footOpen ?? (_step >= steps - 2 || window.height >= (wide ? 560 : 700));
+        _footOpen ??
+        (tall >= (wide ? 560 : 700) || (tall >= 600 && _step >= steps - 2));
     return Container(
       width: double.infinity,
       // Large letters on a small window: the figures scroll in their
@@ -2931,11 +2944,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                     const SizedBox(height: AppSpace.md),
                                     ConstrainedBox(
                                       constraints: BoxConstraints(
-                                        maxHeight:
-                                            (column.maxHeight -
-                                                    AppSpace.md -
-                                                    _summaryLeast)
-                                                .clamp(96.0, 260.0),
+                                        maxHeight: _recentRoom(
+                                          column.maxHeight - AppSpace.md,
+                                        ),
                                       ),
                                       child: _recentQuotationsStrip(
                                         capped: true,
@@ -8108,8 +8119,8 @@ class _ActionBar extends StatelessWidget {
                       // Document, before Save. Only present for a
                       // saved quotation the viewer may invoice.
                       if (onCreateInvoice != null)
-                        SizedBox(
-                          height: 52,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               shape: RoundedRectangleBorder(

@@ -1,11 +1,13 @@
 /// What the Summary of a quotation must look like on a screen of the
 /// console: every figure in a bar of its own, its name at the left and the
-/// amount at the right, white and bold, all of one size, none cut, none
-/// outside the window, and the rate said once.
+/// amount at the right, white and bold on the logo's blue, all of one size,
+/// none cut, none outside the window, and the rate said once.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
+import 'package:mavensfly/core/design/tokens.dart';
 
 /// A text that says [words], whichever space it keeps them together with.
 Finder said(String words) => find.byWidgetPredicate(
@@ -52,6 +54,21 @@ void expectBars(
       );
       letters.add('${style.fontSize}');
     }
+    final bar = t.widget<Container>(
+      find
+          .ancestor(
+            of: figure,
+            matching: find.byWidgetPredicate(
+              (w) => w is Container && '${w.key}'.contains('summary-'),
+            ),
+          )
+          .first,
+    );
+    expect(
+      (bar.decoration! as BoxDecoration).color,
+      cc.dark ? AppColors.ink500 : AppColors.ink800,
+      reason: '$name stands on the blue of the logo',
+    );
     final a = t.getRect(figure), b = t.getRect(label);
     expect(b.right, lessThanOrEqualTo(a.left), reason: '$name, then $amount');
     expect(

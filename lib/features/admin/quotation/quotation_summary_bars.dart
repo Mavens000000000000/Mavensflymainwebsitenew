@@ -146,9 +146,11 @@ class QuotationSummaryBars extends StatelessWidget {
       vertical: AppSpace.xs2,
     ),
     decoration: BoxDecoration(
-      // AppColors, not cc: the bar stays navy by night as well. White
-      // on its lightest end (ink500) measures 9.9:1.
-      gradient: AppColors.inkGradient,
+      // The logo's navy, flat, as on the paper and on the page behind Copy
+      // link. By night that navy would sink into the dark surface (1.1:1),
+      // so there the logo's lighter blue takes its place; white on it
+      // measures 9.9:1.
+      color: cc.dark ? AppColors.ink500 : AppColors.ink800,
       borderRadius: BorderRadius.circular(AppRadius.xs),
       border: Border.all(color: AppColors.lineOnDark),
     ),

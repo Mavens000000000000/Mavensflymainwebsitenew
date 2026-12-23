@@ -158,7 +158,9 @@ void main() {
       }
     }
 
-    testWidgets('a phone at night: white on the same navy', (t) async {
+    testWidgets('a phone at night: white on the lighter blue of the logo', (
+      t,
+    ) async {
       await _editor(
         t,
         quotationOf(agreedCase),
@@ -169,7 +171,8 @@ void main() {
       expectBars(t, barsOf(agreedCase), rate: '1 SAR = PKR 76');
     });
 
-    testWidgets('large letters on a small phone break nothing', (t) async {
+    testWidgets('large letters on a small phone: the last step starts with '
+        'the total, and a tap opens the rest', (t) async {
       await _editor(
         t,
         quotationOf(agreedCase),
@@ -177,8 +180,35 @@ void main() {
         step: _review,
         text: 1.3,
       );
+      expectBars(t, const [('Total amount', 'PKR 1,250,000')], only: true);
+      final foot = t.getRect(find.byKey(const ValueKey('summary-total')));
+      final head = t.getRect(find.text('Step 8 of 8').first);
+      expect(
+        foot.top - head.bottom,
+        greaterThan(180),
+        reason: 'the step keeps its room above the bars',
+      );
+      await t.tap(find.text('PKR 1,250,000'));
+      await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      expect(find.text('PKR 1,250,000'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('summary-perPersonSar')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('beside the step on a laptop the whole panel is in sight, '
+        'to its last line', (t) async {
+      await _editor(
+        t,
+        quotationOf(agreedCase),
+        const Size(1366, 900),
+        step: _price,
+      );
+      final last = t.getRect(find.textContaining('Rates + ROE freeze on save'));
+      final button = t.getRect(find.text('Continue'));
+      expect(last.bottom, lessThan(button.top));
+      expect(find.text('Recent quotations'), findsOneWidget);
     });
 
     testWidgets('what is typed moves every figure at once', (t) async {
