@@ -40,6 +40,7 @@ import '../../data/models/cms_models.dart'
         serviceCategoryLabel,
         serviceCategoryOf;
 import '../../data/models/finance_models.dart';
+import '../../data/payment_rows.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
@@ -47,10 +48,12 @@ import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart' show receiptPaper;
 import 'invoice_posting_queue.dart';
+import 'payment_entry.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
+import 'widgets/payment_tags.dart';
 import 'widgets/search_picker.dart';
 import 'widgets/send_email_dialog.dart';
 
@@ -198,7 +201,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   /// invoice snapshot) and reused until one of those changes.
   String? _stmtCacheKey;
   List<StatementLine> _stmtCacheLines = const [];
-  List<FinTxn> _stmtCacheTxns = const [];
+  List<LedgerRow> _stmtCacheRows = const [];
   num _stmtCacheOpening = 0;
   num _stmtCacheFxOpening = 0;
   num _stmtCacheFxPosted = 0;
@@ -469,7 +472,14 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         if (owner == null) continue;
         listBalances[owner.id] =
             (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t);
-        listEntries[owner.id] = (listEntries[owner.id] ?? 0) + 1;
+      }
+      // As many as the statement has lines: a payment is one.
+      for (final row in ledgerRows([
+        for (final t in txns)
+          if (!t.voided && t.approved && byId.containsKey(t.partyId)) t,
+      ])) {
+        final owner = row.first.partyId!;
+        listEntries[owner] = (listEntries[owner] ?? 0) + 1;
       }
     }
     // Every approved entry of the account, whatever its balance is.
@@ -510,10 +520,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     var otherEntries = 0;
     num otherPkr = 0;
     var lines = <StatementLine>[];
-    // The ledger entry behind each line, same index: a statement row
-    // opens its invoice or voucher (owner, 20 Dec), it is not a dead
-    // line of figures.
-    var lineTxns = <FinTxn>[];
+    // What stands behind each line, same index: a statement row opens its
+    // invoice, voucher or payment (owner, 20 Dec), it is not a dead line
+    // of figures.
+    var lineRows = <LedgerRow>[];
     List<num> aging = const [0, 0, 0, 0];
     final invoicesList =
         ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
@@ -524,7 +534,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             '${identityHashCode(invoicesList)}|${invoicesList.length}';
     if (party != null && stmtKey == _stmtCacheKey) {
       lines = _stmtCacheLines;
-      lineTxns = _stmtCacheTxns;
+      lineRows = _stmtCacheRows;
       opening = _stmtCacheOpening;
       fxOpening = _stmtCacheFxOpening;
       fxPosted = _stmtCacheFxPosted;
@@ -605,9 +615,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           leftOut.add(ref);
         }
       }
-      var bal = opening;
-      num fxBal = 0;
       final carry = FxCarry();
+      // What each entry of the period does, in the order of the books.
+      final shown =
+          <FinTxn, ({num signed, num? fx, num? fxDiff, bool fxPosting})>{};
       for (final t in mine) {
         // Left out of the rows, never of the exchange working: every
         // month must carry the same riyals at the same rupees.
@@ -648,33 +659,82 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         }
         if (t.date.isBefore(range.start)) {
           opening += signed;
-          bal = opening;
           fxOpening += fx ?? 0;
-          fxBal = fxOpening;
           continue;
         }
         if (!t.date.isBefore(rangeEnd)) continue;
+        shown[t] =
+            (signed: signed, fx: fx, fxDiff: fxDiff, fxPosting: isFxPost);
+      }
+      // One payment is one line with all of its money, at the place of its
+      // first part, however many invoices it was shared over (owner, 23
+      // Dec): the bank and the agent's own books have it once. The sums and
+      // the exchange working above went through the entries one by one, and
+      // are what they were.
+      final whole = {
+        for (final r in ledgerRows(history))
+          if (r.isShared)
+            for (final t in r.txns) t: r,
+      };
+      final what = party.isReceivable ? 'invoice' : 'bill';
+      var bal = opening;
+      num fxBal = fxOpening;
+      for (final row in ledgerRows(shown.keys)) {
+        final t = row.first;
+        // Of one service only a part of the payment may be on show.
+        final all = whole[t] ?? row;
+        final isPart = all.txns.length > row.txns.length;
+        num signed = 0;
+        num? fx, fxDiff;
+        for (final x in row.txns) {
+          final e = shown[x]!;
+          signed += e.signed;
+          if (e.fx != null) fx = (fx ?? 0) + e.fx!;
+          if (e.fxDiff != null) fxDiff = (fxDiff ?? 0) + e.fxDiff!;
+        }
+        if (row.isShared) {
+          signed = money2(signed);
+          if (fx != null) fx = (fx * 10000).round() / 10000;
+          if (fxDiff != null) fxDiff = money2(fxDiff);
+        }
         bal += signed;
         fxBal += fx ?? 0;
+        final tags = _isPayment(party, t)
+            ? tagsOfPayment(row, invoiceByNumber)
+            : const <PaymentTag>[];
         lines.add(StatementLine(
           date: t.date,
           voucherLabel: statementVoucherLabel(party, t),
-          ref: t.refNo,
-          details: statementEntryDetails(
-            t,
-            invoicesList,
-            fallback: statementVoucherLabel(party, t),
-            saleDetails: t.voucher == VoucherType.sale
-                ? detailsOf(invoiceByNumber[t.refNo])
-                : const [],
-          ).join('\n'),
-          invoiceNo: statementInvoiceText(t, invoiceByNumber),
+          ref: all.number,
+          details: all.isShared
+              ? paymentWords(row)
+              : statementEntryDetails(
+                  t,
+                  invoicesList,
+                  fallback: statementVoucherLabel(party, t),
+                  saleDetails: t.voucher == VoucherType.sale
+                      ? detailsOf(invoiceByNumber[t.refNo])
+                      : const [],
+                ).join('\n'),
+          invoiceNo: tags.isEmpty
+              ? statementInvoiceText(t, invoiceByNumber)
+              : paymentTagsInShort(tags, what: what),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
-          service: statementServiceOf(
-              t, t.dept == null ? '' : serviceCategoryLabel(t.dept)),
-          payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
+          service: {
+            for (final x in row.txns)
+              statementServiceOf(
+                  x, x.dept == null ? '' : serviceCategoryLabel(x.dept)),
+          }.where((s) => s.isNotEmpty).join(' · '),
+          payRef: t.voucher == VoucherType.sale
+              ? ''
+              : all.isShared || tags.isNotEmpty && !party.isReceivable
+                  ? [
+                      all.number,
+                      paymentFacts(t.narration).reference,
+                    ].where((s) => s.isNotEmpty).join(' · ')
+                  : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
           balance: bal,
@@ -682,22 +742,31 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxBalance: fxBal,
           fxRate: fx == null ? 0 : t.fxRate,
           fxDiff: fxDiff,
-          fxPosting: isFxPost,
+          fxPosting: shown[t]!.fxPosting,
+          parts: row.txns.length,
+          tags: tags,
+          tagsFx: tags.isEmpty || fx == null
+              ? const []
+              : tagsFxOfPayment(row, invoiceByNumber),
+          wholePkr: isPart ? all.amountPkr : 0,
+          wholeFx: isPart ? all.amountFx : 0,
         ));
-        lineTxns.add(t);
+        lineRows.add(all);
       }
       // A rupee entry before the period, or of another service, is as
       // much a part of what is owed as one on show. An exchange
-      // difference is rupees by nature and leaves nothing out.
-      for (final t in history) {
-        if (!t.date.isBefore(rangeEnd) ||
-            t.refNo.startsWith(kFxDiffPrefix) ||
-            (t.currency == stmtCur && t.amountFx > 0) ||
-            isReversedCostPair(t, leftOut)) {
-          continue;
-        }
+      // difference is rupees by nature and leaves nothing out. Counted as
+      // the lines are: a payment once.
+      for (final row in ledgerRows([
+        for (final t in history)
+          if (t.date.isBefore(rangeEnd) &&
+              !t.refNo.startsWith(kFxDiffPrefix) &&
+              !(t.currency == stmtCur && t.amountFx > 0) &&
+              !isReversedCostPair(t, leftOut))
+            t,
+      ])) {
         otherEntries++;
-        otherPkr += t.amountPkr;
+        otherPkr += row.amountPkr;
       }
       // As of the statement's own period end — a Jan–Mar statement
       // must not print today's buckets under a Jan–Mar heading.
@@ -714,7 +783,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           rangeEnd.subtract(const Duration(milliseconds: 1)));
       _stmtCacheKey = stmtKey;
       _stmtCacheLines = lines;
-      _stmtCacheTxns = lineTxns;
+      _stmtCacheRows = lineRows;
       _stmtCacheOpening = opening;
       _stmtCacheFxOpening = fxOpening;
       _stmtCacheFxPosted = fxPosted;
@@ -766,6 +835,19 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       staffRole: me?.role ?? '',
       finance: perms,
     );
+    // Every ledger entry opens (owner, 20 Dec): invoice, voucher, receipt,
+    // journal — whatever was added. A payment of several parts opens whole.
+    void openLine(BuildContext context, StatementLine l) {
+      final i = lines.indexOf(l);
+      if (party == null || i < 0 || i >= lineRows.length) return;
+      final row = lineRows[i];
+      if (row.isShared) {
+        showPaymentEntry(context, ref, row);
+        return;
+      }
+      showStatementEntry(context,
+          party: party, txn: row.first, line: l, canEdit: canEditEntries);
+    }
 
     return TablePageColumn(
       children: [
@@ -849,7 +931,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         _d.format(l.date),
                         l.voucherLabel,
                         l.ref,
-                        l.details,
+                        l.detailsWithTags,
                         '${l.debit}',
                         '${l.credit}',
                         '${l.balance}',
@@ -1414,17 +1496,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           Expanded(
             child: AppTable<StatementLine>(
               rows: lines,
-              // Every ledger entry opens (owner, 20 Dec): invoice,
-              // voucher, receipt, journal — whatever was added.
-              onOpen: (l) {
-                final i = lines.indexOf(l);
-                if (i < 0 || i >= lineTxns.length) return;
-                showStatementEntry(context,
-                    party: party,
-                    txn: lineTxns[i],
-                    line: l,
-                    canEdit: canEditEntries);
-              },
+              onOpen: (l) => openLine(context, l),
               actionsWidth: 96,
               rowActions: (ctx, l) => [
                 IconButton(
@@ -1435,15 +1507,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       : 'Open entry',
                   icon: Icon(Icons.open_in_new_outlined,
                       color: cc.ink500),
-                  onPressed: () {
-                    final i = lines.indexOf(l);
-                    if (i < 0 || i >= lineTxns.length) return;
-                    showStatementEntry(ctx,
-                        party: party,
-                        txn: lineTxns[i],
-                        line: l,
-                        canEdit: canEditEntries);
-                  },
+                  onPressed: () => openLine(ctx, l),
                 ),
               ],
               rowId: (l) =>
@@ -1461,8 +1525,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   ? '${waits.isEmpty ? 'Nothing has ever been posted to ${party.name}\'s account. ' : ''}'
                       // What waits for approval is said above the table.
                       '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), const [])}'
-                  : '${party.name} has ${history.length} posted '
-                      'entr${history.length == 1 ? 'y' : 'ies'} between '
+                  : '${party.name} has ${ledgerRows(history).length} posted '
+                      'entr${ledgerRows(history).length == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '
                       '${_d.format(lastEntry!)}. Choose All time, or dates '
                       'that cover them'
@@ -1497,18 +1561,48 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   id: 'passenger',
                   label: 'Passenger / details',
                   flex: 3,
-                  text: (l) => l.passenger.isEmpty ? l.details : l.passenger,
-                  cell: (ctx, l) => Tooltip(
-                    message: l.details,
-                    waitDuration: const Duration(milliseconds: 400),
-                    child: Text(
-                        l.passenger.isNotEmpty
-                            ? l.passenger
-                            : l.details.split('\n').first,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.bodyDense(color: cc.textPrimary)),
-                  ),
+                  phoneWide: true,
+                  // The search finds a payment by each of its invoices.
+                  text: (l) => l.passenger.isEmpty
+                      ? l.detailsWithTags
+                      : l.passenger,
+                  cell: (ctx, l) {
+                    final words = Tooltip(
+                      message: l.details,
+                      waitDuration: const Duration(milliseconds: 400),
+                      child: Text(
+                          l.passenger.isNotEmpty
+                              ? l.passenger
+                              : l.details.split('\n').first,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodyDense(color: cc.textPrimary)),
+                    );
+                    if (l.tags.isEmpty) return words;
+                    // The invoices this money went on, each a door to it.
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          words,
+                          const SizedBox(height: AppSpace.xs),
+                          PaymentTags(l.tags,
+                              most: 3,
+                              onOpen: (number) =>
+                                  openPaidNumber(ctx, ref, number)),
+                          if (l.wholePkr != 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpace.xs),
+                              child: Text(l.partOfWords(),
+                                  style: AppType.bodySmall(
+                                      color: cc.textSecondary)),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 AppColumn<StatementLine>(
                   id: 'service',
@@ -2087,6 +2181,12 @@ String _travelText(Object? value) {
   return '$value';
 }
 
+/// Whether [t] is money that came in on a customer's or an agent's account,
+/// or went out on a vendor's. The other way round it is a refund.
+bool _isPayment(Party party, FinTxn t) =>
+    t.voucher ==
+    (party.isReceivable ? VoucherType.receipt : VoucherType.payment);
+
 /// Opens one ledger entry from a statement (owner, 20 Dec): the
 /// invoice, voucher, receipt or journal behind the line, whole.
 /// Every reader may view and download it; only the CEO and the
@@ -2199,10 +2299,11 @@ class _StatementEntryDialog extends ConsumerWidget {
     final invoiceNo = line.invoiceNo.isNotEmpty
         ? line.invoiceNo
         : statementInvoiceNo(txn, byNumber);
-    InvoiceDoc? doc;
-    for (final x in docs) {
+    // The entry's own paper before the invoice it is for: a receipt is found
+    // whatever the order the papers come in.
+    InvoiceDoc? doc = docs.where((x) => x.number == txn.refNo).firstOrNull;
+    for (final x in doc == null ? docs : const <InvoiceDoc>[]) {
       if ((txn.invoiceId != null && x.id == txn.invoiceId) ||
-          x.number == txn.refNo ||
           (invoiceNo.isNotEmpty && x.number == invoiceNo)) {
         doc = x;
         break;

@@ -63,6 +63,7 @@ class AppColumn<T> {
     this.hiddenByDefault = false,
     this.sortKey,
     this.searchable = true,
+    this.phoneWide = false,
   });
 
   /// Stable across builds — column visibility and sort are remembered
@@ -99,6 +100,10 @@ class AppColumn<T> {
 
   /// Set false for a column whose text is noise to search (a long note).
   final bool searchable;
+
+  /// On a phone card, gives the column the whole line of the card instead of
+  /// half of it: for a cell whose content is cut at half a phone.
+  final bool phoneWide;
 }
 
 /// A bulk action offered when rows are selected.
@@ -1465,7 +1470,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
                           for (final c in cols.skip(1))
                             if (c.cell != null || c.text(r).trim().isNotEmpty)
                               SizedBox(
-                                width: half,
+                                width: c.phoneWide ? box.maxWidth : half,
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
