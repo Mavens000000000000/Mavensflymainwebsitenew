@@ -400,17 +400,19 @@ console.log('\n2. the same row is the same row');
   }
 }
 {
-  // What the pencil and Edit have always refused: the details of another row.
+  // What the pencil and Edit have always refused: the details of another row. They say which row it is.
   const w = await world();
   await w.store(ACCOUNTS, 'hotel', [['Guest name', 'Hotel', 'Check-in', 'Confirmation number'], ...[1, 2].map((n) => [`Test Guest ${n}`, 'Sample Tower Makkah', '2027-01-10', `HCNTEST${n}`])]);
   await w.store(ACCOUNTS, 'visa', [['Passenger name', 'Passport number', 'Visa type', 'Travel date'], ...[3, 4].map((n) => [`Test Traveller ${n}`, `ZZ100000${n}`, 'Umrah', '2027-01-10'])]);
   const id = (name) => w.rows().find((x) => x.fields.name === name).id;
+  const twins = ['row 2 of hotel.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027, confirmation HCNTEST1)', 'row 2 of visa.xlsx (Test Traveller 3, ZZ1000003, Umrah, 10 Jan 2027)']
+    .map((row) => [409, `This is the same booking as ${row}. Nothing was saved.`]);
   const said = [];
   for (const [name, fields] of [['Test Guest 2', { name: 'Test Guest 1', confirmationNumber: 'HCNTEST1' }], ['Test Traveller 4', { passportNumber: 'ZZ1000003' }]]) {
     const r = await w.call(ACCOUNTS, '/admin/posting/update', { id: id(name), fields });
     said.push([r.status, r.body.error]);
   }
-  check('the pencil refuses to make one booking of two', same(said, Array(2).fill([400, 'Another imported row already has these details.'])), JSON.stringify(said));
+  check('the pencil refuses to make one booking of two', same(said, twins), JSON.stringify(said));
   const posted = [];
   for (const [name, fields] of [['Test Guest 2', { name: 'Test Guest 1', confirmationNumber: 'HCNTEST1' }], ['Test Traveller 4', { passportNumber: 'ZZ1000003' }]]) {
     await w.call(ACCOUNTS, '/admin/posting/post', { ids: [id(name)], agentId: 'AG1', rates: { [id(name)]: 45000 } });

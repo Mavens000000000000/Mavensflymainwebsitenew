@@ -3591,7 +3591,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
-  /** Corrects one row that is not posted yet; it is checked again. */
+  /**
+   * Corrects one row that is not posted yet; it is checked again. Read and
+   * written in one transaction: posted, corrected or deleted by somebody
+   * else in the same moment, it is judged as it stands then. A row that
+   * would become the same booking as another one is refused, 409 with the
+   * others in `twins`, until somebody says that it is a different booking
+   * (`different`: their ids; functions/posting-twins.js).
+   */
   app.post("/admin/posting/update", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -3604,75 +3611,73 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       // eslint-disable-next-line global-require
       const vt = require("../functions/visa-travel.js");
-      const body = req.body || {};
-      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
-      const snap = await ref.get();
-      const row = snap.exists ? snap.data() || {} : null;
-      if (!row || !who.services.includes(row.service)) {
-        res.status(404).json({ error: "That row no longer exists." });
-        return;
-      }
-      if (row.posting && row.posting.invoice) {
-        res.status(400).json({ error:
-          `This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.` });
-        return;
-      }
       // eslint-disable-next-line global-require
       const pp = require("../functions/posting-price.js");
+      // eslint-disable-next-line global-require
+      const tw = require("../functions/posting-twins.js");
+      const body = req.body || {};
+      const ref = db.collection("postingRows").doc(sp.clip(body.id, 40) || "-");
       // Rupees sent beside the price of a stay are not read: the server
       // works them out.
       const typed = { ...(body.fields || {}),
         ...(body.pricing ? { salePkr: "" } : {}) };
       const at = new Date().toISOString();
-      // A visa's dates change only when somebody changed them here, in
-      // both places that keep them: one that came back Unposted still has
-      // its tracking dates, which would hide a new one.
-      const dates = row.service === "visa" ? vt.saveDates(row,
-        { departure: sp.typedDate(typed.travelDate),
-          return: sp.typedDate(typed.returnDate) },
-        vt.seenOf(body, sp.typedDate), who,
-        { at, today: vt.companyToday() }) : null;
-      const cleaned = sp.cleanRow(row.service,
-        sp.typedOver(row, typed, dates ? dates.fields : {}));
-      const { errors } = cleaned;
-      // The price: a stay's per room, night or person ([body.pricing]), or
-      // rupees with their price in another currency. Basis, rate, currency
-      // and rate of exchange stay together on the row; what is not said
-      // here stays while it still comes to the rupees.
-      const price = pp.savedPrice(row, cleaned.fields, body,
-        await pp.contextOf(db, body));
-      if (price.error) {
-        res.status(400).json({ error: price.error });
-        return;
-      }
-      const { fields } = price;
-      const cost = pp.savedCost(row, fields);
-      const notes = sp.notesLeft(row, fields, cleaned.notes);
-      const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
-      if (key && key !== row.key) {
-        const twin = await db.collection("postingRows")
-          .doc(sp.rowId(row.service, key)).get();
-        if (twin.exists && twin.id !== snap.id) {
-          res.status(400).json({ error:
-            "Another imported row already has these details." });
-          return;
+      const prices = await pp.contextOf(db, body);
+      const { status = 200, ...answer } = await db.runTransaction(async (tx) => {
+        const no = (error, code = 400) => ({ status: code, error });
+        const snap = await tx.get(ref);
+        const row = snap.exists ? snap.data() || {} : null;
+        if (!row || !who.services.includes(row.service)) {
+          return no("That row no longer exists.", 404);
         }
-      }
-      await ref.update({ fields, errors, key: key || row.key || "",
-        state: errors.length ? "failed" : "imported",
-        ...(errors.length ? { agentId: "", agentName: "" } : {}),
-        ...(dates && dates.travel ? { travel: dates.travel } : {}),
-        ...(price.pricedAt || body.pricedAt !== undefined || row.pricedAt
-          ? { pricedAt: price.pricedAt } : {}),
-        ...(price.pricing || row.pricing ? { pricing: price.pricing } : {}),
-        ...(cost ? { cost } : {}),
-        ...(notes.length || row.notes ? { notes } : {}),
-        // The Description stays for the next posting when nothing is said
-        // about it here.
-        ...(body.description === undefined ? {}
-          : { description: sp.clip(body.description, 500) }),
-        editedBy: who.email, editedAt: at });
-      res.status(200).json({ ok: true, errors, notes });
+        if (row.posting && row.posting.invoice) {
+          return no(`This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.`);
+        }
+        // A visa's dates change only when somebody changed them here, in
+        // both places that keep them: one that came back Unposted still has
+        // its tracking dates, which would hide a new one.
+        const dates = row.service === "visa" ? vt.saveDates(row,
+          { departure: sp.typedDate(typed.travelDate),
+            return: sp.typedDate(typed.returnDate) },
+          vt.seenOf(body, sp.typedDate), who,
+          { at, today: vt.companyToday() }) : null;
+        const cleaned = sp.cleanRow(row.service,
+          sp.typedOver(row, typed, dates ? dates.fields : {}));
+        const { errors } = cleaned;
+        // The price: a stay's per room, night or person ([body.pricing]), or
+        // rupees with their price in another currency. Basis, rate, currency
+        // and rate of exchange stay together on the row; what is not said
+        // here stays while it still comes to the rupees.
+        const price = pp.savedPrice(row, cleaned.fields, body, prices);
+        if (price.error) return no(price.error);
+        const { fields } = price;
+        const cost = pp.savedCost(row, fields);
+        const notes = sp.notesLeft(row, fields, cleaned.notes);
+        const key = errors.length ? "" : sp.serviceOf(row.service).key(fields);
+        const next = { fields, errors, key: key || row.key || "",
+          state: errors.length ? "failed" : "imported",
+          ...(errors.length ? { agentId: "", agentName: "" } : {}),
+          ...(dates && dates.travel ? { travel: dates.travel } : {}),
+          ...(price.pricedAt || body.pricedAt !== undefined || row.pricedAt
+            ? { pricedAt: price.pricedAt } : {}),
+          ...(price.pricing || row.pricing ? { pricing: price.pricing } : {}),
+          ...(cost ? { cost } : {}),
+          ...(notes.length || row.notes ? { notes } : {}),
+          // The Description stays for the next posting when nothing is said
+          // about it here.
+          ...(body.description === undefined ? {}
+            : { description: sp.clip(body.description, 500) }),
+          editedBy: who.email, editedAt: at };
+        // One booking, one row: charged from two of them, the agent would
+        // owe it twice.
+        const twin = errors.length ? {} : await tw.twinsAtSave(db, {
+          id: ref.id, row: { ...row, ...next }, different: body.different,
+          who, at, get: (q) => tx.get(q) });
+        if (twin.refusal) return { status: 409, ...twin.refusal };
+        tx.update(ref, { ...next, ...(twin.patch || {}) });
+        return { ok: true, errors, notes };
+      });
+      res.status(status).json(answer);
     } catch (e) {
       next(e);
     }
@@ -3708,34 +3713,36 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const reject = body.reject === true;
       const at = new Date().toISOString();
       let done = 0;
-      let skipped = 0;
+      // As many as one transaction holds. A row that was posted, set aside
+      // or deleted in the same moment is seen as it stands then, and
+      // skipped; the others get their account.
       for (let i = 0; i < ids.length; i += 400) {
-        const b = db.batch();
         const refs = ids.slice(i, i + 400)
           .map((id) => db.collection("postingRows").doc(id));
         // eslint-disable-next-line no-await-in-loop
-        const snaps = await Promise.all(refs.map((r) => r.get()));
-        for (const [n, s] of snaps.entries()) {
-          const row = s.exists ? s.data() || {} : null;
-          if (!row || !who.services.includes(row.service) ||
-              (row.posting && row.posting.invoice) ||
-              (!reject && row.state !== "imported")) {
-            skipped++;
-            continue;
+        done += await db.runTransaction(async (tx) => {
+          const snaps = typeof tx.getAll === "function"
+            ? await tx.getAll(...refs)
+            : await Promise.all(refs.map((r) => tx.get(r)));
+          const goes = refs.filter((_, n) => {
+            const row = snaps[n].exists ? snaps[n].data() || {} : null;
+            return row && who.services.includes(row.service) &&
+              !(row.posting && row.posting.invoice) &&
+              (reject || row.state === "imported");
+          });
+          for (const ref of goes) {
+            tx.update(ref, reject
+              ? { state: "rejected", agentId: "", agentName: "",
+                rejectedBy: who.email, rejectedAt: at }
+              : { agentId: agent ? agent.id : "",
+                agentName: agent ? agent.name : "",
+                allocatedBy: agent ? who.email : "",
+                allocatedAt: agent ? at : "" });
           }
-          b.update(refs[n], reject
-            ? { state: "rejected", agentId: "", agentName: "",
-              rejectedBy: who.email, rejectedAt: at }
-            : { agentId: agent ? agent.id : "",
-              agentName: agent ? agent.name : "",
-              allocatedBy: agent ? who.email : "",
-              allocatedAt: agent ? at : "" });
-          done++;
-        }
-        // eslint-disable-next-line no-await-in-loop
-        await b.commit();
+          return goes.length;
+        });
       }
-      res.status(200).json({ ok: true, done, skipped });
+      res.status(200).json({ ok: true, done, skipped: ids.length - done });
     } catch (e) {
       next(e);
     }

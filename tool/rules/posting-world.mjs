@@ -63,8 +63,14 @@ function worked(patch, was) {
 function watched(db) {
   const seen = { queries: 0, docs: 0, asked: [] };
   const updates = [];
+  const { due, wasRead } = moments(db);
   const wrapDoc = (ref, path) => ({ ...ref,
-    get: async () => { seen.queries++; seen.docs++; return ref.get(); },
+    get: async () => {
+      seen.queries++; seen.docs++;
+      const snap = frozen(due, await ref.get());
+      await wasRead([path]);
+      return snap;
+    },
     set: (data, opts) => ref.set(noGaps(data), opts),
     create: (data) => ref.create(noGaps(data)),
     update: async (patch) => {
@@ -93,7 +99,9 @@ function watched(db) {
           seen.asked.push({ of: col, where: clone(t.q.filters) });
           seen.queries++;
           seen.docs += Math.max(1, r.size);
-          return { ...r, docs: r.docs.map((d) => ({ ...d, ref: wrapDoc(d.ref, `${col}/${d.id}`) })) };
+          const found = r.docs.map((d) => frozen(due, d));
+          await wasRead(r.docs.map((d) => `${col}/${d.id}`));
+          return { ...r, docs: found.map((d) => ({ ...d, ref: wrapDoc(d.ref, `${col}/${d.id}`) })) };
         };
       }
       if (k === 'doc') return (id) => { const d = t.doc(id); return wrapDoc(d, `${col}/${d.id}`); };
@@ -101,7 +109,49 @@ function watched(db) {
     } });
     return wrap(raw(col));
   };
-  return { seen, updates };
+  return { seen, updates, due };
+}
+
+/** [snap] as it was read: the in-memory database looks only when it is asked for the data. */
+function frozen(due, snap) {
+  if (!due.size) return snap;
+  const data = snap.data();
+  return { ...snap, data: () => clone(data) };
+}
+/** Somebody wrote what a transaction has just read. */
+class Clash { constructor(work) { this.work = work; } }
+/**
+ * Two people at the same moment. `due` says what somebody else does as soon as
+ * a record has been read, by its path. Whoever reads it plainly goes on with
+ * what he read, which is old by then. A transaction is run again from its
+ * first line, as Firestore does when what it read has been written since.
+ */
+function moments(db) {
+  const due = new Map();
+  let inside = false;
+  const wasRead = async (paths) => {
+    const path = paths.find((p) => due.has(p));
+    if (path === undefined) return;
+    const work = due.get(path);
+    due.delete(path);
+    if (inside) throw new Clash(work);
+    await work();
+  };
+  const run = db.runTransaction;
+  db.runTransaction = async (fn) => {
+    for (;;) {
+      let clash = null;
+      const out = await run(async (tx) => {
+        inside = true;
+        try { return await fn(tx); }
+        catch (e) { if (!(e instanceof Clash)) throw e; clash = e; return undefined; }
+        finally { inside = false; }
+      });
+      if (!clash) return out;
+      await clash.work();
+    }
+  };
+  return { due, wasRead };
 }
 
 /**
@@ -111,7 +161,7 @@ function watched(db) {
  */
 export async function postingWorld({ marks = false } = {}) {
   const db = memDb();
-  const { seen, updates } = watched(db);
+  const { seen, updates, due } = watched(db);
   let who = ACCOUNTS;
   const app = createApp(db, { log: { info() {}, warn() {}, error() {} },
     FieldValue: marks ? FieldValue : { delete: () => null },
@@ -141,6 +191,8 @@ export async function postingWorld({ marks = false } = {}) {
   put('parties/V2', { type: 'vendor', name: 'Test Vendor Two', enabled: true });
 
   return { db, call, put, get, login, seen, updates,
+    /** As soon as somebody has read the record [path], [work] is done by somebody else. */
+    meanwhile: (path, work) => { due.set(path, work); },
     /** November 2026 and everything before it is closed. */
     closeNovember: () => put('settings/books', { closedThrough: '2026-11',
       closedUntilIso: '2026-11-30T19:00:00.000Z' }),

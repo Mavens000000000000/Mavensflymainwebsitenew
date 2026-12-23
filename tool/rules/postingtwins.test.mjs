@@ -12,9 +12,9 @@
  *     poorer sheets, and correct rows in between: nobody is there twice, and
  *     nobody is lost.
  *
- * The routes call these functions of functions/posting-twins.js and
- * posting-import.js; what stands under [save] and [bring] here is what a
- * route has to do with them.
+ * What is saved goes through the real routes ([save]); what stands under
+ * [bring] here is what the import's route has to do with the functions of
+ * functions/posting-twins.js and posting-import.js.
  *
  *   node tool/rules/postingtwins.test.mjs
  *
@@ -50,18 +50,11 @@ async function world() {
       if (r.status !== 200) throw new Error(JSON.stringify(r.body));
       return rows().filter((x) => !before.has(x.id)).sort((a, b) => a.line - b.line).map((x) => x.id);
     },
-    /** What a route does: the refusal goes out as 409, else the patch is saved with the row. */
-    save: async (id, typed, different, db = w.db) => {
-      const row = w.get(`postingRows/${id}`);
-      const { fields, errors, notes } = sp.cleanRow(row.service, sp.typedOver(row, typed));
-      const next = { ...row, fields, errors, notes: sp.notesLeft(row, fields, notes), state: errors.length ? 'failed' : 'imported' };
-      if (!errors.length) {
-        const { refusal, patch } = await tw.twinsAtSave(db, { id, row: next, different, who: WHO, at: AT });
-        if (refusal) return { status: 409, ...refusal };
-        Object.assign(next, patch, { key: sp.SERVICES[row.service].key(fields) });
-      }
-      w.put(`postingRows/${id}`, next);
-      return { status: 200, errors };
+    /** The pencil's save, and Edit's for a row that is on an invoice, by their routes. */
+    save: async (id, typed, different, as = ACCOUNTS) => {
+      const door = w.get(`postingRows/${id}`).posting ? 'edit-posted' : 'update';
+      const r = await w.call(as, `/admin/posting/${door}`, { id, fields: typed, ...(different ? { different } : {}) });
+      return { status: r.status, ...r.body };
     },
     /** What the import's route does with the answers of the check window. */
     bring: async (service, table, { answers, dryRun = false, source = `${service}-jan.xlsx`, accounts = new Map() } = {}) => {
@@ -99,9 +92,9 @@ console.log('\n1. a row that is saved');
   const yes = await w.save(twice, {}, [one]);
   const now = w.row(twice);
   check('"a different booking": it goes in, and says who said so, when, and from which one', yes.status === 200 && now.state === 'imported' && same(now.apart, [one])
-    && same(now.history, [{ at: AT, by: ACCOUNTS, byName: 'Test Accounts', words: `A different booking from ${words}, posted on ${invoice}` }]), now);
+    && now.history.length === 1 && !!Date.parse(now.history[0].at) && same({ ...now.history[0], at: '' }, { at: '', by: ACCOUNTS, byName: 'Test Accounts', words: `A different booking from ${words}, posted on ${invoice}` }), now);
   const shown = (await w.call(ACCOUNTS, '/admin/posting/rows?service=visa')).body.rows.find((x) => x.id === twice);
-  check('the list has the name and the words', same(shown.history, [{ at: AT, by: 'Test Accounts', words: `A different booking from ${words}, posted on ${invoice}` }]), shown.history);
+  check('the list has the name and the words', same(shown.history, [{ at: now.history[0].at, by: 'Test Accounts', words: `A different booking from ${words}, posted on ${invoice}` }]), shown.history);
   const quiet = [await w.save(twice, { nationality: 'Testland' }), await w.save(one, { country: 'Testland' })];
   check('it is not asked again, neither of this one nor of the other', same(quiet.map((x) => x.status), [200, 200]) && w.row(twice).history.length === 1 && !w.row(one).history, quiet);
   w.close();
@@ -163,8 +156,10 @@ console.log('\n1. a row that is saved');
   check('a second visa for another date is one of its own, and so is another kind of visa', same([(await w.save(one, { country: 'Testland' })).status, (await w.save(second, { country: 'Testland' })).status, (await w.save(tourist, { country: 'Testland' })).status], [200, 200, 200]));
   const near = await w.save(second, { travelDate: '2027-01-10' });
   check('moved to the date of the first one it is the first one', near.status === 409 && same(near.twins.map((x) => x.id), [one]), near);
-  const none = await w.save(second, { travelDate: '' });
-  check('without a date it may be the first one, and that is asked', none.status === 409 && /^This looks like the booking of row 2 of /.test(none.error), none);
+  const [blank] = await w.team('visa', VISA, [visa(5, '')], 'visa-feb.xlsx');
+  const none = await w.save(blank, { passportNumber: 'ZZ1000001' });
+  check('without a date it may be either of them, and that is asked', none.status === 409 && /^This looks like the booking of row 2 of visa-dec\.xlsx .* and row 3 of visa-dec\.xlsx /.test(none.error)
+    && same(none.twins.map((x) => x.id), [one, second]), none);
   const word = await w.save(tourist, { visaType: 'Umrah Visa' });
   check('"Umrah Visa" is "Umrah"', word.status === 409 && same(word.twins.map((x) => x.id), [one]), word);
   // The first one's date is moved in the tracking; its sheet still says the old one.
@@ -176,6 +171,8 @@ console.log('\n1. a row that is saved');
   const [three, four] = await w.team('visa', VISA, [visa(3), visa(4)]);
   await w.call(ACCOUNTS, '/admin/posting/allocate', { ids: [three], reject: true });
   check('a row that was set aside holds nobody back', (await w.save(four, { passportNumber: 'ZZ1000003' })).status === 200, w.row(four));
+  const cleared = await w.save(second, { travelDate: '' });
+  check('a date that is taken off again does not make it the first one: the tracking knows the day it had', cleared.status === 200 && w.row(second).fields.travelDate === '', cleared);
   const bad = await w.save(second, { passportNumber: '' });
   check('a row that is no good one is not looked for: it says what is missing', bad.status === 200 && same(bad.errors, ['Passport number is missing.']), bad);
   w.close();
