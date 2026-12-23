@@ -80,6 +80,13 @@ console.log('\n1. the statement arithmetic');
   check('a receipt names its invoice and method; no rate or margin leaves',
     withDocs.lines[1].details.join('|') === 'Against invoice MF-INV-1|Method: Bank transfer'
     && !JSON.stringify(withDocs).includes('ROE') && !JSON.stringify(withDocs).includes('5000,'), JSON.stringify(withDocs.lines[1]));
+  const advance = st.buildStatement({}, [txn('receipt', 'MF-CRV-1', 80000, '2026-10-20'), txn('receipt', 'MF-RCP-2', 5000, '2026-10-21')],
+    { today: '2026-12-10', docs: new Map([
+      ['MF-CRV-1', { kind: 'receipt', onAccount: true, relatedNumber: null, paymentMethod: 'Cash' }],
+      ['MF-RCP-2', { kind: 'receipt', offInvoice: 'MF-INV-9', relatedNumber: null, paymentMethod: 'Cash' }]]) });
+  check('money on no invoice says On account, and stands in the agent\'s favour',
+    advance.lines.every((l) => l.details.join('|') === 'On account|Method: Cash') && advance.balance === -85000
+    && !JSON.stringify(advance).includes('MF-INV-9'), JSON.stringify(advance.lines));
   check('dates are checked', st.isoDay('2026-12-01') === '2026-12-01' && st.isoDay('01/12/2026') === '' && st.isoDay('') === '');
 }
 
