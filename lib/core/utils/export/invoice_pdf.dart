@@ -377,10 +377,12 @@ Future<Uint8List> buildInvoicePdfBytes(
                     'Received on: ${_date.format(doc.paidAt!)}',
                     style: const pw.TextStyle(fontSize: 9.5),
                   ),
-                pw.Text(
-                  'Department: ${Department.byId(doc.dept).label}',
-                  style: const pw.TextStyle(fontSize: 9.5),
-                ),
+                // Money on account is for nothing a department sold.
+                if (!doc.onAccount)
+                  pw.Text(
+                    'Department: ${Department.byId(doc.dept).label}',
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
                 if (doc.serviceCategory.isNotEmpty)
                   pw.Text(
                     'Service: ${doc.serviceCategory}',

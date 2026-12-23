@@ -7951,7 +7951,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           : costWords);
   return [
     if (named != null && named.kind == 'receipt') ...[
-      if ((named.relatedNumber ?? '').isNotEmpty)
+      if (named.moneyOnAccount)
+        'On account'
+      else if ((named.relatedNumber ?? '').isNotEmpty)
         'Against invoice ${named.relatedNumber}',
       if ((named.paymentMethod ?? '').isNotEmpty)
         'Method: ${named.paymentMethod}',

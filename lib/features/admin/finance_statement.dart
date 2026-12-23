@@ -45,6 +45,7 @@ import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart' show receiptPaper;
 import 'invoice_posting_queue.dart';
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart';
@@ -2213,6 +2214,13 @@ class _StatementEntryDialog extends ConsumerWidget {
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
         p.id: p.name,
     };
+    // Money on account that was part of a payment prints the whole of it.
+    final paper = doc == null
+        ? null
+        : receiptPaper(doc, docs, voided: {
+            for (final t in allTxns)
+              if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+          });
 
     return AlertDialog(
       key: const ValueKey('statement-entry-dialog'),
@@ -2368,9 +2376,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                   DetailRow('Booking', doc.bookingNumber),
                 if (doc.quotationNumber.isNotEmpty)
                   DetailRow('Quotation', doc.quotationNumber),
-                if (doc.relatedNumber != null &&
-                    doc.relatedNumber!.isNotEmpty)
-                  DetailRow('Against invoice', doc.relatedNumber!),
+                if (doc.againstText.isNotEmpty)
+                  DetailRow('Against invoice', doc.againstText),
                 if (doc.payerName.isNotEmpty)
                   DetailRow('Paid by', doc.payerName),
                 if (doc.paymentMethod != null &&
@@ -2484,7 +2491,7 @@ class _StatementEntryDialog extends ConsumerWidget {
             icon: const Icon(Icons.visibility_outlined, size: 16),
             label: const Text('View PDF'),
             onPressed: () => runPdfGuarded(
-                () => previewInvoicePdf(doc!,
+                () => previewInvoicePdf(paper!,
                     bankDetails: bank, docSettings: settings),
                 label: 'PDF for ${doc!.number}'),
           ),
@@ -2495,7 +2502,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                 ? 'Download receipt'
                 : 'Download invoice'),
             onPressed: () => runPdfGuarded(
-                () => printInvoicePdf(doc!,
+                () => printInvoicePdf(paper!,
                     bankDetails: bank, docSettings: settings),
                 label: 'PDF for ${doc!.number}'),
           ),
@@ -2633,7 +2640,7 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
 /// the invoice it settles for a receipt.
 String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   // Money on account is on no invoice, whatever its number looks like.
-  if (t.offInvoice.isNotEmpty) return '';
+  if (t.moneyOnAccount) return '';
   if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
   final costAt = t.refNo.indexOf('-COST-');
   if (costAt > 0 && invoiceByNumber.containsKey(t.refNo.substring(0, costAt))) {

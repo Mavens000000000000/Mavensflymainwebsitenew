@@ -655,7 +655,8 @@ class _AdminInvoicesSectionState
                           final settings =
                               ref.read(docSettingsProvider).value;
                           await showBulkSendEmail(context, [
-                            for (final d in chosen)
+                            for (final d
+                                in chosen.map((d) => _paperOf(ref, d, all)))
                               BulkEmailItem(
                                 kind: d.kind == 'receipt'
                                     ? DocEmailKind.receipt
@@ -954,8 +955,7 @@ class _AdminInvoicesSectionState
           DetailRow('Category', invoiceCategoryLabel(d.dept)),
           if ((d.paymentMethod ?? '').isNotEmpty)
             DetailRow('Paid by', d.paymentMethod!),
-          if ((d.relatedNumber ?? '').isNotEmpty)
-            DetailRow('Related', d.relatedNumber!),
+          if (d.againstText.isNotEmpty) DetailRow('Related', d.againstText),
           const SizedBox(height: AppSpace.sm),
           Text('${d.items.length} line'
               '${d.items.length == 1 ? '' : 's'}',
@@ -1070,7 +1070,7 @@ String categoryOfService(InvoiceService s) => switch (s) {
 /// The invoice number a receipt was issued against; '' for money on
 /// account, whose number still has the shape of the invoice it was on.
 String invoiceNumberOfReceipt(InvoiceDoc d) {
-  if (d.offInvoice.isNotEmpty) return '';
+  if (d.moneyOnAccount) return '';
   return (d.relatedNumber ?? '').isNotEmpty
       ? d.relatedNumber!
       : invoiceNumberFromReceipt(d.number);
@@ -1398,10 +1398,22 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         label: 'Related',
         flex: 2,
         hiddenByDefault: true,
-        text: (d) => d.relatedNumber ?? '',
+        text: (d) => d.againstText,
       ),
     ];
 
+
+/// What is printed and sent for [doc] ([receiptPaper]). A login that cannot
+/// read the ledger does not know which receipts were voided.
+InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
+    !doc.onAccount
+        ? doc
+        : receiptPaper(doc, all, voided: {
+            if (canPostLedger(ref.read(staffSelfProvider).value))
+              for (final t
+                  in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+                if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+          });
 
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerStatefulWidget {
@@ -1444,6 +1456,7 @@ class _InvoiceDetailDialogState
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
+    final paper = _paperOf(ref, doc, all);
     return AlertDialog(
       title: Row(children: [
         Expanded(
@@ -1492,7 +1505,7 @@ class _InvoiceDetailDialogState
               if (isReceipt && doc.currency != 'PKR' && doc.totalFx > 0)
                 DetailRow('Received in',
                     '${doc.currency} ${doc.totalFx} at ${doc.fxRate} = PKR ${doc.paidPkr}'),
-              DetailRow('Against invoice', doc.relatedNumber ?? ''),
+              DetailRow('Against invoice', doc.againstText),
               const Divider(height: AppSpace.lg * 2),
               Text('LINE ITEMS',
                   style: AppType.eyebrow(color: cc.textTertiary)),
@@ -1612,7 +1625,7 @@ class _InvoiceDetailDialogState
           tooltip: 'Preview the PDF',
           icon: const Icon(Icons.visibility_outlined),
           onPressed: () => runPdfGuarded(
-              () => previewInvoicePdf(doc,
+              () => previewInvoicePdf(paper,
                   bankDetails: bank, docSettings: settings),
               label: 'PDF for ${doc.number}'),
         ),
@@ -1624,7 +1637,7 @@ class _InvoiceDetailDialogState
           // said why. Surface it.
           onPressed: () async {
             try {
-              await printInvoicePdf(doc,
+              await printInvoicePdf(paper,
                   bankDetails: bank, docSettings: settings);
             } catch (e) {
               if (context.mounted) {
@@ -1650,11 +1663,11 @@ class _InvoiceDetailDialogState
               label: '${isReceipt ? 'Receipt' : 'Invoice'} ${doc.number}',
               message: 'Assalam o Alaikum ${doc.customerName},\n'
                   '${isReceipt ? 'Your receipt' : 'Your invoice'} '
-                  '${doc.number} for ${formatPkr(doc.totalPkr)} is attached.'
+                  '${doc.number} for ${formatPkr(paper.totalPkr)} is attached.'
                   '${!isReceipt && doc.balancePkr > 0 ? ' Balance due: ${formatPkr(doc.balancePkr)}.' : ''}'
                   '\nThank you, MavensFLY.',
               filename: '${doc.number}.pdf',
-              buildPdf: () => buildInvoicePdfBytes(doc,
+              buildPdf: () => buildInvoicePdfBytes(paper,
                   bankDetails: bank, docSettings: settings),
             ),
           ),
@@ -1679,12 +1692,12 @@ class _InvoiceDetailDialogState
               number: doc.number,
               to: doc.email,
               customerName: doc.customerName,
-              amountText: formatPkr(doc.totalPkr),
+              amountText: formatPkr(paper.totalPkr),
               dueText: !isReceipt && doc.balancePkr > 0
                   ? formatPkr(doc.balancePkr)
                   : '',
-              fileTitle: invoicePdfTitle(doc),
-              buildPdf: () => buildInvoicePdfBytes(doc,
+              fileTitle: invoicePdfTitle(paper),
+              buildPdf: () => buildInvoicePdfBytes(paper,
                   bankDetails: bank, docSettings: settings),
             ),
           ),
