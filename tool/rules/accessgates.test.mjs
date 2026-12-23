@@ -413,6 +413,18 @@ console.log('\n11. a statement by e-mail and on WhatsApp');
   check('WhatsApp: an agent holder sends no vendor statement', inWords(r, '"Vendor statements"'), say(r));
   r = await wa(none, { label: 'Statement of Al Noor Travels', filename: 'statement-Al Noor Travels.pdf' });
   check('WhatsApp: an open tab without the kind is known by its label', inWords(r, 'statements"'), say(r));
+  // The browser says what the paper is: a statement is one by any of its names, and a statement tick sends nothing else.
+  for (const [what, body] of [['called an invoice', { kind: 'invoice', label: 'Statement of Al Noor Travels' }], ['by another label', { label: 'Agent statement' }], ['by its file name', { label: 'Paper', filename: 'Vendor-statement.pdf' }]]) {
+    r = await wa(none, body);
+    check(`WhatsApp: a statement ${what} needs its option`, inWords(r, 'statements"'), say(r));
+  }
+  for (const [who, as] of [['agent', agent], ['customer', customer], ['vendor', vendor]]) {
+    r = await wa(as, { kind: 'invoice', label: 'Invoice MF-INV-1' });
+    check(`WhatsApp: "${who} statements" alone sends no other paper`, inWords(r, '"Invoices & Receipts"'), say(r));
+    r = await wa(as, { label: 'Hello' });
+    check('nor a message of its own', inWords(r), say(r));
+  }
+  check('WhatsApp: a reminder of Accounts goes as before', (await wa(ACC, { label: 'Reminder to Al Noor Travels' })).status === 503);
   check('WhatsApp: an invoice goes as before', (await wa(none, { label: 'Invoice MF-INV-1' })).status === 503 && (await wa(SELLER, { label: 'Invoice MF-INV-1' })).status === 503);
 }
 

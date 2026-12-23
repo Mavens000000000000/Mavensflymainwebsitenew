@@ -127,10 +127,12 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
 
   route("post", "/admin/whatsapp/send", async (who, req) => {
     const b = req.body || {};
-    // A statement follows its own option, as the statement itself does.
+    // A statement follows its own option, as the statement itself does;
+    // every other paper asks what it always asked, not a statement's tick.
     const paper = sg.statementOptions(b);
-    if (paper && !paper.some((id) => who.holds(id))) {
-      return no(access.refusal(paper));
+    if (paper ? !paper.some((id) => who.holds(id))
+      : !(await requireStaffAny(req, STAFF)).ok) {
+      return no(access.refusal(paper || ["invoices.view", "quotations.manage"]));
     }
     const out = await sg.sendWhatsapp({ to: b.to, message: b.message,
       pdfBase64: String(b.pdfBase64 || ""), filename: String(b.filename || "document.pdf") });

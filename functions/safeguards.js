@@ -358,13 +358,13 @@ async function graph(pathname, options, fetchImpl) {
  * The options of which one is needed to send this paper, or null when it
  * is no statement. The console says the paper's `kind`, the same word as
  * for an email; a tab opened before that sends only "Statement of …".
+ * What calls itself a statement is one, whatever kind stands beside it.
  */
 function statementOptions({ kind = "", label = "", filename = "" } = {}) {
   const doc = Object.prototype.hasOwnProperty.call(DOC_KINDS, kind)
     ? DOC_KINDS[kind] : null;
-  if (doc) return /Statement$/.test(kind) ? doc.permissions : null;
-  return /^\s*statement of /i.test(String(label)) ||
-    /^\s*statement[-_ ]/i.test(String(filename))
+  if (doc && /Statement$/.test(kind)) return doc.permissions;
+  return /\bstatements?\b/i.test(`${label} ${filename}`.replace(/[-_.]/g, " "))
     ? ["statements.agent", "statements.customer", "statements.vendor"] : null;
 }
 
