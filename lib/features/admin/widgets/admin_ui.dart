@@ -1263,6 +1263,37 @@ class InfoHint extends StatelessWidget {
   }
 }
 
+/// An invoice line in a window: its title, and beside it what it comes to.
+/// On a phone the sum stands under the title: side by side the title was
+/// left a strip of 60 px, a few letters to the line.
+class LineItemHeading extends StatelessWidget {
+  const LineItemHeading(this.title, this.sum, {super.key});
+
+  final String title;
+  final String sum;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final heading = Text(title,
+        style: AppType.bodySmall().copyWith(
+            color: cc.textPrimary, fontWeight: FontWeight.w700));
+    final figures = AppType.bodySmall()
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [heading, SelectableText(sum, style: figures)])
+          : Row(children: [
+              Expanded(child: heading),
+              Text(sum, softWrap: false, style: figures),
+            ]),
+    );
+  }
+}
+
 /// Label/value pair used in detail dialogs.
 class DetailRow extends StatelessWidget {
   const DetailRow(this.label, this.value, {super.key, this.valueStyle});

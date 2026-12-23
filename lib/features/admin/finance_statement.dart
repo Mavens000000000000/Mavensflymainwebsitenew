@@ -2392,26 +2392,11 @@ class _StatementEntryDialog extends ConsumerWidget {
                 if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
                 _entrySection('LINE ITEMS — FULL DETAIL'),
                 for (final item in doc.items) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 2),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(item.title,
-                              style: AppType.bodySmall()
-                                  .copyWith(
-                                      color: cc.textPrimary,
-                                      fontWeight: FontWeight.w700))),
-                      Text(
-                          '${item.qty} × ${rs(item.unitPkr)}'
-                          '${item.unitFx > 0 ? ' (${doc.currency} ${n.format(item.unitFx)})' : ''}'
-                          '  =  ${rs(item.totalPkr)}',
-                          softWrap: false,
-                          style: AppType.bodySmall().copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ])),
-                    ]),
-                  ),
+                  LineItemHeading(
+                      item.title,
+                      '${item.qty} × ${rs(item.unitPkr)}'
+                      '${item.unitFx > 0 ? ' (${doc.currency} ${n.format(item.unitFx)})' : ''}'
+                      '  =  ${rs(item.totalPkr)}'),
                   for (final row in item.detailRows)
                     Padding(
                       padding:
