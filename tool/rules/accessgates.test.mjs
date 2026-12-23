@@ -255,11 +255,44 @@ console.log('\n5. posting service sheets to accounts');
   check('and the rows open to the one who posts', rows.status === 200 && rows.body.canPost === true, say(rows));
 }
 
+console.log('\n5b. Accounts without "Post vouchers and receipts": what is ticked works, and a refusal names what is missing');
+{
+  const dry = { service: 'visa', source: 'x', table: TABLE, dryRun: true }, post = { ids: [ALI], agentId: 'AG1', rates: { [ALI]: 45000 } }, MISSING = '"Post vouchers and receipts"';
+  const names = await login('accounts', [V2, 'accounts.view', 'posting.names']), posts = await login('accounts', [V2, 'accounts.view', 'posting.post']);
+  const deskNames = await login('sales', [V2, 'accounts.desk', 'accounts.view', 'posting.names']);
+  for (const [who, as] of [['"Import names" ticked by name', names], ['the same at the Accounts desk of a seller', deskNames]]) {
+    const r = await call(as, '/admin/posting/import', dry), rows = await call(as, '/admin/posting/rows?service=visa');
+    check(`${who}: imports`, r.status === 200 && rows.body.canImport === true && rows.body.canPost === false, `${say(r)} ${say(rows)}`);
+    check('and posts nothing: the refusal names the missing tick', inWords(await call(as, '/admin/posting/post', post), MISSING), say(await call(as, '/admin/posting/post', post)));
+  }
+  const r = await call(posts, '/admin/posting/post', { ids: ['none'], agentId: 'AG1' });
+  check('"Post service sheets" ticked by name: past the gate', r.status !== 403, say(r));
+  for (const [who, as] of [['saved by the module', await login('accounts', [V2, 'accounts.view'])], ['saved before it', await login('accounts', ['accounts.view', 'invoices.view'])], ['the desk alone, saved before it', await login('sales', ['accounts.desk'])]]) {
+    for (const [path, body] of [['/admin/posting/import', dry], ['/admin/posting/update', { id: ALI, fields: {} }], ['/admin/posting/allocate', { ids: [ALI], agentId: 'AG2' }], ['/admin/posting/post', post],
+      ['/admin/posting/party', { type: 'customer', name: 'New Person' }], ['/admin/posting/reverse', { invoice: 'none', reason: 'made up reason' }], ['/admin/posting/edit-posted', { id: ALI, fields: {}, reason: 'x' }],
+      ['/admin/posting/stuck-rows?service=visa'], ['/admin/posting/reconcile', { ids: [ALI] }], ['/admin/posting/manual-resolve', { id: ALI, action: 'confirm' }]]) {
+      const x = await call(as, path, body);
+      check(`${who}, neither ticked: ${path.split('/').pop().split('?')[0]} names the missing tick`, inWords(x, MISSING), say(x));
+    }
+  }
+}
+
 console.log('\n6. Visa Travel Tracking, Reports, Documents');
 {
   let r = await call(await without('visas.travel', 'operations', OPS_TICKS), '/admin/visa-travel');
   check('without Visa Travel Tracking: refused in words', inWords(r, '"Visa Travel Tracking"'), say(r));
   check('with it alone: served', (await call(await only('visas.travel', 'operations'), '/admin/visa-travel')).status === 200);
+  // Saved before the module it opens as it did: to whoever posts, books or sees bookings, and to nobody else.
+  for (const [who, as, open] of [['Accounts that only reads the finance lists', await login('accounts', ['accounts.view', 'invoices.view']), false], ['the Accounts desk alone', await login('sales', ['accounts.desk']), false],
+    ['Accounts that posts', ACC, true], ['Accounts that sees bookings', await login('accounts', ['accounts.view', 'bookings.view']), true], ['the visa desk', await login('visas', ['bookings.view']), true],
+    ['a seller who sees bookings', SELLER, true], ['the hotels desk', HOTELS, false]]) {
+    r = await call(as, '/admin/visa-travel');
+    check(`${who}, saved before the module: ${open ? 'served as before' : 'closed as before, in words'}`, open ? r.status === 200 : inWords(r), say(r));
+  }
+  for (const [ticks, open] of [[[], false], [['visas.travel'], true]]) {
+    r = await call(await login('accounts', [V2, 'accounts.view', 'accounts.post', ...ticks]), '/admin/visa-travel');
+    check(`Accounts, saved by the module ${open ? 'with' : 'without'} the tick: ${open ? 'served' : 'refused in words'}`, open ? r.status === 200 : inWords(r, '"Visa Travel Tracking"'), say(r));
+  }
   const noReports = await without('reports.view', 'sales', SALES_TICKS);
   for (const [what, path, body] of [['the list', '/admin/reports/catalog'], ['the summary', '/admin/reports/summary'], ['a run', '/admin/reports/run', { report: 'quotations' }],
     ['an export', '/admin/reports/export', { report: 'quotations' }], ['the saved views', '/admin/reports/views']]) {
@@ -285,9 +318,14 @@ console.log('\n7. a riyal payment belongs to Accounts and the CEO');
     const r = await settle(as);
     check(`${who} is refused in words`, inWords(r, 'Only Accounts'), say(r));
   }
-  for (const [who, as] of [['Accounts', ACC], ['the Accounts desk by name', DESK], ['the CEO', CEO]]) {
+  for (const [who, as] of [['Accounts', ACC], ['the Accounts desk by name', DESK], ['the CEO', CEO], ['Accounts saved by the module with "Post vouchers and receipts"', await login('accounts', [V2, 'accounts.view', 'accounts.post'])],
+    ['Accounts saved before it without that tick, as before', await login('accounts', ['accounts.view', 'invoices.view'])]]) {
     const r = await settle(as);
     check(`${who} is past the gate`, r.status !== 403 && r.status !== 401, say(r));
+  }
+  for (const [who, as] of [['Accounts', await login('accounts', [V2, 'accounts.view', 'invoices.view'])], ['the desk of a seller', await login('sales', [V2, 'accounts.desk', 'accounts.view'])]]) {
+    const r = await settle(as);
+    check(`${who}, saved by the module without "Post vouchers and receipts": refused in words`, inWords(r, '"Post vouchers and receipts"'), say(r));
   }
 }
 

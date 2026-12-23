@@ -3126,14 +3126,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
       staff.role === "systemAdmin";
     const [post, update] = await Promise.all([
       requireStaff(req, "accounts.post"), requireStaff(req, "bookings.update")]);
-    // Accounts goes on needing its old tick for entries as well.
+    // Accounts has both without a tick and goes on needing its old one for
+    // entries, unless the CEO ticked the option itself by name.
     const accounts = worksAccounts(staff);
+    const may = (id, entries) => holds(id) && (!accounts || entries ||
+      (staff.perms || {})[id] === true);
     return { email: gate.email, name: String(staff.name || gate.email),
       department, finance, owner,
       services: owner ? access.SERVICES : access.servicesOf(staff),
-      travel: access.isMarked(staff) ? holds("visas.travel") : null,
-      canImport: holds("posting.names") && (!accounts || post.ok || update.ok),
-      canPost: holds("posting.post") && (!accounts || post.ok),
+      travel: holds("visas.travel") || (access.isMarked(staff) ? false : null),
+      canImport: may("posting.names", post.ok || update.ok),
+      canPost: may("posting.post", post.ok),
+      // A refusal names what is missing: the option, or that old tick.
+      lacks: (id, words) => (holds(id) ? access.refusal("accounts.post")
+        : words || access.refusal(id)),
       // Delete (owner, 22 Dec): only the CEO removes traveller rows.
       canDelete: owner };
   };
@@ -3308,8 +3314,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   const visaTravelCaller = async (req, res) => {
     const who = await postingCaller(req, res);
     if (!who) return null;
-    if (who.travel === false ||
-        (who.travel === null && !who.services.includes("visa"))) {
+    // A record saved before the module opens it as it did: to whoever
+    // posts, books or sees bookings.
+    if (who.travel === false || (who.travel === null &&
+        (!who.services.includes("visa") || !(await requireStaffAny(req,
+          ["accounts.post", "bookings.update", "bookings.view"])).ok))) {
       res.status(403).json({ error: who.travel === false
         ? access.refusal("visas.travel")
         : "Visa records are not open to your login." });
@@ -3402,7 +3411,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: access.refusal("posting.names") });
+        res.status(403).json({ error: who.lacks("posting.names") });
         return;
       }
       const body = req.body || {};
@@ -3491,7 +3500,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: access.refusal("posting.names") });
+        res.status(403).json({ error: who.lacks("posting.names") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -3537,7 +3546,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: access.refusal("posting.names") });
+        res.status(403).json({ error: who.lacks("posting.names") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -3703,7 +3712,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error: "Only a login that may post can add an account here." });
+        res.status(403).json({ error: who.lacks("posting.post",
+          "Only a login that may post can add an account here.") });
         return;
       }
       const body = req.body || {};
@@ -3753,8 +3763,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
-          "Only Accounts can post to an agent's account." });
+        res.status(403).json({ error: who.lacks("posting.post",
+          "Only Accounts can post to an agent's account.") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -4159,8 +4169,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
-          "Only Accounts can reverse a posting." });
+        res.status(403).json({ error: who.lacks("posting.post",
+          "Only Accounts can reverse a posting.") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -4289,9 +4299,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
+        res.status(403).json({ error: who.lacks("posting.post",
           "Only Accounts staff, the Accounts Manager or the CEO can " +
-          "edit a posted entry." });
+          "edit a posted entry.") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -4762,9 +4772,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
+        res.status(403).json({ error: who.lacks("posting.post",
           "Only Accounts staff, the Accounts Manager or the CEO can " +
-          "check stuck rows." });
+          "check stuck rows.") });
         return;
       }
       const service = postingService(who, res, req.query.service);
@@ -4850,9 +4860,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
+        res.status(403).json({ error: who.lacks("posting.post",
           "Only Accounts staff, the Accounts Manager or the CEO can " +
-          "reconcile stuck rows." });
+          "reconcile stuck rows.") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -4902,9 +4912,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canPost) {
-        res.status(403).json({ error:
+        res.status(403).json({ error: who.lacks("posting.post",
           "Only Accounts staff, the Accounts Manager or the CEO can " +
-          "sort out manual-check rows." });
+          "sort out manual-check rows.") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -7002,7 +7012,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const override = true;
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), manage, override, oversee,
-      accounts: owner || worksAccounts(staff) };
+      accounts: owner || worksAccounts(staff),
+      // On a record the Permissions module saved, "Post vouchers and
+      // receipts" is asked by name; before it Accounts had it all.
+      receipts: owner || !access.isMarked(staff) ||
+        access.holds(staff, "accounts.post") };
   };
 
   app.get("/admin/fx/overview", async (req, res, next) => {
@@ -7102,8 +7116,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!who) return;
       // A receipt in the books, on any invoice: the Accounts desk and the
       // CEO. Neither the Admin (Manager) nor a left-over accounts.post.
-      if (!who.accounts) {
-        res.status(403).json({ error: "Only Accounts records a payment." });
+      if (!who.accounts || !who.receipts) {
+        res.status(403).json({ error: who.accounts
+          ? access.refusal("accounts.post")
+          : "Only Accounts records a payment." });
         return;
       }
       const b = req.body || {};
