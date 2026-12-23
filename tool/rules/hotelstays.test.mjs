@@ -1292,3 +1292,52 @@ test('a confirmation number written on a booking never undoes a sync that landed
   assert.equal(w.at('invoices/i1').items[0].details.find((d) => d.l === 'Check-out').v, '19 Jan 2027',
     'the invoice’s new line is not put back either');
 });
+
+// ── 9. What the reviews of 23 December found ───────────────────────────
+
+test('an agent’s group in one hotel on the same days: a mark never moves to another guest', () => {
+  const g = (name, hcn = '', o = {}) => hotelLine({ guests: [name], hcn, room: 'Quad', ...o });
+  const [a, b, c, d] = [g('Adeel Sample', 'H-A'), g('Sana Tester', 'H-B'), g('Omar Fiction', 'H-C'), g('Bilal Example', 'H-D')];
+  const who = (e) => e.stays.map((x) => [x.id, told(x).guests, told(x).hcn]);
+  const others = [['inv2', 'Sana Tester', 'H-B'], ['inv3', 'Omar Fiction', 'H-C'], ['inv4', 'Bilal Example', 'H-D']];
+  for (const saves of [[[b, c], [b, c, d]], [[b, c, d]], [[d, b, c]]]) { // in two saves, in one, in his place
+    const e = desk([a, b, c]);
+    e.checkIn('inv1');
+    for (const s of saves) e.save(s);
+    assert.deepEqual(who(e), [['inv1', 'Adeel Sample', 'H-A'], ...others]);
+    assert.deepEqual([e.link('inv1').gone, e.link('inv1').kept], ['removed', 'desk'], 'flagged');
+  }
+  // Another hotel from the next day, in a later save: the only line, and the only stay left over.
+  let e = desk([a, visaLine()]);
+  e.checkIn('inv1');
+  e.save([visaLine()]);
+  e.save([visaLine(), g('Omar Fiction', '', { hotel: 'Sample Plaza', city: 'Madinah', from: '2027-01-11', to: '2027-01-14' })]);
+  assert.deepEqual(e.stays.map((x) => [told(x).hotel, told(x).guests, told(x).hcn]),
+    [['Sample Towers', 'Adeel Sample', 'H-A'], ['Sample Plaza', 'Omar Fiction', '']]);
+  // The invoice was cancelled and stands again for another guest: the desk's cancel was the first one's.
+  e = desk([a]);
+  e.stay('inv1').status = 'cancelled';
+  e.sync('cancelled');
+  e.save([d]);
+  assert.deepEqual(who(e), [['inv2', 'Bilal Example', 'H-D']]);
+});
+
+test('the same guest typed anew, a guest the desk changed itself, or the same confirmation number: one stay', () => {
+  const g = (name, o = {}) => hotelLine({ guests: [name], hcn: 'H-A', ...o });
+  const kept = (e) => [e.stays.map((x) => x.id), e.link('inv1').gone, e.b.ops.inv1.status];
+  for (const [why, name, o] of [['a longer name', 'Adeel Sample Khan', { hcn: '' }], ['as an airline writes it', 'SAMPLE/ADEEL MR', { hcn: '' }],
+    ['the number is the same', 'Bilal Example', {}], ['the number is the same, on another day', 'Bilal Example', { from: '2027-01-11' }]]) {
+    const e = desk([g('Adeel Sample')]);
+    e.checkIn('inv1');
+    e.save([g(name, o)]);
+    assert.deepEqual(kept(e), [['inv1'], undefined, 'checkedIn'], why);
+  }
+  // The desk changed the guest on the booking, and the invoice was refreshed from it, later with other days.
+  for (const saves of [[{}], [{ to: '2027-01-17' }], [{ from: '2027-01-11' }], [{}, { from: '2027-01-11' }]]) {
+    const e = desk([g('Adeel Sample', { hcn: '' })]);
+    e.checkIn('inv1');
+    e.stay('inv1').fields.travellers = 'Bilal Example';
+    for (const o of saves) e.save([g('Bilal Example', { hcn: '', ...o })]);
+    assert.deepEqual(kept(e), [['inv1'], undefined, 'checkedIn'], JSON.stringify(saves));
+  }
+});

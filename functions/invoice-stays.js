@@ -450,11 +450,13 @@ function workedOn(b, c, link, billed) {
 /**
  * How alike two lists of guests are: the same people, somebody in common,
  * or strangers; 0 when one of them names nobody. "Adeel" and "Adeel Khan"
- * are one guest. A shared family name is not: it is no evidence here.
+ * are one guest, and so is "KHAN/ADEEL MR". A shared family name is not: it
+ * is no evidence here.
  */
 const guestsAlike = (a, b) => {
   if (!a || !b) return 0;
-  const list = (v) => v.toLowerCase().split("\n").map((n) => n.split(/\s+/));
+  const list = (v) => v.toLowerCase().split("\n")
+    .map((n) => n.split(/[\s/]+/).filter(Boolean));
   const within = (p, q) => p.every((w) => q.includes(w));
   const one = (p, q) => within(p, q) || within(q, p);
   const [x, y] = [list(a), list(b)];
@@ -560,7 +562,16 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const kin = (x, id) => (links[id].from || "line") === x.from;
   const hotel = (x, id) => sameHotel(x.s.hotelName, seen(id).hotelName);
   const arrival = (x, id) => x.s.checkIn === (seen(id).checkIn || "");
-  const strangers = (x, id) => guestsAlike(x.s.travellers, seen(id).travellers) < 0;
+  /**
+   * The line of another guest than the one somebody works for: his mark, his
+   * voucher and his bill never go to it. It is the same guest when the
+   * booking names him too (the desk changed the guest there), and the same
+   * stay when the confirmation number is.
+   */
+  const another = (x, id) => !!work(id) &&
+    guestsAlike(x.s.travellers, seen(id).travellers) < 0 &&
+    guestsAlike(x.s.travellers, read(comp(id), "travellers")) < 0 &&
+    !(x.s.hcn && [seen(id).hcn, read(comp(id), "hcn")].includes(x.s.hcn));
   const wordsNow = new Map(sources.map((x) => [x, stable(said(x.s))]));
   const wordsThen = new Map(mine.map((id) => [id, stable(seen(id))]));
   known((x, id) => x.row && links[id].row === x.row);
@@ -568,17 +579,17 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   known((x, id) => kin(x, id) && hotel(x, id) && FIELDS.every((k) =>
     !x.s[k] || x.s[k] === (seen(id)[k] || "") ||
     (PEOPLE.includes(k) && sameNumber(x.s, (g) => seen(id)[g]))));
-  known((x, id) => hotel(x, id) && arrival(x, id) &&
+  known((x, id) => hotel(x, id) && arrival(x, id) && !another(x, id) &&
     x.s.roomType === (seen(id).roomType || ""));
-  known((x, id) => hotel(x, id) && arrival(x, id));
-  known((x, id) => hotel(x, id) && !(work(id) && strangers(x, id)));
+  known((x, id) => hotel(x, id) && arrival(x, id) && !another(x, id));
+  known((x, id) => hotel(x, id) && !another(x, id));
   known((x, id) => kin(x, id) && links[id].at === x.at && links[id].sell === x.sell,
     (x) => x.s.bare);
   // What is left over is taken for an edited line. Not for a stay in work
   // that has another day or other guests: that one stays with its mark, and
   // the line is a new stay.
   known((x, id) => !work(id) ||
-    (x.s.checkIn === read(comp(id), "checkIn") && !strangers(x, id)));
+    (x.s.checkIn === read(comp(id), "checkIn") && !another(x, id)));
   known(() => true, (x) => x.s.bare && !x.s.weak);
 
   // Then hotel services of the booking that no live invoice holds.
@@ -589,7 +600,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const kindFits = (c) => c.kind === "hotel" || (own && /^inv\d+$/.test(c.id));
   const open = () => comps.filter((c) => !held(c.id) && !given.has(c.id) &&
     kindFits(c) && (c.status !== "cancelled" || bySync(c.id))).map((c) => c.id);
-  const first = (fits, which) => meet(open, (x, id) => fits(x, comp(id)), which);
+  const first = (fits, which) =>
+    meet(open, (x, id) => !another(x, id) && fits(x, comp(id)), which);
   const day = (c) => read(c, "checkIn");
   const here = (x, c) => c.kind === "hotel" &&
     sameHotel(x.s.hotelName, read(c, "hotelName") || c.supplierName);
@@ -616,7 +628,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const again = (l) => l.invoice === number && ["cancelled", "deleted"].includes(l.gone);
   meet(() => comps.filter((c) => c.status === "cancelled" && !given.has(c.id) &&
     kindFits(c) && (!isMap(links[c.id]) || again(links[c.id]))).map((c) => c.id),
-  (x, id) => titled(x, comp(id)) || numbered(x, comp(id)) || sameDay(x, comp(id)));
+  (x, id) => !another(x, id) &&
+    (titled(x, comp(id)) || numbered(x, comp(id)) || sameDay(x, comp(id))));
 
   const placeOf = (x) => ({ invoice: number, ...(doc ? { doc } : {}), from: x.from,
     at: x.at, sell: x.sell, ...(x.row ? { row: x.row } : {}) });
