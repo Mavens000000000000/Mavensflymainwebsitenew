@@ -14,7 +14,9 @@ import 'package:mavensfly/core/utils/export/xlsx_read.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
+import 'package:mavensfly/features/admin/admin_reconcile.dart';
 import 'package:mavensfly/features/admin/widgets/payment_tags.dart';
+import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
 import 'console_windows.dart';
 import 'support/gill_ledger.dart';
@@ -376,6 +378,224 @@ void main() {
       final line = rows.singleWhere((r) => r.join().contains('MF-VPV'));
       expect(line[1].split('  ·  '), said);
       expect(_amount(line[2]), -75000);
+    });
+  });
+
+  // ── the reconciliation ──────────────────────────────────────────────────
+
+  Finder box(int i) => key('reconcile-$i');
+  bool? ticked(WidgetTester t, int i) => t
+      .widget<Checkbox>(
+        find.descendant(of: box(i), matching: find.byType(Checkbox)),
+      )
+      .value;
+  Set<bool> inBooks() => {for (final r in noorReceipts()) r.reconciled};
+  List<String> logs() => [
+    for (final e in store.col('activity'))
+      if ('${e.value['summary']}'.startsWith('Reconcile'))
+        '${e.value['summary']}',
+  ];
+
+  Future<void> reconcile(
+    WidgetTester t,
+    Size size,
+    Future<void> Function() body,
+  ) => onScreen(t, const BankReconcileScreen(), size, () async {
+    await press(t, find.byType(SearchPickerField));
+    await press(t, find.text('Bank Account').last);
+    store.writes.clear();
+    await body();
+  });
+
+  for (final (where, size) in [('laptop', laptop), ('phone', phone)]) {
+    testWidgets('$where: the bank\'s one deposit is one tick; it ticks all '
+        'three entries together, and the account is reconciled', (t) async {
+      await reconcile(t, size, () async {
+        expect(find.byType(CheckboxListTile), findsOneWidget);
+        final said = wordsOf(t, box(0));
+        expect(said, contains(kNoorPaid));
+        expect(said, contains('+PKR 200,000'));
+        expect(said, contains('Payment received — Al Noor Travels'));
+        expect(_tagsIn(t, box(0)), _tags);
+        expect(ticked(t, 0), isFalse);
+        expect(wordsOf(t), contains('BOOK BALANCE | PKR 200,000'));
+        expect(wordsOf(t), contains('CLEARED BALANCE | PKR 0'));
+
+        await t.enterText(find.byType(TextField).last, '200,000');
+        await settle(t);
+        expect(wordsOf(t), contains('DIFFERENCE | PKR 200,000'));
+        expect(find.text('RECONCILED'), findsNothing);
+
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(inBooks(), {true});
+        expect(ticked(t, 0), isTrue);
+        expect(wordsOf(t), contains('CLEARED BALANCE | PKR 200,000'));
+        expect(wordsOf(t), contains('DIFFERENCE | PKR 0'));
+        expect(find.text('RECONCILED'), findsOneWidget);
+        expect(logs(), ['Reconcile $kNoorPaid (3 entries)']);
+
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(inBooks(), {false});
+        expect(ticked(t, 0), isFalse);
+      });
+    });
+  }
+
+  testWidgets('a payment of which one part was ticked before: half ticked, its '
+      'figures as they were, and a press ticks the rest', (t) async {
+    final before = noorReceipts().firstWhere((r) => r.amountPkr == 15250);
+    store.docs['finTxns/${before.id}']!['reconciled'] = true;
+    await reconcile(t, laptop, () async {
+      expect(ticked(t, 0), isNull);
+      expect(wordsOf(t), contains('CLEARED BALANCE | PKR 15,250'));
+      expect(
+        wordsOf(t, box(0)),
+        contains(
+          'Ticked so far: PKR 15,250 of PKR 200,000. Press to tick the rest.',
+        ),
+      );
+      await press(
+        t,
+        find.descendant(of: box(0), matching: find.byType(Checkbox)),
+      );
+      expect(inBooks(), {true});
+      expect(ticked(t, 0), isTrue);
+      expect(store.writes, isNot(contains('finTxns/${before.id}')));
+      expect(logs(), ['Reconcile $kNoorPaid (2 entries)']);
+      expect(find.textContaining('Ticked so far'), findsNothing);
+    });
+  });
+
+  testWidgets('all of it or none: when one part cannot be written, no part is '
+      'ticked, and it is said', (t) async {
+    final last = noorReceipts().last;
+    await reconcile(t, laptop, () async {
+      store.writeFails = (path) => path == 'finTxns/${last.id}';
+      await press(
+        t,
+        find.descendant(of: box(0), matching: find.byType(Checkbox)),
+      );
+      expect(inBooks(), {false});
+      expect(ticked(t, 0), isFalse);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(logs(), isEmpty);
+    });
+  });
+
+  testWidgets('the tick stands when only its note in the activity log fails', (
+    t,
+  ) async {
+    await reconcile(t, laptop, () async {
+      store.writeFails = (path) => path.startsWith('activity/');
+      await press(
+        t,
+        find.descendant(of: box(0), matching: find.byType(Checkbox)),
+      );
+      expect(inBooks(), {true});
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  });
+
+  testWidgets('a payment over forty invoices: in one write; where the database '
+      'refuses so many at once, in steps; and when the connection goes in '
+      'between it stands half ticked and the next press ticks the rest', (
+    t,
+  ) async {
+    const lena = Party(id: 'CU7', name: 'Lena Farooq', type: 'customer');
+    store.docs['parties/CU7'] = {...lena.toMap()};
+    const number = 'MF-CRV-261223-090909';
+    _paid(
+      lena,
+      [for (var i = 0; i < 40; i++) 1000],
+      voucher: VoucherType.receipt,
+      number: number,
+      words: (n) =>
+          'Payment received against MF-INV-261220-${_four(n)} — Lena '
+          'Farooq via Cash · Receipt $number',
+    );
+    int done() => [
+      for (final e in txns())
+        if (e.id.startsWith(number) && e.reconciled) e,
+    ].length;
+    final steps = <int>[];
+    await reconcile(t, laptop, () async {
+      final at = [0, 1].firstWhere((i) => wordsOf(t, box(i)).contains(number));
+      Future<void> tick() => press(
+        t,
+        find.descendant(of: box(at), matching: find.byType(Checkbox)),
+      );
+      var inOne = 0;
+      store.answerLost = (paths, _) {
+        inOne = 0;
+        steps.add(paths.where((p) => p.startsWith('finTxns/')).length);
+        return false;
+      };
+      await tick();
+      expect(done(), 40);
+      expect(steps.first, 40, reason: 'all of it or none');
+      await tick();
+      expect(done(), 0);
+
+      // The database looks up no more than so many invoices in one write.
+      store.denied = (path) {
+        if (!path.startsWith('finTxns/') || ++inOne <= 15) return false;
+        inOne = 0;
+        return true;
+      };
+      await tick();
+      expect(done(), 40);
+      expect(ticked(t, at), isTrue);
+      expect(find.byType(SnackBar), findsNothing);
+      await tick();
+      expect(done(), 0);
+
+      store.writeFails = (path) => path == 'finTxns/$number-31';
+      await tick();
+      expect(done(), 28);
+      expect(ticked(t, at), isNull);
+      expect(find.byType(SnackBar), findsOneWidget);
+      store.writeFails = null;
+      await tick();
+      expect(done(), 40);
+      expect(ticked(t, at), isTrue);
+    });
+  });
+
+  testWidgets('a plain entry is ticked as it always was, and a transfer out of '
+      'the account goes out', (t) async {
+    put(
+      'plain',
+      FinTxn(
+        voucher: VoucherType.transfer,
+        date: _today.subtract(const Duration(days: 1)),
+        debitAccountId: 'cash',
+        creditAccountId: 'bank',
+        amountPkr: 5000,
+        refNo: 'MF-VCH-9',
+        description: 'Cash for the counter',
+      ),
+    );
+    await reconcile(t, laptop, () async {
+      final said = wordsOf(t, box(1));
+      expect(said, contains('MF-VCH-9'));
+      expect(said, contains('Cash for the counter'));
+      expect(said, contains('−PKR 5,000'));
+      expect(_tagsIn(t, box(1)), isEmpty);
+      expect(wordsOf(t), contains('BOOK BALANCE | PKR 195,000'));
+      await press(
+        t,
+        find.descendant(of: box(1), matching: find.byType(Checkbox)),
+      );
+      expect(voucher('plain')['reconciled'], isTrue);
+      expect(inBooks(), {false});
+      expect(wordsOf(t), contains('CLEARED BALANCE | PKR -5,000'));
+      expect(logs(), ['Reconcile MF-VCH-9']);
     });
   });
 }
