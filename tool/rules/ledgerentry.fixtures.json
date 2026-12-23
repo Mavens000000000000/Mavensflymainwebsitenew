@@ -116,6 +116,46 @@
       "expect": {"kind": "combinedReceipt", "lines": ["crv-s1", "crv-s2", "crv-s3"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-4", "number": "MF-INV-261222-0004"}}
     },
     {
+      "name": "a payment of 100,000, of which 60,000 is on an invoice and 40,000 stays on the account: one entry of two lines, pressed on the part on account",
+      "rows": [
+        {"id": "mix-inv", "voucher": "receipt", "refNo": "MF-RCP-261223-0007-P60000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:01Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 60000, "partyId": "agent-1", "invoiceId": "inv-7", "createdBy": "desk-one@example.test", "description": "AUTO · Payment on MF-INV-261223-0007 · Receipt MF-CRV-261223-101500"},
+        {"id": "mix-acc", "voucher": "receipt", "refNo": "MF-CRV-261223-101500", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:02Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 40000, "partyId": "agent-1", "onAccount": true, "createdBy": "desk-one@example.test", "description": "AUTO · Payment on account — Sample Agency · Receipt MF-CRV-261223-101500"}
+      ],
+      "docs": [
+        {"id": "MF-CRV-261223-101500", "number": "MF-CRV-261223-101500", "kind": "receipt", "status": "paid", "receiptGroup": "MF-CRV-261223-101500", "onAccount": true, "paidPkr": 40000, "customerName": "Sample Agency", "phone": "", "dept": "accounts", "items": []}
+      ],
+      "pressed": "mix-acc",
+      "expect": {"kind": "combinedReceipt", "lines": ["mix-inv", "mix-acc"], "sharedNumber": false, "takenOff": [], "claim": null}
+    },
+    {
+      "name": "the same payment pressed on the invoice's share before any paper has loaded: the words of the entries hold it together",
+      "rows": [
+        {"id": "mix-acc", "voucher": "receipt", "refNo": "MF-CRV-261223-101500", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:02Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 40000, "partyId": "agent-1", "onAccount": true, "createdBy": "desk-one@example.test", "description": "AUTO · Payment on account — Sample Agency · Receipt MF-CRV-261223-101500"},
+        {"id": "mix-inv", "voucher": "receipt", "refNo": "MF-RCP-261223-0007-P60000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:01Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 60000, "partyId": "agent-1", "invoiceId": "inv-7", "createdBy": "desk-one@example.test", "description": "AUTO · Payment on MF-INV-261223-0007 · Receipt MF-CRV-261223-101500"}
+      ],
+      "pressed": "mix-inv",
+      "expect": {"kind": "combinedReceipt", "lines": ["mix-inv", "mix-acc"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-7", "number": "MF-INV-261223-0007"}}
+    },
+    {
+      "name": "two desks that drew one payment number in the same second are two payments: voiding one leaves the other's money",
+      "rows": [
+        {"id": "mix-inv", "voucher": "receipt", "refNo": "MF-RCP-261223-0007-P60000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:01Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 60000, "partyId": "agent-1", "invoiceId": "inv-7", "createdBy": "desk-one@example.test", "description": "AUTO · Payment on MF-INV-261223-0007 · Receipt MF-CRV-261223-101500"},
+        {"id": "two-a", "voucher": "receipt", "refNo": "MF-RCP-261223-0008-P5000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:01Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 5000, "partyId": "agent-1", "invoiceId": "inv-8", "createdBy": "desk-two@example.test", "description": "AUTO · Payment on MF-INV-261223-0008 · Receipt MF-CRV-261223-101500"},
+        {"id": "mix-acc", "voucher": "receipt", "refNo": "MF-CRV-261223-101500", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:02Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 40000, "partyId": "agent-1", "onAccount": true, "createdBy": "desk-one@example.test", "description": "AUTO · Payment on account — Sample Agency · Receipt MF-CRV-261223-101500"},
+        {"id": "two-b", "voucher": "receipt", "refNo": "MF-RCP-261223-0009-P7000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T10:15:02Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 7000, "partyId": "agent-1", "invoiceId": "inv-9", "createdBy": "desk-two@example.test", "description": "AUTO · Payment on MF-INV-261223-0009 · Receipt MF-CRV-261223-101500"}
+      ],
+      "pressed": "two-b",
+      "expect": {"kind": "combinedReceipt", "lines": ["two-a", "two-b"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-9", "number": "MF-INV-261223-0009"}}
+    },
+    {
+      "name": "a payment of one share is one receipt",
+      "rows": [
+        {"id": "alone", "voucher": "receipt", "refNo": "MF-RCP-261223-0010-P9000", "date": "2026-12-23T10:15:00Z", "createdAt": "2026-12-23T11:00:00Z", "debitAccountId": "bank", "creditAccountId": "ar", "amountPkr": 9000, "partyId": "agent-1", "invoiceId": "inv-10", "createdBy": "desk-one@example.test", "description": "AUTO · Payment on MF-INV-261223-0010 · Receipt MF-CRV-261223-110000"}
+      ],
+      "pressed": "alone",
+      "expect": {"kind": "single", "lines": ["alone"], "sharedNumber": false, "takenOff": [], "claim": {"invoiceId": "inv-10", "number": "MF-INV-261223-0010"}}
+    },
+    {
       "name": "a sale whose tax the system reduced to zero is a whole entry: the tax line is taken off, not half-voided",
       "rows": [
         {"id": "sale-6", "voucher": "sale", "refNo": "MF-INV-261210-0006", "date": "2026-12-10T06:00:00Z", "createdAt": "2026-12-10T06:00:00Z", "debitAccountId": "ar", "creditAccountId": "sales", "amountPkr": 60000, "partyId": "customer-6", "invoiceId": "inv-6", "description": "AUTO · Sale invoice MF-INV-261210-0006"},

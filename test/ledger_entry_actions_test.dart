@@ -1960,7 +1960,11 @@ void main() {
       email: me,
       name: 'Accounts',
       department: Department.accounts,
-      perms: {'invoices.view': true, 'invoices.edit': true},
+      perms: {
+        'invoices.view': true,
+        'invoices.create': true,
+        'invoices.edit': true,
+      },
     );
     final repo = AdminRepo(member);
 

@@ -17,7 +17,10 @@
  *      passes, and so does amountPkr (the rules do not stop it: P18);
  *  (i) a login with `void` but without `invoices.edit`: the void of a
  *      receipt with its document and the invoice's Paid is refused as a
- *      whole (firestore.rules :821, :1061).
+ *      whole (firestore.rules :821, :1061);
+ *  (j) one payment over three invoices and on account is voided, and comes
+ *      back, in one write; where the rules refuse one part of it, no part
+ *      is void.
  *
  *   java -jar <cloud-firestore-emulator.jar> --host=127.0.0.1 --port=8321 &
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8321 node tool/rules/entryvoid.test.mjs
@@ -402,6 +405,120 @@ await check('(i) a login with `void` but without invoices.edit: refused as a '
   same((await now('invoices/inv1')).paidPkr, 40000, 'Paid');
   same(await activities(), 0, 'activity lines');
 });
+
+console.log('\nentryvoid (j) — one payment over several invoices and on account');
+const CRV = 'MF-CRV-261215-050000';
+/** A payment with a share of Rs 1,000 on each of [n] invoices, and Rs 500 that
+ * stay on the account: a line and a receipt document for each part. */
+const payment = (n) => {
+  const docs = {
+    'finTxns/onacc': line({
+      voucher: 'receipt', refNo: CRV, debitAccountId: 'bank',
+      creditAccountId: 'ar', amountPkr: 500, partyId: 'a1', onAccount: true,
+      description: `Payment on account · Receipt ${CRV}`,
+    }),
+    [`invoices/${CRV}`]: {
+      number: CRV, kind: 'receipt', dept: 'accounts', receiptGroup: CRV,
+      onAccount: true, paidPkr: 500, status: 'paid', createdBy: FM,
+    },
+  };
+  for (let i = 1; i <= n; i++) {
+    const rcp = `MF-RCP-261214-${i}-P1000`;
+    docs[`finTxns/share_${i}`] = line({
+      voucher: 'receipt', refNo: rcp, debitAccountId: 'bank',
+      creditAccountId: 'ar', amountPkr: 1000, partyId: 'a1',
+      invoiceId: `bill_${i}`, dept: 'umrah',
+      description: `Payment MF-INV-261214-${i} · Receipt ${CRV}`,
+    });
+    docs[`invoices/${rcp}`] = {
+      number: rcp, kind: 'receipt', dept: 'umrah', receiptGroup: CRV,
+      relatedNumber: `MF-INV-261214-${i}`, paidPkr: 1000, status: 'paid',
+      createdBy: FM,
+    };
+    docs[`invoices/bill_${i}`] = {
+      number: `MF-INV-261214-${i}`, kind: 'invoice', partyType: 'b2b',
+      customerName: 'Sample Agency', phone: '', dept: 'umrah',
+      status: 'paid', paidPkr: 1000,
+      items: [{ title: 'Umrah package', unitPkr: 1000 }],
+      createdBy: 'umrah.desk@example.test',
+    };
+  }
+  return docs;
+};
+/** setVoided() of the whole payment, there ([voided]) and back: every line,
+ * every receipt document and every invoice's Paid in one transaction. */
+const setPayment = (d, email, n, voided) => runTransaction(d, async (tx) => {
+  const shares = Array.from({ length: n }, (_, i) => i + 1);
+  const papers = [CRV, ...shares.map((i) => `MF-RCP-261214-${i}-P1000`)];
+  for (const id of ['onacc', ...shares.map((i) => `share_${i}`)]) {
+    await tx.get(doc(d, `finTxns/${id}`));
+  }
+  await tx.get(doc(d, 'settings/books'));
+  for (const i of shares) await tx.get(doc(d, `invoices/bill_${i}`));
+  for (const p of papers) await tx.get(doc(d, `invoices/${p}`));
+  const who = voided
+    ? { voided: true, voidedBy: email, voidedAt: stamp() }
+    : { voided: false, voidedBy: null, voidedAt: null };
+  tx.update(doc(d, 'finTxns/onacc'), who);
+  for (const i of shares) {
+    tx.update(doc(d, `finTxns/share_${i}`),
+      { ...who, paidLoweredPkr: voided ? 1000 : null });
+    tx.update(doc(d, `invoices/bill_${i}`), voided
+      ? { paidPkr: 0, status: 'unpaid' } : { paidPkr: 1000, status: 'paid' });
+  }
+  for (const p of papers) {
+    tx.update(doc(d, `invoices/${p}`), { status: voided ? 'cancelled' : 'paid' });
+  }
+  log(d, tx, email, `Voucher ${CRV} ${voided ? '' : 'un-'}voided`);
+});
+/** What the books hold of it: lines void, papers cancelled, Paid in all. */
+const held = async (n) => {
+  let lines = 0; let papers = 0; let paid = 0;
+  for (const [path] of Object.entries(payment(n))) {
+    const it = await now(path);
+    if (path.startsWith('finTxns/')) lines += it.voided ? 1 : 0;
+    else if (it.kind === 'receipt') papers += it.status === 'cancelled' ? 1 : 0;
+    else paid += it.paidPkr;
+  }
+  return [lines, papers, paid];
+};
+await check('(j) three invoices and the account: four lines, four receipts and '
+  + 'three Paid in one write, one activity line; and all of it back', async () => {
+  await seed(payment(3));
+  await assertSucceeds(setPayment(db(VOIDER), VOIDER, 3, true));
+  same(await held(3), [4, 4, 0], 'voided: lines, receipts, Paid');
+  same(await activities(), 1, 'activity lines');
+  await assertSucceeds(setPayment(db(VOIDER), VOIDER, 3, false));
+  same(await held(3), [0, 0, 3000], 'back: lines, receipts, Paid');
+});
+await check('(j) a login without invoices.edit: refused as a whole, no part of '
+  + 'the payment is void', async () => {
+  await seed(payment(3));
+  await assertFails(setPayment(db(NOEDIT), NOEDIT, 3, true));
+  same(await held(3), [0, 0, 3000], 'lines, receipts, Paid');
+  same(await activities(), 0, 'activity lines');
+});
+await check('(j) one share the rules refuse (its line and its invoice name two '
+  + 'departments): no part of the payment is void', async () => {
+  const docs = payment(3);
+  docs['finTxns/share_2'].dept = 'visas';
+  await seed(docs);
+  await assertFails(setPayment(db(FM), FM, 3, true));
+  same(await held(3), [0, 0, 3000], 'lines, receipts, Paid');
+});
+// Information, not a check: the rules look up the invoice of every share, and
+// the database allows twenty look-ups in one transaction. Does this emulator
+// count them?
+for (const n of [7, 9, 10, 17, 18, 20, 25, 60]) {
+  await seed(payment(n));
+  let how = 'passes here';
+  try {
+    await setPayment(db(VOIDER), VOIDER, n, true);
+  } catch (e) {
+    how = `is refused here: ${String(e).split('\n')[0].slice(0, 160)}`;
+  }
+  console.log(`  info  a payment over ${n} invoices and on account ${how}`);
+}
 
 await env.cleanup();
 console.log(`\nentryvoid: ${pass} passed, ${fail} failed`);

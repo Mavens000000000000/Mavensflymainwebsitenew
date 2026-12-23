@@ -850,17 +850,29 @@ void main() {
     });
   });
 
-  testWidgets('one part in Vouchers: its window says that it is a part, and '
-      'Void takes the whole payment, never the part alone', (t) async {
+  testWidgets('Vouchers: the payment is one line of all its money, its part on '
+      'account says that it is a part, and Void takes the whole payment, never '
+      'that part alone', (t) async {
     await onScreen(t, laptop, const VouchersScreen(), () async {
       await t.enterText(
         find.widgetWithText(TextField, 'Search ref / party / amount…'),
         _mixed,
       );
       await settle(t);
-      await press(t, find.byTooltip('View voucher details').last);
-      expect(wordsOf(t, key('voucher-detail-part-of')), contains(' (receipt '));
-      await press(t, key('voucher-detail-void'));
+      final list = wordsOf(t, key('voucher-table'));
+      expect(list, contains('$_mixed | CUSTOMER RECEIPT | Gill Travel'));
+      expect(list, contains('400,000'));
+      expect(list, contains('$kInv · 50,000 | $_two · 300,000'));
+      expect(list, contains('On account · 50,000'));
+      expect(list, contains('1 voucher |'));
+      await press(t, find.byTooltip('View voucher details'));
+      expect(
+        wordsOf(t, key('payment-entry-dialog')),
+        startsWith('Payment | $_mixed | Gill Travel'),
+      );
+      await press(t, key('payment-part-entry-2'));
+      expect(wordsOf(t, key('statement-entry-part-of')), '$_part.');
+      await press(t, key('statement-entry-void'));
       expect(key('confirm-note'), findsNothing);
       final asked = wordsOf(t, find.byType(AlertDialog).last);
       expect(
@@ -881,6 +893,9 @@ void main() {
       expect(live(_mixed), isEmpty);
       expect(bank(), 80000);
       expect((inv(_first).paidPkr, inv(_second).paidPkr), (0, 0));
+      // The payment's window is still there, and says so.
+      expect(key('payment-entry-void-box'), findsOneWidget);
+      expect(wordsOf(t, key('voucher-table')), contains('VOID'));
     });
   });
 
@@ -892,6 +907,7 @@ void main() {
       Consumer(
         builder: (context, ref, _) {
           final all = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+          ref.watch(partiesProvider);
           final entry = all.where((x) => x.refNo == _alone).firstOrNull;
           return Center(
             child: FilledButton(

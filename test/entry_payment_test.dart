@@ -130,6 +130,7 @@ Widget _page(void Function(BuildContext context, WidgetRef ref) what) =>
         ref.watch(invoicesProvider);
         ref.watch(partiesProvider);
         ref.watch(finAccountsProvider);
+        ref.watch(staffSelfProvider);
         return Center(
           child: TextButton(
             onPressed: () => what(context, ref),
@@ -170,10 +171,8 @@ Future<void> _on(
 Finder get _front => find.byType(AlertDialog).last;
 
 /// Presses the button that says [words] in the window in front.
-Future<void> _answer(WidgetTester t, String words) => press(
-  t,
-  find.descendant(of: _front, matching: find.text(words)).last,
-);
+Future<void> _answer(WidgetTester t, String words) =>
+    press(t, find.descendant(of: _front, matching: find.text(words)).last);
 
 void main() {
   setUpAll(() async {
@@ -239,49 +238,61 @@ void main() {
   });
 
   // Every door that voids a payment, whichever part of it stands there.
-  final doors = <String, ({Widget page, Future<void> Function(WidgetTester) void_})>{
-    'the payment\'s own window': (
-      page: _page((c, ref) => showPaymentEntry(c, ref, _payment())),
-      void_: (t) async {
-        await press(t, find.text('Open it'));
-        await press(t, key('payment-entry-void'));
-      },
-    ),
-    for (final e in [..._shares.entries, const MapEntry('the account', _advance)])
-      'the voucher window of the part on ${e.key}': (
-        page: _page((c, _) => showVoucherDetail(c, _part(e.value))),
-        void_: (t) async {
-          await press(t, find.text('Open it'));
-          await press(t, key('voucher-detail-void'));
-        },
-      ),
-    for (final e in [..._shares.entries, const MapEntry('the account', _advance)])
-      'the statement window of the part on ${e.key}': (
-        page: _page((c, ref) => showLedgerEntry(c, ref, _part(e.value))),
-        void_: (t) async {
-          await press(t, find.text('Open it'));
-          await press(t, key('statement-entry-void'));
-        },
-      ),
-    'Recent 10 entries': (
-      page: const SingleChildScrollView(child: RecentEntriesCard()),
-      void_: (t) async {
-        final i = recentEntries(txns()).indexWhere((e) => e.ref == kNoorPaid);
-        await press(t, key('posting-recent-void-$i'));
-      },
-    ),
-    'the Vouchers list': (
-      page: const VouchersScreen(),
-      void_: (t) async {
-        await t.enterText(
-          find.widgetWithText(TextField, 'Search ref / party / amount…'),
-          kNoorPaid,
-        );
-        await settle(t);
-        await press(t, find.byTooltip('Void voucher (kept for audit)').first);
-      },
-    ),
-  };
+  final doors =
+      <String, ({Widget page, Future<void> Function(WidgetTester) void_})>{
+        'the payment\'s own window': (
+          page: _page((c, ref) => showPaymentEntry(c, ref, _payment())),
+          void_: (t) async {
+            await press(t, find.text('Open it'));
+            await press(t, key('payment-entry-void'));
+          },
+        ),
+        for (final e in [
+          ..._shares.entries,
+          const MapEntry('the account', _advance),
+        ])
+          'the voucher window of the part on ${e.key}': (
+            page: _page((c, _) => showVoucherDetail(c, _part(e.value))),
+            void_: (t) async {
+              await press(t, find.text('Open it'));
+              await press(t, key('voucher-detail-void'));
+            },
+          ),
+        for (final e in [
+          ..._shares.entries,
+          const MapEntry('the account', _advance),
+        ])
+          'the statement window of the part on ${e.key}': (
+            page: _page((c, ref) => showLedgerEntry(c, ref, _part(e.value))),
+            void_: (t) async {
+              await press(t, find.text('Open it'));
+              await press(t, key('statement-entry-void'));
+            },
+          ),
+        'Recent 10 entries': (
+          page: const SingleChildScrollView(child: RecentEntriesCard()),
+          void_: (t) async {
+            final i = recentEntries(
+              txns(),
+            ).indexWhere((e) => e.ref == kNoorPaid);
+            await press(t, key('posting-recent-void-$i'));
+          },
+        ),
+        'the Vouchers list': (
+          page: const VouchersScreen(),
+          void_: (t) async {
+            await t.enterText(
+              find.widgetWithText(TextField, 'Search ref / party / amount…'),
+              kNoorPaid,
+            );
+            await settle(t);
+            await press(
+              t,
+              find.byTooltip('Void the whole payment (kept for audit)'),
+            );
+          },
+        ),
+      };
 
   for (final MapEntry(key: name, value: door) in doors.entries) {
     testWidgets('void from $name: all four parts, every invoice\'s Paid, the '
@@ -501,14 +512,69 @@ void main() {
     });
   }
 
+  for (final (where, size) in [
+    ('laptop', laptop),
+    ('tablet', const Size(820, 1180)),
+    ('phone', phone),
+  ]) {
+    testWidgets('$where: the Vouchers list has the payment once, with all of '
+        'its money and its invoices, and one of each button', (t) async {
+      await _on(t, const VouchersScreen(), () async {
+        Future<void> search(String words) async {
+          await t.enterText(
+            find.widgetWithText(TextField, 'Search ref / party / amount…'),
+            words,
+          );
+          await settle(t);
+        }
+
+        // Found by its number, by an invoice of it, by the whole amount.
+        for (final words in [kNoorPaid, '0002-P73868', '240,000']) {
+          await search(words);
+          // (The search box holds words too.)
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is Text && (w.data ?? '').contains(kNoorPaid),
+            ),
+            findsOneWidget,
+            reason: words,
+          );
+          expect(find.textContaining('240,000'), findsWidgets, reason: words);
+          for (final e in _shares.entries) {
+            expect(
+              find.text('${e.key} · ${_money(e.value)}'),
+              findsOneWidget,
+              reason: words,
+            );
+          }
+          expect(find.text('On account · 40,000'), findsOneWidget);
+          expect(
+            find.byTooltip('Void the whole payment (kept for audit)'),
+            findsOneWidget,
+          );
+          expect(find.byTooltip('Void voucher (kept for audit)'), findsNothing);
+          expect(wordsOf(t, key('voucher-totals')), startsWith('1 voucher |'));
+        }
+        await press(t, find.byTooltip('View voucher details'));
+        expect(key('payment-entry-dialog'), findsOneWidget);
+        await press(t, find.text('Close').last);
+        // All the vouchers: four invoices and the payment, the sums as before.
+        await search('');
+        final totals = wordsOf(t, key('voucher-totals'));
+        expect(totals, startsWith('5 vouchers |'));
+        expect(totals, contains('RECEIVED | Rs 240,000'));
+        expect(t.takeException(), isNull);
+      }, size: size);
+    });
+  }
+
   testWidgets('voided it is one line of the General Ledger too, and is brought '
       'back from there', (t) async {
     await _on(
       t,
       const GeneralLedgerScreen(),
       () async {
-        await press(t, key('gl-status'));
-        await press(t, find.text('Voided').last);
+        await press(t, key('gl-status-Voided'));
         expect(find.text(kNoorPaid), findsWidgets);
         await press(t, find.text(kNoorPaid).first);
         await press(t, key('payment-entry-unvoid'));
@@ -544,10 +610,7 @@ void main() {
       _page((c, ref) => showPaymentEntry(c, ref, _payment())),
       () async {
         await press(t, find.text('Open it'));
-        expect(
-          t.widget<Text>(key('payment-entry-amount')).data,
-          'Rs 166,132',
-        );
+        expect(t.widget<Text>(key('payment-entry-amount')).data, 'Rs 166,132');
         expect(
           wordsOf(t, key('payment-part-3')),
           allOf(startsWith(kNoorB), contains('Voided. Not in this payment.')),
@@ -570,6 +633,163 @@ void main() {
       },
       before: () => repo.saveDoc('finTxns', _part(73868).id, {'voided': true}),
     );
+  });
+
+  // The rules look up the invoice of every line that is written, and the
+  // database answers twenty look-ups in one write.
+  group('over twenty-five invoices', () {
+    const number = 'MF-CRV-261223-090909';
+    final many = {
+      for (var i = 1; i <= 25; i++)
+        'MF-INV-261219-${'$i'.padLeft(4, '0')}': 1000 * i,
+    };
+    Iterable<FinTxn> parts() =>
+        _parts().where((p) => combinedGroupOf(p) == number);
+    FinTxn part(int i) => parts().firstWhere((p) => p.amountPkr == 1000 * i);
+
+    Future<void> pay() async {
+      for (final e in many.entries) {
+        await raiseNoor(e.key, e.value);
+      }
+      await payExample(on: many, onAccount: 500, group: number);
+    }
+
+    final window = _page(
+      (c, ref) => showPaymentEntry(
+        c,
+        ref,
+        ledgerRows(_parts()).firstWhere((r) => r.number == number),
+      ),
+    );
+
+    /// Every document as it stands, but for the activity log and for what is
+    /// null or not ticked.
+    Map<String, Map<String, Object?>> books() => {
+      for (final e in store.docs.entries)
+        if (!e.key.startsWith('activity/'))
+          e.key: {
+            for (final f in e.value.entries)
+              if (f.value != null && f.value != false) f.key: f.value,
+          },
+    };
+
+    /// The database takes seventeen lines in one write, and the line [never]
+    /// in none.
+    void takesSeventeen({String? never}) {
+      var reading = false;
+      var lines = 0;
+      store.onRead = (_) {
+        reading = true;
+        lines = 0;
+      };
+      store.denied = (path) {
+        if (reading) {
+          reading = false;
+          return false;
+        }
+        return path.startsWith('finTxns/') &&
+            (path == 'finTxns/$never' || ++lines > 17);
+      };
+    }
+
+    List<int> stepsOf() {
+      final steps = <int>[];
+      store.answerLost = (paths, _) {
+        steps.add(paths.where((p) => p.startsWith('finTxns/')).length);
+        return false;
+      };
+      return steps;
+    }
+
+    testWidgets('void and un-void go in steps, all of it each time', (t) async {
+      await _on(t, window, () async {
+        final before = books();
+        final steps = stepsOf();
+        takesSeventeen();
+        await press(t, find.text('Open it'));
+        await press(t, key('payment-entry-void'));
+        await _answer(t, 'Void all 26 parts');
+        await settle(t, 40);
+        expect(steps, [8, 7, 7, 4]);
+        expect(parts().where((p) => !p.voided), isEmpty);
+        for (final n in many.keys) {
+          expect((_paid(n), _status(n)), (0, 'unpaid'), reason: n);
+        }
+        expect(bank(), 240000);
+        expect([
+          for (final e in store.col('activity'))
+            if ('${e.value['summary']}'.contains('(step ')) e,
+        ], hasLength(4));
+
+        steps.clear();
+        await press(t, key('payment-entry-unvoid'));
+        await _answer(t, 'Un-void all 26 lines');
+        await settle(t, 40);
+        expect(steps, [8, 7, 7, 4]);
+        expect(books(), before);
+        expect(t.takeException(), isNull);
+      }, before: pay);
+    });
+
+    testWidgets('a step that is refused takes the ones before it back, to the '
+        'letter, on the way out and on the way in', (t) async {
+      await _on(t, window, () async {
+        final before = books();
+        takesSeventeen(never: part(25).id);
+        await press(t, find.text('Open it'));
+        await press(t, key('payment-entry-void'));
+        await _answer(t, 'Void all 26 parts');
+        await settle(t, 60);
+        expect(wordsOf(t, _front), contains('The database refused'));
+        await _answer(t, 'OK');
+        expect(books(), before);
+
+        store.denied = null;
+        await press(t, key('payment-entry-void'));
+        await _answer(t, 'Void all 26 parts');
+        await settle(t, 40);
+        final gone = books();
+        expect(parts().where((p) => !p.voided), isEmpty);
+        takesSeventeen(never: part(25).id);
+        await press(t, key('payment-entry-unvoid'));
+        await _answer(t, 'Un-void all 26 lines');
+        await settle(t, 60);
+        expect(wordsOf(t, _front), contains('The database refused'));
+        await _answer(t, 'OK');
+        expect(books(), gone, reason: 'also who voided it, and when');
+      }, before: pay);
+    });
+
+    testWidgets('the connection goes on the way: it says how much is done, and '
+        'the next press does the rest', (t) async {
+      await _on(t, window, () async {
+        takesSeventeen();
+        store.writeFails = (path) => path == 'finTxns/${part(20).id}';
+        await press(t, find.text('Open it'));
+        await press(t, key('payment-entry-void'));
+        await _answer(t, 'Void all 26 parts');
+        await settle(t, 40);
+        expect(
+          wordsOf(t, _front),
+          contains(
+            'The connection failed on the way: 15 of the 26 lines of $number '
+            'are done, the rest may not be.',
+          ),
+        );
+        await _answer(t, 'OK');
+        expect(parts().where((p) => p.voided), hasLength(15));
+
+        store.writeFails = null;
+        await press(t, key('payment-entry-void'));
+        await _answer(t, 'Void all 11 parts');
+        await settle(t, 40);
+        expect(parts().where((p) => !p.voided), isEmpty);
+        for (final n in many.keys) {
+          expect((_paid(n), _status(n)), (0, 'unpaid'), reason: n);
+        }
+        expect(bank(), 240000);
+      }, before: pay);
+    });
   });
 
   group('the paper', () {
@@ -690,7 +910,5 @@ void main() {
   });
 }
 
-String _money(num v) => v.toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+$)'),
-  (_) => ',',
-);
+String _money(num v) =>
+    v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
