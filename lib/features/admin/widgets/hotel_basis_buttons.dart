@@ -9,11 +9,14 @@ import 'package:flutter/material.dart';
 import '../../../core/design/tokens.dart';
 import '../../../data/invoice_service_lines.dart' show HotelRateMode;
 
-/// The four segments need about 580 px; below that (a phone, or the
-/// form's cost box on a small screen) a segmented control had to scroll
-/// sideways, which hid two of the four bases with no cue and could hide
-/// the chosen one. There the same four words become chips that wrap, so
-/// every basis and the chosen one are always in sight.
+/// The four segments need about 580 px at text size 1; below that (a
+/// phone, or the form's cost box on a small screen) a segmented control
+/// had to scroll sideways, which hid two of the four bases with no cue
+/// and could hide the chosen one. There the same four words become
+/// chips that wrap, so every basis and the chosen one are always in
+/// sight. Larger letters need more: the width is scaled with the text
+/// (at 1.3 the four segments are about 713 px, and a laptop's invoice
+/// form offers about 620, so there the chips are drawn too).
 const kHotelBasisSegmentsWidth = 580.0;
 
 /// The short button word of each basis; the stored facts and labels say
@@ -47,7 +50,9 @@ class HotelBasisButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, box) {
-        if (box.maxWidth < kHotelBasisSegmentsWidth) {
+        final need = MediaQuery.textScalerOf(context)
+            .scale(kHotelBasisSegmentsWidth);
+        if (box.maxWidth < need) {
           return Wrap(
             key: controlKey,
             spacing: AppSpace.sm,
