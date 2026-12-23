@@ -105,7 +105,7 @@ Future<List<_Out?>> _hotel(WidgetTester t) async {
       t,
       find.descendant(
           of: find.byKey(const ValueKey('svc-hotel-mode')),
-          matching: find.text('Per person (sharing)')));
+          matching: find.text('Per person / night')));
   await _type(t, 'rate', '10000');
   return out;
 }
