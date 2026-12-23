@@ -1,0 +1,290 @@
+/**
+ * Who may open what: the options of the CEO's Permissions module, and
+ * the ONE question the server asks about them.
+ *
+ * Pure: a staff record in, yes or no out. The console asks the same
+ * question of the same list (lib/data/models/access_options.dart, held
+ * together by tool/rules/accessparity.test.mjs), so what the CEO sees
+ * ticked, what the person's menu shows and what the server serves are
+ * one answer.
+ *
+ * How a record is read (tool/rules/fixtures/access-holds.json has every
+ * case):
+ *   - the CEO (a listed owner login: the caller of this module knows, no
+ *     address stands here): everything;
+ *   - not loaded, or switched off: nothing;
+ *   - ticked by name: given;
+ *   - the Accounts desk (the department, or `accounts.desk`): the desk's
+ *     own options without a tick;
+ *   - saved by the module (`access.v2`): what is not ticked is not given;
+ *   - saved before it: as it was. A new option reads the old key it grew
+ *     out of; the Admin (Manager) role carries it, vendor statements
+ *     never; an EMPTY list means the usual of the department.
+ *
+ * Never ask a new option through a rule that says yes to the Admin
+ * (Manager) and to never configured logins for a key it does not know:
+ * every new key would be open on the day it is born.
+ */
+"use strict";
+
+/** "Saved by the module: what is not ticked is not given." */
+const MARK = "access.v2";
+
+const DEPARTMENTS = [
+  { id: "sales", label: "Sales Department" },
+  { id: "operations", label: "Operations Department" },
+  { id: "umrah", label: "Umrah Packages" },
+  { id: "visas", label: "Visa Department" },
+  { id: "hotels", label: "Hotels Department" },
+  { id: "transport", label: "Transport Department" },
+  { id: "ticketing", label: "Ticketing Department" },
+  { id: "groupTickets", label: "Group Tickets" },
+  { id: "tours", label: "International Tours" },
+  { id: "digitalMarketing", label: "Website & Digital Content" },
+  { id: "hr", label: "HR Department" },
+  { id: "accounts", label: "Accounts & Finance" },
+];
+
+/** Under which heading the module shows an option. */
+const GROUPS = [
+  { id: "sales", label: "Sales" },
+  { id: "operations", label: "Operations" },
+  { id: "digitalMarketing", label: "Website & Digital Content" },
+  { id: "accounts", label: "Accounts & Finance" },
+  { id: "admin", label: "Administration" },
+  { id: "all", label: "Every department" },
+];
+
+/** The desks that carry bookings out ("operations" is all of them). */
+const OPERATIONS = ["operations", "umrah", "visas", "hotels", "transport",
+  "ticketing", "groupTickets", "tours"];
+/** Sales and the desks that sell: whoever sees invoices by default. */
+const SELLING = ["sales", "umrah", "visas", "hotels", "ticketing",
+  "groupTickets", "tours"];
+const EVERYBODY = ["*"];
+
+/**
+ * One option.
+ *   department  the heading it stands under
+ *   words       what the CEO reads
+ *   keys        what a tick writes on the record
+ *   sensitive   money, costs, profit, or everybody's records
+ *   usual       the departments that have it without a special tick
+ *   fallback    a record saved before the module: any of these old keys
+ *               gives it; ["*"] everybody, [] nobody
+ *   fallbackIn  and only in one of these departments
+ *   desk        the Accounts desk has it without a tick
+ *   manager     carried by the Admin (Manager) role: true, false, or
+ *               "accounts" (only a Manager who works in Accounts)
+ *   ceo         of the CEO's own group: nobody opens it for himself
+ *               through somebody else's password (functions/staff-login.js)
+ */
+const option = (id, department, words, usual, more = {}) => Object.freeze({
+  id, department, words, keys: [id], sensitive: false, usual, fallback: [],
+  isNew: false, desk: false, manager: true, ceo: false, ...more });
+const fresh = (id, department, words, usual, more) =>
+  option(id, department, words, usual, { isNew: true, ...more });
+const cost = (action, words) => option(`costs.${action}`, "accounts", words,
+  ["accounts"], { keys: [`costAccess.${action}`], cost: action,
+    sensitive: true, manager: false, ceo: true });
+
+const OPTIONS = Object.freeze([
+  // ── New with the module (build brief D4) ─────────────────────────
+  fresh("statements.agent", "accounts", "Agent statements", SELLING,
+    { fallback: ["invoices.view"], desk: true }),
+  fresh("statements.customer", "accounts", "Customer statements", SELLING,
+    { fallback: ["invoices.view"], desk: true }),
+  fresh("statements.vendor", "accounts", "Vendor statements", [],
+    { desk: true, sensitive: true, manager: false, ceo: true }),
+  fresh("statements.every", "accounts",
+    "Statements of every account, not only the person's own", [],
+    { desk: true, sensitive: true, ceo: true }),
+  // `accounts.post` without the desk (the old "Finance Officer" list) may
+  // hand in a payment and import names today, so it still may.
+  fresh("receipts.submit", "accounts",
+    "Receive a payment (Accounts checks and posts it)", SELLING,
+    { fallback: ["invoices.create", "invoices.edit", "accounts.post"],
+      desk: true }),
+  // Transport and Group Tickets have no `bookings.update` by default and
+  // so do not import names today: they are not in the usual either.
+  fresh("posting.names", "accounts", "Import names (Posting Center)",
+    ["sales", "operations", "umrah", "visas", "hotels", "ticketing", "tours"],
+    { fallback: ["bookings.update", "accounts.post"], desk: true }),
+  fresh("posting.post", "accounts", "Post service sheets to accounts", [],
+    { desk: true, sensitive: true, ceo: true }),
+  fresh("invoices.totals", "accounts",
+    "Totals of my invoices (Outstanding, Collected)", SELLING,
+    { fallback: EVERYBODY, desk: true }),
+  fresh("boards.hotels", "operations", "Hotel check-ins", OPERATIONS,
+    { fallback: ["bookings.view"], fallbackIn: OPERATIONS }),
+  fresh("boards.transport", "operations", "Transport dispatch", OPERATIONS,
+    { fallback: ["bookings.view"], fallbackIn: OPERATIONS }),
+  fresh("visas.travel", "operations", "Visa Travel Tracking",
+    ["operations", "visas", "accounts"],
+    { fallback: EVERYBODY, fallbackIn: ["visas", "accounts"] }),
+  fresh("reports.view", "all", "Reports", EVERYBODY, { fallback: EVERYBODY }),
+  fresh("documents.view", "all", "Documents", EVERYBODY,
+    { fallback: EVERYBODY }),
+
+  // ── The keys the server already asked for ────────────────────────
+  option("rates.view", "sales", "Service Catalogue",
+    [...SELLING, "transport", "operations", "digitalMarketing", "accounts"]),
+  option("rates.add", "sales", "Add rates", ["digitalMarketing"]),
+  option("rates.edit", "sales", "Change rates", ["digitalMarketing"]),
+  option("rates.upload", "sales", "Upload rate files and pictures",
+    ["digitalMarketing"]),
+  option("rates.submit", "sales", "Send rates for approval", []),
+  option("rates.approve", "sales", "Approve rates", []),
+  option("rates.publish", "sales", "Publish rates", ["digitalMarketing"]),
+  option("rates.archive", "sales", "Archive rates", ["digitalMarketing"]),
+  option("rates.manage", "digitalMarketing", "Service Rate Management", [],
+    { sensitive: true }),
+  option("crm.view", "sales", "Website Leads",
+    [...SELLING, "transport", "accounts"]),
+  option("crm.edit", "sales", "Take and work leads",
+    [...SELLING, "transport"]),
+  option("leads.manage", "sales", "Every lead, whoever holds it", [],
+    { sensitive: true }),
+  option("quotations.view", "sales", "Quotations",
+    [...SELLING, "operations", "accounts"]),
+  option("quotations.manage", "sales", "Make and send quotations", SELLING),
+  option("bookings.view", "operations", "Booking CRM",
+    [...SELLING, "transport", "operations"]),
+  option("bookings.update", "operations", "Make and change bookings",
+    ["sales", "operations", "umrah", "visas", "hotels", "ticketing",
+      "tours"]),
+  option("vouchers.issue", "operations", "Issue service vouchers", []),
+  option("invoices.view", "sales", "Invoices & Receipts",
+    [...SELLING, "accounts"]),
+  option("invoices.create", "sales", "New invoice", [...SELLING, "accounts"]),
+  option("invoices.edit", "sales", "Change invoices", ["sales", "accounts"]),
+  option("invoices.print", "sales", "Print and send invoices",
+    [...SELLING, "accounts"]),
+  option("sheets.sync", "digitalMarketing", "Sync Google Sheets", []),
+  option("sheets.manage", "digitalMarketing", "Connect Google Sheets", []),
+  option("users.view", "admin", "See the users", ["hr"]),
+  option("users.create", "admin", "Open a login for a new user", ["hr"]),
+  option("users.resetPassword", "admin", "Set a login's password", ["hr"]),
+  option("accounts.desk", "accounts", "Accounts desk", ["accounts"],
+    { sensitive: true, manager: false, ceo: true }),
+  option("accounts.view", "accounts", "Read the finance lists", ["accounts"],
+    { sensitive: true }),
+  option("accounts.post", "accounts", "Post vouchers and receipts",
+    ["accounts"], { sensitive: true }),
+  option("accounts.reports", "accounts", "Financial reports", ["accounts"],
+    { sensitive: true, manager: "accounts" }),
+  option("accounts.costing", "accounts", "Purchase costs, all of them",
+    ["accounts"], { sensitive: true, manager: "accounts", ceo: true }),
+  option("accounts.profit", "accounts", "Profit", [],
+    { sensitive: true, manager: false, ceo: true }),
+  cost("add", "Purchase costs: enter"),
+  cost("view", "Purchase costs: see"),
+  cost("edit", "Purchase costs: change"),
+  cost("approve", "Purchase costs: approve"),
+  cost("post", "Purchase costs: post to the vendor's account"),
+]);
+
+/**
+ * Keys the server still asks for that the module does not offer: the
+ * archived Procurement Desk, the bell, and the owner's own. A record
+ * that carries one keeps it at every save.
+ */
+const KEPT_KEYS = Object.freeze(["procurement.view", "procurement.manage",
+  "procurement.vendors", "notifications.view", "users.manage"]);
+
+const BY_ID = new Map(OPTIONS.map((o) => [o.id, o]));
+const permsOf = (staff) => (staff && staff.perms) || {};
+
+/** Has the module saved this record: what is not ticked is not given. */
+const isMarked = (staff) => permsOf(staff)[MARK] === true;
+
+/** Accounts by department, or by the CEO's grant to one person. */
+const isAccounts = (staff) => !!staff && (staff.department === "accounts" ||
+  permsOf(staff)["accounts.desk"] === true);
+
+/**
+ * Every department this login works in, the main one first. A further
+ * one is `dept.<id>` on a record the module saved; Accounts comes in
+ * through `accounts.desk` and never through `dept.accounts`.
+ */
+function departmentsOf(staff) {
+  const perms = permsOf(staff);
+  const main = String((staff || {}).department || "");
+  const out = main ? [main] : [];
+  if (isMarked(staff)) {
+    for (const { id } of DEPARTMENTS) {
+      if (id !== "accounts" && perms[`dept.${id}`] === true &&
+          !out.includes(id)) out.push(id);
+    }
+  }
+  if (perms["accounts.desk"] === true && !out.includes("accounts")) {
+    out.push("accounts");
+  }
+  return out;
+}
+const worksIn = (staff, id) => departmentsOf(staff).includes(id);
+const worksInAny = (staff, ids) =>
+  departmentsOf(staff).some((d) => ids.includes(d));
+/** At least one department, and none outside [ids]. */
+const worksOnlyIn = (staff, ids) => {
+  const all = departmentsOf(staff);
+  return all.length > 0 && all.every((d) => ids.includes(d));
+};
+
+/**
+ * Purchase costs have their own switches on the record (`costAccess`),
+ * set by the CEO through a route that keeps who changed them. Accounts
+ * and the old `accounts.costing` tick hold all five, unless the CEO
+ * switched them one by one.
+ */
+function holdsCost(staff, action) {
+  const own = staff.costAccess || {};
+  if (own[action] === true) return true;
+  return own.custom !== true && (isAccounts(staff) ||
+    ["super", "superAdmin"].includes(staff.department) ||
+    permsOf(staff)["accounts.costing"] === true);
+}
+
+const inDepartments = (staff, ids) => ids.includes("*") ||
+  ids.includes(String(staff.department || ""));
+
+/**
+ * Does this login hold option [id]? [owner]: the caller has already
+ * recognised a listed owner login.
+ */
+function holds(staff, id, { owner = false } = {}) {
+  const o = BY_ID.get(id);
+  if (!o) return false;
+  if (owner === true) return true;
+  if (!staff || staff.enabled !== true) return false;
+  if (o.cost) return holdsCost(staff, o.cost);
+  const perms = permsOf(staff);
+  const accounts = isAccounts(staff);
+  if (id === "accounts.desk") return accounts;
+  if (perms[id] === true) return true;
+  if (o.desk && accounts) return true;
+  if (o.isNew && (isMarked(staff) || perms[id] === false)) return false;
+  if (staff.role === "systemAdmin") {
+    return o.manager === true || (o.manager === "accounts" && accounts);
+  }
+  if (Object.keys(perms).length === 0) return inDepartments(staff, o.usual);
+  if (o.fallbackIn && !worksInAny(staff, o.fallbackIn)) return false;
+  return o.fallback.includes("*") || o.fallback.some((k) => perms[k] === true);
+}
+
+/** One of the options of D4, which only [holds] may answer. */
+const isNew = (id) => !!(BY_ID.get(id) || {}).isNew;
+
+/** What a person reads when an option is missing: words, never a key. */
+function refusal(ids) {
+  const names = [].concat(ids).map((id) => {
+    const words = (BY_ID.get(id) || { words: "this" }).words;
+    return `"${words.split(/ \(|, not |: /)[0]}"`;
+  });
+  return `Your login does not have ${names.join(" or ")}. The CEO can give ` +
+    "it in User Management.";
+}
+
+module.exports = { MARK, DEPARTMENTS, GROUPS, OPTIONS, KEPT_KEYS, OPERATIONS,
+  SELLING, isNew, isMarked, isAccounts, departmentsOf, worksIn, worksInAny,
+  worksOnlyIn, holds, refusal };
