@@ -62,13 +62,15 @@ import 'safeguards_api.dart' show monthKey, monthName;
 // ── Named constants ─────────────────────────────────────────────────────
 
 /// The most lines one Void, Un-void or Approve writes in one transaction:
-/// the size guard M of the lead's decision 4 (23 Dec). The database rules
-/// read at most 20 documents per transaction, so the number is whatever rig
-/// (g) of tool/rules/entryvoid.test.mjs proves on the emulator. 24 is the
-/// largest size the rig tries and stands here until the rig has run: if 24
-/// fails and 12 passes this becomes 12; if 12 fails too, large journals are
-/// refused in words ([EntryWords.tooManyLines]) until the rules are
-/// revisited, which is the owner's decision, not this release's.
+/// the size guard M of the lead's decision 4 (23 Dec), the number rig (g)
+/// of tool/rules/entryvoid.test.mjs proves: a 12-line and a 24-line journal
+/// each voided in one transaction with one activity write, against the
+/// rules as they are (23 Dec 2026). The rig holds this constant to the
+/// largest size it proves, 24. The emulator does not model the live
+/// database's limit on rule reads per transaction (a 48-line journal passes
+/// there too), so a larger entry is refused in words
+/// ([EntryWords.tooManyLines]) rather than tried; widening the limit is the
+/// owner's decision, not this release's.
 const int kEntryVoidMaxLines = 24;
 
 /// Journal rows under one number belong together only when their
