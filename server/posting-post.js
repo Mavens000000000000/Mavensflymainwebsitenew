@@ -60,7 +60,9 @@
  * What it writes outside: the counters, and before the transaction one record
  * for each rate of exchange that is not the day's, per currency and side
  * (`fxOverrides`). When the posting fails after that, the record names an
- * invoice number nobody uses, which harms nothing.
+ * invoice number nobody uses, which harms nothing. When there was no row left
+ * to post, the number goes back to the counter and the next invoice gets it,
+ * unless such a record names it or a later one has been drawn.
  *
  * One figure everywhere: the amount of a row is the total of its line, and
  * their sum is the invoice, its sale entry and `totalPkr`. The cost of a row
@@ -68,7 +70,8 @@
  */
 "use strict";
 
-const { nextDocNumber, nextInvoiceNumber } = require("../functions/doc-number.js");
+const { nextDocNumber, nextInvoiceNumber, returnInvoiceNumber } =
+  require("../functions/doc-number.js");
 const hp = require("../functions/hotel-pricing.js");
 const { asTyped, currenciesOf } = require("../functions/posting-price.js");
 const roe = require("../functions/posting-roe.js");
@@ -85,7 +88,8 @@ const held = (id, row, reason) =>
 
 /**
  * The records of the rates that are not the day's: one per currency, rate
- * and side of these [rows].
+ * and side of these [rows]. Answers whether there is any: each names
+ * [number].
  */
 async function recordRates(db, rows, { number, day, today, who }) {
   const notes = rows.flatMap(({ row }) => {
@@ -107,6 +111,8 @@ async function recordRates(db, rows, { number, day, today, who }) {
     // eslint-disable-next-line no-await-in-loop
     await roe.record(db, { ...one, day: rates, today, who });
   }
+  return [...found.values()].some((one) =>
+    roe.isRecorded(rates, one.currency, one.roe));
 }
 
 const asStored = (id, stored) =>
@@ -130,7 +136,7 @@ async function postGroup(db, { service, account, rows, asPosted = asStored,
     }
     const [number, ref] = await Promise.all([nextInvoiceNumber(db),
       nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
-    await recordRates(db, rows, { number, day, today, who });
+    const named = await recordRates(db, rows, { number, day, today, who });
     const done = await db.runTransaction(async (tx) => {
       // Everything is worked out in here, from the rows as they are now:
       // Firestore may run this more than once.
@@ -271,6 +277,11 @@ async function postGroup(db, { service, account, rows, asPosted = asStored,
         service, rows: fresh.length, totalPkr: total, costPkr,
         costRows: costs.length, datesRefused } };
     });
+    if (!done.posting && !named) {
+      // Somebody else was there first. What was drawn for nothing is no
+      // reason to say that the posting failed.
+      await returnInvoiceNumber(db, number).catch(() => {});
+    }
     return done;
   } catch (e) {
     // Nothing of this group was written (one transaction). The rows stay

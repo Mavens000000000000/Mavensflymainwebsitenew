@@ -152,7 +152,7 @@ check('reading the list changes nothing', snapshot() === frozen);
 
 console.log('\n5. records from before the fix');
 {
-  const { nextInvoiceNumber } = require('../../functions/doc-number.js');
+  const { nextInvoiceNumber, returnInvoiceNumber } = require('../../functions/doc-number.js');
   const d2 = memDb();
   const day2 = dayKey(new Date('2026-12-10T08:00:00Z'));
   await d2.doc(`counters/invoices-${day2}`).set({ n: 3 });
@@ -164,6 +164,13 @@ console.log('\n5. records from before the fix');
     JSON.stringify(got));
   check('and the old agent counter is left as it was',
     d2.store.get(`counters/invoices-b2b-${day2}`).n === 7);
+
+  // Drawn for a posting that somebody else had done in the meantime.
+  const back = [];
+  for (const n of [got[1], got[2], got[2], `MF-QTN-${day2}-0009`, 'MF-INV-20200101-0001', '']) back.push(await returnInvoiceNumber(d2, n));
+  check('a number that was put on nothing goes back: the last one, once, and no other', JSON.stringify(back) === '[false,true,false,false,false,false]', JSON.stringify(back));
+  const next = [await nextInvoiceNumber(d2, { now }), await nextInvoiceNumber(d2, { now })];
+  check('the next invoice gets it, and the one after it the next', JSON.stringify(next) === JSON.stringify([10, 11].map((n) => formatDocNumber('MF-INV', day2, n))), JSON.stringify(next));
 
   // A posting whose sale entry was replaced by a retail invoice's.
   const old = 'MF-INV-20261201-0002';

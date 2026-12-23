@@ -111,6 +111,25 @@ async function nextInvoiceNumber(db, { now = new Date() } = {}) {
   return formatDocNumber("MF-INV", day, sequence);
 }
 
+/**
+ * Gives back an invoice [number] that was drawn and put on nothing, so that
+ * none is missing in the books: only while it is the last one drawn. With a
+ * later one out, or a number of another kind, nothing is changed.
+ */
+async function returnInvoiceNumber(db, number) {
+  const [, day, drawn] = /^MF-INV-(\d{8})-(\d{4,})$/.exec(String(number)) || [];
+  if (!day) return false;
+  const ref = db.collection("counters").doc(`invoices-${day}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const last = snap.exists ? Number((snap.data() || {}).n) : 0;
+    if (last !== Number(drawn)) return false;
+    tx.set(ref, { n: last - 1, day, updatedAt: new Date().toISOString() },
+      { merge: true });
+    return true;
+  });
+}
+
 const nextVoucherNumber = (db, opts = {}) =>
   nextDocNumber(db, { prefix: "MF-VOU", counter: "vouchers", ...opts });
 const nextQuotationNumber = (db, opts = {}) =>
@@ -118,6 +137,7 @@ const nextQuotationNumber = (db, opts = {}) =>
 
 module.exports = {
   dayKey, formatDocNumber, nextDocNumber, nextInvoiceNumber,
+  returnInvoiceNumber,
   formatVoucherNumber, nextVoucherNumber, VOUCHER_REF_PATTERN,
   formatQuotationNumber, nextQuotationNumber, QUOTATION_REF_PATTERN,
 };

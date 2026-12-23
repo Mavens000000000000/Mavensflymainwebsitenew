@@ -97,6 +97,12 @@ function reasonOf({ roeSource, roeDate, roeReason }, of) {
   return of.rate ? OLDER : "";
 }
 
+/** Whether the use of [roe] for [currency] on that [day] leaves a record. */
+const isRecorded = (day, currency, roe) => {
+  const of = (day || {})[currency] || { rate: "" };
+  return currency !== fx.BASE && !of.error && !isDays(of, roe);
+};
+
 /**
  * Leaves the record of a rate that is not the day's, on [document]: one for
  * all the prices made at it, whose [marks] these are. Nothing for rupees,
@@ -106,8 +112,8 @@ function reasonOf({ roeSource, roeDate, roeReason }, of) {
  */
 async function record(db, { currency, roe, marks, day, today, who,
   document }) {
+  if (!isRecorded(day, currency, roe)) return "";
   const of = (day || {})[currency] || { rate: "" };
-  if (currency === fx.BASE || of.error || isDays(of, roe)) return "";
   const reasons = [...new Set(marks.map((m) => reasonOf(m, of)))]
     .filter(Boolean);
   const out = await fx.resolve(db, { currency, date: today,
@@ -117,4 +123,4 @@ async function record(db, { currency, roe, marks, day, today, who,
 }
 
 module.exports = { OLDER, reasonKey, marksOf, ratesOn, marksFor, reasonOf,
-  record };
+  isRecorded, record };

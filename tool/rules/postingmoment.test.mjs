@@ -8,7 +8,9 @@
  * was kept for none.
  *
  *  1. a correction beside a posting, a deletion and another correction;
- *  2. an account chosen for many rows beside the same.
+ *  2. an account chosen for many rows beside the same;
+ *  3. two people who post the same rows (money 12): the second one's invoice
+ *     number was lost, and nobody could say what that invoice had been.
  *
  * What happens in between is done by the routes themselves, as soon as the
  * first of the two has read the row (`meanwhile` in posting-world.mjs).
@@ -102,6 +104,61 @@ console.log('\n2. an account for many rows');
   for (const [n, id] of many.entries()) w.put(`postingRows/${id}`, visa(4, { line: n + 2, key: `m${n}`, agentId: '', agentName: '' }));
   const all = await w.choose(many, 'AG2');
   check('450 rows at once all get it', all.status === 200 && all.body.done === 450 && many.every((id) => w.row(id).agentId === 'AG2'), all.body);
+  w.close();
+}
+
+console.log('\n3. the same rows posted twice');
+{
+  /** The numbers of the invoices that are there: "0001 0002". */
+  const numbers = (w) => [...w.db.store.keys()].filter((k) => k.startsWith('invoices/')).map((k) => k.slice(-4)).sort().join(' ');
+  const press = (w, ids, extra = {}) => w.call(ACCOUNTS, '/admin/posting/post', { ids, agentId: 'AG1', rates: Object.fromEntries(ids.map((id) => [id, 46000])), ...extra });
+  const nothing = (r) => r.status === 200 && r.body.postings.length === 0 && r.body.failed.length === 0;
+
+  let w = await world();
+  w.meanwhile('postingRows/1', () => press(w, ['1', '2']));
+  let r = await press(w, ['1', '2']);
+  check('the second press posts nothing, and says that they are posted', nothing(r) && r.body.already === 2 && same(w.owed(), { AG1: 92000 }), r.body);
+  await press(w, ['3']);
+  check('its number goes to the next invoice: none is missing in the books', numbers(w) === '0001 0002', numbers(w));
+  w.close();
+
+  w = await world();
+  w.meanwhile('postingRows/1', () => w.choose(['1'], '', { reject: true }));
+  r = await press(w, ['1']);
+  check('a row that was set aside in the same moment: nothing is posted', nothing(r) && r.body.blocked.length === 1, r.body);
+  await press(w, ['3']);
+  check('nor is a number missing then', numbers(w) === '0001', numbers(w));
+  w.close();
+
+  // Somebody has drawn the next one already: it is theirs, and this one is gone.
+  w = await world();
+  const day = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+  w.meanwhile('postingRows/1', () => press(w, ['1', '2']));
+  const run = w.db.runTransaction;
+  let last = 0;
+  w.db.runTransaction = async (fn) => {
+    const out = await run(fn);
+    // As soon as the second press has its number, another invoice draws one.
+    const n = (w.get(`counters/invoices-${day}`) || {}).n || 0;
+    if (n === 2 && !last) { last = 3; w.put(`counters/invoices-${day}`, { n: 3 }); }
+    return out;
+  };
+  r = await press(w, ['1', '2']);
+  w.db.runTransaction = run;
+  await press(w, ['3']);
+  check('a number is never given out twice: with a later one drawn, the lost one stays lost', nothing(r) && last === 3 && numbers(w) === '0001 0004', [r.body, numbers(w)]);
+  w.close();
+
+  // A rate of exchange that is not the day's is on record with the number of
+  // the invoice it was meant for.
+  w = await world();
+  w.put(`fxDailyRates/${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}_SAR_PKR`, { from: 'SAR', to: 'PKR', rate: '77', status: 'approved' });
+  const riyals = { rates: { 1: 46800 }, fx: { rates: { 1: { currency: 'SAR', amount: '600', rate: '78' } } }, roeReasons: { 'SAR|78': 'Agreed with the agent' } };
+  w.meanwhile('postingRows/1', () => press(w, ['1']));
+  r = await press(w, ['1'], riyals);
+  await press(w, ['3']);
+  const notes = [...w.db.store].filter(([k]) => k.startsWith('fxOverrides/')).map(([, x]) => String(x.document).slice(-4));
+  check('nor is one that stands on the record of a rate', nothing(r) && same(notes, ['0002']) && numbers(w) === '0001 0003', [r.body, notes, numbers(w)]);
   w.close();
 }
 
