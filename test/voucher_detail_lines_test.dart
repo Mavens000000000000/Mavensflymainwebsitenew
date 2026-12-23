@@ -261,8 +261,15 @@ void main() {
       final total =
           hotelModeTotal(mode, rate, persons: 4, rooms: 2, nights: 10);
       final pkr = money2(total * roe);
+      // The rupees of a foreign sum come before the brackets, as the
+      // costing windows write them since the hotel ways of 22 Dec.
       final working = hotelModeCalculation(mode, currency, rate,
-          persons: 4, rooms: 2, nights: 10);
+          persons: 4,
+          rooms: 2,
+          nights: 10,
+          then: currency == 'PKR'
+              ? ''
+              : ' at ${money.format(roe)} = PKR ${money.format(pkr)}');
       final ledger = _Ledger();
       await postServiceCostLinks(
         writer: ledger,
@@ -282,10 +289,7 @@ void main() {
               perPersonFx: rate,
               perPersonPkr: money2(rate * roe),
               perVehicle: false,
-              working: currency == 'PKR'
-                  ? working
-                  : '$working at ${money.format(roe)} = PKR '
-                      '${money.format(pkr)}',
+              working: working,
             ),
             lineIndex: 0,
           ),
@@ -316,12 +320,12 @@ void main() {
         (
           HotelRateMode.perPerson, 'SAR', 80, 77.0,
           'SAR 80 per person × 4 persons × 10 nights = SAR 3,200 at 77 '
-              '= PKR 246,400'
+              '= PKR 246,400 (2 rooms)'
         ),
         (
           HotelRateMode.total, 'SAR', 3200.5, 76.35,
-          'Total for the stay: SAR 3,200.50 (10 nights × 2 rooms, '
-              '4 persons) at 76.35 = PKR 244,358.18'
+          'Total for the stay: SAR 3,200.50 at 76.35 = PKR 244,358.18 '
+              '(10 nights × 2 rooms, 4 persons)'
         ),
         (
           HotelRateMode.total, 'PKR', 240000, 1.0,

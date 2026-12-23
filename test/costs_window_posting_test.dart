@@ -1012,9 +1012,12 @@ void main() {
       expect(button(), 'Post same cost on all 2 uncosted');
       await _vendor(t);
       await _type(t, '1000');
+      // The window opens in the basis the lines were sold in (per room
+      // per night, since the hotel ways of 22 Dec): 2 rooms × 10 nights
+      // on each line.
       expect(await _say(t, key: 'cost-post-all'),
-          contains('PKR 1,000 per person per night, PKR 80,000 in all'));
-      expect(_standing(store), ['COST-1 40000', 'COST-2 40000']);
+          contains('PKR 1,000 per room per night, PKR 40,000 in all'));
+      expect(_standing(store), ['COST-1 20000', 'COST-2 20000']);
     });
 
     testWidgets('a transfer and the transport part of a package', (t) async {
@@ -1067,8 +1070,8 @@ void main() {
       await _open(t, store, d);
       await _enterTotal(t, '32000');
       await _currency(t, 'SAR', '76.3549');
-      const hotel = 'Total for the stay: SAR 32,000 (10 nights × 2 rooms, '
-          '4 persons) at 76.3549 = PKR 2,443,356.80';
+      const hotel = 'Total for the stay: SAR 32,000 at 76.3549 = '
+          'PKR 2,443,356.80 (10 nights × 2 rooms, 4 persons)';
       expect(_text(t, 'cost-preview'), startsWith(hotel));
       await _say(t);
 

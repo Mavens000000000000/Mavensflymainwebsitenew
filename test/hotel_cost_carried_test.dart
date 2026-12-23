@@ -259,8 +259,8 @@ void main() {
     expect(row['amountPkr'], 246400);
     expect(
         row['description'],
-        contains('Total for the stay: SAR 3,200 (10 nights × 2 rooms, '
-            '4 persons) at 77 = PKR 246,400'));
+        contains('Total for the stay: SAR 3,200 at 77 = PKR 246,400 '
+            '(10 nights × 2 rooms, 4 persons)'));
     expect(row['description'], isNot(contains('SAR 32,000')));
   });
 
@@ -346,9 +346,10 @@ void main() {
   });
 
   // The booking's figure is its service's total. "Costs and vendors"
-  // opens it as Total; "Enter costs" has no hotel ways and shares it per
-  // person (60,000 each for 4). Both post the sum that was typed; before
-  // the repair the window posted 60,000 × 4 persons × 4 nights = 960,000.
+  // opens it as Total, and since the hotel ways of 22 Dec reached "Enter
+  // costs" so does its hotel row (no share per person any more). Both
+  // post the sum that was typed; before the repair the window posted
+  // 60,000 × 4 persons × 4 nights = 960,000.
   testWidgets(
       'the same booking figure posts the same bill from Costs and vendors '
       'and from Enter costs', (t) async {
@@ -366,8 +367,8 @@ void main() {
     await _pump(t, store, CostEntrySteps(invoice: d),
         invoice: d, bookings: [b], costs: costs);
     expect(find.byKey(const ValueKey('steps-from-booking')), findsOneWidget);
-    expect(_box(t, 'steps-amount-0'), '60000');
-    expect(_label(t, 'steps-amount-0'), 'Cost per person (PKR)');
+    expect(_box(t, 'steps-amount-0'), '240000');
+    expect(_label(t, 'steps-amount-0'), 'Total for the stay (PKR)');
     await _press(t, 'steps-next');
     await _press(t, 'steps-post');
     final steps = _bills(store).single;
@@ -378,14 +379,18 @@ void main() {
         contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
             '4 persons)'));
     expect(steps['description'],
-        contains('PKR 60,000 per person × 4 persons = PKR 240,000'));
+        contains('Total for the stay: PKR 240,000 (4 nights × 2 rooms, '
+            '4 persons)'));
+    expect(steps['description'], isNot(contains('per person')));
   });
 
-  // Today's meaning of a per-person figure typed by hand in "Costs and
-  // vendors" (commit 46e73a4f): per person per NIGHT, so 60,000 for 4
-  // persons and 4 nights is PKR 960,000. "Enter costs" has no nights:
-  // there the same 60,000 per person is for the whole stay, PKR 240,000
-  // (the audit's note A7, a question for the owner).
+  // A per-person figure typed by hand in "Costs and vendors" is per
+  // person per NIGHT, so 60,000 for 4 persons and 4 nights is PKR
+  // 960,000 (commit 46e73a4f). Since the hotel ways of 22 Dec the window
+  // opens in the basis the line was sold in (this line: per room per
+  // night) and Accounts taps the basis the vendor quoted; "Enter costs"
+  // offers the same four bases (the audit's note A7, settled by the
+  // owner's words of 22 Dec).
   testWidgets(
       'typed by hand as Per person / night: 60,000 for 4 persons x 4 nights '
       'posts 960,000 with that working', (t) async {
@@ -403,9 +408,16 @@ void main() {
     await _pump(t, store, InvoiceCostsDialog(invoice: d), invoice: d);
     await _press(t, 'cost-line-0');
     await _vendor(t, _hotelDesk.name);
+    // The line was sold per room per night: the window opens so, and
+    // the vendor's per-person rate is one tap away.
+    expect(_mode(t), {HotelRateMode.perRoomNight});
+    await t.tap(find.text('Per person / night'));
+    await _settle(t);
     expect(_mode(t), {HotelRateMode.perPerson});
-    expect(_text(t, 'cost-hotel-facts'),
-        '4 persons · 2 rooms · 4 nights on this line');
+    expect(
+        _text(t, 'cost-hotel-facts'),
+        'Rooms 2 · Nights 4 · Persons 4 (from the invoice line; change '
+        'them on the line, not here)');
     await t.enterText(find.byKey(const ValueKey('cost-amount')), '60000');
     await _settle(t);
     expect(_label(t, 'cost-amount'), 'Per person per night (PKR) *');
@@ -415,8 +427,8 @@ void main() {
     expect(row['amountPkr'], 960000);
     expect(
         row['description'],
-        contains(
-            'PKR 60,000 per person × 4 persons × 4 nights = PKR 960,000'));
+        contains('PKR 60,000 per person × 4 persons × 4 nights = '
+            'PKR 960,000 (2 rooms)'));
   });
 
   // Two hotels on one invoice, the ordinary Umrah booking: the window
@@ -486,10 +498,11 @@ void main() {
           contains('Total for the stay: PKR 240,000 (10 nights × 2 rooms, '
               '4 persons)'));
 
-      // It is posted: the second hotel does not open with it.
+      // It is posted: the second hotel does not open with it. A booking
+      // line is priced as a total, so its empty box opens in Total.
       await _press(t, 'cost-line-1');
       expect(_box(t, 'cost-amount'), '');
-      expect(_mode(t), {HotelRateMode.perPerson});
+      expect(_mode(t), {HotelRateMode.total});
       expect(find.byKey(const ValueKey('cost-entered-on-booking')),
           findsNothing,
           reason: 'it said the cost is not posted yet and stands below');
