@@ -281,7 +281,7 @@ void main() {
 
           // By itself each part is a receipt of its own.
           await press(t, key('invoice-type-filter'));
-          await press(t, find.text('Receipts').last);
+          await press(t, find.text('Type: Receipts').last);
           // (A phone builds the cards on the screen only.)
           if (size == laptop) {
             for (final n in [
