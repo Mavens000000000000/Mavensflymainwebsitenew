@@ -1437,3 +1437,19 @@ test('a confirmation number stays while the hotel does: the number left out, the
   d.save([hotelLine({ hotel: 'Sample Garden' })]);
   assert.deepEqual([told(d.stay('inv1')).hotel, told(d.stay('inv1')).hcn, d.link('inv1').says], ['Swiss Sample', 'HCN-7', { hotelName: 'Sample Garden' }]);
 });
+
+test('a supplier’s bill in the console’s own words is the bill of its line, corrected or not', () => {
+  const titles = [hotelLine({ hotel: 'Sample One' }).title, hotelLine({ hotel: 'Sample Two' }).title, visaLine().title];
+  const comps = titles.map((title, i) => ({ id: `inv${i + 1}`, fields: { title } }));
+  const ids = (description, ref = `${N}-COST-1`) => [...hs.billedStays(null, [{ voucher: 'bill', refNo: ref, voided: false, description }], comps, N)].sort();
+  const tag = (n) => `Line ${n}: ${titles[n - 1]}`;
+  // invoice_costs.dart buildCostBill: the service, the supplier, the line, the working.
+  const words = (service, ...lines) => `Cost of invoice ${N} — ${service} — Sample Supplier — ${lines.map(tag).join(' — ')} — PKR 500 × 2 rooms × 5 nights = PKR 5,000`;
+  assert.deepEqual(ids(words('Hotel', 2)), ['inv2']);
+  assert.deepEqual(ids(words('Hotel', 1)), ['inv1']);
+  assert.deepEqual(ids(words('Visa', 3)), ['inv3'], 'no hotel is owed for');
+  assert.deepEqual(ids(words('Hotel', 1, 2)), ['inv1', 'inv2'], 'one bill for two lines');
+  assert.deepEqual(ids(`Correction of ${N}-COST-1: ${words('Hotel', 2)}`, `${N}-COST-1-C1`), ['inv2']);
+  assert.deepEqual(ids(`Cost of invoice ${N} — Hotel — Sample Supplier — Vendor invoice 4411`), ['inv1', 'inv2', 'inv3'],
+    'a bill for the whole invoice: nobody knows, none is cancelled');
+});

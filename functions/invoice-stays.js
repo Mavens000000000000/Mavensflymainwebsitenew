@@ -989,18 +989,22 @@ function billedStays(cost, bills, components, number) {
         reversed.has(`${text(t.refNo)}-REV`)) continue;
     // A posted entry that moved to another account took its bill along.
     if (/^MF-INV-/.test(text(t.invoiceId)) && text(t.invoiceId) !== number) continue;
-    // "Cost of invoice X — Line 2: <the line> — <supplier> — …". The line's
-    // words find its stay; the number only when they are said of several
-    // services, or of none.
+    // "Cost of invoice X — Hotel — <supplier> — Line 2: <the line> — …" is
+    // the console's, "Cost of invoice X — Line 2: <the line> — <supplier> — …"
+    // the server's. The line's words find its stay; the number only when they
+    // are said of several services, or of none. One bill may name more lines.
     const said2 = String(t.description || "").replace(/^Cost of invoice \S+ — /, "");
-    const m = /^Line (\d+): /.exec(said2); const words = m ? said2.slice(m[0].length) : said2;
-    const fits = components.filter((x) => text((x.fields || {}).title) &&
-      words.startsWith(text((x.fields || {}).title)));
-    const byNumber = m ? `inv${m[1]}` : "";
-    if (fits.some((x) => x.id === byNumber)) out.add(byNumber);
-    else if (fits.length) for (const x of fits) out.add(x.id);
-    else if (byNumber) out.add(byNumber);
-    else for (const x of components) out.add(x.id);
+    const tags = [...said2.matchAll(/(?:^| — )Line (\d+): /g)];
+    for (const m of tags.length ? tags : [null]) {
+      const words = m ? said2.slice(m.index + m[0].length) : said2;
+      const fits = components.filter((x) => text((x.fields || {}).title) &&
+        words.startsWith(text((x.fields || {}).title)));
+      const byNumber = m ? `inv${m[1]}` : "";
+      if (fits.some((x) => x.id === byNumber)) out.add(byNumber);
+      else if (fits.length) for (const x of fits) out.add(x.id);
+      else if (byNumber) out.add(byNumber);
+      else for (const x of components) out.add(x.id);
+    }
   }
   return out;
 }

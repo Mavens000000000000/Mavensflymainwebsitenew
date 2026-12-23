@@ -449,6 +449,27 @@ test('a stay with a standing supplier’s bill is flagged when its invoice is ca
     }
   });
 
+test('Makkah, Madinah and a visa on one invoice: a bill holds the hotel it is for, and no other', async (t) => {
+  const [makkah, madinah, visa] = [hotelLine(), hotelLine({ hotel: 'Sample Garden', city: 'Madinah', from: '2027-01-15', to: '2027-01-18' }), visaLine()];
+  for (const [billed, items, status, want] of [
+    [[3], [makkah, visa], 'unpaid', { inv1: 'draft', inv2: 'cancelled' }],
+    [[1], [makkah, visa], 'unpaid', { inv1: 'draft', inv2: 'cancelled' }],
+    [[2], [makkah, visa], 'unpaid', { inv1: 'draft', inv2: 'bill' }],
+    [[3], [makkah, madinah, visa], 'cancelled', { inv1: 'cancelled', inv2: 'cancelled' }],
+    [[2, 3], [makkah, madinah, visa], 'cancelled', { inv1: 'cancelled', inv2: 'bill' }]]) {
+    const { w, save, stay, link } = await open(t);
+    const all = [makkah, madinah, visa];
+    await save(invoice(N, all));
+    for (const n of billed) { // as the console's cost window words it
+      w.put(`finTxns/b${n}`, { voucher: 'bill', refNo: `${N}-COST-${n}`, voided: false, amountPkr: 1000, partyId: 'V1',
+        description: `Cost of invoice ${N} — ${n === 3 ? 'Visa' : 'Hotel'} — Sample Supplier — Line ${n}: ${all[n - 1].title} — PKR 1,000` });
+    }
+    await save(invoice(N, items, { status }));
+    assert.deepEqual(Object.fromEntries(['inv1', 'inv2'].map((id) => [id, link(id).kept || stay(id).status])), want,
+      `bills on ${billed}, ${items.length} lines, ${status}`);
+  }
+});
+
 test('what the desk typed on the booking stands; what it left alone still follows', async (t) => {
   const { save, stay, link } = await open(t);
   await save(invoice(N, [hotelLine({ room: 'Quad' })]));
