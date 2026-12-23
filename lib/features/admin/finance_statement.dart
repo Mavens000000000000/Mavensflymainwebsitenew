@@ -18,6 +18,7 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_email.dart';
+import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
@@ -2190,6 +2191,10 @@ class _StatementEntryDialog extends ConsumerWidget {
     // A vendor's bill is his bill, not the customer's invoice it is for.
     final costBill = txn.voucher == VoucherType.bill &&
         txn.refNo.contains('-COST-');
+    // Nor is the entry that takes his bill back, which every change of a
+    // cost writes: both offer his voucher. The customer's invoice carries
+    // what we sell at, and stays in reach by its own name.
+    final vendorsPaper = costBill || costBillRef(txn) != null;
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final detailLines = line.details
@@ -2453,7 +2458,7 @@ class _StatementEntryDialog extends ConsumerWidget {
         ),
         // The customer's paper behind a vendor's bill stays in reach, by
         // its own name: it carries what we sell at.
-        if (doc != null && costBill)
+        if (doc != null && vendorsPaper)
           TextButton.icon(
             key: const ValueKey('statement-entry-invoice'),
             icon: const Icon(Icons.visibility_outlined, size: 16),
@@ -2463,7 +2468,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                     bankDetails: bank, docSettings: settings),
                 label: 'PDF for ${doc!.number}'),
           ),
-        if (doc != null && !costBill) ...[
+        if (doc != null && !vendorsPaper) ...[
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-preview'),
             icon: const Icon(Icons.visibility_outlined, size: 16),
