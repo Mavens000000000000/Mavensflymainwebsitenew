@@ -364,7 +364,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           nights: r.nights,
           then: _currency == 'PKR'
               ? ''
-              : ' at ${MoneyFormat().format(_fx)} '
+              : ' at ${costRateWords(_fx)} '
                   '= PKR ${MoneyFormat().format(_pkr(r))}');
     }
     return r.perVehicle

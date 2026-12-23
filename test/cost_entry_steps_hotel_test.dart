@@ -13,6 +13,7 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/booking_costs.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -71,6 +72,14 @@ InvoiceDoc _invoice(List<InvoiceItem> items, {String booking = ''}) =>
         bookingNumber: booking,
         items: items);
 
+/// No daily rate is known: the operator types the vendor's.
+class _NoRate extends FxApi {
+  const _NoRate();
+  @override
+  Future<FxStamp> rate(String currency, {String date = ''}) async =>
+      throw const FxFailure('no rate');
+}
+
 class _Writer implements InvoiceCostWriter {
   final posted = <FinTxn>[];
   @override
@@ -104,6 +113,7 @@ Future<_Writer> _pump(WidgetTester t, InvoiceDoc d,
       partiesProvider
           .overrideWith((ref) => Stream.value(const [_desk, _visaDesk])),
       invoiceCostWriterProvider.overrideWithValue(writer),
+      fxApiProvider.overrideWithValue(const _NoRate()),
       bookingCostsProvider.overrideWith((ref) async => costs),
       confirmedBookingsProvider.overrideWith((ref) => Stream.value(bookings)),
     ],
@@ -232,6 +242,32 @@ void main() {
         expect(_words(t, 0), contains(bill), reason: why);
         await t.pumpWidget(const SizedBox());
       }
+    }
+  });
+
+  testWidgets('a rate of exchange with four decimals: the working on the '
+      'vendor\'s bill multiplies out', (t) async {
+    for (final (rate, end) in const [
+      ('76.3549', 'at 76.3549 = PKR 575,525.06'),
+      ('75.5', 'at 75.50 = PKR 569,081.25'),
+      ('75', 'at 75 = PKR 565,312.50'),
+    ]) {
+      final w = await _pump(t, _invoice([_hotel]));
+      await t.tap(find.byKey(const ValueKey('steps-currency')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('SAR').last);
+      await _settle(t);
+      await _type(t, 'steps-rate', rate);
+      await _type(t, 'steps-amount-0', '50.25');
+      final words =
+          'SAR 50.25 × 15 rooms × 10 nights = SAR 7,537.50 $end';
+      expect(_words(t, 0), contains(words));
+      await _vendor(t, 0, _desk.name);
+      await _press(t, 'steps-next');
+      await _press(t, 'steps-post');
+      expect(w.posted.single.description, contains(words));
+      expect(w.posted.single.fxRate, double.parse(rate));
+      await t.pumpWidget(const SizedBox());
     }
   });
 
