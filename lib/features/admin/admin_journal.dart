@@ -11,6 +11,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/account_choice.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
@@ -26,11 +27,14 @@ import 'posted_card.dart'
         PostedSittingCard,
         postAnother,
         postedSittingProvider;
+import 'widgets/account_box.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
 import 'widgets/unsaved_work.dart';
+
+export '../../data/account_choice.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Journal Voucher — the general adjustment entry (owner, 20 Dec 05:10):
@@ -70,79 +74,6 @@ typedef JournalLineSpec = ({
   String showCurrency,
   double showRate,
 });
-
-
-
-/// A control account must name its subledger party, or the control
-/// balance and the party ledgers can never reconcile.
-bool journalNeedsParty(String? accountId) =>
-    accountId != null &&
-    (isReceivableControl(accountId) || isPayableControl(accountId));
-
-
-
-
-/// One choice in the open account search: a party (client, travel
-/// agent, vendor) or a chart account (bank, cash, loss, expense…).
-/// [accountId] is where the line posts — for a party, their own
-/// sub-head, resolved here in the backend mapping; the operator only
-/// ever picks the account by name. Control accounts themselves are
-/// never offered: the parties filed under them are the accounts.
-typedef JournalAccountOption = ({
-  String accountId,
-  String? partyId,
-  String name,
-  String detail,
-  String search,
-});
-
-List<JournalAccountOption> journalAccountOptions(
-    List<FinAccount> accounts, List<Party> parties) {
-  return [
-    for (final p in parties)
-      if (p.enabled)
-        (
-          accountId: subHeadIdOf(p),
-          partyId: p.id,
-          name: p.name,
-          // Info only, no receivable/agent concept on the form:
-          // the sub-head link stays in the backend mapping.
-          detail: [
-            Party.labelFor(p.type),
-            if (p.code.isNotEmpty) p.code,
-          ].join(' · '),
-          search: '${p.name} ${p.code} ${p.phone} ${Party.labelFor(p.type)}',
-        ),
-    for (final a in accounts)
-      if (a.enabled &&
-          a.name != 'Journal Clearing' &&
-          !journalNeedsParty(a.id))
-        (
-          accountId: a.id,
-          partyId: null,
-          name: a.name,
-          detail: [
-            if (a.group.trim().isNotEmpty) a.group.trim(),
-            a.type.label,
-          ].join(' · '),
-          search: '${a.name} ${a.group} ${a.type.label} ${a.id}',
-        ),
-  ];
-}
-
-/// Type-to-search over the open list: every word must match the
-/// account's name, code, phone, head or type.
-List<JournalAccountOption> journalSearchAccounts(
-    List<JournalAccountOption> options, String query) {
-  final q = Party.normaliseName(query);
-  if (q.isEmpty) return options.take(12).toList();
-  final digits = query.replaceAll(RegExp(r'[^0-9]'), '');
-  return options.where((o) {
-    if (Party.normaliseName(o.search).contains(q)) return true;
-    return digits.length >= 4 &&
-        o.search.replaceAll(RegExp(r'[^0-9]'), '').contains(digits);
-  }).take(30).toList();
-}
 
 /// Balanced means equal, positive, and at least one line each side.
 bool journalBalanced(List<JournalLineSpec> lines) {
@@ -644,6 +575,21 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       journalBalanced(_specs(parties));
 
   String _rs(num v) => '$_cur ${MoneyFormat().format(v)}';
+
+  /// Every account there is, worked out again only when one of the lists has
+  /// changed: the form is drawn anew with every key that is pressed in it.
+  List<JournalAccountOption> _optionsOf(
+      List<FinAccount> accounts, List<Party> parties) {
+    if (!identical(accounts, _optionsFrom?.$1) ||
+        !identical(parties, _optionsFrom?.$2)) {
+      _optionsFrom = (accounts, parties);
+      _options = journalAccountOptions(accounts, parties);
+    }
+    return _options;
+  }
+
+  (List<FinAccount>, List<Party>)? _optionsFrom;
+  var _options = const <JournalAccountOption>[];
 
   /// The one clearing account. Until 22 Dec this was looked up in the
   /// list the form offers, from which it is left out, so it was never
@@ -1292,99 +1238,35 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final allAccounts = _lines.every((l) => l.accountId != null);
     final allParties = _lines.every((l) =>
         !journalNeedsParty(l.accountId) || l.partyId != null);
-    final options = journalAccountOptions(accounts, parties);
+    final options = _optionsOf(
+        ref.watch(finAccountsProvider).value ?? const <FinAccount>[], parties);
     final allAmounts = _lines.every((l) => l.value > 0);
     final equal = _drTotal > 0 && _drTotal == _crTotal;
     final rateReady = _rate > 0 && !_rateLoading;
 
+    void choose(_JLine l, JournalAccountOption o) => setState(() {
+          l.accountId = o.accountId;
+          l.partyId = o.partyId;
+          l.label = o.name;
+          l.detail = o.detail;
+        });
+
     Widget accountField(int i, _JLine l) {
       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
-          child: Autocomplete<JournalAccountOption>(
-            key: ValueKey(
-                'journal-account-$i-${l.partyId ?? l.accountId ?? 'none'}'),
-            initialValue: TextEditingValue(text: l.label ?? ''),
-            displayStringForOption: (o) => o.name,
-            optionsBuilder: (v) => journalSearchAccounts(options, v.text),
-            onSelected: (o) => setState(() {
-              l.accountId = o.accountId;
-              l.partyId = o.partyId;
-              l.label = o.name;
-              l.detail = o.detail;
+          child: AccountBox(
+            key: ObjectKey(l),
+            fieldKey: ValueKey('journal-account-field-$i'),
+            options: options,
+            chosen: l.label,
+            detail: l.detail ?? '',
+            onChosen: (o) => choose(l, o),
+            onCleared: () => setState(() {
+              l.accountId = null;
+              l.partyId = null;
+              l.label = null;
+              l.detail = null;
             }),
-            fieldViewBuilder: (context, ctl, focus, onSubmit) =>
-                TextField(
-              key: ValueKey('journal-account-field-$i'),
-              controller: ctl,
-              focusNode: focus,
-              decoration: InputDecoration(
-                labelText: 'Account',
-                hintText: 'Search any account',
-                helperText: l.label == null
-                    ? 'Client, agent, vendor, bank, cash, expense — '
-                        'any account, one search.'
-                    : (l.detail ?? ''),
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 18),
-                suffixIcon: l.accountId == null
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () {
-                          ctl.clear();
-                          setState(() {
-                            l.accountId = null;
-                            l.partyId = null;
-                            l.label = null;
-                            l.detail = null;
-                          });
-                        },
-                      ),
-              ),
-              onChanged: (t) {
-                if (l.accountId != null && t != l.label) {
-                  setState(() {
-                    l.accountId = null;
-                    l.partyId = null;
-                    l.label = null;
-                    l.detail = null;
-                  });
-                }
-              },
-            ),
-            optionsViewBuilder: (context, onSelected, opts) => Align(
-              alignment: Alignment.topLeft,
-              child: Material(
-                elevation: 3,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                      maxHeight: 300, maxWidth: 460),
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (final o in opts)
-                        ListTile(
-                          key: ValueKey(
-                              'journal-option-${o.partyId ?? o.accountId}'),
-                          dense: true,
-                          title: Text(o.name,
-                              style: AppType.bodySmall().copyWith(
-                                  color: cc.textPrimary,
-                                  fontWeight: FontWeight.w600)),
-                          subtitle: o.detail.isEmpty
-                              ? null
-                              : Text(o.detail,
-                                  style: AppType.bodySmall()),
-                          onTap: () => onSelected(o),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           ),
         ),
         IconButton(
@@ -1392,24 +1274,24 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           tooltip: 'Choose an account',
           icon: const Icon(Icons.manage_search_outlined),
           onPressed: () async {
+            final rows = {
+              for (final o in options)
+                o: PickOption(o.id, o.name,
+                    subtitle: o.detail,
+                    heading: (id: o.heading.name, label: o.heading.label),
+                    off: o.off,
+                    fills: o.opens ? accountsOf(o) : ''),
+            };
             final picked = await showSearchPicker(context,
                 title: 'Account',
                 icon: Icons.account_tree_outlined,
-                options: [
-                  for (final (n, o) in options.indexed)
-                    PickOption('$n', o.name,
-                        subtitle: o.detail, search: o.search),
-                ]);
-            final o = picked == null
-                ? null
-                : options[int.tryParse(picked) ?? -1];
-            if (o == null) return;
-            setState(() {
-              l.accountId = o.accountId;
-              l.partyId = o.partyId;
-              l.label = o.name;
-              l.detail = o.detail;
-            });
+                options: rows.values.toList(),
+                find: (query) => [
+                      for (final o in journalSearchAccounts(options, query))
+                        rows[o]!,
+                    ]);
+            final o = options.where((o) => o.id == picked).firstOrNull;
+            if (o != null && o.accountId.isNotEmpty) choose(l, o);
           },
         ),
         PopupMenuButton<String>(
