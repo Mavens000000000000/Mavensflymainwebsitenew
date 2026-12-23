@@ -13,7 +13,7 @@
 /// so each case is a test without a database.
 library;
 
-import '../core/utils/format.dart' show money2;
+import '../core/utils/format.dart' show money, money2;
 import 'models/finance_models.dart';
 
 final _receiptMark = RegExp(r'· Receipt (MF-CRV-[0-9-]+)');
@@ -63,7 +63,7 @@ String _keyOf(FinTxn t, {required bool byParty}) {
 class LedgerRow {
   LedgerRow(this.txns) : assert(txns.isNotEmpty);
 
-  /// The parts in the order they were given; one for a plain entry.
+  /// The parts in the order they were posted; one for a plain entry.
   final List<FinTxn> txns;
 
   FinTxn get first => txns.first;
@@ -104,13 +104,30 @@ List<LedgerRow> ledgerRows(Iterable<FinTxn> txns, {bool byParty = true}) {
     rows.add(row);
     if (key.isNotEmpty) byKey[key] = row;
   }
+  // The database gives them by their ids; a payment is read in the order it
+  // was shared, oldest invoice first.
+  for (final row in byKey.values) {
+    if (row.isShared) row.txns.sort(_asPosted);
+  }
   return rows;
+}
+
+int _asPosted(FinTxn a, FinTxn b) {
+  final at = (a.createdAt ?? a.date).compareTo(b.createdAt ?? b.date);
+  if (at != 0) return at;
+  // The parts of a vendor payment are made in one moment and numbered 1 to n.
+  final long = a.id.length.compareTo(b.id.length);
+  return long != 0 ? long : a.id.compareTo(b.id);
 }
 
 /// Where a part of a payment went: the invoice (for a vendor the bill), and
 /// how much of the payment it took. [number] is '' for the money that stays on
 /// the account.
 typedef PaymentTag = ({String number, num amountPkr});
+
+/// A tag in words, the same on the screen, the paper and in Excel.
+String paymentTagText(PaymentTag t) =>
+    '${t.number.isEmpty ? 'On account' : t.number} · ${money(t.amountPkr)}';
 
 /// What [row] was used for, in the order it was shared, an invoice once.
 ///
@@ -120,30 +137,93 @@ typedef PaymentTag = ({String number, num amountPkr});
 List<PaymentTag> paymentTags(
   LedgerRow row, {
   required String Function(FinTxn) invoiceOf,
-}) {
-  final onAccount = <num>[];
-  final taken = <String, num>{};
+}) => [
+  for (final s in _shares(row, invoiceOf)) (number: s.number, amountPkr: s.pkr),
+];
+
+/// How much of each of the [paymentTags] of [row], in the same order, came in
+/// the currency of the payment: for a paper that shows the riyals as they were
+/// recorded. All 0 for rupees.
+List<num> paymentTagsFx(
+  LedgerRow row, {
+  required String Function(FinTxn) invoiceOf,
+}) => [for (final s in _shares(row, invoiceOf)) money2(s.fx)];
+
+typedef _Share = ({String number, num pkr, num fx});
+
+List<_Share> _shares(LedgerRow row, String Function(FinTxn) invoiceOf) {
+  final taken = <String, ({num pkr, num fx})>{};
+  num restPkr = 0, restFx = 0;
   for (final t in row.txns) {
     var left = money2(t.amountPkr);
+    // The riyals of a part of this entry: all of them for all of it.
+    num fxOf(num pkr) => t.amountFx <= 0 || t.amountPkr == 0
+        ? 0
+        : pkr == money2(t.amountPkr)
+        ? t.amountFx
+        : t.amountFx * pkr / t.amountPkr;
+    void on(String invoice, num pkr) {
+      final there = taken[invoice] ?? (pkr: 0, fx: 0);
+      taken[invoice] = (pkr: money2(there.pkr + pkr), fx: there.fx + fxOf(pkr));
+    }
+
     for (final a in t.invoiceAllocations) {
       final part = a.amountPkr < left ? money2(a.amountPkr) : left;
       if (part <= 0 || a.invoiceNumber.isEmpty) continue;
-      taken[a.invoiceNumber] = money2((taken[a.invoiceNumber] ?? 0) + part);
+      on(a.invoiceNumber, part);
       left = money2(left - part);
     }
     if (left <= 0) continue;
     final invoice = t.moneyOnAccount ? '' : invoiceOf(t);
     if (invoice.isEmpty) {
-      onAccount.add(left);
+      restPkr = money2(restPkr + left);
+      restFx += fxOf(left);
     } else {
-      taken[invoice] = money2((taken[invoice] ?? 0) + left);
+      on(invoice, left);
     }
   }
-  final rest = money2(onAccount.fold<num>(0, (sum, v) => sum + v));
   return [
-    for (final e in taken.entries) (number: e.key, amountPkr: e.value),
-    if (rest > 0) (number: '', amountPkr: rest),
+    for (final e in taken.entries)
+      (number: e.key, pkr: e.value.pkr, fx: e.value.fx),
+    if (restPkr > 0) (number: '', pkr: restPkr, fx: restFx),
   ];
+}
+
+/// What [tags] come to in a few words, where one number has its place: the
+/// invoice when there is one, else how many ([what] they are: `invoice`, for a
+/// vendor `bill`) and whether some of the money stays on the account.
+String paymentTagsInShort(List<PaymentTag> tags, {String what = 'invoice'}) {
+  final on = [
+    for (final t in tags)
+      if (t.number.isNotEmpty) t.number,
+  ];
+  final rest = on.length < tags.length;
+  if (on.isEmpty) return rest ? 'On account' : '';
+  if (on.length == 1 && !rest) return on.single;
+  return '${on.length} $what${on.length == 1 ? '' : 's'}'
+      '${rest ? ' + on account' : ''}';
+}
+
+/// What the words of a payment say of how it came: `Bank Transfer`, `554821`,
+/// `Kamran`, and '' for what they do not say. [words] are those of an entry or
+/// [paymentWords].
+({String method, String reference, String payer}) paymentFacts(String words) {
+  var method = '', reference = '', payer = '';
+  for (final p in words.split(RegExp(r' · |\n'))) {
+    if (method.isEmpty && p.startsWith('Method: ')) method = p.substring(8);
+    if (method.isEmpty && p.startsWith('via ')) method = p.substring(4);
+    if (method.isEmpty && p.contains(' via ')) {
+      // The server writes the riyals after it: `via Cash: SAR 400 received`.
+      method = p.substring(p.lastIndexOf(' via ') + 5).split(': ').first;
+    }
+    if (reference.isEmpty && p.startsWith('Ref: ')) reference = p.substring(5);
+    if (payer.isEmpty && p.startsWith('Paid by ')) payer = p.substring(8);
+  }
+  return (
+    method: method.trim(),
+    reference: reference.trim(),
+    payer: payer.trim(),
+  );
 }
 
 /// The words of a payment with several parts, for a person: how it came, its

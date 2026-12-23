@@ -133,6 +133,86 @@ void main() {
     ]);
   });
 
+  test('the parts stand in the order they were posted, whatever the order the '
+      'database gives', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    final row = ledgerRows([c, a, b]).single;
+    expect([for (final t in row.txns) t.id], [a.id, b.id, c.id]);
+    expect(paymentTags(row, invoiceOf: _invoiceOf).first.number, _a);
+  });
+
+  test(
+    'riyals: each tag says its own, and they come to what was received',
+    () async {
+      await _pay(
+        on: {_a: 15200, _b: 76000},
+        onAccount: 60800,
+        currency: 'SAR',
+        fxRate: 76,
+      );
+      var row = ledgerRows(_receipts()).single;
+      expect(row.amountFx, 2000);
+      expect(paymentTagsFx(row, invoiceOf: _invoiceOf), [200, 1000, 800]);
+      // Half of what was left goes on an invoice since: 400 riyals of the 800.
+      await repo.allocateExcessAmount(
+        txn: _receipts().last,
+        invoice: _invoice(_c),
+        amountPkr: 30400,
+      );
+      row = ledgerRows(_receipts()).single;
+      expect(paymentTags(row, invoiceOf: _invoiceOf), [
+        (number: _a, amountPkr: 15200),
+        (number: _b, amountPkr: 76000),
+        (number: _c, amountPkr: 30400),
+        (number: '', amountPkr: 30400),
+      ]);
+      expect(paymentTagsFx(row, invoiceOf: _invoiceOf), [200, 1000, 400, 400]);
+      expect(paymentWords(row), contains('SAR 2000 at 76'));
+    },
+  );
+
+  test('where one number has its place: the number, or how many', () {
+    PaymentTag on(String n) => (number: n, amountPkr: 1);
+    expect(paymentTagsInShort([on(_a)]), _a);
+    expect(paymentTagsInShort([on(_a), on(_b), on(_c)]), '3 invoices');
+    expect(paymentTagsInShort([on('')]), 'On account');
+    expect(paymentTagsInShort([on(_a), on('')]), '1 invoice + on account');
+    expect(
+      paymentTagsInShort([on(_a), on(_b), on('')]),
+      '2 invoices + on account',
+    );
+    expect(paymentTagsInShort([on(_a), on(_b)], what: 'bill'), '2 bills');
+    expect(paymentTagsInShort(const []), '');
+  });
+
+  test('the words of a payment say how it came', () async {
+    await _pay();
+    const said = (
+      method: 'Bank Transfer',
+      reference: '554821',
+      payer: 'Kamran',
+    );
+    expect(paymentFacts(paymentWords(ledgerRows(_receipts()).single)), said);
+    expect(paymentFacts(_receipts().first.narration), said);
+    expect(
+      paymentFacts(
+        'Payment $_a — Umrah via Lahore via Cash: SAR 400 received at 76, '
+        'cleared at the invoice rate 75',
+      ),
+      (method: 'Cash', reference: '', payer: ''),
+    );
+    expect(
+      paymentFacts('Payment to Makkah Rooms · via Cash · Ref: 9 · rooms'),
+      (method: 'Cash', reference: '9', payer: ''),
+    );
+    expect(paymentFacts('Umrah\nAgainst invoice $_a\nMethod: Cheque'), (
+      method: 'Cheque',
+      reference: '',
+      payer: '',
+    ));
+  });
+
   test('two payments of one day are two lines, each its own amount', () async {
     await _pay(on: {_a: 15250, _b: 20000});
     await _pay(on: {_b: 90880, _c: 9120}, group: 'MF-CRV-261223-201612');

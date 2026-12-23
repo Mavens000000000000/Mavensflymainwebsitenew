@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
-import '../../../core/utils/format.dart';
 import '../../../data/payment_rows.dart';
+
+export '../../../data/payment_rows.dart' show paymentTagText;
 
 /// The invoices one payment went on, each as a small tag with its number and
 /// how much of the payment it took: `MF-INV-… · 15,250`, and `On account ·
@@ -19,13 +20,14 @@ class PaymentTags extends StatelessWidget {
   final void Function(String invoiceNumber)? onOpen;
 
   /// How many are drawn before `+ 4 more`, where a row must stay low; 0 for
-  /// all of them.
+  /// all of them. One more than that is drawn too: `+ 1 more` takes the room of
+  /// the tag it hides.
   final int most;
 
   @override
   Widget build(BuildContext context) {
     if (tags.isEmpty) return const SizedBox.shrink();
-    final shown = most > 0 && tags.length > most
+    final shown = most > 0 && tags.length > most + 1
         ? tags.take(most).toList()
         : tags;
     return Wrap(
@@ -98,7 +100,3 @@ class PaymentTags extends StatelessWidget {
     child: child,
   );
 }
-
-/// A tag in words, the same on the screen, the paper and in Excel.
-String paymentTagText(PaymentTag t) =>
-    '${t.number.isEmpty ? 'On account' : t.number} · ${money(t.amountPkr)}';
