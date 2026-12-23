@@ -38,7 +38,7 @@ const kWireFile = 'tool/rules/fixtures/posting-wire.json';
 /// One act of the conversation: everything the console asks from the first
 /// screen to the last, in its order.
 class PostingWire {
-  PostingWire(this.act) {
+  PostingWire(this.act, {this.also = ''}) {
     _open = this;
     if (recording) {
       _door('world', {'name': act});
@@ -70,6 +70,9 @@ class PostingWire {
   static PostingWire? _open;
 
   final String act;
+
+  /// One more address that is part of this act.
+  final String also;
   List<Json> _steps = const [];
   int _at = 0;
 
@@ -145,7 +148,8 @@ class PostingWire {
     final Json body = r.body.isEmpty ? const {} : jsonDecode(r.body) as Json;
     // The invoice editor asks for more than these; it is no part of this.
     if (!RegExp('^/admin/(posting|visa-travel|fx)(/|\$)')
-        .hasMatch(r.url.path)) {
+            .hasMatch(r.url.path) &&
+        r.url.path != also) {
       return r.url.path == '/admin/books'
           ? http.Response('{}', 200)
           : http.Response('{"error":"not on this wire"}', 404);
