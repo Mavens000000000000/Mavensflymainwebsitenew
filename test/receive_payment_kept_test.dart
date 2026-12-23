@@ -292,9 +292,10 @@ void main() {
           await settle(t, 20);
           keptWith(
             t,
-            'Payment not recorded. The connection failed. Check the '
-            'connection, then look whether the change went through before '
-            'trying again.',
+            // The answer may be what was lost, and not the money.
+            'The connection failed, so it is not known whether Rs 20,000 was '
+            'recorded. Press Record payment again: what is recorded is not '
+            'recorded twice.',
           );
           expect(inv(id).paidPkr, 250000);
           await press(t, find.widgetWithText(TextButton, 'Cancel'));
