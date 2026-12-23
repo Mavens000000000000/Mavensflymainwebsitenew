@@ -176,6 +176,35 @@ test('the check says what would change, in plain words, and writes nothing', asy
   assert.deepEqual(p.read, { invoices: 21, bookings: 19 }, 'the receipt beside them is no invoice');
 });
 
+test('older sales in the words from before the rooms, and edited since in today’s: the check and the repair do the same', async () => {
+  /** The same sales, their hotel lines and the titles of their old copies in other words. */
+  const inWords = (line, title) => {
+    const seed = books();
+    for (const v of Object.values(seed.invoices)) v.items = v.items.map((it) => (/^Hotel ·/.test(it.title) ? line(it) : it));
+    for (const c of Object.values(seed.confirmedBookings).flatMap((b) => b.components)) {
+      if (/^Hotel ·/.test(c.fields.title || '')) c.fields.title = title(c.fields.title);
+    }
+    return seed;
+  };
+  const basis = (it, v) => it.details.filter((d) => d.l !== 'Rate basis').concat(v ? [{ l: 'Rate basis', v }] : []);
+  const quoted = (more) => () => `Hotel: Sample Towers (Makkah, Quad) - 5 nights x 1 rooms${more} @ SAR 400`;
+  const shared = (title) => `${title} · (per person sharing)`;
+  for (const [title, was, now, then] of [
+    [shared, (it) => ({ ...it, title: shared(it.title), details: basis(it, 'Per person') }),
+      (it) => ({ ...it, title: shared(it.title), details: basis(it, 'Per person per night') }), 'the form'],
+    [quoted(''), (it) => ({ ...it, title: quoted('')(), details: basis(it, '') }),
+      (it) => ({ ...it, title: quoted(' (2 pax)')(), details: basis(it, 'Total') }), 'a quotation']]) {
+    const [a, b] = [world(inWords(was, title)), world(inWords(now, title))];
+    const [p, q] = [await planOldStays(a.db, { now: NOW }), await planOldStays(b.db, { now: NOW })];
+    assert.equal(p.todo.length, 9, then);
+    assert.deepEqual(q, p, `${then}: the check`);
+    assert.deepEqual(await repairStays(b.db, { numbers: q.todo, by: CEO, now: NOW }),
+      await repairStays(a.db, { numbers: p.todo, by: CEO, now: NOW }), `${then}: the repair`);
+    const left = (w) => JSON.stringify(w.all('confirmedBookings')).replace(/"title":"Hotel[^"]*"/g, '"title":""');
+    assert.equal(left(b), left(a), `${then}: the bookings`);
+  }
+});
+
 test('the check reads every invoice and booking once, and two more for each stay it would cancel', async () => {
   const w = world();
   const size = (c) => w.all(c).length;
