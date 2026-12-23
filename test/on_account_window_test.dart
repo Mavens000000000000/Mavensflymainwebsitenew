@@ -748,6 +748,12 @@ void main() {
       await t.enterText(key('fx-convert-Payment-amount'), '500');
       await settle(t);
       expect(onAccount(t), 'Rs 38,000');
+      // They are still what came in when the account is changed.
+      await press(t, find.text('Change account'));
+      await press(t, key('combined-account-p:AG1'));
+      expect(typed(t, 'fx-convert-Payment-amount'), '500');
+      expect(typed(t, 'fx-convert-Payment-roe'), '76');
+      expect(onAccount(t), 'Rs 38,000');
       await t.enterText(key('combined-reference'), 'HBL-22');
       await settle(t);
       await post(t);

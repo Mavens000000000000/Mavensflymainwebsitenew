@@ -285,6 +285,49 @@ void main() {
     });
   }
 
+  for (final (where, size, scale, keyboard) in [
+    ('the smallest phone at large text', const Size(360, 640), 1.3, 0.0),
+    ('a phone with the keyboard open', phone, 1.0, 336.0),
+  ]) {
+    testWidgets('the refusal and its way fit $where', (t) async {
+      windowSize(t, size);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.runAsync(() async {
+        seed();
+        id = await secondInvoice(number: kInv, unitPkr: 50000);
+      });
+      await t.pumpWidget(
+        consoleWindows(
+          ReceivePaymentForm(
+            invoice: inv(id),
+            post: (_, _) async => fail('posted'),
+          ),
+          writer: AdminRepo(ceo),
+          me: ceo,
+        ),
+      );
+      await settle(t);
+      await typeTooMuch(t);
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await settle(t);
+      expect(t.takeException(), isNull);
+      // All of it is on the screen: nobody has to look for the way out.
+      final screen = Offset.zero & Size(size.width, size.height - keyboard);
+      for (final part in [key('entry-shell-error'), rest]) {
+        expect(screen.expandToInclude(t.getRect(part)), screen);
+        expect(part.hitTestable(), findsOneWidget);
+      }
+      await press(t, rest);
+      expect(typed(t, 'combined-amount'), '80,000');
+      expect(t.takeException(), isNull);
+      t.view.viewInsets = FakeViewPadding.zero;
+      await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      await t.pump(const Duration(seconds: 13));
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('riyals stay riyals, at the rate of the form', (t) async {
     final asked = <String>[];
     await onForm(

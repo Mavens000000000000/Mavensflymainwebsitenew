@@ -77,33 +77,36 @@ class EntryDialogShell extends StatelessWidget {
     final room = (MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).bottom) /
         3;
-    final said = error.isNotEmpty
-        ? Row(children: [
+    final message = error.isNotEmpty
+        ? Row(
+            crossAxisAlignment: errorAction == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
             Icon(Icons.error_outline, size: 17, color: cc.error),
             const SizedBox(width: 8),
             Expanded(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: room),
                 child: SingleChildScrollView(
-                  child: Text(error,
-                      key: const ValueKey('entry-shell-error'),
-                      style: AppType.bodySmall(color: cc.error)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(error,
+                          key: const ValueKey('entry-shell-error'),
+                          style: AppType.bodySmall(color: cc.error)),
+                      if (errorAction != null) ...[
+                        const SizedBox(height: 8),
+                        errorAction!,
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ])
         : (info ?? const SizedBox.shrink());
-    final message = error.isEmpty || errorAction == null
-        ? said
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              said,
-              Padding(
-                  padding: const EdgeInsets.only(left: 25, top: 8),
-                  child: errorAction),
-            ]);
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       spacing: 8,
