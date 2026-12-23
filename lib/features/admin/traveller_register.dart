@@ -21,16 +21,26 @@ import 'widgets/search_picker.dart';
 
 /// The travellers ticked; null when closed without choosing.
 Future<List<ListedTraveller>?> showTravellerRegister(BuildContext context,
-        {String pickFor = '', String account = '', bool canManage = false}) =>
+        {String pickFor = '',
+        String account = '',
+        bool canManage = false,
+        List<ListedTraveller> chosen = const []}) =>
     showDialog<List<ListedTraveller>>(
         context: context,
         barrierDismissible: false,
         builder: (_) => TravellerRegisterDialog(
-            pickFor: pickFor, account: account, canManage: canManage));
+            pickFor: pickFor,
+            account: account,
+            canManage: canManage,
+            chosen: chosen));
 
 class TravellerRegisterDialog extends ConsumerStatefulWidget {
   const TravellerRegisterDialog(
-      {super.key, this.pickFor = '', this.account = '', this.canManage = false});
+      {super.key,
+      this.pickFor = '',
+      this.account = '',
+      this.canManage = false,
+      this.chosen = const []});
 
   /// What the ticked travellers are for; empty when only browsing.
   final String pickFor;
@@ -38,6 +48,10 @@ class TravellerRegisterDialog extends ConsumerStatefulWidget {
   /// The customer or agent on the document, offered as a filter.
   final String account;
   final bool canManage;
+
+  /// Those the document has from here already. Who was said to be a different
+  /// person then is not asked about again.
+  final List<ListedTraveller> chosen;
 
   @override
   ConsumerState<TravellerRegisterDialog> createState() => _State();
@@ -125,6 +139,8 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
   Future<void> _tick(RegisterTraveller t, bool on) async {
     if (on &&
         t.linkCheck.isNotEmpty &&
+        !widget.chosen
+            .any((c) => c.id == t.key && c.otherThan == t.linkInvoice) &&
         !await askDifferentPerson(context, t.linkCheck)) {
       return;
     }
@@ -373,7 +389,9 @@ class _State extends ConsumerState<TravellerRegisterDialog> {
                   ? null
                   : () => Navigator.pop(context, [
                         for (final t in all ?? const <RegisterTraveller>[])
-                          if (_ticked.contains(t.key)) t.toListed(),
+                          // Ticked, he is not the one on that invoice.
+                          if (_ticked.contains(t.key))
+                            t.toListed(otherThan: t.linkInvoice),
                       ]),
               child: Text(_ticked.isEmpty
                   ? 'Tick travellers'

@@ -61,6 +61,21 @@ final _one = _ticket('one', 'Test Traveller One', marked: true);
 final _two = _ticket('two', 'Test Traveller Two');
 final _three = _ticket('three', 'Test Traveller Three');
 
+/// What the server says of one person of the Traveller Register.
+Map<String, Object?> _person(String key, String name,
+        {bool mark = false, String status = 'Imported'}) =>
+    {
+      'key': key,
+      'name': name,
+      'services': ['Air ticket'],
+      'batches': ['tickets-dec.xlsx'],
+      'status': mark && status != 'Posted'
+          ? 'Check: same name on MF-INV-20261222-0901'
+          : status,
+      if (mark) 'linkCheck': _check,
+      if (mark) 'linkInvoice': 'MF-INV-20261222-0901',
+    };
+
 /// Everything written on the screen.
 String _words(WidgetTester t) => [
       for (final e in find.byType(RichText).evaluate())
@@ -202,27 +217,15 @@ void main() {
     Future<List<List<ListedTraveller>?>> open(WidgetTester t,
         {Size size = const Size(1366, 650),
         String pickFor = 'this invoice',
-        bool marked = true}) async {
+        bool marked = true,
+        List<ListedTraveller> chosen = const []}) async {
       final given = <List<ListedTraveller>?>[];
-      Map<String, Object?> person(String key, String name,
-              {bool mark = false, String status = 'Imported'}) =>
-          {
-            'key': key,
-            'name': name,
-            'services': ['Air ticket'],
-            'batches': ['tickets-dec.xlsx'],
-            'status': mark && status != 'Posted'
-                ? 'Check: same name on MF-INV-20261222-0901'
-                : status,
-            if (mark) 'linkCheck': _check,
-            if (mark) 'linkInvoice': 'MF-INV-20261222-0901',
-          };
       final container = ProviderContainer(overrides: [
         travellerRegisterLoaderProvider.overrideWithValue(() async => [
               for (final m in [
-                person('N:one', 'Test Traveller One', mark: marked),
-                person('N:two', 'Test Traveller Two'),
-                person('N:three', 'Test Traveller Three',
+                _person('N:one', 'Test Traveller One', mark: marked),
+                _person('N:two', 'Test Traveller Two'),
+                _person('N:three', 'Test Traveller Three',
                     mark: marked, status: 'Posted'),
               ])
                 RegisterTraveller.fromMap(m),
@@ -232,7 +235,8 @@ void main() {
       await _show(
           t,
           size,
-          (context) => showTravellerRegister(context, pickFor: pickFor)
+          (context) => showTravellerRegister(context,
+                  pickFor: pickFor, chosen: chosen)
               .then(given.add),
           container: container);
       return given;
@@ -258,6 +262,32 @@ void main() {
       await _tap(t, 'register-use');
       expect([for (final p in given.single!) p.name],
           ['Test Traveller One', 'Test Traveller Two']);
+      expect([for (final p in given.single!) p.otherThan],
+          ['MF-INV-20261222-0901', ''],
+          reason: 'the answer goes along with him');
+    });
+
+    testWidgets('asks once for one invoice: whoever was chosen for it before '
+        'with that answer is ticked at once', (t) async {
+      final given = await open(t, chosen: const [
+        ListedTraveller(
+            id: 'N:one',
+            name: 'Test Traveller One',
+            otherThan: 'MF-INV-20261222-0901'),
+        // Of him nobody was asked then, or about another invoice.
+        ListedTraveller(
+            id: 'N:three',
+            name: 'Test Traveller Three',
+            otherThan: 'MF-INV-20261222-0777'),
+      ]);
+      await _tap(t, 'register-row-N:one');
+      expect(find.text(_question), findsNothing);
+      await _tap(t, 'register-row-N:three');
+      expect(find.text(_question), findsOneWidget);
+      await t.tap(find.text('Leave out'));
+      await t.pumpAndSettle();
+      await _tap(t, 'register-use');
+      expect(given.single!.single.otherThan, 'MF-INV-20261222-0901');
     });
 
     testWidgets('can be filtered for them', (t) async {
@@ -332,6 +362,47 @@ void main() {
           expect(s.saved.single.items, hasLength(2));
         }));
 
+    testWidgets('is saved with the answer given in the Traveller Register: '
+        'there it is asked once for one invoice, and not again at the save',
+        (t) => _onServer(t, (s) async {
+          await s.fromRegister(['one', 'two'], asked: ['one']);
+          // The register again, for the same invoice.
+          await _tap(t, 'invoice-add-travellers');
+          await _tap(t, 'register-row-N:one');
+          expect(find.text(_question), findsNothing);
+          await t.tap(find.descendant(
+              of: _key('traveller-register'), matching: find.text('Cancel')));
+          await t.pumpAndSettle();
+
+          await s.save();
+          expect(find.text(_question), findsNothing);
+          expect(s.saved.single.items, hasLength(2));
+          expect(s.links, isEmpty, reason: 'nobody of an imported list');
+          expect(s.used.single['invoice'], 'MF-INV-20261222-0950');
+          expect({
+            for (final p in s.used.single['travellers'] as List)
+              p['name']: p['otherThan'],
+          }, {
+            'Test Traveller One': 'MF-INV-20261222-0901',
+            'Test Traveller Two': null,
+          });
+        }));
+
+    testWidgets('keeps that answer from one service of the invoice to the next',
+        (t) => _onServer(t, (s) async {
+              await s.fromRegister(['one'], asked: ['one']);
+              await _tap(t, 'invoice-add-airTicket');
+              await _tap(t, 'svc-pick-travellers');
+              await _tap(t, 'register-row-N:one');
+              expect(find.text(_question), findsNothing);
+              expect(find.textContaining('1 chosen'), findsOneWidget);
+              await _tap(t, 'register-use');
+              // And within the one form, which has him now.
+              await _tap(t, 'svc-pick-travellers');
+              await _tap(t, 'register-row-N:one');
+              expect(find.text(_question), findsNothing);
+            }));
+
     testWidgets('says nothing of the kind when nobody was asked about',
         (t) => _onServer(t, (s) async {
               await s.pick(['two']);
@@ -396,6 +467,9 @@ class _Server {
   final links = <Map<String, dynamic>>[];
   final saved = <InvoiceDoc>[];
 
+  /// Those of the Traveller Register whom an invoice used, as it was told.
+  final used = <Map<String, dynamic>>[];
+
   /// Test Traveller Two got onto another invoice after the list was read.
   bool late = false;
 
@@ -415,6 +489,19 @@ class _Server {
             'ok': true,
             'travellers': [_one, _two, _three],
           });
+        }
+        if (path.endsWith('/admin/traveller-register')) {
+          return say(200, {
+            'ok': true,
+            'travellers': [
+              _person('N:one', 'Test Traveller One', mark: true),
+              _person('N:two', 'Test Traveller Two'),
+            ],
+          });
+        }
+        if (path.endsWith('/admin/travellers/post-use')) {
+          used.add(jsonDecode(r.body) as Map<String, dynamic>);
+          return say(200, {'ok': true, 'posted': 1});
         }
         if (path.endsWith('/admin/posting/link-invoice')) {
           final body = jsonDecode(r.body) as Map<String, dynamic>;
@@ -457,6 +544,24 @@ class _Server {
     }
     await _tap(t, 'imported-review');
     await _tap(t, 'imported-confirm');
+    await _tap(t, 'traveller-line-add');
+  }
+
+  /// Ticks [who] in the Traveller Register and adds their lines. [asked] are
+  /// those it asks about: each is a different person.
+  Future<void> fromRegister(List<String> who,
+      {List<String> asked = const []}) async {
+    await _tap(t, 'invoice-add-travellers');
+    for (final id in who) {
+      await _tap(t, 'register-row-N:$id');
+      expect(find.text(_question),
+          asked.contains(id) ? findsOneWidget : findsNothing);
+      if (!asked.contains(id)) continue;
+      await t.tap(find.text('A different person'));
+      await t.pumpAndSettle();
+    }
+    await _tap(t, 'register-use');
+    await t.enterText(_key('traveller-line-rate'), '45000');
     await _tap(t, 'traveller-line-add');
   }
 
