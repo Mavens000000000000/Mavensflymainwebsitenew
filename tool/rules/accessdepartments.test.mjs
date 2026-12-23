@@ -125,6 +125,7 @@ const answers = async ({ email, staff }) => {
   const waiting = await call(email, '/admin/posting/eligible');
   out['listed travellers for an invoice'] = people(waiting, 1);
   out['travellers of the sheets for an invoice'] = people(waiting, 3);
+  out['and their price'] = JSON.stringify(waiting.body).includes('45100') ? ['yes'] : [];
   out['service sheets'] = Object.keys((await call(email, '/admin/posting/summary')).body.labels || {});
   out['service sheets with their rows'] = await each(Object.values(SERVICE), (s) => [`/admin/posting/rows?service=${s}`], (r) => r.status === 200);
   out['e-mails sent'] = (await call(email, '/admin/document-emails/sent?kind=invoice')).body.numbers || [];

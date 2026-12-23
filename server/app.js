@@ -2482,14 +2482,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // a traveller is picked there, never typed a second time.
     const ways = permission === "bookings.view"
       ? ["bookings.view", "invoices.create", "accounts.post", "accounts.view"]
-      : [permission];
+      : permission === "invoices.create"
+        ? ["invoices.create", "invoices.edit", "accounts.post", "accounts.view"]
+        : [permission];
     let gate = null;
     for (const p of ways) {
       // eslint-disable-next-line no-await-in-loop
       gate = await requireStaff(req, p);
       if (gate.ok || gate.status !== 403) break;
     }
-    if (!gate.ok) res.status(gate.status).json({ error: gate.error });
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: permission === "invoices.create" &&
+        gate.status === 403 ? access.refusal(permission) : gate.error });
+    }
     return gate;
   };
   /**
@@ -4074,10 +4079,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * reversal (who, when, why) in its history. Refused once money has
    * been received or is waiting to be verified on the invoice.
    */
-  /** Imported travellers no invoice holds yet, for the invoice editor. */
+  /**
+   * Imported travellers no invoice holds yet, for the invoice editor: for
+   * whoever makes invoices, since it is every sheet with its passports.
+   * What they pay is for whoever reads invoices.
+   */
   app.get("/admin/posting/eligible", async (req, res, next) => {
     try {
-      const gate = await travellerGate(req, res, "bookings.view");
+      const gate = await travellerGate(req, res, "invoices.create");
       if (!gate.ok) return;
       // eslint-disable-next-line global-require
       const ta = require("../functions/traveller-allocation.js");
@@ -4085,7 +4094,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const sp = require("../functions/service-posting.js");
       const wall = await travellerWall(gate.email);
       const travellers = await ta.eligible(db, FieldValue, {
-        services: Object.keys(sp.SERVICES), sees: wall.sees });
+        services: Object.keys(sp.SERVICES), sees: wall.sees,
+        prices: (await requireStaffAny(req, ["invoices.view", "accounts.view",
+          "accounts.post"])).ok });
       res.status(200).json({ ok: true, travellers,
         labels: Object.fromEntries(Object.entries(sp.SERVICES)
           .map(([k, v]) => [k, v.label])) });

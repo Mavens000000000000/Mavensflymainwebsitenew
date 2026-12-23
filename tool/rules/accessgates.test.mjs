@@ -213,6 +213,22 @@ console.log('\n4. names in the Posting Center');
     && rows.body.canImport === true && rows.body.canPost === false && rows.body.vendors?.length === 0, say(rows));
   check('and nothing is posted', (await call(on, '/admin/posting/post', { ids: [ALI], agentId: 'AG1' })).status === 403);
   check('the form of an invoice still finds its travellers', (await call(off, '/admin/posting/eligible')).status === 200);
+  // The waiting travellers of every sheet, with passport and price: for whoever makes invoices, not for everybody with Booking CRM.
+  await db.doc('postingRows/fx1').set({ service: 'umrah', batch: 'B', line: 1, key: 'fx1', state: 'imported', errors: [], importedAt: `${day(-1)}T06:00:00.000Z`, importedBy: CEO,
+    fields: { name: 'Hina Waiting', passportNumber: 'ZZ1000009', salePkr: 46123 }, saleFx: { currency: 'SAR', amount: 599, rate: 77 } });
+  const waiting = async (as) => { const r = await call(as, '/admin/posting/eligible'); return { ...r, text: JSON.stringify((r.body.travellers || []).filter((t) => t.id === 'row:fx1')) }; };
+  for (const [who, as] of [['Operations', OPS], ['Transport', await login('transport', ['bookings.view', 'crm.view', 'rates.view'])], ['a view-only login', await login('sales', ['crm.view', 'invoices.view', 'bookings.view', 'quotations.view'])],
+    ['Booking CRM and nothing else, saved by the module', await login('sales', [V2, 'bookings.view', 'bookings.update'])]]) {
+    const r = await waiting(as);
+    check(`the travellers waiting for an invoice: ${who} is refused in words`, inWords(r, '"New invoice"'), say(r));
+  }
+  for (const [who, as] of [['a seller', SELLER], ['Accounts without the invoice ticks', await login('accounts', ['accounts.view'])], ['the Manager', MANAGER], ['who may only change invoices', await login('sales', [V2, 'invoices.view', 'invoices.edit'])]]) {
+    const r = await waiting(as);
+    check(`${who} reads them with the price`, r.status === 200 && /ZZ1000009/.test(r.text) && /46123/.test(r.text) && /Priced at/.test(r.text), r.text);
+  }
+  const blind = await waiting(await login('sales', [V2, 'invoices.create']));
+  check('who may make an invoice but read none: the names without the price', blind.status === 200 && /ZZ1000009/.test(blind.text) && !/46123|599|Priced at|salePkr/.test(blind.text), blind.text);
+  await db.doc('postingRows/fx1').delete();
   check('and an invoice still takes its rows with it', (await call(off, '/admin/posting/sync-invoice', { number: 'MF-INV-20261218-0001' })).status === 200);
 }
 
