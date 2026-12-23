@@ -20,7 +20,10 @@
  *      whole (firestore.rules :821, :1061);
  *  (j) one payment over three invoices and on account is voided, and comes
  *      back, in one write; where the rules refuse one part of it, no part
- *      is void.
+ *      is void. One over twenty-five invoices needs more look-ups than the
+ *      database answers in one write: it goes in steps of
+ *      kEntryInvoicesPerStep, which this proves for every login that may
+ *      void.
  *
  *   java -jar <cloud-firestore-emulator.jar> --host=127.0.0.1 --port=8321 &
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8321 node tool/rules/entryvoid.test.mjs
@@ -72,6 +75,7 @@ const POSTER = 'accounts.poster@example.test';     // post only
 const FM = 'finance.manager@example.test';         // the department's admin
 const APPROVER = 'accounts.approver@example.test'; // approve
 const NOEDIT = 'accounts.noedit@example.test';     // void, no invoices.edit
+const NEWCOMER = 'accounts.first@example.test';    // no finance record yet
 
 const JV = 'JV-261215-000001';
 const BILL = 'MF-VCH-261210-000031';
@@ -112,6 +116,7 @@ const seed = async ({ books, ...docs } = {}) => {
       [`financeUsers/${APPROVER}`]: { enabled: true, perms: { approve: true } },
       [`staff/${NOEDIT}`]: staff(NOEDIT, ['invoices.view', 'invoices.create']),
       [`financeUsers/${NOEDIT}`]: { enabled: true, perms: { void: true } },
+      [`staff/${NEWCOMER}`]: staff(NEWCOMER, EDIT),
       ...journal(2),
       'finTxns/bill1': line({
         voucher: 'bill', refNo: BILL, date: '2026-12-10T05:00:00.000Z',
@@ -445,12 +450,17 @@ const payment = (n) => {
   }
   return docs;
 };
-/** setVoided() of the whole payment, there ([voided]) and back: every line,
- * every receipt document and every invoice's Paid in one transaction. */
-const setPayment = (d, email, n, voided) => runTransaction(d, async (tx) => {
-  const shares = Array.from({ length: n }, (_, i) => i + 1);
-  const papers = [CRV, ...shares.map((i) => `MF-RCP-261214-${i}-P1000`)];
-  for (const id of ['onacc', ...shares.map((i) => `share_${i}`)]) {
+const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+/** setVoided() of the shares on [invoices], there ([voided]) and back, and of
+ * what is on the account with them: every line, every receipt document and
+ * every invoice's Paid in one transaction. */
+const setShares = (d, email, invoices, voided, account = true) =>
+  runTransaction(d, async (tx) => {
+  const shares = invoices;
+  const papers = [...(account ? [CRV] : []),
+    ...shares.map((i) => `MF-RCP-261214-${i}-P1000`)];
+  for (const id of [...(account ? ['onacc'] : []),
+    ...shares.map((i) => `share_${i}`)]) {
     await tx.get(doc(d, `finTxns/${id}`));
   }
   await tx.get(doc(d, 'settings/books'));
@@ -459,7 +469,7 @@ const setPayment = (d, email, n, voided) => runTransaction(d, async (tx) => {
   const who = voided
     ? { voided: true, voidedBy: email, voidedAt: stamp() }
     : { voided: false, voidedBy: null, voidedAt: null };
-  tx.update(doc(d, 'finTxns/onacc'), who);
+  if (account) tx.update(doc(d, 'finTxns/onacc'), who);
   for (const i of shares) {
     tx.update(doc(d, `finTxns/share_${i}`),
       { ...who, paidLoweredPkr: voided ? 1000 : null });
@@ -471,6 +481,7 @@ const setPayment = (d, email, n, voided) => runTransaction(d, async (tx) => {
   }
   log(d, tx, email, `Voucher ${CRV} ${voided ? '' : 'un-'}voided`);
 });
+const setPayment = (d, email, n, voided) => setShares(d, email, upTo(n), voided);
 /** What the books hold of it: lines void, papers cancelled, Paid in all. */
 const held = async (n) => {
   let lines = 0; let papers = 0; let paid = 0;
@@ -506,11 +517,39 @@ await check('(j) one share the rules refuse (its line and its invoice name two '
   await assertFails(setPayment(db(FM), FM, 3, true));
   same(await held(3), [0, 0, 3000], 'lines, receipts, Paid');
 });
-// Information, not a check: the rules look up the invoice of every share, and
-// the database allows twenty look-ups in one transaction. Does this emulator
-// count them?
-for (const n of [7, 9, 10, 17, 18, 20, 25, 60]) {
-  await seed(payment(n));
+// The rules look up the invoice of every share, and the database answers
+// twenty look-ups in one transaction, the closed month among them.
+const CLOSED = { closedUntilIso: '2026-12-01T00:00:00.000Z' };
+const STEP = Number(/const int kEntryInvoicesPerStep = (\d+);/.exec(
+  readFileSync(`${ROOT}/lib/data/ledger_entry.dart`, 'utf8'))?.[1]);
+for (const [who, email] of [['only `void`', VOIDER], ['`approve`', APPROVER],
+  ['the department admin', FM], ['no finance record yet', NEWCOMER]]) {
+  await check(`(j) a login with ${who}: kEntryInvoicesPerStep (${STEP}) `
+    + 'invoices and the account in one write, there and back', async () => {
+    await seed({ ...payment(STEP), books: CLOSED });
+    await assertSucceeds(setPayment(db(email), email, STEP, true));
+    same(await held(STEP), [STEP + 1, STEP + 1, 0], 'voided');
+    await assertSucceeds(setPayment(db(email), email, STEP, false));
+    same(await held(STEP), [0, 0, STEP * 1000], 'back');
+  });
+}
+await check('(j) twenty-five invoices: refused in one write with nothing '
+  + 'changed, voided and brought back in steps', async () => {
+  await seed({ ...payment(25), books: CLOSED });
+  const d = db(VOIDER);
+  await assertFails(setPayment(d, VOIDER, 25, true));
+  same(await held(25), [0, 0, 25000], 'after the refusal');
+  for (const [voided, all] of [[true, [26, 26, 0]], [false, [0, 0, 25000]]]) {
+    for (let i = 0; i < 25; i += STEP) {
+      await assertSucceeds(
+        setShares(d, VOIDER, upTo(25).slice(i, i + STEP), voided, i === 0));
+    }
+    same(await held(25), all, voided ? 'voided' : 'back');
+  }
+});
+// Information, not a check: where one write ends here.
+for (const n of [6, 7, 8, 9]) {
+  await seed({ ...payment(n), books: CLOSED });
   let how = 'passes here';
   try {
     await setPayment(db(VOIDER), VOIDER, n, true);

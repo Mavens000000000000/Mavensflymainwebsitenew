@@ -392,9 +392,10 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
       if (e.code != 'permission-denied') rethrow;
     }
     final done = <List<FinTxn>>[];
+    final group = combinedGroupOf(lines.first);
     Never stopped() => throw StateError(
       EntryWords.stoppedOnTheWay(
-        combinedGroupOf(lines.first),
+        group.isEmpty ? lines.first.refNo : group,
         done.fold(0, (n, part) => n + part.length),
         lines.length,
       ),

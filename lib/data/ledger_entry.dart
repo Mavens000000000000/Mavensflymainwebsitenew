@@ -92,11 +92,12 @@ const int kEntryVoidMaxShares = (500 - 1) ~/ 3;
 /// look up the invoice of every line that names one (its department must
 /// agree), and the database answers at most twenty look-ups in one
 /// transaction, the staff record, the finance login and the closed month
-/// among them; whether an invoice counts as one or two is not said, so this
-/// is what fits either way. A payment over more invoices goes in one
+/// among them. A payment over nine invoices is refused as a whole for that
+/// reason alone (`tool/rules/entryvoid.test.mjs`, which proves this number
+/// for every login that may void). A payment over more invoices goes in one
 /// transaction where the database takes it, else in steps of this many
 /// (`FirestoreLedgerEntryWriter`).
-const int kEntryInvoicesPerStep = 7;
+const int kEntryInvoicesPerStep = 6;
 
 /// Journal rows under one number belong together only when their
 /// `createdAt` lie within this window of the pressed row's (R-1 rule 2). A

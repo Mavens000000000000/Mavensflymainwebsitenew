@@ -710,7 +710,7 @@ void main() {
         await press(t, key('payment-entry-void'));
         await _answer(t, 'Void all 26 parts');
         await settle(t, 40);
-        expect(steps, [8, 7, 7, 4]);
+        expect(steps, [7, 6, 6, 6, 1]);
         expect(parts().where((p) => !p.voided), isEmpty);
         for (final n in many.keys) {
           expect((_paid(n), _status(n)), (0, 'unpaid'), reason: n);
@@ -719,13 +719,13 @@ void main() {
         expect([
           for (final e in store.col('activity'))
             if ('${e.value['summary']}'.contains('(step ')) e,
-        ], hasLength(4));
+        ], hasLength(5));
 
         steps.clear();
         await press(t, key('payment-entry-unvoid'));
         await _answer(t, 'Un-void all 26 lines');
         await settle(t, 40);
-        expect(steps, [8, 7, 7, 4]);
+        expect(steps, [7, 6, 6, 6, 1]);
         expect(books(), before);
         expect(t.takeException(), isNull);
       }, before: pay);
@@ -772,16 +772,16 @@ void main() {
         expect(
           wordsOf(t, _front),
           contains(
-            'The connection failed on the way: 15 of the 26 lines of $number '
+            'The connection failed on the way: 19 of the 26 lines of $number '
             'are done, the rest may not be.',
           ),
         );
         await _answer(t, 'OK');
-        expect(parts().where((p) => p.voided), hasLength(15));
+        expect(parts().where((p) => p.voided), hasLength(19));
 
         store.writeFails = null;
         await press(t, key('payment-entry-void'));
-        await _answer(t, 'Void all 11 parts');
+        await _answer(t, 'Void all 7 parts');
         await settle(t, 40);
         expect(parts().where((p) => !p.voided), isEmpty);
         for (final n in many.keys) {

@@ -908,6 +908,7 @@ void main() {
         builder: (context, ref, _) {
           final all = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
           ref.watch(partiesProvider);
+          ref.watch(staffSelfProvider);
           final entry = all.where((x) => x.refNo == _alone).firstOrNull;
           return Center(
             child: FilledButton(
