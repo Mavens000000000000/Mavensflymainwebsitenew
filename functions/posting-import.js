@@ -555,13 +555,9 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
     if ((row || {}).state === "imported") known.add({ id, row });
   }
   /** What was said of the row [r] that may be one of [docs]. */
-  const said = (r, docs) => {
-    const a = answers && typeof answers === "object" &&
-      Object.prototype.hasOwnProperty.call(answers, r.line)
-      ? answers[r.line] : "";
-    return a === docs[0].id ? "fill" : a === "fill" || a === "new" ||
-      docs.slice(0, 5).some((d) => d.id === a) ? a : "";
-  };
+  const said = (r, docs) => tw.saidOf(answers && typeof answers === "object" &&
+    Object.prototype.hasOwnProperty.call(answers, r.line)
+    ? answers[r.line] : "", docs);
   /** The bookings that are there and may be the good row [r], best first. */
   const likeFor = (r, old) => {
     if (old && !(old.loose && r.fields[sp.DAY[service]])) return [];

@@ -305,9 +305,10 @@ const shownFact = ({ key, label }, fields) => ({ key, label,
 
 /** One booking that is there, as the check window is told of it: `adds` is
  * what the sheet would give it, and `more` what it says of one on an invoice,
- * which gets nothing from a sheet. */
-function choiceOf({ id, row }, fields) {
-  const lacks = lackingIn(row, fields).map((f) => shownFact(f, fields));
+ * which gets nothing from a sheet. Nor does a row of the same file (`here`). */
+function choiceOf({ id, row, here }, fields) {
+  const lacks = here ? [] : lackingIn(row, fields).map((f) =>
+    shownFact(f, fields));
   return { shown: { id, line: row.line || 0, source: row.source || "",
     name: clip((row.fields || {}).name, 200),
     invoice: posted(row) ? row.posting.invoice : "",
@@ -316,6 +317,19 @@ function choiceOf({ id, row }, fields) {
   more: posted(row) ? lacks.filter((f) =>
     !["agent", "salePkr"].includes(f.key)) : [] };
 }
+
+/** How many of the bookings a row looks like are named in its question. */
+const NAMED = 5;
+/**
+ * What somebody answered to [questionOf] about [docs], as it is kept there:
+ * "fill" (also said by the id of the first), "new", the id of another one that
+ * was named, or "" for anything else.
+ */
+const saidOf = (answer, docs) => {
+  const n = docs.slice(0, NAMED).findIndex((d) => d.id === answer);
+  return n === 0 ? "fill" : n > 0 || ["fill", "new"].includes(answer)
+    ? answer : "";
+};
 
 /**
  * The question about a row of a sheet with the [fields] that looks like the
@@ -326,7 +340,8 @@ function choiceOf({ id, row }, fields) {
  * that is there: they are all named.
  */
 function questionOf(docs, fields, answer = "") {
-  const [first, ...rest] = docs.slice(0, 5).map((d) => choiceOf(d, fields));
+  const [first, ...rest] = docs.slice(0, NAMED).map((d) =>
+    choiceOf(d, fields));
   const written = first.more.map((f) => `${f.label} ${f.value}`);
   const words = rest.length ? `Looks like the booking of ${listed([first,
     ...rest].map((c) => c.words), "or")}. Which one is it, or is it a new one?`
@@ -382,15 +397,16 @@ function fillIn(row, fields, { who, at, from, party }) {
 
 /**
  * Fills in the stored rows a person said a sheet's rows are: [fills] as
- * `importRows` gives them, [{ id, line, fields, fills, party }]. Each is read
- * again in its own transaction, so nothing that was typed since is lost.
+ * `importRows` gives them, [{ id, line, fields, fills, party }], with `tab`
+ * from a workbook of several. Each is read again in its own transaction, so
+ * nothing that was typed since is lost.
  * Answers { filled: [id], left: [{ id, line, why }] }.
  */
 async function fillRows(db, fills, { who, at, source }) {
   const list = fills || [];
   const whys = [];
-  const fill = ({ id, line, fields, fills: some, party }) => db.runTransaction(
-    async (tx) => {
+  const fill = ({ id, line, tab, fields, fills: some, party }) =>
+    db.runTransaction(async (tx) => {
       const ref = db.collection("postingRows").doc(id);
       const snap = await tx.get(ref);
       const row = snap.exists ? snap.data() || {} : null;
@@ -400,7 +416,7 @@ async function fillRows(db, fills, { who, at, source }) {
       }
       if (row.state !== "imported") return "That row is not imported any more.";
       const done = fillIn(row, fields, { who, at, party,
-        from: sheetRow({ line, source }) });
+        from: sheetRow({ line, source, fullImport: { tab } }) });
       if (done.patch) tx.update(ref, done.patch);
       return done.error || "";
     });
@@ -498,4 +514,4 @@ const apartFrom = (row, others, who, at) => ({
 module.exports = { SAME, LIKE, ASKED, dayWords, isDay, posted, listed,
   clockTime, factOf, whole, keyOf, whoIs, cameAs, cameKey, cameToo, agree,
   directory, labelOf, telling, sheetRow, whereOf, rowWords, lackingIn,
-  questionOf, fillIn, fillRows, twinsAtSave, apartFrom };
+  saidOf, questionOf, fillIn, fillRows, twinsAtSave, apartFrom };

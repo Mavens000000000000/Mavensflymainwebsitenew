@@ -16,6 +16,11 @@
  * of posting-roe.js, the accounts those of posting-import.js, so this door
  * and the windows of the Posting Center never work anything out differently.
  *
+ * A row that may be a booking that is there, and may be another one, is asked
+ * about (`like`, the question of posting-twins.js): fill it in, or is it a new
+ * one? It waits for the answer, unless just one waiting row of the team may be
+ * it: then it is taken for that one, and can still be called a new one.
+ *
  * Where a row stands (`status`):
  *   ready      it will post
  *   error      something on the sheet is wrong
@@ -34,8 +39,9 @@ const pi = require("./posting-import.js");
 const { costRate, savedCost, sellingRate } = require("./posting-price.js");
 const roe = require("./posting-roe.js");
 const sp = require("./service-posting.js");
-const { ASKED, SAME, cameAs, cameToo, directory, factOf, isDay, keyOf, labelOf,
-  listed, posted, telling, whoIs, whole } = require("./posting-twins.js");
+const { ASKED, SAME, apartFrom, cameAs, cameToo, directory, factOf, isDay,
+  keyOf, labelOf, listed, posted, questionOf, saidOf, sheetRow, telling, whoIs,
+  whole } = require("./posting-twins.js");
 const vt = require("./visa-travel.js");
 
 const { BASE } = fx;
@@ -466,7 +472,6 @@ function workOut(side, { service, fields, cells, basis, kept }, ctx) {
 
 // ── Which row it is ────────────────────────────────────────────────────
 
-const orList = (list) => listed(list, "or");
 /** What of a booking says which one it is. */
 const identity = (service) => [...new Set(SAME[service]
   .flatMap(([must, rest]) => [...must, ...rest]))];
@@ -476,63 +481,91 @@ const identity = (service) => [...new Set(SAME[service]
 const rankOf = ({ row }) => (posted(row) ? 0 : row.state === "imported" ? 1
   : row.state === "rejected" ? 3 : 2);
 
-/** Why a posted row holds one of the sheet back when only one of the two says
- * the facts [lacks]: they may be one booking, or two. */
-function onlyOneSays(service, { row }, lacks) {
-  const [must] = SAME[service][SAME[service].length - 1];
-  const same = must.map((k) => labelOf(service, k)).join(" and ");
-  return !lacks.length ? "" : `${row.posting.invoice} has a row with this ` +
-    `${same} already, and only one of the two says its ${orList(lacks
-      .map((k) => labelOf(service, k)))}. If this is another booking, write ` +
-    "that on both.";
+/**
+ * The rows of [known], a [directory], that may be the row [f], best first:
+ * `sure` ones, where nothing is left out that would tell the two apart, and
+ * those that only `may` be it, as [{ doc, n }].
+ */
+function nearest(service, f, known) {
+  const exact = known.exact(f);
+  // Where the day tells two bookings of one key apart, both have to say it.
+  const certain = exact && !(sp.serviceOf(service).apart &&
+    telling(service, f, whoIs(service, exact.row, f))
+      .includes(sp.DAY[service]));
+  const all = known.alike(f);
+  return { exact: certain ? exact : null, sure: [...new Set([
+    ...(certain ? [exact] : []),
+    ...all.filter((x) => x.sure).map((x) => x.doc)])],
+  may: all.filter((x) => !x.sure && !(certain && x.doc === exact)) };
 }
 
+/** True while the CEO's import was the last to write the [row]: whatever the
+ * team had corrected in it was seen, and answered, then. */
+const settled = ({ fullImport, editedAt }) => !!fullImport &&
+  String(editedAt || "") <= String(fullImport.at);
+
+/** What of a stored [row] is not as the sheet's [f] says it, its days as the
+ * tracking has them: the keys of the facts that were corrected since. */
+const correctedIn = (service, f, row) => {
+  const theirs = whoIs(service, row, f);
+  return identity(service).filter((k) => theirs[k] &&
+    factOf(f, k) !== factOf(theirs, k));
+};
+/** "guest name Test Guest One and check-in 11 Jan 2027". */
+const factWords = (service, row, keys) => {
+  const theirs = whoIs(service, row);
+  return listed(keys.map((k) => `${labelOf(service, k)} ` +
+    `${isDay(theirs[k]) ? pi.dayWords(theirs[k]) : theirs[k]}`), "and");
+};
+
 /**
- * Finds the stored row that the row [f] of the sheet is: { doc }, or { stop }
- * in words when only a person can say, or {} for a new one. With a posted
- * `doc` may come `why`, more than that it is posted. A stored row that waits is
- * taken once ([taken]); a posted one answers for everybody who may be it, for
- * which of two they are is not known here.
+ * Finds the stored row that the row [f] of the sheet is:
+ *   {}               none of them
+ *   { doc }          this one
+ *   { docs, by }     one of these, or none: a question. With `by` it is taken
+ *                    for the first by itself
+ * `since` are those that said the same as the sheet once, and that somebody
+ * has corrected since. A stored row that waits is taken once ([taken]); a
+ * posted one answers for everybody who may be it.
  */
 function findStored(service, f, stored, taken) {
-  const lacks = (doc) => telling(service, f, whoIs(service, doc.row, f));
-  const exact = stored.exact(f);
-  if (exact && rankOf(exact) < 2) {
-    // Where the day tells two bookings of one key apart, it has to be there.
-    const day = posted(exact.row) && sp.serviceOf(service).apart
-      ? lacks(exact).filter((k) => k === sp.DAY[service]) : [];
-    return { doc: exact, why: onlyOneSays(service, exact, day) };
+  const free = (d) => posted(d.row) || !taken.has(d.id);
+  const near = nearest(service, f, stored);
+  const sure = near.sure.filter(free);
+  const may = near.may.filter((x) => free(x.doc));
+  const good = sure.filter((d) => rankOf(d) === 1);
+  const one = sure.find((d) => posted(d.row)) ||
+    good.find((d) => d === near.exact) || (good.length === 1 ? good[0] : null);
+  if (one) return { doc: one };
+  if (good.length) return { docs: good };
+
+  // A sheet said just this of it before, and it says something else now.
+  // Corrected since, it would be charged twice or the correction be written
+  // over, so somebody has to say.
+  const came = stored.came(f);
+  const again = came && free(came) && !sure.includes(came) ? came : null;
+  if (again && (posted(again.row) || settled(again.row))) {
+    return { doc: again, since: [again] };
   }
-  const all = stored.alike(f);
-  const on = all.find(({ doc }) => posted(doc.row));
-  if (on) {
-    return { doc: on.doc, why: onlyOneSays(service, on.doc, lacks(on.doc)) };
+  const onInvoice = may.filter((x) => posted(x.doc.row));
+  const open = [...(again ? [again] : []), ...(again || onInvoice.length
+    ? [...onInvoice, ...may.filter((x) => rankOf(x.doc) === 1)] : [])
+    .map((x) => x.doc)];
+  if (open.length) {
+    return { docs: [...new Set(open)], since: again ? [again] : [] };
   }
-  const free = all.filter(({ doc }) => !taken.has(doc.id));
-  const best = Math.min(...free.map(({ doc }) => rankOf(doc)));
-  if (exact && !taken.has(exact.id) && rankOf(exact) <= best) {
-    return { doc: exact };
+
+  const best = Math.min(...may.map((x) => rankOf(x.doc)));
+  const [poor] = [...sure].sort((a, b) => rankOf(a) - rankOf(b));
+  if (poor && rankOf(poor) <= best) return { doc: poor };
+  const alike = may.filter((x) => rankOf(x.doc) === best);
+  if (alike.length) {
+    return { docs: alike.map((x) => x.doc), by: best === 3 ||
+      alike.length === 1 || alike[0].n > alike[1].n };
   }
-  const may = free.filter(({ doc }) => rankOf(doc) === best);
-  if (may.length > 1 && may[0].n === may[1].n && best < 3) {
-    const apart = lacks(may[0].doc);
-    return { stop: `${may.length} rows imported earlier may be this one. ` +
-      (apart.length ? `Write its ${orList(apart.map((k) =>
-        labelOf(service, k)))}.` : "Set aside the ones that are not needed.") };
-  }
-  if (may.length) return { doc: may[0].doc };
-  // It came in as this one, and somebody has corrected it since: it would be
-  // charged twice, or the correction be written over.
-  const was = stored.came(f) || stored.was(f).find((d) => !taken.has(d.id));
-  if (!was) return {};
-  const theirs = whoIs(service, was.row);
-  const now = listed(identity(service).filter((k) => theirs[k] &&
-    factOf(f, k) !== factOf(theirs, k)).map((k) => `${labelOf(service, k)} ` +
-    `${isDay(theirs[k]) ? pi.dayWords(theirs[k]) : theirs[k]}`), "and");
-  return posted(was.row) ? { doc: was, why: "Already imported, corrected " +
-    `since${now && ` (${now})`} and posted (${was.row.posting.invoice}).` }
-    : { stop: `Imported earlier and corrected since${now && `: ${now}`}. ` +
-      "Write the same here, or delete that row if it is another booking." };
+  const was = stored.was(f).filter(free)
+    .sort((a, b) => rankOf(a) - rankOf(b));
+  return was.length ? { docs: was, since: was } : {};
 }
 
 /**
@@ -666,6 +699,8 @@ function keptCost(service, old, fields) {
  *              accounts, the direct customers beside them, what was chosen
  *              before, what is chosen now by name, and for a whole tab
  *   reasons    why a rate of exchange was changed, by "SAR|78"
+ *   answers    what was said of a row that may be a booking that is there, by
+ *              tab and line: "fill", "new", or the id of one of them
  *   stored     Map of service to [{ id, row }]: every stored row of it
  *   invoices   Map of number to the invoice a stored row is marked with
  *   day, noRate   the rates of the day by currency (`ratesOn`), and the
@@ -676,7 +711,7 @@ function plan(book, ctx) {
   const rows = [];
   const stored = new Map();
   const inFile = new Map();
-  const taken = new Set();
+  const taken = new Map(); // id of a stored row -> the row of the file it is
   for (const tab of book.tabs) {
     const { service, name } = tab;
     if (!stored.has(service)) {
@@ -694,60 +729,125 @@ function plan(book, ctx) {
       foreign: named.some((c) => c && c !== BASE) };
     for (const r of tab.rows) {
       // `facts`: the notes that stay with the row, for whoever looks at it.
+      // `like`: the question about it, `open` while nobody has answered;
+      // `same`: somebody said that it is `old`; `apart`: that it is none of
+      // these.
       const row = { tab: name, service, line: r.line, own: r.own, notes: [],
         facts: [], status: "", why: [], waits: [], errors: [], selling: null,
         cost: null, sums: {}, changed: [], unsaid: false, asks: false,
-        completes: "", invoice: "", old: null };
+        completes: "", invoice: "", old: null, like: null, open: false,
+        same: false, apart: [] };
       rows.push(row);
       const f = whole(service, r.fields);
       row.said = f;
-      const found = findStored(service, f, stored.get(service), taken);
-      const { doc } = found;
-      const there = doc ? otherwise(service, r.fields, doc.row) : "";
+      const answer = own(own(ctx.answers, name), String(r.line));
+      const twice = (other) => Object.assign(row, { status: "twice",
+        id: other.id || "", fields: row.fields || r.fields, old: null,
+        why: ["This row is in the file twice."] });
+      if (taken.has(answer)) {
+        twice(taken.get(answer));
+        continue;
+      }
+      const { docs, by, since = [], ...found } =
+        findStored(service, f, stored.get(service), taken);
+      let doc = found.doc || null;
+      if (docs) {
+        const said = saidOf(answer, docs);
+        row.like = questionOf(docs, r.fields, said || (by ? "fill" : ""));
+        if (since.includes(docs[0])) {
+          const keys = correctedIn(service, f, docs[0].row);
+          if (keys.length) {
+            row.like.words += " That row was corrected since: " +
+              `${factWords(service, docs[0].row, keys)}.`;
+          }
+        }
+        row.open = !row.like.answer;
+        row.same = !!said && said !== "new";
+        if (said === "new") row.apart = docs.slice(0, 5);
+        // Until somebody has said it the check shows the sheet's own row.
+        doc = !row.open && said !== "new"
+          ? docs.find((d) => d.id === row.like.answer) || docs[0] : null;
+      }
+      // What the team corrected stays: a sheet does not undo it.
+      const keepsOf = (d) => (d && since.includes(d)
+        ? correctedIn(service, f, d.row) : []);
+      const sheetFor = (d) => {
+        const blank = (v) => ({ ...v,
+          ...Object.fromEntries(keepsOf(d).map((k) => [k, ""])) });
+        return { ...r, cells: blank(r.cells), fields: blank(r.fields) };
+      };
+      const keeps = keepsOf(doc);
+      const sheet = keeps.length ? sheetFor(doc) : r;
+      const there = doc ? otherwise(service, sheet.fields, doc.row) : "";
       if (doc && posted(doc.row)) {
         const { invoice } = doc.row.posting;
+        const now = keeps.length ? factWords(service, doc.row, keeps) : "";
+        // Only filled in since, it says no more than what else is there.
+        const why = keeps.some((k) => factOf(f, k))
+          ? `Already imported, corrected since (${now}) and posted (${invoice}).`
+          : `Already imported and posted (${invoice})${now || there
+            ? `, there with ${[now, there].filter(Boolean).join(" and ")}`
+            : ""}.`;
         Object.assign(row, { id: doc.id, status: "posted", fields: r.fields,
-          invoice, old: doc, why: [found.why || "Already imported and posted " +
-            `(${invoice})${there && `, there with ${there}`}.`] });
-        taken.add(doc.id);
+          invoice, old: doc, why: [why] });
         continue;
       }
-      if (doc && doc.row.state === "rejected" && how.includeSetAside !== true) {
+      if (doc && doc.row.state === "rejected" && !row.same &&
+          how.includeSetAside !== true) {
         const day = dayOf(doc.row.rejectedAt, ctx.today);
-        const by = ctx.nameOf(doc.row.rejectedBy);
+        const who = ctx.nameOf(doc.row.rejectedBy);
+        // Nobody has said that it is this one.
+        if (row.like) Object.assign(row, { open: true,
+          like: { ...row.like, answer: "" } });
         Object.assign(row, { id: doc.id, status: "setAside", old: doc,
-          fields: r.fields, why: [`Set aside${day ? ` on ${day}`
-            : " earlier"}${by ? ` by ${by}` : ""}.`] });
+          fields: r.fields, why: [...(row.like ? [row.like.words] : []),
+            `Set aside${day ? ` on ${day}` : " earlier"}${who
+              ? ` by ${who}` : ""}.`] });
         continue;
       }
-      row.old = doc || null;
+      row.old = doc;
 
-      const read = fieldsOf(service, r, row.old, ctx);
+      const read = fieldsOf(service, sheet, row.old, ctx);
+      // What the first of those it may be knows is not missing yet.
+      if (row.open && read.errors.length && !posted(docs[0].row) &&
+          !fieldsOf(service, sheetFor(docs[0]), docs[0], ctx).errors.length) {
+        read.errors = [];
+      }
       const { fields } = read;
       const was = (row.old || {}).row || {};
       Object.assign(row, { fields, travel: read.travel, facts: read.notes,
         description: isBlank(r.own.description) ? was.description || ""
           : r.own.description });
-      row.notes.push(...read.notes, ...(there ? ["The row that is there says " +
+      const kept = keeps.filter((k) => factOf(f, k));
+      row.notes.push(...read.notes, ...(kept.length ? ["The row that is there " +
+        `keeps its ${factWords(service, was, kept)}.`] : []),
+      ...(there ? ["The row that is there says " +
         `${there}; what the sheet says is taken.`] : []));
       // A row that says enough to be known is held against the rows of this
       // file first: the second of two is the second, whatever its price.
       const mine = inFile.get(service);
       const now = whole(service, fields);
       row.key = read.errors.length ? "" : keyOf(service, fields);
-      const again = row.key && mine.exact(now);
-      const [like] = row.key && !again ? mine.alike(now) : [];
-      if (again || like) {
-        const apart = like ? telling(service, now,
-          whole(service, like.doc.row.fields)) : [];
-        Object.assign(row, { status: "twice", id: (again || like.doc).id, why: [
-          apart.length
-            ? "Another row of this file may be the same booking. Write the " +
-              `${orList(apart.map((k) => labelOf(service, k)))} on both.`
-            : "This row is in the file twice."] });
+      const near = row.key ? nearest(service, now, mine)
+        : { sure: [], may: [] };
+      if (near.sure.length) {
+        Object.assign(row, { like: null, open: false });
+        twice(near.sure[0].of);
         continue;
       }
-      const errors = [...(found.stop ? [found.stop] : []), ...read.errors];
+      // Two that are two rows in the books are two bookings already.
+      const others = row.old || row.open ? [] : near.may.map((x) => x.doc);
+      if (others.length) {
+        const said = row.apart.length ? "new" : saidOf(answer, others);
+        row.like = row.like || questionOf(others, r.fields, said);
+        if (said && said !== "new") {
+          twice((others.find((d) => d.id === said) || others[0]).of);
+          continue;
+        }
+        row.open = !said;
+        row.apart = [...row.apart, ...(said ? others.slice(0, 5) : [])];
+      }
+      const errors = [...read.errors];
 
       const basis = service === "hotel"
         ? basisOf(r.own.sellingBasis, "Selling basis") : {};
@@ -784,15 +884,21 @@ function plan(book, ctx) {
       }
       if (row.selling) fields.salePkr = row.selling.amountPkr;
       row.errors = [...new Set(errors)];
-      row.id = row.old ? row.old.id : row.key &&
+      row.id = row.open ? "" : row.old ? row.old.id : row.key &&
         sp.freeId(service, now, (id) => stored.get(service).has(id) ||
-          mine.has(id));
+          rows.some((x) => x !== row && x.id === id));
       if (row.errors.length) {
         Object.assign(row, { status: "error", why: row.errors });
         continue;
       }
-      mine.add({ id: row.id, row: { fields, state: "imported" } });
-      if (row.old) taken.add(row.old.id);
+      // Known in the file by its place there: its id may still change. One
+      // that may be a corrected row would not be this one any more then.
+      if (!row.open || !since.length) {
+        mine.add({ id: `${name}|${r.line}`, of: row, here: true, row: {
+          service, fields, state: "imported", line: r.line,
+          source: ctx.source, fullImport: { tab: name } } });
+      }
+      if (row.old) taken.set(row.old.id, row);
       if (row.asks) {
         row.waits.unshift("Say which currency the rates of this tab are in.");
       }
@@ -810,16 +916,20 @@ function plan(book, ctx) {
   for (const row of rows) {
     if (row.status) continue;
     const f = whole(row.service, row.fields);
-    const question = questionFor(row.service, f, stored.get(row.service)
-      .asked(f).filter((d) => !taken.has(d.id)));
     const { group, visas } = others.get(row.service);
-    for (const n of [...(question ? [question] : []),
-      ...(row.old ? [] : group.note(row)), ...visas.note(row, row.id)]) {
-      row.notes.push(n);
-      row.facts.push(n);
+    // What was asked about it already is not asked again beside it.
+    const question = questionFor(row.service, f, stored.get(row.service)
+      .asked(f).filter((d) => !taken.has(d.id) && !row.apart.includes(d)));
+    if (!row.open) {
+      for (const n of [...(question ? [question] : []),
+        ...(row.old ? [] : group.note(row)), ...visas.note(row, row.id)]) {
+        row.notes.push(n);
+        row.facts.push(n);
+      }
     }
-    visas.add(row.id, { fields: row.fields, state: "imported", line: row.line,
-      source: ctx.source, fullImport: { tab: row.tab } });
+    visas.add(row.id || `${row.tab}|${row.line}`, { fields: row.fields,
+      state: "imported", line: row.line, source: ctx.source,
+      fullImport: { tab: row.tab } });
   }
   return withAccounts(rows, ctx);
 }
@@ -888,8 +998,11 @@ function withAccounts(rows, ctx) {
     if (r.old) r.completes = completesWords(theirs, r.agent, ctx);
     const lost = [...(r.agent ? [] : [missing(r, "agent", "agent")]),
       ...(r.cost && !r.vendor ? [missing(r, "vendor", "vendor")] : [])];
-    r.why = [...lost, ...new Set(r.waits)];
-    r.status = lost.length ? "noAccount" : r.waits.length ? "held" : "ready";
+    r.why = [...(r.open ? [r.like.words] : []), ...lost,
+      ...new Set(r.waits)];
+    // Whose it is matters once somebody has said which booking it is.
+    r.status = r.open ? "held" : lost.length ? "noAccount"
+      : r.waits.length ? "held" : "ready";
     // The gate every posting goes through has the last word: a row that is
     // called ready posts.
     const kept = () => toStore(r, { who: ctx.who, at: ctx.at, batch: "",
@@ -940,13 +1053,15 @@ const round = hp.round2;
 const costPkr = (r) => (r.cost ? r.cost.shown.amountPkr : 0);
 
 /** What would be posted, in one word: the rows, their accounts, prices,
- * rates of exchange and facts. Not the order they come in. */
+ * rates of exchange and facts, and what they were said not to be. Not the
+ * order they come in. */
 function digestOf({ rows }) {
   const price = (p) => (p ? [p.basis, p.rate, p.currency, p.roe, p.amountPkr]
     : null);
   return sha(rows.filter((r) => r.status === "ready").map((r) => stable([
     r.service, r.id, r.agent.id, price(r.selling), r.cost && r.vendor.id,
-    price((r.cost || {}).shown), r.fields, r.description, r.own.billRef]))
+    price((r.cost || {}).shown), r.fields, r.description, r.own.billRef,
+    ...(r.apart.length ? [r.apart.map((d) => d.id)] : [])]))
     .sort().join("\n"));
 }
 
@@ -1070,15 +1185,17 @@ function shownRow(r) {
     vendorId: r.vendor && cost ? r.vendor.id : "",
     vendorName: r.vendor && cost ? r.vendor.name : "",
     selling: done ? null : shownPrice(r.service, r.selling), cost,
-    completes: r.completes, invoice: r.invoice };
+    completes: r.completes, invoice: r.invoice,
+    ...(r.like ? { like: r.like } : {}) };
 }
 
 // ── What is kept ───────────────────────────────────────────────────────
 
 /** True for a row "Import only" may keep: everything about it is known but
- * its account, a count, or whether somebody is billed already. */
+ * its account, a count, or whether somebody is billed already. Which booking
+ * it is has to be known. */
 const storable = (r) => ["ready", "held", "noAccount"].includes(r.status) &&
-  !r.asks && !r.unsaid;
+  !r.asks && !r.unsaid && !r.open;
 
 /**
  * A row as it is kept: { id, old, data }. For a new one `data` is the whole
@@ -1113,13 +1230,23 @@ function toStore(r, { who, at, batch, source }) {
     // Which import priced it, and the sums that its totals took the place of.
     fullImport: { batch, tab: r.tab, line: r.line, source, at, by: who.email,
       byName: who.name, ...r.sums } };
+  // Who said which booking it is, and which it is not, stays in its history.
   return { id: r.id, old, data: old
     ? { ...data, ...(was.postError ? { postError: null } : {}),
+      ...(r.same ? { history: sp.withHistory(was, who, at, "The same booking " +
+        `as ${sheetRow({ line: r.line, source, fullImport: r })}`) } : {}),
       came: cameToo(was, r.said), editedBy: who.email, editedAt: at }
     : { service, batch, line: r.line, source, agentId: "", agentName: "",
       came: [cameAs(service, r.said)], importedBy: who.email, importedAt: at,
-      posting: null, ...data } };
+      posting: null, ...data, ...(r.apart.length ? apartFrom({}, r.apart
+        .map((d) => ({ ...d, id: d.of ? d.of.id : d.id })), who, at) : {}) } };
 }
+
+/** The bookings on an invoice that rows of the file were said to be: they keep
+ * only that ([fillRows] of posting-twins.js), and are not asked about again. */
+const saidSame = ({ rows }) => rows.filter((r) => r.status === "posted" &&
+  r.same).map((r) => ({ id: r.old.id, line: r.line, tab: r.tab,
+  fields: r.said, fills: 0 }));
 
 /** One row that was left out, for the result and the record. */
 const leftRow = (r, status = r.status, why = r.why.join(" ")) => ({
@@ -1128,4 +1255,4 @@ const leftRow = (r, status = r.status, why = r.why.join(" ")) => ({
 
 module.exports = { TABS, OWN, SWITCHED_OFF, ownColumns, serviceOfTab, template,
   readWorkbook, currenciesIn, currencyOf, basisOf, totalOf, plan, answerOf,
-  digestOf, totalsOf, storable, toStore, leftRow, stable, sha };
+  digestOf, totalsOf, storable, toStore, saidSame, leftRow, stable, sha };

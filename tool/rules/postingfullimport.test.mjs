@@ -12,6 +12,7 @@
  *  6. the rate of exchange: the day's, a changed one, none for the day;
  *  7. the accounts: by code, by name, chosen before, chosen now, for a tab;
  *  8. rows the team has already: completed, never emptied, set aside, posted;
+ *     and one that may be the same booking or another: what the CEO answers;
  *  9. a check writes nothing, and a press posts only what was checked;
  * 10. what changes under a press, and a run that stops at any moment;
  * 11. 260 rows, 200 stays with their costs, 500 and 2,000 rows;
@@ -541,8 +542,10 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   check('the same file once more: everything it did is named with its invoice', same(again.tabs[0].rows.map((r) => r.status), ['posted', 'posted', 'setAside', 'setAside', 'posted', 'posted', 'posted']) && again.totals.rows === 0, again.tabs[0].rows.map((r) => [r.status, r.why]));
   // Found again, although one of the two says less.
   const less = await w.look([hotels(stay(1), stay(7, { 'Confirmation number': 'HCN00007' }), stay(8, { 'Confirmation number': 'HCN00001' }))]);
-  check('a posted stay is known by its guest, hotel and day too, whichever of the two has the confirmation number', same(less.tabs[0].rows.slice(0, 2).map((r) => r.status), ['posted', 'posted'])
-    && /has a row with this guest name and hotel already, and only one of the two says its confirmation number\. If this is another booking, write that on both\.$/.test(less.tabs[0].rows[1].why[0]), less.tabs[0].rows.map((r) => r.why));
+  const { invoice: his } = w.docs('postingRows').find((r) => r.fields.name === 'Test Guest 7').posting;
+  check('a posted stay is known by its guest, hotel and day too; when one of the two has the confirmation number it is asked, but for what a sheet has said before', same(less.tabs[0].rows.slice(0, 2).map((r) => r.status), ['posted', 'held'])
+    && same(less.tabs[0].rows[0].why, [`Already imported and posted (${now.posting.invoice}), there with confirmation number HCN00001.`]) && !less.tabs[0].rows[0].like
+    && same(less.tabs[0].rows[1].why, [`Looks like the booking of row 8 of the Hotel tab of made-up.xlsx (Test Guest 7, Sample Tower Makkah, 10 Jan 2027), posted on ${his}. The same one, or a new one? The sheet also says Confirmation number HCN00007: that is written there with Edit.`]), less.tabs[0].rows.map((r) => r.why));
   const eight = less.tabs[0].rows[2];
   check('the confirmation number of a posted stay on another name is another guest of the group, and that is asked', eight.status === 'ready'
     && eight.notes.some((n) => /^Confirmation number HCN00001 is on another row already \(Test Guest 1, posted on MF-INV-.*\)\. Is this another guest\?$/.test(n)), eight);
@@ -556,7 +559,8 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   const w = await world();
   await w.team('hotel', TEAM, [theirs(1, { 'Confirmation number': 'A1' }), theirs(1, { 'Confirmation number': 'A2' })]);
   const two = (await w.look([hotels(stay(1))])).tabs[0].rows[0];
-  check('when two rows may be the one, nobody guesses: only a person can say', two.status === 'error' && same(two.why, ['2 rows imported earlier may be this one. Write its confirmation number.']), two);
+  check('when two rows may be the one, nobody guesses: only a person can say, and both are named', two.status === 'held' && two.id === '' && two.like.answer === '' && two.like.others.length === 1
+    && same(two.why, ['Looks like the booking of row 2 of team.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027, confirmation A1) or row 3 of team.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027, confirmation A2). Which one is it, or is it a new one?']), two);
   await w.call(ACCOUNTS, '/admin/posting/import', { service: 'visa', source: 'bad.xlsx', table: [['Passenger name', 'Passport number', 'Visa type', 'Travel date', 'Return date'], ['Test Visitor 1', 'ZZ0000001', 'Umrah', '2027-01-24', '2027-01-10']] });
   const failed = w.docs('postingRows').find((r) => r.state === 'failed');
   const mended = await w.press([visas(visa(1), visa(2), visa(2), visa(3, { 'Passport number': '12' }), visa(3, { 'Passport number': '12' }))]);
@@ -582,8 +586,8 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   check('the day it had before somebody moved it, and the day it has now, are the posted one', same(known.map((r) => r.status), ['posted', 'posted'])
     && same(known[0].why, [`Already imported and posted (${invoice}), there with travel date 12 Jan 2027 and return date 26 Jan 2027.`]), known.map((r) => r.why));
   const none = (await w.look([visas(visa(1, { 'Travel date': '', 'Return date': '' }))])).tabs[0].rows[0];
-  check('without a day it is taken for the posted one, and the check says how to write another', none.status === 'posted'
-    && same(none.why, [`${invoice} has a row with this passport number and visa type already, and only one of the two says its travel date. If this is another booking, write that on both.`]), none.why);
+  check('without a day it may be the posted one, and that is asked', none.status === 'held' && none.like.answer === '' && none.like.invoice === invoice && same(none.like.adds, [])
+    && same(none.why, [`Looks like the booking of row 2 of team.xlsx (Test Visitor 1, ZZ0000001, Umrah, 12 Jan 2027), posted on ${invoice}. The same one, or a new one?`]), none);
   // Two trips of one passport in one file; the third is the first once more.
   const trips = await w.press([visas(visa(3), visa(3, { 'Travel date': '2027-06-10', 'Return date': '2027-06-24' }), visa(3))]);
   const [first, second, third] = trips.seen.tabs[0].rows;
@@ -622,8 +626,8 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   const before = [1, 2].map((n) => w.row(ids[`Test Guest ${n}`]));
   const old = await w.press([hotels(stay(1), stay(2), stay(3), stay(4))]);
   const [one, two, three] = old.seen.tabs[0].rows;
-  check('a row the team has corrected since is not written over with the old name, and not raised a second time: the check says what stands there now', one.status === 'error'
-    && same(one.why, ['Imported earlier and corrected since: guest name Test Guest One and check-in 11 Jan 2027. Write the same here, or delete that row if it is another booking.']) && two.status === 'posted'
+  check('a row the team has corrected since is not written over with the old name, and not raised a second time: it is asked, and the check says what stands there now', one.status === 'held' && one.like.answer === ''
+    && same(one.why, ['Looks like the booking of row 2 of team.xlsx (Test Guest One, Sample Tower Makkah, 11 Jan 2027). The same one, or a new one? That row was corrected since: guest name Test Guest One and check-in 11 Jan 2027.']) && two.status === 'posted'
     && same(two.why, [`Already imported, corrected since (guest name Test Guest Two) and posted (${w.row(ids['Test Guest 2']).posting.invoice}).`]) && same([1, 2].map((n) => w.row(ids[`Test Guest ${n}`])), before), [one, two]);
   check('a row that waits for a person, because somebody of that name is on an invoice, waits here too', three.status === 'held' && /^Same name as Test Guest 3 on invoice MF-INV-20261222-0099 \(Test Agent Two\)/.test(three.why[0]) && !w.row(ids['Test Guest 3']).posting, three);
   const now = await w.look([hotels(stay(1, { 'Guest name': 'Test Guest One', 'Check-in': '2027-01-11' }))]);
@@ -638,8 +642,8 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   await w.accounts('update', { id: one, fields: { name: 'Test Guest One' } });
   const before = w.row(one), sheet = [hotels(stay(1, { 'Confirmation number': 'HCN00001' }), stay(2, { 'Confirmation number': 'HCN00002' }))];
   const r = await w.press(sheet), [old, fuller] = r.seen.tabs[0].rows;
-  check('a sheet that says more, under the name from before the correction, makes no second row either', old.status === 'error'
-    && same(old.why, ['Imported earlier and corrected since: guest name Test Guest One. Write the same here, or delete that row if it is another booking.'])
+  check('a sheet that says more, under the name from before the correction, makes no second row either', old.status === 'held' && old.like.answer === ''
+    && same(old.why, ['Looks like the booking of row 2 of team.xlsx (Test Guest One, Sample Tower Makkah, 10 Jan 2027). Fill it in, or a new one? That row was corrected since: guest name Test Guest One.'])
     && fuller.status === 'ready' && fuller.id === two && w.docs('postingRows').length === 2 && same(w.row(one), before) && r.postings[0].rows === 1 && !booksOff(w), [old, fuller]);
   const { invoice } = w.row(two).posting;
   const edited = await w.accounts('edit-posted', { id: two, fields: { name: 'Test Guest Two', confirmationNumber: 'HCN00022' } });
@@ -660,8 +664,8 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
     await w.call(VISA_DESK, '/admin/posting/update', { id, fields: { passportNumber: 'ZZ0000001' } });
     const [old, holder, own] = (await w.look([visas(visa(1, { 'Passport number': 'ZZ0000009' }), visa(9), visa(1))])).tabs[0].rows;
     const alone = (await w.look([visas(visa(9))])).tabs[0].rows[0];
-    check(`the sheet that still has the wrong number is told what stands there now; the one who really holds it comes in${marked ? '' : ' (a row from before)'}`, old.status === 'error'
-      && same(old.why, ['Imported earlier and corrected since: passport number ZZ0000001. Write the same here, or delete that row if it is another booking.'])
+    check(`the sheet that still has the wrong number is asked, and told what stands there now; the one who really holds it comes in${marked ? '' : ' (a row from before)'}`, old.status === 'held' && old.like.answer === ''
+      && same(old.why, ['Looks like the booking of row 2 of team.xlsx (Test Visitor 1, ZZ0000001, Umrah, 10 Jan 2027). Fill it in, or a new one? That row was corrected since: passport number ZZ0000001.'])
       && holder.status === 'ready' && holder.completes === '' && alone.status === 'ready' && alone.completes === '' && alone.id !== id && own.status === 'ready' && own.id === id, [old, holder, alone, own]);
     w.close();
   }
@@ -691,6 +695,188 @@ const theirs = (n, extra = {}) => { const r = { ...stay(n), 'Room type': 'Quad',
   check('and the tracking shows them', report.length === 3 && same(report.map((x) => x.departure).sort(), ['2027-01-10', '2027-01-10', '2027-01-12']) && same(report.map((x) => x.return).sort(), ['2027-01-24', '2027-01-24', '2027-01-29']), report);
   check('a cost the row came back with stays with its own vendor, whatever is chosen for the tab, and is billed as it stands', r.seen.totals.costPkr === 30000 && r.seen.totals.bills === 1 && r.postings[0].costPkr === 30000 && two.cost.vendorId === 'V1' && two.cost.costPkr === 30000
     && w.fin(two.cost.bill).amountPkr === 30000 && w.fin(two.cost.bill).partyId === 'V1' && !booksOff(w), [r.seen.totals, two.cost, booksOff(w)]);
+  w.close();
+}
+
+console.log('\n8b. "Fill it in", "The same one" or "It is a new one"');
+/** What is answered about the rows of the Hotel tab, by their line. */
+const say = (o) => ({ answers: { Hotel: o } });
+/** The stored [row] without what is kept of a sheet that was said to be the same. */
+const without = ({ came, history, ...row }) => JSON.stringify(row);
+{
+  // On an invoice already; the CEO's sheet has a confirmation number, so only a person can say.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1), theirs(2)], HOTEL_DESK);
+  const [one, two] = [ids['Test Guest 1'], ids['Test Guest 2']];
+  await w.accounts('post', { ids: [one, two], agentId: 'AG1', rates: { [one]: 50000, [two]: 60000 } });
+  const { invoice } = w.row(one).posting, books = () => JSON.stringify([w.inv(invoice), w.fin(`sale_${invoice}`)]);
+  const [before, other, stood] = [w.row(one), w.row(two), books()];
+  const numbered = (n) => stay(n, { 'Confirmation number': `HCN0000${n}` });
+  const sheet = [hotels(numbered(1), numbered(2), stay(3))];
+  const words = (n) => `Looks like the booking of row ${n + 1} of team.xlsx (Test Guest ${n}, Sample Tower Makkah, 10 Jan 2027), posted on ${invoice}. The same one, or a new one? The sheet also says Confirmation number HCN0000${n}: that is written there with Edit.`;
+  const start = everything(w), seen = await w.look(sheet), [asked, , free] = seen.tabs[0].rows;
+  check('a booking on an invoice that may be the row of the sheet: the row waits and is asked about, with the words and all the page needs for its buttons', asked.status === 'held' && asked.id === '' && same(asked.why, [words(1)])
+    && same(asked.like, { id: one, line: 2, source: 'team.xlsx', name: 'Test Guest 1', invoice, adds: [], answer: '', words: words(1) }) && asked.completes === '' && asked.selling.amountPkr === 289520 && free.status === 'ready' && !('like' in free)
+    && same([seen.totals.rows, seen.totals.left.held], [1, 2]), asked);
+  const junk = [say({ 2: 'FILL', 3: 7 }), say({ 2: two }), say({ 2: { a: 1 }, 3: ['new'] }), { answers: { hotel: { 2: 'new' } } }, { answers: { Hotel: 'new' } }, { answers: ['new'] }, { answers: 'new' }, say({ 4: 'fill' }), say({ 4: 'new' }), say({ 99: 'new', constructor: 'new' })];
+  const heard = [];
+  for (const j of junk) heard.push((await w.look(sheet, j)).digest === seen.digest);
+  check('an answer that is none, one for another tab and one for a row that has no question are not heard', heard.every(Boolean) && everything(w) === start, heard);
+  const kept = await w.ask({ mode: 'import', tabs: sheet });
+  check('until somebody answers "Import only" leaves them out and says so in the same words, and nothing else waits', kept.status === 200 && kept.imported === 1 && kept.completed === 0 && same(kept.left, [1, 2].map((n) => ({ tab: 'Hotel', line: n + 1, name: `Test Guest ${n}`, status: 'held', why: words(n) })))
+    && without(w.row(one)) === without(before) && same(w.row(one), before), kept);
+
+  const both = say({ 2: 'fill', 3: 'new' });
+  const now = await w.look(sheet, both), [same1, new2] = now.tabs[0].rows;
+  check('"The same one" leaves the row out as posted, "It is a new one" takes it as one of its own', same1.status === 'posted' && same1.id === one && same1.invoice === invoice && same1.like.answer === 'fill' && same1.like.words === words(1)
+    && new2.status === 'ready' && new2.like.answer === 'new' && new2.id !== two && new2.completes === '' && now.totals.rows === 2 && now.digest !== seen.digest, [same1, new2]);
+  const other409 = await w.ask({ mode: 'post', tabs: sheet, digest: now.digest }), swapped = await w.ask({ mode: 'post', tabs: sheet, digest: now.digest, ...say({ 2: 'new', 3: 'fill' }) });
+  check('a press with other answers than the check had is refused, with a fresh check', other409.status === 409 && other409.check.tabs[0].rows[0].like.answer === '' && swapped.status === 409 && swapped.check.tabs[0].rows[0].like.answer === 'new' && w.docs('invoices').length === 1, [other409.error, swapped.error]);
+  const r = await w.ask({ mode: 'post', tabs: sheet, digest: now.digest, ...both });
+  const mine = w.docs('postingRows').find((x) => x.fields.name === 'Test Guest 2' && x.id !== two);
+  check('the press posts the new one beside the old one, and nothing of the other', r.status === 200 && r.postings.length === 1 && r.postings[0].rows === 2 && r.imported + r.completed === 2 && w.docs('postingRows').length === 4 && !!mine && mine.id === new2.id && mine.posting.invoice === r.postings[0].invoice
+    && same(r.left.map((l) => [l.line, l.status]), [[2, 'posted']]) && books() === stood && !booksOff(w), [r, booksOff(w)]);
+  check('the one on the invoice keeps only that the sheet said it, and who said so; no figure of it moves', without(w.row(one)) === without(before) && w.row(one).came.length === before.came.length + 1 && w.row(one).came.at(-1).confirmationNumber === 'HCN00001'
+    && same(w.row(one).history.map((h) => [h.words, h.by]).slice(-1), [['The same booking as row 2 of the Hotel tab of made-up.xlsx', OWNER]]) && same(w.row(two), other), w.row(one).history);
+  check('the new one keeps which booking it is not, and who said so', same(mine.apart, [two]) && same(mine.history.map((h) => [h.words, h.by, h.byName]), [[`A different booking from row 3 of team.xlsx (Test Guest 2, Sample Tower Makkah, 10 Jan 2027), posted on ${invoice}`, OWNER, 'CEO']]), [mine.apart, mine.history]);
+  const again = (await w.look(sheet)).tabs[0].rows;
+  check('nobody is asked again: the same file is posted from top to bottom, without an answer', same(again.map((x) => [x.status, x.id]), [['posted', one], ['posted', mine.id], ['posted', free.id]]) && again.every((x) => !x.like) && same(again[0].why, [`Already imported and posted (${invoice}).`]), again.map((x) => [x.status, x.why, x.like]));
+  const nobody = await w.ask({ mode: 'post', tabs: sheet, digest: (await w.look(sheet, both)).digest, ...both });
+  check('nor does it post twice when the answers are sent once more', nobody.status === 400 && nobody.error === 'No row is ready to post.' && w.docs('invoices').length === 2, nobody);
+  w.close();
+}
+{
+  // Said to be a new one and kept for the team: the pencil and Edit do not ask about it either.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1)]);
+  const one = ids['Test Guest 1'], sheet = [hotels(stay(1, { 'Confirmation number': 'HCN00001' }))];
+  const alone = (await w.look(sheet)).tabs[0].rows[0];
+  check('one waiting row of the team is taken for it by itself, and the page can still say no', alone.status === 'ready' && alone.id === one && /^Completes a row imported on /.test(alone.completes) && alone.like.answer === 'fill' && alone.like.id === one
+    && same(alone.like.adds, [{ key: 'confirmationNumber', label: 'Confirmation number', value: 'HCN00001' }]) && alone.like.words === 'Looks like the booking of row 2 of team.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027). Fill it in, or a new one?', alone);
+  const before = w.row(one), r = await w.ask({ mode: 'import', tabs: sheet, ...say({ 2: 'new' }) });
+  const mine = w.docs('postingRows').find((x) => x.id !== one);
+  check('then it comes in beside it, and the team\'s row is as it was', r.imported === 1 && r.completed === 0 && same(w.row(one), before) && same(mine.apart, [one]) && mine.fields.confirmationNumber === 'HCN00001' && mine.fields.salePkr === 289520, r);
+  const penciled = await w.accounts('update', { id: mine.id, fields: { note: 'high floor' } });
+  const posted = await w.accounts('post', { ids: [mine.id], roeReasons: {} }), { invoice } = posted.body.postings[0];
+  const edited = await w.accounts('edit-posted', { id: mine.id, fields: { roomType: 'Quad' } });
+  check('nobody is asked again at the pencil, or in Edit when it is on its invoice', penciled.status === 200 && posted.status === 200 && edited.status === 200 && w.inv(invoice).items.length === 1 && !booksOff(w), [penciled.body, edited.body]);
+  const said = await w.look(sheet, say({ 2: 'fill' }));
+  check('an answer comes too late for a row that is known', said.tabs[0].rows[0].status === 'posted' && said.tabs[0].rows[0].id === mine.id && !said.tabs[0].rows[0].like, said.tabs[0].rows[0]);
+  w.close();
+}
+{
+  // Two of the team's that may be the one.
+  for (const [answer, taken] of [['fill', 0], ['first', 0], ['other', 1], ['new', -1]]) {
+    const w = await world();
+    await w.team('hotel', TEAM, [theirs(1, { 'Confirmation number': 'A1' }), theirs(1, { 'Confirmation number': 'A2' })]);
+    const theirRows = () => w.docs('postingRows').filter((x) => x.source === 'team.xlsx').sort((a, b) => a.line - b.line);
+    const before = theirRows(), sheet = [hotels(stay(1), stay(2))];
+    const asked = (await w.look(sheet)).tabs[0].rows[0];
+    const answers = say({ 2: { fill: 'fill', first: asked.like.id, other: asked.like.others[0].id, new: 'new' }[answer] });
+    const r = await w.press(sheet, answers), row = r.seen.tabs[0].rows[0], after = theirRows();
+    const told = { fill: 'fill', first: 'fill', other: before[1].id, new: 'new' }[answer];
+    const mine = w.docs('postingRows').find((x) => x.fields.name === 'Test Guest 1' && x.posting);
+    check(`two of the team's, and the answer is ${{ fill: '"fill": the first of them', first: 'the id of the first', other: 'the id of the other', new: '"new": neither of them' }[answer]}`, same([asked.like.id, asked.like.others.map((o) => [o.id, o.line, o.words])], [before[0].id, [[before[1].id, 3, 'row 3 of team.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027, confirmation A2)']]])
+      && row.status === 'ready' && row.like.answer === told && r.status === 200 && r.postings[0].rows === 2 && !booksOff(w)
+      && before.every((b, i) => (i === taken ? mine.id === b.id && after[i].posting && after[i].fields.confirmationNumber === `A${i + 1}` : same(after[i], b)))
+      && (taken >= 0 ? w.docs('postingRows').length === 3 && mine.history.some((h) => h.words === 'The same booking as row 2 of the Hotel tab of made-up.xlsx' && h.by === OWNER) : w.docs('postingRows').length === 4 && same(mine.apart, before.map((b) => b.id))), [asked.like, row.status, row.like, r.error, mine]);
+    w.close();
+  }
+  // Two rows of the sheet say that they are the same one of the team's.
+  const w = await world();
+  await w.team('hotel', TEAM, [theirs(1, { 'Confirmation number': 'A1' }), theirs(1, { 'Confirmation number': 'A2' })]);
+  const [a1] = w.docs('postingRows').filter((x) => x.fields.confirmationNumber === 'A1');
+  const [first, second] = (await w.look([hotels(stay(1), stay(1, { Rooms: '3' }))], say({ 2: a1.id, 3: a1.id }))).tabs[0].rows;
+  check('a booking that was given to one row of the file is not given to a second one: that is in the file twice', first.status === 'ready' && first.id === a1.id && second.status === 'twice' && same(second.why, ['This row is in the file twice.']) && !second.like, [first.status, second]);
+  w.close();
+}
+{
+  // Corrected by the team since: what it corrected stays, whoever says it is the same one.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1)]);
+  const id = ids['Test Guest 1'], sheet = [hotels(stay(1, { ...COST, Rooms: '3', 'Room type': 'Suite' }))];
+  await w.accounts('update', { id, fields: { name: 'Test Guest One', checkIn: '2027-01-11' } });
+  const answers = say({ 2: 'fill' }), row = (await w.look(sheet, answers)).tabs[0].rows[0];
+  check('a corrected row is filled in without undoing the correction, and the check says what stays', row.status === 'ready' && row.id === id && same([row.fields.name, row.fields.checkIn, row.fields.rooms, row.fields.roomType, row.fields.nights], ['Test Guest One', '2027-01-11', 3, 'Suite', 3])
+    && row.selling.amountPkr === 325710 && row.notes.includes('The row that is there keeps its guest name Test Guest One and check-in 11 Jan 2027.') && row.notes.includes('The row that is there says rooms 2; what the sheet says is taken.'), [row.fields, row.notes, row.selling]);
+  const r = await w.ask({ mode: 'import', tabs: sheet, ...answers });
+  check('it is kept so, with who said it', r.completed === 1 && w.row(id).fields.name === 'Test Guest One' && w.row(id).fields.salePkr === 325710 && w.row(id).cost.costPkr === 277200 && w.row(id).came.length === 1 && w.row(id).history.at(-1).words === 'The same booking as row 2 of the Hotel tab of made-up.xlsx', w.row(id));
+  const next = (await w.look(sheet)).tabs[0].rows[0];
+  check('and the same file is not asked about again, and still undoes nothing', next.status === 'ready' && next.id === id && !next.like && next.fields.name === 'Test Guest One' && next.fields.checkIn === '2027-01-11' && next.notes.includes('The row that is there keeps its guest name Test Guest One and check-in 11 Jan 2027.'), next);
+  await w.accounts('update', { id, fields: { name: 'Test Guest Uno' } });
+  const later = (await w.look(sheet)).tabs[0].rows[0];
+  check('until somebody corrects it once more: then it is asked once more', later.status === 'held' && later.like.answer === '' && /That row was corrected since: guest name Test Guest Uno and check-in 11 Jan 2027\.$/.test(later.why[0]), later);
+  const own = await w.press(sheet, say({ 2: 'new' })), mine = w.docs('postingRows').find((x) => x.id !== id);
+  check('"It is a new one" takes the sheet\'s own facts, and leaves the corrected row alone', own.postings[0].rows === 1 && same([mine.fields.name, mine.fields.checkIn, mine.apart], ['Test Guest 1', '2027-01-10', [id]]) && w.row(id).fields.name === 'Test Guest Uno' && !w.row(id).posting && !booksOff(w), mine);
+  w.close();
+}
+{
+  // Set aside by the team, and it may be the one; the box for those is not ticked.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [1, 2, 3].map((n) => theirs(n)));
+  const id = (n) => ids[`Test Guest ${n}`];
+  await w.accounts('allocate', { ids: [id(1), id(2), id(3)], reject: true });
+  const sheet = [hotels(...[1, 2, 3].map((n) => stay(n, { 'Confirmation number': `HCN0000${n}` })))];
+  const asked = (await w.look(sheet)).tabs[0].rows[0], ticked = (await w.look(sheet, { settings: { Hotel: { includeSetAside: true } } })).tabs[0].rows[0];
+  check('one that was set aside is left alone, and says first which one it may be', asked.status === 'setAside' && asked.id === id(1) && asked.like.answer === '' && asked.why.length === 2 && asked.why[0] === asked.like.words && /^Looks like the booking of row 2 of team\.xlsx .* Fill it in, or a new one\?$/.test(asked.why[0])
+    && /^Set aside on .* by Test Accounts\.$/.test(asked.why[1]), asked);
+  check('with the box ticked it is taken by itself', ticked.status === 'ready' && ticked.id === id(1) && ticked.like.answer === 'fill', ticked);
+  const before = w.row(id(2)), r = await w.press(sheet, say({ 2: 'fill', 3: 'new' }));
+  const mine = w.docs('postingRows').find((x) => x.fields.name === 'Test Guest 2' && x.id !== id(2));
+  check('for the one row that is said to be it the box is not needed; a new one comes in beside the one that stays set aside', r.status === 200 && r.postings[0].rows === 2 && w.row(id(1)).posting.invoice === r.postings[0].invoice && w.row(id(1)).state === 'imported' && same(w.row(id(2)), before) && mine.posting.invoice === r.postings[0].invoice
+    && same(mine.apart, [id(2)]) && w.row(id(3)).state === 'rejected' && same(r.left.map((l) => [l.name, l.status]), [['Test Guest 3', 'setAside']]) && !booksOff(w), [r.left, r.seen.tabs[0].rows.map((x) => x.why)]);
+  w.close();
+}
+{
+  // Two rows of the file itself that may be one stay.
+  const pair = () => [hotels(stay(1), stay(1, { 'Confirmation number': 'HCN00001', Rooms: '3' }), stay(2))];
+  const words = 'Looks like the booking of row 2 of the Hotel tab of made-up.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027). The same one, or a new one?';
+  for (const answer of ['', 'fill', 'new']) {
+    const w = await world();
+    const r = await w.press(pair(), answer ? say({ 3: answer }) : {}), [first, second] = r.seen.tabs[0].rows, rows = () => w.docs('postingRows').filter((x) => x.fields.name === 'Test Guest 1');
+    const again = (await w.look(pair())).tabs[0].rows;
+    if (!answer) check('two rows of the file that may be one stay: the first comes in, the second is asked about and waits', same([first.status, second.status], ['ready', 'held']) && second.id === '' && same(second.like, { id: 'Hotel|2', line: 2, source: 'made-up.xlsx', name: 'Test Guest 1', invoice: '', adds: [], answer: '', words })
+      && same(second.why, [words]) && r.postings[0].rows === 2 && rows().length === 1 && same(r.left.map((l) => [l.line, l.status, l.why]), [[3, 'held', words]]) && same(again.map((x) => x.status), ['posted', 'held', 'posted']) && again[1].like.invoice === r.postings[0].invoice, [second, r.left, again.map((x) => x.why)]);
+    if (answer === 'fill') check('"The same one": it is in the file twice', second.status === 'twice' && same(second.why, ['This row is in the file twice.']) && r.postings[0].rows === 2 && rows().length === 1, [second, r.postings]);
+    if (answer === 'new') check('"It is a new one": both come in, and nobody asks about the two again', second.status === 'ready' && second.like.answer === 'new' && r.postings[0].rows === 3 && rows().length === 2 && same(rows().find((x) => x.id !== first.id).apart, [first.id])
+      && rows().find((x) => x.id !== first.id).history[0].words === 'A different booking from row 2 of the Hotel tab of made-up.xlsx (Test Guest 1, Sample Tower Makkah, 10 Jan 2027)' && same(again.map((x) => [x.status, !!x.like]), [['posted', false], ['posted', false], ['posted', false]]), [second, rows(), again.map((x) => [x.status, x.why])]);
+    if (booksOff(w)) check('the books after it', false, booksOff(w));
+    w.close();
+  }
+}
+{
+  // What nobody saw nobody has answered; and two bookings that were told apart are two in the file as well.
+  const w = await world();
+  await w.team('hotel', TEAM, [theirs(1, { 'Confirmation number': 'A1' })]);
+  const sheet = [hotels(stay(1))], answers = say({ 2: 'new' }), seen = await w.look(sheet, answers);
+  await w.team('hotel', TEAM, [theirs(1, { 'Confirmation number': 'A2' })]);
+  const late = await w.ask({ mode: 'post', tabs: sheet, digest: seen.digest, ...answers });
+  check('another row that it may be came in since the check: "new" was not said of that one, so the press is refused and both are named', seen.totals.rows === 1 && late.status === 409 && !w.docs('invoices').length && late.check.tabs[0].rows[0].like.others.length === 1
+    && /confirmation A1\) or row 2 of team\.xlsx .*confirmation A2\)\. Which one is it/.test(late.check.tabs[0].rows[0].like.words), [late.status, late.check && late.check.tabs[0].rows[0].like]);
+  await w.ask({ mode: 'import', tabs: sheet, ...answers });
+  const [a1, a2, own] = [...['A1', 'A2'].map((n) => w.docs('postingRows').find((x) => x.fields.confirmationNumber === n)), w.docs('postingRows').find((x) => !x.fields.confirmationNumber)];
+  const all = (await w.look([hotels(stay(1, { 'Confirmation number': 'A1' }), stay(1), stay(1, { 'Confirmation number': 'A2' }))])).tabs[0].rows;
+  check('said of both, it is known from then on, and the three are three in one file without a question', same(own.apart, [a1.id, a2.id]) && same(all.map((x) => [x.status, x.id, !!x.like]), [['ready', a1.id, false], ['ready', own.id, false], ['ready', a2.id, false]]), [own.apart, all.map((x) => [x.status, x.why])]);
+  w.close();
+}
+{
+  // A mistake on the sheet as well; and the answers of two tabs in one press.
+  const w = await world();
+  const ids = await w.team('hotel', TEAM, [theirs(1)]);
+  await w.accounts('post', { ids: [ids['Test Guest 1']], agentId: 'AG1', rates: { [ids['Test Guest 1']]: 50000 } });
+  const wrong = (await w.look([hotels(stay(1, { 'Confirmation number': 'HCN00001', 'Selling rate': '' }))])).tabs[0].rows[0];
+  check('a row with a mistake says the mistake, and has the question beside it', wrong.status === 'error' && same(wrong.why, ['Selling rate is missing.']) && wrong.like.answer === '' && wrong.like.id === ids['Test Guest 1'], wrong);
+  // Two trips of one passport; the sheet says neither the day nor the name.
+  await w.team('visa', ['Passenger name', 'Passport number', 'Visa type', 'Travel date'], ['2027-01-10', '2027-06-10'].map((d) => ['Test Visitor 5', 'ZZ0000005', 'Umrah', d]));
+  const bare = [visas(visa(5, { 'Passenger name': '', 'Travel date': '', 'Return date': '' }))];
+  const [open, own] = [(await w.look(bare)).tabs[0].rows[0], (await w.look(bare, { answers: { Visa: { 2: 'new' } } })).tabs[0].rows[0]];
+  check('what the row that is there knows is no mistake of the sheet while it is asked about; of a new one it is', open.status === 'held' && open.like.others.length === 1 && same(open.why, [open.like.words]) && own.status === 'error' && same(own.why, ['Passenger name is missing.']), [open.why, own.why]);
+  const v = await w.team('visa', ['Passenger name', 'Passport number', 'Visa type'], [['Test Visitor 1', 'ZZ0000001', 'Umrah'], ['Test Visitor 2', 'ZZ0000002', 'Umrah']]);
+  await w.accounts('post', { ids: [1, 2].map((n) => v[`Test Visitor ${n}`]), agentId: 'AG1', rates: Object.fromEntries(Object.values(v).map((id) => [id, 40000])) });
+  const tabs = [hotels(stay(1, { 'Confirmation number': 'HCN00001' })), visas(visa(1), visa(2))];
+  const r = await w.press(tabs, { answers: { Hotel: { 2: 'fill' }, Visa: { 2: 'new', 3: v['Test Visitor 2'] } } });
+  check('each tab has its own answers: the visa of another trip is posted beside the first one, with its own dates', same(r.seen.tabs.map((t) => t.rows.map((x) => x.status)), [['posted'], ['ready', 'posted']]) && r.postings.length === 1 && r.postings[0].rows === 1
+    && w.docs('postingRows').filter((x) => x.fields.passportNumber === 'ZZ0000001').length === 2 && same(w.docs('postingRows').filter((x) => x.fields.passportNumber === 'ZZ0000001' && x.id !== v['Test Visitor 1']).map((x) => [x.fields.travelDate, x.apart]), [['2027-01-10', [v['Test Visitor 1']]]]) && !booksOff(w), [r.seen.tabs.map((t) => t.rows.map((x) => [x.status, x.why])), r.error]);
   w.close();
 }
 
@@ -1066,11 +1252,15 @@ console.log('\n14. made-up workbooks');
       const s = seen.tabs.find((t) => t.tab === r.tab).rows[r.line - 2];
       const at = `${r.tab} row ${r.line}`;
       if (s.line !== r.line || s.status !== was(r)) return [`${at} must be ${was(r)}, and is ${s.status}`, s.why, r];
-      if (!['ready', 'held', 'noAccount'].includes(s.status)) continue;
+      // What was said of a row of the team stands beside it, and an open question first of all.
+      const open = r.open && was(r) === r.status && r.status !== 'twice';
+      if (open && (!s.like || s.like.answer !== '' || (r.status !== 'error' && s.why[0] !== s.like.words))) return [`${at}: nobody has said whether it is the team's row, and the check does not ask`, s.like, s.why];
+      if (!open && s.like && s.like.answer === '') return [`${at}: it asks once more`, s.like, r];
+      if (!['ready', 'held', 'noAccount'].includes(s.status) || open) continue;
       if (s.selling.amountPkr !== r.sale) return [`${at} is worth ${r.sale} by hand, the check says ${s.selling.amountPkr}`, s.selling, r];
       if ((s.cost ? s.cost.amountPkr : 0) !== r.cost || !!s.cost !== r.costed) return [`${at} costs ${r.cost} by hand, the check says ${s.cost && s.cost.amountPkr}`, s.cost, r];
       if (s.agentId !== r.agent || s.vendorId !== (r.costed ? r.vendor : '')) return [`${at} is of ${r.agent} and ${r.vendor}, the check says ${s.agentId} and ${s.vendorId}`, r];
-      if (!!s.completes !== !!(r.team || was(r) !== r.status || r.kept)) return [`${at}: "${s.completes}"`, r];
+      if (!!s.completes !== !!((r.team && r.answer !== 'new') || was(r) !== r.status || r.kept)) return [`${at}: "${s.completes}"`, r];
       if (r.sides.some((x) => x.atTotal) !== s.notes.some((n) => n.startsWith('Priced at the sheet\'s total '))) return [`${at}: the notes do not say at which total it is priced`, s.notes, r];
     }
     const ready = book.rows.filter((r) => was(r) === 'ready');
@@ -1082,7 +1272,9 @@ console.log('\n14. made-up workbooks');
     return '';
   };
   /** The row of the database that [r] became. */
-  const stored = (r) => w.docs('postingRows').find((x) => x.service === r.service && x.fields.name === r.name && (!r.id || x.id === r.id));
+  const stored = (r) => w.docs('postingRows').find((x) => x.service === r.service && x.fields.name === r.name && (!r.id || (x.id === r.id) === (r.answer !== 'new')));
+  /** The team's own row of the booking [r], without what is kept of a sheet that was said to be the same. */
+  const theirsOf = (r) => { const { came, history, ...x } = w.docs('postingRows').find((y) => y.id === r.id); return JSON.stringify(r.answer && r.answer !== 'new' ? x : { ...x, came, history }); };
   /** What of the made-up facts is not on the stored row. */
   const facts = (r, x) => {
     const read = sp.parseTable(r.service, [Object.keys(r.cells), Object.values(r.cells).map(String)]).rows[0].fields;
@@ -1097,6 +1289,7 @@ console.log('\n14. made-up workbooks');
     const { rows, tabs, ...choices } = book;
     lines += rows.length;
     await before(book);
+    for (const r of rows.filter((x) => x.answer)) (book.answers[r.tab] = book.answers[r.tab] || {})[r.line] = r.answer === 'id' ? rows.find((x) => x.name === r.name && x.id).id : r.answer;
     const off = (what, x) => { wrong = wrong || { book: n, seed: SEED, what, x }; };
     const start = everything(w);
     const seen = await w.look(tabs, choices);
@@ -1104,9 +1297,9 @@ console.log('\n14. made-up workbooks');
     const bad = checked(book, seen);
     if (bad) { off('the check', bad); break; }
     if (everything(w) !== start) { off('the check wrote something'); break; }
-    rows.forEach((r) => { add(kinds, r.team ? `${r.status}, team: ${r.team.then}` : r.status); if (r.status === 'ready') { add(sold, `${(seen.tabs.find((t) => t.tab === r.tab).rows[r.line - 2].selling || {}).currency} ${r.service === 'hotel' ? (seen.tabs.find((t) => t.tab === r.tab).rows[r.line - 2].selling || {}).basis : 'a traveller'}`); } });
+    rows.forEach((r) => { add(kinds, r.team ? `${r.status}, team: ${r.team.then}` : r.status); if (r.answer || r.open) add(kinds, r.answer ? `said: ${r.answer}` : 'nobody said'); if (r.status === 'ready') { add(sold, `${(seen.tabs.find((t) => t.tab === r.tab).rows[r.line - 2].selling || {}).currency} ${r.service === 'hotel' ? (seen.tabs.find((t) => t.tab === r.tab).rows[r.line - 2].selling || {}).basis : 'a traveller'}`); } });
 
-    const untouched = new Map(rows.filter((r) => r.team).map((r) => [r, JSON.stringify(stored(r))]));
+    const untouched = new Map(rows.filter((r) => r.id).map((r) => [r, theirsOf(r)]));
     const ready = rows.filter((r) => r.status === 'ready');
     const invoices = w.docs('invoices').length;
     const way = d.of(['posted', 'posted', 'kept first', 'broke off']);
@@ -1159,9 +1352,9 @@ console.log('\n14. made-up workbooks');
       const lost = facts(x, now);
       if (lost.length) { off(`${x.tab} row ${x.line} lost ${lost}`, [now.fields, x.cells, x.team]); break; }
     }
-    for (const x of rows.filter((y) => y.status !== 'ready' && !y.again && !y.kept)) {
-      const now = stored(x);
-      if (x.team ? JSON.stringify(now) !== untouched.get(x) : now) { off(`${x.tab} row ${x.line} is ${x.status}, and was touched`, [now, x]); break; }
+    for (const x of rows.filter((y) => !y.again && !y.kept && (y.status !== 'ready' || y.answer === 'new'))) {
+      if (x.id && theirsOf(x) !== untouched.get(x)) { off(`${x.tab} row ${x.line} is ${x.status}, and the team's row was touched`, [theirsOf(x), x]); break; }
+      if (x.status !== 'ready' && (!x.id || x.answer === 'new') && stored(x)) { off(`${x.tab} row ${x.line} is ${x.status}, and came in`, [stored(x), x]); break; }
     }
     if (booksOff(w)) { off(`${way}: the books`, booksOff(w)); break; }
     const after = await w.look(tabs, choices);
@@ -1212,7 +1405,8 @@ console.log('\n14. made-up workbooks');
   console.log(`        sold: ${Object.entries(sold).sort().map(([k, n]) => `${k} ${n}`).join('; ')}`);
   console.log(`        ${Object.entries(ways).map(([k, n]) => `${k} ${n}`).join('; ')}`);
   const often = Math.min(5, BOOKS / 40);
-  check('and every kind of row, every way to charge and both currencies really were in them', wrong || (['ready', 'error', 'held', 'noAccount', 'twice', 'ready, team: imported', 'ready, team: allocated', 'ready, team: priced', 'ready, team: came back', 'ready, team: set aside', 'setAside, team: set aside', 'posted, team: posted']
+  check('and every kind of row, every way to charge and both currencies really were in them', wrong || (['ready', 'error', 'held', 'noAccount', 'twice', 'ready, team: imported', 'ready, team: allocated', 'ready, team: priced', 'ready, team: came back', 'ready, team: set aside', 'setAside, team: set aside', 'posted, team: posted',
+    'held, team: posted', 'ready, team: posted', 'said: fill', 'said: id', 'said: new', 'nobody said']
     .every((k) => kinds[k] >= often) && ['SAR', 'PKR'].every((c) => ['perRoomNight', 'perPerson', 'perPersonStay', 'total', 'a traveller'].every((b) => sold[`${c} ${b}`] >= often)) && Object.keys(ways).length === 3), [kinds, sold, ways]);
 }
 

@@ -213,7 +213,8 @@ function madeUpRow(d, n, service, book, set, chosen) {
 /**
  * A made-up workbook, number [n], on the headings of the [template]: what the
  * console sends (`tabs`, `settings`, `agents`, `vendors`, `tabAgent`,
- * `tabVendor`, `roeReasons`), and `rows`, for each of them
+ * `tabVendor`, `roeReasons`; `answers` is for the rig to fill in, by the
+ * `answer` of each row), and `rows`, for each of them
  *   tab, service, line, name, cells
  *   team     what the team did with this booking before, or null: { had: the
  *            cells of its own sheet, then, agent, vendor, sale, cost, nightly }
@@ -221,11 +222,14 @@ function madeUpRow(d, n, service, book, set, chosen) {
  *   sale, cost, agent, vendor   what it must be worth, and whose it must be;
  *            `costed` when it has a cost at all
  *   storable whether "Import only" may keep it
+ *   answer   what the CEO says of a row of the team that may be this booking:
+ *            "fill", "id" (the same, by its id), "new", or "" for nothing
+ *   open     only a person can say it, and nobody has
  */
 export function madeUpBook(d, n, template) {
   const services = Object.keys(BOOKINGS).filter(() => d.chance(0.45));
   if (!services.length) services.push('hotel');
-  const book = { tabs: [], settings: {}, agents: {}, vendors: {}, tabAgent: {}, tabVendor: {}, roeReasons: {}, rows: [] };
+  const book = { tabs: [], settings: {}, agents: {}, vendors: {}, tabAgent: {}, tabVendor: {}, roeReasons: {}, answers: {}, rows: [] };
   for (const [c, list] of Object.entries(CHANGED)) for (const roe of list) if (d.chance(0.5)) book.roeReasons[`${c}|${roe}`] = 'Agreed with the agent';
   // Two names nobody knows; sometimes the CEO has chosen what they mean.
   if (d.chance(0.5)) book.agents['demo travels'] = 'AG9';
@@ -251,9 +255,18 @@ export function madeUpBook(d, n, template) {
       const then = r.team && r.team.then;
       const wrong = r.wrong || r.sides.some((x) => x.wrong);
       const asks = r.sides.some((x) => x.blank && (x.small || foreign));
-      Object.assign(r, { line: i + 2, asks, storable: !asks && !r.sides.some((x) => x.noReason),
-        status: then === 'posted' ? 'posted' : then === 'set aside' && !set.includeSetAside ? 'setAside' : wrong ? 'error' : r.again ? 'twice'
-          : !r.agent || (r.costed && !r.vendor) ? 'noAccount' : asks || r.sides.some((x) => x.noCount || x.noReason) ? 'held' : 'ready' });
+      // The clerk's sheet says less than the CEO's, so whether his row is this
+      // booking is a question. While it is on an invoice, or was set aside,
+      // nobody guesses. The second of two in the file says the same. A tour is
+      // known by its name, place and day, and he has all three.
+      const asked = r.team && service !== 'tour';
+      const mayBeNew = asked && ['imported', 'priced', 'set aside', 'posted'].includes(then) && Object.entries(r.team.had).every(([h, v]) => v === '' || r.cells[h] !== '');
+      r.answer = r.again ? rows[i - 1].answer : mayBeNew && d.chance(0.25) ? 'new' : asked && then === 'posted' && d.chance(0.6) ? d.of(['fill', 'id']) : asked && then === 'set aside' && d.chance(0.25) ? 'fill' : '';
+      const ours = wrong ? 'error' : r.again ? 'twice' : !r.agent || (r.costed && !r.vendor) ? 'noAccount' : asks || r.sides.some((x) => x.noCount || x.noReason) ? 'held' : 'ready';
+      const status = asked && !r.answer && then === 'posted' ? { error: 'error', twice: 'twice' }[ours] || 'held' : r.answer !== 'new' && then === 'posted' ? 'posted'
+        : !r.answer && then === 'set aside' && !set.includeSetAside ? 'setAside' : ours;
+      const open = asked && !r.answer && (then === 'posted' || status === 'setAside');
+      Object.assign(r, { line: i + 2, asks, open, status, storable: !open && !asks && !r.sides.some((x) => x.noReason) });
     });
     book.rows.push(...rows);
     // The columns in the order of the template or in any other, and one more

@@ -6,7 +6,7 @@
  *        the six tabs to fill in, each with its headings and an example row
  *   POST /admin/posting/full-import
  *        { mode, source, size, tabs, settings, agents, vendors, tabAgent,
- *          tabVendor, roeReasons, digest }
+ *          tabVendor, roeReasons, answers, digest }
  *        "check"   works everything out and writes nothing at all;
  *        "import"  keeps the rows with their prices, for the team to post;
  *        "post"    keeps the rows that are ready and posts them. `digest` is
@@ -42,6 +42,7 @@ const pi = require("../functions/posting-import.js");
 const roe = require("../functions/posting-roe.js");
 const sp = require("../functions/service-posting.js");
 const ta = require("../functions/traveller-allocation.js");
+const tw = require("../functions/posting-twins.js");
 const { companyToday } = require("../functions/visa-travel.js");
 const { postGroup } = require("./posting-post.js");
 
@@ -92,7 +93,8 @@ async function look(db, who, body, { lists, isOwner }) {
       choices: pi.choicesOf(body.agents), tabs: body.tabAgent },
     vendors: { list: vendors, remembered: memory.vendors,
       choices: pi.choicesOf(body.vendors), tabs: body.tabVendor },
-    reasons: body.roeReasons, stored: new Map(stored), invoices, day, noRate,
+    reasons: body.roeReasons, answers: body.answers,
+    stored: new Map(stored), invoices, day, noRate,
     today, at: new Date().toISOString(), who, source: sp.clip(body.source, 120),
     nameOf: (email) => names.get(email) || email || "" });
   return planned.error ? planned : { book, planned, day, today };
@@ -345,6 +347,9 @@ async function run(db, who, body, seen, log) {
   await orLog("the chosen accounts were not remembered",
     pi.remember(db, who, at, { agents: chosen(planned.agents),
       vendors: chosen(planned.vendors) }));
+  // So is which booking on an invoice a row of the file is.
+  await orLog("what was said of posted rows was not kept", tw.fillRows(db,
+    fi.saidSame(planned), { who, at, source: seen.source }));
   if (posting) {
     const { postings, failed, left } = await postRows(db, planned.groups, kept,
       { who, batch, day, today });
