@@ -65,10 +65,18 @@ console.log('\n2. who may run what');
   check('and are not on its catalogue', !mr.catalog(sana, salesPerms).some((c) => ['collections', 'vendorPayments', 'invoices'].includes(c.key)) && mr.catalog(sana, salesPerms).some((c) => c.key === 'quotations'));
   const acc = scope({ email: 'acc@mf.dev', name: 'Acc', department: 'accounts', isAdmin: false });
   check('Accounts reads every invoice and the collections', mr.run('invoices', data, acc, {}, { today: T }).total === 2 && mr.run('collections', data, acc, {}, { today: T }).ok);
-  r = mr.run('invoices', data, sana, { 'invoices.view': true }, { today: T });
-  check('a salesperson reads the invoices she made', r.total === 1 && r.rows[0].number === 'INV-1');
-  check('…not a Sales colleague\'s', mr.run('invoices', data, { ...sana, email: 'bilal@mf.dev', name: 'Bilal' }, { 'invoices.view': true }, { today: T }).total === 0);
-  check('a service desk reads its department\'s', mr.run('invoices', data, { ...sana, email: 'x@mf.dev', name: 'X', department: 'visas' }, { 'invoices.view': true }, { today: T }).total === 1);
+  // The register of invoices and what is outstanding are the Accounts
+  // desk's (owner, 23 Dec); by name ("Financial reports") on own records.
+  const boss = scope({ email: 'boss@mf.dev', name: 'Boss', department: 'operations' });
+  check('invoices alone do not open the register or the receivables', ['invoices', 'receivables'].every((k) => mr.run(k, data, sana, { 'invoices.view': true }, { today: T }).status === 403));
+  check('nor does the role Admin (Manager), nor the company\'s money', ['invoices', 'receivables', 'collections', 'vendorPayments'].every((k) => mr.run(k, data, boss, {}, { today: T }).status === 403)
+    && mr.run('quotations', data, boss, {}, { today: T }).total === 5);
+  const byName = { 'invoices.view': true, 'accounts.reports': true };
+  r = mr.run('invoices', data, sana, byName, { today: T });
+  check('a salesperson with financial reports reads the invoices she made', r.total === 1 && r.rows[0].number === 'INV-1');
+  check('…not a Sales colleague\'s', mr.run('invoices', data, { ...sana, email: 'bilal@mf.dev', name: 'Bilal' }, byName, { today: T }).total === 0);
+  check('a service desk reads its department\'s', mr.run('invoices', data, { ...sana, email: 'x@mf.dev', name: 'X', department: 'visas' }, byName, { today: T }).total === 1);
+  check('and never the company\'s money', mr.run('collections', data, sana, byName, { today: T }).status === 403);
   check('a login with no identity gets nothing', mr.run('quotations', data, null, {}, { today: T }).status === 403);
   check('an unknown report is refused', mr.run('nope', data, scope(), {}, {}).status === 400);
 }
@@ -171,6 +179,8 @@ for (const d of data.invoices) await db.doc(`invoices/${d.number}`).set(d);
   check('another login does not see it, and cannot delete it', (await get('views')).body.views.length === 0 && (await post('views', { op: 'delete', id })).status === 404);
   r = await post('run', { report: 'quotations', filters: { preset: 'thisMonth' } });
   check('an Admin reads every quotation; a preset is resolved by the server', r.status === 200 && r.body.filters.from.endsWith('-01'));
+  check('an Admin reads no company money, and it is not on his list', (await post('run', { report: 'collections' })).status === 403
+    && !(await get('catalog')).body.reports.some((c) => ['invoices', 'receivables', 'collections', 'vendorPayments'].includes(c.key)));
   email = 'hr@mf.dev';
   r = await get('catalog');
   check('a login with none of the permissions has no report to open', (r.status === 403 || r.body.reports.length === 0) && (await post('run', { report: 'quotations' })).status === 403);

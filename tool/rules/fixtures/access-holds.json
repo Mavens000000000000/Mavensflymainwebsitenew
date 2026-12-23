@@ -26,7 +26,7 @@
     { "who": "saved by the new module, Sales with the Accounts desk", "staff": { "department": "sales", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "access.v2": true, "accounts.desk": true, "documents.view": true } }, "gives": "SA SC SV SE RS PN PP IT DV" },
 
     { "who": "Accounts, own list", "staff": { "department": "accounts", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "accounts.view": true, "accounts.post": true, "invoices.view": true } }, "gives": "SA SC SV SE RS PN PP IT VT RV DV" },
-    { "who": "Accounts manager, own list", "staff": { "department": "accounts", "role": "deptAdmin", "enabled": true, "permsConfigured": true, "perms": { "accounts.view": true } }, "gives": "SA SC SV SE RS PN PP IT VT RV DV" },
+    { "who": "Accounts manager, own list without bookings or posting", "staff": { "department": "accounts", "role": "deptAdmin", "enabled": true, "permsConfigured": true, "perms": { "accounts.view": true } }, "gives": "SA SC SV SE RS PN PP IT RV DV" },
     { "who": "Accounts, empty list, configured", "staff": { "department": "accounts", "role": "staff", "enabled": true, "permsConfigured": true, "perms": {} }, "gives": "SA SC SV SE RS PN PP IT VT RV DV" },
     { "who": "Accounts, never configured", "staff": { "department": "accounts", "role": "staff", "enabled": true, "perms": {} }, "gives": "SA SC SV SE RS PN PP IT VT RV DV" },
     { "who": "Admin (Manager) of Accounts", "staff": { "department": "accounts", "role": "systemAdmin", "enabled": true, "perms": {} }, "gives": "SA SC SV SE RS PN PP IT BH BT VT RV DV" },
@@ -49,7 +49,7 @@
     { "who": "own list: sees bookings, Hotels", "staff": { "department": "hotels", "role": "deptAdmin", "enabled": true, "permsConfigured": true, "perms": { "bookings.view": true } }, "gives": "IT BH BT RV DV" },
     { "who": "own list: sees bookings, Visas", "staff": { "department": "visas", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "bookings.view": true } }, "gives": "IT BH BT VT RV DV" },
     { "who": "own list: sees bookings, Sales", "staff": { "department": "sales", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "bookings.view": true } }, "gives": "IT RV DV" },
-    { "who": "own list: leads only, Visas", "staff": { "department": "visas", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "crm.view": true } }, "gives": "IT VT RV DV" },
+    { "who": "own list: leads only, Visas", "staff": { "department": "visas", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "crm.view": true } }, "gives": "IT RV DV" },
     { "who": "own list: an old tick saved as false gives nothing", "staff": { "department": "sales", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "invoices.view": false, "invoices.create": false, "bookings.update": false } }, "gives": "IT RV DV" },
     { "who": "own list, the new option written as not given", "staff": { "department": "sales", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "invoices.view": true, "statements.agent": false } }, "gives": "SC IT RV DV" },
     { "who": "own list, vendor statements by name", "staff": { "department": "sales", "role": "staff", "enabled": true, "permsConfigured": true, "perms": { "invoices.view": true, "statements.vendor": true } }, "gives": "SA SC SV IT RV DV" },

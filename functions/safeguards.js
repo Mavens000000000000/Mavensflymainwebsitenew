@@ -7,6 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 const { NAME: BACKUP_NAME } = require("./backup-file.js");
+const { DOC_KINDS } = require("./document-email.js");
 const { queueStaffNotification } = require("./notify-outbox.js");
 const { totals } = require("./invoice-ledger.js");
 
@@ -353,6 +354,20 @@ async function graph(pathname, options, fetchImpl) {
   return data;
 }
 
+/**
+ * The options of which one is needed to send this paper, or null when it
+ * is no statement. The console says the paper's `kind`, the same word as
+ * for an email; a tab opened before that sends only "Statement of …".
+ */
+function statementOptions({ kind = "", label = "", filename = "" } = {}) {
+  const doc = Object.prototype.hasOwnProperty.call(DOC_KINDS, kind)
+    ? DOC_KINDS[kind] : null;
+  if (doc) return /Statement$/.test(kind) ? doc.permissions : null;
+  return /^\s*statement of /i.test(String(label)) ||
+    /^\s*statement[-_ ]/i.test(String(filename))
+    ? ["statements.agent", "statements.customer", "statements.vendor"] : null;
+}
+
 /** @return {{status, body}}; never the provider's raw error. */
 async function sendWhatsapp({ to, message, pdfBase64 = "", filename = "document.pdf" },
   fetchImpl = fetch) {
@@ -402,4 +417,5 @@ async function sendWhatsapp({ to, message, pdfBase64 = "", filename = "document.
 module.exports = { readBooks, monthOf, isClosed, monthLabel, closeMonth,
   reopenMonth, saveBooksSettings, addHistory, readHistory, requestApproval,
   listApprovals, decideApproval, markApplied, overdue, listBackups, pruneBackups,
-  backupPath, backupDir, whatsappConfigured, waNumber, sendWhatsapp };
+  backupPath, backupDir, whatsappConfigured, waNumber, statementOptions,
+  sendWhatsapp };

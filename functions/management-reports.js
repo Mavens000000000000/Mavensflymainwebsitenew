@@ -34,9 +34,11 @@ const C = (key, label, type = "text") => ({ key, label, type });
  * who sees what:
  *   sales   — the desks that hold `quotations.view`: all rows for an
  *             Admin or Accounts, their own rows for anyone else.
- *   billing — `invoices.view`: all rows for an Admin or Accounts, the
- *             department's and the login's own for anyone else.
- *   finance — the CEO, an Admin and the Accounts department only.
+ *   billing — the register of invoices and what is outstanding: the CEO
+ *             and the Accounts desk; whoever the CEO ticked "Financial
+ *             reports" by name reads his departments' and his own rows.
+ *             The same invoices stay on everybody's Invoices screen.
+ *   finance — the company's money: the CEO and the Accounts desk only.
  */
 const REPORTS = {
   quotations: { title: "Quotation Register", category: "Sales Reports",
@@ -157,14 +159,17 @@ const CONFIRMED = ["Confirmed", "Partially Paid", "Fully Paid",
 /** May [scope] open a report of this access class? [perms]: the map. */
 function canOpen(access, scope, perms = {}) {
   if (!scope || !scope.hasIdentity) return false;
-  const wide = scope.isAdmin || (scope.worksAccounts === true || scope.department === "accounts");
-  if (access === "finance") return wide;
-  if (wide) return true;
+  // The books are the CEO's and the Accounts desk's (owner, 23 Dec). Not
+  // the Admin (Manager)'s: the database keeps the ledger from him too.
+  const books = scope.isOwner === true || scope.department === "super" ||
+    scope.worksAccounts === true || scope.department === "accounts";
+  if (books) return true;
+  if (access === "finance") return false;
   if (access === "sales") {
-    return perms["quotations.view"] === true ||
+    return scope.isAdmin || perms["quotations.view"] === true ||
       perms["quotations.manage"] === true;
   }
-  return perms["invoices.view"] === true;
+  return perms["accounts.reports"] === true && perms["invoices.view"] === true;
 }
 
 function catalog(scope, perms) {

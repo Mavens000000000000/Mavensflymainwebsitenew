@@ -168,15 +168,17 @@ function buildStatement(party, txns, { from = "", to = "", today,
 
 /**
  * The accounts a login may open. Accounts, the CEO and system admins:
- * every customer and agent. Anyone else: those their department has
- * invoiced, or whom they invoiced themselves.
+ * every customer and agent. Anyone else: those their departments (one, or
+ * several: functions/access.js departmentsOf) have invoiced, or whom they
+ * invoiced themselves.
  */
-function allowedPartyIds({ all, department, saleTxnsOfDept, ownInvoiceNumbers,
-  saleTxnsByRef }) {
+function allowedPartyIds({ all, department = "", departments = [department],
+  saleTxnsOfDept, ownInvoiceNumbers, saleTxnsByRef }) {
   if (all) return null;
   const ids = new Set();
   for (const t of saleTxnsOfDept) {
-    if (live(t) && t.voucher === "sale" && t.dept === department && t.partyId) {
+    if (live(t) && t.voucher === "sale" && departments.includes(t.dept) &&
+        t.partyId) {
       ids.add(t.partyId);
     }
   }

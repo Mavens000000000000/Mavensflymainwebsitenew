@@ -61,6 +61,7 @@ const costAccessOf = (staff, owner) => {
 const { once } = require("node:events");
 const zlib = require("node:zlib");
 const express = require("express");
+const access = require("../functions/access.js");
 const { trackByPhone, trackByRef } = require("../functions/track");
 const { postGateway } = require("../functions/request-fanout");
 const { QUOTATION_GATEWAY_ACTIONS } =
@@ -736,6 +737,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (gate.status !== 403) return gate;
       last = gate;
     }
+    // Options of the Permissions module only: the refusal names them all.
+    if (last.option && permissions.every(access.isNew)) {
+      last.error = access.refusal(permissions);
+    }
     return last;
   }
 
@@ -931,6 +936,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const staff = email
       ? (await db.collection("staff").doc(email).get()).data()
       : null;
+    // An option of the Permissions module is never carried by a rule that
+    // does not know it: functions/access.js alone answers for it.
+    if (access.isNew(permission)) {
+      if (access.holds(staff, permission)) return { ok: true, email };
+      log.warn("staff action denied", { email, permission });
+      return { ok: false, status: 403, option: true,
+        error: access.refusal(permission) };
+    }
     // `=== true`, not `!== false`. firestore.rules reads `enabled ==
     // true` and StaffMember.fromMap defaults it to false, so a staff
     // document written without the field — an import, a script, the
@@ -1822,12 +1835,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * Agent and customer statements for a selling desk
    * (functions/agent-statement.js). The ledger stays closed to them in
    * the rules; these two routes hand out agent-facing figures only.
-   * Gate: invoices.view. Scope: Accounts, the CEO and system admins see
-   * every account; anyone else only those their department invoiced or
-   * they invoiced themselves.
+   * Gate: "Agent statements" opens agents, "Customer statements"
+   * customers. Scope: Accounts, the CEO, system admins and whoever holds
+   * "Statements of every account" see every account; anyone else only
+   * those their departments invoiced or they invoiced themselves.
    */
   const statementScope = async (req, res) => {
-    const gate = await requireStaff(req, "invoices.view");
+    const gate = await requireStaffAny(req,
+      ["statements.agent", "statements.customer"]);
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
@@ -1840,15 +1855,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const st = require("../functions/agent-statement.js");
     const staff = SUPER_ADMINS.includes(gate.email) ? null
       : (await db.collection("staff").doc(gate.email).get()).data() || {};
-    const all = !staff || staff.role === "systemAdmin" ||
+    const holds = (id) => access.holds(staff, id, { owner: !staff });
+    const types = ["agent", "customer"].filter((t) => holds(`statements.${t}`));
+    // Who may read the chart of accounts: a ledger head on the paper.
+    const chart = !staff || staff.role === "systemAdmin" ||
       worksAccounts(staff) ||
       ["super", "superAdmin"].includes(staff.department);
-    if (all) return { st, allowed: null };
-    const department = String(staff.department || "");
+    if (holds("statements.every") || (chart && staff.role !== "systemAdmin")) {
+      return { st, types, chart, allowed: null };
+    }
+    const departments = access.departmentsOf(staff);
     const [ofDept, own] = await Promise.all([
-      department
-        ? db.collection("finTxns").where("dept", "==", department).get()
-        : Promise.resolve({ docs: [] }),
+      Promise.all(departments.map((d) =>
+        db.collection("finTxns").where("dept", "==", d).get()))
+        .then((found) => ({ docs: found.flatMap((f) => f.docs) })),
       db.collection("invoices").where("createdBy", "==", gate.email).get(),
     ]);
     const numbers = own.docs.map((d) => String((d.data() || {}).number || ""))
@@ -1868,8 +1888,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         if (t.voucher === "sale") byRef.set(t.refNo, t);
       }
     }
-    return { st, allowed: st.allowedPartyIds({ all: false, department,
-      saleTxnsOfDept: ofDept.docs.map((d) => d.data() || {}),
+    return { st, types, chart, allowed: st.allowedPartyIds({ all: false,
+      departments, saleTxnsOfDept: ofDept.docs.map((d) => d.data() || {}),
       ownInvoiceNumbers: numbers, saleTxnsByRef: byRef }) };
   };
 
@@ -1881,7 +1901,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const snap = await db.collection("parties").get();
       const accounts = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() || {}) }))
-        .filter((p) => ["customer", "agent"].includes(p.type || "customer") &&
+        .filter((p) => scope.types.includes(p.type || "customer") &&
           String(p.name || "").trim() &&
           (!scope.allowed || scope.allowed.has(p.id)))
         .map((p) => ({ id: p.id, name: String(p.name).trim(),
@@ -1902,7 +1922,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const snap = id ? await db.collection("parties").doc(id).get() : null;
       const p = snap && snap.exists ? snap.data() || {} : null;
       // One answer for "not there" and "not yours": no probing by id.
-      if (!p || !["customer", "agent"].includes(p.type || "customer") ||
+      if (!p || !scope.types.includes(p.type || "customer") ||
           (scope.allowed && !scope.allowed.has(id))) {
         res.status(404).json({ error: "This account is not available to " +
           "you." });
@@ -1936,7 +1956,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       // logins that may read the chart (Accounts, the CEO, the manager).
       // A selling desk's statement carries no ledger account.
       let subHead = "";
-      if (!scope.allowed) {
+      if (scope.chart) {
         // eslint-disable-next-line global-require
         const headId = require("../functions/party-accounts.js").subHeadOf(p);
         const head = await db.collection("finAccounts").doc(headId).get();
@@ -2616,7 +2636,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const ql = require("../functions/quotation-link.js");
       // eslint-disable-next-line global-require
       const st = require("../functions/agent-statement.js");
-      const scope = (await requireStaff(req, "invoices.view")).ok
+      const scope = (await requireStaff(req, "statements.agent")).ok
         ? await statementScopeOf(gate.email) : null;
       // Only the ledger rows of the agents whose balance will be shown.
       const shown = scope ? snap.docs.map((d) => d.id)
@@ -3079,15 +3099,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
    * (functions/service-posting.js). `postingRows` is opened by no
    * Firestore rule; these routes are its only door.
    *
-   * Who: Accounts, the owner and a manager see every service. The four
-   * service desks see their own service. Any other desk that may update
-   * bookings sees all four. Importing and allocating take accounts.post
-   * or bookings.update; POSTING takes accounts.post AND the Accounts
-   * department (or the owner or a manager), like the ledger rules.
+   * Who (functions/access.js): "Import names" reads the rows, imports,
+   * corrects and allocates; "Post service sheets to accounts" posts,
+   * reverses and corrects what is posted. A desk with a sheet of its own
+   * works on that one (servicesOf), everybody else on all of them.
+   * [reads]: the answer carries the rows, so it takes one of the two.
    */
-  const postingCaller = async (req, res) => {
-    const gate = await requireStaffAny(req,
-      ["accounts.post", "bookings.update", "bookings.view"]);
+  const postingCaller = async (req, res, reads = false) => {
+    const gate = await requireStaffAny(req, ["accounts.post",
+      "bookings.update", "posting.names", "posting.post", "visas.travel",
+      "bookings.view"]);
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
@@ -3095,20 +3116,25 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const owner = SUPER_ADMINS.includes(gate.email);
     const staff = owner ? { name: "CEO", department: "super" }
       : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+    const holds = (id) => access.holds(staff, id, { owner });
+    // The rows carry names and passports: for whoever imports or posts.
+    if (reads && !holds("posting.names") && !holds("posting.post")) {
+      res.status(403).json({ error: access.refusal("posting.names") });
+      return null;
+    }
     const department = String(staff.department || "");
     const finance = owner || worksAccounts(staff) ||
       staff.role === "systemAdmin";
     const [post, update] = await Promise.all([
       requireStaff(req, "accounts.post"), requireStaff(req, "bookings.update")]);
-    const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
-      transport: "transport", umrah: "umrah", tours: "tour" }[department];
+    // Accounts goes on needing its old tick for entries as well.
+    const accounts = worksAccounts(staff);
     return { email: gate.email, name: String(staff.name || gate.email),
       department, finance, owner,
-      services: finance || !desk
-        ? ["visa", "ticket", "hotel", "transport", "umrah", "tour"]
-        : [desk],
-      canImport: post.ok || update.ok,
-      canPost: finance && post.ok,
+      services: owner ? access.SERVICES : access.servicesOf(staff),
+      travel: access.isMarked(staff) ? holds("visas.travel") : null,
+      canImport: holds("posting.names") && (!accounts || post.ok || update.ok),
+      canPost: holds("posting.post") && (!accounts || post.ok),
       // Delete (owner, 22 Dec): only the CEO removes traveller rows.
       canDelete: owner };
   };
@@ -3156,7 +3182,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
    */
   app.get("/admin/posting/summary", async (req, res, next) => {
     try {
-      const who = await postingCaller(req, res);
+      const who = await postingCaller(req, res, true);
       if (!who) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
@@ -3176,7 +3202,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /** Every row of one service with its four statuses, and what to pick from. */
   app.get("/admin/posting/rows", async (req, res, next) => {
     try {
-      const who = await postingCaller(req, res);
+      const who = await postingCaller(req, res, true);
       if (!who) return;
       const service = postingService(who, res, req.query.service);
       if (!service) return;
@@ -3283,8 +3309,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
   const visaTravelCaller = async (req, res) => {
     const who = await postingCaller(req, res);
     if (!who) return null;
-    if (!who.services.includes("visa")) {
-      res.status(403).json({ error: "Visa records are not open to your login." });
+    if (who.travel === false ||
+        (who.travel === null && !who.services.includes("visa"))) {
+      res.status(403).json({ error: who.travel === false
+        ? access.refusal("visas.travel")
+        : "Visa records are not open to your login." });
       return null;
     }
     const update = await requireStaff(req, "bookings.update");
@@ -3374,7 +3403,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: "not authorised" });
+        res.status(403).json({ error: access.refusal("posting.names") });
         return;
       }
       const body = req.body || {};
@@ -3463,7 +3492,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: "not authorised" });
+        res.status(403).json({ error: access.refusal("posting.names") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -3509,7 +3538,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await postingCaller(req, res);
       if (!who) return;
       if (!who.canImport) {
-        res.status(403).json({ error: "not authorised" });
+        res.status(403).json({ error: access.refusal("posting.names") });
         return;
       }
       // eslint-disable-next-line global-require
@@ -5685,8 +5714,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /** Sales hands in a payment. Nothing is posted. */
   app.post("/admin/payments/submit", async (req, res, next) => {
     try {
-      const who = await payCaller(req, res,
-        ["invoices.create", "invoices.edit", "accounts.post"]);
+      const who = await payCaller(req, res, ["receipts.submit"]);
       if (!who) return;
       // eslint-disable-next-line global-require
       const ps = require("../functions/payment-submissions.js");
@@ -5745,7 +5773,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   app.get("/admin/payments", async (req, res, next) => {
     try {
       const who = await payCaller(req, res,
-        ["invoices.view", "accounts.view"]);
+        ["invoices.view", "receipts.submit", "accounts.view"]);
       if (!who) return;
       // eslint-disable-next-line global-require
       const ps = require("../functions/payment-submissions.js");
@@ -5772,7 +5800,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   app.get("/admin/payments/receipt", async (req, res, next) => {
     try {
       const who = await payCaller(req, res,
-        ["invoices.view", "accounts.view"]);
+        ["invoices.view", "receipts.submit", "accounts.view"]);
       if (!who) return;
       const id = String(req.query.id || "").slice(0, 40);
       const ref = db.collection("paymentSubmissions").doc(id || "-");
@@ -5793,8 +5821,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
   /** The submitter answers a request for more evidence. */
   app.post("/admin/payments/evidence", async (req, res, next) => {
     try {
-      const who = await payCaller(req, res,
-        ["invoices.create", "invoices.edit", "accounts.post"]);
+      const who = await payCaller(req, res, ["receipts.submit"]);
       if (!who) return;
       // eslint-disable-next-line global-require
       const ps = require("../functions/payment-submissions.js");
@@ -6938,11 +6965,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // The daily rates, for every currency: the CEO and the Accounts
     // manager only (owner, 19 Dec).
     const manage = owner || (deptAdmin && staff.department === "accounts");
-    // Who reads the override history and the currency report: as
-    // before the change, so nobody loses a report.
+    // Who reads the override history and the currency report: company
+    // money, so Accounts, the Admin (Manager) and the CEO. A Department
+    // Admin of Operations came in by a slip (owner, 23 Dec).
     const oversee = manage || staff.role === "systemAdmin" ||
       (staff.perms || {})["fx.manage"] === true ||
-      (deptAdmin && staff.department === "operations") ||
       worksAccounts(staff);
     // A rate typed over the daily one on an entry: anyone who may make
     // the entry (each entry keeps its own gate). functions/fx.js still
@@ -6950,8 +6977,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const override = true;
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), manage, override, oversee,
-      seeAll: owner || staff.role === "systemAdmin" ||
-        worksAccounts(staff) };
+      accounts: owner || worksAccounts(staff) };
   };
 
   app.get("/admin/fx/overview", async (req, res, next) => {
@@ -7049,8 +7075,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
     try {
       const who = await fxCaller(req, res);
       if (!who) return;
-      const gate = await requireStaff(req, "accounts.post");
-      if (!gate.ok && !who.seeAll) {
+      // A receipt in the books, on any invoice: the Accounts desk and the
+      // CEO. Neither the Admin (Manager) nor a left-over accounts.post.
+      if (!who.accounts) {
         res.status(403).json({ error: "Only Accounts records a payment." });
         return;
       }
@@ -7086,7 +7113,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const who = await fxCaller(req, res);
       if (!who) return;
       if (!who.oversee) {
-        res.status(403).json({ error: "not authorised" });
+        res.status(403).json({ error: "The report by currency is for " +
+          "Accounts, the manager and the CEO." });
         return;
       }
       // eslint-disable-next-line global-require

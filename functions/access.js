@@ -119,9 +119,12 @@ const OPTIONS = Object.freeze([
     { fallback: ["bookings.view"], fallbackIn: OPERATIONS }),
   fresh("boards.transport", "operations", "Transport dispatch", OPERATIONS,
     { fallback: ["bookings.view"], fallbackIn: OPERATIONS }),
+  // Shown today to the visa desk and Accounts, and answered by the server
+  // to those of them who see bookings or post.
   fresh("visas.travel", "operations", "Visa Travel Tracking",
     ["operations", "visas", "accounts"],
-    { fallback: EVERYBODY, fallbackIn: ["visas", "accounts"] }),
+    { fallback: ["bookings.view", "bookings.update", "accounts.post"],
+      fallbackIn: ["visas", "accounts"] }),
   fresh("reports.view", "all", "Reports", EVERYBODY, { fallback: EVERYBODY }),
   fresh("documents.view", "all", "Documents", EVERYBODY,
     { fallback: EVERYBODY }),
@@ -231,6 +234,24 @@ const worksOnlyIn = (staff, ids) => {
   return all.length > 0 && all.every((d) => ids.includes(d));
 };
 
+/** The service sheet each desk works on, in the order they are shown. */
+const DESK_SERVICE = { visas: "visa", ticketing: "ticket", hotels: "hotel",
+  transport: "transport", umrah: "umrah", tours: "tour" };
+const SERVICES = Object.freeze(Object.values(DESK_SERVICE));
+
+/**
+ * The service sheets open to a login: a desk its own, several desks
+ * theirs; Accounts, the Admin (Manager) and every department without a
+ * sheet of its own (Sales, Operations) all of them.
+ */
+function servicesOf(staff) {
+  const all = departmentsOf(staff);
+  const every = isAccounts(staff) || (staff || {}).role === "systemAdmin" ||
+    !all.length || all.some((d) => !DESK_SERVICE[d]);
+  return every ? [...SERVICES]
+    : SERVICES.filter((s) => all.some((d) => DESK_SERVICE[d] === s));
+}
+
 /**
  * Purchase costs have their own switches on the record (`costAccess`),
  * set by the CEO through a route that keeps who changed them. Accounts
@@ -287,4 +308,4 @@ function refusal(ids) {
 
 module.exports = { MARK, DEPARTMENTS, GROUPS, OPTIONS, KEPT_KEYS, OPERATIONS,
   SELLING, isNew, isMarked, isAccounts, departmentsOf, worksIn, worksInAny,
-  worksOnlyIn, holds, refusal };
+  worksOnlyIn, SERVICES, servicesOf, holds, refusal };

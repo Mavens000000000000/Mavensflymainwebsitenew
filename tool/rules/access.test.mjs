@@ -76,6 +76,17 @@ section('departmentsOf and worksIn', () => {
   check('any of several', access.worksInAny(two, ['hotels', 'operations']) && !access.worksInAny(two, ['hotels', 'visas']));
   check('only in these', access.worksOnlyIn(S('visas', []), ['visas', 'hotels']) && !access.worksOnlyIn(two, ['operations']) && !access.worksOnlyIn({ perms: {} }, ['visas']));
 });
+section('the service sheets of a login', () => {
+  const eq = (staff, want, name) => check(name, access.servicesOf(staff).join(' ') === want, access.servicesOf(staff).join(' '));
+  const all = 'visa ticket hotel transport umrah tour';
+  eq(S('hotels', ['bookings.view']), 'hotel', 'a desk its own');
+  eq(S('hotels', ['access.v2', 'dept.visas']), 'visa hotel', 'two desks both');
+  eq(S('hotels', ['access.v2', 'dept.sales']), all, 'a desk and Sales: all');
+  eq(S('sales', []), all, 'Sales all');
+  eq(S('groupTickets', []), all, 'Group Tickets has no sheet of its own: all');
+  eq(S('hotels', {}, { role: 'systemAdmin' }), all, 'the Admin (Manager) all');
+  eq(S('hotels', ['accounts.desk']), all, 'the Accounts desk all');
+});
 section('isAccounts', () => {
   check('the department', isAccounts(S('accounts', [])));
   check('the desk by name', isAccounts(S('sales', ['accounts.desk'])));

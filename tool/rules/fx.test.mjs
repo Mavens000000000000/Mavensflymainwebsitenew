@@ -137,7 +137,8 @@ check('the overview lists the currencies, the rates in force and what is missing
 r = await call(ACCM, '/admin/fx/overview');
 check('the manager sees the override history', r.body.overrides.length === 2 && r.body.can.manage === true);
 r = await call(OPSM, '/admin/fx/overview');
-check('the operations manager still reads it, cannot change rates', r.body.overrides.length === 2 && r.body.can.manage === false);
+check('the operations manager reads the rates, not who typed over them, and changes none', r.status === 200 && r.body.current.length > 0
+  && r.body.overrides.length === 0 && r.body.can.manage === false);
 
 console.log('\n6. A SAR invoice in the ledger');
 await db.doc('invoices/I1').set({ number: 'MF-INV-1', kind: 'invoice', partyType: 'b2c', customerName: 'Bilal', dept: 'hotel',

@@ -82,6 +82,8 @@ function viewerScope({ email = "", staff = null } = {}) {
     name: String(s.name || mail),
     department,
     role,
+    // The CEO: a listed owner login, or the owner's own department.
+    isOwner: SUPER_ADMINS.includes(mail) || department === "super",
     isAdmin,
     // Leads only: accounts work every department's money (Dart
     // `_isOverseer` in admin_leads.dart).

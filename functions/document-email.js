@@ -10,7 +10,11 @@
  * read every word a customer will receive.
  */
 
-/** kind -> label, the permissions that may send it, and its wording. */
+/**
+ * kind -> label, the permissions of which one may send it, and its
+ * wording. A statement follows the option that opens the statement
+ * itself (functions/access.js): whoever may take it out may send it.
+ */
 const DOC_KINDS = {
   invoice: {
     label: "Invoice",
@@ -32,20 +36,26 @@ const DOC_KINDS = {
   },
   customerStatement: {
     label: "Statement of account",
-    permissions: ["accounts.view", "accounts.reports"],
+    permissions: ["statements.customer"],
     line: "Please find your statement of account attached.",
   },
   agentStatement: {
     label: "Agent statement",
-    permissions: ["accounts.view", "accounts.reports"],
+    permissions: ["statements.agent"],
     line: "Please find your agency statement of account attached.",
   },
   // The statement a selling desk reads through the API: invoices,
   // receipts, refunds and the balance, with no cost in it.
   accountStatement: {
     label: "Statement of account",
-    permissions: ["invoices.view"],
+    permissions: ["statements.agent", "statements.customer"],
     line: "Please find your statement of account attached.",
+  },
+  // What we owe a supplier, in his own words: his bills, our payments.
+  vendorStatement: {
+    label: "Vendor statement",
+    permissions: ["statements.vendor"],
+    line: "Please find the statement of your account with us attached.",
   },
   quotation: {
     label: "Quotation",

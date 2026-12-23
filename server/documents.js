@@ -11,6 +11,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { Readable } = require("node:stream");
+const access = require("../functions/access.js");
 const dv = require("../functions/document-vault.js");
 
 const PERMS = ["bookings.view", "invoices.view", "accounts.view", "crm.view",
@@ -56,21 +57,30 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
       extra)).catch((e) => log.error("audit write failed",
       { error: String(e) }));
 
+  const staffOf = async (email) =>
+    (await db.collection("staff").doc(email).get()).data() || {};
   const caller = async (req, res) => {
-    const gate = await requireStaffAny(req, PERMS);
+    let gate = await requireStaffAny(req, PERMS);
+    if (gate.status === 403) {
+      // On a record the Permissions module saved, "Documents" by name is
+      // enough.
+      const named = await requireStaffAny(req, ["documents.view"]);
+      if (named.ok && access.isMarked(await staffOf(named.email))) gate = named;
+    }
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
     }
     const owner = SUPER_ADMINS.includes(gate.email);
     const staff = owner ? { name: "CEO", department: "super" }
-      : ((await db.collection("staff").doc(gate.email).get()).data() || {});
+      : await staffOf(gate.email);
     return { email: gate.email, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner,
       manager: staff.role === "systemAdmin",
       deptAdmin: staff.role === "deptAdmin",
-      accounts: staff.department === "accounts" ||
-        (staff.perms || {})["accounts.desk"] === true };
+      // The library. A record's own files open wherever the record does.
+      library: access.holds(staff, "documents.view", { owner }),
+      accounts: access.isAccounts(staff) };
   };
   const route = (fn) => async (req, res, next) => {
     try {
@@ -591,6 +601,10 @@ function mountDocuments(app, { express, db, log, requireStaffAny,
         hidden: all.length - rows.length,
         summary: dv.summaryOf(all.map((x) => x.d),
           ["payment", "receipt"].includes(linkType) ? "Receipt" : "Document") });
+      return;
+    }
+    if (!who.library) {
+      res.status(403).json({ error: access.refusal("documents.view") });
       return;
     }
     const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);

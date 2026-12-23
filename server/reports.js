@@ -5,6 +5,7 @@
  * login may open, a filtered and paged run, the CSV of a run, saved
  * views, and the scheduled email of a saved view.
  */
+const access = require("../functions/access.js");
 const mr = require("../functions/management-reports.js");
 
 function mountReports(app, { express, db, log, requireStaffAny,
@@ -21,19 +22,29 @@ function mountReports(app, { express, db, log, requireStaffAny,
       : (snap.exists ? snap.data() || {} : null);
     if (!staff || staff.enabled === false) return null;
     return { scope: viewerScope({ email, staff }),
-      perms: staff.perms || {} };
+      // "Reports" in the Permissions module: everybody saved before it.
+      opens: owner || access.holds({ ...staff, enabled: true },
+        "reports.view"),
+      marked: access.isMarked(staff), perms: staff.perms || {} };
   };
   const caller = async (req, res) => {
-    const gate = await requireStaffAny(req, ["quotations.view",
+    let gate = await requireStaffAny(req, ["quotations.view",
       "quotations.manage", "invoices.view", "bookings.view", "users.view",
       "finance.view"]);
+    let who = gate.ok ? await scopeOf(gate.email) : null;
+    if (gate.status === 403) {
+      // On a record the module saved, the option by name is enough.
+      const named = await requireStaffAny(req, ["reports.view"]);
+      const by = named.ok ? await scopeOf(named.email) : null;
+      if (by && by.marked) [gate, who] = [named, by];
+    }
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
     }
-    const who = await scopeOf(gate.email);
-    if (!who) {
-      res.status(403).json({ error: "not authorised" });
+    if (!who || !who.opens) {
+      res.status(403).json({ error: who ? access.refusal("reports.view")
+        : "not authorised" });
       return null;
     }
     return who;
@@ -74,6 +85,10 @@ function mountReports(app, { express, db, log, requireStaffAny,
     const key = String(body.report || "");
     if (!mr.REPORTS[key]) {
       return { ok: false, status: 400, error: "Unknown report." };
+    }
+    // Asked here as well: a scheduled report is run without a caller.
+    if (!who.opens) {
+      return { ok: false, status: 403, error: access.refusal("reports.view") };
     }
     if (!mr.canOpen(mr.REPORTS[key].access, who.scope, who.perms)) {
       return { ok: false, status: 403,
