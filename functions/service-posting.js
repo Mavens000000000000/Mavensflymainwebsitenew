@@ -1695,54 +1695,79 @@ function billHold(billId, bill, payments, closedLabel, reversed) {
     words: `Vendor bill ${ref} ${why.join(" and ")}` };
 }
 
+/** The records [refs] in one question where [tx] can ask it, else at once. */
+const readAll = async (tx, refs) => (!refs.length ? []
+  : typeof tx.getAll === "function" ? tx.getAll(...refs)
+    : Promise.all(refs.map((ref) => tx.get(ref))));
+
+/** [list] in groups of [n]: Firestore takes thirty values in one "in". */
+const groupsOf = (list, n = 30) => Array.from(
+  { length: Math.ceil(list.length / n) },
+  (_, i) => list.slice(i * n, (i + 1) * n));
+
 /**
- * The vendor bill of a posting row as the books have it now: `standing`
- * while it still counts (not voided, not taken out by its `-REV` entry,
- * which carries the bill's NUMBER), then `entry` as it is written, and
- * `hold` (see [billHold]).
+ * The vendor bills of posting rows as the books have them now, a Map by the
+ * ids in [billIds]: `standing` while one still counts (not voided, not taken
+ * out by its `-REV` entry, which carries the bill's NUMBER), then `entry` as
+ * it is written, and `hold` (see [billHold]).
  *
  * `ref` without `standing`: Costs and vendors took it out, or asked to.
  * Its `-REV` entry stands, whatever became of the bill itself.
  * `unsaid`: it was voided by hand, where nobody writes why. The console
  * offers to un-void such an entry, so whoever replaces it or gives its
  * service back writes his reason on it (`voidReason`).
- * [get] reads a document or a query: plainly, or for a transaction.
+ * [tx] reads: a transaction, or the database itself ([plainly]). However many
+ * bills there are, they are read in three steps, not one after another.
  */
-async function vendorBillOf(db, get, billId, books) {
-  const none = { id: billId || "", ref: "", amountPkr: 0, standing: false,
-    hold: null };
-  if (!billId) return none;
+async function vendorBillsOf(db, tx, billIds, books) {
   const fin = db.collection("finTxns");
-  const snap = await get(fin.doc(billId));
-  const bill = snap.exists ? snap.data() || {} : null;
-  const ref = String((bill || {}).refNo || billId);
-  const rev = await get(fin.doc(`${ref}-REV`.replace(/\//g, "_")));
-  if (rev.exists && (rev.data() || {}).voided !== true) return { ...none, ref };
-  if (!bill) return none;
-  if (bill.voided === true) return { ...none, unsaid: !bill.voidReason };
-  const pays = await get(fin.where("billId", "==", billId));
-  return { id: billId, ref, amountPkr: Number(bill.amountPkr) || 0,
-    standing: true, entry: bill,
-    hold: billHold(billId, bill, pays.docs.map((d) =>
-      ({ id: d.id, ...(d.data() || {}) })),
-    isClosed(books, bill.date) ? monthLabel(monthOf(bill.date)) : "",
-    false) };
+  const ids = [...new Set(billIds.filter(Boolean))];
+  const found = (await readAll(tx, ids.map((id) => fin.doc(id))))
+    .map((snap) => (snap.exists ? snap.data() || {} : null));
+  const refs = found.map((bill, n) => String((bill || {}).refNo || ids[n]));
+  const revs = await readAll(tx, refs.map((ref) =>
+    fin.doc(`${ref}-REV`.replace(/\//g, "_"))));
+  const taken = revs.map((rev) => rev.exists &&
+    (rev.data() || {}).voided !== true);
+  const stands = (n) => found[n] && !taken[n] && found[n].voided !== true;
+  const pays = (await Promise.all(groupsOf(ids.filter((_, n) => stands(n)))
+    .map((some) => tx.get(db.collection("finTxns")
+      .where("billId", "in", some)))))
+    .flatMap(({ docs }) => docs.map((d) => ({ id: d.id, ...(d.data() || {}) })));
+  const none = (id) => ({ id, ref: "", amountPkr: 0, standing: false,
+    hold: null });
+  return new Map([["", none("")], ...ids.map((id, n) => {
+    const [bill, ref] = [found[n], refs[n]];
+    if (taken[n]) return [id, { ...none(id), ref }];
+    if (!stands(n)) {
+      return [id, bill ? { ...none(id), unsaid: !bill.voidReason } : none(id)];
+    }
+    return [id, { id, ref, amountPkr: Number(bill.amountPkr) || 0,
+      standing: true, entry: bill, hold: billHold(id, bill, pays,
+        isClosed(books, bill.date) ? monthLabel(monthOf(bill.date)) : "",
+        false) }];
+  })]);
 }
+/** What reads outside of a transaction. */
+const plainly = { get: (what) => what.get() };
+/** [vendorBillsOf] for one bill, or for a row without one. */
+const vendorBillOf = async (db, tx, billId, books) =>
+  (await vendorBillsOf(db, tx, [billId || ""], books)).get(billId || "");
 
 /**
  * Whose the invoice [inv] is by now, { id, name } as the list of accounts has
  * him: the agent chosen on it or, for a direct customer, the account its sale
- * entry is on. null when nobody in the book is that. [get] as above.
+ * entry is on. null when nobody in the book is that. [tx] as above.
  */
-async function holderOf(db, get, number, inv) {
+async function holderOf(db, tx, number, inv) {
   let id = clip((inv || {}).agentId, 80);
   if (inv && !id) {
-    const sale = await get(db.collection("finTxns").doc(`sale_${number}`));
+    const sale = await tx.get(db.collection("finTxns").doc(`sale_${number}`));
     const t = sale.exists ? sale.data() || {} : {};
     id = t.voided !== true && String(t.invoiceId || number) === number
       ? clip(t.partyId, 80) : "";
   }
-  const party = id ? await get(db.collection("parties").doc(id)) : null;
+  const party = id ? await tx.get(db.collection("parties").doc(id)) : null;
   const name = party && party.exists
     ? String((party.data() || {}).name || "").trim() : "";
   return name ? { id, name } : null;
@@ -1771,19 +1796,19 @@ const linesOf = (bill) => [...String(bill.description || "")
  * The tax entries of [invoice]: a tax added in the invoice form has an entry
  * of its own beside the sale, and goes wherever the sale goes. It is known by
  * its number; one that names another invoice is that one's, and one voided
- * with a reason is settled. [get] as above.
+ * with a reason is settled. [tx] as above.
  */
-const taxEntriesOf = async (db, get, invoice) =>
-  (await get(db.collection("finTxns").where("refNo", "==", `${invoice}-TAX`)))
+const taxEntriesOf = async (db, tx, invoice) => (await tx.get(
+  db.collection("finTxns").where("refNo", "==", `${invoice}-TAX`)))
     .docs.map((d) => ({ id: d.id, ...(d.data() || {}) }))
     .filter((t) => t.voucher === "journal" &&
       String(t.invoiceId || invoice) === invoice &&
       !(t.voided === true && t.voidReason));
 
-/** The cost entries of [invoice], reversals included. [get] as above. */
-const costsOf = async (db, get, invoice) => (await get(db.collection("finTxns")
-  .where("refNo", ">=", `${invoice}-COST-`)
-  .where("refNo", "<", `${invoice}-COST-\uf8ff`))).docs
+/** The cost entries of [invoice], reversals included. [tx] as above. */
+const costsOf = async (db, tx, invoice) => (await tx.get(
+  db.collection("finTxns").where("refNo", ">=", `${invoice}-COST-`)
+    .where("refNo", "<", `${invoice}-COST-\uf8ff`))).docs
   .map((d) => ({ id: d.id, ...(d.data() || {}) }));
 
 /**
@@ -2110,7 +2135,8 @@ module.exports = { MAX_ROWS, MAX_POST, NOTHING, SERVICES, serviceOf, template,
   summarise, cleanFx, fxForPkr, fxNote, pricedAt, keptOnReturn,
   syncDecisions, roomToConfirm, lineAmong, manualReason, invoiceFingerprint,
   accountOf, lineForRow, qtyOf, lineTotal, pkr,
-  stampedFor, billHold, vendorBillOf, holderOf, costsOf, taxEntriesOf, billPlaces,
+  stampedFor, billHold, readAll, plainly, vendorBillsOf, vendorBillOf,
+  holderOf, costsOf, taxEntriesOf, billPlaces,
   laterLineBills, standingCostOnLine,
   nextCostNo, costBill, sameCost, flat, passportOf, billsName, linkWords,
   sameNameMark, stillBills, sameNameWords, withHistory, unreadOf, counted,

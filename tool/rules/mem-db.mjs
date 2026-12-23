@@ -153,6 +153,14 @@ export function memDb() {
             }
             return ref.get();
           },
+          // Several documents in one question, as Firestore's; it refuses
+          // to be asked for none.
+          getAll: (...refs) => {
+            if (!refs.length) {
+              throw new Error('Function "Transaction.getAll()" requires at least 1 argument.');
+            }
+            return Promise.all(refs.map((ref) => tx.get(ref)));
+          },
           set: w((ref, d, opts) => ref.set(d, opts)),
           create: w((ref, d) => ref.create(d)),
           update: w((ref, d) => ref.update(d)),

@@ -3744,9 +3744,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           .map((id) => db.collection("postingRows").doc(id));
         // eslint-disable-next-line no-await-in-loop
         done += await db.runTransaction(async (tx) => {
-          const snaps = typeof tx.getAll === "function"
-            ? await tx.getAll(...refs)
-            : await Promise.all(refs.map((r) => tx.get(r)));
+          const snaps = await sp.readAll(tx, refs);
           const goes = refs.filter((_, n) => {
             const row = snaps[n].exists ? snaps[n].data() || {} : null;
             return row && who.services.includes(row.service) &&
@@ -3832,9 +3830,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const refs = slice.map((id) => db.collection("postingRows").doc(id));
           // eslint-disable-next-line no-await-in-loop
           const decided = await db.runTransaction(async (tx) => {
-            const snaps = typeof tx.getAll === "function"
-              ? await tx.getAll(...refs)
-              : await Promise.all(refs.map((r) => tx.get(r)));
+            const snaps = await sp.readAll(tx, refs);
             const d = sp.deleteDecisions(snaps.map((s, n) => ({
               id: slice[n], row: s.exists ? s.data() || {} : null })), who);
             for (const id of d.go) {
@@ -4111,59 +4107,55 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const invRef = db.collection("invoices").doc(number || "-");
-      const [invSnap, rowSnap, subSnap] = await Promise.all([
-        invRef.get(),
-        db.collection("postingRows").where("posting.invoice", "==", number).get(),
-        paymentsOn(number).get()]);
-      if (rowSnap.docs.some((d) =>
-        ((d.data() || {}).posting || {}).via === "invoice")) {
-        res.status(400).json({ error: "These travellers were added on the " +
-          "invoice itself. Cancel the invoice in Invoices & Receipts and " +
-          "they are free again." });
-        return;
-      }
-      if (!invSnap.exists || !rowSnap.docs.length) {
-        res.status(404).json({ error: "No posting was found for that invoice." });
-        return;
-      }
-      if (paymentWaits(subSnap)) {
-        res.status(400).json({ error: PAYMENT_WAITS });
-        return;
-      }
+      const txnRef = db.collection("finTxns").doc(`sale_${number}`);
       const at = new Date().toISOString();
       // eslint-disable-next-line global-require
       const books = await require("../functions/safeguards.js").readBooks(db);
+      // Judged and undone in one transaction. A posting may have 200 entries
+      // with a bill each: what can be asked together is.
       const result = await db.runTransaction(async (tx) => {
-        const inv = (await tx.get(invRef)).data() || {};
-        if ((Number(inv.paidPkr) || 0) > 0) return { paid: true };
-        const fresh = [];
-        for (const d of rowSnap.docs) {
-          // eslint-disable-next-line no-await-in-loop
-          const snap = await tx.get(db.collection("postingRows").doc(d.id));
-          const row = snap.exists ? snap.data() || {} : null;
-          if (row && row.posting && row.posting.invoice === number) {
-            fresh.push({ id: d.id, row });
-          }
+        const no = (error, status = 400) => ({ error, status });
+        const [invSnap, rowSnap, subSnap, txnSnap, taxes] = await Promise.all([
+          tx.get(invRef), tx.get(db.collection("postingRows")
+            .where("posting.invoice", "==", number)),
+          tx.get(paymentsOn(number)), tx.get(txnRef),
+          sp.taxEntriesOf(db, tx, number)]);
+        const inv = invSnap.exists ? invSnap.data() || {} : null;
+        const fresh = rowSnap.docs.map((d) => ({ id: d.id,
+          row: d.data() || {} }));
+        if (fresh.some(({ row }) => row.posting.via === "invoice")) {
+          return no("These travellers were added on the invoice itself. " +
+            "Cancel the invoice in Invoices & Receipts and they are free " +
+            "again.");
         }
-        if (!fresh.length) return { rows: 0 };
-        const txnRef = db.collection("finTxns").doc(`sale_${number}`);
+        if (!inv || !fresh.length) {
+          return no("No posting was found for that invoice.", 404);
+        }
+        if (paymentWaits(subSnap)) return no(PAYMENT_WAITS);
+        if ((Number(inv.paidPkr) || 0) > 0) {
+          return no("Money has been received on this invoice. Refund or " +
+            "reverse the receipt first.");
+        }
         // Only this posting's own sale entry is voided: under the old
         // numbering another invoice's sale could sit at this key.
-        const txnSnap = await tx.get(txnRef);
         const hasTxn = txnSnap.exists
           && String((txnSnap.data() || {}).invoiceId || number) === number;
         // The vendor bill posted with each row. One that is paid, or
         // dated in a closed month, is Accounts' to decide about: then
         // nothing is reversed.
-        const bills = [];
-        for (const { row } of fresh) {
-          // eslint-disable-next-line no-await-in-loop
-          bills.push(await sp.vendorBillOf(db, (r) => tx.get(r),
-            (row.cost || {}).bill, books));
-        }
+        const billOf = await sp.vendorBillsOf(db, tx,
+          fresh.map(({ row }) => (row.cost || {}).bill), books);
+        const bills = [...billOf.values()];
         const held = bills.filter((b) => b.hold);
-        if (held.length) return { held };
-        const taxes = await sp.taxEntriesOf(db, (r) => tx.get(r), number);
+        if (held.length) {
+          const more = held.length - 1;
+          return no(`${held[0].hold.words}. ` +
+            (more ? `${more} more vendor bill${more === 1 ? "" : "s"} of ` +
+              `this posting ${more === 1 ? "is" : "are"} paid or in a closed ` +
+              "month. " : "") +
+            "Nothing was reversed: Accounts decides what happens to " +
+            `${more ? "those vendor bills" : "that vendor bill"} first.`);
+        }
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
@@ -4214,19 +4206,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
           at, module: "posting" });
         return { rows: fresh.length, totalPkr: total, ref: first.posting.ref };
       });
-      if (result.paid) {
-        res.status(400).json({ error:
-          "Money has been received on this invoice. Refund or reverse the receipt first." });
-        return;
-      }
-      if (result.held) {
-        const more = result.held.length - 1;
-        res.status(400).json({ error: `${result.held[0].hold.words}. ` +
-          (more ? `${more} more vendor bill${more === 1 ? "" : "s"} of this ` +
-            `posting ${more === 1 ? "is" : "are"} paid or in a closed ` +
-            "month. " : "") +
-          "Nothing was reversed: Accounts decides what happens to " +
-          `${more ? "those vendor bills" : "that vendor bill"} first.` });
+      if (result.error) {
+        res.status(result.status).json({ error: result.error });
         return;
       }
       res.status(200).json({ ok: true, invoice: number, ...result });
@@ -4499,7 +4480,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // 3. The vendor bills. The entry's own is voided and raised anew
         //    when the cost changed, and when its line leaves the invoice.
         const billWas = (oldCost || {}).bill || "";
-        const bill = await sp.vendorBillOf(db, (r) => tx.get(r),
+        const bill = await sp.vendorBillOf(db, tx,
           costChanged || leaves ? billWas : "", books);
         // Costs and vendors has taken this bill back, or has asked to: the
         // cost is changed there, or the vendor would be owed twice.
@@ -4533,7 +4514,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         // A bill Accounts took out does not come back with the line. A
         // cost that never had one gets it with this save.
         let raise = !!cost && (costChanged || !billWas || bill.standing);
-        const costsOn = (number) => sp.costsOf(db, (r) => tx.get(r), number);
+        const costsOn = (number) => sp.costsOf(db, tx, number);
         let costs = leaves || raise ? await costsOn(invoice) : [];
         // On which line the bills of the entries are now: lines may have
         // been taken off since their notes were written.
@@ -4581,8 +4562,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         if (twice) raise = false;
         // The invoice goes to the other account whole: its tax goes too.
-        const taxes = move && !leaves ? (await sp.taxEntriesOf(db,
-          (r) => tx.get(r), invoice)).filter((t) => t.voided !== true) : [];
+        const taxes = move && !leaves ? (await sp.taxEntriesOf(db, tx, invoice))
+          .filter((t) => t.voided !== true) : [];
         const billNo = raise ? sp.nextCostNo(costs, target) : 0;
         const billRef = raise ? `${target}-COST-${billNo}` : "";
         if (raise && await read(fin.doc(billRef))) {
@@ -4840,56 +4821,47 @@ function createApp(db, { log, auth = null, FieldValue = null,
     // eslint-disable-next-line global-require
     const sp = require("../functions/service-posting.js");
     const deleted = !!(opts && opts.deleted);
-    const q = await db.collection("invoices")
-      .where("number", "==", number).limit(1).get();
-    const invRef = q.empty
-      ? db.collection("invoices").doc(number || "-") : q.docs[0].ref;
-    const rowSnap = await db.collection("postingRows")
-      .where("posting.invoice", "==", number).get();
-    if (!rowSnap.docs.length) {
+    const rowsOf = () => db.collection("postingRows")
+      .where("posting.invoice", "==", number);
+    const [q, any] = await Promise.all([db.collection("invoices")
+      .where("number", "==", number).limit(1).get(), rowsOf().limit(1).get()]);
+    // Most invoices have nothing to do with the Posting Center.
+    if (any.empty) {
       return { unposted: [], amountSynced: [], accountSynced: [], manual: [],
         accounts: [], kept: 0 };
     }
+    const invRef = q.empty
+      ? db.collection("invoices").doc(number || "-") : q.docs[0].ref;
     // eslint-disable-next-line global-require
     const books = await require("../functions/safeguards.js").readBooks(db);
     const at = new Date().toISOString();
     return db.runTransaction(async (tx) => {
-      const invSnap = await tx.get(invRef);
+      const [invSnap, rowSnap] = await Promise.all([tx.get(invRef),
+        tx.get(rowsOf())]);
       const inv = invSnap.exists ? invSnap.data() || {} : null;
-      const fresh = [];
-      for (const d of rowSnap.docs) {
-        // eslint-disable-next-line no-await-in-loop
-        const snap = await tx.get(db.collection("postingRows").doc(d.id));
-        const row = snap.exists ? snap.data() || {} : null;
-        if (row && row.posting && row.posting.invoice === number) {
-          fresh.push({ id: d.id, row });
-        }
-      }
+      const fresh = rowSnap.docs.map((d) => ({ id: d.id,
+        row: d.data() || {} }));
+      const rowOf = new Map(fresh.map(({ id, row }) => [id, row]));
+      const billIdOf = (d) => (rowOf.get(d.id).cost || {}).bill || "";
       // Given to another account in the invoice form: its rows follow.
       const account = onlyIds ? null
-        : await sp.holderOf(db, (r) => tx.get(r), number, inv);
+        : await sp.holderOf(db, tx, number, inv);
       const decisions = sp.syncDecisions(fresh, inv, { ...opts, account });
       const approved = (d) => !onlyIds || onlyIds.includes(d.id);
       // The vendor bill of every row about to go back, read before the
       // first write.
-      const bills = new Map();
-      for (const d of decisions) {
-        if (d.action !== "unpost" || !approved(d)) continue;
-        const { row } = fresh.find((f) => f.id === d.id);
-        // eslint-disable-next-line no-await-in-loop
-        bills.set(d.id, await sp.vendorBillOf(db, (r) => tx.get(r),
-          (row.cost || {}).bill, books));
-      }
+      const bills = await sp.vendorBillsOf(db, tx, decisions.filter((d) =>
+        d.action === "unpost" && approved(d)).map(billIdOf), books);
       const out = { unposted: [], amountSynced: [], accountSynced: [],
         manual: [], accounts: [], kept: 0 };
       const items = inv && Array.isArray(inv.items) ? [...inv.items] : [];
       let reworded = false;
       for (const d of decisions) {
-        const { row } = fresh.find((f) => f.id === d.id);
+        const row = rowOf.get(d.id);
         if (d.action === "manual") { out.manual.push(d.id); continue; }
         if ((d.action === "keep" && !d.account) || !approved(d) ||
             (onlyIds && d.action !== "unpost")) { out.kept++; continue; }
-        const bill = bills.get(d.id);
+        const bill = d.action === "unpost" ? bills.get(billIdOf(d)) : null;
         if (bill && bill.hold) {
           out.accounts.push(d.id);
           // The row only remembers that its invoice was deleted: once
@@ -5092,7 +5064,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           const account = sp.accountOf(row, inv).name;
           // Its vendor bill goes with it, unless it is Accounts' to
           // decide about: paid, or dated in a closed month.
-          const bill = await sp.vendorBillOf(db, (r) => r.get(),
+          const bill = await sp.vendorBillOf(db, sp.plainly,
             (row.cost || {}).bill, books);
           const entry = { id: d.id,
             name: String((row.fields || {}).name || ""),
@@ -5378,7 +5350,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return { openLines: open, error: `Say that ${name} is not on ` +
             `${number} any more, or change the account in the entry.` };
         }
-        const bill = await sp.vendorBillOf(db, (r) => tx.get(r),
+        const bill = await sp.vendorBillOf(db, tx,
           (row.cost || {}).bill, books);
         if (bill.hold) {
           return { error: `${bill.hold.words}. Nothing was changed: ` +

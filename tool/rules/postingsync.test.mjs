@@ -694,5 +694,60 @@ console.log('\n11. the invoice went to another account in the invoice form (mone
   }
 }
 
+console.log('\n12. a large posting taken back does not wait for the database bill by bill (money 10)');
+{
+  // Sequential reads: at 25 ms each 811 of them were 21 seconds, and the console gives up after 60.
+  const w = await postingWorld();
+  const many = 200, name = (i) => `Test Traveller ${i + 1}.`;
+  for (let i = 0; i < many; i++) {
+    w.put(`postingRows/big-${i}`, { service: 'visa', state: 'imported', agentId: 'AG1', agentName: 'Test Agent One', line: i + 2, source: 'big.xlsx', posting: null,
+      fields: { name: name(i), passportNumber: `ZZ${String(i).padStart(7, '0')}`, visaType: 'Umrah', salePkr: 45000 } });
+  }
+  const ids = Array.from({ length: many }, (_, i) => `big-${i}`), each = (v) => Object.fromEntries(ids.map((id) => [id, v]));
+  const post = async () => (await w.call(ACCOUNTS, '/admin/posting/post', { ids, agentId: 'AG1', rates: each(45000), costs: each({ vendorId: 'V1', costPkr: 30000 }) })).body.postings[0];
+  const timed = async (work) => {
+    Object.assign(w.seen, { timed: true, trips: 0, queries: 0, docs: 0 });
+    const r = await work();
+    w.seen.timed = false;
+    return { r, trips: w.seen.trips, queries: w.seen.queries, docs: w.seen.docs };
+  };
+  const bills = (number) => ids.map((_, i) => w.get(`finTxns/${number}-COST-${i + 1}`));
+  const first = await post();
+  // Not every bill is alike: two were taken out in Costs and vendors, one was voided by hand.
+  w.reversal(`${first.invoice}-COST-3`);
+  w.put(`finTxns/${first.invoice}-COST-4`, { ...w.get(`finTxns/${first.invoice}-COST-4`), voided: true });
+  const back = await timed(() => w.call(ACCOUNTS, '/admin/posting/reverse', { invoice: first.invoice, reason: 'wrong agent' }));
+  const [voided, why] = [bills(first.invoice).filter((b) => b.voided).length, bills(first.invoice).filter((b) => b.voidReason === 'Posting reversed: wrong agent').length];
+  check(`Reverse of ${many} entries with a cost each: ${back.trips} trips to the database, one after another (it was 811)`, back.r.status === 200 && back.r.body.rows === many && back.trips <= 12, JSON.stringify([back.trips, back.queries, back.r.body]));
+  check('and every bill is dealt with as before: one that was taken out is left alone, one voided by hand gets the reason', voided === many - 1 && why === many - 1 && w.get(`finTxns/${first.invoice}-COST-3`).voided === false
+    && ids.every((id) => { const x = w.get(`postingRows/${id}`); return x.posting === null && x.cost.bill === '' && x.reversals.length === 1; }), JSON.stringify([voided, why]));
+
+  const second = await post();
+  w.put(`invoices/${second.invoice}`, { ...w.get(`invoices/${second.invoice}`), status: 'cancelled' });
+  const synced = await timed(() => w.call(SALES, '/admin/posting/sync-invoice', { number: second.invoice }));
+  check(`the sync after such an invoice was cancelled: ${synced.trips} trips (it was 807)`, synced.r.status === 200 && synced.r.body.unposted.length === many && synced.trips <= 12 && bills(second.invoice).every((b) => b.voided === true), JSON.stringify([synced.trips, synced.queries, synced.r.body.unposted?.length]));
+
+  const third = await post();
+  const saved = await timed(() => w.call(SALES, '/admin/posting/sync-invoice', { number: third.invoice }));
+  check(`and after every save of it: ${saved.trips} trips, and ${saved.docs} records read (it was 210 trips and 409 records)`, saved.r.body.kept === many && saved.trips <= 9 && saved.docs <= many + 15, JSON.stringify([saved.trips, saved.queries, saved.docs]));
+  // The 31st bill is asked about in another group of thirty; a payment on it holds everything.
+  w.payment('pay-late', `${third.invoice}-COST-177`, { refNo: 'MF-PV-261225-0009' });
+  const held = await w.call(ACCOUNTS, '/admin/posting/reverse', { invoice: third.invoice, reason: 'wrong agent' });
+  check('a payment on any one of the bills stops it, and nothing is reversed', held.status === 400 && held.body.error.startsWith(`Vendor bill ${third.invoice}-COST-177 is paid (MF-PV-261225-0009, PKR 30,000). Nothing was reversed`)
+    && bills(third.invoice).every((b) => !b.voided) && w.get(`invoices/${third.invoice}`).status === 'unpaid', JSON.stringify(held.body));
+  w.close();
+}
+{
+  // A payment is handed in while Reverse is on its way.
+  const w = await takenOff();
+  w.put('invoices/inv1', { ...w.get('invoices/inv1') });
+  w.put(`invoices/${INV}`, { ...w.get('invoices/inv1') });
+  w.db.store.delete('invoices/inv1');
+  w.meanwhile(`invoices/${INV}`, async () => w.put('paymentSubmissions/late', { invoice: INV, status: 'pending', amountPkr: 45000 }));
+  const r = await w.call(ACCOUNTS, '/admin/posting/reverse', { invoice: INV, reason: 'wrong agent' });
+  check('a payment that is handed in at that very moment still stops it', r.status === 400 && r.body.error === 'A payment on this invoice is waiting to be verified. Verify or reject it first.' && w.get('postingRows/row-one').posting.invoice === INV, JSON.stringify(r));
+  w.close();
+}
+
 console.log(`\npostingsync: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

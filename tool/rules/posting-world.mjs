@@ -59,14 +59,26 @@ function worked(patch, was) {
  * Firestore bills it (one per document, at least one per question) and
  * keeps the questions themselves (`asked`), and `updates` every change
  * made to a record that already existed.
+ *
+ * While `seen.timed` is set `seen.trips` counts how often somebody waits for
+ * the database: what is asked together is one trip, and what is asked one
+ * after another is one trip each.
  */
 function watched(db) {
-  const seen = { queries: 0, docs: 0, asked: [] };
+  const seen = { queries: 0, docs: 0, asked: [], timed: false, trips: 0 };
+  let under = 0;
+  const trip = async () => {
+    if (!seen.timed) return;
+    if (!under++) seen.trips++;
+    await new Promise((r) => { setImmediate(r); });
+    under--;
+  };
   const updates = [];
   const { due, wasRead } = moments(db);
   const wrapDoc = (ref, path) => ({ ...ref,
     get: async () => {
       seen.queries++; seen.docs++;
+      await trip();
       const snap = frozen(due, await ref.get());
       await wasRead([path]);
       return snap;
@@ -95,6 +107,7 @@ function watched(db) {
       }
       if (k === 'get') {
         return async () => {
+          await trip();
           const r = await t.get();
           seen.asked.push({ of: col, where: clone(t.q.filters) });
           seen.queries++;
