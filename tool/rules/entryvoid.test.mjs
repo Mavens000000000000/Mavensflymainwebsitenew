@@ -10,8 +10,9 @@
  *  (d) the copy dated in a closed month fails as a whole;
  *  (e) a SAR copy with amountPkr = amountFx x fxRate passes; off by 10 fails;
  *  (f) Un-void by an approver passes; in a closed month it fails;
- *  (g) a 12-line and a 24-line journal, each with ONE activity write: the
- *      size guard kEntryVoidMaxLines is what this proves;
+ *  (g) a 12-line, a 24-line and a 490-line journal (the most the journal
+ *      screen posts), each with ONE activity write: the size guard
+ *      kEntryVoidMaxLines is what this proves;
  *  (h) an in-place date + description change by the department's admin
  *      passes, and so does amountPkr (the rules do not stop it: P18);
  *  (i) a login with `void` but without `invoices.edit`: the void of a
@@ -325,7 +326,7 @@ await check('(f) un-void in a closed month is refused as a whole', async () => {
 
 console.log('\nentryvoid (g) — the size of one write');
 const largest = { ok: 0 };
-for (const n of [12, 24]) {
+for (const n of [12, 24, 490]) {
   await check(`(g) a ${n}-line journal is voided in one transaction with one `
     + 'activity write', async () => {
     await seed(journal(n));
@@ -336,15 +337,18 @@ for (const n of [12, 24]) {
     largest.ok = n;
   });
 }
-// Information, not a check: does this emulator stop a larger write at all?
+// Information, not a check: a 500-line journal is 501 writes with the
+// activity line, one over what a transaction takes; does this emulator stop
+// it? (The rules themselves read only documents every line shares, so the
+// rule-read budget does not grow with the lines: see kEntryVoidMaxLines.)
 try {
-  await seed(journal(48));
-  const ids = Array.from({ length: 48 }, (_, i) => `jv_${i + 1}`);
+  await seed(journal(500));
+  const ids = Array.from({ length: 500 }, (_, i) => `jv_${i + 1}`);
   await voidLines(db(VOIDER), VOIDER, ids);
-  console.log('  info  a 48-line journal also passes here: the emulator does '
-    + 'not model the production limit of rule reads per transaction');
+  console.log('  info  a 500-line journal (501 writes) also passes here: the '
+    + 'emulator does not model the 500 writes one transaction takes');
 } catch (e) {
-  console.log(`  info  a 48-line journal is refused here: ${String(e)
+  console.log(`  info  a 500-line journal (501 writes) is refused here: ${String(e)
     .split('\n')[0].slice(0, 160)}`);
 }
 console.log(`  info  largest size proven: ${largest.ok} lines`);

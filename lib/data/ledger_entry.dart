@@ -63,15 +63,30 @@ import 'safeguards_api.dart' show monthKey, monthName;
 
 /// The most lines one Void, Un-void or Approve writes in one transaction:
 /// the size guard M of the lead's decision 4 (23 Dec), the number rig (g)
-/// of tool/rules/entryvoid.test.mjs proves: a 12-line and a 24-line journal
-/// each voided in one transaction with one activity write, against the
-/// rules as they are (23 Dec 2026). The rig holds this constant to the
-/// largest size it proves, 24. The emulator does not model the live
-/// database's limit on rule reads per transaction (a 48-line journal passes
-/// there too), so a larger entry is refused in words
-/// ([EntryWords.tooManyLines]) rather than tried; widening the limit is the
-/// owner's decision, not this release's.
-const int kEntryVoidMaxLines = 24;
+/// of tool/rules/entryvoid.test.mjs proves against the rules as they are:
+/// a 12-line, a 24-line and a 490-line journal each voided in one
+/// transaction with one activity write (23 Dec 2026). The rig holds this
+/// constant to the largest size it proves.
+///
+/// Why 490 is safe on the live database too: the rules of a `finTxns`
+/// write read only documents every line of the entry shares (the staff
+/// record, `settings/books`, the finance-user record) and, for a line that
+/// names an invoice, that one invoice; the database counts a document read
+/// once per request however many writes read it, so the budget of rule
+/// reads does not grow with the number of lines. What does grow is the
+/// number of writes, and one transaction takes at most 500: the lines plus
+/// one activity document. The journal screen itself posts at most 490
+/// lines in one batch (admin_journal.dart), so every journal the console
+/// can make can be voided, approved and brought back whole; a larger entry
+/// is refused in words ([EntryWords.tooManyLines]) rather than tried.
+const int kEntryVoidMaxLines = 490;
+
+/// The most shares of a combined receipt one Void or Un-void writes: each
+/// share costs three writes (its line, its receipt document, its invoice),
+/// and the transaction's 500 take those and one activity document. More
+/// shares void the pressed share alone and name the others
+/// ([EntryWords.combinedTooMany]).
+const int kEntryVoidMaxShares = (500 - 1) ~/ 3;
 
 /// Journal rows under one number belong together only when their
 /// `createdAt` lie within this window of the pressed row's (R-1 rule 2). A
@@ -1347,13 +1362,16 @@ EntryPlan planVoid(
   // one transaction may write voids the pressed share alone and names
   // the others; any other entry refuses.
   var onlyPressed = false;
-  if (targets.length > maxLines) {
+  final cap = e.kind == EntryKind.combinedReceipt
+      ? min(maxLines, kEntryVoidMaxShares)
+      : maxLines;
+  if (targets.length > cap) {
     if (e.kind != EntryKind.combinedReceipt ||
         !targets.any((t) => t.id == e.pressed.id)) {
       return _refused(
         EntryRefusal.tooManyLines,
         EntryWords.cannotVoidHereTitle(ref),
-        EntryWords.tooManyLines(targets.length, max: maxLines),
+        EntryWords.tooManyLines(targets.length, max: cap),
       );
     }
     onlyPressed = true;
@@ -1532,7 +1550,11 @@ EntryPlan planApprove(
     return _refused(
       EntryRefusal.tooManyLines,
       EntryWords.approveTitle(ref),
-      EntryWords.tooManyLines(targets.length, max: maxLines),
+      EntryWords.tooManyLines(
+        targets.length,
+        max: maxLines,
+        verb: EntryWords.verb(EntryAction.approveEntry),
+      ),
     );
   }
   final amount = e.kind == EntryKind.journalVoucher && targets.length > 1
@@ -1639,11 +1661,20 @@ EntryPlan planUnvoid(
   }
   final disagrees = _disagreeing(targets);
   if (disagrees != null) return disagrees;
-  if (targets.length > maxLines) {
+  // The size guard (decision 4): a combined receipt's shares cost three
+  // writes each ([kEntryVoidMaxShares]).
+  final cap = e.kind == EntryKind.combinedReceipt
+      ? min(maxLines, kEntryVoidMaxShares)
+      : maxLines;
+  if (targets.length > cap) {
     return _refused(
       EntryRefusal.tooManyLines,
       EntryWords.unvoidTitle(ref),
-      EntryWords.tooManyLines(targets.length, max: maxLines),
+      EntryWords.tooManyLines(
+        targets.length,
+        max: cap,
+        verb: EntryWords.verb(EntryAction.unvoidEntry),
+      ),
     );
   }
 
@@ -2344,9 +2375,14 @@ abstract final class EntryWords {
       'This number is shared with another entry. Only this line is shown '
       'and changed.';
 
-  /// Decision 4 (23 Dec): the size guard, said in words.
-  static String tooManyLines(int n, {int max = kEntryVoidMaxLines}) =>
-      'This entry has $n lines; up to $max can be voided at once today. Ask '
+  /// Decision 4 (23 Dec): the size guard, said in words, with the verb of
+  /// the action that refused ([verb]: voided, approved, un-voided).
+  static String tooManyLines(
+    int n, {
+    int max = kEntryVoidMaxLines,
+    String verb = 'voided',
+  }) =>
+      'This entry has $n lines; up to $max can be $verb at once today. Ask '
       'the CEO.';
 
   static String closedMonthTitle(String month) => '$month is closed';

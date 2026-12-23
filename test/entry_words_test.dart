@@ -4,6 +4,8 @@
 // glyph and no empty slot, amounts as "Rs 150,000", and the sentences the
 // lead fixed word for word. Started by builder N inside ledger_entry_test;
 // its own file since the Data builder's words joined.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/ledger_entry.dart';
 
@@ -168,6 +170,26 @@ void main() {
         'This entry has 30 lines; up to $kEntryVoidMaxLines can be voided '
         'at once today. Ask the CEO.',
       );
+      // The sentence names the action that refused (screens review SCR-5):
+      // Approve and Un-void do not say "voided".
+      expect(
+        EntryWords.tooManyLines(
+          30,
+          max: 24,
+          verb: EntryWords.verb(EntryAction.approveEntry),
+        ),
+        'This entry has 30 lines; up to 24 can be approved at once today. '
+        'Ask the CEO.',
+      );
+      expect(
+        EntryWords.tooManyLines(
+          30,
+          max: 24,
+          verb: EntryWords.verb(EntryAction.unvoidEntry),
+        ),
+        'This entry has 30 lines; up to 24 can be un-voided at once today. '
+        'Ask the CEO.',
+      );
       expect(
         EntryWords.unvoidBeforeTracking(invoice),
         'Paid on $invoice was not changed: this receipt was voided before '
@@ -193,6 +215,23 @@ void main() {
     });
     test('the size guard is a named constant the words use', () {
       expect(kEntryVoidMaxLines, greaterThanOrEqualTo(2));
+      // Money review M2: every journal the console can post must be
+      // voidable, approvable and recoverable whole. The journal screen's
+      // own cap on one posting (admin_journal.dart) is the floor of the
+      // guard; the transaction then takes the lines and one activity
+      // document within its 500 writes.
+      final journalScreen = File(
+        'lib/features/admin/admin_journal.dart',
+      ).readAsStringSync();
+      final cap = RegExp(
+        r'_lines\.length > (\d+)',
+      ).firstMatch(journalScreen)?.group(1);
+      expect(cap, isNotNull, reason: 'the journal screen names its cap');
+      expect(kEntryVoidMaxLines, greaterThanOrEqualTo(int.parse(cap!)));
+      expect(kEntryVoidMaxLines + 1, lessThanOrEqualTo(500));
+      // A combined receipt's share costs three writes.
+      expect(kEntryVoidMaxShares * 3 + 1, lessThanOrEqualTo(500));
+      expect((kEntryVoidMaxShares + 1) * 3 + 1, greaterThan(500));
       expect(kJournalEntryWindow, const Duration(minutes: 10));
       expect(kCombinedReceiptMark, '· Receipt MF-CRV-');
       expect(addressLocalPart('accounts@example.test'), 'accounts');

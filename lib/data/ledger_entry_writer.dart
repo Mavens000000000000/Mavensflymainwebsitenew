@@ -540,10 +540,13 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     }
   }
 
+  /// Every document at once, not one round trip after another: a journal
+  /// of [kEntryVoidMaxLines] lines is read in the time of one (the
+  /// repository reads its transactions the same way).
   Future<List<DocumentSnapshot<Map<String, dynamic>>>> _getAll(
     Transaction tx,
     Iterable<DocumentReference<Map<String, dynamic>>> refs,
-  ) async => [for (final r in refs) await tx.get(r)];
+  ) => Future.wait([for (final r in refs) tx.get(r)]);
 
   /// A receipt document's status as it stands in the transaction.
   static String _paperStatus(DocumentSnapshot<Map<String, dynamic>> paper) =>

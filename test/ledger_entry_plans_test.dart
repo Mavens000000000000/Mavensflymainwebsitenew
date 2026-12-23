@@ -1189,6 +1189,41 @@ void main() {
       );
       expect(plan.confirmLabel, 'Approve');
     });
+    test('more pending lines than the guard: refused in words that say '
+        '"approved", not "voided" (SCR-5)', () {
+      final lines = [
+        row('a', VoucherType.journal, kJv, approved: false),
+        row(
+          'b',
+          VoucherType.journal,
+          kJv,
+          dr: 'jclear',
+          cr: 'bank',
+          amountPkr: 20000,
+          approved: false,
+        ),
+        row(
+          'c',
+          VoucherType.journal,
+          kJv,
+          dr: 'jclear',
+          cr: 'cash',
+          amountPkr: 30000,
+          approved: false,
+        ),
+      ];
+      final r = refused(
+        planApprove(entryOf(lines[0], lines), maxLines: 2),
+        EntryRefusal.tooManyLines,
+      );
+      expect(r.title, 'Approve $kJv?');
+      expect(
+        r.message,
+        'This entry has 3 lines; up to 2 can be approved at once today. Ask '
+        'the CEO.',
+      );
+      go(planApprove(entryOf(lines[0], lines), maxLines: 3));
+    });
     test('a line a person voided refuses: approving the rest would post half '
         'an entry', () {
       final lines = [
@@ -1293,6 +1328,41 @@ void main() {
   });
 
   group('planUnvoid (R-5, L-1, decisions 3 and D23; P7, P8)', () {
+    test('more voided lines than the guard: refused in words that say '
+        '"un-voided", not "voided" (SCR-5)', () {
+      final lines = [
+        row('a', VoucherType.journal, kJv, voided: true),
+        row(
+          'b',
+          VoucherType.journal,
+          kJv,
+          dr: 'jclear',
+          cr: 'bank',
+          amountPkr: 20000,
+          voided: true,
+        ),
+        row(
+          'c',
+          VoucherType.journal,
+          kJv,
+          dr: 'jclear',
+          cr: 'cash',
+          amountPkr: 30000,
+          voided: true,
+        ),
+      ];
+      final r = refused(
+        planUnvoid(entryOf(lines[0], lines), maxLines: 2),
+        EntryRefusal.tooManyLines,
+      );
+      expect(r.title, 'Un-void $kJv?');
+      expect(
+        r.message,
+        'This entry has 3 lines; up to 2 can be un-voided at once today. '
+        'Ask the CEO.',
+      );
+      go(planUnvoid(entryOf(lines[0], lines), maxLines: 3));
+    });
     test(
       'the sale of a cancelled invoice: hidden, the reason for the VOID box',
       () {
