@@ -164,6 +164,42 @@ check('Accounts sees every service counted', Object.keys(sum.services).sort().jo
 const live = docs('finTxns').filter((t) => !t.voided);
 const dr = live.reduce((a, t) => a + t.amountPkr, 0);
 check('every entry is one debit and one credit of the same amount', live.every((t) => t.debitAccountId && t.creditAccountId && t.amountPkr > 0) && dr > 0);
+
+console.log('\n4. whose desk, whose sale, and where to correct it');
+{
+  who = 'visa.desk@example.test';
+  const closed = [];
+  for (const [method, path] of [['rows', '/admin/posting/rows?service=hotel'], ['rows', '/admin/posting/rows?service=bogus'], ['rows', '/admin/posting/rows']]) closed.push([method, await call(path)]);
+  closed.push(['import', await call('/admin/posting/import', { service: 'hotel', source: 's.csv', table: [['Guest name', 'Hotel'], ['A Guest', 'Swissotel']] })]);
+  check('a service that is not open to a login is refused with those that are, so that the page can open one of them', closed.every(([, x]) => x.status === 403
+    && x.body.error === 'This service is not open to your login.' && JSON.stringify(x.body.services) === '["visa"]'), JSON.stringify(closed));
+  who = 'accounts.desk@example.test';
+  const all = await call('/admin/posting/rows?service=bogus');
+  check('in the order of the buttons for a login that has them all', all.status === 403 && all.body.services.join() === 'visa,ticket,hotel,transport,umrah,tour', JSON.stringify(all.body));
+
+  // The CEO has linked this agent to a sales person. Made in the invoice form the invoice counts for him.
+  await db.doc('parties/AG7').set({ name: 'Linked Travels', type: 'agent', enabled: true, salesAgent: 'sales.person@example.test' });
+  const table = [['Passenger name', 'Passport number', 'Visa type'], ['Linked One', 'AB3000001', 'Umrah'], ['Linked Two', 'AB3000002', 'Umrah'], ['Moved Three', 'AB3000003', 'Umrah']];
+  await call('/admin/posting/import', { service: 'visa', source: 'linked.xlsx', table });
+  list = (await call('/admin/posting/rows?service=visa')).body;
+  const [one, two, three] = ['Linked One', 'Linked Two', 'Moved Three'].map((n) => by(n).id);
+  const posted = await call('/admin/posting/post', { ids: [one, two], agentId: 'AG7', rates: { [one]: 45000, [two]: 45000 } });
+  const made = db.store.get(`invoices/${posted.body.postings[0].invoice}`);
+  check('a posting to an agent the CEO linked to a sales person counts for that person, and says who posted it', made.createdBy === 'sales.person@example.test'
+    && made.postedBy === 'accounts.desk@example.test', JSON.stringify([made.createdBy, made.postedBy]));
+  await call('/admin/posting/post', { ids: [three], agentId: 'AG1', rates: { [three]: 45000 } });
+  const alone = db.store.get(`invoices/${db.store.get(`postingRows/${three}`).posting.invoice}`);
+  check('one to an agent nobody is linked to counts for whoever posted it, as before', alone.createdBy === 'accounts.desk@example.test', alone.createdBy);
+  const moved = await call('/admin/posting/edit-posted', { id: two, agentId: 'AG1' });
+  const back = await call('/admin/posting/edit-posted', { id: two, agentId: 'AG7' });
+  check('and so does the invoice an entry gets when it moves to such an agent', moved.status === 200 && back.status === 200
+    && db.store.get(`invoices/${moved.body.invoice}`).createdBy === 'accounts.desk@example.test', JSON.stringify([moved.body, back.body]));
+  const board = await call('/admin/posting/rows?service=visa');
+  check('the list does not tell every desk whose agent it is', board.body.agents.some((a) => a.id === 'AG7') && !JSON.stringify(board.body.agents).includes('sales.person'), JSON.stringify(board.body.agents));
+  const late = await call('/admin/posting/update', { id: one, fields: { nationality: 'Pakistani' } });
+  check('a posted entry is corrected where the invoice moves with it, and the words say how to get there', late.status === 400
+    && late.body.error === `This row is posted (${made.number}). Open the row and press Edit, so that the invoice and the ledger move with it.`, late.body.error);
+}
 srv.close();
 console.log(`\nunpostedcenter: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

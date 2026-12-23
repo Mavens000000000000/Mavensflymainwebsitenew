@@ -3135,11 +3135,15 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const sp = require("../functions/service-posting.js");
     const service = sp.clip(id, 20);
     if (!sp.serviceOf(service) || !who.services.includes(service)) {
-      res.status(403).json({ error: "This service is not open to your login." });
+      // With those that are open, in the order of their buttons.
+      res.status(403).json({ error: "This service is not open to your login.",
+        services: who.services });
       return null;
     }
     return service;
   };
+  // `salesAgent`: whom the CEO linked to the agent. An invoice for that agent
+  // counts for him. Only for the postings; no list tells it.
   const postingAgents = async () =>
     (await db.collection("parties").where("type", "==", "agent").get()).docs
       .map((d) => ({ id: d.id, ...(d.data() || {}) }))
@@ -3147,7 +3151,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       .map((p) => ({ id: p.id, name: String(p.name).trim(),
         phone: String(p.phone || ""), email: String(p.email || ""),
         code: String(p.code || ""),
-        company: String(p.company || p.agencyName || "") }))
+        company: String(p.company || p.agencyName || ""),
+        salesAgent: String(p.salesAgent || "") }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
   // B2C / cash sale: the direct customers a posting may be raised for.
@@ -3254,8 +3259,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
           need: s.need.flat().includes(f.key) })),
         // What the lists show, whatever the template carries.
         columns: sp.columnsOf(service),
-        template: sp.template(service), rows, agents, customers, vendors, batches,
-        reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
+        template: sp.template(service), rows,
+        agents: agents.map(({ salesAgent, ...a }) => a),
+        customers, vendors, batches, reversals,
+        summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost, canSetDates: who.canSetDates,
         canDelete: who.canDelete === true,
@@ -3639,7 +3646,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
           return no("That row no longer exists.", 404);
         }
         if (row.posting && row.posting.invoice) {
-          return no(`This row is posted (${row.posting.invoice}). Open View on the row and edit it there, so the invoice and ledger move with it.`);
+          return no(`This row is posted (${row.posting.invoice}). Open the ` +
+            "row and press Edit, so that the invoice and the ledger move " +
+            "with it.");
         }
         // A visa's dates change only when somebody changed them here, in
         // both places that keep them: one that came back Unposted still has
