@@ -335,6 +335,9 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
           ?.copyWith(color: p.textSecondary),
       iconColor: p.textSecondary,
     ),
+    // As by day: no other colour once a page scrolls under it.
+    appBarTheme: dark.appBarTheme
+        .copyWith(backgroundColor: p.surface, scrolledUnderElevation: 0),
     dialogTheme: dark.dialogTheme.copyWith(
       titleTextStyle:
           base.dialogTheme.titleTextStyle?.copyWith(color: p.textPrimary),
@@ -355,13 +358,13 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     // selection the light chipTheme now carries (gold200 under a
     // textPrimary label — 7.75:1 here), instead of ThemeData.dark's
     // neutral container. Unselected chips sit on mist, like the
-    // light console's. No AppType here: typography.dart imports
-    // this file, so the label style is stated plainly.
+    // light console's. The label is the day's: without a font of its
+    // own the browser wrote it in another one.
     chipTheme: dark.chipTheme.copyWith(
       backgroundColor: p.mist,
       selectedColor: p.gold200,
       checkmarkColor: p.gold700,
-      labelStyle: TextStyle(color: p.textPrimary, fontSize: 13),
+      labelStyle: base.chipTheme.labelStyle?.copyWith(color: p.textPrimary),
       side: BorderSide(color: p.lineStrong, width: 0.8),
     ),
     // Console field chrome in dark (premium close-out): the dark
@@ -370,8 +373,8 @@ ThemeData consoleTheme(ConsolePalette p, ThemeData base) {
     // back to Material's underline style. Mirrors
     // AppTheme.console's dense outlined field (smd/10 padding,
     // xs radius, lineStrong frame, gold600 focus) on the dark
-    // palette. Stated plainly — typography.dart imports this
-    // file, so no AppType here (same reason as chipTheme above).
+    // palette. No font is named: a field's label and hint take the
+    // text theme's.
     inputDecorationTheme: InputDecorationTheme(
       helperMaxLines: 3,
       errorMaxLines: 3,

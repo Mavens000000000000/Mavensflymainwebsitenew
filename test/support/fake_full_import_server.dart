@@ -149,6 +149,17 @@ typedef FakeStored = ({
   String day
 });
 
+/// A booking that is there already and that a row of the file may be. With an
+/// [invoice] it is posted, and a sheet adds nothing to it.
+typedef FakeTwin = ({
+  String id,
+  int line,
+  String source,
+  String what,
+  String invoice,
+  List<(String, String)> adds
+});
+
 const _services = {
   'visa': 'visa', 'ticket': 'ticket', 'hotel': 'hotel',
   'transport': 'transport', 'umrah & hajj': 'umrah', 'tour': 'tour', //
@@ -221,6 +232,14 @@ class FakeFullImportServer implements FullImportApi {
     'Traveller Seven': (state: 'posted', invoice: 'MF-INV-20261222-0003',
         by: 'Hotel Desk', account: 'Test Tours One', day: '22 Dec'),
   };
+
+  /// By the guest of a row: the bookings it may be, the best first. Only a
+  /// person can say which one it is, or that it is a new one.
+  final twins = <String, List<FakeTwin>>{};
+
+  /// It says of a row that completes one of the team, too, which that is, and
+  /// takes a "no, a new one". A server from before does neither.
+  bool saysWhich = false;
 
   /// Today's Daily ROE. There is none for dollars.
   Map<String, num> daily = {'SAR': 77};
@@ -468,6 +487,12 @@ class FakeFullImportServer implements FullImportApi {
           [r['id'], r['agentId'], r['vendorId'],
             (r['selling'] as Map)['amountPkr'], (r['selling'] as Map)['roe'],
             (r['cost'] as Map?)?['amountPkr']],
+        // What was answered is in it, and of which bookings a new one was said.
+        for (final r in all)
+          if (r['like'] case final Map like)
+            [r['line'], like['answer'], if (like['answer'] == 'new')
+              for (final t in [like, ...?like['others'] as List?])
+                (t as Map)['id']],
       ]).hashCode.toRadixString(16),
       'file': {
         'source': m['source'], 'size': m['size'], 'read': read,
@@ -705,12 +730,40 @@ class FakeFullImportServer implements FullImportApi {
       errors.add('Write the vendor cost, or take the vendor off.');
     }
     if (asks) held.insert(0, _whichCurrency);
-    final had = stored[name];
-    final done = had?.state == 'posted'
+    var had = stored[name];
+    // What it may be, and what was said about it.
+    final may = twins[name] ??
+        [
+          if (saysWhich && had?.state == 'imported')
+            (id: 'st-$name', line: 7, source: 'hotel-dec.xlsx',
+                what: '$name, ${fields['hotel']}, 10 Jan 2027', invoice: '',
+                adds: const <(String, String)>[]),
+        ];
+    final said = '${((m['answers'] as Map?)?[tab] as Map?)?['$line'] ??
+        (twins.containsKey(name) ? '' : 'fill')}';
+    final it = said == 'fill'
+        ? may.firstOrNull : may.where((t) => t.id == said).firstOrNull;
+    final like = may.isEmpty ? null : _like(may, said == 'new' ? said
+        : it == null ? '' : it == may.first ? 'fill' : it.id);
+    final unsaid = like?['answer'] == '';
+    // One booking is one row of the file, whoever says it of two; nothing is
+    // asked about the second one then.
+    final again = it != null && twins.containsKey(name) &&
+        !seen.add('booking ${it.id}');
+    if (said == 'new') had = null;
+    if (it != null && twins.containsKey(name)) {
+      had = (state: it.invoice.isEmpty ? 'imported' : 'posted',
+          invoice: it.invoice, by: 'Hotel Desk', account: '', day: '22 Dec');
+    }
+    final done = again
+        ? 'twice'
+        : had?.state == 'posted'
         ? 'posted'
         : had?.state == 'rejected' && how['includeSetAside'] != true
             ? 'setAside'
-            : seen.add('$name|${fields['confirmationNumber']}') ? '' : 'twice';
+            : seen.add('$name|${fields['confirmationNumber']}') &&
+                    it?.source != m['source']
+                ? '' : 'twice';
     final agent = _account(m, 'agents', agentSheet, tab, agents,
         vendor: false, counts: done.isEmpty);
     final vendor = cost == null && vendorSheet.isEmpty
@@ -730,6 +783,7 @@ class FakeFullImportServer implements FullImportApi {
       'setAside' => (done, ['Set aside on ${had!.day} by ${had.by}.']),
       'twice' => (done, ['This row is in the file twice.']),
       _ when errors.isNotEmpty => ('error', {...errors}.toList()),
+      _ when unsaid => ('held', ['${like!['words']}', ...lost, ...{...held}]),
       _ when lost.isNotEmpty => ('noAccount', [...lost, ...{...held}]),
       _ when held.isNotEmpty => ('held', {...held}.toList()),
       _ => ('ready', const <String>[]),
@@ -761,7 +815,32 @@ class FakeFullImportServer implements FullImportApi {
               '${had.state == 'rejected' ? '; it was set aside there' : ''}'
               '${had.account.isEmpty || had.account == agent?['name']
                   ? '' : '; allocated there to ${had.account}'}.',
-      'invoice': had?.state == 'posted' ? had!.invoice : '', //
+      'invoice': had?.state == 'posted' ? had!.invoice : '',
+      'like': ?(again ? null : like), //
+    };
+  }
+
+  /// The question whether a row is one of [may], with the [answer] to it.
+  static Map<String, dynamic> _like(List<FakeTwin> may, String answer) {
+    String row(FakeTwin t) => 'row ${t.line} of ${t.source} (${t.what})'
+        '${t.invoice.isEmpty ? '' : ', posted on ${t.invoice}'}';
+    Map<String, dynamic> one(FakeTwin t) => {
+          'id': t.id, 'line': t.line, 'source': t.source,
+          'name': t.what.split(',').first, 'invoice': t.invoice,
+          'adds': [
+            for (final (label, value) in t.adds)
+              {'key': label, 'label': label, 'value': value},
+          ],
+          'words': row(t), //
+        };
+    return {
+      ...one(may.first),
+      'words': 'Looks like the booking of ${may.map(row).join(' or ')}. '
+          '${may.length > 1 ? 'Which one is it, or is it a new one?'
+              : '${may.first.adds.isEmpty ? 'The same one' : 'Fill it in'}, '
+                  'or a new one?'}',
+      'answer': answer,
+      if (may.length > 1) 'others': [for (final t in may.skip(1)) one(t)], //
     };
   }
 
@@ -777,6 +856,7 @@ class FakeFullImportServer implements FullImportApi {
         final keeps = post
             ? row['status'] == 'ready'
             : const ['ready', 'held', 'noAccount'].contains(row['status']) &&
+                (row['like'] as Map?)?['answer'] != '' &&
                 !(row['why'] as List).any((w) =>
                     w == _whichCurrency || '$w'.startsWith('Say why the rate'));
         if (!keeps) {

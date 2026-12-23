@@ -272,19 +272,27 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
 
   /// Does [change] and leaves row [line] where it stood. The last answers
   /// take away what is said above the list, and the next press would go to
-  /// another row than the one that was looked at.
-  void _keeping(int? line, VoidCallback change) {
+  /// another row than the one that was looked at. With a [press] on a row
+  /// whose head is out of sight it comes back: answered it is short, and
+  /// would be gone altogether.
+  void _keeping(int? line, VoidCallback change, {bool press = false}) {
     final before = _topOf(line);
+    final list = press && _scroll.hasClients
+        ? _scroll.position.context.storageContext.findRenderObject()
+        : null;
+    final hidden = before == null || list is! RenderBox
+        ? 0.0
+        : math.max(0.0, list.localToGlobal(Offset.zero).dy - before);
     setState(change);
     // Two changes before the next picture are put right once.
     if (before == null || _held) return;
     _held = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _held = false;
-      final now = _topOf(line);
-      if (now == null || !_scroll.hasClients) return;
+      if (!_scroll.hasClients) return;
+      final now = _topOf(line) ?? before;
       final at = _scroll.position;
-      final to = (at.pixels + now - before)
+      final to = (at.pixels + now - before - hidden)
           .clamp(at.minScrollExtent, at.maxScrollExtent);
       if (to != at.pixels) _scroll.jumpTo(to);
     });
@@ -356,7 +364,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
   /// row is a good one then.
   Future<void> _answer(Map<int, String> given) async {
     final row = given.length == 1 ? given.keys.first : null;
-    _keeping(row, () {
+    _keeping(row, press: true, () {
       _error = '';
       _answers.addAll(given);
     });
@@ -644,18 +652,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         ]),
       );
 
-  /// "Row 4", with its sheet when the rows in question come from more
-  /// than one.
-  static String _rowName(SheetTwin t, SheetTwin all) {
-    final files = {all.source, for (final o in all.others) o.source};
-    return 'Row ${t.line}${files.length > 1 ? ' of ${t.source}' : ''}';
-  }
-
   /// The question about a row that may be there already, and its buttons;
   /// once it is answered, what was said and a way back.
   List<Widget> _like(PreviewRow r, SheetTwin like, bool phone) {
-    final said = _saidOf(r), all = [like, ...like.others];
-    final one = all.length == 1;
+    final said = _saidOf(r);
     final locked = _saving || _asking.isNotEmpty;
     final style = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
@@ -683,8 +683,11 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                 same == null
                     ? 'A new one.'
                     : heard && r.already.isNotEmpty
-                        ? r.already
-                        : 'The same as row ${same.line} of ${same.source}.',
+                        // Of two in one row of two sheets, which one it was.
+                        ? r.already.replaceFirst(
+                            'row ${same.line} of ${same.source}',
+                            like.placeOf(same))
+                        : 'The same as ${like.placeOf(same)}.',
                 same == null ? cc.textSecondary : cc.success),
           ),
           TextButton(
@@ -696,25 +699,13 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       ];
     }
     return [
-      words(like.words, cc.warning),
-      for (final t in all)
-        if (t.adds.isNotEmpty)
-          words(
-              '${one ? 'It' : _rowName(t, like)} would get: ${[
-                for (final a in t.adds) '${a.label} ${a.value}',
-              ].join(', ')}.',
-              cc.textSecondary,
-              bold: false),
+      words(like.question, cc.warning),
+      for (final t in like.all)
+        if (like.gainOf(t) case final gain when gain.isNotEmpty)
+          words(gain, cc.textSecondary, bold: false),
       const SizedBox(height: 4),
       Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
-        for (final t in all)
-          button(
-              t.id,
-              !one
-                  ? _rowName(t, like)
-                  : t.adds.isEmpty
-                      ? 'The same one'
-                      : 'Fill it in'),
+        for (final t in like.all) button(t.id, like.buttonOf(t)),
         button(SheetTwin.isNew, 'A new one'),
       ]),
       const SizedBox(height: 4),

@@ -153,6 +153,13 @@ class FullImportPage {
     await t.pumpAndSettle();
   }
 
+  /// Takes the page down for a test that puts up another one, and lets its
+  /// timers run: GitHub's Flutter counts those left over as a fault.
+  Future<void> close() async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(milliseconds: 1));
+  }
+
   /// Chooses [bytes] on the start page, or on the page that is open.
   Future<void> choose(Uint8List bytes,
       {String name = 'full-detail-dec.xlsx', bool settle = true}) async {

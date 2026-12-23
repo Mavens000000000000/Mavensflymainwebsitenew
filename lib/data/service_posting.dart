@@ -883,6 +883,10 @@ class SheetTwin {
   /// The question in whole; of one of the [others], which row it is.
   final String words;
 
+  /// [words] for a window: an invoice number starts a line, or a narrow
+  /// column tears it at its dashes.
+  String get question => words.replaceAll(RegExp(r' (?=MF-INV-)'), '\n');
+
   /// What that row would get from the sheet. Nothing for one that has it
   /// all, or that is on an invoice: a sheet changes no invoice.
   final List<({String label, String value})> adds;
@@ -898,6 +902,43 @@ class SheetTwin {
   SheetTwin? of(String answer) => answer == fill || answer == id
       ? this
       : others.where((o) => o.id == answer).firstOrNull;
+
+  /// Every row that may be it, the best first.
+  List<SheetTwin> get all => [this, ...others];
+
+  /// "Row 4" for [t], one of [all], with its sheet when they come from more
+  /// than one.
+  String _rowOf(SheetTwin t) => 'Row ${t.line}'
+      '${all.every((o) => o.source == source) ? '' : ' of ${t.source}'}'
+      '${_whichOf(t)}';
+
+  /// "row 4 of tickets-dec.xlsx" for [t], one of [all].
+  String placeOf(SheetTwin t) => 'row ${t.line} of ${t.source}${_whichOf(t)}';
+
+  /// Which one [t] is of two in the same row of two sheets of one name, as a
+  /// desk calls them day after day: " (the second)" that the question names.
+  String _whichOf(SheetTwin t) {
+    bool same(SheetTwin o) => o.line == t.line && o.source == t.source;
+    if (all.where(same).length < 2) return '';
+    const nth = ['first', 'second', 'third', 'fourth', 'fifth'];
+    final at = all.indexOf(t);
+    return ' (the ${at < nth.length ? nth[at] : '${at + 1}th'})';
+  }
+
+  /// The button that says it is [t]: "Row 4" when there is more than one to
+  /// choose from.
+  String buttonOf(SheetTwin t) => others.isNotEmpty
+      ? _rowOf(t)
+      : t.adds.isEmpty
+          ? 'The same one'
+          : 'Fill it in';
+
+  /// "It would get: Ticket number 1570000000001.", '' when [t] gets nothing.
+  String gainOf(SheetTwin t) => t.adds.isEmpty
+      ? ''
+      : '${others.isEmpty ? 'It' : _rowOf(t)} would get: ${[
+          for (final a in t.adds) '${a.label} ${a.value}',
+        ].join(', ')}.';
 }
 
 class ImportResult {

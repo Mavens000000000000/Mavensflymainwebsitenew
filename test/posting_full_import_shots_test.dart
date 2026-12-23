@@ -242,6 +242,63 @@ void main() {
     await s.shot('46-leaving');
   });
 
+  // Rows that may be a booking of the team: asked about, and answered.
+  for (final dark in const [false, true]) {
+    final night = dark ? '-night' : '';
+    _each('a booking that is there already$night', (s) async {
+      FakeTwin twin(String id, int line, String guest,
+              {String invoice = '',
+              String confirmation = '',
+              List<(String, String)> adds = const []}) =>
+          (id: id, line: line, source: 'hotel-dec.xlsx', invoice: invoice,
+              adds: adds, what: '$guest, Sample Tower Makkah, 10 Jan 2027'
+                  '${confirmation.isEmpty ? '' : ', confirmation '
+                      '$confirmation'}');
+      const double = [('Room type', 'Double')];
+      s.server.saysWhich = true;
+      s.server.twins.addAll({
+        'Traveller Two': [twin('st4', 4, 'Traveller Two', adds: double)],
+        'Traveller Three': [
+          twin('st7', 7, 'Traveller Three', adds: double),
+          twin('st9', 9, 'Traveller Three', confirmation: 'A1'), //
+        ],
+        'Traveller Five': [
+          twin('st5', 5, 'Traveller Five', invoice: 'MF-INV-20261222-0007'),
+        ],
+        'Traveller Eight': [twin('st8', 8, 'Traveller Eight', adds: double)],
+      });
+      await s.choose(fullDetailWorkbook(hotels: [
+        for (final (i, r) in designHotels().take(10).indexed)
+          if (i == 7) hotelLine(8, r.first, rate: '') else if (i == 4)
+            hotelLine(5, r.first) else r,
+      ]));
+      await s.full('60-asked$night');
+      await s.tap('full-import-same-Hotel-3');
+      await s.tap('full-import-new-Hotel-4');
+      await s.reveal('full-import-row-Hotel-3');
+      await s.shot('61-answered-two$night');
+      await s.tap('full-import-same-Hotel-6');
+      await s.tap('full-import-same-Hotel-9');
+      await s.full('62-answered$night');
+      // One more came in since, from a sheet with the name of the others.
+      s.server.twins['Traveller Three']!
+          .add(twin('st9b', 9, 'Traveller Three', confirmation: 'A2'));
+      await s.tap('full-import-post');
+      await s.tap('full-import-yes');
+      await s.shot('63-one-more$night');
+      await s.reveal('full-import-row-Hotel-4');
+      await s.shot('64-one-more-row$night');
+      // One of the three; then back, to be posted without an answer: the row
+      // waits, and the page says how to go on.
+      await s.tap('full-import-same-Hotel-4-st9b');
+      await s.shot('66-that-one$night');
+      await s.tap('full-import-unsay-Hotel-4');
+      await s.tap('full-import-post');
+      await s.tap('full-import-yes');
+      await s.full('65-result-waits$night');
+    }, dark: dark, sizes: const [Size(1366, 768), kFullPhone]);
+  }
+
   _each('at night', (s) async {
     await s.choose(december);
     await s.full('50-night');

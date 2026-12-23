@@ -4,6 +4,7 @@
 /// `/` search, Ctrl+A tick all shown, Ctrl+Enter post, Esc clear.
 library;
 
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'dart:math' as math;
@@ -44,6 +45,7 @@ import 'widgets/missing_travel_dates_alert.dart';
 import 'widgets/posting_page_parts.dart';
 import 'widgets/posting_price_block.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/service_vendors.dart';
 
 const _views = <String, String>{
   'unposted': 'Unposted entries',
@@ -3346,6 +3348,12 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   late PostingFx? _costFx = r.costFx;
   String _costFxProblem = '';
 
+  /// The vendors of this service, and the others behind "Show every vendor",
+  /// as in the posting window. Whoever has the bill now is always offered.
+  late final _supply = ServiceVendors(widget.board.service)
+    ..add(r.costVendorId);
+  bool _suppliesAsked = false;
+
   /// The price of a hotel stay and, once it is posted, what its vendor is
   /// owed: worked out as in the posting window, from the first Edit on.
   /// Null for the other services, whose rupees and currency have boxes of
@@ -3447,18 +3455,31 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
       });
   }
 
+  /// Edit has a box for the vendor: a posted entry's bill can be another
+  /// vendor's.
+  bool get _hasVendorBox =>
+      r.posted && !_datesOnly && widget.board.vendors.isNotEmpty;
+
   /// Into Edit. What was typed there before is still in its boxes.
-  void _toEdit() => setState(() {
-        _editing = true;
-        if (!_stays || _datesOnly || _sale != null) return;
-        final stay = HotelStay.of(r.fields);
-        _sale = StayPrice(_daily,
-            what: 'Rate', saved: SavedPrice.rateOf(r), stay: stay);
-        if (r.posted) {
-          _paid = StayPrice(_daily,
-              what: 'Cost', saved: SavedPrice.costOf(r), stay: stay);
-        }
-      });
+  void _toEdit() {
+    if (_hasVendorBox && !_suppliesAsked) {
+      _suppliesAsked = true;
+      unawaited(_supply.read().then((_) {
+        if (mounted) setState(() {});
+      }));
+    }
+    setState(() {
+      _editing = true;
+      if (!_stays || _datesOnly || _sale != null) return;
+      final stay = HotelStay.of(r.fields);
+      _sale = StayPrice(_daily,
+          what: 'Rate', saved: SavedPrice.rateOf(r), stay: stay);
+      if (r.posted) {
+        _paid = StayPrice(_daily,
+            what: 'Cost', saved: SavedPrice.costOf(r), stay: stay);
+      }
+    });
+  }
 
   /// A price typed in another currency, while [rupees] are what it comes
   /// to; null once other rupees were typed over it.
@@ -4183,6 +4204,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
   List<Widget> _editBody() {
     final b = widget.board;
     final accounts = [...b.agents, ...b.customers];
+    final suppliers = _supply.offer(b.vendors, _vendorId);
     if (_datesOnly) {
       return [
         Padding(
@@ -4305,7 +4327,7 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
               hintText: 'Shown on the invoice and statement',
               counterText: ''),
         ),
-      if (r.posted && b.vendors.isNotEmpty) ...[
+      if (_hasVendorBox) ...[
         SearchPickerField(
           key: const ValueKey('posting-entry-vendor'),
           label: 'Vendor (cost)',
@@ -4313,10 +4335,9 @@ class _EntryDialogState extends ConsumerState<_EntryDialog> {
           icon: Icons.storefront_outlined,
           value: b.vendors.any((v) => v.id == _vendorId) ? _vendorId : '',
           noneLabel: 'No vendor cost',
-          options: [
-            for (final v in b.vendors)
-              PickOption(v.id, v.name, subtitle: v.code, tag: 'Vendor'),
-          ],
+          options: suppliers.own,
+          more: suppliers.others,
+          moreLabel: kEveryVendor,
           onChanged: (v) => setState(() => _vendorId = v),
         ),
         const SizedBox(height: 8),
@@ -6091,10 +6112,11 @@ class _EditDialogState extends ConsumerState<_EditDialog> {
 const _anotherBooking = 'A different booking';
 
 /// Why a save was refused, for the window it is read in. A row that was
-/// posted meanwhile is answered with "Open View on the row and edit it
-/// there": he is in that window, and it shows what was before.
+/// posted meanwhile is answered with the way to its Edit, and until the import
+/// with "Open View on the row and edit it there": he is in that window, and it
+/// shows what was before.
 String _refusal(PostingFailure e) =>
-    e.message.contains('Open View on the row')
+    e.message.contains(RegExp('press Edit|Open View on the row'))
         ? 'Somebody posted this entry meanwhile. Close this window and open '
             'it again.'
         : e.message;

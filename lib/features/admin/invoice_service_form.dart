@@ -62,6 +62,9 @@ Future<({List<InvoiceItem> lines, ServiceCostLink? cost,
   List<Airport>? airports,
   String customerName = '',
 
+  /// Those the invoice has from the Traveller Register already.
+  List<ListedTraveller> chosen = const [],
+
   /// The cost-and-margin calculator: a login that may enter costs AND
   /// see profit. Everyone else types the selling price.
   bool costing = false,
@@ -83,6 +86,7 @@ Future<({List<InvoiceItem> lines, ServiceCostLink? cost,
           packages: packages,
           airports: airports,
           customerName: customerName,
+          chosen: chosen,
           costing: costing,
           vendorLink: vendorLink,
           currency: currency,
@@ -95,6 +99,7 @@ class _ServiceForm extends StatefulWidget {
       required this.packages,
       this.airports,
       this.customerName = '',
+      this.chosen = const [],
       this.costing = false,
       this.vendorLink = false,
       this.currency = 'PKR',
@@ -107,6 +112,7 @@ class _ServiceForm extends StatefulWidget {
 
   /// The invoice's customer: the traveller list opens on their account.
   final String customerName;
+  final List<ListedTraveller> chosen;
   final InvoiceService service;
   final List<TravelPackage> packages;
   final List<Airport>? airports;
@@ -481,7 +487,8 @@ class _ServiceFormState extends State<_ServiceForm> {
     // The whole register: saved lists and imported sheets together.
     final picked = await showTravellerRegister(context,
         pickFor: 'this ${widget.service.label.toLowerCase()}',
-        account: widget.customerName);
+        account: widget.customerName,
+        chosen: [...widget.chosen, ..._pickedTravellers]);
     if (picked == null || picked.isEmpty) return null;
     _pickedTravellers.addAll(picked);
     return picked;

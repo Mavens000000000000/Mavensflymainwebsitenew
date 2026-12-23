@@ -119,7 +119,8 @@ class ListedTraveller extends TravellerDraft {
       super.gender,
       this.source = '',
       this.account = '',
-      this.posted = const []});
+      this.posted = const [],
+      this.otherThan = ''});
 
   factory ListedTraveller.fromMap(Map<String, dynamic> m) => ListedTraveller(
         id: '${m['id'] ?? ''}',
@@ -145,6 +146,11 @@ class ListedTraveller extends TravellerDraft {
   /// The agent or customer account the register keeps them under.
   final String account;
   final List<TravellerPosting> posted;
+
+  /// The invoice that has this name already, once somebody said in the
+  /// Traveller Register that he is a different person from the one on it.
+  /// '' for one nobody was asked about.
+  final String otherThan;
 
   bool get isPosted => posted.isNotEmpty;
 
@@ -472,7 +478,11 @@ class HttpTravellerListApi implements TravellerListApi {
     final m = await _call('/admin/travellers/post-use', body: {
       'travellers': [
         for (final t in travellers)
-          {...t.toJson(), 'account': t.account},
+          {
+            ...t.toJson(),
+            'account': t.account,
+            if (t.otherThan.isNotEmpty) 'otherThan': t.otherThan,
+          },
       ],
       'invoice': invoice,
       'booking': booking,
@@ -512,7 +522,8 @@ class RegisterTraveller {
       this.bookings = const [],
       this.status = 'Saved',
       this.sources = const [],
-      this.linkCheck = ''});
+      this.linkCheck = '',
+      this.linkInvoice = ''});
 
   factory RegisterTraveller.fromMap(Map<String, dynamic> m) {
     List<String> l(String k) =>
@@ -533,7 +544,8 @@ class RegisterTraveller {
         bookings: l('bookings'),
         status: '${m['status'] ?? 'Saved'}',
         sources: l('sources'),
-        linkCheck: '${m['linkCheck'] ?? ''}');
+        linkCheck: '${m['linkCheck'] ?? ''}',
+        linkInvoice: '${m['linkInvoice'] ?? ''}');
   }
 
   final String key;
@@ -554,11 +566,13 @@ class RegisterTraveller {
   final String status;
   final List<String> sources;
 
-  /// The name is on an invoice already, and no passport number says whether
-  /// it is the same person: the whole sentence about it, '' for nobody else.
+  /// The name is on an invoice already, [linkInvoice], and no passport number
+  /// says whether it is the same person: the whole sentence about it, '' for
+  /// nobody else.
   final String linkCheck;
+  final String linkInvoice;
 
-  ListedTraveller toListed() => ListedTraveller(
+  ListedTraveller toListed({String otherThan = ''}) => ListedTraveller(
       id: key,
       name: name,
       passportNumber: passportNumber,
@@ -566,7 +580,8 @@ class RegisterTraveller {
       dateOfBirth: dateOfBirth,
       nationality: nationality,
       gender: gender,
-      account: account);
+      account: account,
+      otherThan: otherThan);
 }
 
 /// Loads the Traveller Register from the server.

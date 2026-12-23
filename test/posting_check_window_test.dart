@@ -531,6 +531,59 @@ void main() {
       expect(t.getTopLeft(row).dy, moreOrLessEquals(before, epsilon: 0.5));
     });
 
+    for (final size in [_laptop, _phones.first]) {
+      testWidgets('with its head out of sight it is seen again once it is '
+          'answered, ${size.width.toInt()} wide', (t) async {
+        await ask(t, size: size, of: 16);
+        await _to(t, 5);
+        final list = find
+            .descendant(
+                of: _key('posting-check-list'),
+                matching: find.byType(Scrollable))
+            .first;
+        final page = t.state<ScrollableState>(list).position;
+        final row = _key('posting-check-row-5');
+        // Somebody reads down to the buttons.
+        page.jumpTo(page.pixels +
+            t.getTopLeft(_key('posting-like-new-5')).dy -
+            t.getTopLeft(list).dy - 4);
+        await t.pumpAndSettle();
+        expect(t.getTopLeft(row).dy, lessThan(t.getTopLeft(list).dy - 40));
+        await t.tap(_key('posting-like-new-5'));
+        await t.pumpAndSettle();
+        expect(row, findsOneWidget);
+        final seen = t.getRect(list), box = t.getRect(row);
+        expect([box.top - seen.top, seen.bottom - box.bottom],
+            everyElement(greaterThan(-1)), reason: '$box in $seen');
+        expect(_row(t, 5), contains('A new one.'));
+      });
+    }
+
+    testWidgets('an answer that comes when he has gone on moves nothing under '
+        'his finger', (t) async {
+      final s = await ask(t, size: _phones.first, of: 16);
+      await _to(t, 5);
+      final hold = s.holdImport = Completer<void>();
+      await t.ensureVisible(_key('posting-like-new-5'));
+      await t.pumpAndSettle();
+      await t.tap(_key('posting-like-new-5'));
+      await t.pump();
+      await t.pump();
+      final list = find
+          .descendant(
+              of: _key('posting-check-list'), matching: find.byType(Scrollable))
+          .first;
+      double top(int line) => t.getTopLeft(_key('posting-check-row-$line')).dy;
+      final page = t.state<ScrollableState>(list).position;
+      page.jumpTo(page.pixels + top(5) - t.getTopLeft(list).dy + 30);
+      await t.pump();
+      expect(top(5), lessThan(t.getTopLeft(list).dy));
+      final next = top(6);
+      hold.complete();
+      await t.pumpAndSettle();
+      expect(top(6), moreOrLessEquals(next, epsilon: 0.5));
+    });
+
     testWidgets('of two that it may be, each has its button', (t) async {
       final s = await ask(t);
       await _to(t, 5);
@@ -545,6 +598,23 @@ void main() {
       expect(_row(t, 5), contains('Fills in row 9 of stays-dec.xlsx.'));
       await _tap(t, 'posting-preview-import');
       expect(s.storedLines, [{5: 'there-9'}]);
+    });
+
+    testWidgets('of two in one row of two sheets of one name each is called '
+        'by its place, before and after the answer', (t) async {
+      final answer = likeCheckAnswer();
+      final like = (answer['rows'] as List)
+          .firstWhere((r) => (r as Map)['line'] == 5)['like'] as Map;
+      ((like['others'] as List).single as Map)['line'] = 8;
+      await _check(t, server: FakeImportServer(answer: answer));
+      await _to(t, 5);
+      expect(_row(t, 5), containsAll([
+        'Row 8 (the first)', 'Row 8 (the second)',
+        'Row 8 (the second) would get: Room type Double.', //
+      ]));
+      await _tap(t, 'posting-like-there-9-5');
+      expect(_row(t, 5),
+          contains('Fills in row 8 of stays-dec.xlsx (the second).'));
     });
 
     testWidgets('an answer can be taken back, and one press answers for all '

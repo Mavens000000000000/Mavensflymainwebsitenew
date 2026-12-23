@@ -3630,7 +3630,8 @@ Future<void> showInvoiceEditor(
                                 vendorLink: canAllocateCosts(me),
                                 customerName: agency.text.trim().isNotEmpty
                                     ? agency.text.trim()
-                                    : name.text.trim());
+                                    : name.text.trim(),
+                                chosen: pickedTravellers);
                             if (made == null || made.lines.isEmpty) return;
                             pickedTravellers.addAll(made.travellers);
                             final lines = made.lines;
@@ -3873,7 +3874,8 @@ Future<void> showInvoiceEditor(
                           chosen = await showTravellerRegister(context,
                               pickFor: 'this invoice',
                               account: name.text.trim(),
-                              canManage: true);
+                              canManage: true,
+                              chosen: pickedTravellers);
                         }
                         if (chosen == null ||
                             chosen.isEmpty ||

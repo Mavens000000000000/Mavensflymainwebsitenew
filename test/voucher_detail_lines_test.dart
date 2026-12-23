@@ -217,6 +217,90 @@ void main() {
     expect(revText, contains('Calculation: $working'));
   });
 
+  // The Description of the Post window and of the CEO's sheet is written for
+  // the customer, and a price of ours may stand in it (23 December).
+  group('the Description written for the customer', () {
+    const stay = InvoiceDoc(
+      id: 'inv-desc',
+      number: 'MF-INV-20261223-0001',
+      customerName: 'Test Agent One',
+      phone: '',
+      dept: 'hotels',
+      partyType: 'b2b',
+      createdBy: 'acc@example.test',
+      items: [
+        InvoiceItem(
+            title: 'Hotel · Sample Tower Makkah — Test Guest One',
+            qty: 8,
+            unitPkr: 36190,
+            details: [
+              ItemDetail('Guest name', 'Test Guest One'),
+              ItemDetail('Hotel', 'Sample Tower Makkah'),
+              ItemDetail('Check-in', '10 Jan 2027'),
+              ItemDetail('Check-out', '14 Jan 2027'),
+              ItemDetail('Rooms', '2'),
+              ItemDetail('Rate basis', 'Per room per night'),
+              ItemDetail('Calculation', 'SAR 470 × 2 rooms × 4 nights = '
+                  'SAR 3,760 at 77 = PKR 289,520'),
+              ItemDetail('Description', 'Agreed with Test Agent One: SAR 470 '
+                  'a night, breakfast for four'),
+            ]),
+      ],
+    );
+    final bill = buildCostBill(
+      invoice: stay,
+      n: 1,
+      vendorId: 'VE-1',
+      vendorName: 'Test Vendor One',
+      service: 'hotels',
+      amountPkr: 246400,
+      by: 'acc@example.test',
+      approved: true,
+      now: _now,
+      note: '${costLineTag(0, stay.items[0].title)} — SAR 400 × 2 rooms × 4 '
+          'nights = SAR 3,200 at 77 = PKR 246,400',
+      currency: 'SAR',
+      fxAmount: 3200,
+      fxRate: 77,
+    );
+
+    test('is not on the vendor\'s voucher, nor on the one that takes his bill '
+        'back; all the rest of the line is', () {
+      final back = buildCostReversal(bill,
+          by: 'acc@example.test', approved: true, now: _now);
+      for (final txn in [bill, back]) {
+        final text =
+            voucherDetailLines(txn, const [stay], txns: [bill, back])
+                .join('\n');
+        expect(text, isNot(contains('Description')));
+        expect(text, isNot(contains('470')));
+        for (final fact in [
+          'Guest name: Test Guest One', 'Hotel: Sample Tower Makkah',
+          'Check-in: 10 Jan 2027', 'Check-out: 14 Jan 2027', 'Rooms: 2',
+          'Rate basis: Per room per night', 'SAR 400 × 2 rooms × 4 nights', //
+        ]) {
+          expect(text, contains(fact));
+        }
+      }
+      // The customer reads it on his invoice, as before.
+      expect(stay.detailLines.join('\n'),
+          contains('Description: Agreed with Test Agent One'));
+    });
+
+    test('his voucher as a paper', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final bytes = await buildVoucherPdfBytes(
+        txn: bill,
+        debitAccount: 'Cost of Sales — Hotels',
+        creditAccount: 'Payable - Vendors',
+        partyName: 'Test Vendor One',
+        details: voucherDetailLines(bill, const [stay]),
+      );
+      testOutputFile('vendor-voucher/description.pdf').writeAsBytesSync(bytes);
+      expect(bytes.length, greaterThan(1000));
+    });
+  });
+
   test('a new reversal carries the bill words in its own description',
       () {
     final rev = buildCostReversal(_bill(),

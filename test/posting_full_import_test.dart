@@ -115,6 +115,105 @@ void main() {
     expect(row['Selling rate'], '470');
   });
 
+  test('what was said of a row that may be there already goes out by its tab '
+      'and its line, and nothing of the kind before', () {
+    final file = _file();
+    Map<String, dynamic> sent(FullImportChoices c, [String mode = 'check']) =>
+        json.decode(json.encode(fullImportBody(mode, file, c)))
+            as Map<String, dynamic>;
+    var c = const FullImportChoices();
+    expect(sent(c), isNot(contains('answers')));
+    expect(c.isEmpty, isTrue);
+    c = c.answered('Hotel', 4, 'st1').answered('Hotel', 7, SheetTwin.isNew)
+        .answered('Visa', 2, SheetTwin.isNew);
+    expect(c.isEmpty, isFalse, reason: 'it is lost when he leaves');
+    // With the press as with the check: they are in the digest.
+    for (final mode in ['check', 'import', 'post']) {
+      expect(sent(c, mode)['answers'], {
+        'Hotel': {'4': 'st1', '7': 'new'},
+        'Visa': {'2': 'new'},
+      });
+    }
+    // Another answer takes the place of the first; '' takes it back.
+    c = c.answered('Hotel', 4, SheetTwin.isNew).answered('Hotel', 7, '');
+    expect(sent(c)['answers'], {
+      'Hotel': {'4': 'new'},
+      'Visa': {'2': 'new'},
+    });
+    c = c.answered('Hotel', 4, '').answered('Visa', 2, '');
+    expect(sent(c), isNot(contains('answers')));
+    expect(c.isEmpty, isTrue);
+  });
+
+  test('two that stand in the same row of two sheets of one name are told '
+      'apart: a desk calls every sheet of the month the same', () {
+    Map<String, dynamic> one(String id, int line,
+            [String source = 'hotel-dec.xlsx']) =>
+        {
+          'id': id, 'line': line, 'source': source,
+          'adds': [{'label': 'Room type', 'value': 'Double'}], //
+        };
+    List<String> called(List<Map<String, dynamic>> all,
+        String Function(SheetTwin like, SheetTwin t) how) {
+      final like = SheetTwin.fromJson({...all.first, 'others': all.sublist(1)})!;
+      return [for (final t in like.all) how(like, t)];
+    }
+
+    final three = [one('a', 2), one('b', 2), one('c', 9)];
+    expect(called(three, (like, t) => like.buttonOf(t)),
+        ['Row 2 (the first)', 'Row 2 (the second)', 'Row 9']);
+    expect(called(three, (like, t) => like.gainOf(t)).first,
+        'Row 2 (the first) would get: Room type Double.');
+    expect(called(three, (like, t) => like.placeOf(t)), [
+      'row 2 of hotel-dec.xlsx (the first)',
+      'row 2 of hotel-dec.xlsx (the second)', 'row 9 of hotel-dec.xlsx', //
+    ]);
+    expect(
+        called([one('a', 9), one('b', 2), one('c', 2, 'old.xlsx'), one('d', 2)],
+            (like, t) => like.buttonOf(t)),
+        [
+          'Row 9 of hotel-dec.xlsx', 'Row 2 of hotel-dec.xlsx (the second)',
+          'Row 2 of old.xlsx', 'Row 2 of hotel-dec.xlsx (the fourth)', //
+        ],
+        reason: 'in the order the question names them');
+    expect(called([one('a', 2)], (like, t) => like.placeOf(t)),
+        ['row 2 of hotel-dec.xlsx']);
+  });
+
+  test('the question whether a row is there already is read as the contract '
+      'prints it', () {
+    // CONTRACT.md, "Fill it in" / "It is a new one" on the CEO's page.
+    final c = FullImportCheck.fromJson(json.decode('''
+{ "totals": { "left": { "rows": 4, "error": 1, "held": 2, "posted": 1 } },
+  "tabs": [ { "tab": "Hotel", "service": "hotel", "rows": [
+  { "line": 4, "id": "r4", "status": "held", "why": [ "Looks like it." ],
+    "like": { "id": "st2", "line": 2, "source": "hotel-dec.xlsx", "name": "Test Guest One", "invoice": "MF-INV-20261222-0001",
+      "words": "Looks like it.", "adds": [], "answer": "",
+      "others": [ { "id": "st9", "line": 9, "source": "hotel-dec.xlsx", "name": "Test Guest One", "invoice": "", "words": "row 9 of hotel-dec.xlsx",
+        "adds": [ { "key": "checkOut", "label": "Check-out", "value": "14 Jan 2027" } ] } ] } },
+  { "line": 5, "status": "held", "why": [ "Rooms not stated" ] },
+  { "line": 6, "status": "error", "why": [ "Selling rate is missing." ],
+    "like": { "id": "st3", "line": 3, "words": "Looks like that.", "answer": "" } },
+  { "line": 7, "status": "posted", "invoice": "MF-INV-20261222-0001",
+    "like": { "id": "st4", "line": 5, "words": "Looks like this.", "answer": "fill" } } ] } ] }
+''') as Map<String, dynamic>);
+    final [asked, held, wrong, posted] = c.sheets.single.rows;
+    final like = asked.like!;
+    expect([like.id, like.line, like.source, like.words, like.answer],
+        ['st2', 2, 'hotel-dec.xlsx', 'Looks like it.', '']);
+    expect(like.adds, isEmpty);
+    expect(like.others.single.id, 'st9');
+    expect(like.others.single.adds,
+        [(label: 'Check-out', value: '14 Jan 2027')]);
+    expect([for (final r in [asked, held, wrong, posted]) r.asks],
+        [true, false, true, false]);
+    expect(held.like, isNull);
+    expect(posted.like!.of(posted.like!.answer)!.id, 'st4');
+    // One held back waits for an answer; the wrong one for its sheet.
+    expect(c.left.words, '1 with an error, 1 held back, 1 to be answered, '
+        '1 already posted');
+  });
+
   test('the answer of a check is read to its last field', () {
     final c = FullImportCheck.fromJson(_contract);
     expect(c.digest, 'd1');

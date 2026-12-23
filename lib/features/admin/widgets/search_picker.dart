@@ -330,8 +330,9 @@ class _SearchState extends State<_Search> {
                             style: AppType.body(color: cc.onAccent).copyWith(
                                 fontSize: 16.5, fontWeight: FontWeight.w800)),
                         Text(
-                            '${widget.options.length} accounts · search by '
-                            'name, code or phone',
+                            '${widget.options.length} account'
+                            '${widget.options.length == 1 ? '' : 's'} · '
+                            'search by name, code or phone',
                             style: AppType.bodySmall(color: cc.ink200)
                                 .copyWith(fontSize: 12)),
                       ]),
